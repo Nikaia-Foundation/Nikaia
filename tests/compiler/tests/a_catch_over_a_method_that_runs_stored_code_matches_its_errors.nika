@@ -1,0 +1,46 @@
+// A `catch` over a method whose body calls stored code matches the error by
+// its type (#624).
+enum Bad { Oops }
+
+enum Worse { Boom }
+
+impl Error for Bad {
+	fn message(ref self) -> String { return "oops" }
+}
+
+impl Error for Worse {
+	fn message(ref self) -> String { return "boom" }
+}
+
+struct Task { run: fn() throws }
+
+struct Registry { tasks: Vec[Task] }
+
+impl Registry {
+	fn register(ref mut self, t: Task) { self.tasks.push(t) }
+
+	fn fire(ref self) throws {
+		for t in self.tasks { t.run() }
+	}
+}
+
+fn fail() throws { throw Bad::Oops }
+
+fn worse() throws { throw Worse::Boom }
+
+fn main() throws {
+	let mut both = Registry { tasks: [] }
+	both.register(Task { run: fail })
+	both.register(Task { run: worse })
+	let mut one = Registry { tasks: [] }
+	one.register(Task { run: worse })
+	for r in [both, one] {
+		r.fire() catch {
+			match error {
+				Bad::Oops => println("oops"),
+				Worse::Boom => println("boom"),
+				else => println("other"),
+			}
+		}
+	}
+}

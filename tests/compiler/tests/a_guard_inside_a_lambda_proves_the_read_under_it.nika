@@ -1,0 +1,27 @@
+// An index under `if i >= 0 && i < v.len()` in the body of a lambda is proved,
+// so the program passes `--unproved-checks=error`; without the guard it is
+// refused with NK1313 (#4203).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn checked(tmp: ref fs::Root, main: String) throws {
+	fs::write("p.nika", tmp, main)
+	let out = process::command(toolchain(), ["check", "p.nika", "--unproved-checks=error"]).dir(
+		tmp.path().to_text(),
+	).run()
+	println(f"exit {out.code}, NK1313 {out.stderr.contains("NK1313")}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let main = "fn each(f: fn(i64) -> i64) -> i64 {\n\treturn f(0)\n}\n\nfn run(v: ref Vec[i64]) -> i64 {\n\treturn each(fn(i) {\n\t\tif i >= 0 && i < v.len() {\n\t\t\tv[i]\n\t\t} else {\n\t\t\t0\n\t\t}\n\t})\n}\n\nfn main() throws {\n\tlet v: Vec[i64] = [1, 2]\n\tprintln(run(v))\n}\n"
+	checked(tmp, main)
+	checked(tmp, main.replace("if i >= 0 && i < v.len()", "if i >= 0"))
+}

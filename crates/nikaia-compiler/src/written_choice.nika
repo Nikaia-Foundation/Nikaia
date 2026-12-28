@@ -1,0 +1,760 @@
+// crates/nikaia-compiler/src/written_choice.nika
+//
+// **A choice between lambdas handed to code that only runs it** (Part I 5.4 A,
+// #5263): `go(if c { fn(x) { A } } else { fn(x) { B } })` is the one lambda
+// `go(fn(x) { if c { A } else { B } })`. No two lambdas have one type below,
+// and whether the callee keeps its code is the ledger's answer, so the checker
+// says where such a choice stands (`choice_noted`) and the file is read again
+// with it written as one lambda, as a spread's call is (`spread.nika`): every
+// pass after the numbering sees a lambda written in place, which borrows what
+// it captures, changes it, and pauses as its body does.
+//
+// **What decides is evaluated once, where it is written.** A condition that
+// only reads names, and whose names no arm may change, says the same at every
+// call, so it moves into the lambda, where it still proves what an arm reads.
+// Any other is bound first, with what is written before it and may do
+// something, and the lambda asks which arm it was:
+//
+//     go(first(), if ready() { fn(x) { A } } else { fn(x) { B } })
+//     { let __before5_0 = first()
+//       let __chosen5_2 = if ready() { 0 } else { 1 }
+//       go(__before5_0, fn(x) { match __chosen5_2 { 0 => { A }, else => { B } } }) }
+//
+// The lambda may outlive that block, as a step of a chain does, so the number
+// is read through a view of a constant (`emit_stmt_chosen_let`).
+
+use std::collections
+use std::node_id
+use std::winnow_grammar
+
+/// The steps of a chain that run nothing until the chain is walked.
+comptime LAZY_STEPS: Array[String, 17] = [
+	"iter", "chars", "lines", "bytes", "split", "keys", "values", "map", "filter", "filter_map",
+	"flat_map", "enumerate", "zip", "chain", "take", "skip", "rev",
+]
+
+/// The names a choice is written with, interned before the numbering.
+pub struct ChoiceNames {
+	/// Which arm was chosen.
+	key: winnow_grammar::Symbol,
+	/// The lambda's parameters, where its arms name them apart.
+	handed: Vec[winnow_grammar::Symbol],
+	/// What is bound before the choice.
+	before: Vec[winnow_grammar::Symbol],
+}
+
+/// What a choice is made of, read before it is written anew.
+struct ChoiceParts {
+	/// What it comes to, in the order it is written.
+	leaves: Vec[ref Expr],
+	/// The conditions, the values matched and the guards.
+	asked: Vec[ref Expr],
+	/// Whether an arm binds a name its lambda may read.
+	binds: bool,
+	/// Whether an arm does something before it names its lambda.
+	acts: bool,
+}
+
+/// How a choice is written as one lambda.
+enum ChoiceForm {
+	/// The condition stands in the lambda.
+	Inside,
+	/// The condition is bound before the call.
+	Before,
+}
+
+/// The parameters of a choice's lambdas, and whether every arm names them so.
+struct ChoiceParameters {
+	names: Vec[winnow_grammar::Symbol],
+	types: Vec[Type?],
+	mutable: Vec[winnow_grammar::Symbol],
+	same: bool,
+}
+
+/// What writing a choice out carries from arm to arm.
+struct ChoiceWriting {
+	inside: bool,
+	/// The lambda's parameters, and whether every arm names them so.
+	params: Vec[winnow_grammar::Symbol],
+	same: bool,
+	/// The body of each arm, where the condition stands before the call.
+	bodies: Vec[Block],
+}
+
+/// The names of the choice at `at`: `width` is its arms, counted below zero,
+/// and `names` how many names it may take.
+pub fn choice_names(
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	at: i64,
+	width: i64,
+	names: i64,
+) -> ChoiceNames {
+	let mut handed: Vec[winnow_grammar::Symbol] = []
+	let mut before: Vec[winnow_grammar::Symbol] = []
+	for i in 0..<names {
+		handed.push(intern(f"__handed{at}_{i}"))
+		before.push(intern(f"__before{at}_{i}"))
+	}
+	let arms = width.wrapping_neg()
+	return ChoiceNames { key: intern(f"__chosen{at}_{arms}"), handed: handed, before: before }
+}
+
+/// How many arms the choice bound to `name` has, or `null` for any other name.
+pub fn choice_arms_of(name: String) -> i64? sync {
+	if !name.starts_with("__chosen") {
+		return null
+	}
+	let mut arms = 0
+	for c in name.bytes() {
+		arms = if c == '_' { 0 } else {
+			(arms.wrapping_mul(10)).wrapping_add((c as i64).wrapping_sub(48))
+		}
+	}
+	return arms
+}
+
+/// **What the checker notes of an argument that is such a choice**, handed to
+/// a parameter that only runs it: `null` where it is none, or can't be written
+/// as one lambda. `names` is as many as writing it may take.
+pub fn choice_noted(args: i64, arg: ref Expr) -> SpreadWidth? {
+	let form = choice_form(arg) ?? return null
+	let parts = choice_parts(arg) ?? return null
+	let params = choice_arity(parts) ?? return null
+	let mut names = params.saturating_add(args)
+	// Each call of the chain before it may be bound.
+	names = names.saturating_add(4)
+	return SpreadWidth { width: (parts.leaves.len() as i64).wrapping_neg(), names: names }
+}
+
+/// Which way `expr` is written as one lambda, or `null` where it is not.
+fn choice_form(expr: ref Expr) -> ChoiceForm? {
+	let parts = choice_parts(expr) ?? return null
+	if parts.leaves.len() < 2 || choice_arity(parts) == null {
+		return null
+	}
+	let still = !parts.acts && parts.asked.iter().all(fn(each) { choice_still(each) })
+	if still {
+		let mut read: Vec[winnow_grammar::Symbol] = []
+		for each in parts.asked {
+			for one in check_visit_preorder(each) {
+				match one {
+					Expr::Variable(name, _) => read.push(name),
+					else => {},
+				}
+			}
+		}
+		let changed = parts.leaves.iter().any(fn(leaf) { choice_may_change(leaf, read) })
+		if !changed {
+			return ChoiceForm::Inside
+		}
+	}
+	// A name an arm binds, or a test against `null` proves, is read only
+	// where the condition stands.
+	if parts.binds || parts.asked.iter().any(fn(each) { choice_asks_null(each) }) {
+		return null
+	}
+	return ChoiceForm::Before
+}
+
+/// The leaves and conditions of a choice, or `null` where `expr` is none, an
+/// arm has no value, or one comes to something else than a lambda or a name.
+fn choice_parts(expr: ref Expr) -> ChoiceParts? {
+	let mut parts = ChoiceParts { leaves: [], asked: [], binds: false, acts: false }
+	let is_choice = match expr {
+		Expr::If { .. } | Expr::Match { .. } => true,
+		else => false,
+	}
+	if !is_choice || !choice_gather(expr, parts) {
+		return null
+	}
+	let lambda = parts.leaves.iter().any(fn(leaf) {
+		match leaf {
+			Expr::Closure { .. } => true,
+			else => false,
+		}
+	})
+	return if lambda { parts } else { null }
+}
+
+fn choice_gather(expr: ref Expr, mut parts: ChoiceParts) -> bool {
+	match expr {
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			parts.asked.push(cond)
+			let other = else_branch ?? return false
+			return choice_gather_block(then_branch, parts) && choice_gather_block(other, parts)
+		},
+		Expr::Match { value, arms, .. } => {
+			parts.asked.push(value)
+			for arm in arms {
+				if arm.guard != null {
+					parts.asked.push(arm.guard ?? return false)
+				}
+				parts.binds = parts.binds || choice_binds(arm.pattern)
+				if !choice_gather(arm.body, parts) {
+					return false
+				}
+			}
+			return true
+		},
+		Expr::Block(block, _) => return choice_gather_block(block, parts),
+		Expr::Closure { .. } | Expr::Variable(_, _) | Expr::Path(_, _) => {
+			parts.leaves.push(expr)
+			return true
+		},
+		else => return false,
+	}
+}
+
+fn choice_gather_block(block: ref Block, mut parts: ChoiceParts) -> bool {
+	let last = tail_value_of(block) ?? return false
+	let mut at = 1
+	for stmt in block.stmts {
+		if at < block.stmts.len() {
+			match stmt.node {
+				Stmt::Let { value, .. } => {
+					parts.binds = true
+					parts.asked.push(value)
+				},
+				else => { parts.acts = true },
+			}
+		}
+		at += 1
+	}
+	return choice_gather(last, parts)
+}
+
+/// Whether a pattern may bind a name. A bare name does, unless it is a
+/// variant's, which only its type says.
+fn choice_binds(pattern: ref MatchPattern) -> bool {
+	return match pattern {
+		MatchPattern::Otherwise | MatchPattern::Rest => false,
+		MatchPattern::Literal(_) | MatchPattern::Range { .. } => false,
+		MatchPattern::Path(path) => path.len() < 2,
+		MatchPattern::RestNamed(_) => true,
+		MatchPattern::List(parts) => parts.iter().any(fn(part) { choice_binds(part) }),
+		MatchPattern::Or(parts) => parts.iter().any(fn(part) { choice_binds(part) }),
+		MatchPattern::Tuple { parts, .. } => parts.iter().any(fn(part) { choice_binds(part) }),
+		MatchPattern::Named { fields, .. } => !fields.is_empty(),
+	}
+}
+
+/// **How many arguments every lambda of the choice takes**, or `null` where
+/// they differ, or where one changes a parameter that another names apart.
+fn choice_arity(parts: ref ChoiceParts) -> i64? {
+	let mut arity: i64? = null
+	let mut changes = false
+	let mut names: Vec[winnow_grammar::Symbol] = []
+	let mut same = true
+	for leaf in parts.leaves {
+		match leaf {
+			Expr::Closure { params, mutable, .. } => {
+				changes = changes || !mutable.is_empty()
+				let count = params.len() as i64
+				if arity == null {
+					arity = count
+					names = params.clone()
+				} else if (arity ?? 0) != count {
+					return null
+				}
+				same = same && names == params
+			},
+			else => { same = false },
+		}
+	}
+	return if changes && !same { null } else { arity }
+}
+
+/// **Whether a condition only reads**, so that it may be asked at each call:
+/// no call, no arithmetic that could stop the program, no element.
+fn choice_still(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } | Expr::LitStr { .. } => true,
+		Expr::LitFloat(_, _) | Expr::LitBool(_, _) | Expr::LitChar(_, _) => true,
+		Expr::LitNull(_) | Expr::Variable(_, _) | Expr::Path(_, _) => true,
+		Expr::Field { base, .. } => choice_still(base),
+		Expr::Unary { op, expr: inner, .. } => match op {
+			UnaryOp::Not => choice_still(inner),
+			else => false,
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			let asks = match op {
+				BinaryOp::And | BinaryOp::Or => true,
+				other => other.is_comparison(),
+			}
+			asks && choice_still(lhs) && choice_still(rhs)
+		},
+		else => false,
+	}
+}
+
+fn choice_asks_null(expr: ref Expr) -> bool {
+	for one in check_visit_preorder(expr) {
+		match one {
+			Expr::LitNull(_) => return true,
+			else => {},
+		}
+	}
+	return false
+}
+
+/// Whether a lambda may change one of `names`: it assigns to a place of it,
+/// calls a method on it, or hands it to a call.
+fn choice_may_change(leaf: ref Expr, names: ref Vec[winnow_grammar::Symbol]) -> bool {
+	let body = match leaf {
+		Expr::Closure { body, .. } => body,
+		else => return false,
+	}
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Assign { target, .. } => if choice_place_of(target, names) {
+					return true
+				},
+				else => {},
+			}
+			for one in check_visit_stmt(stmt.node) {
+				if choice_hands_on(one, names) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+fn choice_hands_on(expr: ref Expr, names: ref Vec[winnow_grammar::Symbol]) -> bool {
+	return match expr {
+		Expr::Call { args, .. } => args.iter().any(fn(arg) { choice_place_of(arg, names) }),
+		Expr::MethodCall { receiver, args, .. } | Expr::SafeMethod { receiver, args, .. } =>
+			choice_place_of(receiver, names)
+			|| args.iter().any(fn(arg) { choice_place_of(arg, names) }),
+		Expr::LitInterpolated { parts, .. } => parts.iter().any(fn(part) {
+			match part {
+				FPart::Hole { expr: hole, .. } => check_visit_preorder(hole).iter().any(
+					fn(one) { choice_hands_on(one, names) },
+				),
+				else => false,
+			}
+		}),
+		Expr::Dsl { .. } | Expr::Asm { .. } => !names.is_empty(),
+		else => false,
+	}
+}
+
+/// Whether `expr` is a place of one of `names`.
+fn choice_place_of(expr: ref Expr, names: ref Vec[winnow_grammar::Symbol]) -> bool {
+	return match expr {
+		Expr::Variable(name, _) => names.contains(name),
+		Expr::Field { base, .. } => choice_place_of(base, names),
+		Expr::Index { base, .. } => choice_place_of(base, names),
+		else => false,
+	}
+}
+
+/// Where a choice stands, as the plan knows it.
+fn choice_at(expr: ref Expr) -> i64 {
+	let read = pg_read_at(expr) ?? return -1
+	return read.0 as i64
+}
+
+/// The names the plan has for the choice `arg` is, or `null` where it stays.
+fn choice_known(plan: ref SpreadPlan, arg: ref Expr) -> ChoiceNames? sync {
+	if plan.choices.is_empty() || !is_a_choice(arg) {
+		return null
+	}
+	return plan.choices.get(choice_at(arg))?.clone()
+}
+
+/// Whether an argument is a choice the checker has not been asked about.
+pub fn choice_left(plan: ref SpreadPlan, arg: ref Expr) -> bool {
+	return is_a_choice(arg) && choice_known(plan, arg) == null && choice_form(arg) != null
+}
+
+/// **An argument as it is numbered**: the lambda a choice is written as, its
+/// condition inside, or the argument itself.
+pub fn choice_written_inside(plan: ref SpreadPlan, arg: Expr) -> Expr {
+	let names = choice_known(plan, arg) ?? return arg
+	match choice_form(arg) ?? ChoiceForm::Before {
+		ChoiceForm::Inside => {},
+		ChoiceForm::Before => return arg,
+	}
+	let (lambda, _) = choice_written(names, arg, true)
+	return lambda
+}
+
+/// Whether a choice in one of the calls `expr` is, itself or a step before it,
+/// binds its condition before the whole.
+pub fn choice_before(plan: ref SpreadPlan, expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Call { args, .. } => choice_first(plan, args) >= 0,
+		Expr::MethodCall { receiver, args, .. } => choice_first(plan, args) >= 0
+			|| choice_before(plan, receiver),
+		Expr::SafeMethod { receiver, args, .. } => choice_first(plan, args) >= 0
+			|| choice_before(plan, receiver),
+		else => false,
+	}
+}
+
+/// The first of `args` whose condition is bound before the call, or `-1`.
+fn choice_first(plan: ref SpreadPlan, args: ref Vec[Expr]) -> i64 {
+	for (i, arg) in args.iter().enumerate() {
+		if choice_known(plan, arg) != null {
+			match choice_form(arg) ?? ChoiceForm::Inside {
+				ChoiceForm::Before => return i,
+				ChoiceForm::Inside => {},
+			}
+		}
+	}
+	return -1
+}
+
+/// **The call written out**: its choice as one lambda, and in `lets` what is
+/// bound before the whole.
+pub fn choice_written_before(
+	plan: ref SpreadPlan,
+	expr: Expr,
+	mut lets: Vec[Spanned[Stmt]],
+) -> Expr {
+	match expr {
+		Expr::Call { func, args, config, id } => {
+			let (called, written) = choice_call_written(plan, func, args, lets)
+			return Expr::Call { func: called, args: written, config: config, id: id }
+		},
+		Expr::MethodCall { receiver, method, types, args, config, id } => {
+			if choice_first(plan, args) < 0 {
+				return Expr::MethodCall {
+					receiver: choice_written_before(plan, receiver, lets),
+					method: method,
+					types: types,
+					args: args,
+					config: config,
+					id: id,
+				}
+			}
+			let (called, written) = choice_call_written(plan, receiver, args, lets)
+			return Expr::MethodCall {
+				receiver: called,
+				method: method,
+				types: types,
+				args: written,
+				config: config,
+				id: id,
+			}
+		},
+		Expr::SafeMethod { receiver, method, args, config, id } => {
+			if choice_first(plan, args) < 0 {
+				return Expr::SafeMethod {
+					receiver: choice_written_before(plan, receiver, lets),
+					method: method,
+					args: args,
+					config: config,
+					id: id,
+				}
+			}
+			let (called, written) = choice_call_written(plan, receiver, args, lets)
+			return Expr::SafeMethod {
+				receiver: called,
+				method: method,
+				args: written,
+				config: config,
+				id: id,
+			}
+		},
+		other => return other,
+	}
+}
+
+/// The receiver and the arguments of the call the choice stands in.
+fn choice_call_written(
+	plan: ref SpreadPlan,
+	receiver: Expr,
+	args: Vec[Expr],
+	mut lets: Vec[Spanned[Stmt]],
+) -> (Expr, Vec[Expr]) {
+	let at = choice_first(plan, args)
+	let mut out: Vec[Expr] = []
+	let mut before: Vec[winnow_grammar::Symbol] = []
+	let mut span = Span::nowhere()
+	for (i, arg) in args.iter().enumerate() {
+		if i == at {
+			before = choice_known(plan, arg)?.before ?? []
+			let read = pg_read_at(arg) ?? (0, 0)
+			span = Span { start: read.0, end: read.1 }
+		}
+	}
+	let naming = SpreadPlan {
+		word: plan.word,
+		widths: collections::BTreeMap(),
+		parts: [],
+		names: before,
+		choices: collections::BTreeMap(),
+		lazy: plan.lazy.clone(),
+	}
+	let called = choice_receiver(naming, receiver, span, lets)
+	let mut i = -1
+	for arg in args.drain() {
+		i = i.saturating_add(1)
+		if i < at {
+			out.push(spread_bound(naming, arg, false, span, lets))
+		} else if i == at {
+			match choice_known(plan, arg) {
+				null => out.push(arg),
+				names => {
+					let (lambda, key) = choice_written(names, arg, false)
+					lets.push(choice_let(names.key, key, span))
+					out.push(lambda)
+				},
+			}
+		} else {
+			out.push(arg)
+		}
+	}
+	return (called, out)
+}
+
+/// What a choice's call is made on. A step of a chain runs nothing until the
+/// chain is walked, so only what the chain walks is bound.
+fn choice_receiver(
+	naming: ref SpreadPlan,
+	receiver: Expr,
+	span: Span,
+	mut lets: Vec[Spanned[Stmt]],
+) -> Expr {
+	match receiver {
+		Expr::MethodCall { receiver: base, method, types, args, config, id } => {
+			let lazy = naming.lazy.contains(method)
+				&& config.is_empty()
+				&& args.iter().all(fn(arg) { spread_still(arg) })
+			if lazy {
+				return Expr::MethodCall {
+					receiver: choice_receiver(naming, base, span, lets),
+					method: method,
+					types: types,
+					args: args,
+					config: config,
+					id: id,
+				}
+			}
+			let whole = Expr::MethodCall {
+				receiver: base,
+				method: method,
+				types: types,
+				args: args,
+				config: config,
+				id: id,
+			}
+			return spread_bound(naming, whole, true, span, lets)
+		},
+		other => return spread_bound(naming, other, true, span, lets),
+	}
+}
+
+fn choice_let(name: winnow_grammar::Symbol, value: Expr, span: Span) -> Spanned[Stmt] {
+	return Spanned {
+		node: Stmt::Let {
+			names: [name],
+			shape: [],
+			mutable: false,
+			mut_names: [],
+			deep: false,
+			ty: null,
+			value: value,
+		},
+		span: span,
+		doc: null,
+		attributes: [],
+	}
+}
+
+/// The parameters of the lambda a choice is: those of its first lambda, each
+/// with the first type an arm writes for it.
+fn choice_parameters(choice: ref Expr) -> ChoiceParameters {
+	let mut out = ChoiceParameters { names: [], types: [], mutable: [], same: true }
+	let parts = choice_parts(choice) ?? return out
+	let mut first = true
+	for leaf in parts.leaves {
+		match leaf {
+			Expr::Closure { params, types, mutable, .. } => {
+				if first {
+					out.names = params.clone()
+					out.mutable = mutable.clone()
+					first = false
+				}
+				out.same = out.same && out.names == params
+				let mut written: Vec[Type?] = []
+				for at in 0..<params.len() {
+					let before: Type? = out.types.get(at)?.clone() ?? null
+					let own: Type? = types.get(at)?.clone() ?? null
+					written.push(before ?? own)
+				}
+				out.types = written
+			},
+			else => { out.same = false },
+		}
+	}
+	return out
+}
+
+/// **The one lambda a choice is**, and beside it the number of the arm where
+/// the condition stands before the call.
+fn choice_written(names: ref ChoiceNames, choice: Expr, inside: bool) -> (Expr, Expr) {
+	let nothing = Expr::LitNull(node_id::NodeId::parsed())
+	let read = pg_read_at(choice) ?? (0, 0)
+	let taken = choice_parameters(choice)
+	let mut params = taken.names
+	let same = taken.same
+	if !same {
+		let count = params.len()
+		params = []
+		for name in names.handed {
+			if params.len() < count {
+				params.push(name)
+			}
+		}
+	}
+	let mut writing = ChoiceWriting {
+		inside: inside,
+		params: params.clone(),
+		same: same,
+		bodies: [],
+	}
+	let decided = choice_arm(choice, writing)
+	let mut body = decided
+	let mut key = nothing
+	if !inside {
+		key = body
+		let mut arms: Vec[MatchArm] = []
+		let last = writing.bodies.len().saturating_sub(1)
+		for (at, block) in writing.bodies.drain().enumerate() {
+			arms.push(MatchArm {
+				pattern: if at == last { MatchPattern::Otherwise } else {
+					MatchPattern::Literal(choice_number(at, read))
+				},
+				guard: null,
+				body: Expr::Block(block, node_id::NodeId::parsed().at(read.0, read.1)),
+			})
+		}
+		body = Expr::Match {
+			value: Expr::Variable(names.key, node_id::NodeId::parsed().at(read.0, read.1)),
+			arms: arms,
+			id: node_id::NodeId::parsed().at(read.0, read.1),
+		}
+	}
+	let lambda = Expr::Closure {
+		params: params,
+		types: taken.types,
+		mutable: taken.mutable,
+		body: Block { stmts: [choice_statement(body, read)] },
+		id: node_id::NodeId::parsed().at(read.0, read.1),
+	}
+	return (lambda, key)
+}
+
+fn choice_number(value: i64, read: (u32, u32)) -> Expr {
+	return Expr::LitInt {
+		value: value as u64,
+		negative: false,
+		id: node_id::NodeId::parsed().at(read.0, read.1),
+	}
+}
+
+fn choice_statement(value: Expr, read: (u32, u32)) -> Spanned[Stmt] {
+	return choice_last(value, Span { start: read.0, end: read.1 })
+}
+
+/// One value of the choice: the lambda's body where the condition stands in
+/// the lambda, else the arm's number, its body kept in `writing`.
+fn choice_arm(expr: Expr, mut writing: ChoiceWriting) -> Expr {
+	let read = pg_read_at(expr) ?? (0, 0)
+	match expr {
+		Expr::If { cond, then_branch, else_branch, id } => {
+			let taken = choice_arm_block(then_branch, writing)
+			let other: Block? = match else_branch {
+				null => null,
+				block => choice_arm_block(block, writing),
+			}
+			return Expr::If { cond: cond, then_branch: taken, else_branch: other, id: id }
+		},
+		Expr::Match { value, arms, id } => {
+			let mut out: Vec[MatchArm] = []
+			for arm in arms.drain() {
+				out.push(MatchArm {
+					pattern: arm.pattern,
+					guard: arm.guard,
+					body: choice_arm(arm.body, writing),
+				})
+			}
+			return Expr::Match { value: value, arms: out, id: id }
+		},
+		Expr::Block(block, id) => return Expr::Block(choice_arm_block(block, writing), id),
+		Expr::Closure { params, body, .. } => {
+			let mut stmts: Vec[Spanned[Stmt]] = []
+			if !writing.same {
+				for (own, handed) in params.iter().zip(writing.params.iter()) {
+					let value = Expr::Variable(handed, node_id::NodeId::parsed().at(read.0, read.1))
+					stmts.push(choice_let(own, value, Span { start: read.0, end: read.1 }))
+				}
+			}
+			stmts.extend(body.stmts)
+			return choice_leaf(Block { stmts: stmts }, read, writing)
+		},
+		named => {
+			let mut args: Vec[Expr] = []
+			for handed in writing.params {
+				args.push(Expr::Variable(handed, node_id::NodeId::parsed().at(read.0, read.1)))
+			}
+			let call = Expr::Call {
+				func: named,
+				args: args,
+				config: [],
+				id: node_id::NodeId::parsed().at(read.0, read.1),
+			}
+			return choice_leaf(Block { stmts: [choice_statement(call, read)] }, read, writing)
+		},
+	}
+}
+
+fn choice_leaf(body: Block, read: (u32, u32), mut writing: ChoiceWriting) -> Expr {
+	if writing.inside {
+		return Expr::Block(body, node_id::NodeId::parsed().at(read.0, read.1))
+	}
+	let at = writing.bodies.len() as i64
+	writing.bodies.push(body)
+	return choice_number(at, read)
+}
+
+fn choice_last(value: Expr, span: Span) -> Spanned[Stmt] {
+	return Spanned { node: Stmt::Expr(value), span: span, doc: null, attributes: [] }
+}
+
+fn choice_arm_block(block: Block, mut writing: ChoiceWriting) -> Block {
+	let mut out: Vec[Spanned[Stmt]] = []
+	let count = block.stmts.len()
+	let mut at = 0
+	for stmt in block.stmts.drain() {
+		at = at.saturating_add(1)
+		if at < count {
+			out.push(stmt)
+			continue
+		}
+		let span = stmt.span
+		match stmt.node {
+			Stmt::Expr(value) => {
+				let nested = is_a_choice(value) || check_arm_leaves_a_block(value)
+				match choice_arm(value, writing) {
+					// The lambda's body is the arm's, in no block of its own.
+					Expr::Block(body, id) => {
+						if nested {
+							out.push(choice_last(Expr::Block(body, id), span))
+						} else {
+							out.extend(body.stmts)
+						}
+					},
+					other => out.push(choice_last(other, span)),
+				}
+			},
+			else => {},
+		}
+	}
+	return Block { stmts: out }
+}

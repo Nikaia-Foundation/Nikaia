@@ -1,0 +1,49 @@
+/// **A boxed part still out where the function is left is refused** (NK2108,
+/// ADR-views-v5 D18, #5316): given back on one branch only, another part
+/// assigned, or assigned before it was taken.
+enum Tree { Leaf, Node(Tree, i64), Two { l: Tree, r: Tree } }
+fn sum(t: Tree) -> i64 {
+	return match t {
+		Tree::Node(a, n) => n + sum(a),
+		Tree::Two { l, r } => sum(l) * 100 + sum(r),
+		Tree::Leaf => 1,
+	}
+}
+
+fn half(mut t: Tree, mut all: Vec[Tree], c: bool) {
+	match t {
+		Tree::Node(left, _) => {
+			all.push(left)
+			if c {
+				left = Tree::Leaf
+			}
+		},
+		else => return,
+	}
+}
+fn other(mut t: Tree, mut all: Vec[Tree]) {
+	match t {
+		Tree::Two { l, r } => {
+			all.push(l)
+			r = Tree::Leaf
+		},
+		else => return,
+	}
+}
+fn back(mut t: Tree, mut all: Vec[Tree]) {
+	match t {
+		Tree::Node(left, _) => {
+			left = Tree::Leaf
+			all.push(left)
+		},
+		else => return,
+	}
+}
+fn main() throws {
+	let mut all: Vec[Tree] = []
+	let mut t = Tree::Leaf
+	half(t, all, true)
+	other(t, all)
+	back(t, all)
+	println(sum(t))
+}

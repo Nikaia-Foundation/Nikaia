@@ -1,0 +1,18 @@
+// A view read out of another view's field points into the value both view, so
+// that value is not changed while it is used (#5141).
+
+struct Tree {
+	n: i64,
+}
+
+struct View {
+	t: ref Tree,
+}
+
+fn main() throws {
+	let mut a = Tree { n: 1 }
+	let v = View { t: a }
+	let w = View { t: v.t }
+	a.n = 5
+	println(w.t.n)
+}

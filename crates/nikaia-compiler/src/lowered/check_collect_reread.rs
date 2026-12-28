@@ -86,7 +86,7 @@ impl CheckState {
         let root = reread_root(words, chain);
         if root == "" { return; }
         let held = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
-        if held.written_mut || held.changing { return; }
+        if held.written_mut || held.changing { return; } ::core::mem::drop(held);
         let mut uses = RereadUses { ok: true, measured: false, reads: 0, ascii: true, indices: collections::BTreeSet::new(), walks: 0, aliases: collections::BTreeSet::new() };
         let count = block.stmts.len() as i64;
         let mut later = unsafe { nikaia_std::proven::add::<i64>(at, 1) };

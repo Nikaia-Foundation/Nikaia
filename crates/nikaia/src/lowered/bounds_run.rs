@@ -105,6 +105,13 @@ pub fn bounds_add_taken(parsed: &Parsed, taken: &collections::BTreeMap<String, V
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn bounds_hand_returns(walked: &Parsed, parsed: &Parsed) {
+    let returns = bounds_across_of(walked).returns;
+    parsed.bounds.state.update(|state| { (*state).across.returns = returns.copy_owned(); });
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn bounds_across_of(parsed: &Parsed) -> Across { parsed.bounds.state.access(|state| { state.across.clone() }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -112,7 +119,7 @@ pub(crate) fn bounds_across_of(parsed: &Parsed) -> Across { parsed.bounds.state.
 pub fn bounds_found_rows(parsed: &Parsed) -> Vec<(String, String)> {
     let mut rows: Vec<(String, String)> = vec![];
     let own = match bounds_across_of(parsed).own { Some(__nikaia_value) => __nikaia_value, None => return rows };
-    rows.reserve(own.returns.iter().size_hint().0); for (name, found) in own.returns.iter() { rows.push((nikaia_std::block::Text::from(name.to_string()), format!("{:?}", found))); }
+    rows.reserve(own.returns.iter().size_hint().0); for (name, found) in own.returns.iter() { rows.push((nikaia_std::block::Text::from(name.to_string()), format!("{:?}", found))); } ::core::mem::drop(own);
     rows
 }
 
@@ -500,7 +507,11 @@ pub fn bounds_found_or_kept(parsed: &Parsed, beside: &[&Parsed], facts: &compile
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn bounds_found_walked(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> compiler::BoundsFound { bounds_found_seen(parsed, beside, facts, ledgers, None, std::sync::Arc::new(compiler::bounds_unshared()), -1) }
+pub fn bounds_related(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::ProveRelated { compiler::ProveRelated { here: bounds_found_walked(parsed, beside, facts, &vec![own, library]).returns, beside: bounds_across_of(parsed).returns } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bounds_found_walked(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> compiler::BoundsFound { bounds_found_seen(parsed, beside, facts, ledgers, None, std::sync::Arc::new(compiler::bounds_unshared()), -1) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

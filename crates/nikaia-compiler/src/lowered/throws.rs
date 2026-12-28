@@ -299,9 +299,9 @@ pub(crate) fn error_sets(direct: &collections::BTreeMap<String, collections::BTr
             let mut only: collections::BTreeSet<String> = collections::BTreeSet::new();
             only.insert(nikaia_std::block::Text::from(UNNAMED.to_string()));
             sets.insert(nikaia_std::block::Text::from(name.to_string()), only);
-        }
+        } ::core::mem::drop(unnamed);
         throws_grow(&mut sets, calls, fatal_calls, fatal, own);
-    }
+    } else { ::core::mem::drop(unnamed); }
     throws_settled(&sets, calls, own, places)
 }
 
@@ -334,9 +334,9 @@ pub(crate) fn throws_of_unit(unit: &[String], direct: &collections::BTreeMap<Str
             let mut only: collections::BTreeSet<String> = collections::BTreeSet::new();
             only.insert(nikaia_std::block::Text::from(UNNAMED.to_string()));
             sets.insert(nikaia_std::block::Text::from(name.to_string()), only);
-        }
+        } ::core::mem::drop(unnamed);
         throws_grow_unit(unit, &mut sets, calls, fatal_calls, fatal, stored, own);
-    }
+    } else { ::core::mem::drop(unnamed); }
     sets
 }
 
@@ -716,7 +716,7 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
             let policy: Option<Expr> = raced_walk_policy(receiver, names);
             let raced = policy.is_some() && (names.resolve(method) == "map" || names.resolve(method) == "for_each");
             if raced && !caught { out.direct.insert(String::from("task::AllFailed")); }
-            let first_ok = raced && raced_first_ok((policy).as_ref(), names);
+            let first_ok = raced && raced_first_ok((policy).as_ref(), names); ::core::mem::drop(policy);
             thrown_in(receiver, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
             for arg in args.iter() { thrown_in(arg, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught || first_ok, out); }
             for setting in config.iter() { thrown_in(&setting.value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }

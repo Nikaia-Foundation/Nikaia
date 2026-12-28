@@ -1,0 +1,35 @@
+// A `catch` over a call without a result hands back no number, literal or
+// not, and a function without a result returns no value (#2193).
+struct Bad { why: String }
+
+impl Error for Bad {
+	fn message(ref self) -> String { return self.why.clone() }
+}
+
+fn check(n: i64) throws {
+	if n > 5 {
+		throw Bad { why: "big" }
+	}
+}
+
+fn a_name() {
+	let k: i64 = 3
+	return k
+}
+
+fn a_number() { return 3 }
+
+fn a_text() { return "x" }
+
+fn main() throws {
+	let s: SharedMut[i64] = SharedMut(7)
+	let k: i64 = -1
+	let below = s.set(9; after: 7) catch { -1 }
+	let above = s.set(9; after: 7) catch { 3 }
+	let named = s.set(9; after: 7) catch { k }
+	let own = check(9) catch { -1 }
+	a_name()
+	a_number()
+	a_text()
+	println(f"{s.get()}")
+}

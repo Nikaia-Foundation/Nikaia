@@ -1,0 +1,56 @@
+error[NK1154]: This list mixes a view of an `S` and an `S` of its own, but a list holds one type.
+  --> tests/a_list_that_mixes_a_view_and_a_value_says_which_is_the_view.nika:9:2
+   |
+ 9 | 	return [v, S { t: [1] }].len()
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The first element with a known type sets the type for the rest.
+   = help: Convert the element that doesn't fit, or use two lists.
+error[NK1154]: This list mixes an `S` of its own and a view of an `S`, but a list holds one type.
+   --> tests/a_list_that_mixes_a_view_and_a_value_says_which_is_the_view.nika:14:2
+    |
+ 14 | 	return [S { t: [1] }, v].len()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: The first element with a known type sets the type for the rest.
+    = help: Convert the element that doesn't fit, or use two lists.
+error[NK1154]: This list mixes a `Vec[S]` whose items are views and a `Vec[S]` whose items are their own, but a list holds one type.
+   --> tests/a_list_that_mixes_a_view_and_a_value_says_which_is_the_view.nika:19:2
+    |
+ 19 | 	return [[v], [S { t: [1] }]].len()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: The first element with a known type sets the type for the rest.
+    = help: Convert the element that doesn't fit, or use two lists.
+error[NK1154]: This list mixes a `(i64, S)` whose parts are views and a `(i64, S)` whose parts are their own, but a list holds one type.
+   --> tests/a_list_that_mixes_a_view_and_a_value_says_which_is_the_view.nika:24:2
+    |
+ 24 | 	return [(1, v), (2, S { t: [1] })].len()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: The first element with a known type sets the type for the rest.
+    = help: Convert the element that doesn't fit, or use two lists.
+error[NK1154]: This list mixes a `(S, S)` whose first part is a view and a `(S, S)` whose second part is a view, but a list holds one type.
+   --> tests/a_list_that_mixes_a_view_and_a_value_says_which_is_the_view.nika:29:2
+    |
+ 29 | 	return [(v, S { t: [1] }), (S { t: [1] }, v)].len()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: The first element with a known type sets the type for the rest.
+    = help: Convert the element that doesn't fit, or use two lists.
+error[NK1154]: This list mixes `S` and `i64`, but a list holds one type.
+   --> tests/a_list_that_mixes_a_view_and_a_value_says_which_is_the_view.nika:34:2
+    |
+ 34 | 	return [v, all.len()].len()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: The first element with a known type sets the type for the rest.
+    = help: Convert the element that doesn't fit, or use two lists.
+error[NK1103]: This value is a `(S, S)` whose first part is a view, but the `let` declares a `(S, S)` whose second part is a view.
+   --> tests/a_list_that_mixes_a_view_and_a_value_says_which_is_the_view.nika:39:22
+    |
+ 39 | 	let p: (S, ref S) = (v, S { t: [1] })
+    |                      ^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `(S, S)` whose second part is a view.
+7 type errors

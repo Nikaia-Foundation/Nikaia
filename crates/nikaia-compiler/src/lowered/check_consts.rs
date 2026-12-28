@@ -300,7 +300,7 @@ pub(crate) fn unwritable_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
     match value {
         BuildValue::Struct { name, fields } => {
             let own = state.unwritable_field(world, &Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false });
-            if !own.is_empty() { return own; }
+            if !own.is_empty() { return own; } ::core::mem::drop(own);
             for (_, held) in fields.iter() {
                 let inner = unwritable_in(state, world, held, &mut &mut *payloads);
                 if !inner.is_empty() { return inner; }
@@ -309,7 +309,7 @@ pub(crate) fn unwritable_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
         },
         BuildValue::Variant { ty, variant, payload } => {
             let own = unwritable_payload(state, world, ty, variant, &mut &mut *payloads);
-            if !own.is_empty() { return own; }
+            if !own.is_empty() { return own; } ::core::mem::drop(own);
             for held in payload.iter() {
                 let inner = unwritable_in(state, world, held, &mut &mut *payloads);
                 if !inner.is_empty() { return inner; }
@@ -387,7 +387,7 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
                 let field_want = const_field_type((declared).as_ref().map(|__nikaia_run| &__nikaia_run[..]), field);
                 let text = match written_below(state, world, held, (field_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(format!("{}: {}", field, text), nikaia_std::block::place::Block);
-            }
+            } ::core::mem::drop(declared);
             return Some(format!("{} {{ {} }}", name, nikaia_std::block::Text::from(written.join(", "))));
         },
         BuildValue::Variant { ty, variant, payload } => {
@@ -398,9 +398,9 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
             written.reserve_in(payload.iter().size_hint().0, nikaia_std::block::place::Block); for held in payload.iter() {
                 let part_want: Option<Ty> = if ty == "Option" { Some(wanted.clone()) } else { nth_type(&declared, at) };
                 let text = match written_below(state, world, held, (part_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push_in(text, nikaia_std::block::place::Block);
+                written.push_in(text, nikaia_std::block::place::Block); ::core::mem::drop(part_want);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
+            } ::core::mem::drop(declared);
             return Some(format!("{}::{}({})", variant_path(ty), variant, nikaia_std::block::Text::from(written.join(", "))));
         },
         BuildValue::Tuple(parts) => {
@@ -413,7 +413,7 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
             written.reserve(parts.iter().size_hint().0); for held in parts.iter() {
                 let part_want = nth_type(&declared, at);
                 let text = match written_below(state, world, held, (part_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push(text);
+                written.push(text); ::core::mem::drop(part_want);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             return Some(tuple_spelled(&written));

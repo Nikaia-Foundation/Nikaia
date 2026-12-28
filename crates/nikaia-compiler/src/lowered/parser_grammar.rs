@@ -7682,7 +7682,7 @@ pub(crate) fn pg_type_text(t: &Type, words: &winnow_grammar::InternerContext) ->
     let tail = pg_result_text((*code.result).as_ref(), &code.result_from, words); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     let s = if code.is_sync { " sync" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     let c = if code.can_throw { " throws" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-    let code_text = format!("fn({}){}{}{}", nikaia_std::block::Text::from(params.join(", ")), tail, s, c);
+    let code_text = format!("fn({}){}{}{}", nikaia_std::block::Text::from(params.join(", ")), tail, s, c); ::core::mem::drop(args); ::core::mem::drop(params);
     if t.is_nullable { format!("({})?", code_text) } else { code_text }
 }
 
@@ -8052,8 +8052,8 @@ pub(crate) fn pg_tuple_names(first: (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<
     let mut marks: Vec<bool> = vec![];
     for (n, s, m) in pg_cons(first, rest).into_iter() {
         names.extend(n);
-        shape.extend(s);
-        marks.extend(m);
+        shape.extend_from_slice(&s);
+        marks.extend_from_slice(&m);
     }
     (names, shape, marks)
 }

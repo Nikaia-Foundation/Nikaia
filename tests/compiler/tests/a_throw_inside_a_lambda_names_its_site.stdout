@@ -1,0 +1,6 @@
+late at 2
+  raised at caller
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+late at 3
+  raised at main
+  (no trace; set NIKAIA_TRACE=1 to capture one)

@@ -278,7 +278,7 @@ pub(crate) fn check_simd_made(wanted: Option<&Ty>, name: &str, args: &[Expr]) ->
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }, || Ty::Unknown);
-    if !check_simd_kind(&given).is_empty() { return given; }
+    if !check_simd_kind(&given).is_empty() { return given; } ::core::mem::drop(given);
     if name == "simd::Fixed::from" && args.len() == 1 {
         return match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             Expr::ListLit { items, .. } => Ty::Named { name: String::from("simd::Fixed"), args: vec![Ty::Unknown, Ty::Count(items.len() as i64)], view: false },
@@ -469,7 +469,7 @@ impl CheckState {
         let left: Option<i64> = self.lanes_at_most_resting(world, a, &mut on_a);
         let right: Option<i64> = self.lanes_at_most_resting(world, b, &mut on_b);
         let least = match check_simd_least(left, right) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if right.is_some() && nikaia_std::index::or(right, || 0) == least { resting.extend(on_b); } else { resting.extend(on_a); }
+        if right.is_some() && nikaia_std::index::or(right, || 0) == least { resting.extend_from_slice(&on_b); } else { resting.extend_from_slice(&on_a); }
         Some(least)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -520,7 +520,7 @@ impl CheckState {
                     Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
                     _ => return None,
                 };
-                if compared.id != local.id { return None; }
+                if compared.id != local.id { return None; } ::core::mem::drop(compared);
                 match self.lanes_splat_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }
             },
             _ => return None,
@@ -622,7 +622,7 @@ impl CheckState {
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         }
         let id = found.id;
-        let mut most = first;
+        let mut most = first; ::core::mem::drop(found);
         let mut round = 0;
         while round < 8 {
             let _nikaia_turn = nikaia_std::block::Turn::start();

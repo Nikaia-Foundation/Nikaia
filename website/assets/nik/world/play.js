@@ -5,6 +5,8 @@
    A cart rides the tracks and carries the values. A list or a text is a
    caterpillar, a named value is a small wagon behind the cart. Lengths are in
    the units of the network, places in the world. */
+import { PUSH, FLOOR } from "./trains.js";
+import { HIGH, MAST } from "./cranes.js";
 import { SCALE, PITCH, TRAIN, longOf } from "./network.js";
 import { HUB, HEAD, REACH, TOOTH, COG, ROLL } from "./plant.js";
 import { LEVEL, opName, shown } from "./plant.js";
@@ -68,7 +70,7 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   const climb = (p) => { let most = 0; for (const q of train_) most = Math.max(most, clamp((0.75 - Math.abs(p.x - q.x)) / 0.45) * clamp((0.5 - Math.abs(p.z - q.z)) / 0.25)); return most * most * (3 - 2 * most) * 0.62; };
   function drawWorm(w, F) {
     const { line } = w, n = w.items.length;
-    train_ = F && w.goal != null && !F.tail.includes(w) ? [F.trail.at(F.s, V()), ...F.tail.filter((q) => !q.items && q.line).map((q) => q.line.at(q.s, V()))] : [];
+    train_ = F && w.goal != null && !F.tail.includes(w) ? [F.trail.at(F.s, V()), F.trail.at(F.s - PUSH, V()), ...F.tail.filter((q) => !q.items && q.line).map((q) => q.line.at(q.s, V()))] : [];
     w.items.forEach((c, i) => { const s = w.s + (i + 0.5) * P, k = hide(w, s); if (k <= 0 || (w.gone && w.gone(i))) return; line.at(s, ride); ride.y += SIDE * 0.62 + Math.max(0, Math.sin(w.s * 9 + i * 0.9)) * 0.03 * w.pace + (w.hop?.(i) || 0) + climb(ride); block(ride, c.v, c.c, k, turnAt(line, s)); });
     const s = w.s + (n + 0.45 + (w.gap || 0)) * P, k = hide(w, s); if (k <= 0) return;
     line.at(s, ride); ride.y += SIDE * 0.72 + climb(ride); const a = turnAt(line, s), cx = Math.cos(a), sz = -Math.sin(a), r = SIDE * 1.1 * k;
@@ -108,22 +110,20 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
       label(t1.set(a.x + r.pos * P, y + 2 * R + 0.13, z), 0.36, name, "name");
     }
   }
-  function drawCart(p, turn, tone, w = 0.5) {
-    boxes.put(t3.set(p.x, p.y + 0.09, p.z), w, 0.07, 0.3, tone, turn);
-    for (const e of [-1, 1]) for (const f of [-1, 1]) { const x = e * w * 0.32, z = f * 0.14; balls.put(t3.set(p.x + x * Math.cos(turn) + z * Math.sin(turn), p.y + 0.055, p.z - x * Math.sin(turn) + z * Math.cos(turn)), 0.11, 0.11, 0.06, "#2b3036", turn); }
-  }
+  /** The locomotive pushes the car with the values at hand and pulls the wagons. */
+  function engine(F) { const s = F.s - PUSH, k = hide(F, s); if (s < 0 || k <= 0) return; F.trail.at(s, ride); works.cars.put("loco", ride, turnAt(F.trail, s), s, k); }
   /** Where a small cart stands: on the line, or beside it as long as it is on its way to its place in the train. */
   const stands = (w, out) => { const a = (w.aside || 0) * 0.42, turn = a ? turnAt(w.line, w.s) : 0; w.line.at(w.s, out); out.x += Math.sin(turn) * a; out.z += Math.cos(turn) * a; return out; };
   function drawWagon(w) {
     const k = hide(w, w.s); if (k <= 0) return; stands(w, ride);
-    const turn = turnAt(w.line, w.s); drawCart(ride, turn, "#24505a", 0.4); head.set(ride.x, ride.y + 0.13 + SIDE * 0.5 + (w.lift || 0), ride.z);
-    if (!w.empty && w.value !== null) plate(head, w.value, 0.92 * k * (1 + (w.lift || 0) * 0.6), w.c); label(t1.set(ride.x, ride.y + 0.09, ride.z + 0.05 + reach(0.4, 0.3, turn)), 0.47, w.name, "name");
+    const turn = turnAt(w.line, w.s); works.cars.put("wagon", ride, turn, w.s, k); head.set(ride.x, ride.y + FLOOR + SIDE * 0.5 + (w.lift || 0), ride.z);
+    if (!w.empty && w.value !== null) plate(head, w.value, 0.92 * k * (1 + (w.lift || 0) * 0.6), w.c); label(t1.set(ride.x, ride.y + 0.15, ride.z + 0.03 + reach(0.4, 0.34, turn)), 0.42, w.name, "name");
   }
 
   // ---- time
   let act = null, line = "", from = "", rounds = 0, busy = 0, one_ = null;
   function* over(sec, fn) { for (let t = 0; t < sec;) { act = { fn, k: clamp(t / sec) }; t += yield; } act = { fn, k: 1 }; fn(1, true); act = null; for (const s of shut) { for (const m of PARTS[s.is] || []) movers[m]?.home(s); } shut.clear(); }
-  const PARTS = { gripper: ["claw"], scales: ["beam", "panL", "panR"], points: [], crank: ["wheel"], gauge: ["plug"], flip: ["leaf"], spare: ["turn"], barrier: [], lock: ["door"], putter: ["setter"] };
+  const PARTS = { scales: ["beam", "panL", "panR"], points: [], crank: ["wheel"], flip: ["leaf"], spare: ["turn"], barrier: [], lock: ["door"] };
   const move = (name, s, ...at) => { movers[name].set(s, works.at(...at)); shut.add(s); };
 
   // ---- riding
@@ -140,7 +140,7 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   }
   function creep(dt) { // caterpillars that ride by themselves
     let some = false;
-    for (const w of [...frames.flatMap((F) => F.worms), ...left]) if (w.goal != null) { const d = w.goal - w.s; if (d > 1e-4) { some = true; w.s += Math.min(d, clamp(d * 1.6, 0.5, 5) * dt); w.pace = 1; } else { w.pace = 0; w.goal = null; w.done?.(); w.done = null; } }
+    for (const w of [...frames.flatMap((F) => F.worms), ...left]) if (w.goal != null) { const d = Math.abs(w.goal - w.s), to = Math.sign(w.goal - w.s); if (d > 1e-4) { some = true; w.s += to * Math.min(d, clamp(d * 1.6, 0.5, 5) * dt); w.pace = to; } else { w.pace = 0; w.goal = null; w.done?.(); w.done = null; } }
     return some;
   }
   function* wait(test, most = 14) { for (let t = 0; t < most && test();) t += yield; }
@@ -160,9 +160,14 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
     const y = slot.yard; if (!y) return;
     y.lists.forEach((name, i) => {
       const w = F.worms.find((q) => q.name === name); if (!w || w.lent) return;
-      const z = y.z + i * y.step, row = `${y.x},${z}`; if (w.row === row) return;
-      send(F, w, pts, slot, [y.x, z], row);
+      const z = y.z + i * y.step, row = `${y.x},${z}`; if (w.row !== row) send(F, w, pts, slot, [y.x, z], row);
+      if ((slot.is === "gripper" || slot.is === "putter") && works.cranes.list(slot) === name) under(w, slot);
     });
+  }
+  // A list whose blocks are out of the reach of a crane rolls along its siding until they are not.
+  function under(w, slot, i) {
+    const [x, z] = w.at, side = Math.sqrt(Math.max(0.2, works.cranes.sweep(slot) ** 2 - (z - slot.z - MAST) ** 2)) - 0.1, now = x + (w.goal ?? w.s) / S - w.first / S, a = now + ((i ?? 0) + 0.5) * PITCH, b = now + ((i ?? w.items.length - 1) + 0.5) * PITCH;
+    const move = b - slot.x > side ? side - b + slot.x : a - slot.x < -side ? -side - a + slot.x : 0; if (Math.abs(move) > 0.01) w.goal = Math.max(w.first, (w.goal ?? w.s) + move * S);
   }
   function send(F, w, pts, slot, [x, z], row) {
     const long = w.items.length * P + P, net = F.net, start = [];
@@ -170,8 +175,8 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
     const road = new Line(spot(net, ...on(pts[0]))).addAll(inWorld(THREE, net, pts)), aim = spot(net, x - 0.9, 0.1, slot.z);
     if (!start.length) { start.push(road.p[0]); }
     const a = start[start.length - 1], s0 = Math.min(road.near(a.x + 0.7, a.z), road.long), s1 = Math.max(s0, road.near(aim.x, aim.z, s0));
-    const L = new Line(start[0]).addAll(start.slice(1)).addAll(road.cut(s0, s1, V)), end = spot(net, x - 0.1, 0.1, z); L.add(end); const goal = L.long; L.add(spot(net, x + long / S + 14, 0.1, z));
-    w.line = L; w.s = 0; w.goal = goal; w.row = row; w.at = [x, z]; w.lane = aim.z;
+    const L = new Line(start[0]).addAll(start.slice(1)).addAll(road.cut(s0, s1, V)), end = spot(net, x - 0.1, 0.1, z); L.add(end); const goal = L.long; L.add(spot(net, x + long / S + Math.max(14, slot.yard?.w ?? 0), 0.1, z));
+    w.line = L; w.s = 0; w.goal = w.first = goal; w.row = row; w.at = [x, z]; w.lane = aim.z;
   }
   const on = ([x, z]) => [x, 0.1, z];
   const block_ = (w, i) => { const p = w.line.at(w.s + (i + 0.5) * P, V()); p.y += SIDE * 0.62; return p; };
@@ -184,7 +189,7 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   function shed(F, id) { for (const w of [...F.tail]) if (!w.items && !needed(F, w.name, id)) { F.tail.splice(F.tail.indexOf(w), 1); w.leave = true; left.push(w); } }
 
   // ---- the deck of the cart
-  const deckAt = (F, i = 0, n = Math.max(1, F.deck.size)) => { F.trail.at(F.s, head); return V(head.x + (i - (n - 1) / 2) * SIDE * 1.5, head.y + 0.13 + SIDE * 0.5, head.z); };
+  const deckAt = (F, i = 0, n = Math.max(1, F.deck.size)) => { F.trail.at(F.s, head); return V(head.x + (i - (n - 1) / 2) * SIDE * (n > 2 ? 1.1 : 1.35), head.y + 0.13 + SIDE * 0.5, head.z); };
   const take = (F, id) => F.deck.delete(id);
   /** Where a value comes from: the deck, its wagon, or the machine it is written on. */
   function source(F, n, slot) {
@@ -204,39 +209,42 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   const WHY = { "==": "Are they the same?", "!=": "Are they different?", "<": "Is the left one less?", "<=": "Is the left one no more?", ">": "Is the left one more?", ">=": "Is the left one no less?" };
   const WHY2 = (op, l, r) => `Is ${l} ${LESS[op] || (op === "==" ? "the same as" : "different from")} ${r}?`;
   const LESS = { "<": "less than", "<=": "at most", ">": "more than", ">=": "at least" };
+  // A crane hangs in the frame of its machine; `up` is how far the hook is above the middle of what it holds.
+  const lifts = works.cranes, { between } = lifts;
+  const hook = (s, p, up = 0.14) => { const o = by(s, 0, 0, 0); return { x: (p.x - o.x) / S, y: (p.y + up - LEVEL) / S, z: (p.z - o.z) / S }; };
+  const crane = (s, p, open) => { lifts.set(s, p.x, p.y, p.z, open); };
+  const poseOf = (s) => ({ ...lifts.pose(s) }), loadOf = (s, p) => { const o = by(s, 0, 0, 0); return V(o.x + p.x * S, LEVEL + p.y * S - 0.14, o.z + p.z * S); };
   const ACT = {
     /** Nothing is counted here: the list carries its count, and the machine takes it over. */
     *gauge(F, s, n, e) {
-      const w = F.worms.find((q) => q.name === n.kids[0].name), c = w ? counterAt(w, V()) : by(s, 0, 0.4, 0.8), o = by(s, 0, 0, 0), home = by(s, 0, 0.3, -0.6), top = by(s, 0, 1.55, -0.95), win = by(s, 0, 0.74, -0.6);
-      line = `${n.kids[0].name || "The list"} carries its count: ${read(e.value)}. The machine takes it over.`; if (w) one_ = () => c;
-      yield* over(2, (k) => {
-        const a = span(k, 0, 0.3) * (1 - span(k, 0.72, 0.95)), down = span(k, 0.28, 0.4) * (1 - span(k, 0.62, 0.72)), x = mix(o.x, c.x, a), z = mix(home.z, c.z, a), y = mix(top.y - 0.25, c.y + 0.26, down) * Math.min(1, a * 6) + home.y * (1 - Math.min(1, a * 6));
-        move("plug", s, (x - o.x) / S, (y - LEVEL) / S, (z - o.z) / S);
-        if (a > 0.02) { rod(by(s, 0, 1, -0.95), top, 0.07, "#0f5a66"); rod(top, V(o.x, top.y, z), 0.05, "#0f5a66"); if (Math.abs(x - o.x) > 0.02) rod(V(o.x, top.y, z), V(x, top.y, z), 0.05, "#d9a520"); rod(V(x, y, z), V(x, top.y, z), 0.035, "#2b3036"); }
+      const w = F.worms.find((q) => q.name === n.kids[0].name), c = w ? counterAt(w, V()) : by(s, 0, 0.4, 0.8), win = by(s, 0, 0.74, -0.6), o = hook(s, c, 0), eye = { x: 0, y: 1.2, z: 1 };
+      line = `${n.kids[0].name || "The list"} carries its count: ${read(e.value)}. The telescope reads it from here.`; if (w) one_ = () => c;
+      yield* over(2.4, (k) => {
+        const q = span(k, 0, 0.3) * (1 - span(k, 0.8, 1)); works.aim(s, mix(eye.x, o.x, q), mix(eye.y, o.y, q), mix(eye.z, o.z, q));
         if (k > 0.45) label(win, 0.42, read(e.value), "sign", String(e.value).length < 2);
-        if (k > 0.75) fly(win, deckAt(F), span(k, 0.75, 1), e.value, null, 0.2, span(k, 0.75, 0.8));
+        if (k > 0.68) fly(win, deckAt(F), span(k, 0.68, 1), e.value, null, 0.2, span(k, 0.68, 0.73));
       });
     },
     *gripper(F, s, n, e) {
-      const [base, index] = n.kids, i = e.with.index, w = F.worms.find((q) => q.name === base.name), c = w?.items[i]?.c, v = say(e.value);
-      line = `The gripper takes block ${i} from ${base.name}.`;
-      const to = deckAt(F), b = w && w.row ? block_(w, i) : by(s, 0, 0.6, 1), c0 = by(s, 0, 1.5, 0), top = c0.y + 0.12; if (w) one_ = () => b;
-      yield* over(2.1, (k) => {
-        const there = span(k, 0, 0.3), down = span(k, 0.3, 0.42) - span(k, 0.5, 0.62), back = span(k, 0.62, 0.9), a = there * (1 - back), x = mix(to.x, b.x, a), z = mix(to.z, b.z, a), y = mix(top, b.y + 0.14, down) - span(k, 0.9, 1) * (top - to.y - 0.2) * 0.8;
-        const o = by(s, 0, 0, 0); move("claw", s, (x - o.x) / S, (y - LEVEL) / S, (z - o.z) / S);
-        const rail = by(s, 0, 1.98, -0.45); rod(rail, V(o.x, rail.y, z), 0.06, "#0f5a66"); if (Math.abs(x - o.x) > 0.02) rod(V(o.x, rail.y, z), V(x, rail.y, z), 0.05, "#ee7a1f"); rod(V(x, y + 0.08, z), V(x, rail.y, z), 0.025, "#2b3036");
-        if (k > 0.46) plate(V(x, y - 0.13, z), v, 1, c);
+      const [base, index] = n.kids, i = e.with.index, w = F.worms.find((q) => q.name === base.name), c = w?.items[i]?.c, v = say(e.value), from_ = poseOf(s);
+      line = `The crane takes block ${i} from ${base.name}.`;
+      if (w?.row) { under(w, s, i); yield* wait(() => w.goal != null); }
+      const b = w && w.row ? block_(w, i) : by(s, 0, 0.6, 1), pick = hook(s, b), put = hook(s, deckAt(F)); if (w) one_ = () => b;
+      yield* over(3, (k) => {
+        const p = k < 0.4 ? between(from_, pick, span(k, 0, 0.36)) : k < 0.88 ? between(pick, put, span(k, 0.42, 0.84)) : { ...put, y: mix(put.y, HIGH, span(k, 0.9, 1)) };
+        crane(s, p, k < 0.4 ? 1 - span(k, 0.35, 0.4) : span(k, 0.85, 0.89));
+        if (k > 0.4) plate(k < 0.86 ? loadOf(s, p) : loadOf(s, put), v, 1, c);
         if (F.deck.has(index.id) && k < 0.3) return; take(F, index.id);
       }); F.tone.set(n.id, c);
     },
     *putter(F, s, n, e) {
-      const t = n.kids.find((k) => k.role === "target"), [base, index] = t.kids, val = n.kids.find((k) => k.role === "value"), i = e.with.index, w = F.worms.find((q) => q.name === base.name), v = e.value, c = F.tone.get(val.id) || COLOURS[i % 5], p = source(F, val, s), hand = by(s, 0, 1.15, 0);
-      line = `The gripper puts ${read(v)} at place ${i} of ${base.name}.`; take(F, val.id); take(F, index.id); const b = w ? block_(w, i) : by(s, 0, 0.6, 1), out = b.clone(); out.z += 0.5; const was = w?.items[i]; if (w) { one_ = () => b; w.gone = (j) => j === i; }
-      yield* over(2.1, (k) => {
-        const there = span(k, 0.25, 0.55), down = span(k, 0.55, 0.68), back = span(k, 0.78, 1), a = there * (1 - back), x = mix(hand.x, b.x, a), z = mix(hand.z, b.z, a), y = mix(hand.y + 0.13, b.y + 0.14, down * (1 - back)), o = by(s, 0, 0, 0); move("setter", s, (x - o.x) / S, (y - LEVEL) / S, (z - o.z) / S);
-        const rail = by(s, 0, 1.98, -0.45); rod(rail, V(o.x, rail.y, z), 0.06, "#0f5a66"); if (Math.abs(x - o.x) > 0.02) rod(V(o.x, rail.y, z), V(x, rail.y, z), 0.05, "#d9a520"); rod(V(x, y + 0.08, z), V(x, rail.y, z), 0.025, "#2b3036");
-        if (was && k < 0.75) block(V().lerpVectors(b, out, span(k, 0.35, 0.55)), was.v, was.c, 1 - span(k, 0.6, 0.75));
-        if (k < 0.25) fly(p, hand, span(k, 0, 0.25), v, c); else if (k < 0.7) block(V(x, y - 0.13, z), say(v), c); else if (k < 1) block(b, say(v), c);
+      const t = n.kids.find((k) => k.role === "target"), [base, index] = t.kids, val = n.kids.find((k) => k.role === "value"), i = e.with.index, w = F.worms.find((q) => q.name === base.name), v = e.value, c = F.tone.get(val.id) || COLOURS[i % 5], p = source(F, val, s), from_ = poseOf(s);
+      line = `The crane puts ${read(v)} at place ${i} of ${base.name}.`; take(F, val.id); take(F, index.id); if (w?.row) { under(w, s, i); yield* wait(() => w.goal != null); } const b = w ? block_(w, i) : by(s, 0, 0.6, 1), out = b.clone(); out.z += 0.5; const was = w?.items[i], pick = hook(s, p), put = hook(s, b); if (w) { one_ = () => b; w.gone = (j) => j === i; }
+      yield* over(3.2, (k) => {
+        const q = k < 0.36 ? between(from_, pick, span(k, 0, 0.32)) : k < 0.86 ? between(pick, put, span(k, 0.38, 0.82)) : { ...put, y: mix(put.y, HIGH, span(k, 0.88, 1)) };
+        crane(s, q, k < 0.36 ? 1 - span(k, 0.31, 0.36) : span(k, 0.83, 0.87));
+        if (was && k < 0.75) block(V().lerpVectors(b, out, span(k, 0.4, 0.58)), was.v, was.c, 1 - span(k, 0.6, 0.75));
+        if (k < 0.36) block(p, say(v), c); else if (k < 1) block(k < 0.84 ? loadOf(s, q) : b, say(v), c);
       });
       if (w) { w.gone = null; w.items = w.items.map((q, j) => (j === i ? { v: say(v), c } : q)); }
     },
@@ -553,7 +561,7 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
     const { name } = w.back.pop(), W = new Line(w.line.at(w.s, V())).addAll(w.line.cut(w.s, w.line.long, V).slice(1)), y = s.yard, long = (w.items.length + 1) * P; w.joined = null; w.riding = false; w.param = undefined; w.s = 0; w.name = ""; C.worms.push(w);
     if (y) {
       const z = y.z + Math.max(0, y.lists.indexOf(name)) * y.step, lane = mix(s.z, y.z, 0.5), q = (a, b) => spot(C.net, a, 0.1, b);
-      W.addAll([q(s.x - 0.3, s.z + 0.5), q(s.x - 1, lane), q(y.x - 0.6, lane), q(y.x - 1.1, mix(lane, z, 0.5)), q(y.x - 0.6, z), q(y.x - 0.1, z)]); w.goal = W.long; W.add(q(y.x + long / S + 14, z)); w.row = `${y.x},${z}`; w.lane = spot(C.net, 0, 0, s.z).z;
+      W.addAll([q(s.x - 0.3, s.z + 0.5), q(s.x - 1, lane), q(y.x - 0.6, lane), q(y.x - 1.1, mix(lane, z, 0.5)), q(y.x - 0.6, z), q(y.x - 0.1, z)]); w.goal = W.long; W.add(q(y.x + long / S + Math.max(14, y.w), z)); w.row = `${y.x},${z}`; w.lane = spot(C.net, 0, 0, s.z).z;
     }
     w.line = W; yield* wait(() => w.goal != null, 30); w.name = name;
   }
@@ -601,8 +609,8 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   }
   const PORTAL = "#8b7a63";
   function arch(p) { for (const z of [-0.42, 0.42]) boxes.put(t3.set(p.x, p.y + 0.42, p.z + z), 0.34, 0.95, 0.16, PORTAL); boxes.put(t3.set(p.x, p.y + 0.95, p.z), 0.4, 0.2, 1.06, "#a3907a"); boxes.put(t3.set(p.x - 0.12, p.y + 0.4, p.z), 0.1, 0.92, 0.72, "#17130f"); }
-  function begin() { blocks.start(); boxes.start(); balls.start(); moving.start(); spun = 0; arch(door); }
-  function end() { blocks.done(); boxes.done(); balls.done(); works.rollers.count = spun; works.rollers.instanceMatrix.needsUpdate = true; }
+  function begin() { blocks.start(); boxes.start(); balls.start(); moving.start(); works.cars.start(); spun = 0; arch(door); }
+  function end() { blocks.done(); boxes.done(); balls.done(); works.cars.done(); works.rollers.count = spun; works.rollers.instanceMatrix.needsUpdate = true; }
   /** The screen that shows what println has let out. */
   const prints = works.slots.find((s) => s.is === "crab" && s.node.kind === "Call" && s.node.kids[0]?.name === "println"); let onScreen = null, uvs = null;
   function drawScreen() {
@@ -615,7 +623,7 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   function draw() {
     gates(false); standing(); begin(); drawScreen(); lying();
     const L = now_(); for (const F of frames) {
-      if (F.till == null || F.s < F.till) { F.trail.at(F.s, ride); const p = ride.clone(), a = turnAt(F.trail, F.s); drawCart(p, a, "#d9822b", 0.55); let i = 0; const n = F.deck.size; for (const [id, v] of F.deck) { if (!(act && F === L && ACTIVE.has(id))) plate(deckAt(F, i, n), v, 1, F.tone.get(id)); i++; } }
+      if (F.till == null || F.s < F.till) { F.trail.at(F.s, ride); const p = ride.clone(), a = turnAt(F.trail, F.s); works.cars.put("flat", p, a, F.s, hide(F, F.s)); engine(F); let i = 0; const n = F.deck.size; for (const [id, v] of F.deck) { if (!(act && F === L && ACTIVE.has(id))) plate(deckAt(F, i, n), v, 1, F.tone.get(id)); i++; } }
       for (const it of F.tail) it.items ? drawWorm(it) : drawWagon(it); for (const w of F.worms) { drawWorm(w, F); if (w.row && w.goal == null) { const at = pointers(F.net, w.name).map((k) => [k, F.tail.find((q) => q.name === k)?.value]).filter(([, i]) => i != null && i >= -1 && i <= w.items.length); flags(w, at); drawGears(F, w, lately); } } for (const w of F.lits.values()) drawWorm(w);
     }
     for (const w of left) w.items ? drawWorm(w) : drawWagon(w);
@@ -625,7 +633,7 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   /** The spare ones lie ready beside the track, always. */
   const spares = works.slots.filter((s) => s.is === "spare" && written(s.node.kids[1])).map((s) => [by(s, 0.65, 0.75, -0.95), shown(s.node.kids[1])]);
   const lying = () => { for (const [p, v] of spares) plate(p, Number.isNaN(Number(v)) ? v : Number(v)); };
-  function rest() { works.unrack(); for (const s of works.by.siding || []) movers.cog.home(s); if (claim?.used) doors = null; gates(true); if (claim?.k > 0) { claim.used = true; lamp(claim.slot, claim.k > 0.98 ? 1 : 2); movers.door.set(claim.slot, works.at(0, 0, -0.68, -1.45 * claim.door, "Y")); } begin(); if (alarm) alarmed(); drawScreen(); lying(); for (const w of resting) drawWorm(w); if (claim) drawClaim(); end(); }
+  function rest() { works.unrack(); for (const k of ["gripper", "putter"]) for (const s of works.by[k] || []) works.cranes.home(s); for (const s of works.by.siding || []) movers.cog.home(s); if (claim?.used) doors = null; gates(true); if (claim?.k > 0) { claim.used = true; lamp(claim.slot, claim.k > 0.98 ? 1 : 2); movers.door.set(claim.slot, works.at(0, 0, -0.68, -1.45 * claim.door, "Y")); } begin(); if (alarm) alarmed(); drawScreen(); lying(); for (const w of resting) drawWorm(w); if (claim) drawClaim(); end(); }
   claim = claimed();
   let alarm = 0;
   /** From far away the shut door shows by its big red ball. */

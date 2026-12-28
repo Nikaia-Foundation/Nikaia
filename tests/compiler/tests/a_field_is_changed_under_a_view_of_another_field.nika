@@ -1,0 +1,37 @@
+// Two fields of one value, reached without an index, are apart: one is changed
+// while a view of the other is used. With an index a copy of the text is
+// taken first (#5282); without it the change is refused, in
+// `a_change_of_an_element_under_a_view_of_another_is_refused`.
+struct P { name: String, l: Vec[i64], n: i64 }
+
+fn mk(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	g.push_str("!")
+	return g
+}
+
+fn grow(mut l: Vec[i64]) { l.push(2) }
+
+fn of_one_value() throws {
+	let mut p = P { name: mk("p"), l: [], n: 1 }
+	let x = p.name
+	p.l.push(1)
+	p.n = 3
+	grow(p.l)
+	println(f"{p.l.len()} {p.n} {x}")
+}
+
+fn of_a_list() throws {
+	let mut ps: Vec[P] = [P { name: mk("a"), l: [], n: 1 }, P { name: mk("b"), l: [5], n: 0 }]
+	let x = ps[1].name.clone()
+	ps[0].l.push(1)
+	ps[0].n = 3
+	grow(ps[0].l)
+	println(f"{ps[0].l.len()} {ps[0].n} {x}")
+}
+
+fn main() throws {
+	of_one_value()
+	of_a_list()
+}

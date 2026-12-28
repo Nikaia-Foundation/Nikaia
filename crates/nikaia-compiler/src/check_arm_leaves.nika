@@ -1318,7 +1318,7 @@ impl CheckState {
 			self.hands_over_what_ended(world, value, ty, to, span, ended ?? -1)
 			return
 		}
-		if self.an_element_taken_out(world, value, ty, to, span)
+		if self.an_element_taken_out(world, value, ty, to, span, read_at)
 			|| self.an_element_given_away(world, value, ty, to, span) {
 			return
 		}

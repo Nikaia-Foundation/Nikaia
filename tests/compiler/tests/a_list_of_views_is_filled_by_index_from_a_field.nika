@@ -1,0 +1,23 @@
+// An element of a field, read by an index, is pushed onto a list of views as
+// a view, as the element of a `for` over the field is (#4333).
+struct A { names: Vec[String] }
+
+impl A {
+	fn picked(ref self) -> Vec[ref String] {
+		let mut out: Vec[ref String] = []
+		for n in [1, 0] { out.push(self.names[n]) }
+		return out
+	}
+
+	fn walked(ref self) -> Vec[ref String] {
+		let mut out: Vec[ref String] = []
+		for s in self.names { out.push(s) }
+		return out
+	}
+}
+
+fn main() throws {
+	let a = A { names: ["z", "y"] }
+	for n in a.picked() { println(n) }
+	for n in a.walked() { println(n) }
+}

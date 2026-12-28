@@ -61,6 +61,7 @@ impl CheckState {
 			binding: binding,
 			copy_at: -1,
 			node: -1,
+			index: null,
 		}
 	}
 
@@ -231,28 +232,59 @@ impl CheckState {
 	}
 
 	/// Where a walk or a hand-over recorded from here on stands.
-	fn taken_so_far(ref self) -> (i64, i64) sync {
-		return (self.walked.len(), self.handed.len())
+	fn taken_so_far(ref self) -> CheckTakenSoFar sync {
+		return CheckTakenSoFar {
+			walked: self.walked.len(),
+			handed: self.handed.len(),
+			concatenations: self.flow.pending_concatenations.len(),
+			handles: self.flow.pending_handles.len(),
+		}
 	}
 
 	/// **A branch that leaves the function takes its takings with it**
 	/// (ADR-collections-v4 D40). What was taken inside such a branch is asked about reads up
-	/// to the end of the statement the branch is in, and no further.
-	fn a_branch_that_leaves(ref mut self, from: (i64, i64), exits: bool, span: ref Span) sync {
+	/// to the end of the statement the branch is in, and no further. **So is a
+	/// name beside a `+` and a handle handed on** (#5552), `f() ?? return out +
+	/// "x"`: outside a loop, whose next turn a `continue` may lead to.
+	fn a_branch_that_leaves(
+		ref mut self,
+		from: ref CheckTakenSoFar,
+		exits: bool,
+		span: ref Span,
+	) sync {
 		if !exits {
 			return
 		}
-		let mut at = from.0
+		let mut at = from.walked
 		while at < self.walked.len() {
 			if self.walked[at].until == null {
 				self.walked[at].until = span.end as i64
 			}
 			at = at + 1
 		}
-		at = from.1
+		at = from.handed
 		while at < self.handed.len() {
 			if self.handed[at].until == null {
 				self.handed[at].until = span.end as i64
+			}
+			at = at + 1
+		}
+		if self.repeats.iter().any(fn(around) { around.what == "loop" }) {
+			return
+		}
+		at = from.concatenations
+		while at < self.flow.pending_concatenations.len() {
+			let mut one = self.flow.pending_concatenations.get(at) ?? break
+			if one.taken.until == null {
+				one.taken.until = span.end as i64
+			}
+			at = at + 1
+		}
+		at = from.handles
+		while at < self.flow.pending_handles.len() {
+			let mut one = self.flow.pending_handles.get(at) ?? break
+			if one.taken.until == null {
+				one.taken.until = span.end as i64
 			}
 			at = at + 1
 		}
@@ -389,6 +421,7 @@ impl CheckState {
 		ty: ref Ty,
 		to: String,
 		span: ref Span,
+		read_at: i64,
 	) -> bool sync {
 		if to.starts_with("bound to")
 			|| to.starts_with("assigned")
@@ -401,11 +434,83 @@ impl CheckState {
 		let path = self.an_element_path(world, value, true) ?? return false
 		let stand_in = self.a_part_taken_out(world, path, ty) ?? return false
 		let root = a_root_segment(path)
-		let taken = self.taken(path.clone(), ty.clone(), self.read_seq, to, span)
+		let mut taken = self.taken(path.clone(), ty.clone(), self.read_seq, to, span)
+		taken.index = self.binding_id(the_index_of_an_element(path))
+		// **Taken where it is read** (#5552), as a field is: a later argument
+		// of the same call that reads it finds it gone.
+		match self.read_of_a_list(value, read_at) {
+			null => {},
+			at => match self.reads_on_paths.get(at) {
+				null => {},
+				read => {
+					taken.seq = read.seq
+					taken.choices = read.choices.clone()
+				},
+			},
+		}
 		self.handed.push(taken)
 		self.facts.taken_parts.insert(node_key(value), stand_in)
 		self.a_part_out(root, path, self.handed.len() as i64 - 1)
+		self.taken_inside_a_repeat(world, root, path, ty, to, span)
 		return true
+	}
+
+	/// Which of `reads_on_paths` is the list of the element `value`, `w` in
+	/// `w[0]`; `null` where the list is no name or field.
+	fn read_of_a_list(ref self, value: ref Expr, read_at: i64) -> i64? sync {
+		return match value {
+			Expr::Index { base, .. } => self.flow.read_index.get((node_key(base), read_at)),
+			else => null,
+		}
+	}
+
+	/// **An index reads one element of its list** (#5552): the read of the
+	/// list says which, where a literal or a name does.
+	fn an_element_read(ref mut self, world: ref CheckWorld, expr: ref Expr, span: ref Span) sync {
+		let element = self.an_element_path(world, expr, true)
+		let at = self.read_of_a_list(expr, span.start as i64) ?? return
+		let mut read = self.reads_on_paths.get(at) ?? return
+		read.element = element
+	}
+
+	/// **A list's length is no element of it** (#5552): `w.len()` is the same
+	/// while `w[0]` is out.
+	fn a_length_read(ref mut self, receiver: ref Expr, span: ref Span) sync {
+		let at = self.flow.read_index.get((node_key(receiver), span.start as i64)) ?? return
+		let mut read = self.reads_on_paths.get(at) ?? return
+		read.element = ""
+	}
+
+	/// **The place a plain `=` writes is not read** (#5552).
+	fn a_target_written(ref mut self, target: ref Expr, span: ref Span) sync {
+		let list = self.read_of_a_list(target, span.start as i64)
+		let at = list
+			?? self.flow.read_index.get((node_key(target), span.start as i64))
+			?? return
+		let mut read = self.reads_on_paths.get(at) ?? return
+		read.target = true
+		if list != null && read.element == null {
+			read.element = f"{read.path}[…]"
+		}
+	}
+
+	/// **Whether the assignment `give` gives back what `taken` took** (#5552):
+	/// `w[i]` only where `i` is the same name and still holds the same number.
+	fn gives_it_back(ref self, give: ref CheckGive, taken: ref CheckTaken) -> bool sync {
+		if give.binding != taken.binding || !a_path_revives(give.path, taken.path) {
+			return false
+		}
+		let index = the_index_of_an_element(give.path)
+		if index == "" || a_literal_index(index) {
+			return true
+		}
+		return give.index == taken.index
+			&& !self.written_at.iter().any(fn(written) {
+				written.0 == index
+					&& written.2 == (taken.index ?? -1)
+					&& written.1 >= taken.from
+					&& written.1 < give.at
+			})
 	}
 
 	/// **An element of a list given away where it cannot be taken out**
@@ -422,18 +527,27 @@ impl CheckState {
 		span: ref Span,
 	) -> bool sync {
 		let refusal = self.an_element_refused(world, value, ty, to, span) ?? return false
-		// An element of an element waits too (#4927): `(b[0][0], n)` matched
-		// against a text literal, or under `(ref String, i64)`, only reads it.
+		// A whole element of a list this body owns waits for no view slot: what
+		// would end the list under such a view is not asked. An element of an
+		// element waits too (#4927): `(b[0][0], n)` matched against a text
+		// literal, or under `(ref String, i64)`, only reads it.
 		let deep = match value {
 			Expr::Index { base, .. } => dotted_path(world, base) == null,
 			else => false,
 		}
-		if to.starts_with("put into a tuple") && (deep || a_name_or_a_field(value)) {
+		if to.starts_with("put into a tuple")
+			&& (deep || a_name_or_a_field(value) || self.an_element_of_a_loan(world, value)) {
 			self.flow.element_parts_in_tuples.push((node_key(value), refusal))
 			return false
 		}
 		self.findings.push(refusal)
 		return true
+	}
+
+	/// Whether a place is read out of `self` or of what is only lent here.
+	fn an_element_of_a_loan(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let root = self.rooted_at(world, value) ?? return false
+		return root == "self" || self.lent_here(root)
 	}
 
 	/// **The refusals of a `??` over parts of a list's element** (#4597), said
@@ -480,24 +594,34 @@ impl CheckState {
 		}
 		let mut list: String = ""
 		let mut at: String = ""
+		// Whether `list` is itself an element, or read out of a call (#4927).
 		let mut inside = false
 		// **A field of the element is the element's** (#3320): `E { v:
 		// ns[0].raw }` where `E.v` must own its text gives away a part of
 		// what `ns` keeps, as `E { v: ns[0] }` gives away the whole.
 		let mut element = value
 		let mut fields: String = ""
-		// So is one put into a tuple (#3516), unless a view slot lends it:
-		// that is known only once the tuple's own slot is, so its `NK1131`
-		// waits for the body's end (`element_parts_in_tuples_said`).
+		// So is one put into a tuple (#3516) or a list (#5106). A tuple's view
+		// slot lends what it is given: that is known only once the tuple's own
+		// slot is, so its `NK1131` waits for the body's end
+		// (`element_parts_in_tuples_said`).
 		// And one given to `??` (#4597), which moves it as they do.
 		// A field a `??` reads, `ps[at].code ?? return null`, is asked there.
 		let to_a_fallback = to == "moved by `??`"
+		let into_a_literal = to.starts_with("stored in")
+			|| to.starts_with("put into a tuple")
+			|| to.starts_with("put into a list")
+		let kept = into_a_literal
+			|| to.starts_with("passed to")
+			|| to.starts_with("put into a variant")
 		let mut peeling = !to.starts_with("given to `??`")
+		let mut peeled = 0
 		while peeling {
 			match element {
 				Expr::Field { base, name, .. } => {
 					fields = f".{world.words.resolve(name)}{fields}"
 					element = base
+					peeled += 1
 				},
 				else => {
 					peeling = false
@@ -510,18 +634,19 @@ impl CheckState {
 					|| self.facts.bytes_cuts.contains(node_key(element)) {
 					return null
 				}
-				// **The list may be an element itself** (#4927): `b[0][0]`,
+				// **The list may be an element itself** (#4927, #5106): `b[0][0]`,
 				// `b[0].cells[0]`, `rows()[0]`. Nothing else asks about such
 				// a one, whoever holds the outer list.
-				inside = dotted_path(world, base) == null
-				list = dotted_path(world, base) ?? written_expression(world.words, base)
-				at = match index {
-					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
-						f"{n}"
+				match dotted_path(world, base) {
+					null => {
+						list = an_element_place(world, base) ?? written_expression(world.words, base)
+						inside = true
 					},
-					Expr::Variable(name, _) => world.words.resolve(name).clone(),
-					else => "…",
+					path => {
+						list = path.clone()
+					},
 				}
+				at = an_index_written(world, index)
 			},
 			else => return null,
 		}
@@ -529,11 +654,17 @@ impl CheckState {
 		// no other rule asks, and what it keeps is gone with the statement.
 		if !inside && !takes_a_made_list(element) {
 			let root = self.rooted_at(world, element) ?? return null
-			// A lent list's element is `NK1131`'s already (#738), but for a
-			// `??`.
+			// **A lent list's element handed back or passed is asked where
+			// that is** (#738, #792: `check_core_a_lent_place_given_away`),
+			// which knows a name's list and one field of its element, and not
+			// `self`. A literal asks nothing itself (#5106), so its parts are
+			// asked here; nor is an element of an element (#4927), nor one a
+			// `??` moves.
 			if !to_a_fallback
+				&& !into_a_literal
+				&& self.an_element_of_a_loan(world, element)
 				&& self.ended_binding_read(element) == null
-				&& (root == "self" || self.lent_here(root)) {
+				&& (!kept || (root != "self" && peeled < 2)) {
 				return null
 			}
 		}
@@ -614,8 +745,8 @@ impl CheckState {
 		return false
 	}
 
-	/// **The parts of a list's element put into a tuple no view slot lent**
-	/// (#3516): `es.push((1, ns[0].raw))` gives away what `ns` keeps, as
+	/// **An element, or a part of one, put into a tuple no view slot lent**
+	/// (#3516, #5106): `es.push((1, ns[0].raw))` gives away what `ns` keeps, as
 	/// `(1, ns[0])` does; `(1, ns[0].raw)` under `(i64, ref String)`, or
 	/// matched against a text literal, only reads it. Asked where the body
 	/// ends, when every tuple's slot is known.
@@ -710,7 +841,9 @@ impl CheckState {
 	/// arm of a choice the taking stood in; not past a branch that left the
 	/// function; and touching what was taken. Nothing where an assignment gave it
 	/// back first - in the same statement too, since `name = f(name)` writes after
-	/// it reads. **Only an assignment to the binding that was taken** (#4806): a
+	/// it reads. **What an assignment's own right side reads, it reads before**
+	/// (#5552): `p.s = f"x{p.s}"` after `keep(p.s)` finds it gone, and the
+	/// place it writes is no read. **Only an assignment to the binding that was taken** (#4806): a
 	/// `let` of the same name makes another one. One in another arm of a choice
 	/// than the taking (#3985), `else { n = null }` beside `then { keep(n ?? d) }`,
 	/// gives `n` a value only on the path that did not take it. **A read where
@@ -726,8 +859,9 @@ impl CheckState {
 			if taken.until != null {
 				before_the_end = read.at < (taken.until ?? 0)
 			}
-			if a_path_overlaps(read.path, taken.path)
-				&& read.binding == taken.binding
+			if read.binding == taken.binding
+				&& read.touches(taken.path)
+				&& !read.only_writes(taken.path)
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
 				&& !self.flow.landed_reads.contains(at)
@@ -752,15 +886,14 @@ impl CheckState {
 		}
 		let used = self.reads_on_paths[best].at
 		for give in self.gives {
-			if a_path_revives(give.path, taken.path)
-				&& give.binding == taken.binding
+			if self.gives_it_back(give, taken)
 				&& give.at >= taken.from
-				&& give.at <= used
+				&& give.at < used
 				&& !choices_apart(give.choices, taken.choices) {
 				return null
 			}
 		}
-		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone(), index: best }
+		return CheckUse { at: used, path: self.reads_on_paths[best].shown(), index: best }
 	}
 
 	/// **What a `let` keeps of lambdas** (Part I 6.6, #5724): its name runs
@@ -945,6 +1078,8 @@ impl CheckState {
 			choices: self.branch.clone(),
 			seq: self.read_seq,
 			binding: binding,
+			element: null,
+			target: false,
 		})
 	}
 
@@ -1257,6 +1392,21 @@ impl CheckState {
 			self.facts.taken_parts.insert(node, (stand_in ?? "").clone())
 			self.a_part_out(root, path, self.handed.len() as i64 - 1)
 		}
+		self.taken_inside_a_repeat(world, root, path, ty, to, span)
+	}
+
+	/// `path`, a name or a part of `root`, handed over inside a loop or a
+	/// lambda `root` is declared outside of: said now, or held until the loop
+	/// has been seen.
+	fn taken_inside_a_repeat(
+		ref mut self,
+		world: ref CheckWorld,
+		root: String,
+		path: String,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) sync {
 		let bound = self.frame_of(root)
 		if bound < 0 {
 			return
@@ -1627,6 +1777,7 @@ impl CheckState {
 			binding: read.binding,
 			copy_at: -1,
 			node: -1,
+			index: null,
 		}
 		self.a_handle_pending(name, node, "", false, false, taken)
 	}
@@ -1652,6 +1803,7 @@ impl CheckState {
 			binding: read.binding,
 			copy_at: -1,
 			node: -1,
+			index: null,
 		}
 		self.facts.texts_read_again.insert(node)
 		self.a_handle_pending(name, node, "", false, true, taken)
@@ -1682,6 +1834,7 @@ impl CheckState {
 			binding: self.binding_id(name),
 			copy_at: -1,
 			node: -1,
+			index: null,
 		}
 		self.a_handle_pending(name, node, name, false, false, taken)
 	}
@@ -1708,6 +1861,7 @@ impl CheckState {
 			binding: self.binding_id(name),
 			copy_at: -1,
 			node: -1,
+			index: null,
 		}
 		self.a_handle_pending(name, task, name, true, false, taken)
 	}
@@ -1728,6 +1882,7 @@ impl CheckState {
 			binding: self.binding_id(name),
 			copy_at: -1,
 			node: -1,
+			index: null,
 		}
 		self.a_handle_pending(name, lambda, name, true, true, taken)
 	}
@@ -2219,7 +2374,7 @@ impl CheckState {
 								&& a_path_revives(give.path, out.subject))
 								|| (!out.whole
 										&& a_path_revives(give.path, out.part)
-										&& (give.binding ?? -1) == out.binding)) {
+										&& self.gives_it_back(give, taken))) {
 											held.push(give.choices.clone())
 										}
 				}
@@ -2448,7 +2603,7 @@ fn read_of_it_within(
 	return read.at >= from
 		&& read.at < end
 		&& (read.binding ?? -1) == binding
-		&& a_path_overlaps(read.path, path)
+		&& read.touches(path)
 }
 
 // The copy of `path` the help of `NK2105` suggests: `t?.clone()` for an
@@ -2458,6 +2613,32 @@ fn a_copy_said(path: String, ty: ref Ty) -> String {
 		return f"{path}?.clone()"
 	}
 	return f"{path}.clone()"
+}
+
+/// **A list as the source names it**, an element of another list and its
+/// fields included: `xs`, `h.xs`, `xs[0].rows` (#5106).
+fn an_element_place(world: ref CheckWorld, place: ref Expr) -> String? sync {
+	return match place {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		Expr::Field { base, name, .. } => {
+			let held = an_element_place(world, base) ?? return null
+			f"{held}.{world.words.resolve(name)}"
+		},
+		Expr::Index { base, index, .. } => {
+			let held = an_element_place(world, base) ?? return null
+			f"{held}[{an_index_written(world, index)}]"
+		},
+		else => null,
+	}
+}
+
+/// An index as a message writes it: a literal or a name, else `…`.
+fn an_index_written(world: ref CheckWorld, index: ref Expr) -> String sync {
+	return match index {
+		Expr::LitInt { value, negative, .. } => if negative { f"-{value}" } else { f"{value}" },
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => "…",
+	}
 }
 
 // Why the help of a hand-over offers no copy (Part I 4.7): what

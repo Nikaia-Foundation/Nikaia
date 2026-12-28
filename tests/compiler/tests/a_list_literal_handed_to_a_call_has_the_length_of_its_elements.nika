@@ -1,0 +1,10 @@
+// A list written directly as an argument has the length of its elements, for
+// a claim about the parameter's length as for a list bound to a name (#5219).
+
+fn plain(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn main() throws {
+	println(f"{plain([4, 5], 1)} {plain([4, 6, 7], 2)}")
+}

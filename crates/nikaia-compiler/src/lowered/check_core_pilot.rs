@@ -343,7 +343,7 @@ pub(crate) fn check_core_a_compound_write_to_a_map_slot<H: CheckHost>(state: &mu
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let read = check_core_expr(state, world, host, target, span);
             check_narrow_written_through(state, target);
-            let nullable = matches!(read, Ty::Nullable(_));
+            let nullable = matches!(read, Ty::Nullable(_)); ::core::mem::drop(read);
             if !nullable { return; }
             let slot = format!("{}[{}]", check_walked_written(base, world.words), check_walked_written(index, world.words));
             let notes: Vec<String> = vec![String::from("A missing key is normal, not a bug, so this line has to say what a missing key counts as.")];
@@ -434,7 +434,7 @@ pub(crate) fn check_core_walked_call<H: CheckHost>(state: &mut CheckState, world
             continue;
         }
         parts.push(check_core_argument_part(state, world, host, &name, parameter, &signature, place, found, unsafe { nikaia_std::proven::read(&args, (place) as usize) }, span));
-    }
+    } ::core::mem::drop(names); ::core::mem::drop(handed); ::core::mem::drop(slots);
     check_core_keep_copy(state, name, if own { call } else { -1 }, &parts);
     out
 }
@@ -449,7 +449,7 @@ pub(crate) fn check_core_argument_part<H: CheckHost>(state: &mut CheckState, wor
     if listed && unsafe { nikaia_std::proven::read(&taken, (place) as usize) }.0 == "" {
         let written = check_core_type_argument(state, world, arg, name, span);
         state.findings.truncate(nikaia_std::count::of(before));
-        if !written.is_unknown() { return check_core_part(state, world, &written, false); }
+        if !written.is_unknown() { return check_core_part(state, world, &written, false); } ::core::mem::drop(written);
         let several = check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&name)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -493,7 +493,7 @@ pub(crate) fn check_core_walk_given(pattern: &Ty, actual: &Ty, parameter: &str) 
                 for one in args.iter() {
                     let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let held = check_core_walk_given(one, &part, parameter);
-                    if held.is_some() { return std::convert::identity(held); }
+                    if held.is_some() { return std::convert::identity(held); } ::core::mem::drop(held);
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 return None;
@@ -510,7 +510,7 @@ pub(crate) fn check_core_walk_given(pattern: &Ty, actual: &Ty, parameter: &str) 
                 for one in each.iter() {
                     let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let held = check_core_walk_given(one, &part, parameter);
-                    if held.is_some() { return std::convert::identity(held); }
+                    if held.is_some() { return std::convert::identity(held); } ::core::mem::drop(held);
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 return None;
@@ -626,7 +626,7 @@ pub(crate) fn check_core_keep_copy(state: &mut CheckState, name: String, call: i
     }
     if call >= 0 {
         let turn: Option<CheckUnrolling> = check_core_turn_here(&state);
-        if turn.is_some() { state.facts.turn_calls.insert(format!("{} {}", call, check_turn_named(turn.as_ref().unwrap())), check_specialised(&name, &on)); }
+        if turn.is_some() { state.facts.turn_calls.insert(format!("{} {}", call, check_turn_named(turn.as_ref().unwrap())), check_specialised(&name, &on)); ::core::mem::drop(turn); } else { ::core::mem::drop(turn); }
         state.facts.unrolled_calls.insert(call, check_specialised(&name, &on));
         state.facts.open_copies.remove(&call);
     }
@@ -914,7 +914,7 @@ pub(crate) fn check_core_slots(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     for param in signature.params.iter() {
         if param.0 == "" { out.push(at); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
+    } ::core::mem::drop(signature);
     out
 }
 
@@ -1035,7 +1035,7 @@ pub(crate) fn check_core_a_mut_parameter_given_away<H: CheckHost>(state: &mut Ch
         _ => return,
     };
     let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if !local.changing { return; }
+    if !local.changing { return; } ::core::mem::drop(local);
     let ty = check_core_expr(state, world, host, value, span);
     if ty.is_a_view() && what == "handed back" {
         let notes: Vec<String> = vec![nikaia_std::block::Text::from(format!("`mut {}: {}` changes the caller's view in place, so handing it back hands back a view of the caller's view.", name, ty.shown()).to_string())];
@@ -1606,10 +1606,10 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         }, || Ty::Unknown);
         let as_handed: Option<Ty> = state.kind_narrowed(&handed);
         if as_handed.is_some() && check_steps_fits(state, &got, nikaia_std::index::or(as_handed.as_ref(), || &Ty::Unknown)) {
-            state.a_value_takes_the_arms_type(&handed);
+            ::core::mem::drop(as_handed); state.a_value_takes_the_arms_type(&handed);
             state.kind_test_hands_back(&handed, &arm.body);
             got = handed;
-        }
+        } else { ::core::mem::drop(as_handed); }
         match tested_before {
             None => { state.narrowing.tests.remove(nikaia_std::index::as_text(&subject)); },
             Some(ref before) => { state.narrowing.tests.insert(nikaia_std::block::Text::from(subject.to_string()), nikaia_std::block::Text::from(before.to_string())); },
@@ -1631,7 +1631,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
                 None => { state.type_parameters.remove(nikaia_std::index::as_text(&one.0)); },
                 Some(before) => { state.type_parameters.insert(nikaia_std::block::Text::from(one.0.to_string()), before.copy_owned()); },
             }
-        }
+        } ::core::mem::drop(narrowed_before);
         answered.push(CheckArm { tail: Some(&arm.body), ty: got.clone() });
         state.arm_types.insert(id_of(check_peeled(&arm.body)) as i64, got.clone());
         if !any {

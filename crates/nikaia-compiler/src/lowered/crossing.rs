@@ -246,9 +246,9 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     calls.insert(String::from("a::loops"), vec![String::from("a::loops")]);
     let way = reaches_a_thread("a::run", &calls);
     let expected: Option<Vec<String>> = Some(vec![String::from("a::helper"), String::from("tokio::spawn")]); #[allow(clippy::redundant_locals)] let way = way;
-    if !(way == expected) { nikaia_std::abort::assertion_failed("assert(way == expected)", None, &[("way", (&&nikaia_std::abort::Operand(&(way))).shown()), ("expected", (&&nikaia_std::abort::Operand(&(expected))).shown()), ]) };
+    if !(way == expected) { nikaia_std::abort::assertion_failed("assert(way == expected)", None, &[("way", (&&nikaia_std::abort::Operand(&(way))).shown()), ("expected", (&&nikaia_std::abort::Operand(&(expected))).shown()), ]) }; ::core::mem::drop(way);
     let round = reaches_a_thread("a::loops", &calls);
-    if !(round.is_none()) { nikaia_std::abort::assertion_failed("assert(round == null)", None, &[("round", (&&nikaia_std::abort::Operand(&(round))).shown()), ]) };
+    if !(round.is_none()) { nikaia_std::abort::assertion_failed("assert(round == null)", None, &[("round", (&&nikaia_std::abort::Operand(&(round))).shown()), ]) }; ::core::mem::drop(round);
     calls.insert(String::from("b::helper"), vec![]);
     let ambiguous = the_crates_own("helper", &calls);
     if !(ambiguous.is_none()) { nikaia_std::abort::assertion_failed("assert(ambiguous == null)", None, &[("ambiguous", (&&nikaia_std::abort::Operand(&(ambiguous))).shown()), ]) };

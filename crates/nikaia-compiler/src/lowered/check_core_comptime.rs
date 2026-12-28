@@ -59,7 +59,7 @@ pub(crate) fn check_core_comptime_declared_below(state: &CheckState, world: &Che
             return Some(format!("::core::option::Option<{}>", held));
         },
         _ => { },
-    }
+    } ::core::mem::drop(arrives);
     nikaia_std::index::or_maybe(rust_constant_type(world.library, want), || nikaia_std::index::or_maybe(state.declared_below(world, want), || check_core_comptime_struct_named(want, evaluated)))
 }
 
@@ -123,9 +123,9 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
                 let part_found: Ty = nikaia_std::index::or(nth_type(&declared, at), || Ty::Unknown).clone();
                 let one: Option<BuildValue> = Some(part.clone());
                 let held = match check_core_comptime_value_below(world, &part_found, (one).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                each.push(held);
+                each.push(held); ::core::mem::drop(part_found);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
+            } ::core::mem::drop(declared);
             return Some(tuple_spelled(&each));
         },
         BuildValue::Struct { name, .. } => { return Some(nikaia_std::block::Text::from(name.to_string())); },
@@ -283,10 +283,10 @@ pub(crate) fn check_core_comptime_turned(state: &CheckState, world: &CheckWorld<
             let read = world.words.resolve(name);
             if read == "name" { return Expr::LitStr { text: nikaia_std::block::Text::from(turn.field.name.to_string()), id: fresh_id() }; }
             if read == "changes" && turn.walks.ends_with("::functions") {
-                let key = format!("{}::{}", nikaia_std::block::Text::from(turn.on.replace("::functions", "")), turn.field.name);
+                let key = format!("{}::{}", nikaia_std::block::Text::from(turn.on.replace("::functions", "")), turn.field.name); ::core::mem::drop(turn);
                 let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return kept };
                 return Expr::LitBool(touches_change(contract), fresh_id());
-            }
+            } ::core::mem::drop(turn);
             kept
         },
         Expr::Call { func, args, config, id } => { let func = nikaia_std::boxed::open(func); let id = *id; Expr::Call { func: nikaia_std::block::Boxed::new(func.clone()), args: check_core_comptime_all_turned(state, world, args), config: config.copy_owned(), id } },
@@ -410,22 +410,22 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         };
         let here = nikaia_std::index::or(check_core_turn_of(&state, nikaia_std::index::or(local.as_deref(), || "")), || here.into());
         if local.is_some() && (here.walks == "$params" || here.walks.ends_with("::functions")) {
-            let named = nikaia_std::index::or(local, || "".into());
+            ::core::mem::drop(walked); let named = nikaia_std::index::or(local, || "".into());
             state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads more of `{}` than a `comptime` can: in a loop over `{}`, that is `.name` of a function and of its parameters, and `.changes`.", named, nikaia_std::index::or(state.flow.unrolling.as_ref().map(|__nikaia_it| __nikaia_it.walks.as_str()), || ""))], Some(format!("Write `let {} = …` to compute it while the program runs.", bound))));
             waits_for_a_turn = true;
         } else if local.is_some() && here.on.starts_with("fn(") {
-            let named = nikaia_std::index::or(local, || "".into());
+            ::core::mem::drop(walked); let named = nikaia_std::index::or(local, || "".into());
             state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads the parameter `{}` of a function written where it's handed over, and a function without a name can't be named in the program that computes it.", named)], Some(format!("Give the function a name (`fn …` beside the others) and hand that over, or write `let {} = …` to compute it while the program runs.", bound))));
             waits_for_a_turn = true;
         } else if left.len() > 1 {
-            let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { format!("`{}`", one) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(" and "));
+            ::core::mem::drop(walked); let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { format!("`{}`", one) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(" and "));
             state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads more than the name of each of {}, and the program that computes it stands at the field of one loop.", named)], Some(format!("Write `let {} = …` to compute it while the program runs.", bound))));
             waits_for_a_turn = true;
         } else if local.is_some() {
             read = comptime_turn_marked(&here.on, &here.field.name, nikaia_std::index::or(local.as_deref(), || ""), &read);
             marked = true;
         }
-    }
+    } else { ::core::mem::drop(walked); }
     let mut folded: Option<CheckConstant> = None;
     if !waits_for_a_turn && !marked && !fails { folded = state.constant_of(world, &read); }
     let mut fold_type: Option<String> = None;
@@ -614,7 +614,7 @@ pub(crate) fn check_core_comptime_can_fail(state: &mut CheckState, world: &Check
     if !met.fallible { return false; }
     let forbidden = comptime_culprit(world.words, value, world.own, &mut |key| {
         let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
-        bt_may_not_run(&contract).is_some()
+        bt_may_not_run(contract).is_some()
     });
     if forbidden.is_some() { return false; }
     let (grammars, _) = host_grammars_and_enums(world);
@@ -952,7 +952,7 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
         }
         state.findings.truncate(nikaia_std::count::of(from));
         let refused = !kept.is_empty();
-        for one in kept.iter() { state.findings.push(one.clone()); }
+        for one in kept.iter() { state.findings.push(one.clone()); } ::core::mem::drop(kept);
         if refused {
             whole = false;
             continue;
