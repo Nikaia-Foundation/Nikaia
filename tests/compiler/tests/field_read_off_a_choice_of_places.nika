@@ -1,0 +1,39 @@
+// A field read off a choice of local places leaves them where they are, as
+// `p.a.s` does (#5977); a field a callee keeps takes the place's part.
+struct S { bytes: Vec[i64] }
+struct A { s: S, n: i64 }
+struct Two { a: A, b: A }
+
+fn two() -> Two {
+	return Two { a: A { s: S { bytes: [1] }, n: 1 }, b: A { s: S { bytes: [1, 2] }, n: 2 } }
+}
+
+fn yes() -> bool { return true }
+
+fn count(v: Vec[i64]) -> i64 { return v.len() }
+
+fn eat(keep s: S) -> S { return s }
+
+fn pick() -> S {
+	let p = two()
+	return (if yes() { p.a } else { p.b }).s
+}
+
+fn main() throws {
+	let p = two()
+	println((if yes() { p.a } else { p.b }).s.bytes.len())
+	println((if yes() { p.a } else { p.b }).n)
+	println(count((if yes() { p.a } else { p.b }).s.bytes))
+	for x in (if yes() { p.b } else { p.a }).s.bytes {
+		println(x)
+	}
+	let n = (if yes() { p.a } else { p.b }).s
+	println(n.bytes.len())
+	println(p.a.s.bytes.len())
+	println(pick().bytes.len())
+	let list = [two().a, two().b]
+	let m = (if yes() { list[0] } else { list[1] }).s
+	println(m.bytes.len() + list[1].s.bytes.len())
+	let q = two()
+	println(eat((if yes() { q.a } else { q.b }).s).bytes.len())
+}

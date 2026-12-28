@@ -130,7 +130,7 @@ impl EmitState {
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&at), || -1);
         if how >= 0 {
-            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two(&self.some_tail_opens(at), ")") } else { emit_two("", "") };
+            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two(&self.some_tail_opens(at), ")") } else if self.facts.lent_arm_leaves.contains_key(&at) { emit_two(&if nikaia_std::index::or(self.facts.lent_arm_leaves.get(&at), || false) { "nikaia_std::arm::Arm::Own(" } else { "nikaia_std::arm::Arm::View(" }, ")") } else if !nikaia_std::index::or(self.facts.mixed_leaves.get(&at), || true) { emit_two("nikaia_std::either_text::either(", ")") } else { emit_two("", "") };
             if self.facts.run_option_results.contains(&at) && self.emit_expr_run_put_back(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
             match node {
                 Expr::Variable(name, _) => {
@@ -429,7 +429,7 @@ impl EmitState {
             return Ok(());
         }
         if self.facts.moved_reads.contains(&key) {
-            out.push("&{ ");
+            out.push(&if self.facts.mut_arm_reads.contains(&key) { String::from("&mut { ") } else { String::from("&{ ") });
             self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
             out.push(" }");
             return Ok(());
@@ -490,7 +490,7 @@ impl EmitState {
         let at = node_key(node);
         if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
         if self.facts.lent_heads.contains(&at) { out.push("&*"); }
-        let changed = self.facts.mut_arm_reads.contains(&at);
+        let changed = self.facts.mut_arm_reads.contains(&at) && !self.facts.moved_reads.contains(&at);
         if changed { out.push("&mut "); }
         let flow = if changed { flow.place() } else { flow };
         let outer = out.postfix_at;

@@ -411,9 +411,15 @@ fn check_core_field[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let mut read = check_core_expr(state, world, host, base, span)
-	// **A choice a field is read off is lent** (ADR-views-v5 D5, #5761).
+	// **A choice a field is read off is lent** (ADR-views-v5 D5, #5761), as
+	// reading `p.a.s` leaves `p.a` where it is (#5977). What keeps the field
+	// takes it out of the choice (`a_lent_base_taken`).
 	if !safe && is_a_choice(base) {
-		read = state.lent_choice_read(world, base, false) ?? read
+		let lent = state.lent_choice_read(world, base, true)
+		if lent != null {
+			state.flow.lent_bases.insert(node_key(base))
+			read = lent ?? read
+		}
 	}
 	let mut got = check_core_field_walked(state, world, host, expr, safe, base, read, name, span)
 	// **A path of fields a `null` test proved is read as the `T`** (ADR-382).

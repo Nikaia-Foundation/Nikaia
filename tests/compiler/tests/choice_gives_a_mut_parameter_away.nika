@@ -1,0 +1,10 @@
+// A `mut` parameter whole in one arm of a `let` is given away, as `let got = k`
+// gives it (#5351): `NK1131`.
+fn g(mut k: Vec[i64], f: bool) -> i64 {
+	let got = if f { k } else { [] }
+	return got.len()
+}
+fn main() throws {
+	let mut b = [7, 8]
+	println(g(b, true))
+}

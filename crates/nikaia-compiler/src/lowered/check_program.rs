@@ -15,7 +15,7 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     let outer_grown_only = state.flow.grown_only_text.copy_owned();
     state.flow.grown_only_text = grown_only_text_of(world.here.words, body);
     let outer_kept = state.flow.kept_names.copy_owned();
-    state.flow.kept_names = check_function_kept_names(world, body);
+    state.flow.kept_names = check_function_kept_names(&state, world, body);
     let outer_homes = state.flow.homes.copy_owned();
     let outer_home_types = state.flow.home_types.copy_owned();
     check_function_homes(state, world, body, None);

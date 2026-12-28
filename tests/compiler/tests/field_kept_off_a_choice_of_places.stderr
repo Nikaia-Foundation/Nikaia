@@ -1,0 +1,10 @@
+error[NK2105]: You're using `p.a.s.bytes`, but `p.a` was passed to `eat`, which keeps it.
+   --> tests/field_kept_off_a_choice_of_places.nika:16:2
+    |
+ 16 | 	println(q.bytes.len() + p.a.s.bytes.len())
+    |  ^
+    |
+    = note: `p.a` is an `A`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.a.clone()`.
+

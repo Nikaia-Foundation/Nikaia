@@ -1605,18 +1605,29 @@ fn check_core_a_mut_parameter_given_away[H: CheckHost](
 	if what == "handed back" {
 		way = " to return"
 	}
+	state.findings.push(check_core_a_mut_parameter_kept(name, ty, way, span))
+}
+
+/// The `NK1131` of a `mut` parameter `name` of type `ty` given away; `way` says
+/// what the copy it names instead is for.
+fn check_core_a_mut_parameter_kept(
+	name: String,
+	ty: ref Ty,
+	way: String,
+	span: ref Span,
+) -> CheckFinding sync {
 	let notes: Vec[String] = [f"`mut {name}` is passed as `ref mut`, so the caller's `{ty.shown()}` is changed in place and stays the caller's. Giving it away would take it from them."]
 	// **Views-3 has no `keep mut`** (#1486): a function that uses up the
 	// value takes it `keep` and changes a local of its own, since a plain
 	// parameter it changes is `NK1138`.
 	let help: String = f"Write `{name}.clone()` for a copy{way}, or, if the function is meant to use up its value, take `keep {name}` and change a local of its own: `let mut own = {name}`."
-	state.findings.push(check_refusal(
+	return check_refusal(
 		"NK1131",
 		span,
 		f"You can't give away `{name}` here: a `mut` parameter is only borrowed.",
 		notes,
 		help,
-	))
+	)
 }
 
 /// `NK1282`: an entry handed neither text (a `String`, or a mapping, which is

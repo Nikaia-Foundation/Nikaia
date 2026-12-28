@@ -2554,6 +2554,37 @@ pub(crate) fn bind_lent_payloads(pattern: &MatchPattern, scrutinee: &Expr, ask: 
     }
 }
 
+pub(crate) fn gives_the_place_a_value(body: &Expr, scrutinee: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let read = match field_path_words(scrutinee, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut blocks: Vec<&Block> = vec![];
+    for each in check_visit_expr_blocks(body) { blocks.extend(check_visit_blocks_within(each)); }
+    for block in blocks.iter() {
+        let block = *block;
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Assign { target, op, .. } => {
+                    let written = match field_path_words(target, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if op.is_none() && a_path_revives(&written, &read) { return true; }
+                },
+                _ => { },
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn field_path_words(place: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    match place {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let held = match field_path_words(base, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}.{}", held, ask.names.resolve(name)))
+        },
+        _ => None,
+    }
+}
+
 #[inline(always)]
 pub(crate) fn payload_text(variant: &str, field: &str, at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<bool> {
     if at >= 0 {
@@ -2802,7 +2833,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_145888 = nikaia_std::tether::Keep::new();
+                let __keep_147148 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -6531,9 +6562,10 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
                 let mut bound = bind_static_payloads(&arm.pattern, ask, walk);
                 bind_tuple_parts(&arm.pattern, &scrutinee, ask, walk);
                 bind_whole_name(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk);
-                let some_from = bind_some_payload(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk);
+                let taken = gives_the_place_a_value(&arm.body, value, ask);
+                let some_from = if taken && !scrutinee.still { None } else { bind_some_payload(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk) };
                 if some_from.is_some() { bound = true; }
-                bind_lent_payloads(&arm.pattern, value, ask, walk);
+                if !taken { bind_lent_payloads(&arm.pattern, value, ask, walk); }
                 if arm.guard.is_some() {
                     let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                     tier_expr(guard, ask, walk);
@@ -10725,7 +10757,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_544026 = nikaia_std::tether::Keep::new();
+    let __keep_545511 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

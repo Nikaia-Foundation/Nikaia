@@ -392,7 +392,7 @@ pub(crate) fn changes_only_text(method: &str) -> bool { method == "push_str" || 
 pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &winnow_grammar::InternerContext, body: &Block) {
     if state.facts.given_names.is_empty() { return; }
     let mut leaving: Vec<&Expr> = vec![];
-    check_function_leaving_in(body, &mut leaving);
+    check_function_leaving_in(body, words, &collections::BTreeSet::new(), &mut leaving);
     for each in visited_in_block(body) {
         match each {
             Expr::Return(value, _) => {
@@ -433,10 +433,13 @@ pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &winno
     }
 }
 
-pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn check_function_kept_names(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeSet<String> {
     let words = world.here.words;
+    let mut lent: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if state.changing_self { lent.insert(String::from("self")); }
+    for frame in state.scope.iter() { for local in frame.iter() { if local.changing { lent.insert(nikaia_std::block::Text::from(local.name.to_string())); } } }
     let mut leaving: Vec<&Expr> = vec![];
-    check_function_leaving_in(body, &mut leaving);
+    check_function_leaving_in(body, words, &lent, &mut leaving);
     if !body.stmts.is_empty() {
         match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node {
             Stmt::Expr(value) => { leaving.push(value); },
@@ -519,9 +522,24 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
                             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                         }
                     },
+                    Expr::Path(segments, _) => { if a_variant_path(state, world, segments) { leaving.reserve(args.iter().size_hint().0); for arg in args.iter() { leaving.push(arg); } } },
                     _ => { },
                 }
             },
+            Expr::If { then_branch, else_branch, .. } => {
+                check_function_block_tail(then_branch, &mut leaving);
+                match else_branch {
+                    None => { },
+                    Some(other) => { check_function_block_tail(other, &mut leaving); },
+                }
+            },
+            Expr::Match { arms, .. } => {
+                leaving.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
+                    let comes_to = &arm.body;
+                    leaving.push(comes_to);
+                }
+            },
+            Expr::Block(block, _) => { check_function_block_tail(block, &mut leaving); },
             _ => { },
         }
     }
@@ -844,7 +862,16 @@ pub(crate) fn check_function_from_params(world: &CheckWorld<'_, '_, '_, '_, '_, 
     out
 }
 
-pub(crate) fn check_function_leaving_in<'a>(block: &'a Block, out: &mut Vec<&'a Expr>) {
+pub(crate) fn check_function_block_tail<'a>(block: &'a Block, out: &mut Vec<&'a Expr>) {
+    if !block.stmts.is_empty() {
+        match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
+            Stmt::Expr(value) => { out.push(value); },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn check_function_leaving_in<'a>(block: &'a Block, words: &winnow_grammar::InternerContext, lent: &collections::BTreeSet<String>, out: &mut Vec<&'a Expr>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Return(value) => {
@@ -855,13 +882,16 @@ pub(crate) fn check_function_leaving_in<'a>(block: &'a Block, out: &mut Vec<&'a 
             },
             Stmt::Assign { target, value, .. } => {
                 match target {
-                    Expr::Variable(_, _) => { },
+                    Expr::Variable(name, _) => {
+                        let name = *name;
+                        if lent.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { out.push(value); }
+                    },
                     _ => { out.push(value); },
                 }
             },
             _ => { },
         }
-        for inner in check_visit_stmt_blocks(&stmt.node) { check_function_leaving_in(inner, out); }
+        for inner in check_visit_stmt_blocks(&stmt.node) { check_function_leaving_in(inner, words, lent, out); }
     }
 }
 
@@ -1403,7 +1433,10 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
             if !lending {
                 if !tail_view {
                     state.narrowed_reads_given_back(value);
-                    if !expected.is_a_view() { state.a_proved_base_given_back(world, value, &shown); }
+                    if !expected.is_a_view() {
+                        state.a_proved_base_given_back(world, value, &shown);
+                        state.a_lent_base_given_back(world, value, &shown, span);
+                    }
                 }
                 if !tail_view && !expected.is_a_view() { for leaf in state.value_leaves(world, value) { state.a_text_bytes_kept(world, leaf); } }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
@@ -1635,7 +1668,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let outer_grown_only = state.flow.grown_only_text.copy_owned();
     state.flow.grown_only_text = grown_only_text_of(world.here.words, body);
     let outer_kept = state.flow.kept_names.copy_owned();
-    state.flow.kept_names = check_function_kept_names(world, body);
+    state.flow.kept_names = check_function_kept_names(&state, world, body);
     let outer_homes = state.flow.homes.copy_owned();
     let outer_home_types = state.flow.home_types.copy_owned();
     check_function_homes(state, world, body, (expected).as_ref());

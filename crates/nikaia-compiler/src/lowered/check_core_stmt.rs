@@ -2017,7 +2017,9 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let chosen_view: Option<Ty> = if choosing && !changing_choice { state.lent_choice_bound(world, value, kept_name) } else { None };
     let lent_choice = chosen_view.is_some() || changing_choice;
     if lent_choice || lent_by_arms { check_core_stmt_lent_names(state, world, names); }
-    if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part { check_core_stmt_lent_let(state, world, names, span); } else if lent_choice || lent_by_arms { } else if over_part == 1 && state.takes_away(world, &found) { } else if over_part == 2 && state.takes_away(world, &found) {
+    let a_field_viewed = !mutable && state.a_lent_base(value).is_some() && check_core_stmt_a_place(&state, value);
+    let beside_made = choosing && !mutable && !lent_choice && state.parts_and_made_arms_bound(world, value);
+    if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part { check_core_stmt_lent_let(state, world, names, span); } else if lent_choice || lent_by_arms || a_field_viewed || beside_made { } else if over_part == 1 && state.takes_away(world, &found) { } else if over_part == 2 && state.takes_away(world, &found) {
         let to = format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(bound_names.join("`, `")));
         let before = state.findings.len() as i64;
         state.hands_over(world, value, &found, &to, span);
@@ -2117,6 +2119,9 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if chosen_view.is_some() || chosen_text.is_some() {
             bound = nikaia_std::index::or(chosen_view, || nikaia_std::index::or(chosen_text, || bound.into()).into());
             state.facts.run_typed_lets.insert(span.start as i64);
+        } else if choosing && !mutable && state.parts_and_made_arms_bound(world, value) {
+            bound = check_core_stmt_viewed(&bound);
+            state.facts.run_typed_lets.insert(span.start as i64);
         }
     } else if chosen_view.is_some() { bound = nikaia_std::index::or(chosen_view, || found.clone().into()); } else if mutable && state.flow.mixed_text.contains(nikaia_std::index::as_text(&name)) && found.is_a_view() && check_core_stmt_literal(value).is_some() {
         state.facts.mixed_leaves.insert(node_key(check_peeled(value)), false);
@@ -2162,8 +2167,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         }
         if state.flow.view_reads.contains(&(id_of(value) as i64)) && !state.facts.copied_walks.contains(&(id_of(value) as i64)) { let viewed = state.facts.copied_reads.insert(id_of(value) as i64); }
     }
-    if !lent_choice && !lent_by_arms && !ignored && !bytes_view && (state.findings.len() as i64) == findings_before { state.arms_left_in_place(world, value, span); }
-    if element_view == 0 && !seen_through && !bytes_view && !ignored_place && check_core_stmt_owns_whole(&bound) { state.narrowed_reads_given_back(value); }
+    if !lent_choice && !lent_by_arms && !ignored && !bytes_view && (state.findings.len() as i64) == findings_before {
+        state.arms_left_in_place(world, value, span);
+        state.mut_parameters_an_arm_gives(world, value, !check_core_stmt_owns_whole(&bound), span);
+    }
+    if element_view == 0 && !seen_through && !bytes_view && !ignored_place && !changing_choice && check_core_stmt_owns_whole(&bound) { state.narrowed_reads_given_back(value); }
     let mut open: Option<i64> = None;
     if ty.is_none() && bound.is_open() && state.number_shaped(world, value) {
         state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&name, false, span));
