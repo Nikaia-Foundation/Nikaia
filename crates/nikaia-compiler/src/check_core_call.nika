@@ -432,6 +432,7 @@ fn check_core_call_kept[H: CheckHost](
 	state.a_call_that_may_pause(name, !is_sync, false, span)
 	if fails {
 		state.a_failure_leaves()
+		state.the_lambda_fails()
 	}
 	if state.current != null {
 		let current: String = state.current?.clone() ?? ""
@@ -891,6 +892,10 @@ fn check_core_call_set_into(
 		set.extend(settled.clone())
 		return
 	}
+	if name == SUPERVISED && !world.own.functions.contains_key(name) {
+		set.extend(throws_supervised(world.own, world.library))
+		return
+	}
 	if world.own.functions.contains_key(name) {
 		let own = world.own.functions[name] ?? return
 		set.extend(own.fails_with.clone())
@@ -1207,6 +1212,11 @@ fn check_core_call_unresolved[H: CheckHost](
 					contract.fails_with = set.clone()
 					state.may_fail_here(world, host, key, contract, span)
 				}
+				// **So does the lambda it stands in** (#5438), whoever calls
+				// the function: the call hands back a `Result` by its type.
+				if can_throw {
+					state.the_lambda_fails()
+				}
 				return result?.clone() ?? Ty::Named { name: "()", args: [], view: false }
 			}
 			else => {}
@@ -1404,7 +1414,20 @@ fn check_core_call_described[H: CheckHost](
 		)
 	}
 	// **A caller replaces `from(p)` with what it passed** (ADR-351 D4).
-	let given = check_core_call_from_given(state, world, host, contract, args)
+	let mut given = check_core_call_from_given(state, world, host, contract, args)
+	// **A supervisor fails with its children's fatal errors too** (ADR-351
+	// D5).
+	if key == SUPERVISED && !world.own.functions.contains_key(key) {
+		given.fails_with = throws_supervised(world.own, world.library)
+		// An error nobody can name arrives only where it is fatal, and then no
+		// handler names it.
+		if state.flow.guarded != null && given.fails_with.contains("?") {
+			given.fails_with.retain(fn(error) { error != "?" })
+			let mut guarded = state.flow.guarded?.clone() ?? CheckGuarded::nothing()
+			guarded.unnamed_fatal = true
+			state.flow.guarded = guarded
+		}
+	}
 	state.may_fail_here(world, host, key, given, span)
 	check_core_call_from_newly(state, world, host, contract, args, span)
 	state.a_call_that_may_pause_on(
@@ -2270,6 +2293,7 @@ fn check_core_call_named_call[H: CheckHost](
 	let mut key: String = ""
 	let mut callee: FnContract? = null
 	let mut expected: Vec[Ty] = []
+	let mut through_a_bound = false
 	if !(variant != null || is_hull(name) || shadowed) {
 		let resolved: CheckResolved? = resolve_call(world, name)
 		if resolved != null {
@@ -2293,9 +2317,31 @@ fn check_core_call_named_call[H: CheckHost](
 				expected = expected_arguments(contract)
 			}
 			callee = contract
+		} else {
+			// **A function of a type parameter's bound** (Part I 4.7, #5871):
+			// `C::empty()` of `[C: Made]` is `Made`'s, its `Self` the `C`.
+			let answered = check_core_call_of_a_bound(state, world, func)
+			if answered != null {
+				let (declared, contract) = answered ?? return Ty::Unknown
+				through_a_bound = true
+				key = declared
+				expected = expected_arguments(contract)
+				callee = contract
+			}
 		}
 	}
 	let have = callee != null
+	// **A result no argument types is of the type its place declares**
+	// (#5871), taken before an argument is checked.
+	let mut place: Ty? = null
+	let asks_its_place = match callee {
+		known => check_core_call_typed_by_its_place(known) != null,
+		null => false,
+	}
+	if asks_its_place {
+		place = state.flow.lambda_expected?.clone()
+		state.flow.lambda_expected = null
+	}
 	// **A parameter of code, run in place, takes what its type says** (#125).
 	let mut code_params: Vec[Ty] = []
 	if !have && is_variable && state.run_code.contains(name) {
@@ -2337,7 +2383,9 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **A parameter of code is a place, given what every caller hands it**
 	// (ADR-351 D1, D4).
+	// **So is the body of a supervisor's child** (ADR-351 D5, #5518).
 	let feeds = declared_here && check_core_call_takes_code(callee)
+		|| key == "supervisor::child" && have && !declared_here
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
@@ -2455,6 +2503,13 @@ fn check_core_call_named_call[H: CheckHost](
 		check_core_call_a_method_by_its_path(state, world, name, contract, args, span)
 		return Ty::Unknown
 	}
+	// What the call reaches is filed as a method's through a bound is.
+	if through_a_bound {
+		state.facts.bound_calls.insert(id_of(func) as i64, key.clone())
+		state.declared_use(func, CheckDeclared::Function(key.clone()))
+		check_core_call_on_reached(state, key.clone())
+		state.a_pausing_method_in_a_sync_body(key, contract, span)
+	}
 	if filled != null {
 		state.flow.bracket_wants = check_core_call_bracket_wants(
 			contract,
@@ -2489,6 +2544,13 @@ fn check_core_call_named_call[H: CheckHost](
 		)
 		let mut bound = argument_bindings(contract, found)
 		check_arguments_owned_literals_bind(state, contract, args, bound)
+		// **A type only the brackets say meets the bound too** (#5871); one an
+		// argument has was asked with the argument.
+		let mut unsaid = filled?.clone() ?? collections::BTreeMap()
+		for (parameter, _) in bound {
+			unsaid.remove(parameter)
+		}
+		state.a_bound_the_argument_does_not_meet(world, key, unsaid, span)
 		state.flow.filled_bound = bound
 		state.flow.filled_given = check_core_call_values_bind(contract, found)
 	}
@@ -2527,7 +2589,11 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	let made = if widened != null {
 		widened ?? Ty::Unknown
-	} else if lanes && described.is_unknown() { check_simd_made(wanted, name, args) } else {
+	} else if lanes && described.is_unknown() {
+		check_simd_made(wanted, name, args)
+	} else if place != null && described.is_unknown() {
+		check_core_call_of_its_place(state, world, key, contract, place ?? Ty::Unknown, span)
+	} else {
 		described
 	}
 	// **`simd::splat(';')` splats a byte** where the lanes are `u8`, as a
@@ -2612,6 +2678,112 @@ fn check_core_call_named_call[H: CheckHost](
 		return check_core_call_a_run_read(made)
 	}
 	return made
+}
+
+/// **The function of a bound a call on a type parameter names** (Part I 4.7,
+/// #5871): `C::empty` of `[C: Made]` is `Made::empty`, with its contract as
+/// `C` has it; `null` for any other callee.
+fn check_core_call_of_a_bound(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	func: ref Expr,
+) -> (String, FnContract)? sync {
+	let segments = match func {
+		Expr::Path(parts, _) => parts,
+		else => return null,
+	}
+	if segments.len() != 2 {
+		return null
+	}
+	let parameter: String = f"{world.words.resolve(segments.first() ?? return null)}"
+	let member: String = f"{world.words.resolve(segments.last() ?? return null)}"
+	let bound = state.bound_that_answers(world, parameter, member) ?? return null
+	let declaring = check_core_call_on_type_name(bound)
+	let found: CheckResolved = resolve_method(world, f"{declaring}::{member}") ?? return null
+	let contract = check_core_call_on_through_a_bound(
+		state,
+		world,
+		parameter,
+		declaring,
+		found.contract,
+	)
+	return (found.key.clone(), contract)
+}
+
+/// **The type parameter a function hands back that no argument names**
+/// (#5871): the `C` of `fn make[C: Made]() -> C`, which the call's place says;
+/// `null` for any other function.
+fn check_core_call_typed_by_its_place(contract: ref FnContract) -> String? sync {
+	let signature = contract.signature ?? return null
+	let result = signature.result ?? return null
+	let parameter: String = match result {
+		Ty::Var { name, view } => if view { return null } else { name.clone() },
+		else => return null,
+	}
+	if check_core_call_param_names(signature, parameter)
+		|| signature.config.iter().any(fn(option) {
+			check_core_call_ty_names(option.ty, parameter)
+		}) {
+			return null
+		}
+	return parameter
+}
+
+/// **The type a place declares, for the value put there**: a vector's
+/// constructor takes it (ADR-377 D3), and so does a call whose result no
+/// argument types (#5871); `null` for a value of a type of its own.
+fn check_core_call_wanted(world: ref CheckWorld, value: ref Expr, want: ref Ty?) -> Ty? sync {
+	if check_core_call_asks_its_place(world, value) {
+		return want?.clone()
+	}
+	return check_simd_wanted(world, value, want)
+}
+
+/// Whether `value` is a call whose result only its place types.
+fn check_core_call_asks_its_place(world: ref CheckWorld, value: ref Expr) -> bool sync {
+	let func = match value {
+		Expr::Call { func, .. } => func,
+		// The value of a `catch` that throws nothing is the call's.
+		Expr::TryCatch { expr: guarded, .. } => return check_core_call_asks_its_place(
+			world,
+			guarded,
+		),
+		else => return false,
+	}
+	let name = check_core_call_free_callee(world, func) ?? return false
+	let found: CheckResolved = resolve_call(world, name) ?? return false
+	return check_core_call_typed_by_its_place(found.contract) != null
+}
+
+/// **What such a call hands back in a place of type `place`** (#5871): a
+/// value of the type declared there, inside the option where that is one
+/// (Part I 2.3), held to the parameter's bounds; nothing where the place does
+/// not say a whole type of its own.
+fn check_core_call_of_its_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: String,
+	contract: ref FnContract,
+	place: ref Ty,
+	span: ref Span,
+) -> Ty sync {
+	let parameter = check_core_call_typed_by_its_place(contract) ?? return Ty::Unknown
+	let held: Ty = match place {
+		Ty::Nullable(inner) => unviewed_type(inner),
+		else => unviewed_type(place),
+	}
+	if !wholly_known(held) || check_arguments_names_a_var(held) {
+		return Ty::Unknown
+	}
+	match held {
+		Ty::Pointed { .. } | Ty::Fn { .. } | Ty::Seq { .. } | Ty::Never => return Ty::Unknown,
+		else => {},
+	}
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	bound.insert(parameter, held.clone())
+	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
+	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
+	return held
 }
 
 /// **What a call whose type variable holds a view hands back** (ADR-views-v5

@@ -1457,6 +1457,7 @@ fn par_call_pauses(
 			facts.run_code_calls,
 			names,
 			aliases,
+			facts.bound_calls,
 			own,
 			library,
 			func,

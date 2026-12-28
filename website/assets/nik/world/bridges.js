@@ -149,7 +149,7 @@ export function bridges(THREE, map, field, shared, LIT) {
       vec2 on=cameraPosition.xz+go.xz*(cameraPosition.y-.6)/max(.05,cameraPosition.y-vW.y)-gaze.xy;
       float cover=(1.-smoothstep(.8,1.5,length(on)/gaze.z))*smoothstep(.15,.9,vW.y-.6)*smoothstep(-5.,-9.,vL),keep=rider.w*smoothstep(7.,3.,length(vW-rider.xyz));
       a*=1.-.94*cover*(1.-keep)*gaze.w;
-      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),min(a,.95)*smoothstep(1.,.90,side)*mix(.12,1.,ends));
+      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),min(a,.95)*smoothstep(1.,.90,side)*mix(.12,1.,ends)*mix(.1,1.,smoothstep(5.,18.,distance(vW,cameraPosition))));
       #include <colorspace_fragment>
       }`,
   }); }

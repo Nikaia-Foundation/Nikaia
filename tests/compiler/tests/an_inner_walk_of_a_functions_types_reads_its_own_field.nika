@@ -1,0 +1,62 @@
+// An inner walk over the fields of a listed function's result, of its
+// parameters and of a handed function's stands at its own field (#5826).
+struct In {
+	a: i64 = 4,
+}
+
+struct Service {
+	n: i64,
+}
+
+impl Service {
+	pub fn make(self, from: In) -> In sync {
+		return In { a: from.a + self.n }
+	}
+}
+
+fn functions[S: Struct](_value: S) throws {
+	for f in S::functions {
+		match f.result::kind {
+			Struct(s) => {
+				for q in s::fields {
+					println(q.default ?? 0)
+				}
+			},
+			else => println("none"),
+		}
+		for p in f.params {
+			match p.ty::kind {
+				Struct(s) => {
+					for q in s::fields {
+						println(q.default ?? 0)
+					}
+				},
+				else => println("none"),
+			}
+		}
+	}
+}
+
+fn parameters[F: Fn](_f: F) throws {
+	for p in F::params {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					println(q.default ?? 0)
+				}
+			},
+			else => println("none"),
+		}
+	}
+}
+
+fn take(input: In) -> i64 {
+	return input.a
+}
+
+fn main() throws {
+	let service = Service { n: 1 }
+	println(service.make(In { a: 2 }).a)
+	functions(service)
+	parameters(take)
+}

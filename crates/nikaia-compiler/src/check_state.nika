@@ -175,11 +175,19 @@ pub struct CheckGuarded {
 	pub unanswered: bool,
 	/// The error types the described calls say they throw (#501).
 	pub thrown: collections::BTreeSet[String],
+	/// **A supervisor whose children's errors cannot all be named** (ADR-351
+	/// D5, D7): of those only a fatal one arrives, and it passes every handler.
+	pub unnamed_fatal: bool,
 }
 
 impl CheckGuarded {
 	pub fn nothing() -> CheckGuarded {
-		return CheckGuarded { fallible: false, unanswered: false, thrown: collections::BTreeSet() }
+		return CheckGuarded {
+			fallible: false,
+			unanswered: false,
+			thrown: collections::BTreeSet(),
+			unnamed_fatal: false,
+		}
 	}
 }
 
@@ -536,28 +544,68 @@ pub struct CheckRepeats {
 	pub leaves: bool,
 	/// Where the loop opens, which names it in a way out; -1 for the others.
 	pub opened: i64,
-	/// What the body hands over that a `break` or a `return` may keep from
-	/// being handed over again (#1366).
+	/// Where the body begins in `flow.turns`.
+	pub begins: i64,
+	/// What the body hands over that a `break`, a `return` or a new value may
+	/// keep from being handed over again (#1366, #5890).
 	pub held: Vec[CheckHeldTaking],
 }
 
-/// **A value handed over in a loop that may end on the same turn** (#1366):
-/// whether a next turn can follow the taking is known once the loop has been
-/// seen, from the ways out after it.
+/// **A value handed over in a loop that may end on the same turn** (#1366)
+/// **or give it a new value** (#5890): whether a next turn finds it gone is
+/// known once the loop has been seen.
 pub struct CheckHeldTaking {
-	pub path: String,
-	pub ty: Ty,
-	pub to: String,
-	pub span: Span,
-	/// The choices the taking stands in.
-	pub choices: Vec[(i64, i64)],
-	/// The first way out after it, as an index into `ways_out`.
-	pub from: i64,
+	pub taken: CheckTaken,
+	/// What is done where a next turn finds it gone.
+	pub again: CheckAgain,
+	/// All the taking stands under, as `CheckTurnEvent.under`.
+	pub under: Vec[(i64, i64)],
+	/// Where it stands in `flow.turns`.
+	pub at: i64,
+	/// From where on in `flow.turns` it is out: there, or the end of the
+	/// inner loop it was still out after.
+	pub out: i64,
 	/// The frame its root is bound in: a loop that opens there or before it
 	/// does not hand it over again.
 	pub bound: i64,
-	/// The loops around it, by where they open.
-	pub loops: Vec[i64],
+}
+
+/// What a loop does about a value its next turn finds gone.
+pub enum CheckAgain {
+	/// `NK2105`: it is handed over again.
+	HandedOver,
+	/// `NK2702`: a sequence is used up again.
+	UsedUp,
+	/// A text beside a `+`, by its node, is lent, not taken (#1324).
+	Beside(i64),
+	/// A handle or a text handed on, by its node and its field, is
+	/// duplicated, not moved (#1502, #3983).
+	Handle(i64, String),
+}
+
+/// **What a body does that decides whether a value taken in a loop is back
+/// before the next turn** (#5890), in the order it is run.
+pub struct CheckTurnEvent {
+	pub how: CheckTurn,
+	/// The arms, fallbacks, handlers, loops and lambdas it stands under
+	/// (`CheckState.stands_under`): it is not run on every path past them.
+	pub under: Vec[(i64, i64)],
+}
+
+pub enum CheckTurn {
+	/// A plain `=` gave `path` a value: the binding of its first name, and
+	/// that of the name in the brackets, `i` in `w[i] = …`.
+	Given(String, i64?, i64?),
+	/// `+=` changed the name of this binding, which gives nothing back.
+	Changed(i64?),
+	/// A `break` or a `continue` of the loop opened there.
+	Break(i64),
+	Continue(i64),
+	/// A `return`, a `throw`, or a branch that never comes to its end.
+	Left,
+	/// A `while true` loop ended, which only a `break` of it leads out of:
+	/// where it opened, and where its body begins in `flow.turns`.
+	Endless(i64, i64),
 }
 
 impl CheckRepeats {
@@ -565,6 +613,7 @@ impl CheckRepeats {
 		words: ref winnow_grammar::InternerContext,
 		frame: i64,
 		opened: i64,
+		begins: i64,
 		body: ref Block,
 	) -> CheckRepeats {
 		let mut found = CheckRepeats {
@@ -574,6 +623,7 @@ impl CheckRepeats {
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
 			opened: opened,
+			begins: begins,
 			held: [],
 		}
 		what_a_loop_does(words, body, found, [])
@@ -588,16 +638,19 @@ impl CheckRepeats {
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
 			opened: -1,
+			begins: -1,
 			held: [],
 		}
 	}
 
-	/// Whether the body takes `path` again on its next turn.
+	/// Whether the body surely takes `path` again on its next turn.
 	fn takes_again(ref self, path: String) -> bool {
 		return !(self.leaves || self.revives(path))
 	}
 
-	/// Whether the body gives `path`, or what it is part of, a new value.
+	/// Whether the body gives `path`, or what it is part of, a new value
+	/// anywhere: on every turn or only on some, which its end decides
+	/// (`a_loop_ends`).
 	pub fn revives(ref self, path: String) -> bool {
 		return self.revived.contains(a_root_segment(path))
 			|| self.revived_parts.iter().any(fn(part) { a_path_revives(part, path) })
@@ -1421,6 +1474,9 @@ pub struct CheckState {
 	/// Whether the methods walked are an `impl Drop`'s: a `drop` cannot fail
 	/// (Part I 6.4), so `NK2605` there does not tell it to add `throws`.
 	pub inside_a_drop: bool,
+	/// Whether the methods walked now are a trait's `impl`. One of them that
+	/// calls the type's own method of its name does not call itself.
+	pub inside_a_trait_s_impl: bool,
 	/// The name of the enclosing function, where its declaration **writes**
 	/// `sync` ([ADR-288](../../docs/specification/adr/adr-288.md) D4: an
 	/// assertion is checked, never overwritten).

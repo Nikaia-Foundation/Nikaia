@@ -891,6 +891,7 @@ impl EmitState {
 					self.facts.run_code_calls,
 					world.words,
 					world.aliases,
+					self.facts.bound_calls,
 					self.own_contracts,
 					world.library,
 					self.described,
@@ -1065,6 +1066,36 @@ impl EmitState {
 			return f"{chosen}::default"
 		}
 		return null
+	}
+
+	/// **A function of a type with hidden map parameters, called with no map**
+	/// (`Table()`, `Table::sized(8)`; ADR-010 D9): nothing in the call says
+	/// which hasher the type holds, so `made`, its path below, names the
+	/// package's on the type, as a call of a free function does. In a body
+	/// whose maps are parameters the place the value goes to says it.
+	pub fn seeded_maker(
+		ref self,
+		walk: ref EmitWalk,
+		owner: String,
+		called: String,
+		made: String,
+	) -> String sync {
+		let own = self.seeds.makers.get(f"{emit_seeds_last(owner)}::{called}") ?? return made
+		if walk.unpinned {
+			return made
+		}
+		let hasher = if self.trusted_input { "nikaia_std::hash::Fast" } else {
+			"nikaia_std::hash::Keyed"
+		}
+		let mut fills: Vec[String] = []
+		for _ in 0..<own {
+			fills.push("_")
+		}
+		for _ in 0..<self.seeds.arity(owner) {
+			fills.push(hasher)
+		}
+		let at = made.rfind("::") ?? return made
+		return f"{made.before(at.start)}::<{fills.join(", ")}>::{made.after(at.end)}"
 	}
 
 	/// **A constructor written with its module**, `collections::HashMap()`,

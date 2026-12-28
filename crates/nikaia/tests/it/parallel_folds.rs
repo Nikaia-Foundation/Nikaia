@@ -492,7 +492,7 @@ fn a_fold_that_changes_its_accumulator_in_place_is_the_returning_fold() {
         assert_eq!(lines, vec![expected.as_str(); 7], "at {parallel}");
 
         let (binary, rust) = build(&dir.join(format!("grammar-{parallel}")), GRAMMAR_IN_PLACE);
-        assert!(rust.contains("nikaia_std::par::in_place("), "{rust}");
+        assert!(rust.contains("nikaia_std :: par :: in_place ("), "{rust}");
         let out = run(
             &binary,
             &dir.join(format!("run-grammar-{parallel}")),

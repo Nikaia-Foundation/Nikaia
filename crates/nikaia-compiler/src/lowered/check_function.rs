@@ -1057,7 +1057,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
                     let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
-                    }, || CheckGuarded { fallible: true, unanswered: true, thrown: collections::BTreeSet::new() });
+                    }, || CheckGuarded { fallible: true, unanswered: true, thrown: collections::BTreeSet::new(), unnamed_fatal: false });
                     state.flow.guarded = outer_guarded;
                     fails.push(met.fallible || met.unanswered);
                     state.inside_an_action = outer_action;

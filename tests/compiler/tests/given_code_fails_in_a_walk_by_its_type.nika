@@ -1,0 +1,63 @@
+// Code typed `throws` and run in a walk was an internal compiler error
+// (#5438): in a `par_iter` walk its error, a box, cannot cross a worker, and
+// where no caller hands code that fails its `Result` stayed unopened.
+//
+// It runs as any code of its type does (Part I 7.1, 8.1.2), and what it fails
+// with arrives as itself, the first in input order.
+struct Low {
+	n: i64,
+}
+
+impl Error for Low {
+	fn message(ref self) -> String {
+		return f"low {self.n}"
+	}
+}
+
+fn each(xs: Vec[i64], f: fn(i64) -> i64 sync throws) -> Vec[i64] throws {
+	return xs.par_iter().map(fn(x) { f(x) }).collect()
+}
+
+fn in_order(xs: Vec[i64], f: fn(i64) -> i64 sync throws) -> Vec[i64] throws {
+	return xs.iter().map(fn(x) { f(x) }).collect()
+}
+
+pub fn open(xs: Vec[i64], f: fn(i64) -> i64 sync throws) -> Vec[i64] throws {
+	return xs.par_iter().map(fn(x) { f(x) }).collect()
+}
+
+pub fn all(xs: Vec[i64], f: fn(i64) -> i64 sync throws) throws {
+	xs.par_iter().for_each(fn(x) { let _ = f(x) })
+}
+
+pub fn kept(xs: Vec[i64], f: fn(i64) -> bool sync throws) -> Vec[i64] throws {
+	return xs.par_iter().filter(fn(x) { f(x) }).collect()
+}
+
+struct Job {
+	run: fn(i64) -> i64 sync throws,
+}
+
+fn main() throws {
+	println(each([1, 2], fn(x) { x + 1 })[1])
+	println(in_order([1, 2], fn(x) { x + 1 })[1])
+	let job = Job { run: fn(x) { x * 2 } }
+	println([1, 2].par_iter().map(fn(x) { job.run(x) }).collect()[1])
+	println(open([1, 2], fn(x) { x + 1 })[1])
+	println(open([3, -1, -2], fn(x) {
+		if x < 0 {
+			throw Low { n: x }
+		}
+		x
+	}).len()) catch {
+		Low { n } => println(f"low {n}")
+		else => println("wrong")
+	}
+	all([1, -7], fn(x) {
+		if x < 0 {
+			throw Low { n: x }
+		}
+		x
+	}) catch { println(error.message()) }
+	println(kept([1, 5, 9], fn(x) { x > 3 }).len())
+}

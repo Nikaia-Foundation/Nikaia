@@ -1,0 +1,43 @@
+// **A `let mut` over a choice of places is a view of the one it comes to**
+// (ADR-views-v5 D18, #5092), as `let mut v = r[0]` is: a change through the
+// name reaches the place, where every place may change.
+
+struct Row { cells: Vec[i64] }
+
+fn put(mut r: Vec[Vec[i64]], k: i64) {
+	let mut v = if k > 0 { r[0] } else { r[1] }
+	v.push(1)
+}
+
+fn put_row(mut rows: Vec[Row], mut one: Vec[Row], k: i64) {
+	let mut row = match k {
+		0 => one[0],
+		else => rows[0],
+	}
+	row.cells.push(k)
+}
+
+fn put_field(mut a: Row, mut b: Row, first: bool) {
+	let mut cells = if first { a.cells } else { b.cells }
+	cells.push(9)
+}
+
+fn main() throws {
+	let mut r = [[1, 2], [3]]
+	put(r, 1)
+	put(r, 1)
+	put(r, 0)
+	println(f"{r[0].len()} {r[1].len()}")
+	let mut a = Row { cells: [] }
+	let mut b = Row { cells: [1] }
+	put_field(a, b, true)
+	put_field(a, b, false)
+	put_field(a, b, false)
+	println(f"{a.cells.len()} {b.cells.len()}")
+	let mut rows = [a]
+	let mut others = [b]
+	put_row(rows, others, 1)
+	put_row(rows, others, 0)
+	put_row(rows, others, 0)
+	println(f"{rows[0].cells.len()} {others[0].cells.len()}")
+}

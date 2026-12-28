@@ -34,10 +34,20 @@ pub(crate) fn call_written_name(words: &winnow_grammar::InternerContext, func: &
     }
 }
 
-pub(crate) fn call_pausing_key(code: &collections::BTreeSet<i64>, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, own: &Ledger, library: &Ledger, func: &Expr) -> Option<String> {
+pub(crate) fn call_asked_name(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, func: &Expr) -> Option<String> {
+    let of_a_bound = through.get(&node_key(func));
+    if of_a_bound.is_some() {
+        return match of_a_bound {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        };
+    }
+    Some(unaliased_in(aliases, &match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return None }))
+}
+
+pub(crate) fn call_pausing_key(code: &collections::BTreeSet<i64>, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, own: &Ledger, library: &Ledger, func: &Expr) -> Option<String> {
     if code.contains(&node_key(func)) { return None; }
-    let written = match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let name = unaliased_in(aliases, &written);
+    let name = match call_asked_name(words, aliases, through, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let constructor = format!("{}::new", name);
     if own.functions.contains_key(nikaia_std::index::as_text(&name)) { return call_pausing_when(own, &name); }
     if own.functions.contains_key(nikaia_std::index::as_text(&constructor)) { return call_pausing_when(own, &constructor); }
@@ -63,9 +73,10 @@ pub(crate) fn call_fails_state(ledger: &Ledger, name: &str) -> i64 {
     2
 }
 
-pub(crate) fn call_can_fail(code: &collections::BTreeSet<i64>, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, own: &Ledger, library: &Ledger, described: &Ledger, func: &Expr) -> bool {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn call_can_fail(code: &collections::BTreeSet<i64>, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, own: &Ledger, library: &Ledger, described: &Ledger, func: &Expr) -> bool {
     if code.contains(&node_key(func)) { return false; }
-    let name = unaliased_in(aliases, &match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return false });
+    let name = match call_asked_name(words, aliases, through, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let constructor = format!("{}::new", name);
     let mut state = call_fails_state(own, &name);
     if state == 0 { state = call_fails_state(own, &constructor); }
@@ -74,7 +85,7 @@ pub(crate) fn call_can_fail(code: &collections::BTreeSet<i64>, words: &winnow_gr
     state == 2
 }
 
-pub(crate) fn call_callee_name(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> Option<String> {
+pub(crate) fn call_callee_name(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, expr: &Expr) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -82,8 +93,7 @@ pub(crate) fn call_callee_name(words: &winnow_grammar::InternerContext, aliases:
     match expr {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let written = match call_written_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(unaliased_in(aliases, &written));
+            return call_asked_name(words, aliases, through, func);
         },
         Expr::Try(inner, _) => {
             let inner = nikaia_std::boxed::open(inner);
@@ -104,16 +114,20 @@ pub(crate) fn call_callee_name(words: &winnow_grammar::InternerContext, aliases:
     }
 }
 
-pub(crate) fn call_joined_throws(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, own: &Ledger, library: &Ledger, branches: &[&Expr]) -> Vec<String> {
+pub(crate) fn call_joined_throws(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, through: &collections::BTreeMap<i64, String>, own: &Ledger, library: &Ledger, branches: &[&Expr]) -> Vec<String> {
     let mut set: collections::BTreeSet<String> = collections::BTreeSet::new();
     for value in branches.iter() {
         let value = *value;
-        let name = call_callee_name(words, aliases, value);
+        let name = call_callee_name(words, aliases, through, value);
         if name.is_none() {
             set.insert(String::from("?"));
             continue;
         }
         let callee = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if callee == SUPERVISED && !own.functions.contains_key(nikaia_std::index::as_text(&callee)) {
+            set.extend(throws_supervised(own, library));
+            continue;
+        }
         let mut found = call_throws_of(own, &callee);
         if found.is_none() { found = call_throws_of(library, &callee); }
         if found.is_none() {

@@ -317,8 +317,8 @@ impl EmitState {
         match node {
             Expr::LitStr { text, .. } => { if self.facts.owned_texts.contains(&node_key(node)) { out.push(&format!("String::from(\"{}\")", text)); } else { out.push(&format!("\"{}\"", text)); } },
             Expr::LitInterpolated { parts, .. } => {
-                if self.facts.path_holes.contains_key(&node_key(node)) {
-                    let names = match self.facts.path_holes.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                let names = self.path_names(&walk, node_key(node));
+                if !names.is_empty() {
                     self.emit_core_joined_name(world, walk, out, host, parts, &names, depth, flow, scope)?;
                     return Ok(());
                 }
@@ -833,6 +833,13 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_if_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, condition: &Expr, then_block: &Block, else_block: Option<&Block>, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut condition = condition;
+        let mut then_block = then_block;
+        let mut else_block = else_block;
+        let mut flow = flow;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: (&Expr, &Block, Option<&Block>, EmitFlow) = '__nikaia_again: { return {
         let then_value = emit_if_only_value(then_block);
         let else_value = match else_block {
             None => None,
@@ -872,7 +879,7 @@ impl EmitState {
                         match inner {
                             Expr::If { cond, then_branch, else_branch, .. } => {
                                 let cond = nikaia_std::boxed::open(cond);
-                                self.emit_core_if_expr(world, walk, out, host, cond, then_branch, (else_branch).as_ref(), depth, flow.at(only.span.start as i64), scope, &tail)?;
+                                break '__nikaia_again (cond, then_branch, (else_branch).as_ref(), flow.at(only.span.start as i64));
                                 return Ok(());
                             },
                             _ => { },
@@ -884,6 +891,15 @@ impl EmitState {
         }
         self.emit_core_block(world, walk, out, host, block, depth, flow, scope, &tail)?;
         Ok(())
+    } };
+            #[allow(unused_assignments)]
+            {
+                condition = __nikaia_next.0;
+                then_block = __nikaia_next.1;
+                else_block = __nikaia_next.2;
+                flow = __nikaia_next.3;
+            }
+        }
     }
 }
 

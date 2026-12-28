@@ -1,0 +1,13 @@
+# The parser generator's command line: a program over the package
+# `parser_generator`, run by hand and by `compare.sh` and `transplant.sh`.
+[package]
+name = "parser_generator_cli"
+version = "0.1.0"
+
+[dependencies]
+parser_generator = { path = ".." }
+
+# The Rust files it reads are the ones named on its command line
+# (ADR-raw-sinks-1 D15).
+[allow]
+untrusted-paths-read = ["args"]

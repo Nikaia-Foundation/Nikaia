@@ -359,7 +359,8 @@ pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: 
     let mut latest: i64 = 0;
     let mut whole = true;
     let mut listed: String = String::from("");
-    let mut crates = nikaia_std::block::List::from_array_in([host.std_dir()], nikaia_std::block::place::Block);
+    let parser = comptime_bundle_dependency_dir(&host.std_dir(), &format!("../../{}", SYSROOT_PARSER_RUNTIME));
+    let mut crates = nikaia_std::block::List::from_array_in([host.std_dir(), nikaia_std::fs::path::clone(&(parser))], nikaia_std::block::place::Block);
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut pending: Vec<(fs::Path, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     loop {
@@ -378,7 +379,7 @@ pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: 
         let meta = match fs::metadata(&root, &fs::Root::Anywhere) {
             Ok(value) => value,
             Err(_error) => {
-                whole = false;
+                if !nikaia_std::fs::path::same(&(root), &(parser)) { whole = false; }
                 continue;
             },
         };
@@ -428,7 +429,10 @@ pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: 
 }
 
 pub(crate) fn comptime_bundle_sources_base<H: ComptimeBundleHost>(host: &H) -> Option<fs::Path> {
-    match nikaia_std::fs::path::parent(&(host.std_dir())).as_ref() {
+    match (match nikaia_std::fs::path::parent(&(host.std_dir())).as_ref() {
+        Some(__nikaia_it) => nikaia_std::fs::path::parent(&(__nikaia_it)),
+        None => None,
+    }).as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
         None => None,
     }
@@ -485,8 +489,8 @@ pub(crate) async fn comptime_bundle_read_record<H: ComptimeBundleHost>(host: &H,
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple28168| {
-        let (name, rlib) = __nikaia_tuple28168;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple28587| {
+        let (name, rlib) = __nikaia_tuple28587;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }

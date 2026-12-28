@@ -1,0 +1,74 @@
+// What a `with` does not move stays its operand's (ADR-118 D3, #5142): the
+// fields it names, those that copy, and a handle or a function value, which is
+// duplicated where it is read again.
+
+struct Row {
+	text: String,
+	n: i64,
+}
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+struct Outer {
+	row: Row,
+	k: i64,
+}
+
+struct Held {
+	list: Shared[Vec[i64]],
+	step: fn(i64) -> i64,
+	n: i64,
+}
+
+fn row(n: i64) -> Row {
+	return Row { text: f"r{n}", n: n }
+}
+
+fn eat(keep r: Row) -> i64 {
+	let kept = [r]
+	return kept.len()
+}
+
+fn main() throws {
+	// Fields that all copy.
+	let p = Point { x: 1, y: 2 }
+	let q = p with { x: 5 }
+	println(f"{q.x} {q.y} {p.x} {p.y}")
+
+	// The named field stays, and with it the whole operand.
+	let b = row(1)
+	let c = b with { text: f"new{1}" }
+	println(f"{c.text} {b.text} {b.n}")
+	println(eat(b))
+
+	// The operand is given a new value.
+	let mut turn = row(2)
+	for i in 0..<4 {
+		turn = turn with { n: i }
+	}
+	println(f"{turn.text} {turn.n}")
+
+	// So is the field it took.
+	let mut again = row(3)
+	let first = again with { n: 0 }
+	again.text = f"other{3}"
+	println(f"{first.text} {again.text}")
+
+	// A part as the operand: its owner keeps the rest.
+	let o = Outer { row: row(4), k: 7 }
+	let part = o.row with { n: 0 }
+	println(f"{part.text} {o.row.n} {o.k}")
+
+	// A handle and a function value read again are duplicated.
+	let held = Held { list: Shared([1, 2]), step: fn(x) { x + 1 }, n: 1 }
+	let mut sum = 0
+	for i in 0..<3 {
+		let next = held with { n: i }
+		sum += next.list.len() + next.step(next.n)
+	}
+	let last = held with { n: 9 }
+	println(f"{sum} {held.list.len()} {held.step(1)} {last.list.len()} {last.step(last.n)}")
+}

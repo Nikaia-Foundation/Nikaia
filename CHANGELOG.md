@@ -8,6 +8,37 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1860] — 2026-12-28
+
+**A grammar is expanded by the compiler, and an `if` or a `match` may pick between places**
+- A grammar block is expanded by the compiler, not by a macro in rustc: what is wrong in it is an error of the lowering at the pattern or rule it names, and an unused rule is a warning on the rule (#3925).
+- An `if` or a `match` that picks between places, such as `let b = if c { v[1] } else { v[0] }` or `(if c { self.a } else { self.b }).get(k)`, is a view of the place it comes to instead of an internal compiler error, and `let mut` over one changes that place (#5761, #5513, #5514, #5228, #4080, #3741, #4566, #4336, #4516, #4517, #5092).
+- A trait function is called on a type parameter, `C::empty()`, and `make[B]()` with a bound that is not met is refused instead of an internal error (#5871).
+- A tuple on the left of `=` is the assignments written out; what does not fit it is refused where it stands (#5613, #5642).
+- A value taken in a loop is NK2105 unless every turn gives it back before the next; a part given back only under an `if` left an empty stand-in without a word (#5890).
+- A view of a text made in a loop, `kept = text(i).trim()`, stays valid when it is read after the loop or in a later turn, and a name or a list given views in a loop and beside it keeps each text (#5604).
+- A view an inner block gives an outer variable is held to what is read after the block too: a move that ends it is NK2305 instead of an internal error (#5446).
+- Each turn of a walk over the fields prints and binds its own field (#5884).
+- More index checks are dropped for parameters: a position `1 + from` or `from - 1`, and a loop that starts at a parameter (#5955, #5956, #5220).
+- A fold over a rule that takes a type, `fold(Item[T], init, step)`, folds the copy of the rule for that type (#5940).
+- A `collect()` in an arm of an `if` or a `match` builds what the place declares, a set, a map or a text too; items that do not fit are refused at their arm (#4830).
+- A list written or made in a chain whose step pauses is walked to its end instead of an internal error (#5715).
+- A `with` hands over the fields it takes from its operand, so a later read of one is NK2105 with the copy to write instead of an internal error (#5142).
+- The count of a shift at the end of a lambda keeps its own type: `head | ((byte as u64) << (at * 8))` was an internal error in 0.0.1859.
+
+## [0.0.1859] — 2026-12-28
+
+**A plain `catch` lets a fatal error pass wherever it stands, and a walk of untyped numbers takes its type from its use**
+- A plain `catch` over a method, a stored function or a `join` lets a fatal error pass; it went into the fallback. `supervisor::run` fails with `supervisor::Escalated` and the fatal errors its children throw, and `supervisor::Handed` is withdrawn (#5515, #5518, #5816).
+- `A | B` works in an arm of a `catch`, every error of `std` has `message()` and `full()`, code typed `throws` runs in a `par_iter` walk, and a view handed back may be read under a `catch` (#5516, #5517, #5438, #5002).
+- What a walk of untyped numbers comes to (`max`, `first`, `find`, `fold`, `extend`, `chain`, a lambda that hands back `null` too, tuples inside tuples) takes its type from its use (#5164, #5165, #5166, #5389, #5509, #5116, #5391, #5243, #5770).
+- A list that was given views out of a value keeps that value while the list is still read; it was the internal error NK1343 (#5717).
+- More functions that call themselves last run as a loop and need no stack: a call before a bare `return`, a changed receiver of a generic type, a struct, tuple or list literal handed on, closures, copies for a type or a `comptime` value (#4879).
+- A value of a rule read only in some arms of `match T::kind` is no longer warned of as unused (#5753).
+- In a loop over the fields of a field's own type, `q.default` and `q.name` are the inner field's, and a message names both loops; a default with a text or bool fallback has a type (#5825, #5826, #5827, #5883).
+- A lambda without parameter types, bound by `let` and pushed into a list of functions, is NK1245 at the `let`, which names the type to write; it was the internal error NK1343 (#5713).
+- The check of a lane's mark waits no longer than it must and runs its script from a kept build.
+
 ## [0.0.1858] — 2026-12-27
 
 **What a list hands out is typed as the view it is, and an element taken out of a list in a `mut` place is not read before it is given back**

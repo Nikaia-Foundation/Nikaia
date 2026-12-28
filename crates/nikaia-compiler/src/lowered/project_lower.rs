@@ -100,6 +100,7 @@ pub trait ProjectLowerHost {
     fn batch_said(&self, key: &str) -> Option<UnitSaid>;
     fn batch_remember(&self, key: &str, said: &UnitSaid);
     fn emit(&self) -> Result<String, std::boxed::Box<dyn std::error::Error>>;
+    fn emit_warned(&self) -> String;
     fn contracts(&self) -> Ledger;
     fn published(&self) -> collections::BTreeMap<String, Published>;
     fn render(&self, ledger: &Ledger) -> (String, String);
@@ -184,6 +185,11 @@ pub(crate) async fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<
         { let error = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::back(__nikaia_sent); return Err(error.into()) }
     } } }; #[allow(clippy::redundant_locals)] let theirs = theirs;
     (match project_lower_walks(host, &units).await { __nikaia_result => __nikaia_result? });
+    let warned = host.emit_warned();
+    if warned != "" {
+        if !host.in_the_wrapper() { host.eprint(&warned); }
+        warnings = format!("{}{}", warnings, warned);
+    }
     let mut ledger = project_lower_published(host.contracts(), &host.published());
     par_iter_column(&mut ledger, &sites);
     let (text, derived) = host.render(&ledger); #[allow(clippy::redundant_locals)] let theirs = theirs;

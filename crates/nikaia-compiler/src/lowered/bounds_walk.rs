@@ -2296,7 +2296,7 @@ pub(crate) fn bounding_shape(arena: &logic::TermArena, id: i64, fresh: &mut Vec<
     if kind != 0 {
         out.push(kind);
         bounding_shape(arena, a, fresh, out);
-        bounding_shape(arena, b, fresh, out);
+        break '__nikaia_again b;
         return;
     }
     match (&arena.nodes[nikaia_std::index::at(id)]) {
@@ -3038,11 +3038,16 @@ pub(crate) fn bounding_calls_returned(expr: &Expr, out: &mut Vec<i64>) {
 }
 
 pub(crate) fn bounding_calls_decided(cond: &Expr, holds: bool, later: &[&Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, out: &mut Vec<i64>) {
+    let mut cond = cond;
+    let mut holds = holds;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match cond {
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             if *op == UnaryOp::Not {
-                bounding_calls_decided(expr, !holds, later, context, words, out);
+                break '__nikaia_again (expr, !holds);
                 return;
             }
         },
@@ -3053,7 +3058,7 @@ pub(crate) fn bounding_calls_decided(cond: &Expr, holds: bool, later: &[&Expr], 
                     let mut after = later.copy_owned();
                     after.push(rhs);
                     bounding_calls_decided(lhs, holds, &after, context, words, out); ::core::mem::drop(after);
-                    bounding_calls_decided(rhs, holds, later, context, words, out);
+                    break '__nikaia_again (rhs, holds);
                 } else if !bounding_overtaken_by(lhs, later, context, words) { bounding_calls_returned(lhs, out); }
                 return;
             }
@@ -3061,6 +3066,13 @@ pub(crate) fn bounding_calls_decided(cond: &Expr, holds: bool, later: &[&Expr], 
         _ => { },
     }
     if !bounding_overtaken_by(cond, later, context, words) { bounding_calls_returned(cond, out); }
+} };
+        #[allow(unused_assignments)]
+        {
+            cond = __nikaia_next.0;
+            holds = __nikaia_next.1;
+        }
+    }
 }
 
 pub(crate) fn bounding_args_returned(args: &[Expr]) -> Vec<i64> {
@@ -3363,7 +3375,7 @@ pub(crate) fn bounding_decided<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
 pub(crate) fn bounding_dropped(text: &str, count: i64) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let mut out = String::with_capacity(nikaia_std::count::of(text.as_bytes().len() as i64));
-    for k in count..c.len() as i64 { out.push(*(&c[nikaia_std::index::at(k)])); }
+    for k in count..c.len() as i64 { out.push(*unsafe { nikaia_std::proven::read(&c, (k) as usize) }); }
     out
 }
 
@@ -4566,6 +4578,11 @@ pub(crate) fn bounding_sum_folded<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 }
 
 pub(crate) fn bounding_sum_parts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, id: i64, sign: i64, sum: &mut BoundsSum) {
+    let mut id = id;
+    let mut sign = sign;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, i64) = '__nikaia_again: { return {
     if !sum.fits { return; }
     match walk.arena.at(id) {
         logic::SolverTerm::Int(n) => {
@@ -4581,7 +4598,7 @@ pub(crate) fn bounding_sum_parts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
         },
         logic::SolverTerm::Add(a, b) => {
             bounding_sum_parts(walk, a, sign, sum);
-            bounding_sum_parts(walk, b, sign, sum);
+            break '__nikaia_again (b, sign);
             return;
         },
         logic::SolverTerm::Sub(a, b) => {
@@ -4591,7 +4608,7 @@ pub(crate) fn bounding_sum_parts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
                 sum.fits = false;
                 return;
             }
-            bounding_sum_parts(walk, b, minus, sum);
+            break '__nikaia_again (b, minus);
             return;
         },
         logic::SolverTerm::Neg(a) => {
@@ -4600,7 +4617,7 @@ pub(crate) fn bounding_sum_parts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
                 sum.fits = false;
                 return;
             }
-            bounding_sum_parts(walk, a, minus, sum);
+            break '__nikaia_again (a, minus);
             return;
         },
         logic::SolverTerm::Mul(a, b) => {
@@ -4625,7 +4642,7 @@ pub(crate) fn bounding_sum_parts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
                     sum.fits = false;
                     return;
                 }
-                bounding_sum_parts(walk, rest, nikaia_std::index::or(times, || 0), sum);
+                break '__nikaia_again (rest, nikaia_std::index::or(times, || 0));
                 return;
             }
         },
@@ -4648,6 +4665,13 @@ pub(crate) fn bounding_sum_parts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
     sum.keys.push(key);
     sum.parts.push(id);
     sum.times.push(sign);
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next.0;
+            sign = __nikaia_next.1;
+        }
+    }
 }
 
 pub(crate) fn bounding_after_change<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, changed: &BoundsChanged) {

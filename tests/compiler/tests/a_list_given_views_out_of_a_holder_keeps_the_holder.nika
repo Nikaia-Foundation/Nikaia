@@ -1,0 +1,72 @@
+// A list of views filled by `extend`, `push` or `insert` out of a value reads that
+// value: it is not ended before the loop over the list, even when that loop
+// changes the value it was cloned from (#5717).
+
+struct Seen { name: String }
+
+struct Give { value: Vec[Seen] }
+
+struct State { given: Vec[Give], calls: i64 }
+
+impl State {
+	fn count(ref mut self) sync {
+		self.calls += 1
+	}
+
+	fn extended(ref mut self) -> String sync {
+		let mut ends: Vec[ref Seen] = []
+		let gives = self.given.clone()
+		for one in gives {
+			ends.extend(one.value.iter())
+		}
+		let mut text = ""
+		for end in ends {
+			self.count()
+			text += f"[{end.name}]"
+		}
+		return text
+	}
+
+	fn pushed(ref mut self) -> String sync {
+		let mut ends: Vec[ref Seen] = []
+		let gives = self.given.clone()
+		for one in gives {
+			for value in one.value {
+				ends.push(value)
+			}
+		}
+		let mut text = ""
+		for end in ends {
+			self.count()
+			text += f"[{end.name}]"
+		}
+		return text
+	}
+
+	fn inserted(ref mut self) -> String sync {
+		let mut ends: Vec[ref Seen] = []
+		let gives = self.given.clone()
+		for one in gives {
+			for value in one.value {
+				ends.insert(0, value)
+			}
+		}
+		let mut text = ""
+		for end in ends {
+			self.count()
+			text += f"[{end.name}]"
+		}
+		return text
+	}
+}
+
+fn main() throws {
+	let mut state = State {
+		given: [Give { value: [Seen { name: "ab" }, Seen { name: "cdef" }] }],
+		calls: 0,
+	}
+	println(state.extended())
+	println(state.pushed())
+	println(state.inserted())
+	println(f"{state.calls} calls")
+}

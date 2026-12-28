@@ -227,6 +227,47 @@ fn check_core_ops_place(value: ref Expr) -> bool sync {
 	}
 }
 
+/// **`q.default` of a reflected field is made where it is read** (ADR-331 D5,
+/// #5883): a build-time value written afresh at each read, so it is no place
+/// anything is taken out of.
+fn check_core_ops_a_fields_default(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Field { base, name, .. } => world.words.resolve(name) == "default"
+			&& check_core_ops_a_reflected_field(state, world, base),
+		else => false,
+	}
+}
+
+/// **`q.of(v)` of a name `v` is the place `v.a`** (ADR-304 D2, #5883), so a
+/// `??` lends it as it lends the field written out.
+fn check_core_ops_a_fields_place(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::MethodCall { receiver, method, args, .. } => world.words.resolve(method) == "of"
+			&& args.len() == 1
+			&& check_core_ops_place(args[0])
+			&& check_core_ops_a_reflected_field(state, world, receiver),
+		else => false,
+	}
+}
+
+/// Whether `value` is a name bound to a reflected field.
+fn check_core_ops_a_reflected_field(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let ty = state.lookup(check_core_local_named(world, value)) ?? return false
+	return check_reflect_a_field(ty)
+}
+
 /// A field.
 fn check_core_ops_a_field(value: ref Expr) -> bool sync {
 	return match value {
@@ -243,9 +284,10 @@ fn check_core_ops_index(value: ref Expr) -> bool sync {
 	}
 }
 
-/// A list, a map, a set, a `text::Pos`, or a `struct` or an `enum` this unit declares.
+/// A list, a map, a set, a tuple, a `text::Pos`, or a `struct` or an `enum` this unit declares.
 fn check_core_ops_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	return is_a_collection_type(ty)
+		|| is_a_tuple_type(ty)
 		|| declared_with_no_arithmetic(world.here, ty) != null
 		|| is_a_text_position(ty)
 }
@@ -1053,7 +1095,11 @@ fn check_core_ops_binary[H: CheckHost](
 	// **`a == null` says nothing of what `a` holds** (#5237): the mark of a
 	// `null` nothing has typed yet is put back after the read.
 	let untyped_null = check_core_ops_untyped_null_beside_null(state, world, op, lhs, rhs)
-	let walked_left = check_core_expr(state, world, host, lhs, span)
+	let mut walked_left = check_core_expr(state, world, host, lhs, span)
+	// **A choice an operator reads is lent** (ADR-views-v5 D5, #5761).
+	if is_a_choice(lhs) {
+		walked_left = state.lent_choice_read(world, lhs, !arithmetic) ?? walked_left
+	}
 	state.flow.reaching = reach?.clone()
 	let mut walked_right: Ty = Ty::Unknown
 	if check_core_ops_logical(op) {
@@ -1084,6 +1130,9 @@ fn check_core_ops_binary[H: CheckHost](
 		walked_right = check_core_expr(state, world, host, rhs, span)
 		if made_right {
 			state.flow.lambda_expected = null
+		}
+		if is_a_choice(rhs) {
+			walked_right = state.lent_choice_read(world, rhs, !arithmetic) ?? walked_right
 		}
 	}
 	if untyped_null.0 >= 0 {
@@ -1281,6 +1330,11 @@ fn check_core_ops_field_of_a_lent_parameter(
 ) -> bool sync {
 	return match value {
 		Expr::Field { base, .. } => state.a_lent_parameter(world, base),
+		Expr::MethodCall { args, .. } => {
+			let held = args.get(0) ?? return false
+			check_core_ops_a_fields_place(state, world, value)
+				&& state.a_lent_parameter(world, held)
+		},
 		else => false,
 	}
 }
@@ -1302,6 +1356,18 @@ fn check_core_ops_behind_a_view(
 			}
 			let on = check_core_ops_place_type(state, world, base) ?? return false
 			on.is_a_view() || check_core_ops_behind_a_view(state, world, base)
+		},
+		// `q.of(v)` is a field of `v` (#5883).
+		Expr::MethodCall { args, .. } => {
+			if !check_core_ops_a_fields_place(state, world, value) {
+				return false
+			}
+			let held = args.get(0) ?? return false
+			if state.a_lent_let(world, held) {
+				return true
+			}
+			let on = check_core_ops_place_type(state, world, held) ?? return false
+			on.is_a_view() || check_core_ops_behind_a_view(state, world, held)
 		},
 		else => false,
 	}
@@ -1803,10 +1869,16 @@ fn check_core_ops_coalesce[H: CheckHost](
 	state.flow.lending_let = lending
 	// **A vector made for the fallback is of the type the left side holds**
 	// (ADR-377 D3): `m[k] ?? simd::splat(0.0)`.
-	state.flow.lambda_expected = check_simd_wanted(world, fallback, check_core_ops_inside(left))
+	state.flow.lambda_expected = check_core_call_wanted(
+		world,
+		fallback,
+		check_core_ops_inside(left),
+	)
 	// **What stands in for a function value is of its type** (#4910).
 	check_core_code_wanted(state, world, fallback, check_core_ops_inside(left))
+	state.may_be_passed_by()
 	let mut other = check_core_expr(state, world, host, fallback, span)
+	state.flow.passed_by.pop()
 	state.flow.lambda_expected = null
 	other = check_core_code_kept(
 		state,
@@ -1822,7 +1894,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 	state.a_branch_that_leaves(from, leaves, span)
 	let nullable = check_core_ops_nullable(left)
 	let inner = check_core_ops_inside(left)
-	let place = check_core_ops_place(value)
+	let place = check_core_ops_a_fields_place(state, world, value)
+		|| (check_core_ops_place(value) && !check_core_ops_a_fields_default(state, world, value))
 	// **A number falling back for an unsigned value is of its type** (#1297,
 	// Part I 2.2): a literal takes the type its place expects where it fits,
 	// so `m.get(k) ?? 4294967295` of a `u32` map is a `u32`, not the `i64` a
@@ -1843,6 +1916,12 @@ fn check_core_ops_coalesce[H: CheckHost](
 			state.number_asked(world, value, other, span, true)
 			if other.is_open() && state.number_shaped(world, fallback) {
 				state.open_number_given(world, number, fallback, span)
+			} else if check_core_ops_nullable(other) {
+				// **A fallback that is a `T?` of one too** is the same number:
+				// `xs.first() ?? ys.first() ?? 0`.
+				let mut both: Vec[i64] = [number]
+				both.extend(state.open_numbers_in(world, fallback))
+				state.open_numbers_joined(both)
 			}
 		}
 		let parts = state.open_tuple_of(world, value)
@@ -1950,6 +2029,20 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// parameter is the `&mut` of the option, so its name is dereferenced.
 	if nullable && a_copy_by_value(inner) && check_core_stmt_a_mut_parameter(state, world, value) {
 		state.facts.view_derefs.insert(node_key(value))
+	}
+	// **So is a choice of such places** (ADR-views-v5 D5, #5761): `(if c { t.a }
+	// else { t.b }) ?? return` looks at the option it comes to, and beside a
+	// text literal it is a view of text.
+	if nullable && is_a_choice(value) && state.takes_away(world, inner.unseen()) {
+		let jump = state.jumps(world, fallback) || jumps_at_the_end(fallback)
+		let said = check_core_ops_plain_text(inner) && check_core_ops_lit_str(fallback)
+		if (jump || said) && state.lent_choice_opened(world, value) {
+			state.facts.lent_coalesces.insert(id_of(expr) as i64, check_core_ops_opening(inner))
+			if said {
+				state.facts.view_fallbacks.insert(id_of(fallback) as i64)
+			}
+			return a_view_of_type(inner) ?? inner
+		}
 	}
 	// **A loan on the left and a jump on the right is a view** (ADR-279 D10),
 	// a block that ends in the jump as well (#3017).
@@ -2203,8 +2296,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& check_core_ops_variable(fallback)
 		&& other.is_a_view()
 		&& check_core_ops_text_base(other) {
-			state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
-		}
+		state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
+	}
 	// **A place lent by hand beside a view** (ADR-279 D7, #3941): `?? ref name`
 	// is viewed where it stands, so the answer is a view, as `?? name` beside
 	// what a map holds is. Text is read as `str`, whatever the place is below,
@@ -2225,9 +2318,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 			&& other == view_of_type(inner)
 			&& moves(unviewed_type(inner))
 			&& !a_word_held {
-			state.facts.view_coalesces.insert(id_of(expr) as i64)
-			return other
-		}
+				state.facts.view_coalesces.insert(id_of(expr) as i64)
+				return other
+			}
 	}
 	// **A name that is a view of text beside text** (#752): the left may be
 	// `Option<String>` or a list's `Option<&String>` below, and the fallback
@@ -2682,7 +2775,9 @@ fn check_core_ops_use_closed(declared: ref Ty, taken: ref Vec[Ty], tail: ref Ty)
 			let mut at = 0
 			for p in params {
 				let mine = taken.get(at)?.clone() ?? Ty::Unknown
-				own.push(if check_core_ops_open(p) && wholly_known(mine) { mine } else { p.clone() })
+				own.push(if check_core_ops_open(p) && wholly_known(mine) { mine } else {
+					p.clone()
+				})
 				at += 1
 			}
 			Ty::Fn {

@@ -1,0 +1,21 @@
+// Known defect: a local lent to an outer variable and then moved while the view is still read ends in NK1343 instead of NK2305 (#5446)
+
+struct Tree {
+	name: String,
+}
+
+struct View {
+	t: ref Tree,
+}
+
+fn main() throws {
+	let first = Tree { name: f"a{1}" }
+	let mut kept: Vec[Tree] = []
+	let mut v = View { t: first }
+	if kept.is_empty() {
+		let t = Tree { name: f"b{2}" }
+		v = View { t: t }
+		kept.push(t)
+	}
+	println(f"{v.t.name} {kept.len()}")
+}

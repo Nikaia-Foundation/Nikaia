@@ -1,0 +1,64 @@
+// packages/parser-generator/runtime/collect.nika
+//
+// **The collection a grammar's repetitions collect into**, `collect L;`
+// (#3932, step 1 of #3931): winnow-grammar's
+// `winnow-grammar-rt/src/collect.rs`, without the `VecDeque` one, which Nikaia
+// has no type for.
+
+/// **What a bound repetition (`xs:x*`) collects its elements into.** A grammar
+/// that declares nothing collects into a `Vec`; one that declares `collect L;`
+/// collects into `L[T]`, which implements this for the element type `T`.
+///
+/// The repetition's loop calls these methods and nothing else. `len` is how it
+/// counts against its bounds and numbers an element in an error (`in item 3`).
+pub trait Collect[T] {
+	/// A collection with no elements, the one a repetition starts from.
+	fn empty() -> Self sync
+
+	/// Appends `item` at the end.
+	fn push(mut self, keep item: T) sync
+
+	/// How many elements have been pushed.
+	fn len(self) -> i64 sync
+
+	/// Whether nothing has been pushed yet.
+	fn is_empty(self) -> bool sync
+}
+
+impl[T] Collect[T] for Vec[T] {
+	fn empty() -> Self {
+		return []
+	}
+
+	fn push(mut self, keep item: T) {
+		self.push(item)
+	}
+
+	fn len(self) -> i64 {
+		return self.len()
+	}
+
+	fn is_empty(self) -> bool {
+		return self.is_empty()
+	}
+}
+
+test "a repetition collects into a list" {
+	let mut into: Vec[i64] = []
+	let none = counted(into)
+	assert(none == (0, true); message: "none yet")
+	gather(into, 3)
+	assert(into == [0, 1, 2]; message: "in order")
+	let three = counted(into)
+	assert(three == (3, false); message: "three")
+}
+
+fn gather[C: Collect[i64]](mut into: C, count: i64) {
+	for i in 0..<count {
+		into.push(i)
+	}
+}
+
+fn counted[C: Collect[i64]](of: C) -> (i64, bool) {
+	return (of.len(), of.is_empty())
+}

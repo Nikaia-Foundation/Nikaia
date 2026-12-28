@@ -21,24 +21,34 @@ comptime TAIL_SAME: i64 = 0
 comptime TAIL_OUTSIDE: i64 = 1
 /// Made in this pass: it can only be handed over by value.
 comptime TAIL_MADE: i64 = 2
+/// A struct, a tuple or a list of this pass whose parts view nothing made in
+/// it: it can be handed over by value, views and all.
+comptime TAIL_PARTS: i64 = 3
 
 /// **A self call that may start the next pass**, by the node of the call.
 /// `receiver` is `-1` for a function with no receiver; `args` holds one answer
 /// per argument, then one per option of the declaration; `loops` the starts of
-/// the loops it stands in.
+/// the loops it stands in. `leaves`: every value it hands on is a number or
+/// stands outside the pass, so nothing of it is in the memory of a loop's turn.
+/// `fixed`: per argument, whether its parameter is a `comptime` one, which a
+/// copy for its values does not have.
 pub struct TailCall {
 	pub node: i64,
 	pub receiver: i64,
 	pub args: Vec[i64],
 	pub loops: Vec[i64],
+	pub leaves: bool,
+	pub fixed: Vec[bool],
 }
 
 /// A name in scope at a call and what it is bound from: a parameter by its
-/// place, or the expression it takes its value or its parts from.
+/// place, or the expression it takes its value or its parts from. `starts` is
+/// the first value of a `let mut`, which may be given another later.
 struct TailName {
 	name: String,
 	param: i64,
 	from: ref Expr?,
+	starts: ref Expr?,
 }
 
 /// **Who is told of a self call at the end**: the list of them asked before the
@@ -77,6 +87,19 @@ trait TailSites {
 
 	/// A value handed back that is none of the three.
 	fn ended(mut self, value: ref Expr) sync
+
+	/// A value given to the name `name`: at its `let mut`, or by an assignment
+	/// after it. `starts` is the node of the value it was bound with, `-1`
+	/// for a name of any other kind; `whole`: a plain `=`.
+	fn given(
+		mut self,
+		name: String,
+		starts: i64,
+		value: ref Expr,
+		first: bool,
+		whole: bool,
+		names: ref Vec[TailName],
+	) sync
 }
 
 /// The calls by their nodes.
@@ -120,6 +143,16 @@ impl TailSites for TailListed {
 	}
 
 	fn ended(mut self, value: ref Expr) sync {}
+
+	fn given(
+		mut self,
+		name: String,
+		starts: i64,
+		value: ref Expr,
+		first: bool,
+		whole: bool,
+		names: ref Vec[TailName],
+	) sync {}
 }
 
 /// **What the walk of a body leaves for the judgement**: nothing where the
@@ -130,6 +163,10 @@ pub struct TailWalk {
 	pub calls: collections::BTreeSet[i64],
 	pub types: collections::BTreeMap[i64, Ty],
 	pub scopes: collections::BTreeMap[i64, Vec[CheckLocal]],
+	/// The `let mut` names, by the node of their first value, that never hold
+	/// anything made in the pass, and those that are given no other value.
+	pub outside: collections::BTreeSet[i64],
+	pub kept: collections::BTreeSet[i64],
 }
 
 impl TailWalk {
@@ -140,6 +177,8 @@ impl TailWalk {
 			calls: collections::BTreeSet(),
 			types: collections::BTreeMap(),
 			scopes: collections::BTreeMap(),
+			outside: collections::BTreeSet(),
+			kept: collections::BTreeSet(),
 		}
 	}
 }
@@ -150,6 +189,38 @@ struct TailFunction {
 	name: String,
 	method: bool,
 	words: ref winnow_grammar::InternerContext,
+}
+
+/// **Whether the type of a trait's method has one of that name of its own**,
+/// which a call by the name then means: a trait's `len` for `Vec` that hands
+/// back `self.len()` asks the list, though both are `Vec::len`. A type of the
+/// library's says so in its contracts, one of this package's in an `impl`.
+fn tail_has_its_own(world: ref CheckWorld, key: String, name: String) -> bool sync {
+	let (owner, _) = key.rsplit_once("::") ?? return false
+	let base = check_base(owner)
+	if !world.own.types.contains_key(base) {
+		return world.library.functions.contains_key(key)
+	}
+	return tail_own_method_in(world.here, base, name)
+		|| world.beside.iter().any fn(view) { tail_own_method_in(view, base, name) }
+}
+
+/// The same, in one file's `impl`s.
+fn tail_own_method_in(view: ref ParsedView, base: String, name: String) -> bool sync {
+	return view.items.iter().any fn(item) {
+		match item.node {
+			Item::Impl { trait_name: null, target, methods, .. } => {
+				view.text(target.name) == base && methods.iter().any fn(method) {
+					match method.node {
+						Item::Fn { name: called, .. } => called != null
+							&& view.text(called) == name,
+						else => false,
+					}
+				}
+			},
+			else => false,
+		}
+	}
 }
 
 /// Whether `expr` is written as a call of the function itself. A method's
@@ -201,7 +272,44 @@ fn tail_pattern_names(
 	}
 }
 
-/// **The statements of a block**, `last` where its end is the function's.
+/// Whether a statement is a `return` that hands back nothing.
+fn tail_bare_return(stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Return(value) => value == null,
+		Stmt::Expr(expr) => match expr {
+			Expr::Return(value, _) => value == null,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// The name a place starts at, through its fields and its elements.
+fn tail_root(expr: ref Expr) -> winnow_grammar::Symbol? {
+	return match expr {
+		Expr::Variable(name, _) => name,
+		Expr::Field { base, .. } => tail_root(base),
+		Expr::Index { base, .. } => tail_root(base),
+		else => null,
+	}
+}
+
+/// The first value of the `let mut` that `name` stands for among `names`.
+fn tail_started(names: ref Vec[TailName], name: String) -> i64 {
+	let mut out = -1
+	for one in names {
+		if one.name == name {
+			out = match one.starts {
+				value => node_key(value),
+				null => -1,
+			}
+		}
+	}
+	return out
+}
+
+/// **The statements of a block**, `last` where its end is the function's. A
+/// statement with a bare `return` after it is the last thing done as well.
 fn tail_block[S: TailSites](
 	own: ref TailFunction,
 	block: ref Block,
@@ -224,7 +332,11 @@ fn tail_block[S: TailSites](
 				}
 			},
 			Stmt::Expr(expr) => {
-				if last && at == count {
+				let leaves = match block.stmts.get(at) {
+					next => tail_bare_return(next.node),
+					null => false,
+				}
+				if last && at == count || leaves {
 					tail_last(own, expr, within, held, loops, to)
 				} else {
 					tail_inside(own, expr, within, held, loops, to)
@@ -232,11 +344,18 @@ fn tail_block[S: TailSites](
 			},
 			Stmt::Let { names: bound, mutable, value, .. } => {
 				tail_inside(own, value, within, held, loops, to)
+				let single = mutable && bound.len() == 1
+				if single {
+					for one in bound {
+						to.given(own.words.resolve(one), node_key(value), value, true, true, within)
+					}
+				}
 				for one in bound {
 					within.push(TailName {
 						name: own.words.resolve(one).clone(),
 						param: -1,
 						from: if mutable { null } else { value },
+						starts: if single { value } else { null },
 					})
 				}
 			},
@@ -245,9 +364,23 @@ fn tail_block[S: TailSites](
 					name: own.words.resolve(name).clone(),
 					param: -1,
 					from: null,
+					starts: null,
 				})
 			},
-			Stmt::Assign { value, .. } => tail_inside(own, value, within, held, loops, to),
+			Stmt::Assign { target, op, value } => {
+				tail_inside(own, value, within, held, loops, to)
+				let whole = match target {
+					Expr::Variable(_, _) => op == null,
+					else => false,
+				}
+				match tail_root(target) {
+					root => {
+						let name = own.words.resolve(root)
+						to.given(name, tail_started(within, name), value, false, whole, within)
+					},
+					null => {},
+				}
+			},
 			Stmt::For { bindings, mutable, iter, body, handler, .. } => {
 				if handler == null {
 					let mut inner = within.clone()
@@ -256,6 +389,7 @@ fn tail_block[S: TailSites](
 							name: own.words.resolve(one).clone(),
 							param: -1,
 							from: if mutable { null } else { iter },
+							starts: null,
 						})
 					}
 					let mut around = held.clone()
@@ -349,6 +483,7 @@ fn tail_branches[S: TailSites](
 						name: own.words.resolve(one).clone(),
 						param: -1,
 						from: value,
+						starts: null,
 					})
 				}
 				if last {
@@ -367,28 +502,41 @@ fn tail_branches[S: TailSites](
 	}
 }
 
-/// Whether a block starts a task or a group anywhere: what waits for them
-/// stands at the function's end.
+/// **Whether a block starts a task that is waited for at its end**: what waits
+/// stands after a self call. A task in an `async { }` of its own is waited for
+/// there, and a detached one is not waited for at all.
 fn tail_starts_a_task(body: ref Block) -> bool {
+	let mut waited: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut started: Vec[i64] = []
 	for block in check_visit_blocks_within(body) {
 		for stmt in block.stmts {
 			for expr in check_visit_stmt(stmt.node) {
 				for node in check_visit_preorder(expr) {
-					let found = match node {
-						Expr::Async(_, _, _, _, _) => true,
-						Expr::AsyncGroup(_, _, _, _, _) => true,
-						Expr::Spawn { .. } => true,
-						Expr::Select(_, _, _, _, _, _) => true,
-						else => false,
-					}
-					if found {
-						return true
+					match node {
+						Expr::AsyncGroup(group, _, _, _, _) => {
+							for inner in check_visit_blocks_within(group) {
+								for one in inner.stmts {
+									for part in check_visit_stmt(one.node) {
+										for each in check_visit_preorder(part) {
+											waited.insert(node_key(each))
+										}
+									}
+								}
+							}
+						},
+						Expr::Async(_, _, _, _, _) => started.push(node_key(node)),
+						Expr::Spawn { child, .. } => {
+							if child {
+								started.push(node_key(node))
+							}
+						},
+						else => {},
 					}
 				}
 			}
 		}
 	}
-	return false
+	return started.iter().any(fn(one) { !waited.contains(one) })
 }
 
 /// Tells `to` of the self calls at the end of a body.
@@ -401,7 +549,7 @@ fn tail_sites[S: TailSites](
 	let mut names: Vec[TailName] = []
 	let mut at = 0
 	for name in params {
-		names.push(TailName { name: name.clone(), param: at, from: null })
+		names.push(TailName { name: name.clone(), param: at, from: null, starts: null })
 		at += 1
 	}
 	tail_block(own, body, names, [], [], true, to)
@@ -467,7 +615,9 @@ fn tail_a_plain_std_type(name: String) -> bool {
 		"collections::HashMap", "collections::HashSet", "collections::BTreeMap",
 		"collections::BTreeSet", "HashMap", "HashSet", "BTreeMap", "BTreeSet",
 		"time::Duration", "time::Instant", "text::Span", "text::Pos", "text::Piece",
-		"winnow_grammar::Symbol", "winnow_grammar::InternerContext", "Symbol",
+		"winnow_grammar::Symbol", "winnow_grammar::InternerContext", "Symbol", "fs::Path",
+		"regex::Regex", "regex::Captures", "regex::Error", "ParseError", "Expected",
+		"bigint::BigInt", "io::IoError",
 	].iter().any(fn(one) { one == name })
 }
 
@@ -516,7 +666,9 @@ fn tail_harmless(
 					}
 					true
 				},
-				null => tail_a_plain_std_type(name),
+				// A library's type that copies has nothing to do at its end.
+				null => tail_a_plain_std_type(name)
+					|| (world.library.types.get(name)?.copies ?? false),
 			}
 		},
 		Ty::Tuple(parts) => parts.iter().all(fn(part) { tail_harmless(world, part, within, seen) }),
@@ -532,6 +684,72 @@ fn tail_harmless(
 fn tail_harmless_type(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	return tail_harmless(world, ty, false, seen)
+}
+
+/// **Whether a value of this type may view something**: a view, a value with
+/// code in it, or a declared type with a field of either. What a type variable
+/// stands for came in with the function.
+fn tail_views(
+	world: ref CheckWorld,
+	ty: ref Ty,
+	mut seen: collections::BTreeSet[String],
+) -> bool sync {
+	if ty.is_a_view() {
+		return true
+	}
+	if copies_plainly(ty) {
+		return false
+	}
+	return match ty.unseen() {
+		Ty::Named { name, args, .. } => {
+			if args.iter().any(fn(arg) { tail_views(world, arg, seen) }) {
+				return true
+			}
+			let contract = world.own.types.get(name) ?? return !tail_a_plain_std_type(name)
+				&& !(world.library.types.get(name)?.copies ?? false)
+			if !seen.insert(name.clone()) {
+				return false
+			}
+			for field in contract.fields {
+				if tail_views(world, field.ty, seen) {
+					return true
+				}
+			}
+			for variant in contract.variants {
+				for part in variant.holds {
+					if tail_views(world, part.ty, seen) {
+						return true
+					}
+				}
+			}
+			false
+		},
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { tail_views(world, part, seen) }),
+		Ty::Nullable(inner) => tail_views(world, inner, seen),
+		Ty::Var { .. } => false,
+		Ty::OpenInteger => false,
+		Ty::Never => false,
+		else => true,
+	}
+}
+
+fn tail_views_type(world: ref CheckWorld, ty: ref Ty) -> bool sync {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	return tail_views(world, ty, seen)
+}
+
+/// The type of a receiver without what a test took off it.
+fn tail_value_type(ty: ref Ty) -> String {
+	return match ty.unseen() {
+		Ty::Nullable(inner) => inner.unseen().text(),
+		else => ty.unseen().text(),
+	}
+}
+
+/// Whether what is handed over has the type of the parameter itself, and so the
+/// same type arguments: a place given to a `ref` parameter is lent to it.
+fn tail_same_type(given: String, wanted: String) -> bool {
+	return given == wanted || (wanted.strip_prefix("ref ") ?? wanted) == given
 }
 
 /// Whether an expression only names, compares or counts: it makes no value
@@ -631,23 +849,24 @@ impl CheckState {
 				if bound.param >= 0 {
 					return bound.param < lent.len() && lent[bound.param]
 				}
-				let from = bound.from ?? return false
 				// **A value that copies is this pass's own**, whatever it was
 				// read from.
 				let ty = self.flow.tails.types.get(node_key(expr)) ?? return false
 				if !self.tail_by_reference(world, ty) {
 					return false
 				}
+				let from = bound.from ?? return self.tail_moves_outside(bound)
 				self.tail_walked_from(world, words, from, ty, names, at, lent)
 			},
-			Expr::Field { base, .. } => self.tail_from_outside(
+			Expr::Field { base, name, .. } => self.tail_from_outside(
 				world,
 				words,
 				base,
 				names,
 				below,
 				lent,
-			),
+			)
+				|| self.tail_view_of_given(world, words, base, words.resolve(name), names, below),
 			Expr::Index { base, .. } => self.tail_from_outside(
 				world,
 				words,
@@ -697,6 +916,238 @@ impl CheckState {
 			)
 				&& (self.facts.unmade_fallbacks.contains(node_key(expr))
 						|| self.tail_from_outside(world, words, fallback, names, below, lent)),
+			else => false,
+		}
+	}
+
+	/// **A view that a parameter given by value holds**: the parameter ends
+	/// with the pass, and what the view is of was there before it.
+	fn tail_view_of_given(
+		ref self,
+		world: ref CheckWorld,
+		words: ref winnow_grammar::InternerContext,
+		base: ref Expr,
+		field: String,
+		names: ref Vec[TailName],
+		below: i64,
+	) -> bool sync {
+		let named = match base {
+			Expr::Variable(name, _) => words.resolve(name),
+			else => return false,
+		}
+		let bound = names.get(self.tail_bound(names, named, below)) ?? return false
+		if bound.param < 0 {
+			return false
+		}
+		let owner = match (self.flow.tails.types.get(node_key(base)) ?? return false).unseen() {
+			Ty::Named { name, .. } => name,
+			else => return false,
+		}
+		let contract = world.own.types.get(owner) ?? return false
+		return contract.fields.iter().any(fn(one) { one.name == field && one.ty.is_a_view() })
+	}
+
+	/// Whether `expr` is a parameter, or a field of one.
+	fn tail_a_place_given(
+		ref self,
+		words: ref winnow_grammar::InternerContext,
+		expr: ref Expr,
+		names: ref Vec[TailName],
+		below: i64,
+	) -> bool sync {
+		return match expr {
+			Expr::Variable(name, _) => {
+				let bound = names.get(self.tail_bound(names, words.resolve(name), below))
+					?? return false
+				bound.param >= 0
+			},
+			Expr::Field { base, .. } => self.tail_a_place_given(words, base, names, below),
+			else => false,
+		}
+	}
+
+	/// Whether a `let mut` name holds nothing made in the pass, whichever of
+	/// its values it has (`tail_given`).
+	fn tail_moves_outside(ref self, bound: ref TailName) -> bool sync {
+		let starts = bound.starts ?? return false
+		return self.flow.tails.outside.contains(node_key(starts))
+	}
+
+	/// **Whether a value of this pass views nothing made in it**: a struct, a
+	/// tuple or a list written out, each part from outside or a value that
+	/// views nothing. `wanted` is the type it is made as.
+	fn tail_parts_outside(
+		ref self,
+		world: ref CheckWorld,
+		words: ref winnow_grammar::InternerContext,
+		expr: ref Expr,
+		wanted: ref Ty,
+		names: ref Vec[TailName],
+		below: i64,
+		lent: ref Vec[bool],
+	) -> bool sync {
+		if !tail_views_type(world, wanted)
+			|| self.tail_from_outside(world, words, expr, names, below, lent) {
+			return true
+		}
+		if wanted.is_a_view() {
+			return false
+		}
+		// **Moved out of a parameter**: what it views was there before the pass.
+		if self.tail_a_place_given(words, expr, names, below) {
+			return true
+		}
+		match expr {
+			Expr::StructLit { fields, .. } => {
+				let (name, args) = match wanted.unseen() {
+					Ty::Named { name, args, .. } => (name, args),
+					else => return false,
+				}
+				// What a type variable stands for is not asked field by field.
+				if args.iter().any(fn(arg) { tail_views_type(world, arg) }) {
+					return false
+				}
+				let contract = world.own.types.get(name) ?? return false
+				for field in fields {
+					let named = words.resolve(field.name)
+					let mut found = false
+					for one in contract.fields {
+						if one.name != named {
+							continue
+						}
+						found = match field.value {
+							value => self.tail_parts_outside(
+								world,
+								words,
+								value,
+								one.ty,
+								names,
+								below,
+								lent,
+							),
+							null => !tail_views_type(world, one.ty)
+								|| self.tail_named_outside(
+									world,
+									words,
+									named,
+									one.ty,
+									names,
+									below,
+									lent,
+								),
+						}
+					}
+					if !found {
+						return false
+					}
+				}
+				return true
+			},
+			Expr::Tuple(parts, _) => {
+				let wants = match wanted.unseen() {
+					Ty::Tuple(wants) => wants,
+					else => return false,
+				}
+				if parts.len() != wants.len() {
+					return false
+				}
+				for (part, want) in parts.iter().zip(wants.iter()) {
+					if !self.tail_parts_outside(world, words, part, want, names, below, lent) {
+						return false
+					}
+				}
+				return true
+			},
+			Expr::ListLit { items, .. } => {
+				let args = match wanted.unseen() {
+					Ty::Named { name, args, .. } if name == "Vec" => args,
+					else => return false,
+				}
+				let want = args.first() ?? return false
+				return items.iter().all(fn(item) {
+					self.tail_parts_outside(world, words, item, want, names, below, lent)
+				})
+			},
+			// A name bound to one of these is that value.
+			Expr::Variable(name, _) => {
+				let at = self.tail_bound(names, words.resolve(name), below)
+				if at < 0 {
+					return false
+				}
+				let from = names.get(at)?.from ?? return false
+				let written = match from {
+					Expr::StructLit { .. } => true,
+					Expr::Tuple(_, _) => true,
+					Expr::ListLit { .. } => true,
+					else => false,
+				}
+				// A pattern or a `for` binds a part of it.
+				let made = self.flow.tails.types.get(node_key(from)) ?? return false
+				return written
+					&& made.unseen().text() == wanted.unseen().text()
+					&& self.tail_parts_outside(world, words, from, wanted, names, at, lent)
+			},
+			else => return false,
+		}
+	}
+
+	/// `tail_from_outside` of a field given by its name alone.
+	fn tail_named_outside(
+		ref self,
+		world: ref CheckWorld,
+		words: ref winnow_grammar::InternerContext,
+		name: String,
+		ty: ref Ty,
+		names: ref Vec[TailName],
+		below: i64,
+		lent: ref Vec[bool],
+	) -> bool sync {
+		let at = self.tail_bound(names, name, below)
+		if at < 0 {
+			return false
+		}
+		let bound = names.get(at) ?? return false
+		if bound.param >= 0 {
+			return lent.get(bound.param) ?? false
+		}
+		if !self.tail_by_reference(world, ty) {
+			return false
+		}
+		let from = bound.from ?? return self.tail_moves_outside(bound)
+		return self.tail_walked_from(world, words, from, ty, names, at, lent)
+	}
+
+	/// **Whether a local ends unseen though its type does not say so**: a
+	/// closure, whose captures are locals themselves; another name of a
+	/// function; and a sequence whose steps hold nothing with an end.
+	fn tail_local_unseen(
+		ref self,
+		world: ref CheckWorld,
+		one: ref TailName,
+		ty: ref Ty,
+		names: ref Vec[TailName],
+		at: i64,
+	) -> bool sync {
+		let mut from = one.from
+		if from == null {
+			let starts = one.starts ?? return false
+			if !self.flow.tails.kept.contains(node_key(starts)) {
+				return false
+			}
+			from = starts
+		}
+		let value = from ?? return false
+		match ty.unseen() {
+			Ty::Seq { item, .. } => return tail_harmless_type(world, item)
+				&& self.tail_ends_unseen(world, value),
+			else => {},
+		}
+		return match value {
+			Expr::Closure { .. } => true,
+			Expr::Variable(name, _) => {
+				let named = world.words.resolve(name)
+				self.tail_bound(names, named, at) < 0 && world.own.functions.contains_key(named)
+			},
 			else => false,
 		}
 	}
@@ -780,6 +1231,205 @@ impl CheckState {
 	}
 }
 
+/// **Which parameters are lent**: what ends with the function, not with the
+/// pass.
+fn tail_lent(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	key: String,
+	receiver: ref Receiver?,
+	params: ref Vec[String],
+) -> Vec[bool] sync {
+	let contract = world.own.functions.get(key) ?? return []
+	let mut lent: Vec[bool] = []
+	for param in params {
+		// A method takes a reference itself by value (`keeps_a_held_view`),
+		// and what it refers to is the caller's all the same.
+		let refers = match contract.signature {
+			known => known.params.iter().any(fn(one) { one.0 == param && one.1.is_a_view() }),
+			null => false,
+		}
+		let given = contract.by_value.contains(param) && !refers
+		lent.push(!contract.keeps.contains(param) && !given)
+	}
+	let own = (receiver?.is_keep ?? false) || state.facts.by_value_self.contains(key)
+	if own && lent.len() > 0 {
+		lent[0] = false
+	}
+	return lent
+}
+
+/// The values given to `let mut` names: `started` are the names' first values,
+/// `failed` those of them whose name is given something made in the pass, with
+/// what `state` takes for outside so far; `assigned` counts the assignments.
+struct TailGiven {
+	state: ref CheckState,
+	world: ref CheckWorld,
+	lent: ref Vec[bool],
+	started: Vec[(String, i64)],
+	failed: collections::BTreeSet[i64],
+	assigned: Vec[(String, i64)],
+}
+
+impl TailSites for TailGiven {
+	fn found(
+		mut self,
+		call: ref Expr,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync {}
+
+	fn filled(
+		mut self,
+		cell: ref Expr,
+		place: i64,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync {}
+
+	fn added(
+		mut self,
+		sum: ref Expr,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync {}
+
+	fn ended(mut self, value: ref Expr) sync {}
+
+	fn given(
+		mut self,
+		name: String,
+		starts: i64,
+		value: ref Expr,
+		first: bool,
+		whole: bool,
+		names: ref Vec[TailName],
+	) sync {
+		if first {
+			self.started.push((name.clone(), starts))
+		} else {
+			self.assigned.push((name.clone(), starts))
+		}
+		let outside = match self.state.flow.tails.types.get(node_key(value)) {
+			ty => whole
+				&& self.state.tail_walked_from(
+					self.world,
+					self.world.words,
+					value,
+					ty,
+					names,
+					names.len() as i64,
+					self.lent,
+				),
+			null => false,
+		}
+		if !outside {
+			self.failed.insert(starts)
+		}
+	}
+}
+
+/// One walk of the body with what `state` takes for outside so far: the
+/// values names start with, the assignments, and what a value fails.
+fn tail_given_round(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	own: ref TailFunction,
+	body: ref Block,
+	params: ref Vec[String],
+	lent: ref Vec[bool],
+) -> (Vec[(String, i64)], Vec[(String, i64)], collections::BTreeSet[i64]) sync {
+	let mut asked = TailGiven {
+		state: state,
+		world: world,
+		lent: lent,
+		started: [],
+		failed: collections::BTreeSet(),
+		assigned: [],
+	}
+	tail_sites(own, body, params, asked)
+	return (asked.started, asked.assigned, asked.failed)
+}
+
+/// **Which `let mut` names hold nothing made in the pass**, into the walk's
+/// answers: each is taken for one until a value it is given is not from
+/// outside, which may be told by another of them. One an assignment gives a
+/// value where the walk of the blocks does not come, or that is handed to a
+/// `mut` parameter, is none.
+fn tail_given(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: String,
+	name: String,
+	receiver: ref Receiver?,
+	params: ref Vec[String],
+	body: ref Block,
+) sync {
+	let own = TailFunction {
+		key: key.clone(),
+		name: name.clone(),
+		method: receiver != null,
+		words: world.words,
+	}
+	let lent = tail_lent(state, world, key, receiver, params)
+	let mut changed: Vec[String] = []
+	let mut lost: collections::BTreeSet[String] = collections::BTreeSet()
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Assign { target, .. } => match tail_root(target) {
+					root => changed.push(world.words.resolve(root).clone()),
+					null => {},
+				},
+				else => {},
+			}
+			for expr in check_visit_stmt(stmt.node) {
+				for node in check_visit_preorder(expr) {
+					if state.facts.mut_args.contains(node_key(node)) {
+						match tail_root(node) {
+							root => {
+								lost.insert(world.words.resolve(root).clone())
+							},
+							null => {},
+						}
+					}
+				}
+			}
+		}
+	}
+	let mut opened = false
+	while true {
+		let (started, assigned, failed) = tail_given_round(state, world, own, body, params, lent)
+		if !opened {
+			opened = true
+			for (named, node) in started {
+				let all = changed.iter().filter(fn(one) { one == named }).count()
+				let seen = assigned.iter().filter(fn(one) { one.0 == named }).count()
+				if all == seen && !lost.contains(named) {
+					state.flow.tails.outside.insert(node)
+				}
+				if all == 0 {
+					state.flow.tails.kept.insert(node)
+				}
+			}
+			if state.flow.tails.outside.len() == 0 {
+				return
+			}
+			continue
+		}
+		let mut fell = false
+		for node in failed {
+			fell = state.flow.tails.outside.remove(node) || fell
+		}
+		if !fell {
+			return
+		}
+	}
+}
+
 /// **After a body is walked: its self calls that start the next pass**, into
 /// `facts.tail_calls` under the function's key.
 fn tail_judged(
@@ -795,7 +1445,8 @@ fn tail_judged(
 	outer: TailWalk,
 ) sync {
 	if state.flow.tails.on {
-		let (calls, holes, adds) = state.tail_answers(
+		tail_given(state, world, key, name, receiver, params, body)
+		let (found, holes, adds) = state.tail_answers(
 			world,
 			key,
 			name,
@@ -812,6 +1463,23 @@ fn tail_judged(
 		match adds {
 			found => state.facts.tail_adds.insert(key.clone(), found),
 			null => {},
+		}
+		// **A copy for `comptime` values has the calls every copy has**: the
+		// text of all of them is written from one answer (ADR-333 D3).
+		let calls = if state.flow.value_copy == null {
+			found
+		} else {
+			let before = state.facts.tail_calls.get(key)?.clone() ?? []
+			let every: Vec[TailCall] = found.iter().filter(fn(one) {
+				before.iter().any(fn(other) {
+					other.node == one.node
+						&& other.receiver == one.receiver
+						&& other.args == one.args
+						&& other.leaves == one.leaves
+				})
+			}).cloned().collect()
+			state.facts.tail_calls.remove(key)
+			every
 		}
 		if calls.len() > 0 {
 			state.facts.tail_calls.insert(key.clone(), calls)
@@ -832,6 +1500,8 @@ struct TailJudge {
 	params: ref Vec[String],
 	recv: i64,
 	lent: Vec[bool],
+	/// Which arguments a copy for `comptime` values does not take.
+	fixed: Vec[bool],
 	judged: Vec[TailCall],
 	holes: Vec[TailHole],
 	adds: Vec[TailAdd],
@@ -892,6 +1562,16 @@ impl TailSites for TailJudge {
 			else => self.values.push(tail_add_alike(self.world, self.params, value)),
 		}
 	}
+
+	fn given(
+		mut self,
+		name: String,
+		starts: i64,
+		value: ref Expr,
+		first: bool,
+		whole: bool,
+		names: ref Vec[TailName],
+	) sync {}
 }
 
 impl CheckState {
@@ -906,20 +1586,15 @@ impl CheckState {
 		params: ref Vec[String],
 		body: ref Block,
 	) -> (Vec[TailCall], TailHoles?, TailAdds?) sync {
-		let contract = world.own.functions.get(key) ?? return ([], null, null)
-		// **Which parameters are lent**: what ends with the function, not with
-		// this pass.
-		let mut lent: Vec[bool] = []
-		for param in params {
-			lent.push(!contract.keeps.contains(param) && !contract.by_value.contains(param))
+		if !world.own.functions.contains_key(key) {
+			return ([], null, null)
 		}
-		if self.facts.by_value_self.contains(key) && lent.len() > 0 {
-			lent[0] = false
+		if self.inside_a_trait_s_impl && tail_has_its_own(world, key, name) {
+			return ([], null, null)
 		}
+		let mut fixed: Vec[bool] = []
 		for arg in args {
-			if arg.is_comptime || arg.maybe_comptime {
-				return ([], null, null)
-			}
+			fixed.push(arg.is_comptime || arg.maybe_comptime)
 		}
 		let mut mutable: Vec[bool] = []
 		match receiver {
@@ -943,7 +1618,8 @@ impl CheckState {
 			config: config,
 			params: params,
 			recv: if receiver != null { 1 } else { 0 },
-			lent: lent,
+			lent: tail_lent(self, world, key, receiver, params),
+			fixed: fixed.clone(),
 			judged: [],
 			holes: [],
 			adds: [],
@@ -952,6 +1628,10 @@ impl CheckState {
 			mutable: mutable,
 		}
 		tail_sites(own, body, params, judge)
+		// Neither of the other two is written in such a copy.
+		if fixed.contains(true) {
+			return (judge.judged, null, null)
+		}
 		let holes = self.tail_holes_of(judge, body)
 		let adds = self.tail_adds_of(judge, own, body)
 		return (judge.judged, holes, adds)
@@ -1007,23 +1687,66 @@ impl CheckState {
 		let mut fits = true
 		match on {
 			subject => {
-				receives = self.tail_answer(world, words, subject, names, 0, lent)
+				let own = self.tail_param(scope, "self")
+				receives = self.tail_answer(world, words, subject, names, 0, lent, own)
 				let stays = lent.get(0) ?? return null
 				if receives == TAIL_SAME && !stays {
 					moved.insert(0)
 				}
-				if receives != TAIL_SAME && self.type_parameters.len() > 0 {
-					fits = false
+				if receives != TAIL_SAME {
+					let wanted = own ?? return null
+					if !stays {
+						match subject {
+							Expr::Variable(given, _) => {
+								moved.insert(self.tail_bound(names, words.resolve(given), below))
+							},
+							else => {},
+						}
+						// Made here, and it views what was made here.
+						if receives == TAIL_MADE && tail_views_type(world, wanted) {
+							return null
+						}
+					}
+					// **The next pass has the same type arguments.**
+					if self.type_parameters.len() > 0 {
+						let own_type = tail_value_type(wanted)
+						let path = dotted_path(world, subject) ?? ""
+						let known = match self.flow.tails.types.get(node_key(subject)) {
+							found => tail_value_type(found),
+							null => "",
+						}
+						fits = tail_same_type(known, own_type) || scope.iter().any(fn(local) {
+							path.contains(".")
+								&& local.name == path
+								&& tail_same_type(tail_value_type(local.ty), own_type)
+						})
+					}
 				}
 			},
 			null => {},
 		}
 		for i in 0..<handed.len() {
 			let at = i.saturating_add(recv)
-			let one = self.tail_answer(world, words, handed[i], names, at, lent)
+			let into = self.tail_param(scope, params.get(at) ?? return null)
+			let one = self.tail_answer(world, words, handed[i], names, at, lent, into)
 			answers.push(one)
+			// **Another value goes to another copy.**
+			if (judge.fixed.get(i) ?? false) && one != TAIL_SAME {
+				return null
+			}
 			// **Handed on whole**, so it does not end here.
 			let stays = lent.get(at) ?? return null
+			// By value it may still view what was made here.
+			if !stays && one == TAIL_MADE {
+				match into {
+					wanted => {
+						if tail_views_type(world, wanted) {
+							return null
+						}
+					},
+					null => {},
+				}
+			}
 			if !stays {
 				match handed[i] {
 					Expr::Variable(given, _) => {
@@ -1036,11 +1759,11 @@ impl CheckState {
 			// others stays a call).
 			if one != TAIL_SAME && self.type_parameters.len() > 0 {
 				let found = self.flow.tails.types.get(node_key(handed[i]))
-				let wanted = self.tail_param_type(scope, params.get(at) ?? return null)
+				let wanted = into?.unseen()?.text() ?? ""
 				match found {
 					ty => {
 						let numbers = copies_plainly(ty) && !ty.is_a_view()
-						if !numbers && ty.unseen().text() != wanted {
+						if !numbers && !tail_same_type(ty.unseen().text(), wanted) {
 							fits = false
 						}
 					},
@@ -1062,6 +1785,7 @@ impl CheckState {
 						names,
 						recv.saturating_add(answers.len() as i64),
 						lent,
+						null,
 					)
 					if self.type_parameters.len() > 0 && one != TAIL_SAME {
 						fits = false
@@ -1101,7 +1825,12 @@ impl CheckState {
 					continue
 				}
 			}
-			if !local.lent && !tail_harmless_type(world, local.ty) {
+			if self.tail_moves_outside(one) && self.tail_by_reference(world, local.ty) {
+				continue
+			}
+			if !local.lent
+				&& !tail_harmless_type(world, local.ty)
+				&& !self.tail_local_unseen(world, one, local.ty, names, bound) {
 				unseen = false
 				break
 			}
@@ -1133,7 +1862,14 @@ impl CheckState {
 		match on {
 			subject => {
 				if receives != TAIL_SAME {
-					unseen = unseen && self.tail_ends_unseen(world, subject)
+					let stays = lent.get(0) ?? return null
+					if stays {
+						unseen = unseen && self.tail_ends_unseen(world, subject)
+					} else {
+						for part in check_visit_children(subject) {
+							unseen = unseen && self.tail_ends_unseen(world, part)
+						}
+					}
 				}
 			},
 			null => {},
@@ -1144,11 +1880,21 @@ impl CheckState {
 		if !unseen {
 			return null
 		}
+		// **What leaves a loop's turn is not in the turn's memory.**
+		let mut leaves = receives <= TAIL_OUTSIDE
+		for i in 0..<handed.len() {
+			leaves = leaves && self.tail_leaves(answers.get(i) ?? return null, handed[i])
+		}
+		for passed in options {
+			leaves = leaves && self.tail_leaves(TAIL_MADE, passed.value)
+		}
 		return TailCall {
 			node: node,
 			receiver: receives,
 			args: answers,
 			loops: loops.clone(),
+			leaves: leaves,
+			fixed: judge.fixed.clone(),
 		}
 	}
 
@@ -1160,24 +1906,41 @@ impl CheckState {
 		names: ref Vec[TailName],
 		param: i64,
 		lent: ref Vec[bool],
+		into: ref Ty?,
 	) -> i64 sync {
 		if self.tail_same(words, expr, names, param) {
 			return TAIL_SAME
 		}
-		if self.tail_from_outside(world, words, expr, names, names.len() as i64, lent) {
+		let below = names.len() as i64
+		if self.tail_from_outside(world, words, expr, names, below, lent) {
 			return TAIL_OUTSIDE
+		}
+		// One that views nothing is `TAIL_MADE`, whatever its parts are.
+		let wanted = into ?? return TAIL_MADE
+		if tail_views_type(world, wanted)
+			&& self.tail_parts_outside(world, words, expr, wanted, names, below, lent) {
+			return TAIL_PARTS
 		}
 		return TAIL_MADE
 	}
 
+	/// Whether an argument holds nothing a loop's turn has in its memory.
+	fn tail_leaves(ref self, answer: i64, expr: ref Expr) -> bool sync {
+		if answer <= TAIL_OUTSIDE {
+			return true
+		}
+		let ty = self.flow.tails.types.get(node_key(expr)) ?? return false
+		return answer == TAIL_MADE && !ty.is_a_view() && copies_plainly(ty)
+	}
+
 	/// The type of the parameter `name` as its body reads it.
-	fn tail_param_type(ref self, scope: ref Vec[CheckLocal], name: String) -> String sync {
+	fn tail_param(ref self, scope: ref Vec[CheckLocal], name: String) -> Ty? sync {
 		for local in scope {
 			if local.name == name {
-				return local.ty.unseen().text()
+				return local.ty.clone()
 			}
 		}
-		return ""
+		return null
 	}
 
 	/// The syntax's name for the walk's local at `place`: both count the

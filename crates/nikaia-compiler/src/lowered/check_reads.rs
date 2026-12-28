@@ -62,6 +62,11 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_map_read_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span) {
+        let mut found = found;
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: (&Ty, &Expr) = '__nikaia_again: { return {
         match value {
             Expr::Match { arms, .. } => {
                 for arm in arms.iter() { self.a_map_read_kept(world, found, want, &arm.body, span); }
@@ -84,7 +89,7 @@ impl CheckState {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 match fallback {
-                    Expr::LitNull(_) => { self.a_map_read_kept(world, want, want, read, span); },
+                    Expr::LitNull(_) => { break '__nikaia_again (want, read); },
                     _ => { },
                 }
                 return;
@@ -136,6 +141,13 @@ impl CheckState {
             return;
         }
         self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a map's read is a view of what the map keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `m[k]?.clone()`."))));
+    } };
+            #[allow(unused_assignments)]
+            {
+                found = __nikaia_next.0;
+                value = __nikaia_next.1;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -177,12 +189,16 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_map_read_assigned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, into: &Ty, value: &Expr, span: &Span) {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 if self.leaves(world, fallback) { self.a_read_past_a_jump_kept(world, into, read, span); } else if check_core_stmt_elements_read(self, world, fallback) > 0 {
                     self.a_read_past_a_jump_kept(world, into, read, span);
-                    self.a_map_read_assigned(world, into, fallback, span);
+                    break '__nikaia_again fallback;
                 }
             },
             Expr::Match { value: read, arms, .. } => {
@@ -200,6 +216,12 @@ impl CheckState {
             },
             Expr::Block(block, _) => { for tail in block_tail(block) { self.a_map_read_assigned(world, into, tail, &check_span_at(world, tail, span)); } },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -315,7 +337,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_open() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) && !self.a_narrowed_read_lent(side) && !self.a_lent_arm_part(world, side) && !self.a_read_option(side, ty) }
+    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_open() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) && !self.a_narrowed_read_lent(side) && !self.a_lent_arm_part(world, side) && !self.a_read_option(side, ty) && !self.facts.text_bytes.contains(&(id_of(side) as i64)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_read_option(&self, side: &Expr, ty: &Ty) -> bool {
@@ -426,7 +448,7 @@ impl CheckState {
         if self.flow.read_index.contains_key(&key) { return; }
         self.read_seq = self.read_seq + 1;
         self.flow.read_index.insert(key, self.reads_on_paths.len() as i64);
-        let binding = self.binding_view(path).as_ref().map(|__nikaia_it| __nikaia_it.id);
+        let binding = self.binding_view(&a_root_segment(path)).as_ref().map(|__nikaia_it| __nikaia_it.id);
         self.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(path.to_string()), at: span.start as i64, choices: self.branch.copy_owned(), seq: self.read_seq, binding, element: None, target: false });
         if binding.is_some() && !self.flow.place_clones.is_empty() { self.a_place_clone_read(std::convert::identity(binding)); }
     }
@@ -469,14 +491,24 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn part_read(&self, value: &Expr) -> Option<i64> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Variable(_, _) => match self.facts.declared.get(&node_key(value)) {
                 None => None,
                 Some(CheckDeclared::Binding(id)) => { let id = *id; if self.flow.in_place_parts.contains(&id) { Some(id) } else { None } },
                 _ => None,
             },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.part_read(base) },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             _ => None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
