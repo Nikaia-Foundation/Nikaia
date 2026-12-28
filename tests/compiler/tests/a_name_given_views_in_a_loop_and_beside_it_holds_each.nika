@@ -1,0 +1,100 @@
+// Known defect: A name or a list given views both in a loop and beside it is held one buffer at a time in one place and not in the other: internal compiler error (NK1343, mismatched types) (#5604)
+//
+// Where a loop drops what a name or a list held, each view holds its own buffer
+// (ADR-tether-v1 D4), and then every view put there does, also one put outside
+// the loop. A buffer another name keeps besides stays in the frame's keep, and
+// so do the views beside it.
+struct Tree {
+	name: String,
+}
+
+impl Tree {
+	fn label(self) -> String {
+		return self.name
+	}
+}
+
+fn made(name: String) -> Tree {
+	return Tree { name: name.clone() }
+}
+
+fn text(n: i64) -> String {
+	return f" t{n} ".clone()
+}
+
+fn local_before() throws {
+	let mut kept = "x"
+	if kept == "x" {
+		let s = text(7)
+		kept = s.trim()
+	}
+	println(kept)
+	for i in 0..<3 {
+		let s = text(i)
+		kept = s.trim()
+	}
+	println(kept)
+}
+
+fn call_before() throws {
+	let mut kept = "x"
+	if kept == "x" {
+		kept = text(8).trim()
+	}
+	println(kept)
+	for i in 0..<3 {
+		let s = text(i)
+		kept = s.trim()
+	}
+	println(kept)
+}
+
+fn receiver_after() throws {
+	let mut kept = "x"
+	for i in 0..<3 {
+		kept = made(f"loop {i}").label()
+	}
+	println(kept)
+	if kept != "x" {
+		kept = made("after").label()
+	}
+	println(kept)
+	kept = text(9).trim()
+	println(kept)
+}
+
+fn two_names() throws {
+	let mut kept = "x"
+	let mut other = "y"
+	let s = text(7)
+	kept = s.trim()
+	other = s.trim()
+	println(kept)
+	for i in 0..<3 {
+		let t = text(i)
+		kept = t.trim()
+	}
+	println(f"{kept} {other}")
+}
+
+fn a_list() throws {
+	let mut xs: Vec[ref String] = []
+	let s = text(7)
+	xs.push(s.trim())
+	for i in 0..<3 {
+		let t = text(i)
+		xs.push(t.trim())
+		if i > 1 {
+			xs.remove(1)
+		}
+	}
+	println(xs.join(","))
+}
+
+fn main() throws {
+	local_before()
+	call_before()
+	receiver_after()
+	two_names()
+	a_list()
+}

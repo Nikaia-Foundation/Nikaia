@@ -442,7 +442,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let text = sv_log_text(&sv_euf_test_log(&two, 2u32).steps.list());
     let read = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
     let v = sv_check(&two, &sv_steps_of(&read));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}\n", text, if v.ok { String::from("accepted") } else { v.reason })));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}\n", text, if v.ok { "accepted" } else { &v.reason })));
     let expected = vec!["f(x) = f(y) from x = y: accepted (4 steps)", "g(f(x)) = g(f(y)) from x = y: accepted (4 steps)", "f(x) = y from x = y: rejected at step 2: euf clause: no equality of the clause follows by congruence from its negated ones", "without applications: rejected at step 2: euf clause: no equality of the clause follows by congruence from its negated ones", "sv:i0,i1,E1.4,l/0.1.2: accepted"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())

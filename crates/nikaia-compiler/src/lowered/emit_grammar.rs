@@ -324,12 +324,12 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_grammar<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, def: &GrammarDef) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_grammar<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, def: &GrammarDef, at: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let name = emit_text(world, def.name);
-        self.emit_grammar_over(world, walk, out, host, def, &name, false)?;
+        self.emit_grammar_over(world, walk, out, host, def, &name, false, at)?;
         if self.facts.bytes_grammars.contains(nikaia_std::index::as_text(&name)) {
             let lowered = emit_bytes_grammar(&name);
-            self.emit_grammar_over(world, walk, out, host, def, &lowered, true)?;
+            self.emit_grammar_over(world, walk, out, host, def, &lowered, true, at)?;
         }
         for rule in def.rules.iter() {
             if rule.is_entry {
@@ -435,8 +435,9 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_grammar_over<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, def: &GrammarDef, name: &str, bytes: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-        if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push(&format!("#[doc(hidden)]\n#[allow(non_snake_case)]\nmod {} {{ use super::*; grammar! {{\n", emit_stream_grammar_module(name))); } else { out.push("grammar! {\n"); }
+    pub(crate) fn emit_grammar_over<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, def: &GrammarDef, name: &str, bytes: bool, at: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+        if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push(&format!("#[doc(hidden)]\n#[allow(non_snake_case)]\nmod {} {{ use super::*;\n", emit_stream_grammar_module(name))); }
+        let opened = out.mark();
         out.push(&format!("    grammar {} {{\n", name));
         if bytes { out.push("        input bytes;\n"); }
         if self.on_block_types() {
@@ -445,14 +446,14 @@ impl EmitState {
         }
         walk.grammar_bytes = bytes;
         walk.grammar_name = emit_text(world, def.name);
-        self.emit_grammar_body(world, walk, out, host, def, name, bytes)?;
+        self.emit_grammar_body(world, walk, out, host, def, name, bytes, opened, at)?;
         walk.grammar_bytes = false;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_grammar_body<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, def: &GrammarDef, name: &str, bytes: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_grammar_body<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, def: &GrammarDef, name: &str, bytes: bool, opened: i64, block_at: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let mut types: collections::BTreeMap<String, String> = collections::BTreeMap::new();
         for rule in def.rules.iter() {
             match &rule.ret_type {
@@ -510,13 +511,15 @@ impl EmitState {
             let name = emit_text(world, rule.name);
             if self.facts.emitting_rules.contains(nikaia_std::index::as_text(&(format!("{}::{}", grammar_name, name)))) { emitters.push(name); }
         }
-        for rule in def.rules.iter() {
+        let mut rules: Vec<EmitRuleText> = vec![];
+        rules.reserve(def.rules.iter().size_hint().0); for rule in def.rules.iter() {
             out.push("\n");
             let st = out.mark();
+            walk.grammar_actions = vec![];
             let renamed = if (lines || runs) && own_ws && emit_text(world, rule.name) == "WS" { emit_own_ws_rule() } else { "" };
             let emitting = rule.stream && rule.is_entry && self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", emit_text(world, def.name), emit_text(world, rule.name)))));
             self.emit_grammar_rule(world, walk, out, host, rule, renamed, bytes, self.emit_grammar_positions(world, def, bytes), emitting, &emitters, &grammar_name)?;
-            if !bytes { out.record(&rule.span, st); }
+            rules.push(EmitRuleText { name: if renamed.is_empty() { emit_text(world, rule.name) } else { nikaia_std::block::Text::from(renamed.to_string()) }, start: st, end: out.mark(), span: rule.span, actions: walk.grammar_actions.copy_owned() });
         }
         let mut lists = false;
         for rule in def.rules.iter() { for alt in rule.alts.iter() { if emit_writes_a_list(world, &alt.pattern) { lists = true; } } }
@@ -597,7 +600,8 @@ impl EmitState {
             out.push(&format!("        extern rule __nikaia_scan_{}{} -> ();\n", i, taken));
         }
         out.push("    }\n");
-        if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push("} }\n"); } else { out.push("}\n"); }
+        out.expand_grammar(opened, &rules, bytes, block_at)?;
+        if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push("\n}\n"); } else { out.push("\n"); }
         out.push(&member_types);
         if lines { out.push(&emit_same_line_function(name, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |rule| { rule.stream && rule.is_entry }) { __nikaia_found = true; break; } } __nikaia_found } } }))); }
         for i in 0..walk.grammar_scan_conds.len() as i64 { out.push(&emit_scan_function(name, i, (&walk.grammar_scan_params[(i) as usize]), (&walk.grammar_scan_names[(i) as usize]), unsafe { nikaia_std::proven::read(&walk.grammar_scan_conds, (i) as usize) })); }
@@ -722,6 +726,7 @@ impl EmitState {
                     out.push(&format!("          {}", separator));
                     self.emit_pattern(world, walk, out, host, &alt.pattern)?;
                     out.push("\n            -> ");
+                    let action_at = out.mark();
                     let mut as_bytes: Vec<String> = vec![];
                     if !bytes { emit_bytes_bindings(world, &alt.pattern.node, &mut as_bytes); }
                     #[allow(unused_mut)] let mut as_spans: Vec<String> = vec![];
@@ -762,6 +767,7 @@ impl EmitState {
                         if prelude != "" { self.emit_stmt_block_opening_with(world, walk, out, host, action, 3, EmitFlow::plain(), &EmitScope::plain(), &tail, Some(prelude))?; } else { self.emit_core_block(world, walk, out, host, action, 3, EmitFlow::plain(), &EmitScope::plain(), &tail)?; }
                         if wrapped { out.push("; ::nikaia_std::either_text::either(__wg_either) }"); }
                     }
+                    walk.grammar_actions.push((action_at, out.mark()));
                     out.push("\n");
                 },
                 None => {

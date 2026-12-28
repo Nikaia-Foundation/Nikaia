@@ -719,7 +719,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) -> bool sync throws {
 		let key = node_key(literal)
-		if !self.facts.text_formats.contains(key) || self.facts.path_holes.contains_key(key) {
+		if !self.all_text_holes(walk, key) || !self.path_names(walk, key).is_empty() {
 			return false
 		}
 		let parts = match literal {
@@ -6340,7 +6340,8 @@ impl EmitState {
 			return true
 		}
 		if self.declares_a_struct(text) {
-			out.push(f"{text}::new(")
+			out.push(self.seeded_maker(walk, text, "new", f"{text}::new"))
+			out.push("(")
 			let takes = self.takes_a_handle(world, f"{text}::new")
 			self.emit_core_args(world, walk, out, host, text, args, takes, depth, flow, scope)
 			self.emit_arg_options(
@@ -6420,8 +6421,9 @@ impl EmitState {
 		if args.len() == 1 {
 			let given = args[0]
 			let key = node_key(given)
-			if self.facts.path_holes.contains_key(key) {
-				let names = self.facts.path_holes.get(key) ?? return
+			let written = self.printed_as(walk, key)
+			if written == "path" {
+				let names = self.path_names(walk, key)
 				let to_err = text.starts_with("e")
 				let newline = text.ends_with("ln")
 				out.push("nikaia_std::fs::path::print(&(")
@@ -6447,7 +6449,7 @@ impl EmitState {
 			}
 			// **`Bytes` are written as they are** (ADR-019 D7), through the
 			// buffer text goes through.
-			if self.facts.printed_bytes.contains(key) {
+			if written == "bytes" {
 				let to_err = text.starts_with("e")
 				let newline = text.ends_with("ln")
 				out.push("nikaia_std::io::print_bytes(&(")
@@ -6477,7 +6479,7 @@ impl EmitState {
 			// a value a log sink writes escaped (ADR-398 D3) goes through
 			// its escape, below.
 			if fails
-				&& self.facts.printed_text.contains(key)
+				&& written == "text"
 				&& !self.escaped_wholes.contains(key) {
 				let to_err = text.starts_with("e")
 				let newline = text.ends_with("ln")
@@ -6609,7 +6611,8 @@ impl EmitState {
 		let qualified = unaliased_in(world.aliases, emit_arg_joined(world, segments))
 		let key = f"{qualified}::new"
 		if self.own_contracts.functions.contains_key(key) {
-			out.push(f"{qualified}::new(")
+			out.push(self.seeded_maker(walk, qualified, "new", f"{qualified}::new"))
+			out.push("(")
 			let takes = self.takes_a_handle(world, key)
 			self.emit_core_args(world, walk, out, host, key, args, takes, depth, flow, scope)
 			self.emit_arg_options(

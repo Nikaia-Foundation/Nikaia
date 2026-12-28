@@ -765,7 +765,7 @@ fn a_rust_adapter_names_a_tools_struct_with_and_without_its_hashers() {
              fn named(_: &tools::HmNames) {{}}\n\
              fn fast(_: &tools::HmNames<nikaia_std::hash::Fast, nikaia_std::hash::Fast>) {{}}\n\
              fn main() {{\n    println!(\"{{}}\", tools::hm_count());\n}}\n",
-            rust.replace("use winnow_grammar::grammar;", "")
+            rust
         );
         let dir = common::scratch_dir(&format!("map-trust-{name}"));
         compiles(&adapter, &dir);

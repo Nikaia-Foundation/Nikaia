@@ -1,0 +1,139 @@
+// Known defect: A `collect()` in an arm of an `if` or `match` builds what the place declares (#4830)
+// An `if`, a `match` or a block that is the value of a `let`, a
+// field, an assigned place, a `return` or a body's last value hands the place on
+// to the last value of each arm (ADR-collections-v4 D35).
+use std::collections
+
+struct Bag { seen: collections::HashSet[i64] }
+
+fn returned(xs: ref Vec[i64]) -> collections::HashSet[i64] {
+	return if xs.len() > 1 { xs.iter().map(fn(x) { x + 1 }).collect() } else {
+		collections::HashSet()
+	}
+}
+
+fn last(xs: ref Vec[i64]) -> collections::HashSet[i64] {
+	if xs.len() > 1 { xs.iter().map(fn(x) { x + 1 }).collect() } else { collections::HashSet() }
+}
+
+fn both(xs: ref Vec[i64], odd: bool) -> collections::HashSet[i64] {
+	return if odd {
+		xs.iter().map(fn(x) { x % 2 }).collect()
+	} else {
+		xs.iter().map(fn(x) { x + 1 }).collect()
+	}
+}
+
+fn nested(xs: ref Vec[i64], pick: i64) -> collections::BTreeSet[i64] {
+	match pick {
+		0 => collections::BTreeSet(),
+		1 => {
+			let step = 10
+			if xs.len() > 1 {
+				xs.iter().map(fn(x) { x + step }).collect()
+			} else {
+				collections::BTreeSet()
+			}
+		},
+		else => xs.iter().map(fn(x) { x % 1 }).collect(),
+	}
+}
+
+fn block(xs: ref Vec[i64]) -> collections::HashSet[i64] {
+	return {
+		let one = 1
+		xs.iter().map(fn(x) { x + one }).collect()
+	}
+}
+
+fn optional(xs: ref Vec[i64], pick: i64) -> collections::HashSet[i64]? {
+	return match pick {
+		0 => null,
+		1 => collections::HashSet(),
+		else => xs.iter().map(fn(x) { x + 1 }).collect(),
+	}
+}
+
+fn even(x: i64) -> i64? {
+	if x % 2 == 0 { x } else { null }
+}
+
+fn all_even(xs: ref Vec[i64], ask: bool) -> collections::HashSet[i64]? {
+	if ask { xs.iter().map(fn(x) { even(x) }).collect() } else { null }
+}
+
+fn some_list(xs: ref Vec[i64], ask: bool) -> Vec[i64]? {
+	if ask { xs.iter().map(fn(x) { x + 1 }).collect() } else { null }
+}
+
+fn squares(xs: ref Vec[i64], sorted: bool) -> collections::BTreeMap[i64, i64] {
+	return if sorted {
+		xs.iter().map(fn(x) { (x, x * x) }).collect()
+	} else {
+		collections::BTreeMap()
+	}
+}
+
+fn spelled(word: String, ask: bool) -> String {
+	return if ask { word.scalars.filter(fn(c) { c != 'a' }).collect() } else { "none" }
+}
+
+fn from_option(xs: ref Vec[i64], more: i64?) -> collections::HashSet[i64] {
+	return match more {
+		null => collections::HashSet(),
+		n => xs.iter().map(fn(x) { x * n }).collect(),
+	}
+}
+
+fn or_leaves(xs: ref Vec[i64]) -> collections::HashSet[i64] {
+	let seen: collections::HashSet[i64] = if xs.len() > 1 {
+		xs.iter().map(fn(x) { x + 1 }).collect()
+	} else {
+		return collections::HashSet()
+	}
+	return seen
+}
+
+fn count(xs: ref Vec[i64]) -> i64 { xs.len() }
+
+fn main() throws {
+	let xs = [1, 2]
+	// The five places.
+	let bound: collections::HashSet[i64] = if xs.len() > 1 {
+		xs.iter().map(fn(x) { x + 1 }).collect()
+	} else {
+		collections::HashSet()
+	}
+	println(f"{bound.len()}")
+	let mut bag = Bag {
+		seen: if xs.len() > 1 {
+			xs.iter().map(fn(x) { x + 1 }).collect()
+		} else {
+			collections::HashSet()
+		},
+	}
+	println(f"{bag.seen.len()}")
+	bag.seen = if xs.len() > 2 {
+		collections::HashSet()
+	} else {
+		xs.iter().map(fn(x) { x + 5 }).collect()
+	}
+	println(f"{bag.seen.len()} {bag.seen.contains(7)}")
+	println(f"{returned(xs).len()}")
+	println(f"{last(xs).len()}")
+	// Every arm, nested arms and a block.
+	let more = [1, 3, 5]
+	println(f"{both(more, true).len()} {both(more, false).len()}")
+	println(f"{nested(more, 0).len()} {nested(more, 1).len()} {nested(more, 2).len()}")
+	println(f"{block(more).len()} {from_option(more, 2).len()} {from_option(more, 0).len()}")
+	println(f"{from_option(more, null).len()} {or_leaves(more).len()} {or_leaves([4]).len()}")
+	// A `C[T]?`, from plain items and from items of `T?`.
+	println(f"{optional(more, 0) == null} {optional(more, 1)?.len() ?? 9} {optional(more, 2)?.len() ?? 9}")
+	println(f"{all_even([2, 4], true)?.len() ?? 9} {all_even(more, true) == null}")
+	println(f"{some_list(more, true)?.len() ?? 9} {some_list(more, false) == null}")
+	// A map and text.
+	println(f"{squares(more, true)[5] ?? 0} {squares(more, false).len()}")
+	println(f"{spelled("banana", true)} {spelled("banana", false)}")
+	// An argument is no such place: a list, as before.
+	println(f"{count(if xs.len() > 1 { xs.iter().map(fn(x) { x % 1 }).collect() } else { [] })}")
+}

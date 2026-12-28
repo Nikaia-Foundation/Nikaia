@@ -772,22 +772,30 @@ fn parse_import(mut s: Stream) -> ImportedGrammar throws {
 	return ImportedGrammar { path: path, alias: alias }
 }
 
-fn peek_collect_decl(s: ref Stream) -> bool {
-	let mut f = s.clone()
-	if !f.peek_word(0, "collect") {
+// What stands ahead is read on the stream itself, which then goes back: it
+// holds the whole grammar, and a copy of it for each rule was half the reading
+// (#3925).
+fn peek_collect_decl(mut s: Stream) -> bool {
+	if !s.peek_word(0, "collect") {
 		return false
 	}
-	f.pos += 1
-	parse_mod_path(f) catch {
+	let start = s.pos
+	s.pos += 1
+	parse_mod_path(s) catch {
+		s.pos = start
 		return false
 	}
-	return f.peek_punct(";")
+	let ends = s.peek_punct(";")
+	s.pos = start
+	return ends
 }
 
-fn peek_extern_rule(s: ref Stream) -> bool {
-	let mut f = s.clone()
-	parse_attrs(f)
-	return f.peek_word(0, "extern")
+fn peek_extern_rule(mut s: Stream) -> bool {
+	let start = s.pos
+	parse_attrs(s)
+	let is_extern = s.peek_word(0, "extern")
+	s.pos = start
+	return is_extern
 }
 
 fn parse_params(mut s: Stream) -> Vec[RuleParameter] throws {
@@ -956,11 +964,16 @@ fn parse_argument(mut s: Stream, mut cx: Scope) -> Argument throws {
 	if mentions_value(s, cx) {
 		return Argument::Value(name, parse_expr(s))
 	}
-	let mut f = s.clone()
-	let pattern_ends = parses_to_end(f, cx)
-	if name != null && !pattern_ends {
-		if expr_to_end(s.clone()) {
-			return Argument::Value(name, parse_expr(s))
+	let start = s.pos
+	if name != null {
+		let pattern_ends = parses_to_end(s, cx)
+		s.pos = start
+		if !pattern_ends {
+			let expr_ends = expr_to_end(s)
+			s.pos = start
+			if expr_ends {
+				return Argument::Value(name, parse_expr(s))
+			}
 		}
 	}
 	let val = parse_pattern(s, cx)
@@ -989,10 +1002,14 @@ fn parses_to_end(mut f: Stream, mut cx: Scope) -> bool {
 // `mentions_value`: up to the next `,`, an identifier in scope as an
 // operand, not inside a bracket or brace group or a call's parentheses.
 fn mentions_value(s: ref Stream, cx: ref Scope) -> bool {
+	return value_from(s.ts, s.pos, cx)
+}
+
+fn value_from(ts: ref Vec[Tok], from: i64, cx: ref Scope) -> bool {
 	let mut after_ident = false
-	let mut i = s.pos
-	while i < s.ts.len() {
-		let t = s.ts[i]
+	let mut i = from
+	while i < ts.len() {
+		let t = ts[i]
 		if is_punct_tok(t, ",") {
 			return false
 		}
@@ -1460,18 +1477,30 @@ fn parse_rule_call(mut s: Stream, keep binding: String?, mut cx: Scope) -> Model
 			args = parse_args(s, cx)
 		}
 	} else if s.peek_group("(") {
-		let mut f = s.clone()
-		let content = f.group("(")
-		let named = content.peek_ident(0) && content.peek_punct_at(1, "=")
+		let (named, valued) = match s.ts[s.pos] {
+			Tok::Group(_, inner) => (names_an_argument(inner), value_from(inner, 0, cx))
+			else => (false, false)
+		}
 		let simple = path.len() == 1
 		let word = if simple { show(path) } else { "" }
 		let builtin = simple
 			&& (word == "separated" || word == "repeated" || word == "intern" || word == "text" || word == "bytes" || word == "dec")
-		if named || builtin || mentions_value(content, cx) {
+		if named || builtin || valued {
 			args = parse_args(s, cx)
 		}
 	}
 	return ModelPattern::RuleCall(binding, path, generics, args)
+}
+
+// `name = …`, the first argument of a call by name.
+fn names_an_argument(inner: ref Vec[Tok]) -> bool {
+	if inner.len() < 2 || !is_punct_tok(inner[1], "=") {
+		return false
+	}
+	return match inner[0] {
+		Tok::Ident(s) => !is_keyword(s)
+		else => false
+	}
 }
 
 fn parse_path_no_args(mut s: Stream) -> Vec[Tok] throws {

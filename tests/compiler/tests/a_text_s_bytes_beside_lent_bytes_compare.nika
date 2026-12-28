@@ -1,0 +1,22 @@
+// tests/compiler/tests/a_text_s_bytes_beside_lent_bytes_compare.nika
+//
+// **A text's `.bytes` compared with a `Bytes` a function is lent** (#3932):
+// both are a `&[u8]` below. The lent side was read as `*b`, a `[u8]`, which
+// does not compare with a `&[u8]`, and the build stopped at `NK1343`.
+fn left(text: String, held: Bytes) -> bool sync {
+	return text.bytes == held
+}
+
+fn right(text: String, held: Bytes) -> bool sync {
+	return held != text.bytes
+}
+
+fn both(a: String, b: String) -> bool sync {
+	return a.bytes == b.bytes
+}
+
+fn main() throws {
+	println(f"{left("Hamburg", "Hamburg".bytes)} {left("Hamburg", "Hamm".bytes)}")
+	println(f"{right("Hamburg", "Hamburg".bytes)} {right("Hamburg", "Hamm".bytes)}")
+	println(f"{both("a", "a")} {both("a", "b")}")
+}

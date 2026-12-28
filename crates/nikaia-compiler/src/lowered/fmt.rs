@@ -551,7 +551,7 @@ pub(crate) fn fmt_bar_opens(toks: &[FmtToken], k: i64) -> bool {
 pub(crate) fn fmt_partner(toks: &[FmtToken], k: i64) -> i64 {
     let mut depth = 0;
     for at in k..toks.len() as i64 {
-        if (&toks[nikaia_std::index::at(at)]).kind == FmtKind::Open { depth += 1; } else if unsafe { nikaia_std::proven::read(&toks, (at) as usize) }.kind == FmtKind::Close {
+        if unsafe { nikaia_std::proven::read(&toks, (at) as usize) }.kind == FmtKind::Open { depth += 1; } else if unsafe { nikaia_std::proven::read(&toks, (at) as usize) }.kind == FmtKind::Close {
             depth -= 1;
             if depth == 0 { return at; }
         }

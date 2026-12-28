@@ -289,7 +289,7 @@ impl EmitState {
             } },
             _ => return Ok(()),
         };
-        let callee = match call_callee_name(world.words, world.aliases, call) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        let callee = match call_callee_name(world.words, world.aliases, &self.facts.bound_calls, call) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let borrows = &contract.borrows;
         let signature = match match contract.signature.as_ref() {
@@ -910,7 +910,7 @@ impl EmitState {
         }
     }
     pub(crate) fn emit_read_joined_channel(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, branches: &[&Expr]) -> String {
-        let joined = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, branches);
+        let joined = call_joined_throws(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, branches);
         self.channel_of(world, &joined, true, "'_", "'static", false)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -990,7 +990,7 @@ impl EmitState {
         let fallible = ok_race || (flow.can_throw || flow.handled_here) && any_fails || deadline != "" && flow.handled_here;
         let mut channel = nikaia_std::block::Text::from(scope.channel.to_string());
         if flow.handled_here || ok_race {
-            let mut set: Vec<String> = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, &values);
+            let mut set: Vec<String> = call_joined_throws(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &values);
             if deadline != "" && flow.handled_here && !ok_race && !nikaia_std::list::contains(&set, &"task::TimedOut") { set.push(String::from("task::TimedOut")); }
             channel = self.channel_of(world, &set, true, "'_", "'static", false);
         } ::core::mem::drop(values);

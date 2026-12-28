@@ -458,6 +458,19 @@ pub struct CheckFlow {
 	/// how many branches (#1140). A `match`, and an `if` with an `else`; an
 	/// `if` without one is not here, its other way is to go past it.
 	pub choice_arms: collections::BTreeMap[i64, i64],
+	/// What the body did so far that gives a value back or leaves (#5890).
+	pub turns: Vec[CheckTurnEvent],
+	/// **The code around the walk that a run may pass by and that is no arm**
+	/// of an `if` or a `match` (#5890), as `CheckState.branch`: the fallback
+	/// of a `??`, both halves of a `catch`, and a `for`'s body and handler.
+	pub passed_by: Vec[(i64, i64)],
+	/// Where each arm of a `match` opened, by its body: its place in `turns`,
+	/// and all it stands under.
+	pub arm_opens: collections::BTreeMap[i64, (i64, Vec[(i64, i64)])],
+	/// **The arms that take what is handed over next** (#5890), where a
+	/// `match` hands its subject over as an arm of it ends; empty where it is
+	/// taken where the walk stands.
+	pub taking_in: Vec[i64],
 	/// **The `match`es over a name an enclosing arm bound** (#4875), for the
 	/// arm that has to know whether every arm in there takes the part.
 	pub part_matches: Vec[CheckPartMatch],
@@ -847,6 +860,11 @@ pub struct CheckFlow {
 	pub place_parts: collections::BTreeSet[i64],
 	/// The names an arm binds for them, by the arm's body.
 	pub viewed_parts: collections::BTreeSet[(i64, String)],
+	/// **What the place of a choice declares** (ADR-collections-v4 D35, #4830),
+	/// by each `collect()` an arm of the choice ends in.
+	pub collect_places: collections::BTreeMap[i64, Ty],
+	/// Those whose items the place does not fit: each is refused at its arm.
+	pub collect_misfits: collections::BTreeSet[i64],
 	/// **The function type a choice's place asks for** (#4910), by the choice;
 	/// `?` where the arms alone say it.
 	pub code_wanted: collections::BTreeMap[i64, Ty],
@@ -926,6 +944,10 @@ pub struct CheckFlow {
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
 	pub lent_name_reads: collections::BTreeSet[i64],
+	/// The reads of a name that is a reference below, a view or a `let` over a
+	/// place, by their nodes, found while its scope stands: an arm that hands
+	/// on a part of one is asked after its block (#5761).
+	pub lent_root_reads: collections::BTreeSet[i64],
 	/// The parts an arm bound as views and comes to, by the nodes of their
 	/// reads (`inner` of `Outer::Has(inner) => inner` over a lent `Outer`, or
 	/// over a `mut` place whose part stays in it): a `let` lends the values
@@ -1264,6 +1286,10 @@ impl CheckFlow {
 			lambda_lent_tail: false,
 			next_choice: 0,
 			choice_arms: collections::BTreeMap(),
+			turns: Vec(),
+			passed_by: Vec(),
+			arm_opens: collections::BTreeMap(),
+			taking_in: Vec(),
 			part_matches: Vec(),
 			part_takers: Vec(),
 			read_index: collections::BTreeMap(),
@@ -1380,6 +1406,8 @@ impl CheckFlow {
 			arm_parts: collections::BTreeMap(),
 			place_parts: collections::BTreeSet(),
 			viewed_parts: collections::BTreeSet(),
+			collect_places: collections::BTreeMap(),
+			collect_misfits: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
 			code_leaves: collections::BTreeMap(),
 			code_names: collections::BTreeMap(),
@@ -1405,6 +1433,7 @@ impl CheckFlow {
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
+			lent_root_reads: collections::BTreeSet(),
 			lent_part_leaves: collections::BTreeSet(),
 			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),

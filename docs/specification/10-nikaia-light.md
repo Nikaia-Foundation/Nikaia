@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1859 (Draft)
+**Version:** 0.0.1860 (Draft)
 **Date:** 2026-12-28
 
 ---
@@ -2227,7 +2227,10 @@ fn hand[T](x: T) -> T {
 A type parameter is written, never inferred. **Inside the body it is a type**:
 `x` is a `T`, and a `T` is not an `i64`, because the caller picks what `T` is.
 **At the call it is filled in from the arguments**: `hand(n)` where `n` is an
-`i64` hands back an `i64`, and `Box { item: n }` is a `Box[i64]`. A parameter
+`i64` hands back an `i64`, and `Box { item: n }` is a `Box[i64]`. A result
+that is a parameter no argument names, `fn make[C: Made]() -> C`, is of the
+type its place declares: `let a: A = make()`. Where the place declares none,
+the call is `NK1245`. A parameter
 list may hold the type itself, `fn schema[T](T)`; the call then writes a type
 there, `schema(User)`, and the function needs no value of it (Part II 10.3).
 An `impl` bounds a parameter in the slot that declares it, `impl Table[K: Hash, V]`, and its methods reach what the bound declares ([ADR-295](adr/adr-295.md) D20). A call may also name a function's type arguments in brackets, `parse[Config](text)`;
@@ -2349,7 +2352,8 @@ fn shout[T: Summarize](x: T) -> String {
 
 The bound answers the whole call: how many arguments `summary` takes, what
 they have to be, what it hands back, and whether it can fail or pause all come
-from the declaration. Several bounds are written `[T: Named + Aged]`. A bound
+from the declaration. A function the trait declares without `self` is called on
+the parameter, `T::empty()`, and its `Self` is the `T`. Several bounds are written `[T: Named + Aged]`. A bound
 may take a path, `[H: http::Handler]`, and the ledger records a trait and each
 `impl` where they were written. Whether a type implements a trait is the union
 over every ledger the program reads plus its own. A call that passes a type with no `impl` of the bound's trait is refused at the call, with `NK1164`.
@@ -3507,7 +3511,10 @@ value of its own, so a view handed to it is refused (`NK1102`), with
 handed to a `keep` parameter, a key or a value written into a container, a
 field, an element, a `let` that renames it, an assignment, and, inside a loop
 or a lambda, the next turn's hand-over of what is already gone; a lambda that
-runs at most once has no next turn (5.4 D). A second use in the **same**
+runs at most once has no next turn (5.4 D). A loop may hand a name or a part
+over each turn where every path from one hand-over to the next gives it a new
+value: one given under an `if` without an `else`, past a `continue`, or in an
+inner loop that may not run is not enough. A second use in the **same**
 statement is refused too. **A use of a name that keeps a lambda is a use of what
 the lambda borrows** (6.6): `held` may not be handed over by `let u = held`
 between `let f = fn(x: i64) { held.len() + x }` and a later `f(1)`, and the

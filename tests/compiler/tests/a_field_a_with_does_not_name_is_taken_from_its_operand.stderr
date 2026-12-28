@@ -1,0 +1,54 @@
+error[NK2105]: You're using `v.b` again, but it was stored in `Pair.text`.
+   --> tests/a_field_a_with_does_not_name_is_taken_from_its_operand.nika:30:2
+    |
+ 30 | 	let w = v with { text: v.b }
+    |  ^
+    |
+    = note: `v.b` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `v.b.clone()`.
+error[NK2105]: You're using `b`, but `b.text` was stored in `Row.text`.
+   --> tests/a_field_a_with_does_not_name_is_taken_from_its_operand.nika:38:2
+    |
+ 38 | 	println(eat(b).len())
+    |  ^
+    |
+    = note: `b.text` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `b.text.clone()`.
+error[NK2105]: You're using `o.row.text`, but `o.row` was stored in `Outer.row`.
+   --> tests/a_field_a_with_does_not_name_is_taken_from_its_operand.nika:45:2
+    |
+ 45 | 	println(o.row.text)
+    |  ^
+    |
+    = note: `o.row` is a `Row`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `o.row.clone()`.
+error[NK2105]: You're using `o.row.text` again, but it was stored in `Row.text`.
+   --> tests/a_field_a_with_does_not_name_is_taken_from_its_operand.nika:52:2
+    |
+ 52 | 	println(o.row.text)
+    |  ^
+    |
+    = note: `o.row.text` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `o.row.text.clone()`.
+error[NK2105]: `b.text` is stored in `Row.text` inside a loop, but it was declared outside it.
+   --> tests/a_field_a_with_does_not_name_is_taken_from_its_operand.nika:58:3
+    |
+ 58 | 		let w = b with { n: i }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `b.text` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `b.text.clone()`.
+error[NK1131]: You can't give away `rows[0].text` here: it is part of an element of `rows`, which keeps it.
+   --> tests/a_field_a_with_does_not_name_is_taken_from_its_operand.nika:65:2
+    |
+ 65 | 	let w = rows[0] with { n: 9 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `rows[0]` reads an element `rows` keeps, and what `rows` keeps is lent, whether `rows` is owned here or borrowed. Giving it away by value would take it out of `rows`, and Nikaia never copies behind your back.
+    = help: Write `rows[0].text.clone()` for a copy.
+1 type error

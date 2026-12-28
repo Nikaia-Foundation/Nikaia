@@ -175,14 +175,6 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(EMIT_PROGRAM_GLOB_SHADOWING.to_string()));
             if self.kani.is_some() { out.push(&nikaia_std::block::Text::from(EMIT_PROGRAM_KANI_FEATURES.to_string())); }
         }
-        let mut grammars = false;
-        for item in world.items.iter() {
-            match &item.node {
-                Item::Grammar(_) => { grammars = true; },
-                _ => { },
-            }
-        }
-        if grammars { out.push("use winnow_grammar::grammar;\n"); }
         if self.uses_driver(world) {
             out.push("use winnow_grammar::rt::Parallelism;\n");
             out.push("use winnow_grammar::ParseContext;\n");

@@ -1,0 +1,123 @@
+// `C::f(…)` of a type parameter's bound is the trait's `f` in all it does
+// (Part I 4.7, #5871): its failure, what it keeps, lends and changes, its
+// options, a parameter an `impl` declares, and a recursion through it.
+struct Bad {
+	why: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+struct Name {
+	text: String,
+}
+
+trait Made {
+	fn of(keep name: Name) -> Self throws
+
+	fn grow(mut into: Vec[i64], n: i64; by: i64 = 2)
+
+	fn size(name: ref Name) -> i64
+
+	fn trimmed(s: String) -> ref String from s
+
+	fn deep(n: i64) -> i64
+
+	fn zero() -> Self sync
+
+	fn maybe(n: i64) -> Self?
+}
+
+struct A {
+	name: Name,
+}
+
+impl Made for A {
+	fn of(keep name: Name) -> Self throws {
+		if name.text == "" {
+			throw Bad { why: "no name" }
+		}
+		return A { name: name }
+	}
+
+	fn grow(mut into: Vec[i64], n: i64; by: i64 = 2) {
+		into.push(n * by)
+	}
+
+	fn size(name: ref Name) -> i64 {
+		return name.text.bytes.len()
+	}
+
+	fn trimmed(s: String) -> ref String from s {
+		return s.trim()
+	}
+
+	fn deep(n: i64) -> i64 {
+		return down(A { name: Name { text: "x" } }, n) + 1
+	}
+
+	fn zero() -> Self sync {
+		return A { name: Name { text: "zero" } }
+	}
+
+	fn maybe(n: i64) -> Self? {
+		return if n > 0 { A { name: Name { text: "some" } } } else { null }
+	}
+}
+
+fn make[C: Made](keep name: Name, mut into: Vec[i64]) -> C throws {
+	C::grow(into, 5)
+	C::grow(into, C::size(name); by: 3)
+	return C::of(name)
+}
+
+fn trimmed[C: Made](_c: ref C, s: String) -> ref String {
+	return C::trimmed(s)
+}
+
+fn down[C: Made](_c: C, n: i64) -> i64 {
+	if n == 0 {
+		return 0
+	}
+	return C::deep(n - 1)
+}
+
+fn caught[C: Made](_c: ref C) -> String {
+	let made = C::of(Name { text: "" }) catch {
+		return error.message()
+	}
+	let _ = made
+	return "made"
+}
+
+fn or_zero[C: Made](n: i64) -> C {
+	return C::maybe(n) ?? C::zero()
+}
+
+struct Tray[T] {
+	all: Vec[T],
+}
+
+impl Tray[T: Made] {
+	fn first(ref self) -> T {
+		return T::zero()
+	}
+}
+
+fn main() throws {
+	let mut sizes: Vec[i64] = []
+	let a: A = make(Name { text: "four" }, sizes)
+	println(a.name.text)
+	println(f"{sizes[0]} {sizes[1]}")
+	println(trimmed(a, "  abc "))
+	println(caught(a))
+	println(down(a, 10))
+	let some: A = or_zero(1)
+	let none: A = or_zero(0)
+	println(f"{some.name.text} {none.name.text}")
+	let tray: Tray[A] = Tray { all: [] }
+	println(tray.first().name.text)
+}

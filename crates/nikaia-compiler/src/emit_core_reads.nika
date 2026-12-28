@@ -558,7 +558,8 @@ impl EmitState {
 			},
 			else => return,
 		}
-		let callee = call_callee_name(world.words, world.aliases, call) ?? return
+		let callee = call_callee_name(world.words, world.aliases, self.facts.bound_calls, call)
+			?? return
 		let contract = self.own_contracts.functions.get(callee) ?? return
 		let borrows = contract.borrows
 		let signature = contract.signature?.clone() ?? return
@@ -1855,6 +1856,7 @@ impl EmitState {
 		let joined = call_joined_throws(
 			world.words,
 			world.aliases,
+			self.facts.bound_calls,
 			self.own_contracts,
 			world.library,
 			branches,
@@ -2070,6 +2072,7 @@ impl EmitState {
 			let mut set: Vec[String] = call_joined_throws(
 				world.words,
 				world.aliases,
+				self.facts.bound_calls,
 				self.own_contracts,
 				world.library,
 				values,
