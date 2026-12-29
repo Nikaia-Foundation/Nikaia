@@ -50,8 +50,9 @@ pub fn compares_by_itself(name: String) -> bool {
 /// The maps and sets not kept in order, which have no order.
 // What `.clone()` does not reach: a task's handle and a lock (#1245), and
 // the handles of a socket, a file, a child process, a channel's end and a
-// byte stream, which the library below never copies (#2238, #3457).
-comptime COMPARE_UNCOPIED: Array[ref String, 13] = [
+// byte stream, which the library below never copies (#2238, #3457); the room of
+// an emptied list, whose memory has one owner (#6263).
+comptime COMPARE_UNCOPIED: Array[ref String, 14] = [
 	"TaskHandle",
 	"task::ChildHandle",
 	"Locked",
@@ -65,6 +66,7 @@ comptime COMPARE_UNCOPIED: Array[ref String, 13] = [
 	"channel::Reply",
 	"channel::Answer",
 	"io::Stream",
+	"mem::Room",
 ]
 
 comptime COMPARE_UNORDERED: Array[ref String, 7] = [

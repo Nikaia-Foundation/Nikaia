@@ -7,7 +7,7 @@ pub(crate) const COMPARE_CONTAINERS: [&str; 15] = ["Vec", "List", "Array", "Opti
 
 pub fn compares_by_itself(name: &str) -> bool { nikaia_std::list::contains(&COMPARE_PLAIN, &name) || nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) }
 
-pub(crate) const COMPARE_UNCOPIED: [&str; 13] = ["TaskHandle", "task::ChildHandle", "Locked", "SharedMut", "net::Connection", "net::Listener", "fs::File", "process::Child", "channel::Sender", "channel::Receiver", "channel::Reply", "channel::Answer", "io::Stream"];
+pub(crate) const COMPARE_UNCOPIED: [&str; 14] = ["TaskHandle", "task::ChildHandle", "Locked", "SharedMut", "net::Connection", "net::Listener", "fs::File", "process::Child", "channel::Sender", "channel::Receiver", "channel::Reply", "channel::Answer", "io::Stream", "mem::Room"];
 
 pub(crate) const COMPARE_UNORDERED: [&str; 7] = ["Set", "collections::HashMap", "collections::HashSet", "HashMap", "HashSet", "TrustedMap", "TrustedSet"];
 
