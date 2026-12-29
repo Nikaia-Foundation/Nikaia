@@ -1909,7 +1909,12 @@ pub(crate) fn comptime_derived_together<H: ComptimeComputeHost>(host: &H, units:
                 members.insert(name, theirs);
             }
         }
-        if members.len() < 2 { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match members.keys() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| {
+            ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(nikaia_std::index::or(match home {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }, || "".into())))
+        }) { __nikaia_found = false; break; } } __nikaia_found } } }) { continue; }
         let mut all = packages.copy_owned();
         for (name, theirs) in members.iter() {
             let mut start = host.derived(theirs, &collections::BTreeMap::new());
@@ -1996,7 +2001,8 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         };
         return comptime_computed(host, here, bound, value, ty, &mut known, &mut &mut *typed, answered);
     }
-    let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let project = host.unit_project(*unsafe { nikaia_std::proven::read(&units, (here) as usize) });
+    let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home && host.unit_project(u) != project }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut packages = host.by_package(&others);
     for name in packages.keys() { host.trace(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 29 + nikaia_std::block::room(__nikaia_f0), "{} derived for a build-time run", __nikaia_f0)); }
     match comptime_shipped_disagreement(host, &packages) {
@@ -2014,6 +2020,8 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
             reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) });
         } else if ((at) as usize) < pieces.len() && comptime_unit_carries(unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }, unsafe { nikaia_std::proven::read(&kept, (at) as usize) }) { reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }); }
     }
+    let met: collections::BTreeSet<String> = reached.iter().copied().filter_map(move |u| { host.unit_package(u) }).collect();
+    packages.retain(|name, _| { met.contains(nikaia_std::index::as_text(&name)) });
     comptime_derived_together(host, &reached, (home).as_deref(), &mut packages);
     let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let derived = host.derived(&unit_refs, &packages);

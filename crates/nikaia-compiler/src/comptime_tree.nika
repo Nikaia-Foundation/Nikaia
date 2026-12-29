@@ -3124,7 +3124,7 @@ fn comptime_derived_together[H: ComptimeComputeHost](
 				members.insert(name, theirs)
 			}
 		}
-		if members.len() < 2 {
+		if members.keys().all(fn(name) { name == (home?.clone() ?? "") }) {
 			continue
 		}
 		let mut all = packages.clone()
@@ -3258,8 +3258,14 @@ fn comptime_computed[H: ComptimeComputeHost](
 	// **The run's home is the package of the file it stands in**: a default
 	// of a dependency's function is computed in that dependency, where the
 	// program's own files are not visible and the other packages are.
+	// A directory of the run's own project ships no ledger to compare, so it is
+	// derived below, where the run reaches it (#6138): derived here, each value
+	// paid for every directory of the project.
+	let project = host.unit_project(units[here])
 	let others: Vec[i64] = units.iter().filter(fn(u) {
-		host.unit_package(u) != null && host.unit_package(u) != home
+		host.unit_package(u) != null
+			&& host.unit_package(u) != home
+			&& host.unit_project(u) != project
 	}).collect()
 	let mut packages = host.by_package(others)
 	for name in packages.keys() {
@@ -3294,6 +3300,13 @@ fn comptime_computed[H: ComptimeComputeHost](
 			reached.push(units[at])
 		}
 	}
+	// **A package the run reaches nothing of is none of its program**, and one
+	// it reaches is derived from what the run holds of it: an entry of a
+	// function left out named an error type the module does not declare.
+	let met: collections::BTreeSet[String] = reached.iter().filter_map(fn(u) {
+		host.unit_package(u)
+	}).collect()
+	packages.retain(fn(name, _) { met.contains(name) })
 	comptime_derived_together(host, reached, home, packages)
 	let unit_refs: Vec[i64] = reached.iter().filter(fn(u) {
 		host.unit_package(u) == home
