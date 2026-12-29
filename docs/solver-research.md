@@ -1768,6 +1768,46 @@ turn, the mean:
   7 %, the backjump 5 %, and picking variables with its heap 9 %. The loop
   needs 238 Ir per propagation to kissat's 188.
 
+### 7.12 Subsumption and strengthening between restarts (#4437)
+
+After Tactix's `subsume_forward`: each inprocessing round visits the clauses by
+rising size, deletes one that a shorter one subsumes, and takes the literal
+out of one that a shorter one resolves away. `subsume=0` switches it off.
+
+Measured on 2026-12-28 and 2026-12-29 on the 128 files of #4071, 60 s each,
+three runs side by side:
+
+| run | solved with it | solved without | wrong | PAR-2 with | PAR-2 without |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| the 128 files | 18 | 19 | 0 | 104.3 s | 105.0 s |
+| again, the 22 files either run solved | 21 | 18 | 0 | 17.3 s | 35.8 s |
+
+**The two runs over all files do not compare**: the one with subsumption ran
+beside a build of the compiler, and with a compiler built earlier. The second
+row is one program on an otherwise idle machine, both settings one after the
+other, and is the one to read. The seconds of the files that differ there:
+
+| file | with | without |
+| :--- | ---: | ---: |
+| cryptography-simon/84282cd4 | 1.5 | over 60 |
+| cryptography-simon/8af30680 | 1.9 | over 60 |
+| polynomial-multiplication/557d7d4d | 7.2 | over 60 |
+| random-csp/9b998be0 | 14.6 | over 60 |
+| hamiltonian/22df1827 | 5.1 | 54.8 |
+| multiplier-circuits/362d153b | 5.7 | 11.5 |
+| scheduling/0e1d5620 | 10.7 | 1.1 |
+| ktf/86173292 | over 60 | 30.6 |
+
+* **All eight are satisfiable**, where a different order of the search can
+  find an answer early by luck. Each setting ran once with one seed, so three
+  files more are a sign and no proof of a gain.
+* **On the unsatisfiable files the gain is small or none**: belpyramid-puzzle
+  2.9 s in place of 3.8 s, termination-analysis 51.5 in place of 54.2,
+  set-covering 15.8 in place of 13.7. kissat gains 2.3 times on
+  belpyramid-puzzle (above).
+* **The 22 files were chosen because one of the settings had solved them**, so
+  the second row says nothing about the other 106.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
