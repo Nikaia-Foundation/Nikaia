@@ -1,0 +1,223 @@
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; a lane: origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>
+would run: a lane's check for its mark (target/check-run): one that has finished is handled, red repaired before the issue (one QA round); owed where checked/<lane> does not hold develop's head: the short checks started on HEAD merged with develop, in target/check-tree, while the lane goes on (#4838)
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/6263/comments -F body=@<Brief queued: issue-6263, the brief, the footer>; write /home/user/Nikaia/docs/briefs/compiler/issue-6263.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/6263/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/compiler/issue-6263.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/compiler/issue-6263.md --dir docs/briefs/compiler
+would run: append <date> issue-6263 <seconds from /home/user/Nikaia/docs/briefs/compiler/issue-6263.md.posted to its run.json, else duration_ms> to docs/briefs/compiler/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-6263>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #6263
+would run: append /home/user/Nikaia/docs/briefs/compiler/issue-6263.md to docs/briefs/compiler/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 4925
+STOP-HOOK watch 2026-12-29T17:50:25Z: emptied in /root, written 23095 s ago, container up 23103 s
+STOP-HOOK start 2026-12-29T17:50:25Z: emptied in /root, written 23095 s ago, container up 23103 s
+BACKUP 31c0cd30 and docs/briefs/compiler pushed to drive-backup/compiler
+SKIPPED #384 issue-check: no *To build* list (docs/issues.md I9)
+SKIPPED #390 issue-check: no *To build* list (docs/issues.md I9)
+SKIPPED #470 issue-check: no *To build* list (docs/issues.md I9)
+SKIPPED #552 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #553 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #649 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #650 issue-check: no *To build* list (docs/issues.md I9)
+SKIPPED #1234 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1648 waits for #1647
+SKIPPED #1649 waits for #1648, #1647, #1646
+SKIPPED #1650 waits for #1648, #1649
+SKIPPED #2531 waits for #1648, #1647
+SKIPPED #2534 waits for #2531
+SKIPPED #2538 waits for #2534, #1648
+SKIPPED #2565 waits for #2563
+SKIPPED #2566 waits for #2563
+SKIPPED #2572 waits for #2565
+QUEUED #385 compiler
+QUEUED #468 compiler
+QUEUED #581 compiler
+QUEUED #1066 compiler
+QUEUED #1433 compiler
+QUEUED #1585 compiler
+QUEUED #1646 compiler
+QUEUED #1647 compiler
+QUEUED #2563 compiler
+QUEUED #2564 compiler
+QUEUED #3481 compiler
+QUEUED #4606 compiler
+QUEUED #4605 compiler
+QUEUED #4607 compiler
+QUEUED #4677 compiler
+QUEUED #4678 compiler
+QUEUED #4722 compiler
+QUEUED #4735 compiler
+QUEUED #4782 compiler
+QUEUED #4801 compiler
+QUEUED #4878 compiler
+QUEUED #4915 compiler
+QUEUED #4917 compiler
+QUEUED #4916 compiler
+QUEUED #4918 compiler
+QUEUED #4936 compiler
+QUEUED #4945 compiler
+QUEUED #4944 compiler
+QUEUED #4946 compiler
+QUEUED #4952 compiler
+QUEUED #4954 compiler
+QUEUED #4953 compiler
+QUEUED #4957 compiler
+QUEUED #4972 compiler
+QUEUED #4973 compiler
+QUEUED #5067 compiler
+QUEUED #5118 compiler
+QUEUED #5127 compiler
+QUEUED #5145 compiler
+QUEUED #5146 compiler
+QUEUED #5152 compiler
+QUEUED #5185 compiler
+QUEUED #5192 compiler
+QUEUED #5197 compiler
+QUEUED #5196 compiler
+QUEUED #5199 compiler
+QUEUED #5215 compiler
+QUEUED #5239 compiler
+QUEUED #5244 compiler
+QUEUED #5246 compiler
+QUEUED #5245 compiler
+QUEUED #5247 compiler
+QUEUED #5249 compiler
+QUEUED #5248 compiler
+QUEUED #5250 compiler
+QUEUED #5251 compiler
+QUEUED #5293 compiler
+QUEUED #5295 compiler
+QUEUED #5296 compiler
+QUEUED #5297 compiler
+QUEUED #5307 compiler
+QUEUED #5308 compiler
+QUEUED #5309 compiler
+QUEUED #5313 compiler
+QUEUED #5346 compiler
+QUEUED #5347 compiler
+QUEUED #5395 compiler
+QUEUED #5444 compiler
+QUEUED #5488 compiler
+QUEUED #5492 compiler
+QUEUED #5566 compiler
+QUEUED #5569 compiler
+QUEUED #5624 compiler
+QUEUED #5704 compiler
+QUEUED #5729 compiler
+QUEUED #5847 compiler
+QUEUED #5877 compiler
+QUEUED #5920 compiler
+QUEUED #6052 compiler
+QUEUED #6061 compiler
+QUEUED #6076 compiler
+QUEUED #6077 compiler
+QUEUED-FLAG +#6263
+QUEUED-FLAG +#6261
+QUEUED-FLAG +#6259
+QUEUED-FLAG +#385
+QUEUED-FLAG +#468
+QUEUED-FLAG +#581
+QUEUED-FLAG +#1066
+QUEUED-FLAG +#1433
+QUEUED-FLAG +#1585
+QUEUED-FLAG +#1646
+QUEUED-FLAG +#1647
+QUEUED-FLAG +#2563
+QUEUED-FLAG +#2564
+QUEUED-FLAG +#3481
+QUEUED-FLAG +#4606
+QUEUED-FLAG +#4605
+QUEUED-FLAG +#4607
+QUEUED-FLAG +#4677
+QUEUED-FLAG +#4678
+QUEUED-FLAG +#4735
+QUEUED-FLAG +#4782
+QUEUED-FLAG +#4801
+QUEUED-FLAG +#4878
+QUEUED-FLAG +#4915
+QUEUED-FLAG +#4917
+QUEUED-FLAG +#4916
+QUEUED-FLAG +#4918
+QUEUED-FLAG +#4945
+QUEUED-FLAG +#4944
+QUEUED-FLAG +#4946
+QUEUED-FLAG +#5067
+QUEUED-FLAG +#5127
+QUEUED-FLAG +#5145
+QUEUED-FLAG +#5146
+QUEUED-FLAG +#5152
+QUEUED-FLAG +#5185
+QUEUED-FLAG +#5192
+QUEUED-FLAG +#5199
+QUEUED-FLAG +#5215
+QUEUED-FLAG +#5239
+QUEUED-FLAG +#5244
+QUEUED-FLAG +#5246
+QUEUED-FLAG +#5245
+QUEUED-FLAG +#5247
+QUEUED-FLAG +#5249
+QUEUED-FLAG +#5248
+QUEUED-FLAG +#5250
+QUEUED-FLAG +#5251
+QUEUED-FLAG +#5293
+QUEUED-FLAG +#5295
+QUEUED-FLAG +#5296
+QUEUED-FLAG +#5297
+QUEUED-FLAG +#5307
+QUEUED-FLAG +#5308
+QUEUED-FLAG +#5309
+QUEUED-FLAG +#5346
+QUEUED-FLAG +#5347
+QUEUED-FLAG +#5395
+QUEUED-FLAG +#5444
+QUEUED-FLAG +#5488
+QUEUED-FLAG +#5569
+QUEUED-FLAG +#5624
+QUEUED-FLAG +#5704
+QUEUED-FLAG +#5847
+QUEUED-FLAG +#5877
+QUEUED-FLAG +#5920
+QUEUED-FLAG +#6061
+QUEUED-FLAG +#6076
+QUEUED-FLAG +#6077
+MERGE conflict: merging origin/develop before the next issue, origin/develop at 040fcce9 conflicts in crates/nikaia-compiler/src/emit_entry.nika crates/nikaia-compiler/src/emit_tables.nika docs/specification/30-nikaia-tooling.md; not merged, the lane goes on with its state
+WAKE MERGE read=- do=stop the driver, merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state: MERGE conflict: merging origin/develop before the next issue, origin/develop at 040fcce9 conflicts in crates/nikaia-compiler/src/emit_entry.nika crates/nikaia-compiler/src/emit_tables.nika docs/specification/30-nikaia-tooling.md; not merged, the lane goes on with its state
+CHECK 670ee056 started: merged with develop, the short checks, docs/briefs/compiler/check.log
+BINS 670ee056e34a made
+WATCH the driver 4925 has ended: started again
+STARTED 5314
+STOP-HOOK start 2026-12-29T18:54:52Z: already empty in /root
+RESUME 31c0cd30 from drive-backup/compiler: 0 commits, 0 lane files
+BACKUP 468a10cd and docs/briefs/compiler pushed to drive-backup/compiler
+QUEUED-FLAG +#6263
+QUEUED-FLAG +#6262
+QUEUED-FLAG +#6264
+QUEUED-FLAG +#6265
+QUEUED-FLAG +#6261
+QUEUED-FLAG +#6259
+CHECK 670ee056 incomplete, no mark: its process ended without a result
+CHECK 468a10cd started: merged with develop, the short checks, docs/briefs/compiler/check.log
+CHECK runs alone: the next issue waits for it
+CHECK 468a10cd red, no mark: cargo test --test it
+BINS 3ba9a82b896c made
+no issue for qa-task
+qa done b3f96036 report /home/user/Nikaia/docs/briefs/compiler/qa/qa-task.report.md cost 0.5086107 turns 31
+CHECK b3f96036 started: merged with develop, the short checks, docs/briefs/compiler/check.log
+BINS b3f96036f8dc made
+WATCH the driver 5314 runs: watched
+builder done 4dedd04d report /home/user/Nikaia/docs/briefs/compiler/issue-6263.report.md cost 4.224200400000001 turns 71
+FOUND issue-6263: Found: `struct H { f: net::Stream }` passed to a function does not build: NK1343, "the trait bound `nikaia_std::net::Stream: Clone` is not ...
+FOUND issue-6263: Found: a struct holding an `fs::Writer`, passed to a function, does not build: NK1343, "`Buffered` doesn't implement `Debug`"
+FOUND issue-6263: Found: `fn put[T](mut self, keep items: Vec[T]) sync { let held: Vec[T] = items; self.n = held.len() }` gives NK1334 ("never keeps it") and...
+FOUND issue-6263: Found: `spare.put([1, 2, 3])` with `put[T](keep list: Vec[T])` lowers to `vec![1, 2, 3]`, whose items Rust makes `i32` instead of `i64`; th...
+FOUND issue-6263: Found: pre-push `expectations` failed once in `a_negative_reserve_stops_the_program`: "error while loading shared libraries: libnikaia_run_...
+FILED #6275 issue-6263
+FILED #6276 issue-6263
+FILED #6277 issue-6263
+FILED #6278 issue-6263
+FILED #6279 issue-6263

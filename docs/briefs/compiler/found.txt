@@ -1,0 +1,10 @@
+issue-6263: Found: `struct H { f: net::Stream }` passed to a function does not build: NK1343, "the trait bound `nikaia_std::net::Stream: Clone` is not satisfied"; the type is missing in `COMPARE_UNCOPIED`
+issue-6263: Found: a struct holding an `fs::Writer`, passed to a function, does not build: NK1343, "`Buffered` doesn't implement `Debug`"
+issue-6263: Found: `fn put[T](mut self, keep items: Vec[T]) sync { let held: Vec[T] = items; self.n = held.len() }` gives NK1334 ("never keeps it") and then NK1343, "Expected `List<T>` found reference `&[T]`"
+issue-6263: Found: `spare.put([1, 2, 3])` with `put[T](keep list: Vec[T])` lowers to `vec![1, 2, 3]`, whose items Rust makes `i32` instead of `i64`; the test showed "held is 16" where at least 24 was expected
+issue-6263: Found: pre-push `expectations` failed once in `a_negative_reserve_stops_the_program`: "error while loading shared libraries: libnikaia_run_plain_bundle_d2b397d24a2a7513.so: cannot open shared object file: No such file or directory"; the driver's suite ran at the same time, a race on the shared cache is suspected and not confirmed
+issue-6263: filed #6275
+issue-6263: filed #6276
+issue-6263: filed #6277
+issue-6263: filed #6278
+issue-6263: filed #6279
