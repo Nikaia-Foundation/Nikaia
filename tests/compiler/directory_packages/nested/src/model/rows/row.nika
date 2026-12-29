@@ -1,0 +1,20 @@
+use model
+use net::http
+
+pub struct Row {
+	pub text: String,
+}
+
+impl Row {
+	pub fn describe(ref self) -> String {
+		return f"shown {self.text} on {http::port()}"
+	}
+}
+
+pub fn of_model(row: ref model::Row) -> Row sync {
+	return Row { text: f"row {row.id}" }
+}
+
+test "a nested directory has tests" {
+	assert(of_model(model::Row { id: 2 }).text == "row 2")
+}

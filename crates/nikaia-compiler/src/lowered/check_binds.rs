@@ -200,6 +200,22 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_walk_that_hands(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: &Expr) -> bool {
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let result: Ty = match match signature.result.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let item: Ty = match result {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+            _ => return false,
+        };
+        let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let handed = match open_walk_named(&item) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        handed == held && self.flow.lent_walks.contains(&self.walk_node(world, receiver))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_tuple_over_a_lent_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         match value {
             Expr::Variable(name, _) => { let name = *name; self.lent_here(world.words.resolve(name)) },

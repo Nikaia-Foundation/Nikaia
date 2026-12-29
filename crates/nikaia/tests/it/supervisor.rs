@@ -1,6 +1,6 @@
 //! **A supervisor's child starts fresh** ([ADR-328](../../../docs/specification/adr/adr-328.md),
 //! Part II 12.8): what the children do when they run is
-//! `tests/language/src/supervision.nika`; what is refused is here.
+//! `tests/language/src/tasks/supervision.nika`; what is refused is here.
 
 use nikaia::testing::check;
 use nikaia::testing::contracts::STD;

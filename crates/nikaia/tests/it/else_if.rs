@@ -10,7 +10,7 @@
 //! an `if` inside an `if` and every rule of `if` holds at every link. `else if`
 //! is two words with whitespace between them, not a keyword.
 //!
-//! What a chain answers when it runs is `tests/language/src/else_if.nika`.
+//! What a chain answers when it runs is `tests/language/src/flow/else_if.nika`.
 
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};

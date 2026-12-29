@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1864] — 2026-12-29
+
+**Builders' changes (#6134, #6135, #6138, #538)**
+- A directory under `src/` that holds `.nika` files is now a package of the project: `use model` reaches the public items of `src/model/`, and `nikaia check`, `run`, `test`, `fmt` and the editor read its files.
+- A directory below another under `src/` is a package too, reached with `use model::rows` and written `rows::Row`, and a dependency with the same name as a directory package is refused (NK1442).
+- Two directories of a project may use one another, in their functions, types and build-time values, and only a cycle of the build-time values themselves is refused, with `NK1168`.
+- `[directories]` in `nikaia.toml` now reads `ignore`, `resources`, `tests` and `crate`, where `crate` builds a directory as a crate of its own, an unknown kind is refused (`NK1443`) and so is a cycle through a `crate` (`NK1444`), and a path dependency with its own Rust now builds.
+- Directories of a package now work with errors that cross a task, with names that `std` also uses and with grammars run at build time, which no longer prove the project's tests again.
+- A program that uses a package whose nested directory declares an error type now builds when that error reaches it, instead of stopping with an internal compiler error (NK1343).
+- Renaming an error in a package two levels down now updates the program's `nikaia.contracts` on the next build, without a change in the program or its direct dependency.
+
 ## [0.0.1863] — 2026-12-29
 
 **Builders' changes (#5493, #5494)**

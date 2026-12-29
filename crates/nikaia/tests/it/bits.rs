@@ -2,7 +2,7 @@
 //! ([ADR-285](../../../docs/specification/adr/adr-285.md)): the types a program
 //! asked for, `&`, `|`, `^`, `<<`, `>>` and `!` on integers, a literal as wide
 //! as a `u64`, and a text's bytes. The program that asked is a hash; it and what
-//! each operator computes are `tests/language/src/bits.nika`, and here is what
+//! each operator computes are `tests/language/src/numbers/bits.nika`, and here is what
 //! is refused.
 
 use nikaia::testing::contracts::STD;

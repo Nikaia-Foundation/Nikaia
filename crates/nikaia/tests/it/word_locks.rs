@@ -3,7 +3,7 @@
 //! its `update` runs the block on a copy and compare-and-swaps it in, and no
 //! lock is taken. A value a door over several locks holds, a published one and
 //! one that is not a word keep the lock. That the program computes the same at
-//! both settings of `user-pool` is `tests/language/src/word_locks.nika`,
+//! both settings of `user-pool` is `tests/language/src/shared/word_locks.nika`,
 //! run by `nikaia test`; here stay the rows and what `--sharing` says.
 
 use nikaia::testing::contracts::STD;

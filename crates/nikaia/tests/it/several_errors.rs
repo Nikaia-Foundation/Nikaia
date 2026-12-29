@@ -3,7 +3,7 @@
 //! It answers `Error`'s methods, prints and is thrown on as one type, is taken
 //! apart by member in a `match`, and a part of one member read anywhere else is
 //! refused. What such a handler computes is `tests/language`'s
-//! `error_sums.nika`.
+//! `errors/sums.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;

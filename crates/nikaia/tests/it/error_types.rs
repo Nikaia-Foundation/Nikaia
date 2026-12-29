@@ -17,7 +17,7 @@
 //!
 //! The programs that run - a handler matching what it caught, `{error}` and
 //! `error.full()`, a failure passed on - are
-//! `tests/language/src/error_types.nika`; here are the channel's lowering and
+//! `tests/language/src/errors/types.nika`; here are the channel's lowering and
 //! the sets the ledger records.
 
 use crate::common;

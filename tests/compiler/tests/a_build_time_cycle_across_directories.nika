@@ -1,0 +1,34 @@
+// #6136: build-time values of two directories that use one another (ADR-286
+// D39). One that reads the other package is worked out, folded or run, with a
+// function that calls back; two that read each other are a ring, NK1168.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	for name in ["values", "ring"] {
+		let dir = f"{tmp.path().to_text()}/{name}"
+		process::command(
+			"cp",
+			["-r", f"{root()}/tests/compiler/directory_packages/{name}", dir.clone()],
+		).run()
+		process::command("rm", ["-rf", f"{dir}/target"]).run()
+		let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+		println(f"{name}: {ran.ok}")
+		print(ran.stdout)
+		for line in ran.stderr.lines() {
+			if line.starts_with("error") || line.trim().starts_with("=") { println(line) }
+		}
+	}
+}

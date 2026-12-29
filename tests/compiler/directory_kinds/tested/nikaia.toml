@@ -1,0 +1,6 @@
+[package]
+name = "tested"
+version = "0.1.0"
+
+[directories]
+"src/testkit" = "tests"

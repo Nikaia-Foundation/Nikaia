@@ -3,7 +3,7 @@
 //! the same way.
 //!
 //! What the programs compute - whether the lowering compiles is the language
-//! below's question - is `tests/language/src/reader_shapes.nika`; this file
+//! below's question - is `tests/language/src/compiler/reader_shapes.nika`; this file
 //! keeps what the lowering writes.
 
 use nikaia::testing::check;

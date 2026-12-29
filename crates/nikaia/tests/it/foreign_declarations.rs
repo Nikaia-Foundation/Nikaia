@@ -15,7 +15,7 @@
 //! rather than ahead of them ([ADR-298](../../../docs/specification/adr/adr-298.md)).
 //!
 //! That the two forms run - `getpid` called in an `unsafe` block - is
-//! `tests/language/src/foreign_declarations.nika`.
+//! `tests/language/src/functions/foreign_declarations.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};

@@ -1,0 +1,3 @@
+use http
+
+pub comptime A: i64 = http::B + 1

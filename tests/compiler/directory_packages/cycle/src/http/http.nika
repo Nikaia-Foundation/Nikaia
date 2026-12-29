@@ -1,0 +1,25 @@
+use model
+
+pub struct Req { pub n: i64, pub row: model::Row }
+
+pub fn make(n: i64) -> Req {
+	return Req { n: n, row: model::made(n) }
+}
+
+pub fn total(n: i64) -> i64 {
+	let r = make(n)
+	let again: Req = model::back(n)
+	return model::size(r) + again.row.id
+}
+
+pub fn step(n: i64) -> i64 throws { return model::down(n - 1) }
+
+pub fn waited(n: i64) -> i64 { return model::wait(n - 1) }
+
+pub fn more(mut xs: Vec[i64], n: i64) {
+	model::fill(xs, n)
+}
+
+pub fn second(text: ref String, n: i64) -> ref String {
+	return model::first(text, n)
+}

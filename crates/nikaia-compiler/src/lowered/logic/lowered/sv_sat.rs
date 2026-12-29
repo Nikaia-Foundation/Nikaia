@@ -35,11 +35,13 @@ pub struct SvSatStats {
     pub(crate) mode_switches: i64,
     pub(crate) stable_restarts: i64,
     pub(crate) rephases: i64,
+    pub(crate) promoted: i64,
+    pub(crate) in_use: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvSatStats {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.decisions) + nikaia_std::__nikaia_deep_size!(self.propagations) + nikaia_std::__nikaia_deep_size!(self.conflicts) + nikaia_std::__nikaia_deep_size!(self.learned) + nikaia_std::__nikaia_deep_size!(self.deleted) + nikaia_std::__nikaia_deep_size!(self.restarts) + nikaia_std::__nikaia_deep_size!(self.reductions) + nikaia_std::__nikaia_deep_size!(self.compactions) + nikaia_std::__nikaia_deep_size!(self.learned_lits) + nikaia_std::__nikaia_deep_size!(self.minimized) + nikaia_std::__nikaia_deep_size!(self.shrinkable) + nikaia_std::__nikaia_deep_size!(self.shrunk) + nikaia_std::__nikaia_deep_size!(self.breaks) + nikaia_std::__nikaia_deep_size!(self.defined) + nikaia_std::__nikaia_deep_size!(self.replaced) + nikaia_std::__nikaia_deep_size!(self.added) + nikaia_std::__nikaia_deep_size!(self.mode_switches) + nikaia_std::__nikaia_deep_size!(self.stable_restarts) + nikaia_std::__nikaia_deep_size!(self.rephases)
+        nikaia_std::__nikaia_deep_size!(self.decisions) + nikaia_std::__nikaia_deep_size!(self.propagations) + nikaia_std::__nikaia_deep_size!(self.conflicts) + nikaia_std::__nikaia_deep_size!(self.learned) + nikaia_std::__nikaia_deep_size!(self.deleted) + nikaia_std::__nikaia_deep_size!(self.restarts) + nikaia_std::__nikaia_deep_size!(self.reductions) + nikaia_std::__nikaia_deep_size!(self.compactions) + nikaia_std::__nikaia_deep_size!(self.learned_lits) + nikaia_std::__nikaia_deep_size!(self.minimized) + nikaia_std::__nikaia_deep_size!(self.shrinkable) + nikaia_std::__nikaia_deep_size!(self.shrunk) + nikaia_std::__nikaia_deep_size!(self.breaks) + nikaia_std::__nikaia_deep_size!(self.defined) + nikaia_std::__nikaia_deep_size!(self.replaced) + nikaia_std::__nikaia_deep_size!(self.added) + nikaia_std::__nikaia_deep_size!(self.mode_switches) + nikaia_std::__nikaia_deep_size!(self.stable_restarts) + nikaia_std::__nikaia_deep_size!(self.rephases) + nikaia_std::__nikaia_deep_size!(self.promoted) + nikaia_std::__nikaia_deep_size!(self.in_use)
     }
 }
 
@@ -145,6 +147,10 @@ pub struct SvSat {
     pub(crate) refuted: bool,
     pub(crate) reduce_first: i64,
     pub(crate) reduce_step: i64,
+    pub(crate) reduce_cut: i64,
+    pub(crate) used_glue: Vec<i64>,
+    pub(crate) stamps: Vec<i64>,
+    pub(crate) stamp: i64,
     pub(crate) restart_unit: i64,
     pub(crate) minimize: bool,
     pub(crate) stable: bool,
@@ -201,11 +207,49 @@ pub struct SvSat {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvSat {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.book) + nikaia_std::__nikaia_deep_size!(self.stats) + nikaia_std::__nikaia_deep_size!(self.refuted) + nikaia_std::__nikaia_deep_size!(self.reduce_first) + nikaia_std::__nikaia_deep_size!(self.reduce_step) + nikaia_std::__nikaia_deep_size!(self.restart_unit) + nikaia_std::__nikaia_deep_size!(self.minimize) + nikaia_std::__nikaia_deep_size!(self.stable) + nikaia_std::__nikaia_deep_size!(self.restart_int) + nikaia_std::__nikaia_deep_size!(self.restart_margin) + nikaia_std::__nikaia_deep_size!(self.ema_fast) + nikaia_std::__nikaia_deep_size!(self.ema_slow) + nikaia_std::__nikaia_deep_size!(self.reluctant_int) + nikaia_std::__nikaia_deep_size!(self.reluctant_limit) + nikaia_std::__nikaia_deep_size!(self.mode_init) + nikaia_std::__nikaia_deep_size!(self.rephase_int) + nikaia_std::__nikaia_deep_size!(self.glue_fast) + nikaia_std::__nikaia_deep_size!(self.glue_slow) + nikaia_std::__nikaia_deep_size!(self.glue_count) + nikaia_std::__nikaia_deep_size!(self.mode_ticks) + nikaia_std::__nikaia_deep_size!(self.mode_limit) + nikaia_std::__nikaia_deep_size!(self.next_rephase) + nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.wasted) + nikaia_std::__nikaia_deep_size!(self.learnts) + nikaia_std::__nikaia_deep_size!(self.watches) + nikaia_std::__nikaia_deep_size!(self.loading) + nikaia_std::__nikaia_deep_size!(self.binaries) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.undone) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.activity) + nikaia_std::__nikaia_deep_size!(self.bump) + nikaia_std::__nikaia_deep_size!(self.heap) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.phase) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.best) + nikaia_std::__nikaia_deep_size!(self.target_len) + nikaia_std::__nikaia_deep_size!(self.best_len) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.poison) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.met) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.work) + nikaia_std::__nikaia_deep_size!(self.block) + nikaia_std::__nikaia_deep_size!(self.next_reduce) + nikaia_std::__nikaia_deep_size!(self.gauss) + nikaia_std::__nikaia_deep_size!(self.pb) + nikaia_std::__nikaia_deep_size!(self.inproc) + nikaia_std::__nikaia_deep_size!(self.walk)
+        nikaia_std::__nikaia_deep_size!(self.book) + nikaia_std::__nikaia_deep_size!(self.stats) + nikaia_std::__nikaia_deep_size!(self.refuted) + nikaia_std::__nikaia_deep_size!(self.reduce_first) + nikaia_std::__nikaia_deep_size!(self.reduce_step) + nikaia_std::__nikaia_deep_size!(self.reduce_cut) + nikaia_std::__nikaia_deep_size!(self.used_glue) + nikaia_std::__nikaia_deep_size!(self.stamps) + nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.restart_unit) + nikaia_std::__nikaia_deep_size!(self.minimize) + nikaia_std::__nikaia_deep_size!(self.stable) + nikaia_std::__nikaia_deep_size!(self.restart_int) + nikaia_std::__nikaia_deep_size!(self.restart_margin) + nikaia_std::__nikaia_deep_size!(self.ema_fast) + nikaia_std::__nikaia_deep_size!(self.ema_slow) + nikaia_std::__nikaia_deep_size!(self.reluctant_int) + nikaia_std::__nikaia_deep_size!(self.reluctant_limit) + nikaia_std::__nikaia_deep_size!(self.mode_init) + nikaia_std::__nikaia_deep_size!(self.rephase_int) + nikaia_std::__nikaia_deep_size!(self.glue_fast) + nikaia_std::__nikaia_deep_size!(self.glue_slow) + nikaia_std::__nikaia_deep_size!(self.glue_count) + nikaia_std::__nikaia_deep_size!(self.mode_ticks) + nikaia_std::__nikaia_deep_size!(self.mode_limit) + nikaia_std::__nikaia_deep_size!(self.next_rephase) + nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.wasted) + nikaia_std::__nikaia_deep_size!(self.learnts) + nikaia_std::__nikaia_deep_size!(self.watches) + nikaia_std::__nikaia_deep_size!(self.loading) + nikaia_std::__nikaia_deep_size!(self.binaries) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.undone) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.activity) + nikaia_std::__nikaia_deep_size!(self.bump) + nikaia_std::__nikaia_deep_size!(self.heap) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.phase) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.best) + nikaia_std::__nikaia_deep_size!(self.target_len) + nikaia_std::__nikaia_deep_size!(self.best_len) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.poison) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.met) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.work) + nikaia_std::__nikaia_deep_size!(self.block) + nikaia_std::__nikaia_deep_size!(self.next_reduce) + nikaia_std::__nikaia_deep_size!(self.gauss) + nikaia_std::__nikaia_deep_size!(self.pb) + nikaia_std::__nikaia_deep_size!(self.inproc) + nikaia_std::__nikaia_deep_size!(self.walk)
     }
 }
 
 pub(crate) fn sv_sat_minimize_depth() -> i64 { 1000 }
+
+pub(crate) fn sv_sat_glues() -> i64 { 128 }
+
+pub(crate) fn sv_use_step() -> u32 { 4u32 }
+
+pub(crate) fn sv_use_most() -> u32 { 124u32 }
+
+pub(crate) fn sv_glue_of(info: u32) -> i64 { (info >> 7) as i64 }
+
+pub(crate) fn sv_glue_bits(glue: i64) -> u32 { (u32::try_from(glue).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))) << 7 }
+
+#[inline(always)]
+pub(crate) fn sv_levels(lits: &[u32], vars: &[SvVar], stamps: &mut [i64], stamp: i64, most: i64) -> i64 {
+    let mut count: i64 = 0;
+    for q in lits.iter() {
+        let q = *q;
+        let level = (&vars[nikaia_std::index::at(sv_sat_var(q))]).level as i64;
+        if *(&stamps[nikaia_std::index::at(level)]) != stamp {
+            { let __nikaia_stored = stamp; unsafe { nikaia_std::proven::write(&mut *stamps, (level) as usize, __nikaia_stored) }; }
+            count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
+            if count >= most { break; }
+        }
+    }
+    count
+}
+
+pub(crate) fn sv_glue_reaching(counts: &[i64], at: i64, share: i64, none: i64) -> i64 {
+    let mut total: i64 = 0;
+    for g in 0..sv_sat_glues() { total += *(&counts[(at + g) as usize]); }
+    if total == 0 { return none; }
+    let want = total * share / 1000;
+    let mut sum: i64 = 0;
+    for g in 0..sv_sat_glues() {
+        sum += *(&counts[(at + g) as usize]);
+        if sum >= want { return g; }
+    }
+    unsafe { nikaia_std::proven::sub::<i64>(sv_sat_glues(), 1) }
+}
 
 pub(crate) fn sv_sat_no_place() -> u32 { 4294967295u32 }
 
@@ -248,7 +292,8 @@ pub(crate) fn sv_luby(i: i64) -> i64 {
 pub fn sv_sat(vars: u32, log: SvLog) -> SvSat { sv_sat_book(vars, SvBook { log, atoms: vec![], bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: vec![], elim: None, eliminations: 0 }) }
 
 pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
-    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0, learned_lits: 0, minimized: 0, shrinkable: 0, shrunk: 0, breaks: 0, mode_switches: 0, stable_restarts: 0, rephases: 0, defined: 0, replaced: 0, added: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, minimize: true, stable: false, restart_int: 1, restart_margin: 10, ema_fast: 33, ema_slow: 100000, reluctant_int: 1024, reluctant_limit: 1048576, mode_init: 1000, rephase_int: 1000, glue_fast: 0, glue_slow: 0, glue_count: 0, mode_ticks: 0, mode_limit: 0, next_rephase: 0, arena: vec![2u32, 3u32, 0u32, 0u32, 0u32], wasted: 0, learnts: vec![], watches: SvLists { items: vec![], spans: vec![] }, loading: false, binaries: SvLists { items: vec![], spans: vec![] }, value: vec![], vars: vec![], moved: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], target: vec![], best: vec![], target_len: 0, best_len: 0, seen: vec![], poison: vec![], low: vec![sv_sat_no_place()], met: vec![], path: vec![], work: SvScratch { zero: vec![], chain: vec![], levels: vec![], removed: vec![], poisoned: vec![], keys: vec![], group: vec![], places: vec![] }, block: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb(), inproc: sv_inproc(), walk: sv_probsat() };
+    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0, learned_lits: 0, minimized: 0, shrinkable: 0, shrunk: 0, breaks: 0, mode_switches: 0, stable_restarts: 0, rephases: 0, promoted: 0, in_use: 0, defined: 0, replaced: 0, added: 0 }, refuted: false, reduce_first: 1000, reduce_step: 300, reduce_cut: 75, used_glue: vec![], stamps: vec![0], stamp: 0, restart_unit: 100, minimize: true, stable: false, restart_int: 1, restart_margin: 10, ema_fast: 33, ema_slow: 100000, reluctant_int: 1024, reluctant_limit: 1048576, mode_init: 1000, rephase_int: 1000, glue_fast: 0, glue_slow: 0, glue_count: 0, mode_ticks: 0, mode_limit: 0, next_rephase: 0, arena: vec![2u32, 3u32, 0u32, 0u32, 0u32], wasted: 0, learnts: vec![], watches: SvLists { items: vec![], spans: vec![] }, loading: false, binaries: SvLists { items: vec![], spans: vec![] }, value: vec![], vars: vec![], moved: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], target: vec![], best: vec![], target_len: 0, best_len: 0, seen: vec![], poison: vec![], low: vec![sv_sat_no_place()], met: vec![], path: vec![], work: SvScratch { zero: vec![], chain: vec![], levels: vec![], removed: vec![], poisoned: vec![], keys: vec![], group: vec![], places: vec![] }, block: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb(), inproc: sv_inproc(), walk: sv_probsat() };
+    for _ in 0..unsafe { nikaia_std::proven::mul::<i64>(2, sv_sat_glues()) } { s.used_glue.push(0); }
     let mut v: u32 = 0u32;
     while v < vars {
         s.watches.add();
@@ -267,6 +312,7 @@ pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
         s.seen.push(false);
         s.poison.push(false);
         s.low.push(sv_sat_no_place());
+        s.stamps.push(0);
         s.block.push(false);
         s.heap_insert(v);
         v = unsafe { nikaia_std::proven::add::<u32>(v, 1) };
@@ -610,8 +656,8 @@ impl SvSat {
         let c = u32::try_from(self.arena.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
         let size = u32::try_from(lits.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
         self.arena.push(size);
-        let flag: u32 = if learned { 1u32 } else { 0u32 };
-        self.arena.push((u32::try_from(glue).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))) << 2 | flag);
+        let flag: u32 = if learned { sv_use_most() | 1u32 } else { 0u32 };
+        self.arena.push(sv_glue_bits(glue) | flag);
         self.arena.push(id);
         for l in lits.iter() {
             let l = *l;
@@ -706,6 +752,25 @@ impl SvSat {
         self.head = if conflict >= 0 { self.trail.len() as i64 } else { at };
         conflict
     }
+    pub(crate) fn mark_used(&mut self, c: i64) {
+        let info = *(&self.arena[nikaia_std::index::at(c + 1)]);
+        if info & 3u32 != 1u32 { return; }
+        let mut glue = sv_glue_of(info);
+        if glue > 1 {
+            let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
+            self.stamp += 1;
+            let now = sv_levels(nikaia_std::index::get(&self.arena, nikaia_std::index::part(c + 3..c + 3 + size)), nikaia_std::index::get(&self.vars, 0..), &mut self.stamps[0..], self.stamp, glue);
+            if now < glue {
+                glue = now;
+                self.stats.promoted += 1;
+            }
+        }
+        { let __nikaia_stored = sv_glue_bits(glue) | sv_use_most() | 1u32; unsafe { nikaia_std::proven::write(&mut self.arena, (c + 1) as usize, __nikaia_stored) }; }
+        let last = unsafe { nikaia_std::proven::sub::<i64>(sv_sat_glues(), 1) };
+        let at = if glue < last { glue } else { last };
+        let __nikaia_held_0 = if self.stable { unsafe { nikaia_std::proven::add::<i64>(sv_sat_glues(), at) } } else { at };
+        self.used_glue[nikaia_std::index::at(__nikaia_held_0)] += 1;
+    }
     #[inline(always)]
     pub(crate) fn analyze(&mut self, conflict: i64) -> SvLearned {
         let current = self.decision_level();
@@ -722,6 +787,7 @@ impl SvSat {
         self.met.truncate(0);
         loop {
             self.work.chain.push(self.clause_id(c));
+            self.mark_used(c);
             let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
             path += sv_resolve(nikaia_std::index::get(&self.arena, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(c, 3) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), size) })), p, current as u32, nikaia_std::index::get(&self.vars, 0..), &mut self.seen[0..], &mut lits, &mut self.work.zero, &mut self.met);
             while !*(&self.seen[nikaia_std::index::at(sv_sat_var(*(&self.trail[nikaia_std::index::at(index)])))]) { index = unsafe { nikaia_std::proven::sub::<i64>(index, 1) }; }
@@ -771,7 +837,7 @@ impl SvSat {
         hints.reserve(self.work.zero.iter().size_hint().0); for v in self.work.zero.iter() {
             let v = *v;
             hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(v)])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
-            { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut self.seen, (v) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = false; (self.seen)[nikaia_std::index::at(v)] = __nikaia_stored; }
         }
         self.removed_reasons(&mut hints);
         for id in self.work.chain.iter().copied().rev() { hints.push(id); }
@@ -867,7 +933,7 @@ impl SvSat {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.block, (w) as usize, __nikaia_stored) }; }
                 self.work.group.push(w);
                 more += 1;
-            } else if *unsafe { nikaia_std::proven::read(&self.seen, (w) as usize) } { continue; } else if how.level == 0u32 {
+            } else if *(&self.seen[nikaia_std::index::at(w)]) { continue; } else if how.level == 0u32 {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (w) as usize, __nikaia_stored) }; }
                 self.work.zero.push(w);
             } else if how.reason < 0 || how.place < *(&self.low[nikaia_std::index::at(how.level as i64)]) || *unsafe { nikaia_std::proven::read(&self.poison, (w) as usize) } || !self.redundant(w) { return -1; } else {
@@ -947,7 +1013,7 @@ impl SvSat {
         if self.stable { self.keep_phases(*unsafe { nikaia_std::proven::read(&self.limits, (nikaia_std::proven::sub::<i64>(self.limits.len() as i64, 1)) as usize) }); }
         let mut at = unsafe { nikaia_std::proven::sub::<i64>(self.trail.len() as i64, 1) };
         while at >= start {
-            let l = *unsafe { nikaia_std::proven::read(&self.trail, (at) as usize) };
+            let l = *(&self.trail[nikaia_std::index::at(at)]);
             let v = sv_sat_var(l);
             { let __nikaia_stored = 1; (self.value)[nikaia_std::index::at(l as i64)] = __nikaia_stored; }
             { let __nikaia_stored = 1; (self.value)[nikaia_std::index::at((l ^ 1u32) as i64)] = __nikaia_stored; }
@@ -1224,25 +1290,34 @@ impl SvSat {
         self.xor_purge();
         self.stats.reductions += 1;
         self.next_reduce = self.stats.conflicts + self.reduce_first + self.stats.reductions * self.reduce_step;
+        let from = if self.stable { sv_sat_glues() } else { 0 };
+        let tier1 = sv_glue_reaching(&self.used_glue, from, 500, 2);
+        let tier2 = sv_glue_reaching(&self.used_glue, from, 900, 6);
         let mut keys: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         keys.reserve_in(self.learnts.iter().size_hint().0, nikaia_std::block::place::Block); for c in self.learnts.iter() {
             let c = *c;
-            let glue = (*(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c as i64, 1) })]) >> 2) as i64;
-            keys.push_in(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(glue, 4294967296i64), nikaia_std::proven::sub::<i64>(4294967295i64, c as i64)) }, nikaia_std::block::place::Block);
+            let at = c as i64;
+            let info = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]);
+            let glue = sv_glue_of(info);
+            let used = info & sv_use_most();
+            if used > 0u32 { { let __nikaia_stored = info - sv_use_step(); unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(at, 1)) as usize, __nikaia_stored) }; } }
+            if glue <= tier1 && used > 0u32 || glue <= tier2 && used >= unsafe { nikaia_std::proven::sub::<u32>(sv_use_most(), sv_use_step()) } {
+                self.stats.in_use += 1;
+                continue;
+            }
+            let size = *unsafe { nikaia_std::proven::read(&self.arena, (at) as usize) } as i64;
+            let g = if glue < 32767 { glue } else { 32767 };
+            let n = if size < 65535 { size } else { 65535 };
+            keys.push_in((unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(g, 65536), n) }) * 4294967296i64 + (unsafe { nikaia_std::proven::sub::<i64>(4294967295i64, at) }), nikaia_std::block::place::Block);
         }
         keys.sort();
-        let mut going = keys.len() as i64 / 2;
-        let mut at = unsafe { nikaia_std::proven::sub::<i64>(keys.len() as i64, 1) };
-        while at >= 0 && going > 0 {
-            let key = *unsafe { nikaia_std::proven::read(&keys, (at) as usize) };
-            at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if key / 4294967296i64 <= 2 { break; }
+        let going = keys.len() as i64 * self.reduce_cut / 100;
+        for key in keys.iter().copied().rev().take(nikaia_std::count::of(going)) {
             let c = unsafe { nikaia_std::proven::sub::<i64>(4294967295i64, key % 4294967296i64) };
             { let __nikaia_stored = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })]) | 2u32; unsafe { nikaia_std::proven::write(&mut self.arena, (nikaia_std::proven::add::<i64>(c, 1)) as usize, __nikaia_stored) }; }
             self.wasted += unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&self.arena, (c) as usize) as i64, 3) };
             self.book.log.delete(self.clause_id(c));
             self.stats.deleted += 1;
-            going = unsafe { nikaia_std::proven::sub::<i64>(going, 1) };
         }
         if self.pb.cuts { self.pb_reduce(); }
         if self.wasted * 2 > self.arena.len() as i64 { self.compact(); } else {
@@ -1580,14 +1655,16 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let six = sv_sat_test_pigeons(6u32, 5u32);
-    let made = sv_sat_of(&six);
+    let seven = sv_sat_test_pigeons(7u32, 6u32);
+    let made = sv_sat_of(&seven);
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut small = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     small.reduce_first = 20;
     small.reduce_step = 10;
-    let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", &six, &mut small, 1000000);
-    let expected = vec!["pigeonhole 6-into-5, reduced and compacted: unsat", "  work: decisions 495, propagations 3274, conflicts 240, learned 262, deleted 139, restarts 37, reductions 5, compactions 3, mode switches 0, stable restarts 0, rephases 0", "  log: 482 steps, longest hint chain 24", "  sv_check: accepted (482 steps)"];
+    small.reduce_cut = 100;
+    small.inproc.on = false;
+    let out = sv_sat_test_run("pigeonhole 7-into-6, reduced and compacted", &seven, &mut small, 1000000);
+    let expected = vec!["pigeonhole 7-into-6, reduced and compacted: unsat", "  work: decisions 2293, propagations 17113, conflicts 1062, learned 1096, deleted 519, restarts 132, reductions 13, compactions 1, mode switches 1, stable restarts 1, rephases 0", "  log: 1748 steps, longest hint chain 34", "  sv_check: accepted (1748 steps)"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
@@ -1625,6 +1702,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut s = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", &seven, &mut s, 50);
+    nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(out))), false, true)?;
     let expected = vec!["pigeonhole 7-into-6 within 50 conflicts: unknown", "  work: decisions 82, propagations 562, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -1701,7 +1779,7 @@ pub(crate) fn sv_sat_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std
         ("sv_sat::pigeonhole_4_into_3_is_unsat_and_its_log_is_accepted", __nikaia_test_1),
         ("sv_sat::a_unit_learned_through_a_hint_chain_four_clauses_long_is_replayed", __nikaia_test_2),
         ("sv_sat::a_satisfiable_random_3_sat_instance_s_model_holds_on_every_clause", __nikaia_test_3),
-        ("sv_sat::pigeonhole_6_into_5_reduced_and_compacted_on_the_way_is_still_accepted", __nikaia_test_4),
+        ("sv_sat::pigeonhole_7_into_6_reduced_and_compacted_on_the_way_is_still_accepted", __nikaia_test_4),
         ("sv_sat::a_log_with_one_learned_clause_s_hints_cut_to_one_is_rejected", __nikaia_test_5),
         ("sv_sat::a_search_stopped_by_its_budget_answers_unknown", __nikaia_test_6),
         ("sv_sat::the_stable_mode_decides_by_the_target_phase", __nikaia_test_7),

@@ -15,7 +15,7 @@
 //! that is why the emitter's lookup cannot fail.
 //!
 //! What a copy holds when the program runs is
-//! `tests/language/src/with_copy.nika`; here are the lowering and the refusals.
+//! `tests/language/src/types/with_copy.nika`; here are the lowering and the refusals.
 
 use nikaia::testing::check::{self, Finding};
 use nikaia::testing::contracts::STD;

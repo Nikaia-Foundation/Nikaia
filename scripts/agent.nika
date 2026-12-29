@@ -414,8 +414,12 @@ fn agent_commit_fields(shas: Vec[String]) -> Vec[String] throws {
 		let lines = shown.stdout.trim().split("\n").collect()
 		subject = lines[0].trim().clone()
 		for l in lines {
-			if !l.starts_with("Fixes #") { continue }
-			for w in l.replace(",", " ").split(" ") {
+			// A line `Fixes #N[, #M]`, or a subject that ends in `(Fixes #N[, #M])`.
+			let at = l.split("(Fixes #").collect()
+			let in_subject = at.len() > 1 && l.trim().ends_with(")")
+			if !l.starts_with("Fixes #") && !in_subject { continue }
+			let named = if in_subject { "#" + at[at.len() - 1] } else { l.clone() }
+			for w in named.replace(",", " ").replace(")", " ").split(" ") {
 				if w.starts_with("#") && !fixes.contains(w) { fixes.push(w.clone()) }
 			}
 		}
@@ -823,7 +827,7 @@ fn agent_commits(n: String) -> String throws {
 	]
 	let fixed = process::command(
 		"git",
-		["log", "-400", "--format=%h", "-E", f"--grep=^Fixes .*#{n}([^0-9]|$)"],
+		["log", "-400", "--format=%h", "-E", f"--grep=(^Fixes .*|[(]Fixes [^()]*)#{n}([^0-9]|$)"],
 	).run()
 	if fixed.ok && fixed.stdout.trim() != "" {
 		let shas = fixed.stdout.trim().split("\n").collect().join(", ")

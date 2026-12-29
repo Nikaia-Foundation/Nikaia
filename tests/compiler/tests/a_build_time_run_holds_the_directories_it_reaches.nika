@@ -1,0 +1,29 @@
+// #6138: a build-time run holds the directories its value reaches and no
+// other (ADR-321 D4). `prices` reaches neither, and a file with an `extern`
+// block is part of every run: the program then named `settings`' sum of errors
+// without its error type, and each value derived every directory.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/reached"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/reached", dir.clone()],
+	).run()
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+}

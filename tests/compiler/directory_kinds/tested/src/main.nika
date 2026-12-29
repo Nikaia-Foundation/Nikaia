@@ -1,0 +1,9 @@
+use testkit
+
+fn main() throws {
+	println("a program")
+}
+
+test "the kit counts" {
+	assert(testkit::three() == 3)
+}

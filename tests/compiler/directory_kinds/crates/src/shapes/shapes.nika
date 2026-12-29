@@ -1,0 +1,9 @@
+pub struct Shape {
+	pub sides: i64,
+}
+
+impl Shape {
+	pub fn said(ref self) -> String {
+		return f"a shape with {self.sides} sides"
+	}
+}

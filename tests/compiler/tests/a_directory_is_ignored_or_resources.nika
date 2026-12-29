@@ -1,0 +1,60 @@
+// #6137: a directory `[directories]` calls `ignore` or `resources` is not read
+// as code, and a `use` of one says which kind it is. `asset("…")` reads a file
+// of a `resources` directory, and the published package holds the directory.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// `verb` in `dir`, and what it said.
+fn said(dir: String, args: Vec[String]) throws {
+	println(f"== {args.join(" ")}")
+	let ran = process::command(toolchain(), args)
+		.dir(dir)
+		.env("NIKAIA_TEST_BUILD_TIME_LIMIT", "0")
+		.run()
+	println(f"ok: {ran.ok}")
+	print(ran.stdout.replace(dir, "DIR"))
+	if !ran.ok { print(ran.stderr.replace(dir, "DIR")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/kinds"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_kinds/kinds", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	said(dir, ["run", "--allow-read-from-list=build-reads.txt"])
+	let publish = f"{dir}/target/nikaia/publish"
+	println("== published")
+	let files = fs::walk("src", fs::Root::Dir(publish.clone()))
+	let mut names = files.iter().map(fn(name) { name.to_text() }).collect()
+	names.sort()
+	for name in names { println(name) }
+	let stub = fs::read_to_string(f"{publish}/Cargo.toml", fs::Root::Anywhere)
+	for line in stub.lines() {
+		if line.starts_with("include") { println(line) }
+	}
+	let manifest = fs::read_to_string(f"{publish}/nikaia.toml", fs::Root::Anywhere)
+	println(f"names `src/old`: {manifest.contains("src/old")}")
+	println(f"names `src/pages`: {manifest.contains("src/pages")}")
+	for name in ["old", "pages", "old::deep"] {
+		fs::write(
+			"kinds/src/main.nika",
+			tmp,
+			f"use {name}\n\nfn main() throws {{\n\tprintln(\"no\")\n}}\n",
+		)
+		said(dir, ["check", "src/main.nika"])
+	}
+}

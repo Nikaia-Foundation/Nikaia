@@ -649,7 +649,7 @@ pub(crate) fn check_core_comptime_can_fail(state: &mut CheckState, world: &Check
     });
     if forbidden.is_some() { return false; }
     let (grammars, _) = host_grammars_and_enums(world);
-    let runs = host_runs_a_grammar(world, value, &grammars);
+    let runs = host_runs_a_grammar(&world.here, value, &grammars);
     if runs && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match met.thrown.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |error| { a_grammar_error(error) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
     #[allow(unused_mut)] let mut errors: Vec<String> = vec![];
     let mut named = true;

@@ -1,0 +1,11 @@
+use ffi
+use model
+use model::rows
+use shapes
+
+fn main() throws {
+	println(ffi::built_as())
+	println(model::name())
+	println(rows::count())
+	println(shapes::Shape { sides: 4 }.said())
+}

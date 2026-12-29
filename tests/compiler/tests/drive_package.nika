@@ -131,7 +131,7 @@ fn main() throws {
 	fs::write(
 		"work/bin/rustc",
 		tmp,
-		f"#!/bin/sh\ncase \"$*\" in *target-libdir*) dirname \"$0\" ;; *) exec '{sh(work, "command -v rustc")}' \"$@\" ;; esac\n",
+		f"#!/bin/sh\ncase \"$*\" in *target-libdir*wasm32*) dirname \"$0\" ;; *) exec '{sh(work, "command -v rustc")}' \"$@\" ;; esac\n",
 	)
 	fs::write("work/bin/ssh-keygen", tmp, "#!/bin/sh\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }

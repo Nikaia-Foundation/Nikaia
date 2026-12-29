@@ -1,0 +1,9 @@
+test ok: false
+test "the program's own" (src/main.nika:7) ... ok
+test "a private item of the directory" (src/model/twice.nika:9) ... ok
+test "one that fails" (src/model/twice.nika:13) ... FAILED
+--- test "one that fails" (src/model/twice.nika:13)
+test result: FAILED. 2 passed; 1 failed
+DIR/src/model/twice.nika:14: the program stopped: assertion failed
+fmt ok: false
+DIR/src/model/twice.nika

@@ -1,0 +1,50 @@
+use http
+use std::time
+
+pub struct Row { pub id: i64 }
+
+pub struct Low { pub n: i64 }
+
+impl Error for Low {
+	fn message(ref self) -> String { return f"low {self.n}" }
+}
+
+pub fn size(r: ref http::Req) -> i64 {
+	return r.n + 1
+}
+
+pub fn made(n: i64) -> Row {
+	return Row { id: n }
+}
+
+pub fn back(n: i64) -> http::Req {
+	return http::make(n)
+}
+
+/// Fails, and calls itself through the other directory.
+pub fn down(n: i64) -> i64 throws {
+	if n < 0 { throw Low { n: n } }
+	if n == 0 { return 0 }
+	return http::step(n) + 1
+}
+
+/// Waits, and calls itself through the other directory.
+pub fn wait(n: i64) -> i64 {
+	if n == 0 { return 0 }
+	time::sleep(1.millis())
+	return http::waited(n) + 1
+}
+
+/// Changes what it is lent, through the other directory.
+pub fn fill(mut xs: Vec[i64], n: i64) {
+	if n > 0 {
+		xs.push(n)
+		http::more(xs, n - 1)
+	}
+}
+
+/// Hands back a view, through the other directory.
+pub fn first(text: ref String, n: i64) -> ref String {
+	if n == 0 { return text.trim() }
+	return http::second(text, n - 1)
+}

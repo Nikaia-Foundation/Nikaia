@@ -1,0 +1,3 @@
+fn ending() -> String {
+	return "."
+}

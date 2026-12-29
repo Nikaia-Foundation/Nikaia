@@ -10,7 +10,7 @@
 //!   call resolved to nothing, and the function around it lowered as
 //!   `async`.
 //!
-//! What the programs compute is `tests/language/src/mixed_arms.nika`; here
+//! What the programs compute is `tests/language/src/nullable/mixed_arms.nika`; here
 //! stays how `is_empty` lowers.
 
 use nikaia::testing::emit::{Build, emit_program};

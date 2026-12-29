@@ -3,6 +3,7 @@
 // leaves them out of the lane's batch (#1678). `Part of #N` and a prose
 // mention finish nothing. A newer `Reopens #N` takes an older `Fixes #N`
 // back, and a newer `Fixes` wins over an older `Reopens` (#2152).
+// A subject ending in `(Fixes #N)` counts as the line does.
 use std::env
 use std::fs
 use std::process
@@ -20,6 +21,6 @@ fn root() -> String throws {
 fn main() throws {
     let repo = root()
     let nikaia = toolchain()
-    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--fixed-in", "1662", "1400", "1501", "1300", "166", "1500", "1700", "1800"]).dir(repo).stdin(process::Input::Text("redo: the bundle again\n\nFixes #1800\nrevert: the bundle\n\nReopens #1700, #1800\ndocs: a citation\n\nFixes #1662\n\nCo-Authored-By: x\ndrive: two\n\nFixes #1500, #1501\nPart of #1400\nthe fix for #1300 waits\nbundle: lean\n\nFixes #1700\n")).run()
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--fixed-in", "1662", "1400", "1501", "1300", "166", "1500", "1700", "1800", "1900", "1902"]).dir(repo).stdin(process::Input::Text("emit: a view (Fixes #1900)\n\nRevert \"emit: one (Fixes #1902)\"\n\nredo: the bundle again\n\nFixes #1800\nrevert: the bundle\n\nReopens #1700, #1800\ndocs: a citation\n\nFixes #1662\n\nCo-Authored-By: x\ndrive: two\n\nFixes #1500, #1501\nPart of #1400\nthe fix for #1300 waits\nbundle: lean\n\nFixes #1700\n")).run()
     println(out.stdout.trim())
 }

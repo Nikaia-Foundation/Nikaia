@@ -67,7 +67,7 @@ pub(crate) fn sv_sub_fresh(arena: &[u32], glue: i64, seen: i64, fresh: &mut [boo
     newest
 }
 
-pub(crate) fn sv_sub_takes(info: u32, glue: i64) -> bool { info & 2u32 == 0u32 && (info & 1u32 == 0u32 || ((info >> 2) as i64) <= glue) }
+pub(crate) fn sv_sub_takes(info: u32, glue: i64) -> bool { info & 2u32 == 0u32 && (info & 1u32 == 0u32 || sv_glue_of(info) <= glue) }
 
 pub(crate) fn sv_sub_order(arena: &[u32], glue: i64, most: i64, fresh: &[bool]) -> Vec<i64> {
     let mut keys: Vec<i64> = vec![];
@@ -200,7 +200,7 @@ impl SvSat {
             self.assign_unit(*unsafe { nikaia_std::proven::read(&kept, (0) as usize) }, id);
             return -1;
         }
-        let glue = (info >> 2) as i64;
+        let glue = sv_glue_of(info);
         let most = unsafe { nikaia_std::proven::sub::<i64>(kept.len() as i64, 1) };
         self.attach(&kept, id, if glue < most { glue } else { most }, learned) as i64
     }

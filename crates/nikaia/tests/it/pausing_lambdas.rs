@@ -7,7 +7,7 @@
 //! compiler can build yet*.
 //!
 //! What the programs compute, at both settings of `user-pool`, is
-//! `tests/language/src/pausing_lambdas.nika`; this file keeps what the lowering
+//! `tests/language/src/functions/pausing_lambdas.nika`; this file keeps what the lowering
 //! writes and what is refused.
 
 #[allow(unused_imports)]

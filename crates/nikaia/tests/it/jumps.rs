@@ -2,7 +2,7 @@
 //!
 //! Two halves, and they are the two halves of what the construct is:
 //!
-//! **What it means** is `tests/language/src/jumps.nika`: both readings of a
+//! **What it means** is `tests/language/src/flow/jumps.nika`: both readings of a
 //! jump type-check, so what a `break` does is visible only in what a program
 //! computes, and those are tests of the language, run by `nikaia test`.
 //!

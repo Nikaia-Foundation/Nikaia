@@ -2,7 +2,8 @@
 // (newest first) do to the issues they name, which drive_close_pushed acts on
 // after a push to `develop` (owner, 2026-11-21): `close N` where the newest
 // line about N is `Fixes`, `reopen N` where it is `Reopens` (#2152). `Part of
-// #N` and a prose mention do nothing.
+// #N` and a prose mention do nothing. A subject ending in `(Fixes #N)` counts as
+// the line does.
 use std::env
 use std::fs
 use std::process
@@ -20,6 +21,6 @@ fn root() -> String throws {
 fn main() throws {
     let repo = root()
     let nikaia = toolchain()
-    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--closes-in"]).dir(repo).stdin(process::Input::Text("redo: the bundle again\n\nFixes #1800\nrevert: the bundle\n\nReopens #1700, #1800\ndocs: a citation\n\nFixes #1662\n\nCo-Authored-By: x\ndrive: two\n\nFixes #1500, #1501\nPart of #1400\nthe fix for #1300 waits\nbundle: lean\n\nFixes #1700\n")).run()
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--closes-in"]).dir(repo).stdin(process::Input::Text("emit: a view (Fixes #1900, #1901)\n\nRevert \"emit: one (Fixes #1902)\"\n\nx (Fixes #1903) is prose\ny (Fixes #1904; Part of #1905)\nredo: the bundle again\n\nFixes #1800\nrevert: the bundle\n\nReopens #1700, #1800\ndocs: a citation\n\nFixes #1662\n\nCo-Authored-By: x\ndrive: two\n\nFixes #1500, #1501\nPart of #1400\nthe fix for #1300 waits\nbundle: lean\n\nFixes #1700\n")).run()
     println(out.stdout.trim())
 }

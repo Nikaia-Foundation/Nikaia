@@ -7817,13 +7817,13 @@ pub(crate) fn a_list_copy(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn extends_linked(place: &Declaring, items: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
     let from = extend_source(items, ask);
-    let found = match place_of(from, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let found = match source_of(from, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return false };
     a_container(ask.names, &found.ty) && a_container(ask.names, &place.ty) && (found.ty.generics.len() as i64) == place.ty.generics.len() as i64
 }
 
 pub(crate) fn extended_from(place: &InnerList, items: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let from = extend_source(items, ask);
-    let found = match place_of(from, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let found = match source_of(from, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return };
     link(&found, &mut vec![], &place.at, &mut place.path.copy_owned(), ask, walk);
 }
 
@@ -7841,7 +7841,7 @@ pub(crate) fn extend_source<'r>(items: &'r Expr, ask: &TierAsk<'_, '_, '_, '_, '
 
 pub(crate) fn pair_kinds(pairs: &Expr, keys: bool, given: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let from = extend_source(pairs, ask);
-    let found = match place_of(from, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return given.clone() };
+    let found = match source_of(from, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return given.clone() };
     if !a_map(ask.names, &found.ty) { return given.clone(); }
     element_kinds(&found, keys, ask, walk)
 }
@@ -11047,7 +11047,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_562263 = nikaia_std::tether::Keep::new();
+    let __keep_562392 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
