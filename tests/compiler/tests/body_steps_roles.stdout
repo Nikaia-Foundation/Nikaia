@@ -17,4 +17,4 @@ body-steps: file plain.nika tree old: a file belongs to exactly one step
 body-steps: reads.nika reads a body as a tree, and step 29 that takes it in is built: write it the new way
 body-steps: 1 lines of the kind `file` say `old` and 0 may: a new piece names its step
 --add -> 2
-body-steps: usage: nikaia run scripts/body-steps.nika [-- --check | --add STEP | --refresh]
+body-steps: usage: nikaia run scripts/body-steps.nika [-- --check | --add STEP | --refresh | --measure]

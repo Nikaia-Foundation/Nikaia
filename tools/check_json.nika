@@ -2,6 +2,7 @@
 //
 //     nikaia run tools/check_json.nika -- FOLDER [--file PATH] [--source FOLDER]
 //     nikaia run tools/check_json.nika -- FOLDER --outline COMMIT
+//     nikaia run tools/check_json.nika -- FOLDER --unknown
 //
 // FOLDER holds what `nikaia check --walk FOLDER FILE` or `nikaia lower-std
 // --walk FOLDER` wrote, the way of the checker (`walk.index`, `N.walk`,
@@ -29,6 +30,12 @@
 // counts where the tree alone tells whom it calls: by a name that functions of
 // one file only have, by the type before the name (`NodeId::fresh`), and for a
 // method where it is one of `self`.
+//
+// `--unknown` counts the expressions the check left without a type, `?` when it
+// saw them last: a line for each source file with how many of how many, one for
+// each kind of expression, the most frequent first, and the sum. Where the
+// program has no finding these are the types nobody was told are missing (E of
+// #6155).
 //
 // A file of another version, one with a field this tool does not know and one
 // that is cut off are refused, never half read.
@@ -603,8 +610,24 @@ fn walked_read(folder: String, number: i64, path: String) -> Walked throws {
 	}
 }
 
-/// What one step of the checker worked out: `type` and `calc`.
-fn worked_out(mut facts: Reader, texts: ref Vec[String], at: i64) -> String throws {
+/// The facts at the record of the walk at place `which`.
+fn record_opened(mut file: Walked, which: i64) throws {
+	let record = file.worked.get(which)?.clone() ?? -1
+	if record < 0 {
+		throw Unread::Said(f"{file.facts.name}: walk {which} has no record")
+	}
+	file.facts.at = file.records.get(record)?.clone()
+		?? throw Unread::Said(f"{file.facts.name}: walk {which} has record {record}, which is not there")
+}
+
+/// The steps of the walk at place `which`.
+fn way_of(file: ref Walked, which: i64, way: i64) -> Vec[Step] throws {
+	return file.ways.get(way)?.clone()
+		?? throw Unread::Said(f"{file.facts.name}: walk {which} has way {way}, which is not there")
+}
+
+/// What one step of the checker worked out: its type, and `calc`.
+fn worked_out(mut facts: Reader, texts: ref Vec[String], at: i64) -> (String, String) throws {
 	let packed = facts.number()
 	let ty = texts.get(packed / 2)
 		?? throw Unread::Said(f"{facts.name} names text {packed / 2} of {texts.len()}")
@@ -614,7 +637,7 @@ fn worked_out(mut facts: Reader, texts: ref Vec[String], at: i64) -> String thro
 			calc.push(calculated(facts, texts, at))
 		}
 	}
-	return f"\"type\": {quoted(ty)}, \"calc\": [{calc.join(", ")}]"
+	return (ty.clone(), calc.join(", "))
 }
 
 fn calculated(mut facts: Reader, texts: ref Vec[String], at: i64) -> String throws {
@@ -700,14 +723,8 @@ fn walk_json(
 	source: ref Bytes?,
 ) -> String throws {
 	let walk = file.walks.get(which)?.clone() ?? return ""
-	let way = file.ways.get(walk.way)?.clone()
-		?? throw Unread::Said(f"{file.facts.name}: walk {which} has way {walk.way}, which is not there")
-	let record = file.worked.get(which)?.clone() ?? -1
-	if record < 0 {
-		throw Unread::Said(f"{file.facts.name}: walk {which} has no record")
-	}
-	file.facts.at = file.records.get(record)?.clone()
-		?? throw Unread::Said(f"{file.facts.name}: walk {which} has record {record}, which is not there")
+	let way = way_of(file, which, walk.way)
+	record_opened(file, which)
 	let proves = (walk.flags & 1) != 0
 	let asked = if proves { asked_read(file.facts, way.len() as i64) } else { [] }
 	let mut passes: collections::BTreeMap[(i64, i64), i64] = collections::BTreeMap()
@@ -728,7 +745,8 @@ fn walk_json(
 			let (asks, solver, proved) = asked.get(at)?.clone() ?? (0, 0, 0)
 			f"\"type\": null, \"calc\": [], \"asked\": {asks}, \"solver\": {solver}, \"proved\": {proved}"
 		} else {
-			worked_out(file.facts, file.texts, at)
+			let (ty, calc) = worked_out(file.facts, file.texts, at)
+			f"\"type\": {quoted(ty)}, \"calc\": [{calc}]"
 		}
 		steps.push(
 			f"{{\"step\": {at}, \"up\": {counted(step.up)}, \"pass\": {pass}, \"node\": {counted(place.node)}, \"start\": {place.start}, \"end\": {place.end}, \"line\": {line_at(file.starts, place.start)}, {code_of(source, place.start, place.end)}\"kind\": {quoted(place.kind)}, \"fn\": {counted(func)}, {tail}}}",
@@ -1102,6 +1120,49 @@ fn document(folder: String, only: String?, source: String?) throws {
 	print("\n]}\n")
 }
 
+/// The type each place of `file` had when the check saw it last. A walk made
+/// for something else (`ledger`, `prove`) types nothing for good.
+fn last_types(mut file: Walked) -> collections::BTreeMap[i64, String] throws {
+	let mut last: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	for (which, walk) in file.walks.clone().iter().enumerate() {
+		if walk.made_for != "check" { continue }
+		let which = which as i64
+		let way = way_of(file, which, walk.way)
+		record_opened(file, which)
+		for (at, step) in way.iter().enumerate() {
+			last.insert(step.place, worked_out(file.facts, file.texts, at as i64).0)
+		}
+	}
+	return last
+}
+
+fn unknown(folder: String) throws {
+	let paths = index_read(folder, "walk.index", "NWIX")
+		?? throw Unread::Said(f"{folder} has no walk.index")
+	let mut kinds: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut open = 0
+	let mut all = 0
+	for (number, path) in paths.iter().enumerate() {
+		let mut file = walked_read(folder, number as i64, path)
+		let mut here = 0
+		let types = last_types(file)
+		for (place, ty) in types {
+			if ty != "?" { continue }
+			here += 1
+			let kind = file.places.get(place)?.kind?.clone() ?? ""
+			kinds.insert(kind.clone(), (kinds.get(kind)?.clone() ?? 0) + 1)
+		}
+		println(f"{here} of {types.len()} {path}")
+		open += here
+		all += types.len() as i64
+	}
+	let mut counted: Vec[(i64, String)] = []
+	for (kind, many) in kinds { counted.push((-many, kind.clone())) }
+	counted.sort()
+	for (many, kind) in counted { println(f"{-many} {kind}") }
+	println(f"unknown: {open} of {all}")
+}
+
 fn main() throws {
 	let mut words: Vec[String] = []
 	for word in cli::args() {
@@ -1111,6 +1172,7 @@ fn main() throws {
 	let mut only: String? = null
 	let mut source: String? = null
 	let mut commit: String? = null
+	let mut types = false
 	// The first word is the program's own name.
 	let mut at = 1
 	while at < words.len() {
@@ -1124,6 +1186,8 @@ fn main() throws {
 		} else if word == "--outline" && at + 1 < words.len() {
 			commit = words[at + 1].clone()
 			at += 1
+		} else if word == "--unknown" {
+			types = true
 		} else if folder == null && !word.starts_with("--") {
 			folder = word
 		} else {
@@ -1133,8 +1197,15 @@ fn main() throws {
 		at += 1
 	}
 	let from = folder ?? {
-		eprintln("check-json: nikaia run tools/check_json.nika -- FOLDER [--file PATH] [--source FOLDER]")
+		eprintln("check-json: nikaia run tools/check_json.nika -- FOLDER [--file PATH] [--source FOLDER] [--unknown]")
 		process::exit(2)
+	}
+	if types {
+		unknown(from) catch {
+			eprintln(f"check-json: {error}")
+			process::exit(1)
+		}
+		return
 	}
 	match commit {
 		null => document(from, only, source) catch {

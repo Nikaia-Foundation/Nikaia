@@ -6,6 +6,7 @@
 //     nikaia run scripts/body-steps.nika -- --check
 //     nikaia run scripts/body-steps.nika -- --add STEP
 //     nikaia run scripts/body-steps.nika -- --refresh
+//     nikaia run scripts/body-steps.nika -- --measure
 //
 // It runs in the root of a checkout and reads the compiler's sources, `std`'s
 // contracts and its own list, `scripts/body-steps.txt`. Alone it prints the
@@ -40,10 +41,18 @@
 // read no body, and lowers the limits; no limit ever rises. A walk is found by
 // its line only: a new one shows as a file that reads the tree.
 //
+// `--measure` works out E and writes its `measured` line: it lets the toolchain
+// it runs in check the compiler with `std` and every package, each with
+// `--walk` into `target/body-steps/`, and has `tools/check_json.nika --unknown`
+// count the expressions left without a type. The big ones take minutes each;
+// that is why nothing runs it on a push. A program that does not check stops
+// it, and nothing is written.
+//
 // Exit 0 when the list holds, 1 when it does not, 2 for a wrong call.
 
 use std::cli
 use std::collections
+use std::env
 use std::fs
 use std::path
 use std::process
@@ -622,8 +631,61 @@ fn steps_print(found: ref Vec[Piece], list: ref Listed, sources: ref Vec[Source]
 	println(f"| L. Instructions of `nikaia check` on kani, spec-coverage and strategy-search | {steps_measured(list, "L")} | below today | 48 |")
 }
 
+// What OF ran with ARGS says, with its errors where it fails: a figure from
+// half of the programs is no figure.
+fn steps_ran(of: String, args: Vec[String]) -> String throws {
+	let exe = env::current_exe()?.display() ?? "nikaia"
+	let out = process::command(exe, args).run()
+	if out.code != 0 {
+		eprintln(f"{out.stderr}body-steps: {of} failed ({out.code}), nothing is written")
+		process::exit(1)
+	}
+	return out.stdout
+}
+
+// The two numbers of the sum `check_json --unknown` ends with,
+// `unknown: 2 of 417`.
+fn steps_unknown(said: String) -> (i64, i64)? {
+	let sum = said.lines().last()?.strip_prefix("unknown: ") ?? return null
+	let (open, all) = sum.split_once(" of ") ?? return null
+	return (text::parse_i64(open) ?? return null, text::parse_i64(all) ?? return null)
+}
+
+// E: the expressions without a type, in the compiler with `std` and in every
+// package.
+fn steps_measure() -> String throws {
+	let to = "target/body-steps"
+	let mut open = 0
+	let mut all = 0
+	let mut names: Vec[String] = ["compiler"]
+	for entry in fs::read_dir(".", fs::Root::Dir("packages")) {
+		let shown = entry.display()
+		let (_, last) = shown.rsplit_once("/") ?? ("", shown)
+		if path::is_below(last) { names.push(last.clone()) }
+	}
+	names.sort()
+	for name in names {
+		let folder = f"{to}/{name}"
+		fs::create_dir(folder, fs::Root::Dir("."); recursive: true)
+		if name == "compiler" {
+			steps_ran(name, ["lower-std", "--walk", folder.clone()])
+		} else {
+			steps_ran(name, ["check", "--walk", folder.clone(), f"packages/{name}/src/main.nika"])
+		}
+		let said = steps_ran(name, ["run", "tools/check_json.nika", "--", folder, "--unknown"])
+		let (here, of) = steps_unknown(said) ?? {
+			eprintln(f"body-steps: {name}: the count does not end with its sum")
+			process::exit(1)
+		}
+		println(f"body-steps: {name}: {here} of {of}")
+		open += here
+		all += of
+	}
+	return f"{open} of {all}"
+}
+
 fn steps_usage() throws {
-	eprintln("body-steps: usage: nikaia run scripts/body-steps.nika [-- --check | --add STEP | --refresh]")
+	eprintln("body-steps: usage: nikaia run scripts/body-steps.nika [-- --check | --add STEP | --refresh | --measure]")
 	process::exit(2)
 }
 
@@ -633,14 +695,19 @@ fn main() throws {
 	let mode = if args.len() > 1 { args[1].clone() } else { "" }
 	let step = if args.len() > 2 { args[2].clone() } else { "" }
 	let wanted = if mode == "--add" { 3 } else if mode.is_empty() { 1 } else { 2 }
-	if !["", "--check", "--add", "--refresh"].contains(mode) || args.len() != wanted {
+	if !["", "--check", "--add", "--refresh", "--measure"].contains(mode) || args.len() != wanted {
 		steps_usage()
 	}
 	if mode == "--add" && steps_number(step) <= 0 { steps_usage() }
 	let sources = steps_read_sources()
 	let mut list = steps_read_list()
+	if mode == "--measure" {
+		let figure = steps_measure()
+		list.measured.retain(fn(m) { m.name != "E" })
+		list.measured.push(Piece { kind: "measured", name: "E", owner: figure })
+	}
 	let mut found = steps_found(sources, list)
-	if mode == "--add" || mode == "--refresh" {
+	if mode == "--add" || mode == "--refresh" || mode == "--measure" {
 		steps_write(found, list, step)
 		list = steps_read_list()
 		found = steps_found(sources, list)

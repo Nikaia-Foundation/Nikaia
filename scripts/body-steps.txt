@@ -476,6 +476,7 @@ limit later 11
 limit silent 40
 limit table 483
 limit walk 3
+measured E 2363 of 1098546
 measured L 768 M, 935 M, 1,190 M
 silent Bytes::find_all old
 silent Entry::and_modify old
