@@ -305,6 +305,26 @@ pub fn directories_crate_above(dir: &std::path::Path, rows: &mut impl ::core::op
     None
 }
 
+pub fn directories_units_gone(units: &[String], built: &str, rows: &[(String, String)], here: &mut impl ::core::ops::FnMut(&str) -> bool) -> Vec<String> {
+    #[allow(unused_mut)] let mut roots: Vec<String> = nikaia_std::block::List::from_array_in([String::from("")], nikaia_std::block::place::Block);
+    for (written, kind) in rows.iter() {
+        let dir = directories_key(written);
+        if kind == "crate" && !here(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir] 12 + nikaia_std::block::room(__nikaia_f0), "{}/nikaia.toml", __nikaia_f0)) { roots.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0), nikaia_std::block::place::Block); }
+    }
+    let mut gone: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut roots = roots;
+    for unit in units.iter() { if unit != built && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match roots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |root| { here(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = unit] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { gone.push(nikaia_std::block::Text::from(unit.to_string())); } }
+    gone
+}
+
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let rows: Vec<(String, String)> = vec![(String::from("src/a"), String::from("crate")), (String::from("src/own/"), String::from("crate")), (String::from("src/kit"), String::from("tests"))];
+    let files = vec!["src/main.nika", "src/a/a.nika", "src/own/nikaia.toml", "src/own/own.nika", "src/kit/kit.nika"];
+    let units: Vec<String> = vec![String::from("a.nika"), String::from("kit.nika"), String::from("linked.nika"), String::from("own.nika"), String::from("src/bits.nika"), String::from("src/main.nika")]; #[allow(clippy::redundant_locals)] let files = files;
+    let gone = directories_units_gone(&units, "linked.nika", &rows, &mut |path| { nikaia_std::list::contains(&files, &path) });
+    match (&(vec!["kit.nika", "own.nika", "src/bits.nika"]), ) { (__nikaia_right, ) => if !(gone == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(gone == [\"kit.nika\", \"own.nika\", \"src/bits.nika\"])", None, &[("gone", (&&nikaia_std::abort::Operand(&(gone))).shown()), ("[\"kit.nika\", \"own.nika\", \"src/bits.nika\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn directories_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -314,5 +334,6 @@ pub(crate) fn directories_nikaia_tests() -> Vec<(&'static str, fn() -> Result<()
         ("directories::the_nearest_row_counts_and_what_holds_no_code_holds_for_all_below_it", __nikaia_test_2),
         ("directories::a_package_s_name_is_found_in_code_and_in_no_comment_or_text", __nikaia_test_3),
         ("directories::a_published_manifest_names_no_ignored_directory", __nikaia_test_4),
+        ("directories::a_unit_of_the_lock_is_gone_where_no_root_sharing_the_lock_holds_its_file", __nikaia_test_5),
     ]
 }
