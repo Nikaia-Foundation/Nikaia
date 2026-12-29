@@ -429,12 +429,10 @@ reports under *Briefs and reports*.
   integrator so. The check for the mark is the driver's own and
   needs no handover (*The checked mark*). The integrator lands a handed-over
   ref as any other.
-* **The solver session integrates its own sub-lanes; two queues with two
-  priorities** (owner, 2026-12-21). The solver lane's sub-lanes (`sat-search`,
-  `bv`, the former `sat-core`) do not go to the integrator: the solver session
-  merges their refs `queue/<sub-lane>` into `queue/solver` and resolves their
-  conflicts there, so the sub-lanes see each other's work without waiting for
-  `develop`. The integrator gets two refs from the solver lane:
+* **The solver lane has two queues with two priorities** (owner, 2026-12-21).
+  Its sub-lanes (`sat-search`, `bv`) are lanes like any other: each has its own
+  mark, and the integrator takes it directly (owner, 2026-12-29). The solver
+  lane itself hands over two refs:
   * **`queue/solver-fixes`, high priority**: the compiler and `std` fixes
     (and the solver lane's workflow documents) that block the solver lane,
     each a small commit on `develop`'s head. The integrator lands it like
@@ -443,9 +441,6 @@ reports under *Briefs and reports*.
     (`packages/logic`, its tests, its research notes). The solver works
     against its pin and does not wait for it, so the integrator lands it when
     convenient, when no other ref waits for the round, at least once a day.
-  The integrator takes neither `queue/sat-core`, `queue/sat-search` nor
-  `queue/bv`; they are listed by `--queue-list` but belong to the solver
-  session.
 * **Builders commit, the driver checks and lands** (owner, 2026-10-31). A
   builder or QA agent started by `scripts/drive.nika` commits locally after
   cheap checks (build, touched tests, fmt, clippy, `scripts/pre-push.nika`) and
