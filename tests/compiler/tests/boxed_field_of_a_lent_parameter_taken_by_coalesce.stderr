@@ -1,0 +1,8 @@
+warning[NK1350]: `plain` hands back a copy of `t`, and 1 of its 3 calls only reads it.
+   --> tests/boxed_field_of_a_lent_parameter_taken_by_coalesce.nika:17:15
+    |
+ 17 | 	return t.name.clone()
+    |               ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `t`. Write `.clone()` at each call that keeps the result.

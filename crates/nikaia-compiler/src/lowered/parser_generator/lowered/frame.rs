@@ -225,17 +225,14 @@ pub fn frame_check<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, _
         out.frames.insert(nikaia_std::block::Text::from(rule.name.to_string()), boundary);
     }
     for frame_name in out.frame_names() {
-        let boundary = nikaia_std::index::or(match *nikaia_std::index::get(&out.frames, &frame_name) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
+        let boundary = nikaia_std::index::or(*nikaia_std::index::get(&out.frames, &frame_name), || "");
         let reachable = frame_walk(g, &frame_name, &user_rules, has_user_ws, false);
         let consuming = frame_walk(g, &frame_name, &user_rules, has_user_ws, true);
         for name in reachable.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let rule = nikaia_std::index::or(find_rule(g, name), || (*(&g.rules[0])).clone().into());
             match *nikaia_std::index::get(&out.bounded, name) {
-                Some(other) => { if ::core::convert::AsRef::<str>::as_ref(&(other)) != ::core::convert::AsRef::<str>::as_ref(&(boundary)) && uses_frame_end(&rule, &user_rules) { ::core::mem::drop(consuming); return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = debug_str(other), __nikaia_f2 = debug_str(&boundary), __nikaia_f3 = frame_name] 173 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "rule `{}` writes `frame_end` but is reached from two frames with different boundaries ({} via one, {} via `{}`); a rule that names its frame's boundary is part of one frame's format", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }, &"frame_check")); } },
+                Some(other) => { if ::core::convert::AsRef::<str>::as_ref(&(other)) != ::core::convert::AsRef::<str>::as_ref(&(boundary)) && uses_frame_end(&rule, &user_rules) { ::core::mem::drop(consuming); return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = debug_str(other), __nikaia_f2 = debug_str(boundary), __nikaia_f3 = frame_name] 173 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "rule `{}` writes `frame_end` but is reached from two frames with different boundaries ({} via one, {} via `{}`); a rule that names its frame's boundary is part of one frame's format", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }, &"frame_check")); } },
                 None => { out.bounded.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(boundary.to_string())); },
             }
             if unchecked.contains(nikaia_std::index::as_text(&frame_name)) || !contains_name(&consuming, name) { continue; }
@@ -821,14 +818,14 @@ pub(crate) fn check_par_fold<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
         }
     }
     if found.is_empty() { return Ok(()); }
-    let item = (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).clone();
+    let item = unsafe { nikaia_std::proven::read(&found, (0) as usize) };
     let sole = rule.variants.len() == 1 && unsafe { nikaia_std::proven::read(&rule.variants, (0) as usize) }.pattern.len() == 1 && match (&unsafe { nikaia_std::proven::read(&rule.variants, (0) as usize) }.pattern[0]) {
         ModelPattern::Fold(f) => { let f = nikaia_std::boxed::open(f); f.merge.is_some() },
         _ => false,
     };
     if !sole || found.len() > 1 { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 207 + nikaia_std::block::room(__nikaia_f0), "`par_fold` must be the whole body of rule `{}`: one alternative, nothing before or after it - the input is cut into pieces that are each folded on their own, and a prefix or suffix would belong to none of them", __nikaia_f0) }, &"check_par_fold")); }
     let item_name: Option<String> = match item {
-        ModelPattern::RuleCall(_, ref path, _, _) => path_last(path),
+        ModelPattern::RuleCall(_, path, _, _) => path_last(path),
         _ => None,
     };
     match item_name {

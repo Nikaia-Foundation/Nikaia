@@ -395,7 +395,7 @@ fn lands_reads(
 			}
 			let mut count = 0
 			for i in 0..<args.len() as i64 {
-				let named = signature.params[i].0.clone()
+				let named = signature.params[i].0
 				if copy_run_variable(words, args[i]) == list
 					&& !signature.mutable.contains(named)
 					&& !contract.keeps.contains(named) {

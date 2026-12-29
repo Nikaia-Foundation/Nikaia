@@ -1,0 +1,61 @@
+fix: TMP/main.nika:15: NK1350: deleted `.clone()`
+struct Node {
+    name: String,
+}
+
+struct Pair {
+    left: Node,
+    right: Node,
+}
+
+fn made(name: String) -> Node {
+    return Node { name: f"{name}!" }
+}
+
+fn name_of_one(node: Node) -> String {
+    return node.name
+}
+
+fn name_of_made(node: Node) -> String {
+    return node.name.clone()
+}
+
+fn first_name(pair: Pair) -> String {
+    return pair.left.name.clone()
+}
+
+fn second_name(pair: Pair) -> String {
+    return pair.right.name.clone()
+}
+
+fn long_name(text: String) -> bool {
+    return text.bytes.len() > 3
+}
+
+fn main() throws {
+    let several = f"{1}" == "1"
+    let node = Node { name: f"n{1}" }
+    let other = Node { name: f"o{1}" }
+    println(long_name(if several { name_of_one(node) } else { "" }))
+    println(long_name(if several { name_of_one(node) } else { name_of_one(other) }))
+    println(if several { name_of_one(node) } else { "none" })
+    println(f"<{if several { name_of_one(node) } else { name_of_one(other) }}>")
+    println(long_name(match several {
+        true => name_of_one(node),
+        false => "none",
+    }))
+    println((if several { name_of_one(node) } else { "none" }) == "n1")
+    let pair = Pair { left: Node { name: f"l{1}" }, right: Node { name: f"r{1}" } }
+    println(long_name(if several { name_of_made(made(node.name)) } else { "" }))
+    println(if several { first_name(pair) } else { second_name(pair) })
+}
+check: Checked TMP/main.nika
+same output: true
+false
+false
+n1
+<n1>
+false
+true
+false
+l1

@@ -1,0 +1,34 @@
+fix: TMP/main.nika:10: NK1350: deleted `.clone()`
+struct Entry {
+    label: String,
+    items: Vec[String],
+}
+
+fn label_beside_a_read(entry: Entry) -> String? {
+    if !entry.items.is_empty() {
+        return null
+    }
+    return entry.label
+}
+
+fn label_beside_a_move(entry: Entry) -> String {
+    let items = entry.items
+    if items.len() > 9 {
+        return "many"
+    }
+    return entry.label.clone()
+}
+
+fn main() throws {
+    let entry = Entry { label: f"n{1}", items: [] }
+    println(label_beside_a_read(entry) ?? "none")
+    println(label_beside_a_read(entry) ?? "none")
+    println(label_beside_a_move(entry))
+    println(label_beside_a_move(entry))
+}
+check: Checked TMP/main.nika
+same output: true
+n1
+n1
+n1
+n1

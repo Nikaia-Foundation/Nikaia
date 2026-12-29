@@ -1,0 +1,51 @@
+// `NK1350` stays silent at the copy of a text a function hands back when its
+// caller needs a text of its own: it stores it, changes it, hands it on, or
+// changes the argument while the result is still read (#4980, ADR-views-v5
+// D9, D12).
+
+struct Node { name: String, kind: i64 }
+struct Table { nodes: Vec[Node] }
+
+fn kept(n: ref Node) -> String {
+	return n.name.clone()
+}
+
+fn changed(n: ref Node) -> String {
+	return n.name.clone()
+}
+
+fn over_change(t: ref Table, kind: i64) -> String? {
+	for n in t.nodes {
+		if n.kind == kind { return n.name.clone() }
+	}
+	return null
+}
+
+fn stored(n: ref Node) -> String {
+	return n.name.clone()
+}
+
+fn handed(n: ref Node) -> String {
+	return n.name.clone()
+}
+
+fn out(n: ref Node) -> String {
+	return handed(n)
+}
+
+fn main() throws {
+	let mut t = Table { nodes: [Node { name: f"n{1}", kind: 1 }, Node { name: f"n{2}", kind: 2 }] }
+	let mut names: Vec[String] = []
+	names.push(kept(t.nodes[0]))
+	let mut c = changed(t.nodes[0])
+	c.push_str("!")
+	println(c)
+	let o = over_change(t, 2)
+	t.nodes.clear()
+	println(o ?? "none")
+	let m = Node { name: f"m{1}", kind: 3 }
+	let n = Node { name: stored(m), kind: 4 }
+	println(n.name)
+	println(out(m))
+	println(names[0])
+}

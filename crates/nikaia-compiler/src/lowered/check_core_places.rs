@@ -1776,7 +1776,7 @@ pub(crate) fn check_pos_handed(state: &mut CheckState, world: &CheckWorld<'_, '_
         if at >= 0 && !check_pos_none(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
             let text: &Expr = (&args[nikaia_std::index::at(at)]);
             let shown = written_expression(world.words, text);
-            let named: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0.to_string());
+            let named: &String = &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0;
             let own: Option<CheckPosText> = check_pos_text_named(&state, world, text);
             let own_key: String = nikaia_std::index::or(match own.as_ref().map(|__nikaia_it| __nikaia_it.key.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -2007,6 +2007,7 @@ pub(crate) fn check_core_index<H: CheckHost>(state: &mut CheckState, world: &Che
     state.flow.writing_index = false;
     let mut first = check_core_expr(state, world, host, base, span);
     if !writing && is_a_choice(base) { first = nikaia_std::index::or(state.lent_choice_read(world, base, true), || first.into()); }
+    state.a_handed_back_index(&first, check_core_places_a_range(index));
     let said = state.flow.unknown_said;
     let key = check_core_expr(state, world, host, index, span);
     if state.number_shaped(world, index) { state.flow.unknown_said = said; }

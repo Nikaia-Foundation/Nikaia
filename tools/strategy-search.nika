@@ -488,7 +488,7 @@ fn main() throws {
 	// (`env::current_main`, which the compiler trusts, ADR-program-path-1
 	// D3): KEY, one component, is all the command line chooses
 	// (ADR-raw-sinks-1 D14).
-	let key = args[0].clone()
+	let key = args[0]
 	if !process::is_operand(key) || !path::is_component(key) {
 		println("KEY is the rod's key, one component of a path")
 		process::exit(2)
@@ -505,7 +505,7 @@ fn main() throws {
 	let mut apart: Vec[String] = []
 	let mut i = 2
 	while i < args.len() {
-		let a = args[i].clone()
+		let a = args[i]
 		if a == "--write" {
 			write = true
 			i += 1

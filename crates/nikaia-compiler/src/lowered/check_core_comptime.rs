@@ -451,7 +451,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             state.findings.push(check_refusal("NK1127", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 48 + nikaia_std::block::room(__nikaia_f0), "`{}` can't be computed while the program is built.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 106 + nikaia_std::block::room(__nikaia_f0), "It reads more than the name of each of {}, and the program that computes it stands at the field of one loop.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 56 + nikaia_std::block::room(__nikaia_f0), "Write `let {} = …` to compute it while the program runs.", __nikaia_f0))));
             waits_for_a_turn = true;
         } else if local.is_some() {
-            read = comptime_turn_marked(&here.on, &here.field.name, nikaia_std::index::or(local.as_deref(), || ""), &read);
+            read = comptime_turn_marked(here.on, here.field.name, nikaia_std::index::or(local, || "".into()), &read);
             marked = true;
         }
     } else { ::core::mem::drop(walked); }
@@ -839,13 +839,13 @@ pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckS
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_dsl_not_run(state: &mut CheckState, block: &Expr, over: &CheckDslNamed<'_>, span: &Span) {
-    let owner = nikaia_std::block::Text::from(over.written.to_string());
+    let owner = over.written;
     if over.entry.is_some() {
         let rule: String = match match over.entry.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
-        let said = if nikaia_std::list::contains(&over.rules, &rule) { a_rule_that_is_no_entry(&owner, &rule) } else { a_grammar_without_the_entry(&owner, &rule) };
+        let said = if nikaia_std::list::contains(&over.rules, &rule) { a_rule_that_is_no_entry(owner, &rule) } else { a_grammar_without_the_entry(owner, &rule) };
         state.facts.dsl_refused.insert(node_key(block), said);
         return;
     }

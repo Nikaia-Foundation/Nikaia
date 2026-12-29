@@ -267,7 +267,7 @@ impl SvTseitin {
 	/// coefficients (`sv_row_tightened`), and a row whose first coefficient is
 	/// negative the negation of `-row < 0` - so `x <= y` and `y < x` are one
 	/// atom (the normal form of ADR-270 D19).
-	fn atom(ref mut self, row: SvRow, strict: bool) -> i64? {
+	fn atom(ref mut self, keep row: SvRow, strict: bool) -> i64? {
 		if row.cols.len() == 0 {
 			let holds = if strict { row.constant < 0 } else { row.constant <= 0 }
 			return if holds { -1 } else { -2 }
@@ -324,7 +324,7 @@ impl SvTseitin {
 	/// variable, its first coefficient positive: no `+1` and no rounding
 	/// (ADR-270 D19, D27), the row only divided exactly by the gcd of its
 	/// coefficients and its constant.
-	fn real_atom(ref mut self, row: SvRow, strict: bool) -> i64? {
+	fn real_atom(ref mut self, keep row: SvRow, strict: bool) -> i64? {
 		let normal = sv_row_reduced(row)
 		let rel = if strict { SvRel::Lt } else { SvRel::Le }
 		let key = f"{sv_row_text(normal)} {sv_rel_text(rel)}"
@@ -488,8 +488,8 @@ impl SvTseitin {
 		if row.ks[0] != 1 && row.ks[0] != -1 || row.ks[1] != -row.ks[0] {
 			return -1
 		}
-		let x = self.vars.names[row.cols[0] as i64].clone()
-		let y = self.vars.names[row.cols[1] as i64].clone()
+		let x = self.vars.names[row.cols[0] as i64]
+		let y = self.vars.names[row.cols[1] as i64]
 		if !self.euf_names.contains(x) && !self.euf_names.contains(y) {
 			return -1
 		}
@@ -524,7 +524,7 @@ impl SvTseitin {
 	}
 
 	/// The one atom `row REL 0` as a conjunction of it.
-	fn single(ref mut self, row: SvRow, strict: bool) -> SvParts? {
+	fn single(ref mut self, keep row: SvRow, strict: bool) -> SvParts? {
 		let l = self.atom(row, strict) ?? return null
 		return SvParts { conjunction: true, lits: [l] }
 	}
@@ -877,7 +877,7 @@ fn sv_cnf_clause(lits: Vec[i64]) -> Vec[u32]? {
 }
 
 /// `made`, or the overflow it is.
-fn sv_cnf_overflowed_row(made: SvRow?, mut why: LgWhy) -> SvRow? {
+fn sv_cnf_overflowed_row(keep made: SvRow?, mut why: LgWhy) -> SvRow? {
 	if made == null {
 		why.unknown = LgUnknown::Overflow
 	}
@@ -985,7 +985,7 @@ fn sv_cnf_test_holds(cnf: ref SvCnf, values: ref Vec[i64], bits: i64) -> bool {
 			truth.push((bits / (1 << d)) % 2 == 1)
 			d += 1
 		} else {
-			let atom = cnf.query.atoms[a].clone()
+			let atom = cnf.query.atoms[a]
 			let mut sum = atom.row.constant
 			let mut i = 0
 			while i < atom.row.cols.len() {
@@ -1061,7 +1061,7 @@ fn sv_cnf_test_show(name: String, arena: ref TermArena, facts: Vec[i64], goal: i
 	}
 	let mut a = 0
 	while a < cnf.query.atoms.len() {
-		let atom = cnf.query.atoms[a].clone()
+		let atom = cnf.query.atoms[a]
 		if cnf.definition[a] {
 			out = out + f"  a{a}: definition {sv_cnf_test_row(atom.row, cnf.names)} <= 0\n"
 		} else {
@@ -1088,7 +1088,7 @@ fn sv_cnf_test_show(name: String, arena: ref TermArena, facts: Vec[i64], goal: i
 	let mut free: Vec[i64] = []
 	let mut c = 0
 	while c < cnf.names.len() {
-		let n = cnf.names[c].clone()
+		let n = cnf.names[c]
 		if n.starts_with("quot#") {
 			free.push(c)
 		} else if !n.starts_with("def#") {

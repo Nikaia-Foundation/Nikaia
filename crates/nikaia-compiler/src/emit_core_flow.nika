@@ -710,7 +710,7 @@ impl EmitState {
 		let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
 		for each in mutable {
 			if !copied && !own.contains(each) {
-				changed.push(each.clone())
+				changed.push(each)
 			}
 		}
 		// A lambda's `return` leaves the lambda, not the function around it, so
@@ -774,7 +774,7 @@ impl EmitState {
 				// #3047), as a function's group fails in the function's.
 				// **So does a `throw` in it** (#3846), by the lambda's own set.
 				failing_scope = inside_scope with {
-					channel: channel.clone(),
+					channel: channel,
 					fails_with: thrown.clone(),
 				}
 			} else if self.facts.lambda_params_by_use.contains_key(node_key(node)) {
@@ -940,7 +940,7 @@ impl EmitState {
 		let mut changed: Vec[winnow_grammar::Symbol] = []
 		for each in scope.changed {
 			if !params.contains(each) {
-				changed.push(each.clone())
+				changed.push(each)
 			}
 		}
 		k = 0
@@ -1385,8 +1385,15 @@ impl EmitState {
 			|| self.emit_stmt_a_kept_name(world, walk, rhs)
 			|| self.emit_flow_lends_from_a_map(lhs)
 			|| self.emit_flow_lends_from_a_map(rhs)
+		// **Text compared with a name proved not `null`**: the name's
+		// `Option<&str>` lends a `&&str`, which no `&str` compares with.
+		let of_a_buffer_or_an_option = kept_side
+			|| self.a_narrowed_name(lhs)
+			|| self.a_narrowed_name(rhs)
 		if self.facts.ordered_texts.contains(site)
-			|| ((op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(site)) {
+			|| ((op == BinaryOp::Eq || op == BinaryOp::Ne)
+					&& of_a_buffer_or_an_option
+					&& self.facts.text_equalities.contains(site)) {
 			let symbol = binary_op(op)
 			out.push("::core::convert::AsRef::<str>::as_ref(&(")
 			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
@@ -1914,15 +1921,15 @@ impl EmitState {
 				}
 			} else if self.facts.copied_jump_reads.contains(node_key(node))
 				&& !self.facts.copied_walks.contains(node_key(value)) {
-					out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
-				} else if fails && !jumps_at_the_end(fallback) {
-					// **A value a failing fallback comes beside is read as
-					// `index::or` reads it** (#3077): a number out of a view of
-					// a map is the number, whose type the fallback's arm decides.
-					out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
-				} else {
-					out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
-				}
+				out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
+			} else if fails && !jumps_at_the_end(fallback) {
+				// **A value a failing fallback comes beside is read as
+				// `index::or` reads it** (#3077): a number out of a view of
+				// a map is the number, whose type the fallback's arm decides.
+				out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
+			} else {
+				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
+			}
 			self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 			out.push(" }")
 			return
@@ -2507,16 +2514,16 @@ impl EmitState {
 				boxed = true
 			} else if scope.channel.starts_with("nikaia_std::error::Thrown<")
 				&& self.emit_channel_holds_a_crash(scope.channel) {
-					named = true
-				} else if scope.channel.starts_with("nikaia_std::error::Thrown<") {
-					// **An envelope that holds no crash is raised** (D35, #2945):
-					// the handle hands `task::OrCrash` of it, the task's failure
-					// or its crash, which is opened as the box, by the type each
-					// arm names.
-					sum = ""
-					boxed = true
-					named = false
-				}
+				named = true
+			} else if scope.channel.starts_with("nikaia_std::error::Thrown<") {
+				// **An envelope that holds no crash is raised** (D35, #2945):
+				// the handle hands `task::OrCrash` of it, the task's failure
+				// or its crash, which is opened as the box, by the type each
+				// arm names.
+				sum = ""
+				boxed = true
+				named = false
+			}
 		}
 		// **A call through a function field fails in the box** (ADR-351 D2):
 		// the stored code's channel is the box, opened by the type each arm
@@ -3623,7 +3630,12 @@ impl EmitState {
 				}
 				key
 			},
-			else => (call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded) ?? return false).clone(),
+			else => (call_callee_name(
+				world.words,
+				world.aliases,
+				self.facts.bound_calls,
+				guarded,
+			) ?? return false).clone(),
 		}
 		let mut set: Vec[String] = []
 		let own = self.own_contracts.functions.get(name)
@@ -3663,7 +3675,8 @@ impl EmitState {
 		let key: String = match guarded {
 			Expr::MethodCall { receiver, .. } => self.facts.method_callees[node_key(receiver)]?.clone()
 				?? "",
-			else => call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded) ?? "",
+			else => call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded)
+				?? "",
 		}
 		if self.own_contracts.functions.contains_key(key) {
 			return []

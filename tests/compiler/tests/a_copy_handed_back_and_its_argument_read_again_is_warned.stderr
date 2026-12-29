@@ -1,0 +1,24 @@
+warning[NK1350]: `read_after` hands back a copy of `node`, and every caller only reads it.
+   --> tests/a_copy_handed_back_and_its_argument_read_again_is_warned.nika:10:13
+    |
+ 10 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`.
+warning[NK1350]: `read_between` hands back a copy of `node`, and every caller only reads it.
+   --> tests/a_copy_handed_back_and_its_argument_read_again_is_warned.nika:14:13
+    |
+ 14 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`.
+warning[NK1350]: `read_in_a_loop` hands back a copy of `node`, and every caller only reads it.
+   --> tests/a_copy_handed_back_and_its_argument_read_again_is_warned.nika:18:13
+    |
+ 18 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`.

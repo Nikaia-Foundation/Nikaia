@@ -1,0 +1,17 @@
+error[NK1135]: There's no type called `str`.
+  --> tests/text_written_str_is_refused_where_it_is_returned.nika:7:1
+   |
+ 7 | fn first(all: Vec[String]) -> str {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+   = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_where_it_is_returned.nika:11:1
+    |
+ 11 | fn whole(all: String) -> str {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+2 type errors

@@ -833,7 +833,7 @@ impl CxJava {
 			taken.insert(f"{name}Exception")
 		}
 		for raising in ctx.codes {
-			let error = raising.error.clone()
+			let error = raising.error
 			let spelled = cx_java_pascal(error.replace("::", "_"))
 			for code in raising.codes {
 				let word: String = code.variant?.clone() ?? ""
@@ -911,7 +911,7 @@ impl CxJava {
 	/// An `extern` struct as a `record`, or an `extern enum` as a sealed
 	/// interface of records (D32, D34), copied through its `MemoryLayout`.
 	fn record(ref self, record: ref CxRecord, ctx: ref CxCtx) -> String {
-		let name = record.name.clone()
+		let name = record.name
 		let (layout, _, _) = cx_java_record_laid(record, ctx)
 		let mut members: String = ""
 		let own = self.classes[name]

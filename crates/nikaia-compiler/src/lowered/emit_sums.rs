@@ -419,10 +419,10 @@ impl EmitState {
         }
         let kind = self.named_error_of(world, thrown);
         if kind == 0 { return String::from("std::boxed::Box<dyn std::error::Error>"); }
-        let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&thrown, (0) as usize) }).to_string());
-        if kind == 2 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = library_error_path(&name, self.is_std)] 27 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::error::Thrown<{}>", __nikaia_f0); }
+        let name = unsafe { nikaia_std::proven::read(&thrown, (0) as usize) };
+        if kind == 2 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = library_error_path(name, self.is_std)] 27 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::error::Thrown<{}>", __nikaia_f0); }
         let mut shown: String = String::from("");
-        if self.borrows_named(world, &name) { shown = self.channel_params(elided, params, static_params, borrows); }
+        if self.borrows_named(world, name) { shown = self.channel_params(elided, params, static_params, borrows); }
         nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = shown] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "nikaia_std::error::Thrown<{}{}>", __nikaia_f0, __nikaia_f1)
     }
     pub(crate) fn channel_params(&self, elided: bool, params: &str, static_params: &str, borrows: bool) -> String {
@@ -460,7 +460,7 @@ impl EmitState {
                 sums = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sums, __nikaia_f1 = sum, __nikaia_f2 = cases] 98 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}let error = match error.downcast::<{}>() {{ Ok(sum) => return match *sum {{ {}}}, Err(error) => error }}; ", __nikaia_f0, __nikaia_f1, __nikaia_f2);
             }
         }
-        let channel = nikaia_std::block::Text::from(scope.channel.to_string());
+        let channel = &scope.channel;
         nikaia_std::__nikaia_sized_format!([__nikaia_f0 = channel, __nikaia_f1 = sums, __nikaia_f2 = arms] 113 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "|error: std::boxed::Box<dyn std::error::Error>| -> {} {{ {}{}unreachable!(\"a function value failed outside its set\") }}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
     }
     pub(crate) fn answers_a_trait(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool { throws_answers_a_trait(&self.own_contracts, world.library, key) }

@@ -132,9 +132,9 @@ pub comptime TURN_MARK: ref String = "__nikaia_comptime_turn"
 /// D4): `value` is then a function over `meta::Field`, called with each field,
 /// and the run comes to the list of what it gave, in field order.
 fn comptime_turn_marked(
-	on: ref String,
-	field: ref String,
-	local: ref String,
+	on: String,
+	field: String,
+	local: String,
 	value: ref Expr,
 ) -> Expr sync {
 	let texts: Vec[Expr] = [on, field, local].iter().map(fn(text) {

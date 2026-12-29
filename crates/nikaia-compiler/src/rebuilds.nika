@@ -145,8 +145,8 @@ pub fn rebuilds_parameter(contract: ref FnContract) -> String sync {
 		|| !rebuilds_types_fit(contract, parameter)
 		|| (!rebuilds_a_tree(contract)
 				&& (!contract.fails_with.is_empty() || !contract.throws_from.is_empty())) {
-					return ""
-				}
+		return ""
+	}
 	return parameter
 }
 
@@ -536,7 +536,7 @@ impl CheckState {
 		// the caller's block ends** (D36), so its list is not handed over; nor
 		// is one whose elements hold views, which end where what they view
 		// does.
-		let list = signature.params[at].1.clone()
+		let list = signature.params[at].1
 		if self.copy_holds_a_view(list) {
 			self.a_rebuilding_call_left(node, "it holds views", -1)
 			return
@@ -832,7 +832,11 @@ impl CheckState {
 				}
 			}
 			if lent {
-				self.a_rebuilding_call_left(one.node, f"a view of `{one.name}` is read after the call", -1)
+				self.a_rebuilding_call_left(
+					one.node,
+					f"a view of `{one.name}` is read after the call",
+					-1,
+				)
 				continue
 			}
 			self.a_rebuilding_call_takes(call.key, one.node, one.name, call.tree, one.span)

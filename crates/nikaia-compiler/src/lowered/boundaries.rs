@@ -38,7 +38,7 @@ pub fn restated(reported: &Reported, on_the_line: Option<&str>, source: &str, bo
     let at = the_boundary(on_the_line, source, boundaries);
     if at < 0 { return None; }
     let boundary = unsafe { nikaia_std::proven::read(&boundaries, (at) as usize) };
-    let word = nikaia_std::block::Text::from(boundary.word.to_string());
+    let word = &boundary.word;
     let below = if !label.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reported.message, __nikaia_f1 = label] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} - {}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::block::Text::from(reported.message.to_string()) };
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = below] 24 + nikaia_std::block::room(__nikaia_f0), "The Rust compiler said: {}", __nikaia_f0)];
     if !boundary.moved.is_empty() {

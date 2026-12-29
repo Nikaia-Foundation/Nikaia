@@ -111,7 +111,7 @@ fn where_names(files: ref Vec[WhereFile], name: String) -> Vec[String] throws {
     for f in files {
         let mut here = 0
         for i in 0..<f.lines.len() {
-            let line = f.lines[i].clone()
+            let line = f.lines[i]
             if where_is_def(line, name) {
                 count += 1
                 if count <= 12 { out.push(where_cap(f"def {f.path}:{i + 1} {line.trim()}")) }
@@ -331,7 +331,7 @@ fn where_end(shape: ref WhereShape, lines: ref Vec[ref String], start: i64, nika
     let mut paren = 0
     let mut opened = false
     for i in start..<lines.len() {
-        let ev = shape.events[i].clone()
+        let ev = shape.events[i]
         for k in 0..<ev.bytes.len() {
             let c = where_at(ev, k)
             if c == '(' || c == '[' {

@@ -573,7 +573,7 @@ fn given_up_receiver(
 	if given_up_is(receiver, facts, ask, found) || given_up_part(receiver, facts, ask, found) {
 		let node = node_key(receiver)
 		let taken = facts.consumed_last_uses.contains(node) || given_up_takes(node, facts, ask)
-		if facts.mut_receivers.contains(node) || !vc_methods_all(method, false, ask) {
+		if facts.mut_receivers.contains(node) || !vc_methods_all(method, id_of(receiver) as i64, false, ask) {
 			found.changed = found.top
 		} else if taken {
 			found.lends = false

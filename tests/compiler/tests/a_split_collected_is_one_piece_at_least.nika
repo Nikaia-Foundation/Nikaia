@@ -15,12 +15,12 @@ impl Line {
 
 fn head(t: String) -> String {
 	let parts: Vec[ref String] = t.split(", ").collect()
-	return parts[0].clone()
+	return parts[0]
 }
 
 fn tail(t: String) -> String {
 	let parts: Vec[ref String] = t.rsplit(", ").collect()
-	return parts[0].clone()
+	return parts[0]
 }
 
 fn place(rows: Vec[String]) -> String {

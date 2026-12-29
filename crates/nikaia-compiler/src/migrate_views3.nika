@@ -311,7 +311,7 @@ fn migrate_extern_end(tokens: Vec[MigrateToken], at: i64) -> i64 sync {
 	}
 	let mut depth = 0
 	while k < tokens.len() {
-		let t = tokens[k].text.clone()
+		let t = tokens[k].text
 		match tokens[k].kind {
 			MigrateKind::Open => {
 				if t == "{" && depth == 0 {
@@ -368,7 +368,7 @@ fn migrate_in_params(tokens: ref Vec[MigrateToken]) -> Vec[bool] sync {
 	let mut params: Vec[bool] = []
 	let mut fn_depth = -1
 	for token in tokens {
-		let t = token.text.clone()
+		let t = token.text
 		match token.kind {
 			MigrateKind::Open => {
 				params.push(t == "(" && fn_depth == params.len())
@@ -789,7 +789,7 @@ fn migrate_unwritten_from(code: String, before: i64) -> Vec[String] sync {
 						}
 						at += 1
 					}
-					let name = tokens[k + 1].text.clone()
+					let name = tokens[k + 1].text
 					let help = if choices.is_empty() {
 						"or drop `ref` to hand back text of its own"
 					} else {
@@ -880,7 +880,7 @@ pub fn migrate_views3_code(
 	let mut until = -1
 	let mut k = 0
 	while k < n {
-		let t = tokens[k].text.clone()
+		let t = tokens[k].text
 		let kind = tokens[k].kind
 		if k <= until {
 			guarded[k] = true

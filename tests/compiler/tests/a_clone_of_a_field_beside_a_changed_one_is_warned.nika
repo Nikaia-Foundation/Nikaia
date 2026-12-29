@@ -1,0 +1,70 @@
+// **`NK1350` on a copied field that is only read while the function changes
+// another field of the same struct** (#4956): a change counts against the
+// path it changes, not against the whole root. Said of a `mut` parameter,
+// `ref mut self`, an owned `let mut`, a written `String` taken out of a struct
+// the body owns, a read inside a loop, and of a `for` over a copied field.
+struct Part { text: String, count: i64 }
+struct Walk { name: String, rules: Vec[String], part: Part, seen: i64 }
+
+impl Walk {
+	fn step(ref mut self) {
+		let name = self.name.clone()
+		self.seen += name.bytes.len()
+		self.seen += 1
+	}
+}
+
+fn other_field(mut walk: Walk) {
+	let name = walk.name.clone()
+	walk.seen += name.bytes.len()
+	walk.seen += 1
+}
+
+fn other_part(mut walk: Walk) {
+	let text = walk.part.text.clone()
+	walk.part.count += text.bytes.len()
+	walk.part.count += text.bytes.len()
+}
+
+fn made() -> Walk {
+	return Walk { name: f"m{1}", rules: [], part: Part { text: "", count: 0 }, seen: 0 }
+}
+
+fn written() -> i64 {
+	let mut walk = made()
+	let name: String = walk.name.clone()
+	walk.seen += name.bytes.len()
+	walk.seen += name.bytes.len()
+	return walk.seen
+}
+
+fn in_a_loop(mut walk: Walk) {
+	let name = walk.name.clone()
+	for i in 0..<3 {
+		walk.seen += name.bytes.len() + i
+	}
+}
+
+fn over_a_field(mut walk: Walk) {
+	for rule in walk.rules.clone() {
+		walk.seen += rule.bytes.len()
+	}
+}
+
+fn main() throws {
+	let mut walk = Walk {
+		name: f"a{1}",
+		rules: [f"b{2}", "cde"],
+		part: Part { text: f"d{3}", count: 0 },
+		seen: 0,
+	}
+	walk.step()
+	other_field(walk)
+	other_part(walk)
+	in_a_loop(walk)
+	over_a_field(walk)
+	let name = walk.name.clone()
+	walk.seen += name.bytes.len()
+	walk.seen += name.bytes.len()
+	println(f"{walk.seen} {walk.part.count} {written()}")
+}

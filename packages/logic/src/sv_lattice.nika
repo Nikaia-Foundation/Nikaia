@@ -231,7 +231,7 @@ fn sv_lll(basis: ref Vec[Vec[i64]], mirror: ref Vec[Vec[i64]], most: i64) -> SvL
 			}
 			// Lovász's test: `4·d_k·d_{k-2} < 3·d_{k-1}² - 4·λ_{k,k-1}²`.
 			let left = s.d[k].mul(s.d[k - 2]).mul(sv_big(4))
-			let lm = s.lam[k][k - 1].clone()
+			let lm = s.lam[k][k - 1]
 			let right = s.d[k - 1].mul(s.d[k - 1]).mul(sv_big(3)).sub(lm.mul(lm).mul(sv_big(4)))
 			if left.sub(right).sign() >= 0 {
 				break

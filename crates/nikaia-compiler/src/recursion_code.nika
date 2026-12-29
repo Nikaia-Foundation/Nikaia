@@ -167,7 +167,7 @@ fn recursion_code(
 	}
 	let unknown = graph.edges.len() - 1
 	for k in 0..<count {
-		let from = graph.functions[k].key.clone()
+		let from = graph.functions[k].key
 		let walk = walks.get(k) ?? return
 		for call in walk.calls {
 			let callee = graph.functions.get(call.to) ?? continue

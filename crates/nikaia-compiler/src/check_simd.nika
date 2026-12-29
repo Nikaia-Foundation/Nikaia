@@ -1100,7 +1100,7 @@ impl CheckState {
 }
 
 /// Where `row` holds the innermost binding named `name`, -1 where it does not.
-fn check_simd_slot_of(row: ref Vec[CheckLocal], name: ref String) -> i64 sync {
+fn check_simd_slot_of(row: ref Vec[CheckLocal], name: String) -> i64 sync {
 	let mut slot = row.len() as i64
 	while slot > 0 {
 		slot = slot - 1

@@ -120,7 +120,7 @@ pub(crate) fn recursion_code(graph: &mut RecGraph, bodies: &[&Item], words: &[&w
     }
     let unknown = unsafe { nikaia_std::proven::sub::<i64>(graph.edges.len() as i64, 1) };
     for k in 0..count {
-        let from = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key.to_string());
+        let from = &unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key;
         let walk = match walks.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return };
         for call in walk.calls.iter() {
             let callee = match graph.functions.get::<usize>(nikaia_std::count::of(call.to)) { Some(__nikaia_value) => __nikaia_value, None => continue };

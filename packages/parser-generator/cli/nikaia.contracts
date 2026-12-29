@@ -2229,8 +2229,8 @@ signature = "() -> ref String"
 sync = "inferred"
 panics = false
 touches = []
-views = ["path: borrowed", "args: borrowed", "rules: borrowed", "seen: borrowed"]
-signature = "(path: ref Vec[parser_generator::Tok], args: ref Vec[parser_generator::Argument], rules: ref Vec[parser_generator::Rule], seen: ref Vec[String]) -> parser_generator::Rule?"
+views = ["path: borrowed", "args: borrowed", "rules: borrowed", "seen: borrowed", "<result>: borrowed"]
+signature = "(path: ref Vec[parser_generator::Tok], args: ref Vec[parser_generator::Argument], rules: ref Vec[parser_generator::Rule], seen: ref Vec[String]) -> parser_generator::Rule? from rules"
 
 [fn."parser_generator::calls_macro"]
 sync = "inferred"
@@ -4203,8 +4203,8 @@ signature = "(mut s: parser_generator::Stream) -> bool"
 sync = "inferred"
 panics = false
 touches = []
-views = ["p: borrowed"]
-signature = "(p: ref parser_generator::ModelPattern) -> parser_generator::ModelPattern"
+views = ["p: borrowed", "<result>: borrowed"]
+signature = "(p: ref parser_generator::ModelPattern) -> parser_generator::ModelPattern from p"
 
 [fn."parser_generator::punct_tok"]
 sync = "inferred"

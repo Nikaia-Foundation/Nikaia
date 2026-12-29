@@ -210,7 +210,7 @@ fn a_receiver_with_a_view(asked: ref Asked, ty: ref Ty) -> bool {
 // number `at` (#5051): for a receiver whose type the walk does not know. `std`
 // has none by the name, and a method with no signature says nothing. Asked at
 // the call that needs it: few calls hand a struct of views on.
-fn every_method_reads(asked: ref Asked, called: ref str, at: i64) -> bool {
+fn every_method_reads(asked: ref Asked, called: String, at: i64) -> bool {
 	let method = f"::{called}"
 	for (key, _) in asked.library.functions {
 		if key.ends_with(method) {
@@ -538,8 +538,8 @@ fn in_source_order(found: Vec[Stored]) -> Vec[Stored] {
 // What one refusal says (Part III C.2): the headline says what is wrong, the
 // notes say why, and the help is the shape that works, written out.
 fn finding(stored: ref Stored) -> Finding {
-	let param = stored.param.clone()
-	let written = stored.ty.clone()
+	let param = stored.param
+	let written = stored.ty
 	let function = stored.function
 	let where_it_goes = match stored.into {
 		Destination::Field { owner, field, .. } => f"`{owner}.{field}`",
@@ -838,7 +838,7 @@ fn view_unit_fields(unit: ref Unit, asked: ref Asked, name: ref String) -> Vec[(
 }
 
 // Whether `view_unit_fields` knows the type.
-fn has_fields(unit: ref Unit, asked: ref Asked, name: ref String) -> bool {
+fn has_fields(unit: ref Unit, asked: ref Asked, name: String) -> bool {
 	return unit.fields.contains_key(name)
 		|| (unit.beside && view_unit_fields(unit, asked, name) != null)
 }
@@ -849,8 +849,8 @@ fn has_fields(unit: ref Unit, asked: ref Asked, name: ref String) -> bool {
 fn variant_held(
 	unit: ref Unit,
 	asked: ref Asked,
-	owner: ref String,
-	named: ref String,
+	owner: String,
+	named: String,
 ) -> Vec[Type]? {
 	let here = unit.variants.get(f"{owner}::{named}")
 	if here != null {
@@ -1189,7 +1189,7 @@ fn listed_struct(unit: ref Unit, asked: ref Asked, ty: ref Type?) -> String? {
 		|| asked.names.resolve(list.name) != "Vec" {
 		return null
 	}
-	let element = list.generics[0].clone()
+	let element = list.generics[0]
 	if element.generics.len() > 0
 		|| element.is_view
 		|| element.is_nullable
@@ -3387,7 +3387,7 @@ fn a_lambda_answer_kept(asked: ref Asked, arg: ref Expr, callee: String, at: i64
 	}
 }
 
-fn names_the_var(ty: ref Ty, wanted: ref String) -> bool {
+fn names_the_var(ty: ref Ty, wanted: String) -> bool {
 	return match ty {
 		Ty::Var { name, .. } => name == wanted,
 		Ty::Named { args, .. } => args.iter().any(fn(each) { names_the_var(each, wanted) }),
@@ -3609,7 +3609,7 @@ fn a_variable_root(
 }
 
 // What the local in scope under this name is a part of.
-fn a_part(here: ref Here, name: ref String) -> PartOf {
+fn a_part(here: ref Here, name: String) -> PartOf {
 	for (local, _, part) in here.made.iter().rev() {
 		if local == name {
 			return part.clone()
@@ -4401,7 +4401,7 @@ fn rsrc_join(mut into: collections::BTreeSet[String], more: ref collections::BTr
 // path does: `left:a` for `Pair { left: a, .. }`, `left.name:a` one further in.
 fn rsrc_param_of(entry: String) -> String {
 	let parts = entry.split(":").collect()
-	return parts[parts.len() - 1].clone()
+	return parts[parts.len() - 1]
 }
 
 fn rsrc_path_of(entry: String) -> String {
@@ -4444,7 +4444,7 @@ fn rsrc_out_of(
 		if path.is_empty() {
 			out.insert(entry.clone())
 		} else if path == name {
-			out.insert(rsrc_param_of(entry))
+			out.insert(rsrc_param_of(entry).clone())
 		} else if !path.starts_with(f"{name}.") {
 			// **Loose**: another view's source, which the lowering still ties
 			// to the whole value until a struct has a lifetime per view.
@@ -4884,7 +4884,7 @@ fn rsrc_derived(
 	let mut out = rsrc_none()
 	for whole in reach {
 		let entry = rsrc_unwhole_entry(whole)
-		let param = rsrc_param_of(entry)
+		let param = rsrc_param_of(entry).clone()
 		// **Handed back whole by the callee** (ADR-views-v5 D14, #3221): what
 		// the argument was, a held field too; nothing is cut from it here.
 		if rsrc_param_of(whole).starts_with("+") {
@@ -5368,7 +5368,7 @@ fn rsrc_past_lent(
 		if param.contains("!") || !flow.lent.contains(plain) {
 			out.insert(entry.clone())
 		} else if path.is_empty() {
-			out.insert(plain.clone())
+			out.insert(plain)
 		} else {
 			out.insert(f"{path}:{plain}")
 		}
@@ -5390,7 +5390,7 @@ fn rsrc_keeps_the_loan(entry: String, source: String) -> bool {
 
 // The parameter an entry of `stores` names as its source, and whether only
 // what its views point into is kept (`v:*s`, #5070), not a view of it (`v:s`).
-pub fn store_source(written: ref String) -> (String, bool) {
+pub fn store_source(written: String) -> (String, bool) {
 	let through = written.strip_prefix("*") ?? return (written.clone(), false)
 	return (through.clone(), true)
 }

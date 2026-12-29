@@ -204,7 +204,7 @@ fn lg_sound_test_steps(
 			},
 		}
 	}
-	let last = made[made.len() - 1].clone()
+	let last = made[made.len() - 1]
 	for x in lg_sound_test_range() {
 		assert(lg_sound_contradiction(last, lg_sound_test_a(indexed, x)))
 		ended += 1

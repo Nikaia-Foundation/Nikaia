@@ -1,0 +1,12 @@
+error[NK2305]: `p` is changed here, but `a` may point into its data and is used later.
+   --> tests/a_method_hands_back_its_subjects_own_text_and_it_is_changed.nika:23:10
+    |
+ 22 | 	let a = p.owned_part()
+    |      - `a` is a view into `p`
+ 23 | 	let b = p.owned_part()
+    |          ^ `p` changes here
+ 24 | 	println(f"[{a}][{b}][{p.seen}]")
+    |              - `a` is used here, after the change
+    |
+    = help: Use `a` before this change, or take a copy of it with `a.clone()` before the change.
+1 change to data a view still to be used may point into

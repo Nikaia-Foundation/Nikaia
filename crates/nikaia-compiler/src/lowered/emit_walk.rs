@@ -109,7 +109,10 @@ pub(crate) fn visited_in_expr_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) 
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             visited_in_expr_into(value, out);
-            for arm in arms.iter() { visited_in_expr_into(&arm.body, out); }
+            for arm in arms.iter() {
+                visited_in_maybe_into((arm.guard).as_ref(), out);
+                visited_in_expr_into(&arm.body, out);
+            }
         },
         Expr::Tuple(parts, _) => { visited_in_all_into(parts, out); },
         Expr::ListLit { items, .. } => { visited_in_all_into(items, out); },

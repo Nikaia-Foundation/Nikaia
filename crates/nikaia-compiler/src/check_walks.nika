@@ -940,7 +940,7 @@ fn check_walks_resource_door(
 	}
 	let mut reaches: Vec[Reached] = []
 	for touch in contract.touches {
-		let on_self = touch.parameter?.clone() ?? ""
+		let on_self = touch.parameter ?? ""
 		if on_self == "self" {
 			reaches.push(Reached {
 				kind: touch.kind.clone(),

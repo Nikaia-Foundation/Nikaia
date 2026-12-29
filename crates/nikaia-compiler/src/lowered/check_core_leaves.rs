@@ -688,7 +688,7 @@ pub(crate) fn check_core_code_fittable(value: &Expr, ty: &Ty) -> bool {
         (Expr::Tuple(parts, _), Ty::Tuple(held)) => holds_kept_code(ty) && parts.iter().zip(held.iter()).all(|row| { !holds_kept_code(row.1) || check_core_code_fittable(row.0, row.1) }),
         (Expr::ListLit { items, .. }, Ty::Named { args, .. }) => {
             let held = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            holds_kept_code(ty) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { check_core_code_fittable(item, &held) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+            holds_kept_code(ty) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { check_core_code_fittable(item, held) }) { __nikaia_found = false; break; } } __nikaia_found } } })
         },
         _ => false,
     }
@@ -759,7 +759,7 @@ pub(crate) fn check_core_code_fit(found: &Ty, want: &Ty, lambda: Option<(bool, b
 pub(crate) fn check_core_let_lambda_shape(state: &CheckState, name: &str) -> Option<(bool, bool)> {
     let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let closure = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let key = node_key(&closure);
+    let key = node_key(closure);
     let kept: Option<(bool, bool)> = match state.facts.kept_lambdas.get(&key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -969,8 +969,7 @@ pub(crate) fn check_core_code_fitted(state: &mut CheckState, world: &CheckWorld<
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let proved = state.facts.narrowed_reads.contains_key(&(id_of(leaf) as i64));
-                let held: Ty = if proved { check_core_lambda_held(&bound) } else { bound };
-                check_core_leaf_fitted(state, world, &held, want, leaf);
+                if proved { check_core_leaf_fitted(state, world, check_core_lambda_held(&bound), want, leaf); } else { check_core_leaf_fitted(state, world, &bound, want, leaf); }
             },
             Expr::Path(_, _) => { continue; },
             _ => { check_core_leaf_fitted(state, world, found, want, leaf); },
@@ -1123,7 +1122,7 @@ pub(crate) fn code_in_an_argument_handed<H: CheckHost>(state: &mut CheckState, w
     let made = substitute(&match a_tuple_of_code_wanted(arg, want) { Some(__nikaia_value) => __nikaia_value, None => return }, bound);
     let found = match walked.last() { Some(__nikaia_value) => __nikaia_value, None => return };
     check_core_a_kept_lambda(state, world, host, &made, arg, span);
-    check_core_code_fitted(state, world, &found, &made, arg);
+    check_core_code_fitted(state, world, found, &made, arg);
     let mut variables: Vec<String> = vec![];
     check_core_call_variables_in(&made, &mut variables);
     if variables.is_empty() { state.code_is_kept_as(&made, arg); }
@@ -1666,14 +1665,14 @@ pub(crate) fn check_core_lambda_results_agree(a: &Ty, b: &Ty) -> bool {
     if x.is_open_integer() && check_core_lambda_no_number(&y) || y.is_open_integer() && check_core_lambda_no_number(&x) { return false; }
     if !wholly_known(&x) || !wholly_known(&y) || check_core_lambda_a_unit(&x) || check_core_lambda_a_unit(&y) { return true; }
     if integer_named(&x).is_some() && integer_named(&y).is_some() { return true; }
-    let vx = view_of_type(&check_core_lambda_held(&x));
-    let vy = view_of_type(&check_core_lambda_held(&y));
+    let vx = view_of_type(check_core_lambda_held(&x));
+    let vy = view_of_type(check_core_lambda_held(&y));
     vx == vy
 }
 
 pub(crate) fn check_core_lambda_no_number(ty: &Ty) -> bool {
     let held = check_core_lambda_held(ty);
-    is_text_type(&held) || held.text() == "bool"
+    is_text_type(held) || held.text() == "bool"
 }
 
 pub(crate) fn check_core_lambda_a_unit(ty: &Ty) -> bool {
@@ -1733,10 +1732,10 @@ pub(crate) fn check_core_a_run_option_into_a_view(found: &Ty, expected: &Ty) -> 
     }
 }
 
-pub(crate) fn check_core_lambda_held(ty: &Ty) -> Ty {
+pub(crate) fn check_core_lambda_held(ty: &Ty) -> &Ty {
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
-        _ => ty.clone(),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => ty,
     }
 }
 
@@ -1844,7 +1843,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         if !state.flow.expected_either && check_core_a_text_option_into_a_view(&found, &nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || Ty::Unknown)) { state.facts.text_option_results.insert(node_key(given)); }
+        }, || Ty::Unknown)) { state.a_text_option_handed_back(world, given); }
         if check_core_a_run_option_into_a_view(&found, &nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

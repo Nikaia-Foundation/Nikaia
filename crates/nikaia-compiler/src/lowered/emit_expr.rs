@@ -637,8 +637,8 @@ impl EmitState {
                     return Ok(());
                 }
                 if path.len() == 2 && world.library.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
-                    let written = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
-                    let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, &written), || &written).to_string());
+                    let written = unsafe { nikaia_std::proven::read(&path, (0) as usize) };
+                    let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, written), || written).to_string());
                     let made = self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string()), String::from("new")]);
                     out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = made] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                     return Ok(());

@@ -1,0 +1,64 @@
+// No `NK1350` where the loop gives the element away, changes it, or keeps the
+// result past the turn: the copy is what lets it (#4980, ADR-views-v5 D9).
+
+struct Node {
+	name: String,
+}
+
+fn nodes() -> Vec[Node] {
+	return [Node { name: f"n{1}" }, Node { name: f"n{2}" }]
+}
+
+fn before_a_hand_over(p: Node) -> String? {
+	if p.name == "x" {
+		return null
+	}
+	return p.name.clone()
+}
+
+fn before_a_change(p: Node) -> String? {
+	if p.name == "x" {
+		return null
+	}
+	return p.name.clone()
+}
+
+fn past_the_turn(p: Node) -> String? {
+	if p.name == "x" {
+		return null
+	}
+	return p.name.clone()
+}
+
+fn collected(p: Node) -> String? {
+	if p.name == "x" {
+		return null
+	}
+	return p.name.clone()
+}
+
+fn main() throws {
+	let mut kept: Vec[Node] = []
+	for each in nodes() {
+		let got = before_a_hand_over(each) ?? continue
+		kept.push(each)
+		println(f"{got}")
+	}
+	for mut each in nodes() {
+		let got = before_a_change(each) ?? continue
+		each.name = f"b"
+		println(f"{got} {each.name}")
+	}
+	let mut last: String? = null
+	for each in nodes() {
+		let got = past_the_turn(each) ?? continue
+		last = got
+	}
+	println(last ?? "none")
+	let mut names: Vec[String] = []
+	for each in kept {
+		let got = collected(each) ?? continue
+		names.push(got)
+	}
+	println(f"{names.len()} {names[1]}")
+}

@@ -1,0 +1,40 @@
+warning[NK1350]: `unless_empty` hands back a copy of `node`, and every caller only reads it.
+   --> tests/a_copy_handed_back_only_read_is_warned.nika:18:13
+    |
+ 18 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`.
+warning[NK1350]: `element` hands back a copy of `nodes`, and every caller only reads it.
+   --> tests/a_copy_handed_back_only_read_is_warned.nika:22:18
+    |
+ 22 | 	return nodes[at].clone()
+    |                  ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `nodes`.
+warning[NK1350]: `looked_up` hands back a copy of `tree`, and every caller only reads it.
+   --> tests/a_copy_handed_back_only_read_is_warned.nika:27:19
+    |
+ 27 | 		return tree.node.clone()
+    |                   ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `tree`.
+warning[NK1350]: `deep` hands back a copy of `tree`, and every caller only reads it.
+   --> tests/a_copy_handed_back_only_read_is_warned.nika:37:19
+    |
+ 37 | 		return tree.node.clone()
+    |                   ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `tree`.
+warning[NK1350]: `compared` hands back a copy of `node`, and every caller only reads it.
+   --> tests/a_copy_handed_back_only_read_is_warned.nika:43:13
+    |
+ 43 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`.

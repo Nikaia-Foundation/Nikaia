@@ -112,7 +112,7 @@ impl CxNode {
 		text_out: bool,
 		pauses: bool,
 	) {
-		let prefix = ctx.prefix.clone()
+		let prefix = ctx.prefix
 		let by_value = entry.of_a_record(ctx.records)
 		let owner_name = entry.owner?.clone()
 		let owner_text: String = entry.owner?.clone() ?? ""
@@ -654,7 +654,7 @@ fn cx_node_back(
 	constructor: bool,
 	owner: String,
 ) -> (String, String) {
-	let prefix = ctx.prefix.clone()
+	let prefix = ctx.prefix
 	// `null` where `present` is false (D30).
 	return match out {
 		CxOut::Value(shape) => (

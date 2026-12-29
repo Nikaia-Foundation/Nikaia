@@ -37,7 +37,7 @@ fn between(line: String, before: String, after: String) -> String? {
 	let start = line.find(before) ?? return null
 	let rest = line.after(start.end)
 	let stop = rest.find(after) ?? return null
-	return rest.before(stop.start).clone()
+	return rest.before(stop.start)
 }
 
 /// What `check --walk` over a file did, and its walk.
@@ -72,7 +72,7 @@ fn shown(document: String) throws {
 	let mut last: String = ""
 	let mut times = 0
 	for line in document.lines() {
-		let mut row = between(line, "{\"for\": \"", "\"") ?? continue
+		let mut row = between(line, "{\"for\": \"", "\"")?.clone() ?? continue
 		let answers = between(line, "\"answers\": \"", "\"")
 		if answers != null {
 			row.push_str(f", {answers}")
@@ -112,13 +112,13 @@ fn steps(document: String, made_for: String, function: i64) throws {
 		if line.starts_with("{\"step\": 0,") {
 			found.clear()
 		}
-		let node = between(line, "\"node\": ", ",") ?? ""
-		let start = between(line, "\"start\": ", ",") ?? ""
-		let end = between(line, "\"end\": ", ",") ?? ""
-		let kind = between(line, "\"kind\": \"", "\"") ?? ""
-		let up = between(line, "\"up\": ", ",") ?? ""
-		let pass = between(line, "\"pass\": ", ",") ?? ""
-		let code = between(line, "\"code\": \"", "\", \"kind\"") ?? ""
+		let node = between(line, "\"node\": ", ",")?.clone() ?? ""
+		let start = between(line, "\"start\": ", ",")?.clone() ?? ""
+		let end = between(line, "\"end\": ", ",")?.clone() ?? ""
+		let kind = between(line, "\"kind\": \"", "\"")?.clone() ?? ""
+		let up = between(line, "\"up\": ", ",")?.clone() ?? ""
+		let pass = between(line, "\"pass\": ", ",")?.clone() ?? ""
+		let code = between(line, "\"code\": \"", "\", \"kind\"")?.clone() ?? ""
 		found.push(f"\t{found.len()} up {up}, pass {pass}, node {node} at {start}..{end}, {kind}: {code}")
 	}
 	println(f"the last {made_for} walk of function {function}:")
@@ -182,11 +182,11 @@ fn compared(document: String) throws {
 		if made_for != null {
 			proving = made_for == "gather" || made_for == "prove"
 		}
-		let node = between(line, "\"node\": ", ",") ?? continue
+		let node = between(line, "\"node\": ", ",")?.clone() ?? continue
 		if node == "null" {
 			continue
 		}
-		let place = between(line, "\"start\": ", ", \"type\"") ?? ""
+		let place = between(line, "\"start\": ", ", \"type\"")?.clone() ?? ""
 		if proving {
 			proved.insert(node, place)
 		} else {

@@ -535,7 +535,7 @@ impl CxPython {
 			taken.insert(name.clone())
 		}
 		for raising in ctx.codes {
-			let error = raising.error.clone()
+			let error = raising.error
 			let spelled = error.replace("::", "")
 			for code in raising.codes {
 				let word: String = code.variant?.clone() ?? ""
@@ -607,7 +607,7 @@ impl CxPython {
 			// `figure.frame.w` reads as C's does, and each variant's tag is a
 			// class attribute.
 			if record.is_enum() {
-				let ty = record.name.clone()
+				let ty = record.name
 				let mut members: Vec[String] = []
 				for variant in record.variants {
 					if variant.fields.len() == 0 {

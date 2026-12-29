@@ -1,0 +1,36 @@
+// A call in the guard of a `match` arm is a call like any other (#4980): where
+// one of them keeps the copy a function hands back, `nikaia fix` moves the
+// `.clone()` to it, and one that only reads the result needs none. A guard left
+// out of the count made the repaired program one that no longer compiles.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Node {\n    name: String,\n}\n\nfn name_of(node: Node) -> String {\n    return node.name.clone()\n}\n\nfn eats(keep text: String) -> bool {\n    let mut kept: Vec[String] = []\n    kept.push(text)\n    return kept.len() > 0\n}\n\nfn long_name(text: String) -> bool {\n    return text.bytes.len() > 3\n}\n\nfn main() throws {\n    let node = Node { name: f\"n{1}\" }\n    let several = f\"{1}\" == \"1\"\n    println(name_of(node))\n    println(match several { true if eats(name_of(node)) => 1, else => 2 })\n    println(match several { true if long_name(name_of(node)) => 1, else => 2 })\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

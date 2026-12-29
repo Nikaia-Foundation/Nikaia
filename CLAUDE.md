@@ -27,8 +27,8 @@ The rules every session and agent needs. What only the main session does
   build, short checks and affected tests are green (#4838; owner, 2026-12-24);
   the integrator alone lands the queue (#3826; owner, 2026-12-23), one small
   package at a time through `ci/integrator`. The solver
-  session integrates its sub-lanes on `queue/solver` and hands blocking fixes
-  over on `queue/solver-fixes` (`docs/supervisor.md`).
+  session hands blocking fixes over on `queue/solver-fixes`
+  (`docs/supervisor.md`).
 * **Package branches may be created and pushed by every session that prepares
   a package or repairs `develop` or `stage`** (owner, 2026-12-24): this is the
   owner's explicit permission, also where a session's start instructions name

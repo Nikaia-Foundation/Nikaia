@@ -72,10 +72,10 @@ pub(crate) fn an_arm_is_owned_text(arm: &CheckArm<'_>, text: &Ty) -> bool {
     }
 }
 
-pub(crate) fn the_type_inside(ty: &Ty) -> Ty {
+pub(crate) fn the_type_inside(ty: &Ty) -> &Ty {
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
-        _ => ty.clone(),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => ty,
     }
 }
 
@@ -146,6 +146,15 @@ impl CheckState {
     pub(crate) fn arms_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>]) -> Option<Ty> { self.arms_or_parts_meet_at_null(world, arms, false) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn texts_meet_in_a_view(&self, seen: &Ty, other: &Ty) -> bool {
+        let expected = match match self.expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        !self.flow.expected_either && seen != other && check_core_a_text_option_into_a_view(&Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(seen.clone())), &expected) && check_core_a_text_option_into_a_view(&Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(other.clone())), &expected)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn arms_or_parts_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>], parts: bool) -> Option<Ty> {
         let mut asked = false;
@@ -184,7 +193,11 @@ impl CheckState {
                 continue;
             }
             let seen: Ty = nikaia_std::index::or(plain, || Ty::Unknown);
-            plain = Some(match the_types_meet_with_holes(&seen, &inner) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            if self.texts_meet_in_a_view(&seen, inner) {
+                plain = Some(text.clone());
+                continue;
+            }
+            plain = Some(match the_types_meet_with_holes(&seen, inner) { Some(__nikaia_value) => __nikaia_value, None => return None });
         }
         if literals {
             if !the_plain_type_agrees((plain).as_ref(), &text) { return None; }
@@ -251,7 +264,7 @@ impl CheckState {
             for i in 0..rows.len() as i64 {
                 let start = match starts.get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let part = match deeper.get::<usize>(nikaia_std::count::of(start)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, &part);
+                tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, part);
             }
         }
         if !any { return None; }
@@ -352,7 +365,7 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
         alike = numbers == 0;
         open.reserve(known.iter().size_hint().0); for ty in known.iter() { open.push(ty.clone()); }
         for one in open.iter() { for other in open.iter() { if the_types_meet_with_holes(one, other).is_none() { alike = false; } } }
-        known = open.copy_owned();
+        known = open;
     }
     if alike { return None; }
     let mut word: &'static str = "match";

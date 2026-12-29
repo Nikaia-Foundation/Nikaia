@@ -2394,7 +2394,7 @@ fn tr_plain_type(words: ref winnow_grammar::InternerContext, ty: ref Type) -> St
 }
 
 /// The type a value of `type_name` has where it is not `null`.
-fn tr_not_nullable(type_name: ref String) -> String {
+fn tr_not_nullable(type_name: String) -> String {
 	return (type_name.strip_suffix("?") ?? type_name).clone()
 }
 

@@ -11,7 +11,7 @@ impl W {
     }
 }
 
-fn vowels(s: ref str) -> i64 {
+fn vowels(s: String) -> i64 {
     let mut n = 0
     for c in s.chars() {
         if c == 'a' || c == 'e' {

@@ -3,7 +3,7 @@
 fn main() throws {
     let a = ["x", "y"]
     let b = ["z"]
-    let none: Vec[ref str] = []
+    let none: Vec[ref String] = []
     for s in a.iter().chain(b.iter()) { println(s) }
     for s in none.iter().chain(b.iter()).chain(none.iter()) { println(s) }
 }
