@@ -468,9 +468,9 @@ pub struct Lowered {
     /// has written the file its key names** (#2446): `None` where the
     /// entry was recorded at once, or the cache answered.
     pub pending: Option<PendingRecord>,
-    /// **The unit `nikaia.lock` holds an old record of** (#5833), where the
+    /// **The lock and the unit it holds an old record of** (#5833), where the
     /// build is `--locked`: the drive refuses it once the ledgers held.
-    pub stale_unit: Option<String>,
+    pub stale_unit: Option<(PathBuf, String)>,
     /// **`<package>.h`**, where this build makes a library and the package
     /// exports entry points (ADR-284 D12).
     pub header: Option<String>,
@@ -1625,10 +1625,11 @@ impl LowerHost<'_> {
         }
     }
 
-    /// This unit where the build is `--locked` and the committed lock holds
+    /// This unit and its lock (a `crate` directory's is its project's, #6241)
+    /// where the build is `--locked` and the committed lock holds
     /// an old record of it (#5833). Read from the file, not from the cache at
     /// hand: a miss has recorded this build there, and `--no-cache` has none.
-    fn stale_unit(&self) -> Option<String> {
+    fn stale_unit(&self) -> Option<(PathBuf, String)> {
         if !crate::proofs::locked() || !self.layout.in_project {
             return None;
         }
@@ -1640,7 +1641,7 @@ impl LowerHost<'_> {
         )
         .ok()?
         .stale(&self.unit, &self.key_source.borrow(), &self.layout.root)
-        .then(|| self.unit.clone())
+        .then(|| (self.layout.lock.clone(), self.unit.clone()))
     }
 }
 
@@ -5826,8 +5827,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             write_proofs(root, lowered.proofs.as_ref(), locked, at != 0)?;
             write_ledger(&root.join("nikaia.contracts"), &lowered.ledger, locked)?;
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
-            if let Some(unit) = lowered.stale_unit.take() {
-                refuse_stale_unit(&root.join("nikaia.lock"), &unit)?;
+            if let Some((lock, unit)) = lowered.stale_unit.take() {
+                refuse_stale_unit(&lock, &unit)?;
             }
             // **Now the entry its key names exists** (#2446).
             if let (Some(pending), Some(book)) = (lowered.pending.take(), lowered.proofs.as_ref()) {
