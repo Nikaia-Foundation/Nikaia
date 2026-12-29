@@ -481,7 +481,8 @@ impl EmitState {
 		return f"nikaia_std::error::Thrown::from({value})"
 	}
 
-	/// Write every generated sum, once, at the crate root: a module is its own
+	/// Write every generated sum, once, at the package's root, which is the
+	/// crate's or that of a directory's `mod`: a module is its own
 	/// file below, so a sum written into each of them would be a different type
 	/// per file and a failure could not cross one.
 	fn write_error_sums(ref self, world: ref EmitWorld, mut out: EmitOut) {

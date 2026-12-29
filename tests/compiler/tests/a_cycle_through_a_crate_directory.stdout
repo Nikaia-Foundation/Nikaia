@@ -1,0 +1,22 @@
+-- two crates use one another
+== build
+ok: false
+error[NK1444]: These directories are crates of their own and use one another in a cycle: `one`, `two`.
+  = note: Crates can't depend on one another in a cycle.
+  = help: Move what they share into another directory that is a `crate`, or take them out of `[directories]`: directories in the project's own crate may use one another.
+-- a crate uses a directory of the project's crate
+== build
+ok: false
+error[NK1444]: `two` is a crate of its own and uses `plain`, which is in the crate of `cycles`.
+  = note: `cycles` depends on `two`, and crates can't depend on one another in a cycle.
+  = help: Move what `two` needs of `plain` into a directory that is a `crate` too, or take `src/two` out of `[directories]`.
+-- a crate depends on the project
+== build
+ok: false
+error[NK1444]: `two` is a crate of its own and depends on `cycles`, the project it is in.
+  = note: `cycles` depends on `two`, and crates can't depend on one another in a cycle.
+  = help: Take `cycles` out of `[dependencies]` in `src/two/nikaia.toml`, and move what `two` needs of `cycles` into a directory that is a `crate` too.
+-- no cycle
+== run
+ok: true
+2

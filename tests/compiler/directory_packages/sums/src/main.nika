@@ -1,0 +1,7 @@
+use errs
+use sub
+
+fn main() throws {
+	errs::go()
+	sub::main()
+}

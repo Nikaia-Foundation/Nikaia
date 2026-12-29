@@ -15,13 +15,14 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
     for item in items.iter() {
         let segments = use_segments(names, &item.node);
         if segments.is_empty() || *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "std" { continue; }
-        let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
-        if segments.len() > 1 {
-            let written = nikaia_std::block::Text::from(segments.join("::"));
-            return Some(refusal("NK1337", item.span.clone(), String::from("`use` takes a package name only, not a path into it."), vec![], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = written] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `use {}`, and `{}` where you need it.", __nikaia_f0, __nikaia_f1)));
+        let written = nikaia_std::block::Text::from(segments.join("::"));
+        if segments.len() > 1 && !reachable.contains(nikaia_std::index::as_text(&written)) {
+            let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
+            let notes: Vec<String> = if alone { vec![] } else { vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(segments.join("/"))] 89 + nikaia_std::block::room(__nikaia_f0), "A path names a directory of the project, and there's no `src/{}/` with `.nika` files in it.", __nikaia_f0)] };
+            return Some(refusal("NK1337", item.span.clone(), String::from("`use` takes a package name only, not a path into it."), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = written] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `use {}`, and `{}` where you need it.", __nikaia_f0, __nikaia_f1)));
         }
         let called = alias_of(names, &item.node);
-        if !called.is_empty() { named.push_in((first, called, item.span.clone()), nikaia_std::block::place::Block); } else { named.push_in((nikaia_std::block::Text::from(first.to_string()), first, item.span.clone()), nikaia_std::block::place::Block); }
+        if !called.is_empty() { named.push_in((written, called, item.span.clone()), nikaia_std::block::place::Block); } else { named.push_in((written, project_members_prefix(&nikaia_std::block::Text::from(segments.join("::"))), item.span.clone()), nikaia_std::block::place::Block); }
     }
     let mut once: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (_, called, span) in named.iter() {
@@ -33,12 +34,61 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
         if reachable.contains(nikaia_std::index::as_text(&package)) { continue; }
         if alone { return Some(refusal("NK1339", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 77 + nikaia_std::block::room(__nikaia_f0), "a single file outside a project has no dependencies, so there's no `{}` to use.", __nikaia_f0), vec![String::from("Dependencies are declared in a project's `nikaia.toml`.")], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = package] 106 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Put this file in a project whose `nikaia.toml` declares it:\n    [dependencies]\n    {} = {{ path = \"../{}\" }}", __nikaia_f0, __nikaia_f1))); }
         if beside(&package) { return Some(refusal("NK1340", span, String::from("the files of a package already see each other, so there's nothing to bring in."), vec![], String::from("Remove the line and use the name directly."))); }
+        let within = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
+        let below = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match reachable.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&path| { path.starts_with(&*within) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        };
+        if below.is_some() { return Some(refusal("NK1341", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(package.replace("::", "/")), __nikaia_f1 = package] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`src/{}/` holds no `.nika` files, so there's no package `{}`.", __nikaia_f0, __nikaia_f1), vec![], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(below.as_deref(), || "")] 41 + nikaia_std::block::room(__nikaia_f0), "Name a directory in it that does: `use {}`.", __nikaia_f0))); }
         return Some(refusal("NK1341", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 32 + nikaia_std::block::room(__nikaia_f0), "there's no dependency called `{}`.", __nikaia_f0), vec![], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = package] 104 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Add it to the project's `[dependencies]` under that name:\n    [dependencies]\n    {} = {{ path = \"../{}\" }}", __nikaia_f0, __nikaia_f1)));
     }
     None
 }
 
-#[inline(always)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ModulesUses {
+    pub refused: Option<Finding>,
+    pub left: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesUses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.left)
+    }
+}
+
+pub fn modules_uses(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], reachable: &collections::BTreeSet<String>, alone: bool, source: &str, beside: &mut impl ::core::ops::FnMut(&str) -> bool, around: &mut impl ::core::ops::FnMut() -> Option<DirectoriesAround>) -> ModulesUses {
+    let packages: Vec<(String, String, Span)> = items.iter().filter_map(move |item| {
+        let segments = use_segments(names, &item.node);
+        if segments.is_empty() || nikaia_std::index::or(segments.first(), || "") == "std" { return None; }
+        let written = nikaia_std::block::Text::from(segments.join("::"));
+        let called = alias_of(names, &item.node);
+        let prefix = if called.is_empty() { project_members_prefix(&written) } else { called };
+        Some((written, prefix, item.span.clone()))
+    }).collect::<Vec<_>>();
+    let mut known = reachable.copy_owned(); #[allow(clippy::redundant_locals)] let packages = packages;
+    let mut left: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let packages = packages;
+    let table = if alone || packages.is_empty() { None } else { around() };
+    match table {
+        None => { ::core::mem::drop(table); },
+        Some(ref table) => {
+            let tests: Vec<Span> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&item| { matches!(item.node, Item::Test { .. }) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |item| { item.span.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            for (written, prefix, span) in packages {
+                if directories_for_tests(table, &written) {
+                    let refused = directories_tests_refused(table, &written, &prefix, source, &tests);
+                    if refused.is_some() { return ModulesUses { refused: std::convert::identity(refused), left: vec![] }; } ::core::mem::drop(refused);
+                    if known.insert(nikaia_std::block::Text::from(written.to_string())) { left.push(written); }
+                } else if !known.contains(nikaia_std::index::as_text(&written)) {
+                    let refused = directories_use_refused(table, &written, span);
+                    if refused.is_some() { return ModulesUses { refused: std::convert::identity(refused), left: vec![] }; }
+                }
+            } ::core::mem::drop(table);
+        },
+    }
+    ModulesUses { refused: a_use_refused(names, items, &known, alone, &mut *beside), left }
+}
+
 pub(crate) fn use_segments(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match item {
@@ -318,26 +368,39 @@ pub fn contracts_as_promised(contracts: &Ledger, theirs: &collections::BTreeMap<
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, described: &Ledger, packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, package_ledger: &mut impl ::core::ops::FnMut(&str, i64, i64) -> Ledger) -> collections::BTreeMap<String, Ledger> {
+pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, described: &Ledger, packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, inside: &collections::BTreeSet<String>, cycles: &collections::BTreeMap<String, collections::BTreeSet<String>>, views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], declared: &mut impl ::core::ops::FnMut(&[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], &Ledger) -> Ledger, package_ledger: &mut impl ::core::ops::FnMut(&str, i64, i64, &Ledger) -> Ledger) -> ModulesTheirLedgers {
     described_into(library, described);
     let mut plain: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
+    let mut together: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     for (from, to) in groups(packages) {
         let package = match match (&packages[nikaia_std::index::at(from)]) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         let module: Option<String> = Some(nikaia_std::block::Text::from(package.to_string()));
-        let own = package_ledger(&package, from, to);
+        let partners = nikaia_std::index::or(match *nikaia_std::index::get(&cycles, &package) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        if !partners.is_empty() && !together.contains_key(nikaia_std::index::as_text(&package)) {
+            let members: Vec<(String, i64, i64)> = groups(packages).iter().filter_map(|group| {
+                let held = match nikaia_std::index::flat(packages.get::<usize>(nikaia_std::count::of(group.0))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let name = nikaia_std::block::Text::from(held.to_string());
+                if name != package && !partners.contains(nikaia_std::index::as_text(&name)) { return None; }
+                Some((name, group.0, group.1))
+            }).collect::<Vec<_>>();
+            together.extend(cycle_ledgers(&members, &library, views, &mut *declared, &mut *package_ledger));
+        }
+        let own = nikaia_std::index::or(together.remove(nikaia_std::index::as_text(&package)), || package_ledger(&package, from, to, &library).into());
         let mut promised = own.clone();
         as_promised(&mut promised, &mut |key| { !promised_by_its_trait(&own, key) });
         absorb_into(library, (module).as_deref(), (&renames[nikaia_std::index::at(from)]), &promised);
         absorb_into(contracts, (module).as_deref(), unsafe { nikaia_std::proven::read(&renames, (from) as usize) }, &own);
         plain.insert(package, own);
     }
-    let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut as_its_own: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
+    let mut lowered: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     for (package, own) in plain.iter() {
-        let mut seen_by_it = own.clone();
         let words = nikaia_std::index::or(match *nikaia_std::index::get(&reaches, package) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -346,18 +409,104 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeMap::new().into());
-        for word in words.iter() {
-            let ours = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&renamed, word), || word).to_string());
-            if ours == *package { continue; }
-            let theirs = match *nikaia_std::index::get(&plain, &ours) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let mut promised = theirs.clone();
-            as_promised(&mut promised, &mut |key| { !promised_by_its_trait(theirs, key) });
-            let module: Option<String> = Some(nikaia_std::block::Text::from(word.to_string()));
-            absorb_into(&mut seen_by_it, (module).as_deref(), &none, &promised);
-        }
-        as_its_own.insert(nikaia_std::block::Text::from(package.to_string()), seen_by_it);
+        as_its_own.insert(nikaia_std::block::Text::from(package.to_string()), modules_reaching(package, own, &plain, &words, &renamed, inside, true));
+        if inside.contains(nikaia_std::index::as_text(&package)) { lowered.insert(nikaia_std::block::Text::from(package.to_string()), modules_reaching(package, own, &plain, &words, &renamed, inside, false)); }
     }
-    as_its_own
+    ModulesTheirLedgers { as_its_own, lowered }
+}
+
+pub(crate) fn cycle_ledgers(members: &[(String, i64, i64)], library: &Ledger, views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], declared: &mut impl ::core::ops::FnMut(&[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], &Ledger) -> Ledger, package_ledger: &mut impl ::core::ops::FnMut(&str, i64, i64, &Ledger) -> Ledger) -> collections::BTreeMap<String, Ledger> {
+    let mut found: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
+    let mut units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![];
+    for (package, from, to) in members.iter() {
+        let from = *from;let to = *to;
+        let theirs = &nikaia_std::index::get(&views, nikaia_std::index::part(from..to));
+        found.insert(nikaia_std::block::Text::from(package.to_string()), declared(theirs, library));
+        units.extend(theirs.iter().cloned());
+    }
+    let deep = reach_across(&units, &found);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (package, from, to) in members.iter() {
+            let from = *from;let to = *to;
+            let start = declared(nikaia_std::index::get(&views, nikaia_std::index::part(from..to)), &cycle_library(package, library, &found, &deep));
+            let before = match found.remove(nikaia_std::index::as_text(&package)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            changed = changed || before != start;
+            found.insert(nikaia_std::block::Text::from(package.to_string()), start);
+        }
+    }
+    changed = true;
+    while changed {
+        changed = false;
+        for (package, from, to) in members.iter() {
+            let from = *from;let to = *to;
+            let reached = cycle_library(package, library, &found, &deep);
+            let now = package_ledger(package, from, to, &reached);
+            let before = match found.remove(nikaia_std::index::as_text(&package)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            changed = changed || before != now;
+            found.insert(nikaia_std::block::Text::from(package.to_string()), now);
+        }
+    }
+    found
+}
+
+#[inline(always)]
+pub(crate) fn cycle_library(package: &str, library: &Ledger, found: &collections::BTreeMap<String, Ledger>, deep: &collections::BTreeSet<String>) -> Ledger {
+    let mut out = library.clone();
+    let home = own_word(package);
+    for (other, ledger) in found.iter() { if other != package { absorb_into(&mut out, Some(&nikaia_std::block::Text::from(other.to_string())), &home, ledger); } }
+    for key in deep.iter() {
+        let mut entry = match match *nikaia_std::index::get(&out.functions, key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !nikaia_std::list::contains(&entry.reaches, &RECURSION_STACK) {
+            entry.reaches.push(nikaia_std::block::Text::from(RECURSION_STACK.to_string()));
+            out.functions.insert(nikaia_std::block::Text::from(key.to_string()), entry);
+        }
+    }
+    out
+}
+
+pub(crate) fn own_word(package: &str) -> collections::BTreeMap<String, String> {
+    let mut home: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    home.insert(nikaia_std::block::Text::from(package.to_string()), String::from(""));
+    home
+}
+
+#[inline(always)]
+pub(crate) fn modules_reaching(package: &str, own: &Ledger, plain: &collections::BTreeMap<String, Ledger>, words: &collections::BTreeSet<String>, renamed: &collections::BTreeMap<String, String>, inside: &collections::BTreeSet<String>, promised: bool) -> Ledger {
+    let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let mut out = own.clone();
+    for word in words.iter() {
+        let ours = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&renamed, word), || word).to_string());
+        if ours == package { continue; }
+        let theirs = match *nikaia_std::index::get(&plain, &ours) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let module: Option<String> = Some(nikaia_std::block::Text::from(word.to_string()));
+        let both = inside.contains(nikaia_std::index::as_text(&package)) && inside.contains(nikaia_std::index::as_text(&ours));
+        let home = if both { own_word(package) } else { none.copy_owned() };
+        if !promised {
+            absorb_into(&mut out, (module).as_deref(), &home, theirs);
+            continue;
+        }
+        let mut offered = theirs.clone();
+        as_promised(&mut offered, &mut |key| { !promised_by_its_trait(theirs, key) });
+        absorb_into(&mut out, (module).as_deref(), &home, &offered);
+    }
+    out
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ModulesTheirLedgers {
+    pub as_its_own: collections::BTreeMap<String, Ledger>,
+    pub lowered: collections::BTreeMap<String, Ledger>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesTheirLedgers {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.as_its_own) + nikaia_std::__nikaia_deep_size!(self.lowered)
+    }
 }
 
 pub(crate) fn absorb_own(contracts: &mut Ledger, renames: &collections::BTreeMap<String, String>, own: &Ledger) {
@@ -390,27 +539,67 @@ pub fn is_single_file(units: i64) -> bool { units == 1 }
 
 pub fn test_function(k: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 34, "__nikaia_test_{}", __nikaia_f0) }
 
-pub fn test_dispatcher(cli: &str, with_use: bool, count: i64, dispatch: &str) -> String {
+pub fn test_dispatcher(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], tests: &[Option<String>], dispatch: &str) -> String {
     let mut text: String = String::from("");
-    if with_use { text.push_str("use std::cli\n"); }
+    let cli = modules_word_for(names, items, "std::cli", &mut text);
+    let mut words: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for of_test in tests.iter() {
+        let package = match match of_test {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !words.contains_key(nikaia_std::index::as_text(&package)) {
+            let word = modules_word_for(names, items, &package, &mut text);
+            words.insert(package, word);
+        }
+    }
     { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("fn {}() throws {{\n    let which = {}::args().nth(1) ?? \"\"\n", dispatch, cli)); };
-    for k in 0..count { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("    if which == \"{}\" {{\n        {}()\n        return\n    }}\n", k, test_function(k))); }; }
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match tests.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, package) = __nikaia_item; 
+        let word = match words.get(nikaia_std::index::as_text(&(nikaia_std::index::or(package, || "")))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("    if which == \"{}\" {{\n        {}()\n        return\n    }}\n", k, modules_qualify((word).as_deref(), &test_function(k)))); };
+    } } } }
     text.push_str("    panic(f\"this build has no test numbered `{which}`\")\n}\n");
     text
 }
 
 pub fn modules_test_count(items: &[Spanned<Item>]) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&item| { matches!(item.node, Item::Test { .. }) }) as i64; } __nikaia_count } } }) }
 
-pub fn modules_cli_word(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> Option<String> {
+#[inline(always)]
+pub(crate) fn modules_word_for(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], path: &str, text: &mut String) -> String {
+    let last = nikaia_std::block::Text::from(nikaia_std::index::or(path.rsplit("::").next(), || std::convert::AsRef::<str>::as_ref(path)).to_string());
     for item in items.iter() {
-        let path = use_segments(names, &item.node);
-        if path.len() == 2 && *unsafe { nikaia_std::proven::read(&path, (0) as usize) } == "std" && *unsafe { nikaia_std::proven::read(&path, (1) as usize) } == "cli" {
+        if use_segments(names, &item.node).join("::") == path {
             let alias = alias_of(names, &item.node);
-            if !alias.is_empty() { return Some(alias); }
-            return Some(String::from("cli"));
+            return if alias.is_empty() { last } else { alias };
         }
     }
-    None
+    { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("use {}\n", path)); };
+    last
+}
+
+pub fn modules_paths_as_words(items: &mut Vec<Spanned<Item>>, names: &winnow_grammar::InternerContext, paths: &collections::BTreeMap<String, String>, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) {
+    let __keep_frame = nikaia_std::tether::Keep::new();
+    let mut kept: Vec<Spanned<Item>> = vec![];
+    for item in items.drain(..) {
+        let written = nikaia_std::block::Text::from(use_segments(names, &item.node).join("::"));
+        let word = match match paths.get(nikaia_std::index::as_text(&written)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => {
+            kept.push(item);
+            continue;
+        } };
+        if word.is_empty() { continue; }
+        let called = alias_of(names, &item.node);
+        let prefix = __keep_frame.put(if called.is_empty() { project_members_prefix(&written) } else { called });
+        let alias: Option<winnow_grammar::Symbol> = if ::core::convert::AsRef::<str>::as_ref(&(prefix)) == ::core::convert::AsRef::<str>::as_ref(&(word)) { None } else { Some(intern(prefix)) };
+        kept.push(Spanned { node: Item::Import { path: vec![intern(&word)], alias }, span: item.span, doc: item.doc, attributes: item.attributes });
+    }
+    items.extend(kept);
 }
 
 pub fn modules_dispatcher_as_main(items: &mut Vec<Spanned<Item>>, names: &winnow_grammar::InternerContext, dispatch: &str, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) {
@@ -437,7 +626,7 @@ pub(crate) fn modules_named(item: Item, to: winnow_grammar::Symbol) -> Item {
     }
 }
 
-pub fn modules_tests_as_functions(items: &mut Vec<Spanned<Item>>, source: &str, first: i64, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Vec<(String, i64)> {
+pub fn modules_tests_as_functions(items: &mut Vec<Spanned<Item>>, source: &str, first: i64, is_public: bool, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Vec<(String, i64)> {
     let mut tests: Vec<(String, i64)> = vec![];
     let mut kept: Vec<Spanned<Item>> = vec![];
     for item in items.drain(..) {
@@ -446,7 +635,7 @@ pub fn modules_tests_as_functions(items: &mut Vec<Spanned<Item>>, source: &str, 
             Item::Test { name, body } => {
                 let function: Option<winnow_grammar::Symbol> = Some(intern(&test_function(first + tests.len() as i64)));
                 tests.push((name, modules_line_of(source, start)));
-                let node = Item::Fn { name: function, generics: vec![], receiver: None, args: vec![], config: vec![], spread: None, ret_type: None, body, is_sync: false, sync_by: vec![], is_public: false, can_throw: true, is_extern: false, ret_from: vec![] };
+                let node = Item::Fn { name: function, generics: vec![], receiver: None, args: vec![], config: vec![], spread: None, ret_type: None, body, is_sync: false, sync_by: vec![], is_public, can_throw: true, is_extern: false, ret_from: vec![] };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); },
@@ -627,7 +816,7 @@ pub(crate) fn modules_note(names: &winnow_grammar::InternerContext, e: &Expr, ou
 pub trait ModulesHost {
     fn parse_unit(&self, path: &std::path::Path, source: &str, package: Option<&str>) -> Option<i64>;
     fn declared(&self, unit: i64) -> Vec<(String, Span)>;
-    fn use_refused(&self, unit: i64, at: &std::path::Path, reachable: &collections::BTreeSet<String>, alone: bool) -> Option<Finding>;
+    fn uses(&self, unit: i64, at: &std::path::Path, source: &str, reachable: &collections::BTreeSet<String>, alone: bool) -> ModulesUses;
     fn foreign_crates(&self, path: &std::path::Path) -> Vec<String>;
 }
 
@@ -669,11 +858,14 @@ pub struct ModulesUnit {
     pub parsed: i64,
     pub package: Option<String>,
     pub renames: collections::BTreeMap<String, String>,
+    pub inside: bool,
+    pub module: String,
+    pub paths: collections::BTreeMap<String, String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ModulesUnit {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.parsed) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.renames)
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.parsed) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.renames) + nikaia_std::__nikaia_deep_size!(self.inside) + nikaia_std::__nikaia_deep_size!(self.module) + nikaia_std::__nikaia_deep_size!(self.paths)
     }
 }
 
@@ -702,7 +894,8 @@ pub async fn modules_collect_with<H: ModulesHost>(entry: &std::path::Path, depen
     let mut names = modules_named_by_the_program(dependencies);
     names.extend(modules_foreign_beside(entry, host));
     let mut units = modules_package_at(entry, None, &names, &collections::BTreeMap::new(), open, host).await?;
-    units.extend(modules_dependency_units(dependencies, open, host).await?);
+    units.extend(modules_dependency_units(entry, dependencies, open, host).await?);
+    modules_paths_given(&mut units, dependencies);
     Ok(units)
 }
 
@@ -710,20 +903,45 @@ pub async fn modules_collect_program_test<H: ModulesHost>(entry: &std::path::Pat
     let mut names = modules_named_by_the_program(dependencies);
     names.extend(modules_foreign_beside(entry, host));
     let mut units: Vec<ModulesUnit> = vec![modules_read_unit(entry, None, &names, &collections::BTreeMap::new(), &ModulesStanding::InProject, open, host).await?];
-    units.extend(modules_dependency_units(dependencies, open, host).await?);
+    units.extend(modules_dependency_units(entry, dependencies, open, host).await?);
+    modules_paths_given(&mut units, dependencies);
     Ok(units)
 }
 
-pub(crate) fn modules_named_by_the_program(dependencies: &[ProjectMembersDependency]) -> collections::BTreeSet<String> { dependencies.iter().filter(|&d| { !d.beneath }).map(|d| { nikaia_std::block::Text::from(d.name.to_string()) }).collect() }
+pub(crate) fn modules_named_by_the_program(dependencies: &[ProjectMembersDependency]) -> collections::BTreeSet<String> { dependencies.iter().filter(|&d| { !d.beneath }).map(|d| { nikaia_std::block::Text::from(d.written.to_string()) }).collect() }
 
-pub(crate) async fn modules_dependency_units<H: ModulesHost>(dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
+pub(crate) fn modules_a_crate_beside(dependency: &ProjectMembersDependency) -> bool { !dependency.inside && nikaia_std::fs::path::same(&(dependency.src), &(dependency.root)) }
+
+#[inline(always)]
+pub(crate) fn modules_written_in(dependency: &ProjectMembersDependency, dependencies: &[ProjectMembersDependency]) -> collections::BTreeSet<String> {
+    let mut out = dependency.reachable.copy_owned();
+    if !dependency.inside && !modules_a_crate_beside(dependency) { return out; }
+    for other in dependencies.iter() { if other.written != other.name && out.remove(nikaia_std::index::as_text(&other.name)) { out.insert(nikaia_std::block::Text::from(other.written.to_string())); } }
+    out
+}
+
+pub(crate) fn modules_paths_given(units: &mut Vec<ModulesUnit>, dependencies: &[ProjectMembersDependency]) {
+    let paths: collections::BTreeMap<String, String> = dependencies.iter().filter(|&one| { one.written != one.name && (one.inside || one.written.contains("::")) }).map(|one| { (nikaia_std::block::Text::from(one.written.to_string()), nikaia_std::block::Text::from(one.name.to_string())) }).collect();
+    for unit in units.iter_mut() {
+        let package = nikaia_std::index::or((*unit).package.as_deref(), || "");
+        let beside = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.name == package && modules_a_crate_beside(one) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if (*unit).package.is_none() || (*unit).inside || beside { (*unit).paths.extend(paths.iter().map(|(key, value)| (key.clone(), value.clone()))); }
+    }
+}
+
+pub(crate) async fn modules_dependency_units<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let mut units: Vec<ModulesUnit> = vec![];
     for dependency in dependencies.iter() {
         if dependency.lowered.is_some() { continue; }
-        let src = nikaia_std::fs::path::join(&(dependency.root), std::path::Path::new(&(MODULES_SRC)));
+        let src = if dependency.inside { nikaia_std::fs::path::join(&(modules_base_of(entry)), std::path::Path::new(&(nikaia_std::block::Text::from(dependency.written.replace("::", "/"))))) } else { nikaia_std::fs::path::clone(&(dependency.src)) };
         if !modules_is_dir(&src) { return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dependency.name, __nikaia_f1 = nikaia_std::fs::path::display(&(src)), __nikaia_f2 = MODULES_SRC] 98 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a dependency by path, but {} doesn't exist.\nA package is a directory with a `{}/` folder in it.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"modules_dependency_units")); }
         let package: Option<String> = Some(nikaia_std::block::Text::from(dependency.name.to_string()));
-        units.extend(modules_package_at(&nikaia_std::fs::path::join(&(src), std::path::Path::new(&(MODULES_ENTRY))), (package).as_deref(), &dependency.reachable, &dependency.renames, open, host).await?);
+        let mut read = modules_package_at(&nikaia_std::fs::path::join(&(src), std::path::Path::new(&(MODULES_ENTRY))), (package).as_deref(), &modules_written_in(dependency, dependencies), &dependency.renames, open, host).await?;
+        for unit in read.iter_mut() {
+            (*unit).inside = dependency.inside;
+            (*unit).module = nikaia_std::block::Text::from(dependency.module.to_string());
+        }
+        units.extend(read);
     }
     Ok(units)
 }
@@ -800,8 +1018,8 @@ pub(crate) async fn modules_read_unit<H: ModulesHost>(path: &std::path::Path, pa
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ModulesRefusal::Parse, &"modules_read_unit")) };
-    modules_check_imports(parsed, path, &source, reachable, &standing, host)?;
-    Ok(ModulesUnit { path: nikaia_std::fs::path::clone(&(path)), source, parsed, package, renames: renames.copy_owned() })
+    let left = modules_check_imports(parsed, path, &source, reachable, &standing, host)?;
+    Ok(ModulesUnit { path: nikaia_std::fs::path::clone(&(path)), source, parsed, package, renames: renames.copy_owned(), inside: false, module: String::from(""), paths: left.iter().map(|written| { (nikaia_std::block::Text::from(written.to_string()), String::new()) }).collect() })
 }
 
 pub(crate) fn modules_one_namespace<H: ModulesHost>(units: &[ModulesUnit], host: &H) -> Result<(), nikaia_std::error::Thrown<ModulesRefusal>> {
@@ -811,13 +1029,14 @@ pub(crate) fn modules_one_namespace<H: ModulesHost>(units: &[ModulesUnit], host:
     return Err(nikaia_std::error::throwing(ModulesRefusal::Found { path: nikaia_std::block::Text::from((*(&paths[nikaia_std::index::at(at)])).to_string()), source: nikaia_std::block::Text::from((&units[nikaia_std::index::at(at)]).source.to_string()), finding }, &"modules_one_namespace"));
 }
 
-pub(crate) fn modules_check_imports<H: ModulesHost>(unit: i64, at: &std::path::Path, source: &str, reachable: &collections::BTreeSet<String>, standing: &ModulesStanding, host: &H) -> Result<(), nikaia_std::error::Thrown<ModulesRefusal>> {
+pub(crate) fn modules_check_imports<H: ModulesHost>(unit: i64, at: &std::path::Path, source: &str, reachable: &collections::BTreeSet<String>, standing: &ModulesStanding, host: &H) -> Result<Vec<String>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let alone = match standing {
         ModulesStanding::Alone => true,
         ModulesStanding::InProject => false,
     };
-    let finding = match host.use_refused(unit, at, reachable, alone) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-    return Err(nikaia_std::error::throwing(ModulesRefusal::Found { path: nikaia_std::fs::path::display(&(at)), source: nikaia_std::block::Text::from(source.to_string()), finding }, &"modules_check_imports"));
+    let uses = host.uses(unit, at, source, reachable, alone);
+    let finding = match uses.refused { Some(__nikaia_value) => __nikaia_value, None => return Ok(uses.left) };
+    return Err(nikaia_std::error::throwing(ModulesRefusal::Found { path: nikaia_std::fs::path::display(&(at)), source: nikaia_std::block::Text::from(source.to_string()), finding }, &"modules_check_imports"))
 }
 
 pub fn modules_project_root(entry: &std::path::Path) -> Option<fs::Path> {
@@ -988,6 +1207,10 @@ pub(crate) fn modules_batch_key(package: &str, paths: &[fs::Path], texts: &[Stri
     key
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn modules_is_inside(dependencies: &[ProjectMembersDependency], name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.inside && one.name == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
 pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, dependencies: &[ProjectMembersDependency], package: Option<&str>, from: i64, to: i64, beside: &[i64], library: &Ledger) -> (Ledger, ModulesNoted) {
     if from < 0 || to < from { return (host.empty_ledger(), modules_noted_none()); }
     let mut paths: Vec<fs::Path> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1001,8 +1224,12 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
         }
     }
     let mut shared: Option<String> = None;
-    match package {
-        Some(name) => {
+    let outside = match package {
+        Some(name) => if modules_is_inside(dependencies, name) { None } else { Some(nikaia_std::block::Text::from(name.to_string())) },
+        None => None,
+    };
+    match outside {
+        Some(ref name) => {
             let mut alone = true;
             let mut spreads = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
             for at in from..to {
@@ -1025,9 +1252,9 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
     }
     let sources = modules_sources_of(&own_paths, &texts, host);
     let mut dependency = false;
-    match package {
-        Some(name) => {
-            match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&d| { d.name == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
+    match outside {
+        Some(ref name) => {
+            match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&d| { d.name == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
                 Some(found) => {
                     dependency = true;
                     let mut left = false;
@@ -1080,6 +1307,7 @@ pub fn modules_keeper_said(keeper: &KeepsKeeper, path: &str, source: &str) -> St
 pub struct ModulesProgramParts {
     pub contracts: Ledger,
     pub as_its_own: collections::BTreeMap<String, Ledger>,
+    pub lowered: collections::BTreeMap<String, Ledger>,
     pub own_checked_from: Option<i64>,
     pub paused_by_code: collections::BTreeMap<String, Vec<String>>,
     pub pauses: collections::BTreeMap<String, ModulesPause>,
@@ -1089,16 +1317,28 @@ pub struct ModulesProgramParts {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ModulesProgramParts {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.contracts) + nikaia_std::__nikaia_deep_size!(self.as_its_own) + nikaia_std::__nikaia_deep_size!(self.own_checked_from) + nikaia_std::__nikaia_deep_size!(self.paused_by_code) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.keepers) + nikaia_std::__nikaia_deep_size!(self.refused)
+        nikaia_std::__nikaia_deep_size!(self.contracts) + nikaia_std::__nikaia_deep_size!(self.as_its_own) + nikaia_std::__nikaia_deep_size!(self.lowered) + nikaia_std::__nikaia_deep_size!(self.own_checked_from) + nikaia_std::__nikaia_deep_size!(self.paused_by_code) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.keepers) + nikaia_std::__nikaia_deep_size!(self.refused)
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, described: &Ledger, dependencies: &[ProjectMembersDependency], packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, over_std: bool) -> ModulesProgramParts {
+pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], described: &Ledger, dependencies: &[ProjectMembersDependency], packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, over_std: bool) -> ModulesProgramParts {
     let mut contracts = host.empty_ledger();
     let mut library = host.library().clone();
     let none: Vec<i64> = vec![];
-    let mut as_its_own = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &mut |package, from, to| { modules_package_ledger(host, dependencies, Some(package), from, to, &none, host.library()).0 });
+    let inside: collections::BTreeSet<String> = dependencies.iter().filter(|&one| { one.inside }).map(|one| { nikaia_std::block::Text::from(one.name.to_string()) }).collect();
+    let cycles: collections::BTreeMap<String, collections::BTreeSet<String>> = dependencies.iter().map(|one| { (nikaia_std::block::Text::from(one.name.to_string()), one.cycle.copy_owned()) }).collect();
+    let theirs = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &inside, &cycles, views, &mut |files, reached| {
+        let mut start = host.empty_ledger();
+        ledger_declared_package(&mut start, files, reached);
+        start
+    }, &mut |package, from, to, reached| {
+        if inside.contains(nikaia_std::index::as_text(&package)) {
+            let beside: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..packages.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&at| { (at < from || at >= to) && (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_some() }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            modules_package_ledger(host, dependencies, Some(package), from, to, &beside, reached).0
+        } else { modules_package_ledger(host, dependencies, Some(package), from, to, &none, host.library()).0 }
+    });
+    let mut as_its_own = theirs.as_its_own;
     modules_beneath(dependencies, &mut as_its_own, host);
     let std_alone = described.functions.is_empty() && described.types.is_empty() && as_its_own.is_empty();
     let own_units = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match packages.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |p| { p.is_none() }) as i64; } __nikaia_count } } });
@@ -1171,7 +1411,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
         }
         keepers_said.insert(nikaia_std::block::Text::from(method.to_string()), said);
     }
-    ModulesProgramParts { contracts, as_its_own, own_checked_from, paused_by_code, pauses, keepers: keepers_said, refused }
+    ModulesProgramParts { contracts, as_its_own, lowered: theirs.lowered, own_checked_from, paused_by_code, pauses, keepers: keepers_said, refused }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1216,6 +1456,8 @@ pub trait ModulesEmitHost {
     fn own_names(&self) -> collections::BTreeSet<String>;
     fn barrier_names(&self, all: bool) -> collections::BTreeSet<String>;
     fn preamble(&self) -> String;
+    fn package_preamble(&self, package: &str) -> String;
+    fn crate_root(&self) -> String;
     fn emit_unit(&self, at: i64, provenance: &Provenance, entry: bool) -> ModulesUnitEmitted;
     fn emit_all(&self, units: &[(i64, bool)], provenance: &Provenance) -> Vec<ModulesUnitEmitted>;
     fn render_refusal(&self, message: &str, at: i64, path: &str, source: &str) -> String;
@@ -1224,7 +1466,7 @@ pub trait ModulesEmitHost {
     fn has_main(&self) -> bool;
 }
 
-pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<String>], shown: &[String], sources: &[&str]) -> Result<ModulesEmitted, nikaia_std::error::Thrown<ModulesRefusal>> {
+pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<String>], modules: &[String], shown: &[String], sources: &[&str]) -> Result<ModulesEmitted, nikaia_std::error::Thrown<ModulesRefusal>> {
     let mut provenance = if host.has_own_checked() { host.trust_checked() } else { host.trust_unchecked() };
     if provenance == Provenance::Trusted {
         let called = host.own_names();
@@ -1264,11 +1506,14 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
     let mut published: collections::BTreeMap<String, Published> = collections::BTreeMap::new();
     rust.push_str(&host.preamble());
     rust.push_str("\n");
+    let directories = modules_directories_of(packages, modules);
+    rust.push_str(&modules_nested_named(host, &directories));
+    let firsts = modules_first_units(packages, modules);
     let mut ahead: collections::BTreeMap<i64, ModulesUnitEmitted> = collections::BTreeMap::new();
     if !host.is_collecting() {
         let mut keyed: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..packages.len() as i64 {
-            if (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_none() {
+            if (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_none() || !nikaia_std::index::or(modules.get::<usize>(nikaia_std::count::of(at)), || "").is_empty() {
                 let items = host.unit_items(at);
                 keyed.push_in((if items > 0 { unsafe { nikaia_std::proven::sub::<i64>(0, items) } } else { 0 }, at), nikaia_std::block::place::Block);
             }
@@ -1282,7 +1527,7 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         let mut asked: Vec<(i64, bool)> = vec![];
         asked.reserve(order.iter().size_hint().0); for at in order.iter() {
             let at = *at;
-            asked.push((at, at == 0));
+            asked.push((at, firsts.contains(&at)));
         }
         let done = host.emit_all(&asked, &provenance);
         let mut i: i64 = 0;
@@ -1292,10 +1537,27 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
     }
-    for at in 0..packages.len() as i64 {
-        if (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_some() { continue; }
+    let mut open: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for at in modules_emitted_order(packages, modules) {
+        if at < 0 || at >= packages.len() as i64 { continue; }
+        let module = nikaia_std::index::or(modules.get::<usize>(nikaia_std::count::of(at)), || "");
+        let mut steps: Vec<String> = vec![];
+        if !module.is_empty() { steps.extend(module.split("::").map(|step| { nikaia_std::block::Text::from(step.to_string()) })); }
+        let shared = open.iter().zip(steps.iter()).take_while(|&pair| { ::core::convert::AsRef::<str>::as_ref(&(pair.0)) == ::core::convert::AsRef::<str>::as_ref(&(pair.1)) }).count() as i64;
+        while (open.len() as i64) > shared {
+            open.pop();
+            rust.push_str("}\n");
+        }
+        if (steps.len() as i64) > shared {
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match steps.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(shared); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+                let step = __nikaia_item; 
+                { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("pub mod {} {{\n", escaped_name(step))); };
+            } } } }
+            open = steps;
+            rust.push_str(&modules_directory_opened(host, nikaia_std::index::or(unsafe { nikaia_std::proven::read(&packages, (at) as usize) }, || ""), module, &directories));
+        }
         let begin = rust.as_bytes().len() as i64;
-        let mut body = nikaia_std::index::or(ahead.remove(&at), || host.emit_unit(at, &provenance, at == 0).into());
+        let mut body = nikaia_std::index::or(ahead.remove(&at), || host.emit_unit(at, &provenance, firsts.contains(&at)).into());
         if body.error.is_some() {
             let error = nikaia_std::index::or(match body.error.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1315,11 +1577,17 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         entries.extend(body.entries.into_iter());
         checks.extend(body.checks.into_iter());
         if at < shown.len() as i64 && at < sources.len() as i64 { for warned in body.warned.iter() { warnings.push_str(&host.render_warning(&warned.message, warned.at, unsafe { nikaia_std::proven::read(&shown, (at) as usize) }, *unsafe { nikaia_std::proven::read(&sources, (at) as usize) })); } }
-        for (name, said) in std::mem::take(&mut body.published).into_iter() { published.insert(name, said); }
+        for (name, said) in std::mem::take(&mut body.published).into_iter() {
+            published.insert(modules_qualify((match unsafe { nikaia_std::proven::read(&packages, (at) as usize) } {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }).as_deref(), &name), said);
+        }
         rust.push_str(&body.rust);
         rust.push_str("\n");
         units.push((begin, rust.as_bytes().len() as i64, at));
     }
+    for _ in open.iter() { rust.push_str("}\n"); }
     let mut rows: Vec<(i64, i64, i64)> = vec![];
     rows.reserve(entries.iter().size_hint().0); for entry in entries.iter() {
         let entry = *entry;
@@ -1331,12 +1599,76 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if !nikaia_std::list::contains(&beside, &name) { beside.push(name); }
+        if !nikaia_std::list::contains(&beside, &name) && !directories.contains_key(nikaia_std::index::as_text(&name)) { beside.push(name); }
     }
+    let registering: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match firsts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |at| {
+        nikaia_std::index::or(match modules.get::<usize>(nikaia_std::count::of(at)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into())
+    }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let errors = emit_needs_errors(&registering, &beside);
     let table = emit_needs_abort_table(&rust, &rows, &checks, shown, sources, &beside, host.has_main());
     rust.push_str(&table);
+    rust.push_str(&errors);
     if rust.contains(::core::convert::AsRef::<str>::as_ref(MODULES_PLACE_OPEN)) { rust = modules_places_named(&rust, &units, shown, sources); }
     Ok(ModulesEmitted { rust, entries, checks, published, warnings })
+}
+
+pub(crate) fn modules_directories_of(packages: &[Option<String>], modules: &[String]) -> collections::BTreeMap<String, String> {
+    packages.iter().zip(modules.iter()).filter(|pair| { !pair.1.is_empty() }).filter_map(|pair| {
+        Some((match match pair.0.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::Text::from(pair.1.to_string())))
+    }).collect()
+}
+
+pub(crate) fn modules_emitted_order(packages: &[Option<String>], modules: &[String]) -> Vec<i64> {
+    let mut out: Vec<i64> = vec![];
+    let mut below: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match packages.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, package) = __nikaia_item; 
+        let module = nikaia_std::index::or(modules.get::<usize>(nikaia_std::count::of(at)), || "");
+        if !module.is_empty() { below.push_in((nikaia_std::block::Text::from(module.replace("::", " ")), at), nikaia_std::block::place::Block); } else if package.is_none() { out.push(at); }
+    } } } }
+    below.sort();
+    out.extend(below.iter().map(|pair| { pair.1 }));
+    out
+}
+
+pub(crate) fn modules_first_units(packages: &[Option<String>], modules: &[String]) -> collections::BTreeSet<i64> {
+    let mut met: collections::BTreeSet<String> = collections::BTreeSet::new();
+    modules_emitted_order(packages, modules).iter().copied().filter(|&at| {
+        met.insert(nikaia_std::index::or(match modules.get::<usize>(nikaia_std::count::of(at)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()))
+    }).collect()
+}
+
+pub fn modules_directory_root(crate_root: &str, module: &str) -> String {
+    let steps: Vec<String> = module.split("::").map(|step| { escaped_name(step) }).collect::<Vec<_>>();
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_root, __nikaia_f1 = nikaia_std::block::Text::from(steps.join("::"))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn modules_directory_named(crate_root: &str, name: &str, module: &str) -> String {
+    let path = modules_directory_root(crate_root, module);
+    let called = if project_members_prefix(module) == name { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(name)] 4 + nikaia_std::block::room(__nikaia_f0), " as {}", __nikaia_f0) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = called] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "#[allow(unused_imports)]\nuse {}{};\n", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn modules_nested_named<H: ModulesEmitHost>(host: &H, directories: &collections::BTreeMap<String, String>) -> String {
+    let mut out = String::new();
+    for (name, module) in directories.iter() { if module != name { out.push_str(&modules_directory_named(&host.crate_root(), name, module)); } }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn modules_directory_opened<H: ModulesEmitHost>(host: &H, name: &str, module: &str, directories: &collections::BTreeMap<String, String>) -> String {
+    let mut out = host.package_preamble(name);
+    for (other, at) in directories.iter() { if other != name && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(at)), ::core::convert::AsRef::<str>::as_ref(&(module)), ::core::convert::AsRef::<str>::as_ref(&(other)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => !(__nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some()) }) { out.push_str(&modules_directory_named(&host.crate_root(), other, at)); } }
+    out
 }
 
 pub(crate) const MODULES_PLACE_OPEN: &str = "<nikaia-at ";

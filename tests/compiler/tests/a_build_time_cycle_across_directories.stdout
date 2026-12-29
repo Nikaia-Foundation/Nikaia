@@ -1,0 +1,11 @@
+values: true
+7 6 13
+110 14 134 true
+fast
+ring: false
+error[NK1168]: `B` depends on itself.
+   = note: The chain is `model::A` → `B` → `model::A`, and a `comptime` has to be computable while the program is built.
+   = help: Give one of them a value that doesn't depend on the others, or make it a `let` so it's computed while the program runs.
+error[NK1168]: `A` depends on itself.
+   = note: The chain is `http::B` → `A` → `http::B`, and a `comptime` has to be computable while the program is built.
+   = help: Give one of them a value that doesn't depend on the others, or make it a `let` so it's computed while the program runs.

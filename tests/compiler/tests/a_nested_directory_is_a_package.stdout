@@ -1,0 +1,40 @@
+7 seven
+model row 7 shown seven on 80
+row 8
+80
+shown first on 80
+test ok: true
+test "the entry reaches a nested directory" (src/main.nika:15) ... ok
+test "a nested directory has tests" (src/model/rows/row.nika:18) ... ok
+test result: ok. 2 passed; 0 failed
+check ok: true
+check ok: false
+error[NK1337]: `use` takes a package name only, not a path into it.
+  --> src/main.nika:1:1
+   |
+ 1 | use model::cells
+   | ^^^^^^^^^^^^^^^^
+   |
+   = note: A path names a directory of the project, and there's no `src/model/cells/` with `.nika` files in it.
+   = help: Write `use model`, and `model::cells` where you need it.
+error: the package is refused, so its test programs are not checked
+check ok: false
+error[NK1341]: `src/net/` holds no `.nika` files, so there's no package `net`.
+  --> src/main.nika:1:1
+   |
+ 1 | use net
+   | ^^^^^^^
+   |
+   = help: Name a directory in it that does: `use net::http`.
+error: the package is refused, so its test programs are not checked
+check ok: false
+error[NK1341]: There's no dependency called `rows`.
+  --> src/main.nika:1:1
+   |
+ 1 | use rows
+   | ^^^^^^^^
+   |
+   = help: Add it to the project's `[dependencies]` under that name:
+    [dependencies]
+    rows = { path = "../rows" }
+error: the package is refused, so its test programs are not checked

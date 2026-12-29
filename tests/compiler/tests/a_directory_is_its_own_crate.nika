@@ -1,0 +1,46 @@
+// #6137: a directory `[directories]` calls `crate` is built as a crate of its
+// own, a member of the generated workspace beside the project: one with Rust
+// beside its Nikaia, one below a directory of the project's crate, and one the
+// others use.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// `verb` in `dir`, and what it said.
+fn said(dir: String, verb: String) throws {
+	println(f"== {verb}")
+	let ran = process::command(toolchain(), [verb.clone()])
+		.dir(dir)
+		.env("NIKAIA_TEST_BUILD_TIME_LIMIT", "0")
+		.run()
+	println(f"ok: {ran.ok}")
+	print(ran.stdout.replace(dir, "DIR"))
+	if !ran.ok { print(ran.stderr.replace(dir, "DIR")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/crates"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_kinds/crates", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	said(dir, "check")
+	said(dir, "run")
+	println("== the members")
+	let workspace = fs::read_to_string("crates/target/nikaia/build/Cargo.toml", tmp)
+	for line in workspace.lines() {
+		if line.trim().starts_with("members") { println(line) }
+	}
+}

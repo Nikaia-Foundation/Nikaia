@@ -1,0 +1,48 @@
+// A container of owned text, extended by what a call hands back: the text of
+// the two is of one type below (ADR-collections-v4 D3, D6), as where a name
+// stands for the call.
+
+use std::collections
+
+struct Words {
+	more: bool,
+}
+
+impl Words {
+	fn listed(self) -> Vec[String] {
+		return if self.more { ["m", "n"] } else { ["m"] }
+	}
+}
+
+fn listed() -> Vec[String] {
+	return ["alloc", "core"]
+}
+
+fn kept() -> Vec[String] {
+	return ["first", "last"]
+}
+
+fn paired() -> collections::BTreeMap[String, String] {
+	let mut pairs: collections::BTreeMap[String, String] = collections::BTreeMap()
+	pairs.insert("k", "v")
+	return pairs
+}
+
+fn main() throws {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	names.insert(f"x{1}")
+	names.extend(listed())
+	for name in names {
+		println(name)
+	}
+	let mut list: Vec[String] = [f"y{2}"]
+	list.extend(kept())
+	list.extend(Words { more: true }.listed())
+	println(list.join(" "))
+	let mut map: collections::BTreeMap[String, String] = collections::BTreeMap()
+	map.insert(f"a{3}", f"b{3}")
+	map.extend(paired())
+	for (key, value) in map {
+		println(f"{key} {value}")
+	}
+}

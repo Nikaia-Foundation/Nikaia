@@ -854,6 +854,9 @@ pub struct CheckFlow {
 	pub stream_lines: collections::BTreeSet[i64],
 	/// Whether the method call just checked hands back a walk that lends.
 	pub walk_lent: bool,
+	/// Whether the call just resolved hands one item of such a walk on
+	/// (`find`, `next`, `max_by_key`): an `Option<&T>` below.
+	pub walk_handed: bool,
 	/// The `fn` type the place a lambda stands in declares (#497).
 	pub lambda_expected: Ty?,
 	/// **The values a choice a view keeps hands on out of a `match`** (#5214),
@@ -1481,6 +1484,7 @@ impl CheckFlow {
 			lent_text_lists: collections::BTreeSet(),
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
+			walk_handed: false,
 			lambda_expected: null,
 			arm_parts: collections::BTreeMap(),
 			place_parts: collections::BTreeSet(),

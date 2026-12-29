@@ -1,0 +1,5 @@
+use one
+
+fn main() throws {
+	println(one::first())
+}

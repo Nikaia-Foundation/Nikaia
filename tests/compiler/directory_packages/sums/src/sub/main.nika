@@ -1,0 +1,3 @@
+pub fn main() throws {
+	println("sub")
+}

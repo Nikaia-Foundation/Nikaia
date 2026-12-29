@@ -1,0 +1,9 @@
+[package]
+name = "kinds"
+version = "0.1.0"
+description = "Directories that are no code."
+license = "MIT"
+
+[directories]
+"src/old" = "ignore"
+"src/pages" = "resources"

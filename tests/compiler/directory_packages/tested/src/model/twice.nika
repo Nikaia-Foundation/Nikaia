@@ -1,0 +1,15 @@
+pub fn twice(n: i64) -> i64 sync {
+	return once(n) + n
+}
+
+fn once(n: i64) -> i64 {
+	return n
+}
+
+test "a private item of the directory" {
+	assert(once(3) == 3)
+}
+
+test "one that fails" {
+	assert(twice(3) == 7)
+}

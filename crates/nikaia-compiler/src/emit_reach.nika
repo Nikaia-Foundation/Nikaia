@@ -56,6 +56,48 @@ fn reach_index_of(keys: collections::BTreeSet[String]) -> ReachIndex {
 	return ReachIndex { keys: keys, by_last: by_last }
 }
 
+/// **Where a file stands to the package a graph is drawn for** (ADR-286 D39):
+/// `package` is the word of the file's own package, whose functions the
+/// graph's keys hold under it, and `home` the word the file has for the
+/// graph's package, whose functions are held without one. Both are empty for
+/// a file of the graph's package.
+pub struct ReachPlace {
+	pub package: String,
+	pub home: String,
+}
+
+impl ReachPlace {
+	/// The place of a file of the graph's own package.
+	pub fn home() -> ReachPlace {
+		return ReachPlace { package: "", home: "" }
+	}
+
+	/// The graph's key of the function the file declares as `name`.
+	fn key(ref self, name: String) -> String {
+		if self.package.is_empty() {
+			return name
+		}
+		return f"{self.package}::{name}"
+	}
+
+	/// The graph's key of what the file calls `name`: its own package's
+	/// function before one it names by a package.
+	fn called(ref self, name: String, keys: ref collections::BTreeSet[String]) -> String {
+		if self.package.is_empty() {
+			return name
+		}
+		let own = f"{self.package}::{name}"
+		if keys.contains(own) {
+			return own
+		}
+		let (package, rest) = name.split_once("::") ?? return name
+		if package == self.home {
+			return rest.clone()
+		}
+		return name
+	}
+}
+
 /// A function key of one file to the pausing keys it calls, through a call
 /// of a name, a path or a method. A bare method name draws an edge to
 /// **every** pausing key that ends in it, which over-approximates and is
@@ -68,6 +110,7 @@ fn pausing_edges(
 	aliases: ref collections::BTreeMap[String, String],
 	items: ref Vec[Spanned[Item]],
 	index: ref ReachIndex,
+	place: ref ReachPlace,
 ) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
 	let empty: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	if index.keys.len() == 0 {
@@ -79,12 +122,13 @@ fn pausing_edges(
 			Item::Fn { name, generics, body, .. } => {
 				let held = name ?? continue
 				graph.insert(
-					words.resolve(held).clone(),
+					place.key(words.resolve(held).clone()),
 					reach_edges_of(
 						words,
 						aliases,
 						index.keys,
 						index.by_last,
+						place,
 						reach_parameters(words, [generics]),
 						body,
 					),
@@ -97,12 +141,13 @@ fn pausing_edges(
 						Item::Fn { name, generics, body, .. } => {
 							let own = reach_method_name(words, name)
 							graph.insert(
-								f"{owner}::{own}",
+								place.key(f"{owner}::{own}"),
 								reach_edges_of(
 									words,
 									aliases,
 									index.keys,
 									index.by_last,
+									place,
 									reach_parameters(words, [outer, bounds, generics]),
 									body,
 								),
@@ -118,14 +163,10 @@ fn pausing_edges(
 	return graph
 }
 
-/// A function key to the pausing keys it reaches, from the edges of every
-/// file of the unit (`pausing_edges`).
-fn pausing_reach(
+/// Each key of `graph` to every key its edges lead to, through others too.
+fn reach_closed(
 	graph: ref collections::BTreeMap[String, collections::BTreeSet[String]],
-	contracts: ref Ledger,
 ) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
-	let pausing = reach_pausing_keys(contracts)
-	// Reachability to a fixpoint.
 	let mut reaches = graph.clone()
 	while true {
 		let mut changed = false
@@ -145,6 +186,57 @@ fn pausing_reach(
 			break
 		}
 	}
+	return reaches
+}
+
+/// **The functions on a cycle of calls that passes through two packages**
+/// (ADR-286 D39), each under its package's word: no package's own graph
+/// closes such a cycle, so neither says that it can run deep. `units` are the
+/// files of the packages of a cycle and `ledgers` those packages' ledgers.
+pub fn reach_across(
+	units: ref Vec[ParsedView],
+	ledgers: ref collections::BTreeMap[String, Ledger],
+) -> collections::BTreeSet[String] {
+	let mut keys: collections::BTreeSet[String] = collections::BTreeSet()
+	for (package, ledger) in ledgers {
+		keys.extend(ledger.functions.keys().map(fn(key) { f"{package}::{key}" }))
+	}
+	let index = reach_index_of(keys)
+	let mut graph: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for unit in units {
+		let place = ReachPlace { package: unit.package?.clone() ?? continue, home: "" }
+		for (key, reached) in pausing_edges(
+			unit.words,
+			unit.aliases,
+			unit.items,
+			index,
+			place,
+		).drain() {
+			graph.entry(key).or_default().extend(reached)
+		}
+	}
+	let reaches = reach_closed(graph)
+	let mut across: collections::BTreeSet[String] = collections::BTreeSet()
+	for (key, reached) in reaches {
+		let (package, _) = key.split_once("::") ?? continue
+		let there_and_back = reached.iter().any(fn(other) {
+			!other.starts_with(f"{package}::") && (reaches.get(other)?.contains(key) ?? false)
+		})
+		if there_and_back {
+			across.insert(key.clone())
+		}
+	}
+	return across
+}
+
+/// A function key to the pausing keys it reaches, from the edges of every
+/// file of the unit (`pausing_edges`).
+fn pausing_reach(
+	graph: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	contracts: ref Ledger,
+) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
+	let pausing = reach_pausing_keys(contracts)
+	let reaches = reach_closed(graph)
 	// Only what pauses, because only a pausing call is a future at all - and a
 	// caller that cannot pause holds no future to be infinitely sized.
 	let mut kept: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
@@ -198,6 +290,7 @@ fn reach_edges_of(
 	aliases: ref collections::BTreeMap[String, String],
 	pausing: ref collections::BTreeSet[String],
 	by_last: ref collections::BTreeMap[String, Vec[String]],
+	place: ref ReachPlace,
 	parameters: ref collections::BTreeSet[String],
 	body: ref Block,
 ) -> collections::BTreeSet[String] {
@@ -210,6 +303,7 @@ fn reach_edges_of(
 						aliases,
 						pausing,
 						by_last,
+						place,
 						words.resolve(name).clone(),
 						out,
 					),
@@ -225,7 +319,7 @@ fn reach_edges_of(
 						let called = if of_a_parameter { (joined.last() ?? "").clone() } else {
 							joined.join("::")
 						}
-						reach_note(aliases, pausing, by_last, called, out)
+						reach_note(aliases, pausing, by_last, place, called, out)
 					},
 					else => {},
 				}
@@ -234,6 +328,7 @@ fn reach_edges_of(
 				aliases,
 				pausing,
 				by_last,
+				place,
 				words.resolve(method).clone(),
 				out,
 			),
@@ -241,6 +336,7 @@ fn reach_edges_of(
 				aliases,
 				pausing,
 				by_last,
+				place,
 				words.resolve(method).clone(),
 				out,
 			),
@@ -254,10 +350,11 @@ fn reach_note(
 	aliases: ref collections::BTreeMap[String, String],
 	pausing: ref collections::BTreeSet[String],
 	by_last: ref collections::BTreeMap[String, Vec[String]],
+	place: ref ReachPlace,
 	written: String,
 	mut out: collections::BTreeSet[String],
 ) {
-	let name = unaliased_in(aliases, written)
+	let name = place.called(unaliased_in(aliases, written), pausing)
 	if pausing.contains(name) {
 		out.insert(name)
 		return
@@ -290,13 +387,14 @@ fn code_cycle_edges(
 	aliases: ref collections::BTreeMap[String, String],
 	items: ref Vec[Spanned[Item]],
 	index: ref ReachIndex,
+	place: ref ReachPlace,
 ) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
 	let mut graph: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for item in items {
 		match item.node {
 			Item::Fn { name, generics, body, .. } => {
 				let held = name ?? continue
-				let fn_name = words.resolve(held).clone()
+				let fn_name = place.key(words.resolve(held).clone())
 				if index.keys.contains(fn_name) {
 					graph.insert(
 						fn_name,
@@ -305,6 +403,7 @@ fn code_cycle_edges(
 							aliases,
 							index.keys,
 							index.by_last,
+							place,
 							reach_parameters(words, [generics]),
 							body,
 						),
@@ -319,7 +418,7 @@ fn code_cycle_edges(
 				for method in methods {
 					match method.node {
 						Item::Fn { name, generics, body, .. } => {
-							let method_key = f"{owner}::{reach_method_name(words, name)}"
+							let method_key = place.key(f"{owner}::{reach_method_name(words, name)}")
 							if index.keys.contains(method_key) {
 								graph.insert(
 									method_key,
@@ -328,6 +427,7 @@ fn code_cycle_edges(
 										aliases,
 										index.keys,
 										index.by_last,
+										place,
 										reach_parameters(words, [outer, bounds, generics]),
 										body,
 									),

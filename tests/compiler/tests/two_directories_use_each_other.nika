@@ -1,0 +1,32 @@
+// #6136: two directories of a project use one another (ADR-286 D39). A type of
+// each stands in the other, and a pair of functions that recurse across them
+// has the effects, views and parameter modes it has in one package.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/cycle"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/cycle", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	let checked = process::command(toolchain(), ["check"]).dir(dir).run()
+	println(f"check ok: {checked.ok}")
+	if !checked.ok { print(checked.stderr) }
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+}

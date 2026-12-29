@@ -831,7 +831,7 @@ fn lower_to_rust(
     // alone, with none (D2). The cache key gains the dependencies with them:
     // their units are part of the program, and the key is made of the
     // program's sources and paths.
-    let packages = project::packages_of_file(input)?;
+    let packages = project::packages_of_file(input, false)?;
     let lowered = project::lower_explaining(
         input,
         settings,
@@ -1298,11 +1298,14 @@ fn test_command(
     let filters = filters.to_vec();
     let wanted = |name: &String| project_tests::project_tests_wanted(name, &filters);
     // Under `--known` the known defects alone run (`project_tests_known`).
+    // The listing reads what a test build does, its directories called `tests`
+    // among it.
+    let packages = || project::packages_of(&project.manifest, &project.root, false, true);
     let (mut tests, mut outputs, mut program_tests) = if known {
         (Vec::new(), Vec::new(), project::known_tests(&project.root)?)
     } else {
         (
-            nikaia::modules::Program::tests_of(&project.entry(), &project.packages_quiet()?, true)?,
+            nikaia::modules::Program::tests_of(&project.entry(), &packages()?, true)?,
             project::output_tests(&project.root)?,
             project::program_tests(&project.root)?,
         )
@@ -1514,7 +1517,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
         }
         Verb::Lower { output } => lower_to_rust(input, output, args, &settings),
         Verb::Check { rustc, walk, tree } => {
-            let packages = project::packages_of_file(input)?;
+            let packages = project::packages_of_file(input, false)?;
             project::lower_explaining(
                 input,
                 &settings,

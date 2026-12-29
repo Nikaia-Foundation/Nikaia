@@ -1,0 +1,7 @@
+// Reads a build constant through the package's own Rust, `rust/build_env.rs`
+// (ADR-host-primitives-v1 D1).
+
+/// What this crate was built as, through the package's own Rust.
+pub fn built_as() -> String sync {
+	return f"built as version {build_env::package_version()}"
+}

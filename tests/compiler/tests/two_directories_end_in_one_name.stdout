@@ -1,0 +1,13 @@
+check ok: false
+error[NK1338]: `rows` is used twice in this file.
+  --> src/main.nika:2:1
+   |
+ 2 | use b::rows
+   | ^^^^^^^^^^^
+   |
+   = note: Two packages can't have the same name in one file.
+   = help: Write `use … as …` to give one of them another name.
+error: the package is refused, so its test programs are not checked
+rows of a
+rows of b beside rows of a
+1 two

@@ -395,7 +395,7 @@ fn running_gone(
         };
         let packages = crate::comptime_run::by_package(&others.iter().collect::<Vec<_>>());
         let library =
-            crate::comptime_run::with_packages(crate::build_state::std_ledger(), &packages);
+            crate::comptime_run::with_packages(crate::build_state::std_ledger(), None, &packages);
         let (_, checked) = crate::contracts::infer_package_checked(&theirs, &library);
         checked.into_iter().flat_map(|file| file.methods).collect()
     })
@@ -440,10 +440,15 @@ impl Driver<'_> {
         self.ledger.get_or_init(|| {
             let library = crate::comptime_run::with_packages(
                 crate::build_state::std_ledger(),
+                None,
                 self.packages(),
             );
             let own = crate::contracts::infer_package(&self.package(), &library);
-            std::sync::Arc::new(crate::comptime_run::with_packages(&own, self.packages()))
+            std::sync::Arc::new(crate::comptime_run::with_packages(
+                &own,
+                None,
+                self.packages(),
+            ))
         })
     }
 }
