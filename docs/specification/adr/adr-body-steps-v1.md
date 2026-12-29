@@ -96,9 +96,17 @@ rows. Each kind of cell is one column, indexed by the row's number.
   cell when it has decided. A type of which a part is known refers to an open
   cell for the rest.
 * **Whether a value is one of its own or a view is not in the type the check
-  works out.** It is a cell of D7, beside the type. A `ref T` that is written,
-  in a signature or a field, stays a part of the type: it stands in the source
-  and is known before any body.
+  works out.** It is a cell of D7, beside the type. A program does not write it
+  either (Part I 6.5). What a declaration does write, `keep`, `mut` and `from`,
+  stands in the source and may be read by every pass.
+* **So a method is chosen by the name of the receiver's type alone.** Today
+  only text differs: its own text looks in `String`, a view of it in `str`.
+  The six methods both have (`bytes`, `clone`, `is_empty`, `len`,
+  `to_lowercase`, `to_uppercase`) take and give the same, so text gets one set
+  of methods. Whether the text may be changed (`push_str`) or a value may be
+  given away (`keep self`) is asked by D7 after the choice. A `BigInt` whose
+  sum may use its memory again (`@twin_of`) is a form of the call, written by
+  D9 from D7's cell.
 
 ### D3 - There are ten kinds of row.
 
@@ -184,8 +192,8 @@ declarations, and it goes over a body once.
 
 **The ledger line of a function is in the list too**, each entry (`keeps`,
 `borrows`) as a column of its own. It is worked out by D7, so the type check of
-a caller does not read it either. Otherwise the circle comes back from one
-function to the next.
+a caller does not read it; it reads the written `keep` of the signature.
+Otherwise the circle comes back from one function to the next.
 
 Today there is a circle. In
 
@@ -388,9 +396,6 @@ The compiler runs the right side first until this is built.
   would read the rows.
 * In which proof assistant the theorem of D11 is proved.
 * What an editor shows inside a broken body, completion for example.
-* Whether the choice of a method anywhere needs to know that the value it is
-  called on is a view. If it does, D2's cell for it is not enough. It is
-  checked before the type check is moved (step 17 of the roadmap).
 
 ## 6. Rejected
 
