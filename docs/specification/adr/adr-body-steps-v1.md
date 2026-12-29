@@ -363,7 +363,11 @@ them, and the number of a row says when it runs.
   `let` of the right side and then one assignment per position, and each of
   these follows this decision.
 
-The compiler runs the right side first until this is built.
+Until this is built the order depends on how the index is spelled: in
+`v[at] = next(at)` the right side runs first, in
+`self.slots[self.end] = self.step()` the index does. It is built in today's
+emitter, before the parser writes rows (step 52 of the roadmap): otherwise the
+rows would say one order and the Rust text another.
 
 ## 4. Consequences
 
