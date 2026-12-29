@@ -3103,12 +3103,13 @@ fn check_core_call_on_described[H: CheckHost](
 		if !drained.is_empty() {
 			let root = a_root_segment(drained)
 			// A field path of a `let mut` local stays in place too: it is emptied,
-			// not moved. An immutable local's field is taken, as it asks no `mut`.
-			let a_mut_local = state.binding(root)?.without_mut == null
+			// not moved. The field of a name bound without `mut` - a `let`, a
+			// pattern's name - is taken, as it asks no `mut`.
+			let a_mut_local = state.binding(root)?.written_mut ?? false
 			let callers = (root == "self" && state.borrowing_self)
 				|| (state.binding(root)?.changing ?? false)
 				|| (state.binding(root)?.at_a_door ?? false)
-				|| (root != drained && key != "Vec::drain" && a_mut_local)
+				|| (root != drained && a_mut_local)
 			if callers {
 				state.facts.kept_drains.insert(id_of(receiver) as i64)
 			} else {

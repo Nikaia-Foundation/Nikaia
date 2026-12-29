@@ -1312,8 +1312,8 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         }
         emit_out_placed(&mut body.entries, begin, at);
         emit_out_checks_placed(&mut body.checks, begin);
-        entries.extend(body.entries.into_iter());
-        checks.extend(body.checks.into_iter());
+        entries.extend(body.entries.drain(..));
+        checks.extend(body.checks.drain(..));
         if at < shown.len() as i64 && at < sources.len() as i64 { for warned in body.warned.iter() { warnings.push_str(&host.render_warning(&warned.message, warned.at, unsafe { nikaia_std::proven::read(&shown, (at) as usize) }, *unsafe { nikaia_std::proven::read(&sources, (at) as usize) })); } }
         for (name, said) in std::mem::take(&mut body.published).into_iter() { published.insert(name, said); }
         rust.push_str(&body.rust);

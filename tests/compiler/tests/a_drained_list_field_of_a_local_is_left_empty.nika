@@ -1,0 +1,31 @@
+// A field of a `let mut` local stays where it is, so `drain()` leaves the list
+// in it empty and the list takes new elements (#6237), as a map's does.
+struct Bag {
+	more: Vec[String],
+}
+
+struct Shelf {
+	bag: Bag,
+	name: String,
+}
+
+fn main() throws {
+	let mut b = Bag { more: ["a", "b"] }
+	for x in b.more.drain() {
+		println(x)
+	}
+	println(f"{b.more.len()}")
+	b.more.push("c")
+	println(f"{b.more.len()}")
+
+	// A field of a field, and the struct is whole afterwards.
+	let mut s = Shelf { bag: Bag { more: ["d"] }, name: "shelf" }
+	for turn in 0..<2 {
+		for x in s.bag.more.drain() {
+			println(f"{turn} {x}")
+		}
+		s.bag.more.push("e")
+	}
+	let whole = s
+	println(f"{whole.name} {whole.bag.more.len()}")
+}

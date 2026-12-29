@@ -1375,7 +1375,9 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
             for one in keeps_viewed_of(receiver, interner, context, own, library, &walk) { viewed.push(one); }
         },
         Expr::Field { .. } | Expr::SafeField { .. } => {
-            let root = match keeps_field_root(receiver, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let whole = keeps_field_root(receiver, interner, context);
+            if whole.is_none() { keep_a_part_taken_whole(receiver, method, interner, context, own, library, walk); }
+            let root = match whole { Some(__nikaia_value) => __nikaia_value, None => return };
             if keeps_text_view(receiver, interner, context) { return; }
             let owner = keeps_field_owner(receiver, method, interner, context, own, library, &walk);
             let ours = receiver_taken_in(own, context.own_methods, method, (owner).as_deref());
@@ -1397,7 +1399,6 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
     if fails_closed || taken { walk.uses.kept.extend(viewed); }
 }
 
-#[inline(always)]
 pub(crate) fn keep_a_part_taken_whole(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     let root = match field_root(receiver, interner) { Some(__nikaia_value) => __nikaia_value, None => return };
     let aliased = match match *nikaia_std::index::get(&walk.aliases, &root) {

@@ -3063,7 +3063,11 @@ fn keep_receiver(
 			// lowered as a `&B` whose field the body cannot give away. Only
 			// where an entry is known to take its receiver: a field's type is
 			// not asked here, so no answer is not read as a move.
-			let root = keeps_field_root(receiver, interner, context) ?? return
+			let whole = keeps_field_root(receiver, interner, context)
+			if whole == null {
+				keep_a_part_taken_whole(receiver, method, interner, context, own, library, walk)
+			}
+			let root = whole ?? return
 			if keeps_text_view(receiver, interner, context) {
 				return
 			}
@@ -3117,7 +3121,8 @@ fn keep_receiver(
 
 /// **What an arm bound of a parameter is a part of it** (ADR-views-v5 D1): a
 /// method that takes the part whole (`Tree::List(items) => items.drain()`)
-/// takes the parameter apart, as `b.xs.drain()` does for a field. Only where
+/// takes the parameter apart, as `b.xs.drain()` does for a field; so does one
+/// that takes a field of the part (`Held::Full(b) => b.xs.drain()`). Only where
 /// the part's type is known and an entry of that type takes it.
 fn keep_a_part_taken_whole(
 	receiver: ref Expr,

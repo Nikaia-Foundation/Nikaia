@@ -1844,8 +1844,8 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         let drained: String = nikaia_std::index::or(dotted_path(world, receiver), || "".into());
         if !drained.is_empty() {
             let root = a_root_segment(&drained);
-            let a_mut_local = state.binding(&root).and_then(|__nikaia_it| __nikaia_it.without_mut).is_none();
-            let callers = root == "self" && state.borrowing_self || nikaia_std::index::or(state.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false) || nikaia_std::index::or(state.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.at_a_door), || false) || root != drained && key != "Vec::drain" && a_mut_local;
+            let a_mut_local = nikaia_std::index::or(state.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.written_mut), || false);
+            let callers = root == "self" && state.borrowing_self || nikaia_std::index::or(state.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false) || nikaia_std::index::or(state.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.at_a_door), || false) || root != drained && a_mut_local;
             if callers { state.facts.kept_drains.insert(id_of(receiver) as i64); } else {
                 let last = unsafe { nikaia_std::proven::sub::<i64>(state.changed.len() as i64, 1) };
                 if root == drained && last >= 0 && *unsafe { nikaia_std::proven::read(&state.changed, (last) as usize) } == drained { state.drained.insert(last); }
@@ -2533,8 +2533,8 @@ pub(crate) fn check_core_call_on_a_caught_error(state: &CheckState, world: &Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = entry] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple145484| {
-        let (_, contract) = __nikaia_tuple145484;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple145511| {
+        let (_, contract) = __nikaia_tuple145511;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }

@@ -3506,7 +3506,8 @@ for p in people {
 Read `people` after the loop and the loop lends again; `enrol(team, p)` is then
 `NK1102`, whose help names that read. Taking the elements out of a place - a
 field, a `mut` parameter, an entry - is written `for x in xs.drain()`, which
-leaves the place empty. A
+leaves the place empty; a list keeps its room, so filling it again to the same
+length asks for no memory. A
 `for mut` over a list or an array the function may change is a
 `let mut` view of each element in turn ([ADR-views-v5](adr/adr-views-v5.md) D25, D28),
 lowered as `iter_mut()`, and the rule above holds for each turn: a part taken
