@@ -15,7 +15,7 @@
 //! word goes through every position and the result is handed to `rustc`.
 //!
 //! That an escaped name still names the same value when the program runs is a
-//! behaviour test, in `tests/language/src/reserved_below.nika`.
+//! behaviour test, in `tests/language/src/names/reserved_below.nika`.
 
 use crate::common;
 use nikaia::testing::check;
@@ -202,7 +202,7 @@ fn a_word_the_language_below_allows_is_not_escaped() {
 
 /// The escaped declaration. That the escape is invisible to the program's own
 /// output - a field called `type` still prints what was put in it - is
-/// `tests/language/src/reserved_below.nika`.
+/// `tests/language/src/names/reserved_below.nika`.
 #[test]
 fn an_escaped_name_is_escaped_where_it_is_declared() {
     let source = r#"

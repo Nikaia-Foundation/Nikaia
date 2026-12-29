@@ -4,7 +4,7 @@
 //! program written in Rust by hand does not retire, and each is now written the
 //! way a person would write it. Each program is run as well, because a cheaper
 //! shape that means something else is not cheaper: in
-//! `tests/language/src/lowering_costs.nika`, except the one about `main`, which
+//! `tests/language/src/compiler/lowering_costs.nika`, except the one about `main`, which
 //! a test block is not.
 
 use crate::common;

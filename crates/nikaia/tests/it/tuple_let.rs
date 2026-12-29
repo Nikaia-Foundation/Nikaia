@@ -10,7 +10,7 @@
 //!
 //! **No variant**: a variant can fail to match, and that is `match`'s job.
 //!
-//! What the parts hold when it runs is `tests/language/src/tuple_let.nika`.
+//! What the parts hold when it runs is `tests/language/src/patterns/tuple_let.nika`.
 
 use nikaia::testing::check;
 use nikaia::testing::contracts::STD;
@@ -36,7 +36,7 @@ fn lowered(source: &str) -> String {
 }
 
 /// **The whole shape, lowered** — taken apart by position. That the parts keep
-/// their types when it runs is `tests/language/src/tuple_let.nika`.
+/// their types when it runs is `tests/language/src/patterns/tuple_let.nika`.
 #[test]
 fn a_tuple_of_names_binds_the_parts() {
     let source = r#"

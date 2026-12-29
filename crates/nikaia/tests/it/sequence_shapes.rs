@@ -11,7 +11,7 @@
 //! * `map` whose elements were `?`, and no `rev`, `zip`, `take`, `skip`,
 //!   `step_by`, `chunks` or `windows` at all (D5).
 //!
-//! What the programs compute is in `tests/language/src/sequence_shapes.nika`,
+//! What the programs compute is in `tests/language/src/lists/sequence_shapes.nika`,
 //! run at both settings of `user-pool`; every refusal is asked of the
 //! checker here.
 use nikaia::testing::check::CodeOps;

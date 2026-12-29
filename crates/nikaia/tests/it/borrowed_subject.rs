@@ -17,7 +17,7 @@
 //! where it should not is worse than the leak it replaces —
 //! [Part III C.4](../../../docs/specification/30-nikaia-tooling.md) says this
 //! compiler never refuses a correct program — so every shape that worked before
-//! is run, in `tests/language/src/borrowed_subject.nika`, beside every shape
+//! is run, in `tests/language/src/views/borrowed_subject.nika`, beside every shape
 //! that leaked here.
 use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
@@ -355,7 +355,7 @@ fn main() throws { println("x") }
 /// (issue #161): it is passed as `ref mut`, so the function borrows
 /// it as a method borrows `ref self`. `Box { items: out }` and `return out`
 /// were `rustc`'s *mismatched types* about a file nobody wrote. The ways out
-/// run in `tests/language/src/borrowed_subject.nika`.
+/// run in `tests/language/src/views/borrowed_subject.nika`.
 #[test]
 fn a_mut_parameter_given_away_whole_is_refused() {
     for body in [
@@ -385,7 +385,7 @@ fn a_mut_parameter_given_away_whole_is_refused() {
 /// **The written `ref` is the compiler's line said twice** (#96, ADR-views-v5 D4, D7):
 /// at a `return` of a place inside a borrowed subject or a lent parameter it is
 /// `NK1137`. That the line without it lends - a parameter declared `ref Row`
-/// as a `ref self` does - is run in `tests/language/src/borrowed_subject.nika`.
+/// as a `ref self` does - is run in `tests/language/src/views/borrowed_subject.nika`.
 #[test]
 fn a_written_ref_at_a_lending_return_is_refused() {
     for body in ["return ref self.name", "return ref row.name"] {

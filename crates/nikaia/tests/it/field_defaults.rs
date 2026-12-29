@@ -4,7 +4,7 @@
 //! `NK1234` where a literal leaves out a field that has none.
 //!
 //! What a literal that leaves a field out holds is in
-//! `tests/language/src/field_defaults.nika`, run by `nikaia test`.
+//! `tests/language/src/types/field_defaults.nika`, run by `nikaia test`.
 
 use crate::common;
 use nikaia::testing::contracts::STD;

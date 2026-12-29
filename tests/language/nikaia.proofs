@@ -442,6 +442,7 @@ trace ]C=tGM3#!$ujHLQixO7aqK]6RJq5L3s/O9D[9Rls
 ]Jmh}UHklZlM3836$JaE4Sd^6sj.g1ta3br0WdRP proved S0[R(h0,h2,t1,c2:1:0:1)|R(h1,h3,t1,c0:1:2:1)]
 ]b@/Ub}js.~5vf=}M.H(qmUQrjs!xGNTGE((RcDF refuted b6.f3
 ]nRN=F8:(uWeIG[ZnAyGe{^hdm!L?1Qqhaum(@3M proved R(h2,h28,c1:1:0:1)
+]ph~uPM^tIPmb=o7u{d}h~:i91#v)4XuJ4QhbpPN invariant src/views/lent_arguments.nika:LentArgumentsR/rules/proven/4d07444acdd83f97c19f4441a67ecb0d24672b3d4d8b71b8aa5c0a52429d020c -
 ]sH_zSNf^e:X$aRX?3xzzxzG}lFQgYJFLx(rpQHO proved R(h1,h38,c1:1:0:1)
 ]vbAu6iwKU!AxSJ)]08^wAi?t[B6.$mr}^=@UG{o proved S0[R(h8)|R(h0,h9,c1:1:0:1)]
 ]vdc%(.WHT!xmGo!n^PP5X!9p~#UjCRa$Mp80#fj proved S0[R(h8)|R(h7,h9,c1:1:0:1)]
@@ -601,7 +602,6 @@ trace nqu)Ww$[(WTc:]IHg15D0_)Uw*}_?1GDT7xJ`1Wm
 trace nr{oH8[LRyBtx-IN0*/j~T]IbA7(tyoF~/xrzmYf
 trace o(UJ(k!vcCc#5Nhhsk51.RZSR}FJzue?:q#S-!*k
 o*y6KeO$!/!rfKK!(#5X-~?+9e3tQ(Xe9_Yr=$I6 proved S0[R(h0)|R(h1)]
-o2!K9URiXb?g2KZ!^d9HHC_gyxovlP3$4paq-`-R invariant src/lent_arguments.nika:LentArgumentsR/rules/proven/4d07444acdd83f97c19f4441a67ecb0d24672b3d4d8b71b8aa5c0a52429d020c -
 o3n-TV1eF(bEV-g/etl_RJXB72DvFY)CxGAuZZuP proved R(h8,h39,c1:1:0:1)
 oC5KQ4+L*O7VnMj!CQa!d%)Uu87xM*?vd9IIM4Hs refuted b1.0
 oMj.*YM~9oTShULtJ)Pir0_oK5DW3[1iE.:SAa:b proved R(h9,h14,c1:1:0:1)

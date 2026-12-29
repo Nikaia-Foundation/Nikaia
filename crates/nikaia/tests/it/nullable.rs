@@ -9,7 +9,7 @@
 //! agrees with itself.
 //!
 //! **What a program computes** with a `T?` - a reach, a fallback, a value lent
-//! or handed over - is in `tests/language/src/nullable.nika`, run by `nikaia
+//! or handed over - is in `tests/language/src/nullable/nullable.nika`, run by `nikaia
 //! test`. Here stay the refusals, the lowerings, and the one program that
 //! needs a file.
 use crate::common;
