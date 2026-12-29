@@ -9918,7 +9918,7 @@ fields = ["pub last_uptime: time::Duration", "pub consecutive: i64", "pub since_
 pub = true
 sync = true
 # No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
-signature = "(ref self, history: supervisor::Failures) -> supervisor::Next"
+signature = "(ref mut self, history: supervisor::Failures) -> supervisor::Next"
 keeps = ["history"]
 
 # **`std`'s default policy** (ADR-328, Part II 12.8): the first failure is
@@ -9994,7 +9994,7 @@ fields = ["pub start: i64", "pub budget: i64", "pub again: time::Duration? = nul
 pub = true
 sync = true
 # No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
-signature = "(ref self, load: task::Load) -> task::Decision"
+signature = "(ref mut self, load: task::Load) -> task::Decision"
 keeps = ["load"]
 
 # **`std`'s strategy** (ADR-async-v7 D18, D51, ADR-327 D15): it delays
@@ -11401,6 +11401,7 @@ sync = true
 panics = false
 touches = []
 signature = "(self) -> bigint::BigInt"
+keeps = ["self"]
 
 [fn."bigint::BigInt::add"]
 pub = true
@@ -11418,6 +11419,7 @@ panics = true
 touches = []
 views = ["other: borrowed"]
 signature = "(self, other: ref bigint::BigInt) -> bigint::BigInt"
+keeps = ["self"]
 
 [fn."bigint::BigInt::bits"]
 pub = true
@@ -11486,6 +11488,7 @@ sync = true
 panics = true
 touches = []
 signature = "(self) -> bigint::BigInt"
+keeps = ["self"]
 
 [fn."bigint::BigInt::of"]
 pub = true
@@ -11533,6 +11536,7 @@ panics = true
 touches = []
 views = ["other: borrowed"]
 signature = "(self, other: ref bigint::BigInt) -> bigint::BigInt"
+keeps = ["self"]
 
 [fn."bigint::BigInt::to_text"]
 pub = true
