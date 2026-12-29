@@ -259,6 +259,7 @@ pub fn sv_dimacs_line_set(
 		keep,
 		75,
 		SV_VIVIFY_LEARNED,
+		SV_VIVIFY_GIVEN,
 		stats,
 	)
 }
@@ -281,6 +282,7 @@ fn sv_dimacs_file_line(
 	keep: i64,
 	cut: i64,
 	vivify: i64,
+	vivify_irr: i64,
 	stats: bool,
 ) -> String {
 	// A symmetry break and a definition are steps for the whole checker,
@@ -301,6 +303,7 @@ fn sv_dimacs_file_line(
 	s.walk.effort = walk
 	s.reduce_cut = cut
 	s.inproc.vivify.learned = vivify
+	s.inproc.vivify.given = vivify_irr
 	if keep > 0 && rich {
 		s.book.log.stream_rich(query, keep)
 		// Moved into the log, not copied: the file's clauses are held once.
@@ -349,6 +352,11 @@ fn sv_dimacs_file_line(
 			let d = ref viv.did[1]
 			out = out
 				+ f"; learned clauses tried by vivification {d.tried}, learned clauses vivified {d.shortened}, literals removed {d.literals}, found subsumed {d.subsumed}, found implied {d.implied}"
+		}
+		if viv.did[0].tried > 0 {
+			let d = ref viv.did[0]
+			out = out
+				+ f"; query clauses tried by vivification {d.tried}, query clauses vivified {d.shortened}, literals removed {d.literals}, found subsumed {d.subsumed}, found implied {d.implied}"
 		}
 		if viv.probes > 0 {
 			out = out

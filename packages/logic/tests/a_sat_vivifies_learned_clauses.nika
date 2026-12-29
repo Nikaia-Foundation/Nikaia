@@ -5,7 +5,8 @@
 // one only where `sv_check` accepts the log, the shorter clauses in it; the
 // stats line counts them and the literals they lost, and `vivify=0` does
 // nothing. Pigeonhole 6-into-5 is refuted before the first round is due,
-// 7-into-6 is not.
+// 7-into-6 is not. The clauses of the query are left alone
+// (`vivify_irr=0`, `a_sat_vivifies_irredundant_clauses.nika`).
 use logic
 use std::text
 
@@ -64,7 +65,7 @@ fn counted(line: String, name: String) -> i64 {
 
 fn report(label: String, source: String) throws {
 	for vivify in [0, 70] {
-		let line = logic::sv_line_stats(source, f"xor:rows=0,vivify={vivify}", true)
+		let line = logic::sv_line_stats(source, f"xor:rows=0,vivify_irr=0,vivify={vivify}", true)
 		let answer = line.lines().next() ?? ""
 		let rounds = counted(line, "inprocessing rounds")
 		let shortened = counted(line, "learned clauses vivified")

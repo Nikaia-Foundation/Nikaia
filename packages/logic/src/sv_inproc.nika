@@ -379,7 +379,7 @@ impl SvSat {
 		let explained = self.gauss.reasons.len() > 0
 		self.xor_purge()
 		self.inproc.rounds += 1
-		if self.inproc.vivify.learned > 0 {
+		if self.inproc.vivify.learned + self.inproc.vivify.given > 0 {
 			// The lists still name the explanations just deleted.
 			if explained {
 				self.rewatch()

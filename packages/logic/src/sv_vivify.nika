@@ -24,10 +24,14 @@
 //   are sorted by them too, so that two after each other share their first
 //   literals: a level the next candidate would decide alike is kept, not
 //   propagated again.
+// * **The clauses of the query** are tried after the learned ones, sorted by
+//   their most frequent literal alone. One the others imply is deleted only
+//   where no learned clause was needed for it: the search forgets those.
 // * **How long.** `learned` per mille of the propagations of the search since
 //   the last round, split three to three to one between the learned clauses of
-//   the first glue tier, the second and the rest (the tiers of `reduce`). What
-//   one does not use the next one has. The clauses a round did not reach come
+//   the first glue tier, the second and the rest (the tiers of `reduce`), and
+//   `given` per mille for the clauses of the query. What one does not use the
+//   next one has. The clauses a round did not reach come
 //   first in the next one (`armed`).
 // * **The log.** The shorter clause is a `Learn` step: the units of the
 //   level-zero literals met, the reasons in the order of the trail, then the
@@ -51,8 +55,9 @@
 /// Vivification's knobs, its counters and what it works on.
 pub struct SvVivify {
 	/// The propagations it may make, per mille of the search's since the
-	/// last round, on learned clauses.
+	/// last round, on learned clauses and on those of the query.
 	pub learned: i64,
+	pub given: i64,
 	/// What it did to the clauses of the query, then to the learned ones.
 	pub did: Vec[SvVivified],
 	/// Its decisions, the levels it kept from the candidate before, and its
@@ -97,8 +102,10 @@ struct SvVivifyKey {
 	to: i64,
 }
 
-/// The share of the propagations learned clauses get, per mille: Tactix's.
+/// The share of the propagations learned clauses get, and that of the clauses
+/// of the query, per mille: Tactix's.
 pub comptime SV_VIVIFY_LEARNED: i64 = 70
+pub comptime SV_VIVIFY_GIVEN: i64 = 30
 
 /// No literal.
 comptime SV_VIV_NONE: u32 = 4294967295
@@ -111,6 +118,7 @@ fn sv_vivified() -> SvVivified {
 fn sv_vivify() -> SvVivify {
 	return SvVivify {
 		learned: SV_VIVIFY_LEARNED,
+		given: SV_VIVIFY_GIVEN,
 		did: [sv_vivified(), sv_vivified()],
 		probes: 0,
 		reused: 0,
@@ -211,6 +219,11 @@ impl SvSat {
 			let third = self.vivify_learned(tier2 + 1, 4294967295)
 			self.vivify_each(third, base + share)
 		}
+		let rest = spent * self.inproc.vivify.given / 1000
+		if rest > 0 && !self.refuted {
+			let query = self.vivify_given()
+			self.vivify_each(query, base + share + rest)
+		}
 		self.vivify_back(0)
 		self.inproc.vivify.propagations += self.stats.propagations - base
 		self.stats.propagations = base
@@ -283,6 +296,40 @@ impl SvSat {
 		}
 		keys.sort_by(fn(a, b) { sv_viv_before(ranks, a, b).compare(0) })
 		return keys.iter().map(fn(k) { k.clause }).collect()
+	}
+
+	/// The clauses of the query of three or more literals, by the rank of
+	/// their most frequent literal, then by place. Where no round left one of
+	/// them, all count as left.
+	fn vivify_given(ref mut self) -> Vec[u32] {
+		// Each as `not left << 62 | rank << 32 | place`.
+		let fresh: i64 = 4611686018427387904
+		let mut keys: Vec[i64] = []
+		let mut left = false
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 3) == 0 && size > 2 {
+				let mut rank: i64 = 1073741823
+				for l in self.arena[c + 3..<c + 3 + size] {
+					let own = self.inproc.vivify.rank[l as i64] as i64
+					if own < rank {
+						rank = own
+					}
+				}
+				let armed = self.vivify_armed(self.clause_id(c))
+				left = left || armed
+				keys.push(rank * 4294967296 + c + if armed { 0 } else { fresh })
+			}
+			c += size + 3
+		}
+		if !left {
+			for k in keys {
+				self.vivify_arm(self.clause_id(k % 4294967296), true)
+			}
+		}
+		keys.sort()
+		return keys.iter().map(fn(k) { (k % 4294967296) as u32 }).collect()
 	}
 
 	/// Undoes the levels above `level`, all of them probes.
@@ -702,29 +749,29 @@ impl SvSat {
 			}
 			return
 		}
-		if (r & 1) == 0 {
-			return
-		}
-		self.inproc.promoted += 1
+		// The lists say whether it is a learned one still: a reason made before
+		// it was promoted holds the old tag.
 		let b = sv_two_other(r)
-		let id = sv_two_id(r)
+		let tag = sv_two_tag(sv_two_id(r), true)
 		for i in 0..<self.binaries.len(b as i64) {
 			let w = self.binaries.at(b as i64, i)
-			if (w.clause >> 1) == id {
-				let a = w.blocker as i64
-				self.binaries.set(b as i64, i, SvWatch { clause: w.clause - 1, blocker: w.blocker })
-				for j in 0..<self.binaries.len(a) {
-					let x = self.binaries.at(a, j)
-					if (x.clause >> 1) == id {
-						self.binaries.set(
-							a,
-							j,
-							SvWatch { clause: x.clause - 1, blocker: x.blocker },
-						)
-						break
-					}
-				}
-				break
+			if w.clause == tag {
+				self.binaries.set(b as i64, i, SvWatch { clause: tag - 1, blocker: w.blocker })
+				self.vivify_retag(w.blocker, tag)
+				self.inproc.promoted += 1
+				return
+			}
+		}
+	}
+
+	/// Makes the learned binary clause tagged `tag` one of the query in the
+	/// list of literal `l`.
+	fn vivify_retag(ref mut self, l: u32, tag: u32) {
+		for i in 0..<self.binaries.len(l as i64) {
+			let w = self.binaries.at(l as i64, i)
+			if w.clause == tag {
+				self.binaries.set(l as i64, i, SvWatch { clause: tag - 1, blocker: w.blocker })
+				return
 			}
 		}
 	}
@@ -776,6 +823,7 @@ fn sv_viv_test(vars: u32, clauses: Vec[Vec[u32]], lits: Vec[u32], hints: Vec[u32
 	s.add_clause(lits, id, 2, true)
 	s.stats.propagations = 100
 	s.inproc.vivify.learned = 1000000
+	s.inproc.vivify.given = 0
 	s.vivify()
 	let d = ref s.inproc.vivify.did[1]
 	let mut out = f"{d.shortened} {d.literals} {d.subsumed} {d.implied}:"
@@ -827,6 +875,76 @@ test "vivification: a learned clause the others imply is deleted" {
 	assert(got == "0 0 0 1:; 100 0 the log ends without the empty clause")
 }
 
+// `sv_viv_test` for the clauses of the query: what vivification did to them,
+// and the live clauses of the query of three or more literals.
+fn sv_viv_test_given(q: ref SvQuery, mut s: SvSat) -> String {
+	s.stats.propagations = 100
+	s.inproc.vivify.learned = 0
+	s.inproc.vivify.given = 1000000
+	s.vivify()
+	let d = ref s.inproc.vivify.did[0]
+	let mut out = f"{d.shortened} {d.literals} {d.subsumed} {d.implied}:"
+	let mut c: i64 = 0
+	while c < s.arena.len() {
+		let size = s.arena[c] as i64
+		if (s.arena[c + 1] & 3) == 0 {
+			let mut sorted = s.arena[c + 3..<c + 3 + size].clone()
+			sorted.sort()
+			out = out + f" {sorted.iter().join(",")}"
+		}
+		c += size + 3
+	}
+	let v = sv_check(q, s.book.log.steps)
+	return out + f"; {v.reason}"
+}
+
+test "vivification: a clause of the query leaves out its last literal" {
+	// x0 | x1 | x2 is x0 | x1: with x2 true, x3 is, and x4 true and false.
+	let q = sv_sat_test_query(6, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)],
+		[sv_sat_test_neg(2), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(0), sv_sat_test_neg(3), sv_sat_test_pos(4)],
+		[sv_sat_test_pos(1), sv_sat_test_neg(3), sv_sat_test_neg(4)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	let got = sv_viv_test_given(q, s)
+	assert(got == "1 1 0 0: 0,7,8 2,7,9; the log ends without the empty clause")
+}
+
+test "vivification: the learned clause in the place of one of the query stays" {
+	let q = sv_sat_test_query(4, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_neg(3)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	let id = s.book.log.learn([sv_sat_test_pos(0), sv_sat_test_pos(1)], [1, 2])
+	s.add_clause([sv_sat_test_pos(0), sv_sat_test_pos(1)], id, 1, true)
+	let got = sv_viv_test_given(q, s)
+	assert(got == "0 0 3 0:; the log ends without the empty clause")
+	assert(s.inproc.promoted == 1 && s.carried().len() == 0)
+}
+
+test "vivification: a clause of the query goes only where no learned one is needed" {
+	// x0 | x1 | x2 from the second and x2 | -x3, the latter learned or not. Where
+	// it is, it takes the place of the last two only after the first was tried.
+	for learned in [false, true] {
+		let q = sv_sat_test_query(5, [
+			[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)],
+			[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(3)],
+			[sv_sat_test_pos(2), sv_sat_test_neg(3), sv_sat_test_pos(4)],
+			[sv_sat_test_pos(2), sv_sat_test_neg(3), sv_sat_test_neg(4)],
+		])
+		let mut s = sv_sat_of(q) ?? return
+		let two = [sv_sat_test_pos(2), sv_sat_test_neg(3)]
+		let id = s.book.log.learn(two, [2, 3])
+		s.add_clause(two, id, 1, learned)
+		let got = sv_viv_test_given(q, s)
+		let want = if learned { "0 0 2 0: 0,2,4 0,2,6" } else { "0 0 2 1: 0,2,6" }
+		assert(got == want + "; the log ends without the empty clause")
+	}
+}
+
 test "vivification: random queries keep their answers" {
 	let mut sat = 0
 	let mut unsat = 0
@@ -844,6 +962,7 @@ test "vivification: random queries keep their answers" {
 		s.inproc.elim = if seed % 5 == 0 { 0 } else { 2 }
 		s.inproc.subsume = seed % 4 != 0
 		s.inproc.vivify.learned = 1000000
+		s.inproc.vivify.given = 1000000
 		let answer = s.solve(100000)
 		for d in s.inproc.vivify.did {
 			shortened += d.shortened

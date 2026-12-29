@@ -274,7 +274,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N]`
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N]`
 /// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
 /// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
@@ -289,7 +289,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496),
 /// clauses subsumed and strengthened between restarts unless `subsume=0` (#4437),
 /// learned clauses vivified within `vivify` per mille of the propagations
-/// (70, `0`: not at all, #4438);
+/// (70, `0`: not at all, #4438) and clauses of the query within `vivify_irr`
+/// (30);
 /// `keep=N` checks and drops the proof log each time it holds `N` numbers,
 /// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
@@ -308,6 +309,7 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut keep = SV_DIMACS_KEEP
 	let mut cut: i64 = 75
 	let mut vivify = SV_VIVIFY_LEARNED
+	let mut vivify_irr = SV_VIVIFY_GIVEN
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -342,6 +344,8 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				cut = value
 			} else if name == "vivify" {
 				vivify = value
+			} else if name == "vivify_irr" {
+				vivify_irr = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -375,6 +379,7 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		keep,
 		cut,
 		vivify,
+		vivify_irr,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")

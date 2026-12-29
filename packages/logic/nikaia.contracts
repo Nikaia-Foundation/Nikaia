@@ -2206,6 +2206,13 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."SvSat::vivify_given"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self) -> Vec[u32]"
+
 [fn."SvSat::vivify_hints"]
 sync = "inferred"
 panics = true
@@ -2260,6 +2267,12 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, r: i64)"
+
+[fn."SvSat::vivify_retag"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32, tag: u32)"
 
 [fn."SvSat::vivify_settle"]
 sync = "inferred"
@@ -7582,7 +7595,7 @@ locks = "?"
 panics = true
 places = true
 views = ["cnf: borrowed"]
-signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, cut: i64, vivify: i64, stats: bool) -> String"
+signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, cut: i64, vivify: i64, vivify_irr: i64, stats: bool) -> String"
 
 [fn."sv_dimacs_line"]
 pub = true
@@ -11784,6 +11797,13 @@ panics = true
 places = true
 signature = "(vars: u32, keep clauses: Vec[Vec[u32]], keep lits: Vec[u32], keep hints: Vec[u32]) -> String"
 
+[fn."sv_viv_test_given"]
+sync = "inferred"
+panics = true
+places = true
+views = ["q: borrowed"]
+signature = "(q: ref SvQuery, mut s: SvSat) -> String"
+
 [fn."sv_vivified"]
 sync = "inferred"
 panics = false
@@ -13659,7 +13679,7 @@ copies = true
 
 [type."SvVivify"]
 pub = true
-fields = ["pub learned: i64", "pub did: Vec[SvVivified]", "pub probes: i64", "pub reused: i64", "pub propagations: i64", "order: Vec[u32]", "rank: Vec[u32]", "armed: Vec[u64]", "out: Vec[u32]", "met: Vec[u32]", "reasons: Vec[i64]", "uses_learned: bool", "by: i64"]
+fields = ["pub learned: i64", "pub given: i64", "pub did: Vec[SvVivified]", "pub probes: i64", "pub reused: i64", "pub propagations: i64", "order: Vec[u32]", "rank: Vec[u32]", "armed: Vec[u64]", "out: Vec[u32]", "met: Vec[u32]", "reasons: Vec[i64]", "uses_learned: bool", "by: i64"]
 compares = true
 equates = true
 hashes = true
@@ -13757,6 +13777,9 @@ type = "ref String"
 
 [const."SV_TRUE"]
 type = "u32"
+
+[const."SV_VIVIFY_GIVEN"]
+type = "i64"
 
 [const."SV_VIVIFY_LEARNED"]
 type = "i64"

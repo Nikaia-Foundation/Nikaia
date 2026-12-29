@@ -1,7 +1,7 @@
 definitions over 150/600 seed 7, elim=0: unsat, eliminated 0, clauses removed 0, resolvents 0
-definitions over 150/600 seed 7, elim=1: unsat, eliminated 902, clauses removed 4070, resolvents 1360
+definitions over 150/600 seed 7, elim=1: unsat, eliminated 902, clauses removed 4067, resolvents 1359
 definitions over 170/610 seed 2, elim=0: sat, eliminated 0, clauses removed 0, resolvents 0
-definitions over 170/610 seed 2, elim=1: sat, eliminated 683, clauses removed 2917, resolvents 868
+definitions over 170/610 seed 2, elim=1: sat, eliminated 683, clauses removed 2907, resolvents 863
 pigeonhole 6-into-5, elim=0: unsat, eliminated 0, clauses removed 0, resolvents 0
 pigeonhole 6-into-5, elim=1: unsat, eliminated 0, clauses removed 0, resolvents 0
 pigeonhole 7-into-6, elim=0: unsat, eliminated 0, clauses removed 0, resolvents 0
