@@ -1,0 +1,57 @@
+// A text made in a chain and cut there, the pieces collected into a list the
+// function hands back: the caller keeps the text, as it does where the text
+// has a name of its own (#5777).
+
+struct Line {
+	words: Vec[String],
+	n: i64,
+}
+
+fn text(n: i64) -> String { return f"x{n} y z" }
+
+fn words(n: i64) -> Vec[String] {
+	let words: Vec[String] = text(n).split(" ").collect()
+	return words
+}
+
+fn shorter(n: i64) -> Vec[String] {
+	let mut words: Vec[String] = text(n).split(" ").collect()
+	words.pop()
+	if words.len() == 0 || !words[0].ends_with("1") { return [] }
+	return words
+}
+
+fn trimmed(n: i64) -> Vec[String] {
+	let words: Vec[String] = f" a{n} , b ".split(",").map(fn(w) { w.trim() }).collect()
+	return words
+}
+
+fn assigned(n: i64) -> Vec[String] {
+	let mut words: Vec[String] = []
+	if n > 0 { words = text(n).split(" ").collect() }
+	return words
+}
+
+fn line(n: i64) -> Line {
+	let words: Vec[String] = text(n).split(" ").collect()
+	return Line { words: words, n: n }
+}
+
+// A piece copied is a text of its own: nothing is kept.
+fn first(n: i64) -> String {
+	let words: Vec[String] = text(n).split(" ").collect()
+	return words[0].clone()
+}
+
+fn main() throws {
+	println(words(1).join("+"))
+	println(f"{shorter(1).join("+")} {shorter(2).len()}")
+	println(trimmed(1).join("+"))
+	println(f"{assigned(1).join("+")} {assigned(0).len()}")
+	let mut all: Vec[Vec[String]] = []
+	for n in 0..<3 { all.push(words(n)) }
+	for list in all { println(list.join("+")) }
+	let held = line(4)
+	println(f"{held.words.join("+")} {held.n}")
+	println(first(5))
+}

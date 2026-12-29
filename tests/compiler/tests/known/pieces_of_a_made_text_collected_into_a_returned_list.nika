@@ -1,9 +1,0 @@
-// Known defect: The pieces of a text made in the same expression, collected into a list that is returned, are an internal compiler error (NK1343) (#5777)
-fn text(n: i64) -> String { return f"x{n} y" }
-
-fn words(n: i64) -> Vec[String] {
-	let words: Vec[String] = text(n).split(" ").collect()
-	return words
-}
-
-fn main() throws { println(words(1).join("+")) }
