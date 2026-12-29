@@ -29,6 +29,14 @@ impl<'a, C> ParseInputOf<'a, C> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn rest(&self) -> &'a str { self.text.rest() }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn take(&mut self, n: i64) -> &'a str {
+        let start = self.text.at();
+        let end = match nikaia_std::text::forward_bytes(&self.text.text(), start, n) { Some(__nikaia_value) => __nikaia_value, None => panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 74, "cannot take {} bytes: past the end or inside a character", __nikaia_f0)) };
+        self.text.go(end);
+        self.text.text().between(start, end)
+    }
 }
 
 impl<'a, C> ParserInput for ParseInputOf<'a, C> {
@@ -60,6 +68,13 @@ impl<'a, C> ParseBytesOf<'a, C> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn new(source: &'a [u8], state: C) -> ParseBytesOf<'a, C> { ParseBytesOf { source: &source, at: 0, state } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn take(&mut self, n: i64) -> Bytes {
+        let start = self.at;
+        self.advance(n);
+        nikaia_std::bytes::Bytes::from(nikaia_std::index::get(&self.source, nikaia_std::index::part(start..self.at)))
+    }
 }
 
 impl<'a, C> ParserInput for ParseBytesOf<'a, C> {
@@ -163,6 +178,31 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut input = ParseBytesOf::new(&"ab;cd".as_bytes(), 0);
+    let first = input.take(2);
+    input.advance(1);
+    let second = input.take(2);
+    if !(first == "ab".as_bytes()) { nikaia_std::abort::assertion_failed("assert(first == \"ab\".bytes)", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ("\"ab\".bytes", (&&nikaia_std::abort::Operand(&("ab".as_bytes()))).shown()), ]) };
+    if !(second == "cd".as_bytes()) { nikaia_std::abort::assertion_failed("assert(second == \"cd\".bytes)", None, &[("second", (&&nikaia_std::abort::Operand(&(second))).shown()), ("\"cd\".bytes", (&&nikaia_std::abort::Operand(&("cd".as_bytes()))).shown()), ]) };
+    match ((input.offset()), ) { (__nikaia_left, ) => if !(__nikaia_left == 5) { nikaia_std::abort::assertion_failed("assert(input.offset() == 5)", None, &[("input.offset()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    let none = input.take(0);
+    if !(none.is_empty()) { nikaia_std::abort::assertion_failed("assert(none.is_empty())", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut input = ParseInputOf::new("hällo", 0);
+    let first = input.take(3);
+    let second = input.take(3);
+    if !(first == "hä") { nikaia_std::abort::assertion_failed("assert(first == \"hä\")", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
+    if !(second == "llo") { nikaia_std::abort::assertion_failed("assert(second == \"llo\")", None, &[("second", (&&nikaia_std::abort::Operand(&(second))).shown()), ]) };
+    match ((input.offset()), ) { (__nikaia_left, ) => if !(__nikaia_left == 6) { nikaia_std::abort::assertion_failed("assert(input.offset() == 6)", None, &[("input.offset()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    let none = input.take(0);
+    if !(none == "") { nikaia_std::abort::assertion_failed("assert(none == \"\")", None, &[("none", (&&nikaia_std::abort::Operand(&(none))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let text = there_and_back(&mut ParseInputOf::new("hallo", 0));
     let bytes = there_and_back(&mut ParseBytesOf::new(&"hallo".as_bytes(), 0));
     match (&(vec![2, 3, 0, 5]), ) { (__nikaia_right, ) => if !(text == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(text == [2, 3, 0, 5]; message: \"over text\")", Some(&("over text")), &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ("[2, 3, 0, 5]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
@@ -170,7 +210,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut input = ParseInputOf::new("ab", 1);
     let start = input.kept();
     input.advance(1);
@@ -181,7 +221,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let failed: ErrMode<i64> = ErrMode::Backtrack(4);
     if !(failed.is_backtrack()) { nikaia_std::abort::assertion_failed("assert(failed.is_backtrack())", None, &[]) };
     let decided = failed.cut();
@@ -192,7 +232,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let near = ParseError::fail(1, &"bc".as_bytes(), "near");
     let far = ParseError::fail(2, &"c".as_bytes(), "far");
     let both = near.or(far);
@@ -200,7 +240,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let both = (EmptyError {  }).or(EmptyError {  });
     match (&(both.into_parse_error()), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(both.into_parse_error() == null)", None, &[("both.into_parse_error()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
@@ -212,10 +252,12 @@ pub(crate) fn input_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std:
     vec![
         ("input::an_input_over_text_counts_its_offset_in_bytes", __nikaia_test_0),
         ("input::an_input_over_bytes_moves_on_and_shows_what_is_left", __nikaia_test_1),
-        ("input::both_inputs_go_back_to_a_kept_place", __nikaia_test_2),
-        ("input::going_back_leaves_the_context_as_the_parse_left_it", __nikaia_test_3),
-        ("input::a_failure_is_turned_into_a_decided_one_and_back", __nikaia_test_4),
-        ("input::a_choice_reports_the_alternative_that_got_further", __nikaia_test_5),
-        ("input::a_choice_of_the_fast_pass_says_nothing", __nikaia_test_6),
+        ("input::what_is_taken_from_bytes_stays_while_the_input_goes_on", __nikaia_test_2),
+        ("input::what_is_taken_from_text_stays_while_the_input_goes_on", __nikaia_test_3),
+        ("input::both_inputs_go_back_to_a_kept_place", __nikaia_test_4),
+        ("input::going_back_leaves_the_context_as_the_parse_left_it", __nikaia_test_5),
+        ("input::a_failure_is_turned_into_a_decided_one_and_back", __nikaia_test_6),
+        ("input::a_choice_reports_the_alternative_that_got_further", __nikaia_test_7),
+        ("input::a_choice_of_the_fast_pass_says_nothing", __nikaia_test_8),
     ]
 }

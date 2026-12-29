@@ -61,6 +61,17 @@ impl[C] ParseInputOf[C] {
 	pub fn rest(self) -> String from self sync {
 		return self.text.rest()
 	}
+
+	/// The next `n` bytes as text, and moves past them: a view of the source,
+	/// not of the input, so it stays while the parse goes on. It stops the
+	/// program where `advance` does.
+	pub fn take(mut self, n: i64) -> String sync {
+		let start = self.text.at()
+		let end = start.forward(bytes: n) ??
+			panic(f"cannot take {n} bytes: past the end or inside a character")
+		self.text.go(end)
+		return self.text.text().between(start, end)
+	}
 }
 
 impl[C] ParserInput for ParseInputOf[C] {
@@ -104,6 +115,15 @@ impl[C] ParseBytesOf[C] {
 	/// `source` from its start.
 	pub fn new(source: Bytes, keep state: C) -> ParseBytesOf[C] sync {
 		return ParseBytesOf { source: source, at: 0, state: state }
+	}
+
+	/// The next `n` bytes, and moves past them: a view of the source, not of
+	/// the input, so it stays while the parse goes on. It stops the program
+	/// where `advance` does.
+	pub fn take(mut self, n: i64) -> Bytes sync {
+		let start = self.at
+		self.advance(n)
+		return self.source[start..<self.at]
 	}
 }
 
@@ -228,6 +248,29 @@ test "an input over bytes moves on and shows what is left" {
 	assert(input.rest_bytes() == "bc".bytes)
 	input.advance(2)
 	assert(input.rest_bytes().is_empty())
+}
+
+test "what is taken from bytes stays while the input goes on" {
+	let mut input = ParseBytesOf("ab;cd".bytes, 0)
+	let first = input.take(2)
+	input.advance(1)
+	let second = input.take(2)
+	assert(first == "ab".bytes)
+	assert(second == "cd".bytes)
+	assert(input.offset() == 5)
+	let none = input.take(0)
+	assert(none.is_empty())
+}
+
+test "what is taken from text stays while the input goes on" {
+	let mut input = ParseInputOf("hällo", 0)
+	let first = input.take(3)
+	let second = input.take(3)
+	assert(first == "hä")
+	assert(second == "llo")
+	assert(input.offset() == 6)
+	let none = input.take(0)
+	assert(none == "")
 }
 
 test "both inputs go back to a kept place" {
