@@ -37,7 +37,7 @@
 //   heap; a focused mode (restarts on glue, saved phases) and a stable mode
 //   (Luby restarts in large units, target phases, rephasing, one kind of it
 //   the local walk of `sv_probsat.nika`) taking turns.
-// * **The clause database** is reduced at a restart, first after 2000
+// * **The clause database** is reduced at a restart, first after 1000
 //   conflicts, then at intervals each 300 longer: a learned clause that
 //   analysis reads is marked as used and its glue (the number of decision
 //   levels of its literals) lowered where it now spans fewer; the clauses
@@ -493,7 +493,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			added: 0,
 		},
 		refuted: false,
-		reduce_first: 2000,
+		reduce_first: 1000,
 		reduce_step: 300,
 		reduce_cut: 75,
 		used_glue: [],

@@ -1808,6 +1808,48 @@ other, and is the one to read. The seconds of the files that differ there:
 * **The 22 files were chosen because one of the settings had solved them**, so
   the second row says nothing about the other 106.
 
+### 7.13 The learned clauses in use stay (#5683)
+
+After Tactix's `reduce`: analysis marks a learned clause it reads as used and
+lowers its glue where its literals now stand on fewer levels. A reduction keeps
+the clauses used of late, by two limits read off a histogram of the used glues,
+and deletes `cut` percent of the others, the worst glue and then the largest
+first. The setting `cut=N` changes it; 75 is the default.
+
+Measured on 2026-12-29 with 60 s for each file, three runs side by side on an
+otherwise idle machine, the first reduction after 1000 conflicts. "Root" is
+Tactix's interval, which grows with the square root of the number of
+reductions; without it each interval is 300 conflicts longer than the last. On
+28 files of the sample of #4071:
+
+| variant | solved | PAR-2 | termination-analysis: conflicts | seconds | belpyramid-puzzle: conflicts | set-covering: conflicts |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| before | 21 | 39.0 s | 644,142 | 47.4 | 45,876 | 188,066 |
+| cut 50 | 20 | 47.1 s | 433,360 | 55.8 | 33,524 | 125,141 |
+| cut 50, root | 17 | 55.4 s | 365,146 | 33.4 | 35,680 | 123,429 |
+| **cut 75** | 22 | 39.1 s | 482,849 | 57.0 | 36,571 | 131,844 |
+| cut 75, root | 21 | 44.9 s | 477,817 | 41.6 | 37,290 | 131,538 |
+
+One run of a file is mostly luck, so 23 files also ran in three scrambled
+copies each (variables renamed, clauses in another order): 69 runs for each
+variant, and no two answers disagree. The conflicts and seconds are geometric
+means over the 18 runs that every variant solved:
+
+| variant | solved | PAR-2 | conflicts | seconds | satisfiable (45): solved | PAR-2 | unsatisfiable (12): solved | PAR-2 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| before | 34 | 69.2 s | 65,834 | 5.53 | 24 | 64.8 s | 10 | 34.9 s |
+| cut 50 | 29 | 76.0 s | 47,251 | 4.67 | 20 | 73.7 s | 9 | 40.5 s |
+| cut 50, root | 28 | 77.9 s | 64,665 | 6.43 | 19 | 76.6 s | 9 | 40.3 s |
+| **cut 75** | 34 | 70.4 s | 50,178 | 4.92 | 24 | 67.3 s | 10 | 32.6 s |
+| cut 75, root | 29 | 77.9 s | 59,245 | 5.38 | 17 | 81.7 s | 12 | 21.1 s |
+
+* **It saves about a quarter of the conflicts, and solves no more files**
+  within 60 s: 34 of the 69 runs before and after.
+* **Deleting half is worse than deleting 75 %**: fewer conflicts, but five runs
+  fewer solved.
+* **The square-root interval is left out.** It solves two unsatisfiable runs
+  more and seven satisfiable ones fewer.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
@@ -1902,7 +1944,7 @@ as well as ideas: a file that closely follows one of them names it, the commit
 and its copyright line in its head comment, and the full licence text stands
 in `packages/logic/NOTICE`. From the others we take ideas only. So far two
 files follow Tactix that closely: `sv_subsume.nika` (#4437), and in `sv_sat.nika`
-which learned clauses a reduction keeps (section 7.12, #5683).
+which learned clauses a reduction keeps (section 7.13, #5683).
 
 ### 8.4 What we take
 
