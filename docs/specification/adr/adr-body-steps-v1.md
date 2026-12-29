@@ -95,6 +95,10 @@ rows. Each kind of cell is one column, indexed by the row's number.
 * A pass that has to try or repeat does so in memory of its own and fills the
   cell when it has decided. A type of which a part is known refers to an open
   cell for the rest.
+* **Whether a value is one of its own or a view is not in the type the check
+  works out.** It is a cell of D7, beside the type. A `ref T` that is written,
+  in a signature or a field, stays a part of the type: it stands in the source
+  and is known before any body.
 
 ### D3 - There are ten kinds of row.
 
@@ -177,6 +181,26 @@ column it does not name, stops the compiler's own build.
 
 So the type check cannot read who owns what: it needs rows, names and
 declarations, and it goes over a body once.
+
+**The ledger line of a function is in the list too**, each entry (`keeps`,
+`borrows`) as a column of its own. It is worked out by D7, so the type check of
+a caller does not read it either. Otherwise the circle comes back from one
+function to the next.
+
+Today there is a circle. In
+
+```nika
+let n = s.part
+let q = if own { n } else { P { a: [] } }
+out.push(n)
+```
+
+with `s` a `mut` parameter, the `push` decides that `n` takes the part, and the
+`if` is a `P`. Without the `push` the name `n` is a view, and the type of the
+`if` above it is unknown. With the view out of the type it is a `P` both times,
+and D7 says whether the two sides fit together. So the refusals that compare a
+view with a value of its own (`NK1102` for one) are said by D7, not by the type
+check.
 
 ### D6 - Rows are never rebuilt; what is put in is appended.
 
@@ -364,6 +388,9 @@ The compiler runs the right side first until this is built.
   would read the rows.
 * In which proof assistant the theorem of D11 is proved.
 * What an editor shows inside a broken body, completion for example.
+* Whether the choice of a method anywhere needs to know that the value it is
+  called on is a view. If it does, D2's cell for it is not enough. It is
+  checked before the type check is moved (step 17 of the roadmap).
 
 ## 6. Rejected
 
@@ -386,3 +413,8 @@ The compiler runs the right side first until this is built.
   target is not held while the right side runs, D14 gives too.
 * **A row for a syntax error.** Every reader and the proof would have a case
   for something no program that runs contains.
+* **A column its own pass may write several times until it is closed.** The
+  circles lie between two passes, where it does not help. Inside one pass the
+  notes of the search have another shape than the column (facts per place and
+  point, not one result per row), so nothing is saved, and a cell filled twice
+  would no longer be found.
