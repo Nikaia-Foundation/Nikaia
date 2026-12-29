@@ -2292,7 +2292,15 @@ fn drive_close_pushed(before: String, pushed: String) throws {
 	if before == "" { return }
 	let got = process::command(
 		"git",
-		["log", "--format=%B", "--grep=^Fixes ", "--grep=^Reopens ", "--grep=(Fixes #", "--grep=(Reopens #", f"{before}..{pushed}"],
+		[
+			"log",
+			"--format=%B",
+			"--grep=^Fixes ",
+			"--grep=^Reopens ",
+			"--grep=(Fixes #",
+			"--grep=(Reopens #",
+			f"{before}..{pushed}",
+		],
 	).run()
 	if !got.ok { return }
 	let repo = drive_repo()
@@ -2930,6 +2938,8 @@ fn drive_round_filters(paths: Vec[String], whole: bool) -> Vec[String] throws {
 
 // The step that checks the examples of the guide and the website, with EXE.
 fn drive_pages_judged(mut reds: ref Vec[(String, String)], exe: String) throws {
+	let title = "nikaia test --project tests/page-examples"
+	if drive_step_known(title) { return }
 	let began = drive_now()
 	drive_log("LOCAL page examples")
 	let pages = process::command(
@@ -2942,7 +2952,7 @@ fn drive_pages_judged(mut reds: ref Vec[(String, String)], exe: String) throws {
 	let said = pages.stdout + pages.stderr
 	drive_judged(
 		reds,
-		"nikaia test --project tests/page-examples",
+		title,
 		pages.ok,
 		said,
 		drive_tail(said, 60),
@@ -2957,6 +2967,8 @@ fn drive_filters_judged(
 	filters: Vec[String],
 	whole: bool,
 ) throws {
+	let title = "nikaia test of the changed tests, scripts and areas"
+	if drive_step_known(title) { return }
 	let mut tests: String = ""
 	for f in filters { tests = tests + f" --filter '{f}'" }
 	let began = drive_now()
@@ -2980,7 +2992,7 @@ fn drive_filters_judged(
 	}
 	drive_judged(
 		reds,
-		"nikaia test of the changed tests, scripts and areas",
+		title,
 		said == "",
 		said,
 		drive_tail(said, 400),
@@ -3134,58 +3146,63 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		}
 	}
 	let mut began = drive_now()
-	drive_log("LOCAL perfgate --digests")
-	let digests = process::command(
-		"sh",
-		["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"],
-	).run()
-	let mut said = digests.stdout + digests.stderr
-	drive_judged(
-		reds,
-		"nikaia run scripts/perfgate.nika -- --digests",
-		digests.ok,
-		said,
-		drive_tail(said, 60),
-		began,
-	)
+	let mut said: String = ""
+	let digested = "nikaia run scripts/perfgate.nika -- --digests"
+	if !drive_step_known(digested) {
+		drive_log("LOCAL perfgate --digests")
+		let digests = process::command(
+			"sh",
+			["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"],
+		).run()
+		said = digests.stdout + digests.stderr
+		drive_judged(reds, digested, digests.ok, said, drive_tail(said, 60), began)
+	}
 	drive_filters_judged(reds, drive_round_filters(paths, whole), whole)
 	if drive_repairing() && !whole { return reds }
 	let mut skips: String = ""
 	let heavy = drive_heavy_tests()
 	for name in heavy { skips = skips + f" --skip '{name}'" }
-	began = drive_now()
-	drive_log(f"LOCAL tests of it (all but {heavy.len()} heavy)")
 	let accepted = drive_abs("target/drive-accepted")
-	let dump = if whole {
-		f"rm -rf '{accepted}' && mkdir -p '{accepted}' && NIKAIA_DUMP_ACCEPTED='{accepted}' "
-	} else { "" }
-	let out = process::command(
-		"sh",
-		[
-			"-c",
-			f"{{ {dump}cargo test -q --profile fast -p nikaia --test it -- --exact{skips}; }} 2>&1",
-		],
-	).run()
-	said = out.stdout + out.stderr
-	drive_judged(reds, "cargo test --test it", out.ok, said, drive_tail(said, 60), began)
+	// The sweep after it needs what a whole run of it wrote down.
+	let mut tested = (!whole || fs::exists("target/drive-accepted", drive_here()))
+		&& drive_step_known("cargo test --test it")
+	if !tested {
+		began = drive_now()
+		drive_log(f"LOCAL tests of it (all but {heavy.len()} heavy)")
+		let dump = if whole {
+			f"rm -rf '{accepted}' && mkdir -p '{accepted}' && NIKAIA_DUMP_ACCEPTED='{accepted}' "
+		} else { "" }
+		let out = process::command(
+			"sh",
+			[
+				"-c",
+				f"{{ {dump}cargo test -q --profile fast -p nikaia --test it -- --exact{skips}; }} 2>&1",
+			],
+		).run()
+		tested = out.ok
+		said = out.stdout + out.stderr
+		drive_judged(reds, "cargo test --test it", out.ok, said, drive_tail(said, 60), began)
+	}
 	if whole {
 		// Tests that ended red may have left programs out: then an entry of
 		// the allow-list the dump lacks says nothing.
-		let part = if out.ok { "" } else { "NIKAIA_SWEEP_PART=1 " }
+		let part = if tested { "" } else { "NIKAIA_SWEEP_PART=1 " }
 		drive_plain(
 			reds,
 			"cargo test --test it accepted_sweep:: --ignored",
 			f"{part}NIKAIA_DUMP_ACCEPTED='{accepted}' cargo test -q --profile fast -p nikaia --test it -- accepted_sweep:: --ignored",
 		)
 	}
-	began = drive_now()
-	drive_log("LOCAL nikaia test --std")
-	let std = process::command(
-		"sh",
-		["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"],
-	).run()
-	said = std.stdout + std.stderr
-	drive_judged(reds, "nikaia test --std", std.ok, said, drive_tail(said, 60), began)
+	if !drive_step_known("nikaia test --std") {
+		began = drive_now()
+		drive_log("LOCAL nikaia test --std")
+		let std = process::command(
+			"sh",
+			["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"],
+		).run()
+		said = std.stdout + std.stderr
+		drive_judged(reds, "nikaia test --std", std.ok, said, drive_tail(said, 60), began)
+	}
 	if whole || drive_guide_touched(paths) || drive_crates_touched(paths) {
 		drive_pages_judged(reds, exe.clone())
 	}
@@ -3263,6 +3280,11 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 			gb: 1,
 		})
 	}
+	let mut known: Vec[String] = []
+	for w in waiting {
+		if drive_step_known(w.title) { known.push(w.title.clone()) }
+	}
+	waiting.retain(fn(w) { !known.contains(w.title) })
 	// `--check` answers nothing new for a directory whose refresh failed, and
 	// the work gate needs the log of a green check.
 	let refreshed = whole || !fs::exists(drive_ledgers_failed(), drive_here())
@@ -3279,7 +3301,11 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 			drive_now(),
 		)
 	}
-	if refreshed && (whole || drive_work_touched(paths)) {
+	// Green before the stop only with the log it left, for the work gate.
+	let ledgers = "nikaia run scripts/ledgers.nika -- --check"
+	if refreshed
+		&& (whole || drive_work_touched(paths))
+		&& !(fs::exists(drive_work_log(), drive_here()) && drive_step_known(ledgers)) {
 		// The work gate's log is built as CI's ledgers shard builds it: one
 		// `--locked` build per ledger directory (`ledgers.nika -- --check`).
 		// The refresh's unlocked builds prove a package again in every
@@ -3302,7 +3328,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		if !ok { logged = false }
 		drive_judged(
 			reds,
-			"nikaia run scripts/ledgers.nika -- --check",
+			ledgers,
 			ok,
 			text,
 			drive_tail(text, 60) + "\n(the work gate not run: it needs the log of a green check)",
@@ -3319,7 +3345,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 			drive_now(),
 		)
 	} else if logged && (whole || drive_work_touched(paths)) && fs::exists(drive_work_log(),
-		drive_here()) {
+		drive_here()) && !drive_step_known("nikaia run scripts/workgate.nika") {
 			began = drive_now()
 			drive_log("LOCAL workgate")
 			let work = process::command(
@@ -3351,6 +3377,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 // Runs the shell COMMAND, the step TITLE of a round, to its end and judges it
 // (drive_judged). A tool that is not there is an error of the command: red.
 fn drive_plain(mut reds: ref Vec[(String, String)], title: String, command: String) throws {
+	if drive_step_known(title) { return }
 	let began = drive_now()
 	drive_log(f"LOCAL {title}")
 	let out = process::command("sh", ["-c", f"{{ {command}; }} 2>&1"]).run()
@@ -3365,6 +3392,42 @@ fn drive_red_noted(title: String, command: String) throws {
 	let list = drive_package_reds()
 	if !fs::exists(list, drive_here()) || command.contains("\n") { return }
 	drive_append(list, f"{title}\t{command}")
+}
+
+// The titles of the steps a stopped check of a package had green, where this
+// process goes on with that check (drive_package_resume), and the pid of the
+// one that notes them; no title in any other round. A line not ended by a
+// newline is one a kill cut short.
+fn drive_steps_green() -> Vec[String] throws {
+	let mut titles: Vec[String] = drive_read(drive_package_steps()).split("\n").collect()
+	titles.pop()
+	if titles.len() == 0 || !titles[0].ends_with(f" {drive_pid()}") { return [] }
+	return titles
+}
+
+// Whether the step TITLE was green before the check was stopped, on this very
+// commit; then the log says so and the step does not run again. The compiler
+// is built all the same: another commit's may stand in `target/fast` by now,
+// and where it is current that takes a second.
+fn drive_step_known(title: String) -> bool throws {
+	if title == "cargo build" || !drive_steps_green().contains(title) { return false }
+	drive_log(f"LOCAL GREEN {title} (before the stop, on this commit)")
+	return true
+}
+
+// Notes the green step TITLE for a call after a stop. Not where the tree has a
+// change by now: a step that made one has to run again and show it.
+fn drive_step_noted(title: String) throws {
+	if drive_steps_green().len() == 0 || title.contains("\n") { return }
+	for l in process::command("git", ["status", "--porcelain"]).run().stdout.split("\n") {
+		if l == "" { continue }
+		let path = (l.strip_prefix(" M ") ?? "").clone()
+		if !(path == "nikaia.lock" || path.ends_with("/nikaia.lock"))
+			|| !drive_toolchain_only(".", path) {
+			return
+		}
+	}
+	drive_append(drive_package_steps(), title)
 }
 
 // The step TITLE of a round is over: its verdict and its seconds in the log at
@@ -3383,6 +3446,7 @@ fn drive_judged(
 	let took = drive_now() - began
 	if ok {
 		drive_log(f"LOCAL GREEN {title} ({took} s)")
+		drive_step_noted(title)
 		return
 	}
 	drive_log(f"LOCAL RED {title} ({took} s)\n{drive_red_lines(said)}")
@@ -7037,6 +7101,30 @@ fn drive_check_judge(code: String, out: String) -> (String, String) throws {
 	return ("incomplete", f"no verdict of the short checks (exit {code})")
 }
 
+// Whether the lock PATH differs in the worktree WT from what it has committed
+// in its `toolchain` line and nothing else.
+fn drive_toolchain_only(wt: String, path: String) -> bool throws {
+	let mut inside = false
+	let mut old = 0
+	let mut new = 0
+	let mut other = 0
+	for l in process::command(
+		"git",
+		["-C", wt.clone(), "diff", "-U0", "--", "./" + path],
+	).run().stdout.split("\n") {
+		if l.starts_with("@@ ") {
+			inside = true
+		} else if ! inside {
+			if l . starts_with ( "old mode " ) { other += 1 }
+		} else if l . starts_with ( "-toolchain = \"" ) {
+			old += 1
+		} else if l . starts_with ( "+toolchain = \"" ) { new += 1 } else if l != "" {
+			other += 1
+		}
+	}
+	return old == 1 && new == 1 && other == 0
+}
+
 // Takes back in the check worktree WT each `nikaia.lock` whose only difference
 // is its `toolchain` line: a build writes there the rustc of this machine,
 // which says nothing about the code tested. A lock that differs in anything
@@ -7047,25 +7135,7 @@ fn drive_check_toolchains(wt: String) throws {
 		["-C", wt.clone(), "diff", "--name-only"],
 	).run().stdout.split("\n") {
 		if path != "nikaia.lock" && !path.ends_with("/nikaia.lock") { continue }
-		let mut inside = false
-		let mut old = 0
-		let mut new = 0
-		let mut other = 0
-		for l in process::command(
-			"git",
-			["-C", wt.clone(), "diff", "-U0", "--", "./" + path.clone()],
-		).run().stdout.split("\n") {
-			if l.starts_with("@@ ") {
-				inside = true
-			} else if ! inside {
-				if l . starts_with ( "old mode " ) { other += 1 }
-			} else if l . starts_with ( "-toolchain = \"" ) {
-				old += 1
-			} else if l . starts_with ( "+toolchain = \"" ) { new += 1 } else if l != "" {
-				other += 1
-			}
-		}
-		if old == 1 && new == 1 && other == 0 {
+		if drive_toolchain_only(wt, path) {
 			process::command(
 				"git",
 				["-C", wt.clone(), "checkout", "-q", "--", "./" + path.clone()],
@@ -7371,6 +7441,10 @@ fn drive_package_left() -> String { return f"{drive_package_dir()}/left" }
 // The red steps of the package check that runs, a line `title<TAB>command`
 // each; there only while one runs (drive_package_green).
 fn drive_package_reds() -> String { return f"{drive_package_dir()}/red" }
+
+// The green steps of the package check that runs, for a call after a stop: a
+// line `<sha> <kind> <pid>`, then a title a line (drive_package_resume).
+fn drive_package_steps() -> String { return f"{drive_package_dir()}/green" }
 
 // What a package's check needs and this machine lacks, "" where all is there:
 // the tools its steps and the tests start. Two were found missing only by a
@@ -7862,6 +7936,30 @@ fn drive_package_fresh(
 	return 0
 }
 
+// Before the check of SHA, of KIND: goes on from the green steps of one that
+// was stopped (a kill, the 2 h of a background task) on the same commit, which
+// would else begin anew (package 29.12-2, stopped after two hours); of any other
+// check they are forgotten. A stop among the steps red before
+// (drive_package_first) has left them beside.
+fn drive_package_resume(sha: String, kind: String) throws {
+	let steps = drive_package_steps()
+	process::command(
+		"sh",
+		["-c", f"[ ! -f {steps}-first ] || mv -f {steps}-first {steps}"],
+	).run()
+	let mut lines: Vec[String] = drive_read(steps).split("\n").collect()
+	// What stands after the last newline: "", or a title a kill cut short.
+	lines.pop()
+	if lines.len() == 0 || !lines[0].starts_with(f"{sha} {kind} ") { lines = [""] }
+	let titles = lines.len() - 1
+	if titles > 0 {
+		println(f"PACKAGE {drive_short(sha)}: the last check was stopped; its {titles} green steps are not run again")
+	}
+	lines.remove(0)
+	lines.insert(0, f"{sha} {kind} {drive_pid()}")
+	fs::write(steps, drive_here(), lines.join("\n") + "\n")
+}
+
 // The check of HEAD, the commit SHA, for the package NAME, of KIND: `whole`
 // (drive_package_check), `scripts` (drive_package_check_scripts) or `short`,
 // the short one on what it changed since its parent.
@@ -7874,10 +7972,15 @@ fn drive_package_green(name: String, sha: String, kind: String) -> bool throws {
 	// What a check that was killed had noted counts as well.
 	let keep = f"cat {list} >> {list}-first 2>/dev/null; rm -f {list}"
 	process::command("sh", ["-c", keep.clone()]).run()
-	if kind != "short" { process::command("touch", [list.clone()]).run() }
+	if kind != "short" {
+		process::command("touch", [list.clone()]).run()
+		drive_package_resume(sha, kind)
+	}
 	let said = if kind == "whole" { drive_package_check() } else if kind == "scripts" {
 		drive_package_check_scripts()
 	} else { drive_merge_check(f"{sha}~1", sha.clone()) }
+	// It ended: the next one runs every step.
+	if kind != "short" { process::command("rm", ["-f", drive_package_steps()]).run() }
 	if said != "" { println(said) }
 	let mut why = said.split("\n").collect()[0].clone()
 	// The mark names a commit: what ran must be that commit's files.
@@ -7902,10 +8005,12 @@ fn drive_package_green(name: String, sha: String, kind: String) -> bool throws {
 // The steps that were red in the last check, before all others, each once: a
 // repair that does not hold shows in minutes, not after the hour the green
 // steps take. True when one is red again; then the check ends there. What is
-// green now runs once more with everything.
+// green now runs once more with everything, so none is noted meanwhile.
 fn drive_package_first(mut reds: ref Vec[(String, String)]) -> bool throws {
 	let list = f"{drive_package_reds()}-first"
 	if !fs::exists(list, drive_here()) { return false }
+	let steps = drive_package_steps()
+	process::command("mv", ["-f", steps.clone(), f"{steps}-first"]).run()
 	let mut done: Vec[String] = []
 	for line in drive_read(list).split("\n") {
 		let part: Vec[String] = line.split("\t").collect()
@@ -7915,6 +8020,7 @@ fn drive_package_first(mut reds: ref Vec[(String, String)]) -> bool throws {
 		drive_plain(reds, part[0].clone(), part[1].clone())
 	}
 	process::command("rm", ["-f", list]).run()
+	process::command("mv", ["-f", f"{steps}-first", steps]).run()
 	return reds.len() > 0
 }
 
@@ -8017,9 +8123,11 @@ fn drive_package_check_scripts() -> String throws {
 	}
 	drive_filters_judged(reds, filters, false)
 	if drive_guide_touched(changed) { drive_pages_judged(reds, exe) }
-	let began = drive_now()
-	let warned = drive_warnings(changed)
-	drive_judged(reds, "nikaia run scripts/warnings.nika", warned == "", warned, warned, began)
+	if !drive_step_known("nikaia run scripts/warnings.nika") {
+		let began = drive_now()
+		let warned = drive_warnings(changed)
+		drive_judged(reds, "nikaia run scripts/warnings.nika", warned == "", warned, warned, began)
+	}
 	return drive_reds_said(reds)
 }
 
@@ -8317,7 +8425,9 @@ fn drive_package_version_step(sha: String) -> bool throws {
 //   goes on under a new name (drive_integ_out). Elsewhere it has
 //   NIKAIA_DRIVE_REPAIR_MIN minutes (30), then the session is asked.
 //
-// It ends with exit 0 and `INTEGRATOR-DONE`, 3 where no lane is ready and it
+// Called without `--watch` it starts itself detached and watches, as `--watch
+// target/package --integrator` does (drive_attached). The run itself
+// ends with exit 0 and `INTEGRATOR-DONE`, 3 where no lane is ready and it
 // was not to wait, or 1 and one WAKE line (drive_integ_wake) where a model has
 // to decide; the same call goes on from what stands in target/package/ and on
 // origin. One at a time, in a checkout of its own.
@@ -13242,7 +13352,15 @@ fn drive_fixed_on_develop(numbers: Vec[String]) -> Vec[String] throws {
 	if numbers.len() == 0 { return [] }
 	let got = process::command(
 		"git",
-		["log", "-400", "--format=%B", "--grep=^Fixes ", "--grep=^Reopens ", "--grep=(Fixes #", "--grep=(Reopens #"],
+		[
+			"log",
+			"-400",
+			"--format=%B",
+			"--grep=^Fixes ",
+			"--grep=^Reopens ",
+			"--grep=(Fixes #",
+			"--grep=(Reopens #",
+		],
 	).run()
 	if !got.ok { return [] }
 	return drive_fixed_in(got.stdout, numbers)
@@ -14376,19 +14494,23 @@ fn drive_watch_scan(dir: String, seen: i64) -> Vec[String] throws {
 	return [f"{whole}", ""]
 }
 
+// Whether this driver ends with its caller (drive_attached_note).
+fn drive_attached() -> bool throws {
+	if (env::var("NIKAIA_DRIVE_DETACHED") ?? "") != ""
+		|| (env::var("NIKAIA_DRIVE_STARTED") ?? "") != "" {
+		return false
+	}
+	let sid = process::command("ps", ["-o", "sid=", "-p", drive_pid()]).run().stdout.trim().clone()
+	return sid != "" && sid != drive_pid()
+}
+
 // A driver that runs attached to its caller (#3965): not started by `--watch`
 // (NIKAIA_DRIVE_DETACHED) and not leading its own process session ends with
 // the background task that runs it, so it says so once on standard output
 // and goes on. A dry run and a run a RESTART started (NIKAIA_DRIVE_STARTED)
 // say nothing. The session id is read through `ps`, std having none.
 fn drive_attached_note(dry: bool) throws {
-	if dry
-		|| (env::var("NIKAIA_DRIVE_DETACHED") ?? "") != ""
-		|| (env::var("NIKAIA_DRIVE_STARTED") ?? "") != "" {
-		return
-	}
-	let sid = process::command("ps", ["-o", "sid=", "-p", drive_pid()]).run().stdout.trim().clone()
-	if sid == "" || sid == drive_pid() { return }
+	if dry || !drive_attached() { return }
 	println("drive: attached to the caller and ends with it; start it with --watch DIR")
 }
 
@@ -14453,6 +14575,15 @@ fn main() throws {
 		if lane_dir != "" && lane_dir.trim_end_matches("/") != drive_package_dir() {
 			println(f"refused: the integrator runs in {drive_package_dir()}, not in {lane_dir}")
 			process::exit(2)
+		}
+		// A package takes longer than the 2 h of a background task, which would
+		// end an attached run in the middle of a check: detached and watched.
+		if drive_attached() {
+			let mut passed: Vec[String] = []
+			if lane_dir == "" { passed.push(drive_package_dir()) }
+			for k in 1..<args.len() { passed.push(args[k].clone()) }
+			drive_watch(drive_package_dir(), passed)
+			return
 		}
 		drive_integrator(
 			if limited { max } else { 1 },

@@ -249,7 +249,10 @@ reports under *Briefs and reports*.
     (`ssh-keygen`, `cargo fmt`, `cargo clippy`, `std` for wasm32) and refuses
     with the missing ones, exit 2. **After a red check** the next one runs
     the steps that were red first and stops there if one is red again;
-    otherwise it runs everything once.
+    otherwise it runs everything once. **A check that was stopped** half way (a
+    kill, the 2 h of a background task) goes on when the same command is called
+    again on the same commit: the steps that were green (`target/package/green`)
+    are not run again. A new commit, or a check that ended, runs every step.
   * **Collecting and landing in one call** (owner, 2026-12-28):
     `--package --land --collect` waits until three marked lanes are there, or
     one that has waited three hours, or a priority one; takes the next free
@@ -267,7 +270,8 @@ reports under *Briefs and reports*.
     stand on the package, with `INTEGRATOR-DONE`; `main` is the red lane's. It
     ends before only with a `WAKE` line (*Woken only for what matters*); the
     same command goes on from there. One at a time, in a checkout of its own
-    without changes. With `--max` above 1 it keeps the script it started with.
+    without changes. `--integrator` without `--watch` starts the same detached
+    run and watches it. With `--max` above 1 it keeps the script it started with.
     It does by itself:
     * **A lane in conflict** is left out (`PACKAGE-LEFT`) until it is marked
       anew; the rest goes on.

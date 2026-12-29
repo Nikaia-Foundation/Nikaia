@@ -138,5 +138,14 @@ fn main() throws {
 		vars(dir, "60"),
 	)
 	// A STOP right after the start is no time limit: it ends the watch.
-	watch(nikaia, script, dir, at, "stop at once", "stop", quick)
+	watch(nikaia, script.clone(), dir, at, "stop at once", "stop", quick.clone())
+	// `--integrator` without `--watch` is started detached and watched too: it
+	// takes longer than a background task lives. The two variables say that
+	// this test's own driver is detached; the call here is not.
+	fs::write("mode", at, "dry\n")
+	let bare = process::command(nikaia, ["run", script, "--", "--integrator", "--max", "2"]).dir(
+		dir,
+	).envs(quick).env("NIKAIA_DRIVE_DETACHED", "").env("NIKAIA_DRIVE_STARTED", "").run()
+	println(f"== the integrator alone (exit {bare.code})\n{masked(bare.stdout)}")
+	println(fs::read_to_string("target/package/driver.out", at).trim())
 }

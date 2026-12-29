@@ -218,7 +218,11 @@ fn main() throws {
 	package(bench, "a build leaves a new file", ["24.12", "two", "three"])
 	fs::write("work/bin/built", tmp, "")
 	sh(work, "git clean -q -f packages; echo false > bin/build")
-	package(bench, "nothing builds: the lanes merged before are tried too", ["24.12", "two", "three"])
+	package(
+		bench,
+		"nothing builds: the lanes merged before are tried too",
+		["24.12", "two", "three"],
+	)
 	sh(work, "echo true > bin/build")
 	package(bench, "merged by hand, the rest goes on", ["24.12", "two", "three"])
 	println(f"built: {sh(work, "grep -c '^nikaia build$' bin/ran || true")} packages, the expected output: {sh(work, "cat tests/specification/EXPECTED.txt")}")
@@ -230,7 +234,11 @@ fn main() throws {
 		work,
 		f"{lane}; lane nine docs/nikaia.unproved 'overflow 9\nindex 2'; lane ten docs/nikaia.unproved 'overflow 5\nindex 4'",
 	)
-	package(bench, "a conflict in a ledger of unproved checks", ["--no-push", "24.12-9", "nine", "ten"])
+	package(
+		bench,
+		"a conflict in a ledger of unproved checks",
+		["--no-push", "24.12-9", "nine", "ten"],
+	)
 	println(sh(work, "cat docs/nikaia.unproved; git checkout -q -B package origin/develop"))
 
 	// Scripts, their tests and documents: develop's green answers for the rest.
@@ -269,4 +277,27 @@ fn main() throws {
 		f"{lane}; {mark}; for l in seven eight; do lane $l docs/$l $l; done; git fetch -q origin; mark seven; GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' mark eight",
 	)
 	package(bench, "collect: three held, one new, one old", ["--no-push", "--collect", "24.12-4"])
+
+	// A check whose process ends in the middle (the first line of the notes of
+	// its green steps ends with its pid): on the same commit the next call runs
+	// what was left, on another one every step.
+	let stop = "kill -KILL $(sed -n '1s/.* //p' target/package/green)\n"
+	sh(
+		work,
+		"git checkout -q -B package origin/develop; echo stop > docs/stop; git add -A; git commit -q -m stop",
+	)
+	fs::write("work/bin/during", tmp, stop.clone())
+	package(bench, "stopped in the tests of std", ["--no-push", "24.12-5"])
+	fs::write("work/bin/during", tmp, "")
+	package(bench, "the same commit: what was left", ["--no-push", "24.12-5"])
+	println(sh(
+		work,
+		"sed \"s|'[^']*/|'|g; s| --allow.*||; s| --exe .*||; s|-j [0-9]*|-j N|\" bin/ran; ls target/package",
+	))
+	sh(work, "echo more >> docs/stop; git commit -q -am 'stop again'")
+	fs::write("work/bin/during", tmp, stop)
+	package(bench, "stopped again", ["--no-push", "24.12-5"])
+	fs::write("work/bin/during", tmp, "")
+	sh(work, "echo else >> docs/stop; git commit -q -am 'another commit'")
+	package(bench, "another commit: every step", ["--no-push", "24.12-5"])
 }
