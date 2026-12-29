@@ -1,0 +1,2 @@
+Fact: Lowering and lower-std | A dependency's directory package is named in ledgers and in the using crate's Rust by its one word from `project_members_words` (`lib::rows` for `src/model/rows/`), which `modules_nested_named` in `modules.nika` offers at the crate root with `pub use` (2026-12-29, "A nested directory's word is a public name of its crate").
+Fact: Core | Read `git diff` after `nikaia fmt` on a compiler `.nika` and put back the hunks that are not yours before starting `lower-std`, since `fmt` still reflows old lines of `modules.nika` (2026-12-29).

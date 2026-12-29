@@ -1,0 +1,12 @@
+/home/user/Nikaia/docs/briefs/modules/issue-6134.md 7237366 194 6220617 913225 103332
+/home/user/Nikaia/docs/briefs/modules/issue-6135.md 658704 20 602075 46318 10283
+/home/user/Nikaia/docs/briefs/modules/issue-6136.md 396850 5 386020 8317 2503
+/home/user/Nikaia/docs/briefs/modules/qa/qa-task.md 221629 4 213966 6030 1625
+/home/user/Nikaia/docs/briefs/modules/qa/qa-task.md 306171 9 259938 43002 3213
+/home/user/Nikaia/docs/briefs/modules/issue-6137.md 1375848 32 1264083 94957 16772
+/home/user/Nikaia/docs/briefs/modules/qa/qa-task.md 145365 3 142862 1759 738
+/home/user/Nikaia/docs/briefs/modules/qa/qa-task.md 508677 14 456367 45529 6755
+/home/user/Nikaia/docs/briefs/modules/issue-6138.md 154150 4 140881 9979 3282
+/home/user/Nikaia/docs/briefs/modules/issue-6239.md 2273626 35 2144433 112759 16382
+/home/user/Nikaia/docs/briefs/modules/issue-6240.md 1169503 35 990654 163163 15648
+/home/user/Nikaia/docs/briefs/modules/qa/qa-task.md 110710 3 107213 2716 775
