@@ -11,6 +11,8 @@
 //     nikaia run scripts/drive.nika -- --check-branch BRANCH NAME
 //     nikaia run scripts/drive.nika -- --package [--no-push] NAME [LANE[@checked]...]
 //     nikaia run scripts/drive.nika -- --integrate-package [--no-push] NAME
+//     nikaia run scripts/drive.nika -- --integrator [--max N]
+//     nikaia run scripts/drive.nika -- --watch target/package --integrator [--max N]
 //     nikaia run scripts/drive.nika -- --focus [--max N] [--ignore-ci-red] [--dry-run]
 //     nikaia run scripts/drive.nika -- --watch DIR [--focus] [the flags of a run]
 //
@@ -647,6 +649,7 @@ fn drive_restart_arg(arg: String) -> String throws {
 		"--focus" => "--focus",
 		"--no-bump" => "--no-bump",
 		"--integrate" => "--integrate",
+		"--integrator" => "--integrator",
 		"--land" => "--land",
 		"--repair" => "--repair",
 		"--max" => "--max",
@@ -690,8 +693,11 @@ fn drive_restart(line: String) throws {
 	let ran = process::command(
 		child,
 		again,
-	).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).env("NIKAIA_DRIVE_STARTED",
-		started).run()
+	)
+		.stdout(process::Stream::Inherited)
+		.stderr(process::Stream::Inherited)
+		.env("NIKAIA_DRIVE_STARTED",
+			started).run()
 	if ran.code < 0 { process::exit(3) }
 	process::exit(ran.code)
 }
@@ -1759,7 +1765,9 @@ fn drive_merge_how(onto: String, name: String) -> String throws {
 	for k in 1..<lines.len() {
 		let p = lines[k].trim().clone()
 		if p == "" { continue }
-		if drive_is_generated(p) || drive_is_unproved(p) { generated.push(p) } else { sources.push(p) }
+		if drive_is_generated(p) || drive_is_unproved(p) { generated.push(p) } else {
+			sources.push(p)
+		}
 	}
 	if drive_walk_alone_in(drive_operand(lines[0].trim().clone()), sources) {
 		if generated.len() == 0 { return "conflicts only in the walk version" }
@@ -7293,6 +7301,8 @@ fn drive_check_mark(sha: String, name: String, kind: String) -> String throws {
 //
 // `--land` (LAND, with `--package`): the package goes on to ci/integrator in
 // the same call, as `--integrate-package` would take it (drive_package_land).
+// The one push that is no fast-forward is `--integrator`'s, which may put a
+// smaller package in the place of its red one (drive_package_overwrite).
 // `--collect` in place of the lanes: every marked state that is ready, once
 // there are enough of them (drive_package_collect).
 fn drive_package(
@@ -7335,8 +7345,10 @@ fn drive_package_run(
 		return 2
 	}
 	process::command("mkdir", ["-p", drive_package_dir()]).run()
+	// The red package the integrator's own run may replace (drive_integ_out).
+	let over = if leave { drive_read(drive_integ_file("over")).trim().clone() } else { "" }
 	let mut code = if integrate {
-		drive_package_integrate(name, commands, push)
+		drive_package_integrate(name, commands, push, over)
 	} else {
 		drive_package_build(name, lanes, commands, push, leave)
 	}
@@ -7350,8 +7362,8 @@ fn drive_package_run(
 // (`checked`), the trees freshly generated (`fresh`), the reports of a release.
 fn drive_package_dir() -> String { return "target/package" }
 
-// The lanes left out of a package for a conflict, `<sha> <lane>` a line
-// (drive_queue_take): the collector takes none of them at that commit again.
+// The lanes left out of a package, `<sha> <lane>` a line, for a conflict
+// (drive_queue_take) or as the cause of a red run (drive_integ_out): the collector takes none of them at that commit again.
 fn drive_package_left() -> String { return f"{drive_package_dir()}/left" }
 
 // The red steps of the package check that runs, a line `title<TAB>command`
@@ -7392,12 +7404,12 @@ fn drive_package_land(name: String, commands: Vec[String]) -> i64 throws {
 		return 2
 	}
 	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
-	let mut code = drive_package_integrate(name, commands, true)
+	let mut code = drive_package_integrate(name, commands, true, "")
 	for _ in 0..<48 {
 		if code != 3 || wait == 0 { break }
 		drive_merge_unlock()
 		time::sleep(wait.seconds())
-		code = drive_package_integrate(name, commands, true)
+		code = drive_package_integrate(name, commands, true, "")
 	}
 	return code
 }
@@ -7418,7 +7430,9 @@ fn drive_package_look() -> Vec[String] throws {
 		if path.starts_with(".github/") { look.push(f"{path} changed") }
 		if path.ends_with(".baseline") { look.push(f"{path} changed") }
 		let more = (text::parse_i64(part[0]) ?? 0) - (text::parse_i64(part[1]) ?? 0)
-		if path.ends_with("nikaia.unproved") && more > 0 { look.push(f"{path} has {more} lines more") }
+		if path.ends_with("nikaia.unproved") && more > 0 {
+			look.push(f"{path} has {more} lines more")
+		}
 	}
 	let pins = process::command(
 		"git",
@@ -7433,7 +7447,9 @@ fn drive_package_look() -> Vec[String] throws {
 		],
 	).run().stdout
 	for line in pins.split("\n") {
-		if line.starts_with("+") && line.contains("winnow-grammar") { look.push(f"the pin moved: {line}") }
+		if line.starts_with("+") && line.contains("winnow-grammar") {
+			look.push(f"the pin moved: {line}")
+		}
 	}
 	return look
 }
@@ -7445,7 +7461,7 @@ fn drive_package_look() -> Vec[String] throws {
 // already (an earlier package's), nor a mark over a day old: its lane stands
 // still, and whether it still belongs in is a decision. Asked every five minutes
 // (NIKAIA_DRIVE_COLLECT_WAIT seconds; 0: once, no lanes where it is not enough).
-// Nor is a state left out for a conflict (drive_package_left).
+// Nor is a state left out of the last package (drive_package_left).
 fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
 	let mut told: String = ""
@@ -7458,7 +7474,11 @@ fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 		let mut enough = false
 		for lane in names {
 			let (sha, kind, at, _) = drive_check_marked(lane)
-			if sha == "" || kind == "package" || drive_package_holds("HEAD", drive_operand(sha.clone())) { continue }
+			if sha == ""
+				|| kind == "package"
+				|| drive_package_holds("HEAD", drive_operand(sha.clone())) {
+				continue
+			}
 			if left.contains(f"{sha} {lane}") {
 				out.push(lane.clone())
 				continue
@@ -7480,12 +7500,20 @@ fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 		if lanes.len() >= 3 || enough {
 			let took = if name == "" { drive_package_free(names) } else { name.clone() }
 			println(f"PACKAGE-COLLECT {took}: {lanes.join(" ")}")
-			if old.len() > 0 { println(f"PACKAGE-COLLECT marked over a day ago, not taken: {old.join(" ")}") }
-			if out.len() > 0 { println(f"PACKAGE-COLLECT in conflict last time and not marked anew, not taken: {out.join(" ")}") }
+			if old.len() > 0 {
+				println(f"PACKAGE-COLLECT marked over a day ago, not taken: {old.join(" ")}")
+			}
+			if out.len() > 0 {
+				println(f"PACKAGE-COLLECT left out last time and not marked anew, not taken: {out.join(" ")}")
+			}
 			return (took, lanes)
 		}
-		let past = if old.len() == 0 { "" } else { f"; marked over a day ago, not taken: {old.join(" ")}" }
-		let conflict = if out.len() == 0 { "" } else { f"; in conflict last time, not marked anew: {out.join(" ")}" }
+		let past = if old.len() == 0 { "" } else {
+			f"; marked over a day ago, not taken: {old.join(" ")}"
+		}
+		let conflict = if out.len() == 0 { "" } else {
+			f"; left out last time, not marked anew: {out.join(" ")}"
+		}
 		let said = f"PACKAGE-WAITS: {lanes.len()} marked, not enough for a package yet: {lanes.join(" ")}{past}{conflict}"
 		if said != told { println(said) }
 		if wait == 0 { return (name.clone(), []) }
@@ -7697,11 +7725,14 @@ fn drive_package_build(
 			println(f"PACKAGE-REFUSED {name}: stopped at {skipped.join(" ")} (the line above); merge it by hand, commit, and call this again")
 			return 2
 		}
-		if leave && merged.len() == 0 && drive_package_holds("refs/remotes/origin/develop", "HEAD") {
+		if leave
+			&& merged.len() == 0
+			&& drive_package_holds("refs/remotes/origin/develop", "HEAD") {
 			drive_merge_unlock()
 			println(f"PACKAGE-EMPTY {name}: every lane was left out")
 			return 5
 		}
+		if leave { drive_integ_mended(name) }
 		// Each lane fetched develop once more.
 		why = drive_package_develop()
 	}
@@ -8047,8 +8078,14 @@ fn drive_package_version(word: String) -> String throws {
 	return if out.len() == 3 { out.join(".") } else { "" }
 }
 
-// `--integrate-package` under the claim (drive_package): the exit code.
-fn drive_package_integrate(name: String, commands: Vec[String], push: bool) -> i64 throws {
+// `--integrate-package` under the claim (drive_package): the exit code. OVER:
+// the red package it may replace (drive_package_overwrite), "" for none.
+fn drive_package_integrate(
+	name: String,
+	commands: Vec[String],
+	push: bool,
+	over: String,
+) -> i64 throws {
 	let dirty = drive_package_dirty()
 	if dirty != "" {
 		println(f"PACKAGE-REFUSED {name}: the tree has changes HEAD does not hold: {dirty}")
@@ -8097,7 +8134,7 @@ fn drive_package_integrate(name: String, commands: Vec[String], push: bool) -> i
 		return 2
 	}
 	if push {
-		let parked = drive_package_parked(name)
+		let parked = drive_package_parked(name, over)
 		if parked != 0 {
 			drive_merge_unlock()
 			return parked
@@ -8142,15 +8179,18 @@ fn drive_package_integrate(name: String, commands: Vec[String], push: bool) -> i
 		println(f"PACKAGE-WAITS {name} {drive_short(head)}: {busy}; not pushed")
 		return 3
 	}
-	let parked = drive_package_parked(name)
+	let parked = drive_package_parked(name, over)
 	if parked != 0 { return parked }
+	if over != "" && drive_package_beside("ci/integrator") != "" {
+		return drive_package_overwrite(name, head, over)
+	}
 	let pushed = process::command(
 		"git",
 		["push", "-q", "origin", f"{head}:refs/heads/ci/integrator"],
 	).run()
 	if !pushed.ok {
 		// Another package came between the look and the push, or no answer.
-		let late = drive_package_parked(name)
+		let late = drive_package_parked(name, over)
 		if late != 0 { return late }
 		println(f"PACKAGE-WAITS {name} {drive_short(head)}: the push was refused: {drive_git_said(pushed.stderr)}")
 		return 3
@@ -8179,10 +8219,11 @@ fn drive_package_running() -> String throws {
 }
 
 // 4 where `ci/integrator` stands on a commit HEAD does not hold, a red package
-// left there, 3 where origin does not answer, else 0; it says which.
-fn drive_package_parked(name: String) -> i64 throws {
+// left there, 3 where origin does not answer, else 0; it says which. OVER's
+// commit is no reason to stop: drive_package_overwrite judges it.
+fn drive_package_parked(name: String, over: String) -> i64 throws {
 	let beside = drive_package_beside("ci/integrator")
-	if beside == "" { return 0 }
+	if beside == "" || beside == over.split(" ").collect()[0] { return 0 }
 	if beside.starts_with("? ") {
 		println(f"PACKAGE-WAITS {name}: origin did not answer: {beside}")
 		return 3
@@ -8254,6 +8295,1125 @@ fn drive_package_version_step(sha: String) -> bool throws {
 		}
 	}
 	return true
+}
+
+// `--integrator [--max N]` (owner, 2026-12-28 and 2026-12-29): the integrator's
+// whole way in one call, N packages (1) one after the other. Each is collected
+// (drive_package_collect), built and marked, pushed to `ci/integrator`, and
+// followed there until `develop` and `stage` stand on it; `main` is the red
+// lane's. What needs no decision it does itself:
+//
+// * a lane in conflict is left out, noted, and the rest goes on
+//   (drive_queue_take);
+// * a red CI run whose tests are green here is a flaky one: its failed jobs run
+//   again, once, and a repair agent looks for the cause meanwhile
+//   (drive_integ_repair), whose commits go into the next package;
+// * a run red here too, or red again, is repaired in a worktree of its own.
+//   Where one of several lanes is the clear cause (drive_integ_cause) the
+//   repair has NIKAIA_DRIVE_REPAIR_LANE_MIN minutes (15); done by then it goes
+//   on top of the package, else the lane is taken out and the smaller package
+//   goes on under a new name (drive_integ_out). Elsewhere it has
+//   NIKAIA_DRIVE_REPAIR_MIN minutes (30), then the session is asked.
+//
+// It ends with exit 0 and `INTEGRATOR-DONE`, 3 where no lane is ready and it
+// was not to wait, or 1 and one WAKE line (drive_integ_wake) where a model has
+// to decide; the same call goes on from what stands in target/package/ and on
+// origin. One at a time, in a checkout of its own.
+fn drive_integrator(max: i64, commands: Vec[String]) throws {
+	process::command("mkdir", ["-p", drive_package_dir()]).run()
+	let mut landed: Vec[String] = []
+	while landed.len() < max {
+		let one = drive_integ_round(commands)
+		if one != "" { landed.push(one) }
+	}
+	// What landed on top of the last one is done with.
+	drive_integ_tidy()
+	let mut open: Vec[String] = []
+	for dir in drive_integ_repairs() { open.push(drive_integ_repair_said(drive_operand(dir))) }
+	let said = if open.len() == 0 { "" } else { f"; {open.join("; ")}" }
+	println(f"INTEGRATOR-DONE landed {landed.join(", ")}{said}")
+}
+
+// A file of the integrator's between two calls, in target/package/: `state`
+// (the package under way, `NAME LANE@checked...`), `over` (the red commit of
+// `ci/integrator` the smaller package may replace and its run, `SHA ID`),
+// `looked` (what a person looked at, drive_package_look), `rerun` (the runs
+// whose failed jobs were started again), `repair/` (drive_integ_repair).
+fn drive_integ_file(name: String) -> String { return f"{drive_package_dir()}/{name}" }
+
+fn drive_integ_drop(name: String) throws {
+	process::command("rm", ["-f", drive_integ_file(name)]).run()
+}
+
+// Ends the run with exit 1 and one line for the session, as drive_wake_line
+// writes it. The kinds: PACKAGE (the package cannot go on: the lines above),
+// LOOK (what no check can judge, drive_package_look), RED (a red package
+// nobody repaired in time). ACT holds no `: `.
+fn drive_integ_wake(kind: String, read: String, act: String, line: String) throws {
+	let said = f"WAKE {kind} read={read} do={act}, then start the integrator again: {line}"
+	if drive_log_path() != "" { drive_log(said) }
+	println(said)
+	process::exit(1)
+}
+
+// Fetches every branch the integrator reads, and waits where origin does not
+// answer; after 30 tries it asks.
+fn drive_integ_fetch() throws {
+	let every = drive_check_number("NIKAIA_DRIVE_FOLLOW_WAIT", 120)
+	let mut said: String = ""
+	for _ in 0..<30 {
+		let run = process::command(
+			"git",
+			[
+				"fetch",
+				"-q",
+				"--prune",
+				"origin",
+				"+refs/heads/develop:refs/remotes/origin/develop",
+				"+refs/heads/stag*:refs/remotes/origin/stag*",
+				"+refs/heads/ci/*:refs/remotes/origin/ci/*",
+				"+refs/heads/queue/*:refs/remotes/origin/queue/*",
+				"+refs/heads/checked/*:refs/remotes/origin/checked/*",
+				"+refs/heads/checked-at/*:refs/remotes/origin/checked-at/*",
+			],
+		).run()
+		if run.ok { return }
+		said = drive_git_said(run.stderr)
+		time::sleep(every.seconds())
+	}
+	drive_integ_wake("PACKAGE", "-", "see why origin does not answer", said)
+}
+
+// The package under way and its lanes, "" where none is.
+fn drive_integ_state() -> (String, Vec[String]) throws {
+	let mut words: Vec[String] = []
+	for w in drive_read(drive_integ_file("state")).trim().split(" ") {
+		if w != "" { words.push(drive_operand(w.clone())) }
+	}
+	if words.len() == 0 { return ("", []) }
+	let name = words.remove(0)
+	return (name, words)
+}
+
+fn drive_integ_state_set(name: String, lanes: Vec[String]) throws {
+	fs::write(drive_integ_file("state"), drive_here(), f"{name} {lanes.join(" ")}\n")
+}
+
+// The package whose mark COMMIT holds and develop does not, the newest of
+// them; "" where there is none.
+fn drive_integ_named(commit: String) -> String throws {
+	let mut found: String = ""
+	for name in drive_queue_names() {
+		let (sha, kind, _, _) = drive_check_marked(name)
+		if sha == "" || kind != "package" { continue }
+		let mark = drive_operand(sha)
+		if drive_package_holds(commit.clone(), mark.clone())
+			&& !drive_package_holds("refs/remotes/origin/develop", mark) {
+			found = name.clone()
+		}
+	}
+	return found
+}
+
+// One step of the way, from what stands on origin and in target/package/:
+// `NAME SHA` when a package landed, else "", and it is called again.
+fn drive_integ_round(commands: Vec[String]) -> String throws {
+	let dirty = drive_package_dirty()
+	if dirty != "" {
+		drive_integ_wake(
+			"PACKAGE",
+			"-",
+			"commit the changes or drop them",
+			f"the tree has changes HEAD does not hold: {dirty}",
+		)
+	}
+	drive_integ_fetch()
+	drive_integ_tidy()
+	let develop = "refs/remotes/origin/develop"
+	let tip = drive_package_rev("refs/remotes/origin/ci/integrator")
+	let (mut name, mut lanes) = drive_integ_state()
+	let over = drive_read(drive_integ_file("over")).split(" ").collect()[0].clone()
+	if over != "" && (over != tip || name == "") { drive_integ_drop("over") }
+	if tip != ""
+		&& (tip != over || name == "")
+		&& !drive_package_holds(develop.clone(), tip.clone()) {
+		// A package is under way on ci/integrator.
+		if !drive_package_holds("HEAD", tip.clone())
+			&& !process::command("git", ["merge", "-q", "--ff-only", tip.clone()]).run().ok {
+			drive_integ_wake(
+				"PACKAGE",
+				"-",
+				f"put HEAD on {drive_short(tip)} or merge it",
+				f"HEAD {drive_short(drive_package_rev("HEAD"))} does not continue ci/integrator {drive_short(tip)}",
+			)
+		}
+		let (mark, _, _, _) = if name == "" { ("", "", 0, "") } else { drive_check_marked(name) }
+		if mark == "" || !drive_package_holds(tip.clone(), drive_operand(mark)) {
+			name = drive_integ_named(tip)
+			lanes = []
+			if name == "" {
+				drive_integ_wake(
+					"PACKAGE",
+					"-",
+					"decide what becomes of it",
+					f"ci/integrator stands on {drive_short(tip)}, which holds no marked package",
+				)
+			}
+			drive_integ_state_set(name, lanes)
+		}
+		if drive_package_rev("HEAD") == tip {
+			return drive_integ_follow(name, lanes, tip, commands)
+		}
+		drive_integ_land(name, commands, false)
+		return ""
+	}
+	if name != "" {
+		let (mark, kind, _, _) = drive_check_marked(name)
+		if mark == "" || kind != "package" {
+			drive_integ_build(name, lanes, commands)
+			return ""
+		}
+		let sha = drive_operand(mark)
+		if !drive_package_holds(develop.clone(), sha.clone()) {
+			drive_integ_land(name, commands, false)
+			return ""
+		}
+		let whole = drive_operand(if tip != "" && drive_package_holds(
+			tip.clone(),
+			sha.clone(),
+		) { tip } else {
+			sha
+		})
+		return drive_integ_follow(name, lanes, whole, commands)
+	}
+	if !process::command("git", ["merge", "-q", "--ff-only", develop.clone()]).run().ok
+		|| !drive_package_holds(develop, "HEAD") {
+		drive_integ_wake(
+			"PACKAGE",
+			"-",
+			"put HEAD on origin/develop",
+			f"HEAD {drive_short(drive_package_rev("HEAD"))} holds commits develop does not, and no package is under way",
+		)
+	}
+	let (took, marked) = drive_package_collect("")
+	if marked.len() == 0 { process::exit(3) }
+	drive_integ_drop("looked")
+	drive_integ_state_set(took, marked)
+	drive_integ_build(took, marked, commands)
+	return ""
+}
+
+// The package NAME of the lanes NAMED built, checked and marked. Origin silent: asked
+// again as in drive_package_land.
+fn drive_integ_build(name: String, named: Vec[String], commands: Vec[String]) throws {
+	let mut lanes: Vec[String] = []
+	for lane in named { lanes.push(drive_operand(lane.clone())) }
+	if drive_package_holds("refs/remotes/origin/develop", "HEAD") {
+		process::command("git", ["merge", "-q", "--ff-only", "refs/remotes/origin/develop"]).run()
+	}
+	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
+	let mut code = drive_package_run(false, true, false, name, lanes, commands, true)
+	for _ in 0..<48 {
+		if code != 3 || wait == 0 { break }
+		time::sleep(wait.seconds())
+		code = drive_package_run(false, true, false, name, lanes, commands, true)
+	}
+	if code == 0 { return }
+	if code == 5 && drive_read(drive_integ_file("over")) == "" {
+		drive_integ_drop("state")
+		return
+	}
+	let kind = if code == 1 { "RED" } else { "PACKAGE" }
+	drive_integ_wake(
+		kind,
+		"-",
+		"repair or merge by hand what the lines above name and commit it",
+		f"the package {name} was not built (exit {code})",
+	)
+}
+
+// The package NAME, marked, with the repairs on top of it in HEAD, to
+// `ci/integrator`: 0 when it is there. ASKED: a red check comes back as 1;
+// anything else that stops it asks the session. A line of drive_package_look
+// stops it once: the next call takes it as looked at.
+fn drive_integ_land(name: String, commands: Vec[String], asked: bool) -> i64 throws {
+	let (mark, _, _, _) = drive_check_marked(name)
+	if mark != "" && drive_package_holds(drive_operand(mark.clone()), "HEAD") {
+		process::command("git", ["merge", "-q", "--ff-only", drive_operand(mark)]).run()
+	}
+	let looked = drive_integ_file("looked")
+	let seen: Vec[String] = drive_read(looked).split("\n").collect()
+	let mut fresh: Vec[String] = []
+	for l in drive_package_look() {
+		if seen.contains(l.clone()) { continue }
+		println(f"PACKAGE-LOOK {name}: {l}")
+		drive_append(looked, l)
+		fresh.push(l)
+	}
+	if fresh.len() > 0 {
+		drive_integ_wake(
+			"LOOK",
+			"-",
+			"look at it and change it where it is not meant",
+			f"{name}: {fresh.join("; ")}",
+		)
+	}
+	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
+	let mut code = drive_package_run(true, true, false, name, [], commands, true)
+	for _ in 0..<48 {
+		if code != 3 || wait == 0 { break }
+		time::sleep(wait.seconds())
+		code = drive_package_run(true, true, false, name, [], commands, true)
+	}
+	if code == 0 {
+		drive_integ_drop("over")
+	} else if code != 1 || !asked {
+		let kind = if code == 1 { "RED" } else { "PACKAGE" }
+		drive_integ_wake(
+			kind,
+			"-",
+			"repair what the lines above name and commit it on top",
+			f"the package {name} did not go to ci/integrator (exit {code})",
+		)
+	}
+	return code
+}
+
+// Whether MINUTES have passed since BEGAN; where a test does not wait between
+// two looks (NIKAIA_DRIVE_FOLLOW_WAIT=0), after the third.
+fn drive_integ_past(began: i64, minutes: i64, looks: i64) -> bool throws {
+	if drive_check_number("NIKAIA_DRIVE_FOLLOW_WAIT", 120) == 0 { return looks >= 3 }
+	return drive_now() - began >= minutes * 60
+}
+
+// The package NAME on `ci/integrator` as SHA: looked at every two minutes
+// (NIKAIA_DRIVE_FOLLOW_WAIT seconds) until develop and stage hold it (`NAME
+// SHA`), or until there is something else to do ("").
+fn drive_integ_follow(
+	name: String,
+	lanes: Vec[String],
+	sha: String,
+	commands: Vec[String],
+) -> String throws {
+	let every = drive_check_number("NIKAIA_DRIVE_FOLLOW_WAIT", 120)
+	let short = drive_short(sha.clone())
+	println(f"INTEGRATOR follows {name} {short}")
+	let mut began = drive_now()
+	let mut looks: i64 = 0
+	let mut before: String = ""
+	let rerun = drive_integ_file("rerun")
+	while true {
+		drive_integ_fetch()
+		let develop = drive_package_holds("refs/remotes/origin/develop", sha.clone())
+		if develop && drive_package_holds("refs/remotes/origin/stage", sha.clone()) {
+			drive_integ_drop("state")
+			drive_integ_drop("over")
+			println(f"INTEGRATOR-LANDED {name} {short}")
+			return f"{name} {short}"
+		}
+		if !develop && drive_package_rev("refs/remotes/origin/ci/integrator") != sha { return "" }
+		let (id, status, conclusion, attempt, url) = drive_integ_run(sha)
+		let again = attempt < 2
+			&& drive_read(rerun).split("\n").collect().contains(id.clone())
+		let mut stands = if id == "" || id == "?" {
+			"none"
+		} else if status != "completed" || again { "runs" } else { conclusion.clone() }
+		if stands == "failure" || stands == "timed_out" {
+			let next = drive_integ_red(name, lanes, sha, id, url, conclusion, attempt, commands)
+			if next == "round" { return "" }
+			stands = next.clone()
+		} else if stands != "none" && stands != "runs" && stands != "success" {
+			drive_integ_wake(
+				"PACKAGE",
+				"-",
+				"start the run again or push a new commit",
+				f"the CI run of {name} {short} ended {conclusion}: {url}",
+			)
+		}
+		// Each state has a time of its own.
+		if stands != before {
+			before = stands.clone()
+			began = drive_now()
+			looks = 0
+		}
+		looks += 1
+		let (minutes, late) = match stands {
+			"none" => (15, "no CI run is known"),
+			"success" => (10, "the CI run is green, but develop and stage do not both stand on it"),
+			else => (180, "the CI run has not ended"),
+		}
+		if drive_integ_past(began, minutes, looks) {
+			drive_integ_wake(
+				"PACKAGE",
+				"-",
+				"see why at GitHub",
+				f"{name} {short}: {late} after {minutes} minutes {url}",
+			)
+		}
+		time::sleep(every.seconds())
+	}
+	return ""
+}
+
+// The newest CI run of SHA on `ci/integrator`: (id, status, conclusion,
+// attempt, url), the id "" where there is none, `?` where GitHub gives no
+// answer.
+fn drive_integ_run(sha: String) -> (String, String, String, i64, String) throws {
+	let run = process::command(
+		"gh",
+		[
+			"api",
+			f"repos/{drive_repo()}/actions/workflows/nikaia.yml/runs?head_sha={sha}&branch=ci/integrator&event=push",
+			"--jq",
+			".workflow_runs[0] // empty | \"\\(.id) \\(.status) \\(.conclusion) \\(.run_attempt) \\(.html_url)\"",
+		],
+	).run()
+	if !run.ok { return ("?", "", "", 0, "") }
+	let words: Vec[String] = run.stdout.trim().split(" ").collect()
+	if words.len() != 5 || !drive_package_digits(words[0], 20) { return ("", "", "", 0, "") }
+	return (
+		words[0].clone(),
+		words[1].clone(),
+		words[2].clone(),
+		text::parse_i64(words[3]) ?? 1,
+		words[4].clone(),
+	)
+}
+
+// The failed jobs of the run ID started again, once: noted in `rerun`.
+fn drive_integ_again(id: String) throws {
+	let run = process::command(
+		"gh",
+		["api", "-X", "POST", f"repos/{drive_repo()}/actions/runs/{id}/rerun-failed-jobs"],
+	).run()
+	if !run.ok {
+		drive_integ_wake(
+			"PACKAGE",
+			"-",
+			"start the failed jobs again",
+			f"GitHub refused to for the run {id}: {drive_git_said(run.stderr)}",
+		)
+	}
+	drive_append(drive_integ_file("rerun"), id)
+}
+
+// The red run ID of the package NAME at SHA (drive_integrator says what is
+// done): `runs` where its failed jobs run again, `none` where GitHub does not
+// say what failed, `round` where the package changed.
+fn drive_integ_red(
+	name: String,
+	lanes: Vec[String],
+	sha: String,
+	id: String,
+	url: String,
+	conclusion: String,
+	attempt: i64,
+	commands: Vec[String],
+) -> String throws {
+	let short = drive_short(sha.clone())
+	// The job `tested` only repeats that another one is red.
+	let out = drive_ci_red(
+		drive_repo(),
+		id,
+		url,
+		conclusion,
+		"(.conclusion == \"failure\" or .conclusion == \"timed_out\") and .name != \"tested\"",
+	)
+	if !out.contains("\nWhat failed in the job ") { return "none" }
+	let file = drive_integ_file(f"red-{short}.txt")
+	fs::write(file, drive_here(), out.clone())
+	let jobs = drive_red_steps(out)
+	if jobs == "promote" {
+		// The tests are green: develop moved during the run, or its push failed.
+		if !drive_package_holds(sha.clone(), "refs/remotes/origin/develop") {
+			println(f"INTEGRATOR {name} {short}: develop moved during the run: the package goes on it")
+			drive_integ_land(name, commands, false)
+			return "round"
+		}
+		if attempt < 2 {
+			println(f"INTEGRATOR {name} {short}: only promote is red: started again")
+			drive_integ_again(id)
+			return "runs"
+		}
+		drive_integ_wake(
+			"RED",
+			file,
+			"see why promote fails",
+			f"{name} {short}: promote is red twice {url}",
+		)
+	}
+	let (tests, open) = drive_integ_tests(out)
+	let what = f"{jobs}{if tests.len() == 0 { "" } else { f" ({tests.join(" ")})" }}"
+	if attempt < 2 && !drive_integ_here(sha, tests) {
+		let dir = drive_integ_repair(name, sha, tests, open, file)
+		println(f"INTEGRATOR-FLAKY {name} {short}: {what}, not red here: the failed jobs run again, the repair in {dir} goes into the next package")
+		drive_integ_again(id)
+		return "runs"
+	}
+	let dir = drive_integ_repair(name, sha, tests, open, file.clone())
+	let whole = if lanes.len() > 0 { lanes.clone() } else { drive_integ_lanes(sha) }
+	let (lane, at, why) = drive_integ_cause(sha, tests, open)
+	let clear = lane != "" && whole.len() > 1
+	let minutes = if clear {
+		drive_check_number("NIKAIA_DRIVE_REPAIR_LANE_MIN", 15)
+	} else { drive_check_number("NIKAIA_DRIVE_REPAIR_MIN", 30) }
+	let cause = if lane == "" { f"no clear cause: {why}" } else { f"the cause is {lane}" }
+	println(f"INTEGRATOR-RED {name} {short}: {what}; {cause}; the repair in {dir} has {minutes} minutes")
+	let began = drive_now()
+	while drive_watch_alive(dir) != "" && drive_now() - began < minutes * 60 {
+		time::sleep((if drive_check_number("NIKAIA_DRIVE_FOLLOW_WAIT", 120) == 0 { 1 } else {
+			15
+		}).seconds())
+	}
+	let ended = drive_watch_alive(dir) == ""
+	let commits = if ended { drive_integ_commits(drive_operand(dir.clone())) } else { [] }
+	let mut said = if !ended { "not done in time" } else { "ended without a commit" }
+	if commits.len() > 0 {
+		said = "does not fit on the package"
+		if drive_integ_pick(commits) {
+			println(f"INTEGRATOR {name}: the repair goes on top of the package")
+			if drive_integ_land(name, commands, clear) == 0 { return "round" }
+			said = "is red itself"
+		}
+	}
+	if !clear {
+		drive_integ_wake(
+			"RED",
+			file,
+			f"repair it on top of HEAD (the attempt is in {dir}/tree)",
+			f"{name} {short}: {what}; {cause}; the repair {said}",
+		)
+	}
+	println(f"INTEGRATOR {name} {short}: the repair {said}: {lane} is taken out")
+	drive_integ_out(name, whole, sha, id, lane, at, dir)
+	return "round"
+}
+
+// The tests the red log OUT (drive_ci_red) names, and whether a job is red for
+// something else too, or for more than its lines show.
+fn drive_integ_tests(out: String) -> (Vec[String], bool) throws {
+	let mut tests: Vec[String] = []
+	let mut open = false
+	let mut inside = false
+	let mut lines: i64 = 0
+	let mut found: i64 = 0
+	for l in out.split("\n") {
+		if l.starts_with("What failed in the job ") {
+			inside = true
+			lines = 0
+			found = 0
+		} else if l.starts_with("Last 200 lines of the job ") {
+			if found == 0 || lines >= 80 { open = true }
+			inside = false
+		} else if inside && l != "" {
+			lines += 1
+			if !l.contains(" ... FAILED") { continue }
+			let (_, after) = l.split_once("program \"") ?? ("", "")
+			let program_name = after.split("\"").collect()[0].clone()
+			if !drive_integ_word(program_name) {
+				open = true
+				continue
+			}
+			found += 1
+			if !tests.contains(program_name.clone()) { tests.push(program_name) }
+		}
+	}
+	return (tests, open)
+}
+
+// Whether TEXT is a test program's name: letters, digits, `_` and `-`.
+fn drive_integ_word(text: String) -> bool {
+	for c in text.scalars {
+		if !c.is_ascii_digit()
+			&& !(c >= 'a' && c <= 'z')
+			&& !(c >= 'A' && c <= 'Z')
+			&& c != '-'
+			&& c != '_' {
+			return false
+		}
+	}
+	return text != "" && !text.starts_with("-")
+}
+
+// The one file of the test program TEST in the commit SHA, "" where there is
+// none or more than one.
+fn drive_integ_place(sha: String, program_name: String) -> String throws {
+	let mut found: String = ""
+	for p in process::command(
+		"git",
+		["ls-tree", "-r", "--name-only", sha, "--", "tests/compiler/tests", "packages"],
+	).run().stdout.split("\n") {
+		if !p.ends_with(f"/tests/{program_name}.nika") { continue }
+		if found != "" { return "" }
+		found = p.clone()
+	}
+	return found
+}
+
+// Whether one of TESTS is red here too, run with HEAD's compiler (HEAD is
+// SHA). False where none is, or none could be run.
+fn drive_integ_here(sha: String, tests: Vec[String]) -> bool throws {
+	if tests.len() == 0 || drive_package_rev("HEAD") != sha { return false }
+	let built = process::command(
+		"cargo",
+		["build", "-q", "--profile", "fast", "-p", "nikaia"],
+	).run()
+	if !built.ok { return false }
+	let exe = drive_abs(drive_exe())
+	for program_name in tests {
+		let (place, _) = drive_integ_place(sha.clone(), program_name).split_once("/tests/")
+			?? continue
+		// tests/compiler/tests/X.nika is split at its second `/tests/`.
+		let dir = if place == "tests/compiler" || path::is_below(place) { place.clone() } else {
+			continue
+		}
+		let run = process::command(
+			exe,
+			["test", "--both-settings", "--filter", drive_operand(program_name.clone())],
+		).dir(dir).run()
+		for l in (run.stdout + "\n" + run.stderr).split("\n") {
+			if l.contains(f"program \"{program_name}\"") && l.contains(" ... FAILED") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// What the package at SHA is made of, newest first: (lane, its commit, the
+// commit in the package) for each merge of a lane, the lane "" for a commit of
+// no lane's (a repair, a merge by hand). What only the package's own steps
+// wrote is left out: develop's merges, the generated files, the version.
+fn drive_integ_parts(sha: String) -> Vec[(String, String, String)] throws {
+	let mut parts: Vec[(String, String, String)] = []
+	for line in process::command(
+		"git",
+		["log", "--first-parent", "--format=%H%x09%P%x09%s", f"refs/remotes/origin/develop..{sha}"],
+	).run().stdout.split("\n") {
+		let words: Vec[String] = line.splitn(3, "\t").collect()
+		if words.len() != 3 { continue }
+		let commit = drive_operand(words[0].clone())
+		let parents: Vec[String] = words[1].split(" ").collect()
+		let subject = words[2]
+		if subject == "Merge develop into the package"
+			|| subject.starts_with("queue: regenerate the generated files of ")
+			|| (subject.starts_with("package ") && subject.contains(": regenerate "))
+			|| drive_package_version_step(commit.clone()) {
+			continue
+		}
+		let mut lane: String = ""
+		let mut at: String = ""
+		if parents.len() == 2 {
+			for space in ["Merge checked/", "Merge queue/"] {
+				let named = (subject.strip_prefix(space) ?? "").strip_suffix(" into develop") ?? ""
+				if named != "" { lane = named.clone() }
+			}
+			at = parents[1].clone()
+		}
+		parts.push((lane, at, commit))
+	}
+	return parts
+}
+
+// The lanes merged in the package at SHA, as drive_package_collect names them.
+fn drive_integ_lanes(sha: String) -> Vec[String] throws {
+	let mut lanes: Vec[String] = []
+	for (lane, _, _) in drive_integ_parts(sha) {
+		let word = f"{lane}@checked"
+		if lane != "" && !lanes.contains(word.clone()) { lanes.push(word) }
+	}
+	return lanes
+}
+
+// Whether a change of PATH can turn the test program TEST red, whose text is
+// SOURCE: its own files and what it names; of the badges, the documents, the
+// other tests and the scripts only what it names; the rest (the compiler,
+// `std`, a package, CI) always.
+fn drive_integ_reaches(path: String, program_name: String, source: String) -> bool throws {
+	let file = path.split("/").collect().pop() ?? ""
+	if file.starts_with(f"{program_name}.") || source.contains(path) || source.contains(file) {
+		return true
+	}
+	if path.starts_with("assets/badges/") || path == "CHANGELOG.md" { return false }
+	if path.starts_with("tests/compiler/tests/") && path.split("/").count() == 4 { return false }
+	if path.starts_with("scripts/") { return !path.ends_with(".md") && source.contains("scripts/") }
+	if drive_docs_path(path) { return source.contains(f"{path.split("/").collect()[0]}/") }
+	return true
+}
+
+// Whether what COMMIT brought into the package can turn the test program TEST
+// red, whose text is SOURCE. True where git does not name the paths.
+fn drive_integ_hits(commit: String, program_name: String, source: String) -> bool throws {
+	let merged = drive_operand(commit)
+	let diff = process::command(
+		"git",
+		["diff", "--name-only", "--no-renames", f"{merged}^1", merged],
+	).run()
+	if !diff.ok { return true }
+	for p in diff.stdout.split("\n") {
+		if p != "" && drive_integ_reaches(p, program_name, source) { return true }
+	}
+	return false
+}
+
+// The one lane of the package at SHA that can have turned TESTS red, by
+// exclusion: (lane, its commit, "") where no other part of the package reaches
+// any of them (drive_integ_reaches), else ("", "", why). Nothing is built for
+// it: each lane's marked state would need its compiler and its tests, beside
+// the repair and longer than that has. OPEN: a job is red for something no
+// test names, and nothing is excluded.
+fn drive_integ_cause(
+	sha: String,
+	tests: Vec[String],
+	open: bool,
+) -> (String, String, String) throws {
+	if open || tests.len() == 0 { return ("", "", "a job is red for more than named tests") }
+	let parts = drive_integ_parts(sha)
+	let mut cause: String = ""
+	let mut at: String = ""
+	for program_name in tests {
+		let place = drive_integ_place(sha.clone(), program_name)
+		if place == "" { return ("", "", f"{program_name} is not one file") }
+		let source = process::command("git", ["show", f"{sha}:{place}"]).run().stdout
+		let mut reached = false
+		for (lane, commit, merged) in parts.iter() {
+			if !drive_integ_hits(merged.clone(), program_name, source) { continue }
+			reached = true
+			if lane == "" { return ("", "", f"a commit of no lane reaches {program_name}") }
+			if cause != "" && cause != lane {
+				return ("", "", f"{cause} and {lane} can both have turned it red")
+			}
+			if cause == "" {
+				cause = lane.clone()
+				at = commit.clone()
+			}
+		}
+		if !reached { return ("", "", f"no lane reaches {program_name}") }
+	}
+	return (cause, at, "")
+}
+
+// LANE, at its commit AT the cause of the red package NAME at SHA (run ID),
+// out of it: the next package is the other LANES on develop, under a new name,
+// so no ref of the old one is written over. The red commit stays on
+// `queue/NAME`: its version and the repairs on it stand on `ci/integrator`
+// only, which the new package replaces (drive_package_overwrite). The repair
+// in DIR brings the lane back (drive_integ_tidy).
+fn drive_integ_out(
+	name: String,
+	lanes: Vec[String],
+	sha: String,
+	id: String,
+	lane: String,
+	at: String,
+	dir: String,
+) throws {
+	let mut rest: Vec[String] = []
+	for l in lanes.iter() { if (l.strip_suffix("@checked") ?? l) != lane { rest.push(l.clone()) } }
+	if rest.len() == 0 || rest.len() == lanes.len() {
+		drive_integ_wake(
+			"RED",
+			dir,
+			"repair it or take the lane out by hand",
+			f"{name}: {lane} is not one of several lanes: {lanes.join(" ")}",
+		)
+	}
+	if drive_package_kept(sha.clone()) == "" {
+		let kept = process::command(
+			"git",
+			["push", "-q", "origin", f"{sha}:refs/heads/queue/{name}"],
+		).run()
+		drive_integ_fetch()
+		if !kept.ok || drive_package_kept(sha.clone()) == "" {
+			drive_integ_wake(
+				"PACKAGE",
+				"-",
+				f"keep {drive_short(sha)} on another branch",
+				f"queue/{name} did not take the red commit, which is not written over: {drive_git_said(kept.stderr)}",
+			)
+		}
+	}
+	// What a repair put on HEAD stays in its worktree.
+	let moved = process::command(
+		"git",
+		["checkout", "-q", "--detach", "refs/remotes/origin/develop"],
+	).run()
+	if !moved.ok {
+		drive_integ_wake(
+			"PACKAGE",
+			"-",
+			"put HEAD on origin/develop",
+			f"{drive_git_said(moved.stderr)}",
+		)
+	}
+	drive_append(drive_package_left(), f"{at} {lane}")
+	fs::write(f"{dir}/lane", drive_here(), f"{at} {lane}\n")
+	fs::write(drive_integ_file("over"), drive_here(), f"{sha} {id}\n")
+	let names = drive_queue_names()
+	let mut next = drive_package_free(names)
+	if drive_queue_priority(name) {
+		let mut n: i64 = 2
+		while names.contains(f"{name}-{n}") { n += 1 }
+		next = f"{name}-{n}"
+	}
+	drive_integ_state_set(next, rest)
+	println(f"INTEGRATOR-OUT {lane} {drive_short(at)}: {next} takes the place of {name} with {rest.join(" ")}")
+}
+
+// The branch of origin, as last fetched, a queue ref or a mark, that holds the
+// commit SHA; "" where none does.
+fn drive_package_kept(sha: String) -> String throws {
+	return process::command(
+		"git",
+		[
+			"for-each-ref",
+			"--count=1",
+			"--format=%(refname:lstrip=3)",
+			"--contains",
+			sha,
+			"refs/remotes/origin/queue/",
+			"refs/remotes/origin/checked/",
+		],
+	).run().stdout.trim().clone()
+}
+
+// HEAD in the place of the red package on `ci/integrator`, the one push that
+// is no fast-forward (owner, 2026-12-29). OVER is that package's commit and
+// the CI run looked at, `SHA ID`. Only where, asked right before the push,
+// (1) that run has ended and is red, (2) the branch stands on exactly that
+// commit, (3) develop does not hold it; and where another branch of origin
+// keeps it. git compares (2) again as it writes. 0 pushed, 2 refused, 3 no
+// answer or not now. Never develop, stage or main.
+fn drive_package_overwrite(name: String, head: String, over: String) -> i64 throws {
+	let words: Vec[String] = over.trim().split(" ").collect()
+	if words.len() != 2 || !drive_package_digits(words[1], 20) {
+		println(f"PACKAGE-REFUSED {name}: ci/integrator is not written over: no red run was looked at")
+		return 2
+	}
+	let red = drive_operand(words[0].clone())
+	let short = drive_short(red.clone())
+	let run = process::command(
+		"gh",
+		[
+			"api",
+			f"repos/{drive_repo()}/actions/runs/{words[1]}",
+			"--jq",
+			"\"\\(.status) \\(.conclusion) \\(.head_sha)\"",
+		],
+	).run()
+	let said: Vec[String] = run.stdout.trim().split(" ").collect()
+	if !run.ok || said.len() != 3 {
+		println(f"PACKAGE-WAITS {name}: ci/integrator is not written over: GitHub does not say how the run {words[1]} ended")
+		return 3
+	}
+	if said[0] != "completed" {
+		println(f"PACKAGE-WAITS {name}: ci/integrator is not written over: the run {words[1]} has not ended")
+		return 3
+	}
+	if said[2] != red || (said[1] != "failure" && said[1] != "timed_out") {
+		println(f"PACKAGE-REFUSED {name}: ci/integrator is not written over: the run {words[1]} is not a red one of {short}: {said[1]} {drive_short(said[2].clone())}")
+		return 2
+	}
+	let fetched = process::command(
+		"git",
+		[
+			"fetch",
+			"-q",
+			"--prune",
+			"origin",
+			"+refs/heads/develop:refs/remotes/origin/develop",
+			"+refs/heads/queue/*:refs/remotes/origin/queue/*",
+			"+refs/heads/checked/*:refs/remotes/origin/checked/*",
+		],
+	).run()
+	let listed = process::command("git", ["ls-remote", "origin", "refs/heads/ci/integrator"]).run()
+	if !fetched.ok || !listed.ok {
+		println(f"PACKAGE-WAITS {name}: ci/integrator is not written over: origin did not answer: {drive_git_said(fetched.stderr + listed.stderr)}")
+		return 3
+	}
+	if listed.stdout.split("\t").collect()[0] != red {
+		println(f"PACKAGE-REFUSED {name}: ci/integrator is not written over: it does not stand on {short} any more")
+		return 2
+	}
+	if drive_package_holds("refs/remotes/origin/develop", red.clone()) {
+		println(f"PACKAGE-REFUSED {name}: ci/integrator is not written over: develop holds {short}")
+		return 2
+	}
+	let kept = drive_package_kept(red.clone())
+	if kept == "" {
+		println(f"PACKAGE-REFUSED {name}: ci/integrator is not written over: no other branch holds {short}")
+		return 2
+	}
+	let pushed = process::command(
+		"git",
+		[
+			"push",
+			"-q",
+			f"--force-with-lease=refs/heads/ci/integrator:{red}",
+			"origin",
+			f"{head}:refs/heads/ci/integrator",
+		],
+	).run()
+	if !pushed.ok {
+		println(f"PACKAGE-WAITS {name} {drive_short(head)}: the push was refused: {drive_git_said(pushed.stderr)}")
+		return 3
+	}
+	println(f"PACKAGE-PUSHED {name} {drive_short(head)}: ci/integrator, in the place of the red {short}, which {kept} keeps")
+	return 0
+}
+
+// The repairs' directories, target/package/repair/<commit>[-<n>]. In each:
+// `tree`, its worktree, with a target/ of its own; `base`, the commit it
+// started from; `tests`, the red tests (`?`: something no test names);
+// `driver.pid` (drive_watch_alive); `agent.out`; `lane`, where one was taken
+// out for it, `SHA LANE`; `told`, once it was said that it brought nothing.
+fn drive_integ_repairs() -> Vec[String] throws {
+	let mut dirs: Vec[String] = []
+	let top = drive_integ_file("repair")
+	if !fs::exists(top, drive_here()) { return dirs }
+	for d in process::command("ls", [top.clone()]).run().stdout.split("\n") {
+		if d != "" { dirs.push(f"{top}/{d}") }
+	}
+	return dirs
+}
+
+// The commits of the repair in DIR that HEAD does not hold, not in another
+// shape either, the oldest first.
+fn drive_integ_commits(dir: String) -> Vec[String] throws {
+	return drive_integ_commits_past(dir, "HEAD")
+}
+
+fn drive_integ_commits_past(dir: String, holder: String) -> Vec[String] throws {
+	let head = process::command(
+		"git",
+		["-C", f"{dir}/tree", "rev-parse", "HEAD"],
+	).run().stdout.trim().clone()
+	let base = drive_read(f"{dir}/base").trim().clone()
+	let mut commits: Vec[String] = []
+	if head == "" || base == "" { return commits }
+	for l in process::command(
+		"git",
+		["cherry", holder, drive_operand(head), drive_operand(base)],
+	).run().stdout.split("\n") {
+		if l.starts_with("+ ") {
+			commits.push(drive_operand((l.strip_prefix("+ ") ?? "").trim().clone()))
+		}
+	}
+	return commits
+}
+
+// COMMITS on top of HEAD, all of them or, where one conflicts, none.
+fn drive_integ_pick(commits: Vec[String]) -> bool throws {
+	let mut args: Vec[String] = ["cherry-pick", "--ff"]
+	for c in commits { args.push(drive_operand(c.clone())) }
+	if process::command("git", args).run().ok { return true }
+	process::command("git", ["cherry-pick", "--abort"]).run()
+	return false
+}
+
+// What the repair in DIR is about and where it stands, for the last line.
+fn drive_integ_repair_said(dir: String) -> String throws {
+	let tests = drive_read(f"{dir}/tests").trim().split("\n").collect().join(" ")
+	let lane = drive_read(f"{dir}/lane").trim().clone()
+	let out = if lane == "" { "" } else {
+		f", for it {lane.split(" ").collect().pop() ?? ""} was taken out"
+	}
+	let how = if drive_watch_alive(dir) != "" {
+		"runs"
+	} else if drive_integ_commits_past(dir, "refs/remotes/origin/develop").len() > 0 {
+		"is done, for the next package"
+	} else { "ended without a commit" }
+	return f"the repair of {tests} in {dir} {how}{out}"
+}
+
+// The ended repairs: one whose commits develop holds is removed with its
+// worktree, and one that brought nothing once that was said and the red commit
+// is gone from `ci/integrator`. One done for a lane that was taken out lets
+// the collector take that lane again, its commits on top (drive_integ_mended).
+fn drive_integ_tidy() throws {
+	for found in drive_integ_repairs() {
+		let dir = drive_operand(found)
+		if drive_watch_alive(dir) != "" { continue }
+		let base = drive_read(f"{dir}/base").trim().clone()
+		let head = process::command(
+			"git",
+			["-C", f"{dir}/tree", "rev-parse", "HEAD"],
+		).run().stdout.trim().clone()
+		let done = head != "" && head != base
+		if done && drive_integ_commits_past(dir, "refs/remotes/origin/develop").len() > 0 {
+			let lane = drive_read(f"{dir}/lane").trim().clone()
+			if lane == "" { continue }
+			let mut left: Vec[String] = []
+			for l in drive_read(drive_package_left()).split("\n") {
+				if l != "" && l != lane { left.push(l.clone() + "\n") }
+			}
+			fs::write(drive_package_left(), drive_here(), left.join(""))
+			continue
+		}
+		if !done && !fs::exists(f"{dir}/told", drive_here()) {
+			println(f"INTEGRATOR {drive_integ_repair_said(dir)}")
+			fs::write(f"{dir}/told", drive_here(), "")
+			continue
+		}
+		if !done && base == drive_package_rev("refs/remotes/origin/ci/integrator") { continue }
+		process::command("git", ["worktree", "remove", "--force", f"{dir}/tree"]).run()
+		process::command("rm", ["-rf", dir]).run()
+		process::command("git", ["worktree", "prune"]).run()
+	}
+}
+
+// The commits of the ended repairs on top of the package NAME being built: one
+// for a lane that was taken out only where the package holds that lane. One in
+// conflict stays where it is and is named. Repairs alone make no package.
+fn drive_integ_mended(name: String) throws {
+	for found in drive_integ_repairs() {
+		let dir = drive_operand(found)
+		if drive_watch_alive(dir) != "" { continue }
+		let lane = drive_read(f"{dir}/lane").trim().split(" ").collect()[0].clone()
+		if lane != "" && !drive_package_holds("HEAD", drive_operand(lane)) { continue }
+		let commits = drive_integ_commits(dir)
+		if commits.len() == 0 { continue }
+		let n = commits.len()
+		if drive_integ_pick(commits) {
+			println(f"PACKAGE-REPAIR {name}: {n} commits of {dir}")
+		} else {
+			println(f"PACKAGE-REPAIR-LEFT {name}: the commits of {dir} conflict with the package")
+		}
+	}
+}
+
+// A repair agent for the red run of the package NAME at SHA, detached, in a
+// worktree of its own, and its directory (drive_integ_repairs). TESTS are red,
+// OPEN: something no test names too; FILE is the red log. One that is at the
+// same tests already, or did them at this commit, is not started twice.
+fn drive_integ_repair(
+	name: String,
+	sha: String,
+	tests: Vec[String],
+	open: bool,
+	file: String,
+) -> String throws {
+	let mut wanted = tests.clone()
+	if open || tests.len() == 0 { wanted.push("?") }
+	for found in drive_integ_repairs() {
+		let dir = drive_operand(found)
+		let has: Vec[String] = drive_read(f"{dir}/tests").split("\n").collect()
+		let mut all = true
+		for t in wanted.iter() { if !has.contains(t.clone()) { all = false } }
+		if all
+			&& (drive_read(f"{dir}/base").trim() == sha || drive_watch_alive(dir) != "" || drive_integ_commits(dir).len() > 0) {
+			return dir
+		}
+	}
+	let top = f"{drive_integ_file("repair")}/{drive_short(sha.clone())}"
+	let mut dir = top.clone()
+	let mut n: i64 = 1
+	while fs::exists(dir, drive_here()) {
+		n += 1
+		dir = f"{top}-{n}"
+	}
+	let tree = f"{dir}/tree"
+	process::command("mkdir", ["-p", dir.clone()]).run()
+	let added = process::command(
+		"git",
+		["worktree", "add", "-q", "--detach", tree.clone(), sha.clone()],
+	).run()
+	if !added.ok {
+		process::command("rm", ["-rf", dir.clone()]).run()
+		drive_integ_wake(
+			"RED",
+			file,
+			"repair it by hand",
+			f"{name}: no worktree for the repair: {drive_git_said(added.stderr)}",
+		)
+	}
+	let work = f"{tree}/target/repair"
+	process::command("mkdir", ["-p", work.clone(), f"{tree}/target/fast"]).run()
+	process::command("cp", [drive_abs(drive_exe()), f"{tree}/target/fast/nikaia"]).run()
+	process::command("cp", [file, f"{work}/qa-input.txt"]).run()
+	fs::write(f"{dir}/base", drive_here(), sha + "\n")
+	fs::write(f"{dir}/tests", drive_here(), wanted.join("\n") + "\n")
+	let mut issues: Vec[String] = []
+	for t in tests.iter() {
+		for i in process::command(
+			"gh",
+			[
+				"api",
+				"-X",
+				"GET",
+				"search/issues",
+				"-f",
+				f"q=repo:{drive_repo()} is:issue is:open {t}",
+				"--jq",
+				".items[].number",
+			],
+		).run().stdout.split("\n") {
+			if drive_package_digits(i, 7) && issues.len() < 5 && !issues.contains(i.clone()) {
+				issues.push(i.clone())
+			}
+		}
+	}
+	fs::write(f"{work}/brief.md", drive_here(), drive_integ_brief(name, sha, wanted, issues))
+	let started = process::command(
+		"sh",
+		[
+			"-c",
+			"cd \"$1\" && { setsid sh -c 'exec \"$1\" run scripts/agent.nika -- target/repair/brief.md --dir target/repair' sh \"$2\" < /dev/null > \"$3\" 2>&1 & echo $!; }",
+			"sh",
+			drive_abs(tree),
+			drive_abs(tree) + "/target/fast/nikaia",
+			drive_abs(dir) + "/agent.out",
+		],
+	).run()
+	fs::write(f"{dir}/driver.pid", drive_here(), started.stdout.trim() + "\n")
+	return dir
+}
+
+// The brief of a repair agent (drive_integ_repair).
+fn drive_integ_brief(
+	name: String,
+	sha: String,
+	tests: Vec[String],
+	issues: Vec[String],
+) -> String throws {
+	let mut named: Vec[String] = []
+	for t in tests { named.push(if t == "?" { "a step no test names" } else { f"the test `{t}`" }) }
+	let known = if issues.len() == 0 { "No open issue names it; file none." } else {
+		f"Open issues that name it: #{issues.join(", #")}. Read them first: the cause may stand there, or somebody may be at it. File none."
+	}
+	return f"---
+agent: qa
+model: sonnet
+max_turns: 120
+budget_usd: 20
+effort: medium
+---
+# Repair a red package
+
+The CI run of the package {name} on `ci/integrator`, commit {drive_short(sha)}, is
+red: {named.join(", ")}. This is yours, although it is a red CI run: the
+integrator started you for it, in a worktree of your own on exactly that commit.
+There are no unpushed commits and no reports to read.
+
+`target/repair/qa-input.txt` holds what failed in each red job and the end of its
+log. Read the failing lines first. The lanes of the package are its merges:
+`git log --first-parent origin/develop..HEAD`.
+
+{known}
+
+The test may be red now and then only: then find what makes its outcome differ
+(time, order, a shared file, a port, the machine) and take that away.
+
+* Fix the cause, forward. Never skip, disable or loosen a test, never raise a
+  time limit or a baseline.
+* Only the cheap checks of `CLAUDE.md` and the red tests, never the full suite.
+* Commit here, one commit for each cause, with
+  `target/fast/nikaia run scripts/commit.nika -- \"Subject\" FILE...`. Push nothing:
+  the integrator takes your commits.
+* Versions, `CHANGELOG.md`, badges and new error codes are not yours.
+* No cause after about 60 turns: commit nothing half done, and say in the report
+  what you ruled out.
+"
 }
 
 // `--check-wait`: the process drive_check_start starts. Runs the claimed
@@ -13055,7 +14215,7 @@ fn drive_watch_take(dir: String, exe: String, args: Vec[String]) -> String throw
 }
 
 // Whether a line of driver.out ends a watch: a WAKE line (but WAKE PUSHED,
-// which asks nothing), the wrapper's `DRIVER EXIT`, a panic (`thread '...'
+// which asks nothing), the integrator's last line, the wrapper's `DRIVER EXIT`, a panic (`thread '...'
 // panicked at`), a dry run's `DRY-RUN` line. Each is matched at the line's
 // start: the compiler's warnings on the script, which go there too, quote its
 // source lines, and those hold these words.
@@ -13063,6 +14223,7 @@ fn drive_watch_ends(line: String) -> bool {
 	if line.starts_with("WAKE PUSHED") { return false }
 	if line.starts_with("thread '") && line.contains(" panicked") { return true }
 	return line.starts_with("WAKE ")
+		|| line.starts_with("INTEGRATOR-DONE ")
 		|| line.starts_with("DRIVER EXIT")
 		|| line.starts_with("DRY-RUN ")
 }
@@ -13213,6 +14374,8 @@ fn main() throws {
 	let mut lines_file: String = ""
 	let mut focus = false
 	let mut watch = false
+	let mut integrator = false
+	let mut limited = false
 	let mut args: Vec[String] = []
 	for a in cli::args() { args.push(a) }
 	let mut i = 1
@@ -13225,12 +14388,15 @@ fn main() throws {
 			focus = true
 		} else if args[i] == "--watch" {
 			watch = true
+		} else if args[i] == "--integrator" {
+			integrator = true
 		} else if args[i] == "--no-bump" {
 			no_bump = true
 		} else if args[i] == "--integrate" {
 			// drive_integrates reads it.
 		} else if args[i] == "--max" && i + 1 < args.len() {
 			max = text::parse_i64(args[i + 1]) ?? 8
+			limited = true
 			i += 1
 		} else if args[i] == "--lines" && i + 1 < args.len() {
 			lines_file = args[i + 1].clone()
@@ -13254,6 +14420,25 @@ fn main() throws {
 			if args[k] != "--watch" { passed.push(args[k].clone()) }
 		}
 		drive_watch(lane, passed)
+		return
+	}
+	if integrator {
+		if lane_dir != "" && lane_dir.trim_end_matches("/") != drive_package_dir() {
+			println(f"refused: the integrator runs in {drive_package_dir()}, not in {lane_dir}")
+			process::exit(2)
+		}
+		drive_integrator(
+			if limited { max } else { 1 },
+			[drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py"],
+		)
+		return
+	}
+	// For its test: `--integrator-using LOWER BUILD BADGES [--max N]`.
+	if args.len() >= 5 && args[1] == "--integrator-using" {
+		drive_integrator(
+			if limited { max } else { 1 },
+			[args[2].clone(), args[3].clone(), args[4].clone()],
+		)
 		return
 	}
 	if args.len() >= 3 && args[1] == "--focus-next" {
