@@ -406,7 +406,7 @@ impl EmitState {
         if held.variants { return apart; }
         if !self.structs.contains(nikaia_std::index::as_text(&of)) { return nikaia_std::index::or(self.emit_views_alone_lent(world, body, &name, &of), || apart); }
         let mut callers: collections::BTreeSet<String> = collections::BTreeSet::new();
-        callers.insert(format!("S|{}#{}", function, at));
+        callers.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = at] 23 + nikaia_std::block::room(__nikaia_f0), "S|{}#{}", __nikaia_f0, __nikaia_f1));
         !emit_lends_own_text(world.words, world.items, body, &name, &source.ty, &mut callers)
     }
     #[inline(always)]
@@ -604,7 +604,7 @@ impl EmitState {
                                     let mut own_text = false;
                                     if lent && !changed && emit_text(world, ty.name) == "String" && ty.generics.is_empty() && !ty.is_nullable {
                                         let mut callers: collections::BTreeSet<String> = collections::BTreeSet::new();
-                                        callers.insert(format!("S|{}#{}", own_name, one));
+                                        callers.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own_name, __nikaia_f1 = one] 23 + nikaia_std::block::room(__nikaia_f0), "S|{}#{}", __nikaia_f0, __nikaia_f1));
                                         own_text = emit_lends_own_text(world.words, world.items, body, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty, &mut callers);
                                     }
                                     if !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && !own_text && (lent || changed) { inner_views.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name); }
@@ -1747,7 +1747,7 @@ pub fn emit_lends_own_text(words: &winnow_grammar::InternerContext, items: &[Spa
                 match emit_rooted_type(words, items, each, param_ty) {
                     Some(ref ty) => {
                         let bound = nikaia_std::block::Text::from(words.resolve(head.1).to_string());
-                        let mark = format!("L|{}", bound);
+                        let mark = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 2 + nikaia_std::block::room(__nikaia_f0), "L|{}", __nikaia_f0);
                         if words.resolve(ty.name) == "Vec" && ty.generics.len() == 1 && !ty.is_nullable && bound != param && !callers.contains(nikaia_std::index::as_text(&mark)) {
                             callers.insert(nikaia_std::block::Text::from(mark.to_string()));
                             let lends = emit_lends_own_text(words, items, body, &bound, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, callers);
@@ -1851,7 +1851,7 @@ pub(crate) fn emit_arm_lends_own_text(words: &winnow_grammar::InternerContext, i
                                                     MatchPattern::Path(segments) => {
                                                         if segments.len() == 1 {
                                                             let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
-                                                            let mark = format!("M|{}", bound);
+                                                            let mark = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 2 + nikaia_std::block::room(__nikaia_f0), "M|{}", __nikaia_f0);
                                                             if !names_a_type(&bound) && !callers.contains(nikaia_std::index::as_text(&mark)) {
                                                                 callers.insert(nikaia_std::block::Text::from(mark.to_string()));
                                                                 let lends = emit_lends_own_text(words, items, body, &bound, unsafe { nikaia_std::proven::read(&types, (at) as usize) }, callers);
@@ -1881,10 +1881,10 @@ pub(crate) fn emit_arm_lends_own_text(words: &winnow_grammar::InternerContext, i
 }
 
 pub(crate) fn emit_callee_lends_own_text(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], callee: &str, at: i64, callers: &mut collections::BTreeSet<String>) -> bool {
-    let key = format!("{}#{}", callee, at);
-    if callers.contains(nikaia_std::index::as_text(&(format!("T|{}", key)))) { return true; }
-    if callers.contains(nikaia_std::index::as_text(&(format!("F|{}", key)))) { return false; }
-    if callers.contains(nikaia_std::index::as_text(&(format!("S|{}", key)))) {
+    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1);
+    if callers.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "T|{}", __nikaia_f0)))) { return true; }
+    if callers.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "F|{}", __nikaia_f0)))) { return false; }
+    if callers.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "S|{}", __nikaia_f0)))) {
         callers.insert(String::from("|cut"));
         return false;
     }

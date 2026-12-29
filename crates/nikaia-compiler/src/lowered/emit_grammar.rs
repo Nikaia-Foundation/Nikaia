@@ -594,10 +594,10 @@ impl EmitState {
             self.emit_item_rules(world, walk, out, host)?;
         }
         for i in 0..walk.grammar_scan_conds.len() as i64 {
-            out.push(&format!("\n        use super::__nikaia_scan_{}_{} as __nikaia_scan_{};\n", name, i, i));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i, __nikaia_f2 = i] 97 + nikaia_std::block::room(__nikaia_f0), "\n        use super::__nikaia_scan_{}_{} as __nikaia_scan_{};\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             let params = (&walk.grammar_scan_params[(i) as usize]);
-            let taken = if !params.is_empty() { format!("({})", params) } else { String::from("") };
-            out.push(&format!("        extern rule __nikaia_scan_{}{} -> ();\n", i, taken));
+            let taken = if !params.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = params] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) } else { String::from("") };
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i, __nikaia_f1 = taken] 63 + nikaia_std::block::room(__nikaia_f1), "        extern rule __nikaia_scan_{}{} -> ();\n", __nikaia_f0, __nikaia_f1));
         }
         out.push("    }\n");
         out.expand_grammar(opened, &rules, bytes, block_at)?;

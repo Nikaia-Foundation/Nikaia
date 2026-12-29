@@ -645,7 +645,7 @@ impl nikaia_std::block::DeepSize for TextDeclared {
 pub(crate) fn declared_of(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TextDeclared {
     let names = ask.names;
     let beside_calls = ask.beside_calls;
-    let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names), outlived: hb_outlived(&program.items, names, &hb_private_structs(&program.items, names), &hb_private_fields(&program.items, names)), thrown_structs: collections::BTreeSet::new(), open_types: collections::BTreeMap::new() };
+    let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names), outlived: hb_outlived(&program.items, names, &hb_private_structs(&program.items, names), &hb_private_fields(&program.items, names)), thrown_structs: collections::BTreeSet::new(), open_types: collections::BTreeMap::new(), impls: vec![] };
     let traits_fed = hb_traits_fed(&program.items, names);
     for item in program.items.iter() {
         match &item.node {
@@ -681,8 +681,8 @@ pub(crate) fn declared_of(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '
                     }
                 }
             },
-            Item::Fn { .. } => { declare_function(&item.node, None, ask, &mut declared, false, &vec![]); },
-            Item::Impl { trait_name, target, methods, generics, .. } => {
+            Item::Fn { .. } => { declare_function(&item.node, None, ask, &mut declared, false, &vec![], None); },
+            Item::Impl { trait_name, target, methods, generics, trait_args, .. } => {
                 let trait_name = *trait_name;
                 let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
                 let of = match trait_name {
@@ -701,7 +701,7 @@ pub(crate) fn declared_of(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into());
-                    declare_function(&method.node, Some(&nikaia_std::block::Text::from(owner.to_string())), ask, &mut declared, trait_name.is_some(), &sources);
+                    declare_function(&method.node, Some(&nikaia_std::block::Text::from(owner.to_string())), ask, &mut declared, trait_name.is_some(), &sources, Some(target));
                 }
             },
             Item::Grammar(def) => { declare_rules(def, names, &mut declared); },
@@ -733,12 +733,11 @@ pub(crate) fn declare_rules(def: &GrammarDef, names: &winnow_grammar::InternerCo
     }
 }
 
-#[inline(always)]
-pub(crate) fn declare_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: &mut TextDeclared, of_a_trait: bool, trait_fed: &[i64]) {
+pub(crate) fn declare_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: &mut TextDeclared, of_a_trait: bool, trait_fed: &[i64], written_target: Option<&Type>) {
     let names = ask.names;
     let beside_calls = ask.beside_calls;
-    let (name, generics, receiver, args, config, ret_type, is_public) = match item {
-        Item::Fn { name, generics, receiver, args, config, ret_type, is_public, .. } => { let is_public = *is_public; let name = *name; (name, &(generics)[..], receiver, &(args)[..], &(config)[..], ret_type, is_public) },
+    let (name, generics, receiver, args, config, ret_type, is_public, ret_from) = match item {
+        Item::Fn { name, generics, receiver, args, config, ret_type, is_public, ret_from, .. } => { let is_public = *is_public; let name = *name; (name, &(generics)[..], receiver, &(args)[..], &(config)[..], ret_type, is_public, &(ret_from)[..]) },
         _ => return,
     };
     let changes_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
@@ -777,7 +776,10 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, ask: &TierAsk<
     declared.fns.insert(key, FnDecl { params, changes, keeps, options, text_options, result: match ret_type {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
-    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), beside: of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, fed, changes_self, makes_its_text: late_makes_its_text(item, ask) });
+    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), beside: of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, fed, changes_self, makes_its_text: late_makes_its_text(item, ask), sources, target: match written_target {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, bounds });
 }
 
 pub(crate) fn declare_open_types(key: &str, generics: &[GenericParam], names: &winnow_grammar::InternerContext, declared: &mut TextDeclared) { for generic in generics.iter() { declared.open_types.entry(nikaia_std::block::Text::from(key.to_string())).or_insert(collections::BTreeSet::new()).insert(nikaia_std::block::Text::from(names.resolve(generic.name).to_string())); } }
@@ -2864,7 +2866,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_145945 = nikaia_std::tether::Keep::new();
+                let __keep_149050 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -11045,7 +11047,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_549705 = nikaia_std::tether::Keep::new();
+    let __keep_562263 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -11155,7 +11157,7 @@ pub(crate) fn hb_own_name(name: Option<&winnow_grammar::Symbol>, body: &Block, a
 pub(crate) fn hb_own_method(name: Option<&winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext) -> Option<String> {
     match name {
         None => None,
-        Some(n) => Some(format!(".{}", words.resolve(*n))),
+        Some(n) => Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(*n)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)),
     }
 }
 
@@ -11380,7 +11382,7 @@ pub(crate) fn hb_call_sources<'r>(expr: &'r Expr, words: &'r winnow_grammar::Int
             Expr::Variable(name, _) => { let name = *name; (nikaia_std::block::Text::from(words.resolve(name).to_string()), &(args)[..]) },
             _ => return None,
         } },
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if is_variable(receiver, "self", words) { (format!(".{}", words.resolve(method)), &(args)[..]) } else { return None; } },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if is_variable(receiver, "self", words) { (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0), &(args)[..]) } else { return None; } },
         _ => return None,
     };
     let sources = match views.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -11705,7 +11707,7 @@ pub fn copied_hand_back(item: &Item, plain: &collections::BTreeSet<String>, priv
             let can_throw = *can_throw; let is_extern = *is_extern; let is_public = *is_public;
             if is_public || can_throw || is_extern { return None; }
             if receiver.is_some() && !hb_plain_self(Option::as_ref(receiver)) { return None; }
-            let own = if receiver.is_some() { format!(".{}", named) } else { named };
+            let own = if receiver.is_some() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0) } else { named };
             if !generics.is_empty() || !ret_from.is_empty() { return None; }
             if !hb_nullable_may_be_a_view((ret_type).as_ref(), words, plain) && !hb_result_may_be_a_view((ret_type).as_ref(), words, plain) && !hb_text_result((ret_type).as_ref(), words) { return None; }
             if copies_handed_back(body, words).is_empty() { return None; }

@@ -1956,7 +1956,7 @@ pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[C
         let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
         if putting {
             let callee = nikaia_std::index::or(called.callee.as_deref(), || "");
-            if walk.moves.put_arguments.contains(nikaia_std::index::as_text(&(format!("{}#{}", callee, at)))) { a_value_is_kept(arg, &kept_reason(&format!("what `{}` is given here", callee)), asked, walk); }
+            if walk.moves.put_arguments.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1)))) { a_value_is_kept(arg, &kept_reason(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 21 + nikaia_std::block::room(__nikaia_f0), "what `{}` is given here", __nikaia_f0)), asked, walk); }
         }
         let handle = named_handle(arg, asked.names, &walk.scope);
         if handle.is_none() {
@@ -2051,7 +2051,7 @@ pub(crate) fn a_handle_handed_on(called: &SharingCall, described: Option<&Descri
     let known = match described { Some(__nikaia_value) => __nikaia_value, None => return };
     if at >= known.params.len() as i64 {
         let callee = nikaia_std::index::or(called.callee.as_deref(), || "the callee");
-        walk.slots.force(function, handle, format!("`{}` takes it in a position no contract describes", callee), Some(Fallback::UncoveredArgument));
+        walk.slots.force(function, handle, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 47 + nikaia_std::block::room(__nikaia_f0), "`{}` takes it in a position no contract describes", __nikaia_f0), Some(Fallback::UncoveredArgument));
         return;
     }
     let param = &(&known.params[nikaia_std::index::at(at)]).0;

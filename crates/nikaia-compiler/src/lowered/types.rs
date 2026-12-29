@@ -302,7 +302,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
         },
         Item::Impl { target, methods, .. } => {
             argument_written(names, target, known, true, span, out);
-            let prefix = format!("{}::", names.resolve(target.name));
+            let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(target.name)] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
             for method in methods.iter() {
                 let mut here = known.copy_owned();
                 here.extend(generic_names(names, &method.node));

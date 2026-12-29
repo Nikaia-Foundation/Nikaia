@@ -469,7 +469,7 @@ pub(crate) fn manifest_libraries(items: &[ManifestItem]) -> Result<collections::
         for item in items.iter() {
             if item.section == "library" && item.name == name && !item.key.is_empty() && item.key != "pkg-config" {
                 let key = &item.key;
-                return Err(nikaia_std::error::throwing(Refused::Because(format!("`[library.{}]` takes `pkg-config` and nothing else, not `{}`: the compiler forms the linker's arguments itself (Part III 13.4).", name, key)), &"manifest_libraries"));
+                return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = key] 123 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`[library.{}]` takes `pkg-config` and nothing else, not `{}`: the compiler forms the linker's arguments itself (Part III 13.4).", __nikaia_f0, __nikaia_f1)), &"manifest_libraries"));
             }
         }
         let found_by = match manifest_word_at(items, "library", &name, "pkg-config") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 107 + nikaia_std::block::room(__nikaia_f0), "`[library.{}]` needs `pkg-config = \"<name>\"`: a library is found only through `pkg-config` (Part III 13.4).", __nikaia_f0)), &"manifest_libraries")) };
@@ -566,18 +566,18 @@ pub(crate) fn manifest_git(items: &[ManifestItem], value: &ManifestItem) -> Resu
         let word = nikaia_std::block::Text::from(key.replace('-', "_"));
         return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = word] 129 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{}`.", __nikaia_f0, __nikaia_f1)), &"manifest_git"));
     }
-    let url = match manifest_word_at(items, "dependencies", key, "git") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.", key)), &"manifest_git")) };
-    let form = format!("`{} = {{ git = \"{}\", rev = \"<the commit, 40 hex digits>\" }}`", key, url);
+    let url = match manifest_word_at(items, "dependencies", key, "git") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 91 + nikaia_std::block::room(__nikaia_f0), "Dependency `{}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.", __nikaia_f0)), &"manifest_git")) };
+    let form = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = url] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{} = {{ git = \"{}\", rev = \"<the commit, 40 hex digits>\" }}`", __nikaia_f0, __nikaia_f1);
     for item in items.iter() {
         if item.section != "dependencies" || item.name != *key || item.key.is_empty() { continue; }
-        if item.key == "tag" || item.key == "branch" { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` names a `{}`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write {}.", key, item.key, form)), &"manifest_git")); }
+        if item.key == "tag" || item.key == "branch" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = item.key, __nikaia_f2 = form] 145 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Dependency `{}` names a `{}`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_git")); }
         if !contains(&git_keys(), &item.key) {
             let expected = choices(&git_keys());
             return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = item.key, __nikaia_f2 = expected] 89 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Dependency `{}` has a key `{}`, which a Nikaia package by `git` doesn't take. Its keys are: {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_git"));
         }
     }
-    let rev = match manifest_word_at(items, "dependencies", key, "rev") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {}.", key, form)), &"manifest_git")) };
-    if !manifest_a_commit(&rev) { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `rev = \"{}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {}.", key, rev, form)), &"manifest_git")); }
+    let rev = match manifest_word_at(items, "dependencies", key, "rev") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = form] 85 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {}.", __nikaia_f0, __nikaia_f1)), &"manifest_git")) };
+    if !manifest_a_commit(&rev) { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = rev, __nikaia_f2 = form] 140 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Dependency `{}` has `rev = \"{}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_git")); }
     let said = manifest_word_at(items, "dependencies", key, "subdir");
     let subdir = match said {
         None => String::from(""),

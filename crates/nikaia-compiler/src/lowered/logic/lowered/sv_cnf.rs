@@ -707,7 +707,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     let mut a: i64 = 0;
     while ((a) as usize) < cnf.query.atoms.len() {
         let atom = unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) };
-        if *(&cnf.definition[(a) as usize]) { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  a{}: definition {} <= 0\n", a, sv_cnf_test_row(&atom.row, &cnf.names)))); } else {
+        if *(&cnf.definition[(a) as usize]) { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = sv_cnf_test_row(&atom.row, &cnf.names)] 43 + nikaia_std::block::room(__nikaia_f1), "  a{}: definition {} <= 0\n", __nikaia_f0, __nikaia_f1))); } else {
             let rel = match atom.rel {
                 SvRel::Lt => "<",
                 SvRel::Le => "<=",

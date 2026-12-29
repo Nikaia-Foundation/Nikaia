@@ -449,7 +449,7 @@ impl EmitState {
                 let channel = self.channel_of(world, &thrown, true, "'_", "'_", false);
                 crosses = !pauses && self.emit_walk_crosses(world, node_key(node), &thrown);
                 if crosses { out.push("{ (|| "); }
-                out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = channel] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "-> {}<_, {}> ", __nikaia_f0, __nikaia_f1));
                 failing_scope = EmitScope { channel, fails_with: thrown.copy_owned(), ..inside_scope };
             } else if self.facts.lambda_params_by_use.contains_key(&node_key(node)) {
                 let handed = nikaia_std::index::or(said, || "_".into());
@@ -693,7 +693,7 @@ impl EmitState {
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = compared] 29 + nikaia_std::block::room(__nikaia_f0), ")) {{ (__left, __right) => {} }})", __nikaia_f0));
             return Ok(());
         }
-        let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs);
+        let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs) || self.emit_flow_lends_from_a_map(lhs) || self.emit_flow_lends_from_a_map(rhs);
         let of_a_buffer_or_an_option = kept_side || self.a_narrowed_name(lhs) || self.a_narrowed_name(rhs);
         if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && of_a_buffer_or_an_option && self.facts.text_equalities.contains(&site) {
             let symbol = binary_op(&op);
@@ -1851,9 +1851,9 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple131756| {
-        let (name, spelled) = __nikaia_tuple131756;
-        if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
+    names.iter().zip(types.iter()).map(|__nikaia_tuple133301| {
+        let (name, spelled) = __nikaia_tuple133301;
+        if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = spelled] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1) }
     }).collect::<Vec<_>>()
 }
 

@@ -243,7 +243,7 @@ pub(crate) fn fix_line_of(source: &str, at: i64) -> i64 {
 #[inline(always)]
 pub(crate) fn fix_ref_of(source: &str, name: &str, a: i64, b: i64) -> Option<i64> {
     let head = match fix_cut(source, a, b) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let written = format!("{}: ref ", name);
+    let written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "{}: ref ", __nikaia_f0);
     let pieces = head.split(&*written).collect::<Vec<_>>();
     let mut found: Option<i64> = None;
     let mut at = a;

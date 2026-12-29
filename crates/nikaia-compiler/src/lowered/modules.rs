@@ -255,7 +255,7 @@ pub fn declared_once(paths: &[String], declared: &[Vec<(String, Span)>]) -> Opti
             if seen.contains_key(nikaia_std::index::as_text(&name)) {
                 let first = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&seen, name), || "").to_string());
                 if first == *path { continue; }
-                return Some((at, refusal("NK1148", span, format!("`{}` is declared twice in this package: in {} and in {}.", name, first, path), vec![String::from("All files of a package share their names.")], String::from("Rename one of the two, or keep one declaration and use it from the other file."))));
+                return Some((at, refusal("NK1148", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = first, __nikaia_f2 = path] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is declared twice in this package: in {} and in {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("All files of a package share their names.")], String::from("Rename one of the two, or keep one declaration and use it from the other file."))));
             }
             seen.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(path.to_string()));
         }

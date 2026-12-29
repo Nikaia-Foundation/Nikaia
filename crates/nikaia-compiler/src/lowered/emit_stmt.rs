@@ -504,7 +504,7 @@ impl EmitState {
                 let mut at = st;
                 if walk.async_declared != "" {
                     let cell = &walk.async_declared;
-                    let declared = format!("let {} = {}::new(); ", cell, emit_stmt_rest_kind(cell));
+                    let declared = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cell, __nikaia_f1 = emit_stmt_rest_kind(cell)] 16 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "let {} = {}::new(); ", __nikaia_f0, __nikaia_f1);
                     match nikaia_std::text::find_first(&out.buf, &declared) {
                         None => { },
                         Some(found) => { if (out.buf.before(found.start).as_bytes().len() as i64) >= st { at = out.buf.before(found.end).as_bytes().len() as i64; } },

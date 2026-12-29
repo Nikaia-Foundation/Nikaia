@@ -425,13 +425,13 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
     for variant in contract.variants.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let vname = &variant.name;
-        let written = format!("{}::{}", name, vname);
+        let written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = vname] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         let mut tys: Vec<Ty> = vec![];
         let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         tys.reserve(variant.holds.iter().size_hint().0); for f in variant.holds.iter() {
             tys.push(f.ty.clone());
             let fname = &f.name;
-            if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Block); } else { holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block); }
+            if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Block); } else { holes.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fname] 20 + nikaia_std::block::room(__nikaia_f0), "{}: Default::default()", __nikaia_f0), nikaia_std::block::place::Block); }
         }
         if !item_all_default(&tys) { continue; } ::core::mem::drop(tys);
         let joined = nikaia_std::block::Text::from(holes.join(", "));
@@ -500,7 +500,7 @@ impl CheckState {
         holes.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for f in fields.iter() {
             if !item_has_a_default(&f.ty) { return None; }
             let fname = &f.name;
-            holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block);
+            holes.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fname] 20 + nikaia_std::block::room(__nikaia_f0), "{}: Default::default()", __nikaia_f0), nikaia_std::block::place::Block);
         }
         let joined = nikaia_std::block::Text::from(holes.join(", "));
         Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = joined] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1))

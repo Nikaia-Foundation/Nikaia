@@ -527,8 +527,8 @@ pub(crate) fn migrate_unwritten_from(code: &str, before: i64) -> Vec<String> {
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 let name = &(&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize]).text;
-                let help = if choices.is_empty() { String::from("or drop `ref` to hand back text of its own") } else { format!("write one of {} after its result type, or drop `ref` to hand back text of its own", nikaia_std::block::Text::from(choices.join(", "))) };
-                out.push(format!("{}: `{}` hands back a view but says of no parameter whose data it points into: {} (ADR-views-v5 D14)", line, name, help));
+                let help = if choices.is_empty() { String::from("or drop `ref` to hand back text of its own") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(choices.join(", "))] 79 + nikaia_std::block::room(__nikaia_f0), "write one of {} after its result type, or drop `ref` to hand back text of its own", __nikaia_f0) };
+                out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line, __nikaia_f1 = name, __nikaia_f2 = help] 114 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: `{}` hands back a view but says of no parameter whose data it points into: {} (ADR-views-v5 D14)", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             }
         }
     }

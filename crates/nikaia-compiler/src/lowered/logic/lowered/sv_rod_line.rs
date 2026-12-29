@@ -229,10 +229,10 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
     let __keep_16475 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_16475) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_16475) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = settings] 21 + nikaia_std::block::room(__nikaia_f0), "unknown (settings {}) 0", __nikaia_f0) };
     let run = &nl.run;
-    if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
-    if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }
+    if nl.why == "budget" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = run.work] 49, "unknown (non-linear, budget) {}", __nikaia_f0); }
+    if nl.why == "overflow" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = run.work] 39, "unknown (overflow) {}", __nikaia_f0); }
     let answer = match &run.driven {
         SvDriven::Proved(_, steps) => {
             match sv_lemma_check(arena, facts, goal, reals, defs, &nl.lemmas, steps) {

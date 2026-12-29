@@ -14165,8 +14165,8 @@ pub(crate) fn bounding_measured<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
     }
     stated.reserve_in(parent.iter().size_hint().0, nikaia_std::block::place::Block); for (field, _) in parent.iter() {
         let root = bounding_alike_root(&parent, field);
-        let a = bounding_length_stated(walk, &format!("{}.{}", name, root), false);
-        let b = bounding_length_stated(walk, &format!("{}.{}", name, field), false);
+        let a = bounding_length_stated(walk, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), false);
+        let b = bounding_length_stated(walk, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), false);
         stated.push_in(walk.arena.equal(a, b), nikaia_std::block::place::Block);
     }
     for fact in stated.iter() {

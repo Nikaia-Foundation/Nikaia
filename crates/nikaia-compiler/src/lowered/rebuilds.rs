@@ -369,7 +369,7 @@ impl CheckState {
             self.a_rebuilding_call_left(node, "it holds views", -1);
             return;
         }
-        if self.cleanup_of(world, list).is_some() {
+        if self.has_an_end(world, list) {
             self.a_rebuilding_call_left(node, "its values have a cleanup", -1);
             return;
         }

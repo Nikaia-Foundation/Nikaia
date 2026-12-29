@@ -787,9 +787,9 @@ impl EmitState {
                         return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expr, __nikaia_f1 = said] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The template hole `{{{}}}` can't be read. {}", __nikaia_f0, __nikaia_f1), at: flow.refused_at() }, &"emit_core_template_segments"));
                     }
                     let parsed = match self.template_holes.get(&(site, nikaia_std::block::Text::from(expr.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    out.push(&format!("{}__html.push_str(&::nikaia_std::html::Render::render(&", pad));
+                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 1 + nikaia_std::block::room(__nikaia_f0), "{}(", __nikaia_f0));
                     self.emit_expr(world, walk, out, host, parsed, depth, flow, scope)?;
-                    out.push("));\n");
+                    out.push(").render_into(&mut __html);\n");
                 },
                 Segment::For { binding, collection, body } => {
                     out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = binding, __nikaia_f2 = collection] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}for {} in {}.iter() {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));

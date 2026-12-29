@@ -539,10 +539,10 @@ impl EmitState {
             for at in 1..halves.len() as i64 { value_parts.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
             let value = nikaia_std::block::Text::from(value_parts.join(": "));
             let ty = emit_field_type((self.field_contract(world, name, field)).as_ref());
-            fields.push_in(format!("{}: {}", escaped_name(field), held_literal(&value, &ty)), nikaia_std::block::place::Block);
+            fields.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(field), __nikaia_f1 = held_literal(&value, &ty)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
         }
         fields.extend_in(self.phantom_inits(name), nikaia_std::block::place::Block);
-        format!("{} {{ {} }}", name, nikaia_std::block::Text::from(fields.join(", ")))
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(fields.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1)
     }
 }
 

@@ -280,7 +280,7 @@ impl EmitState {
         let last = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
         let mut module: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { module.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
-        format!("{}::{}", nikaia_std::block::Text::from(module.join("::")), self.map_name(trusting, last))
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(module.join("::")), __nikaia_f1 = self.map_name(trusting, last)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
     }
 }
 

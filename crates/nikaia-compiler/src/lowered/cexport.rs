@@ -224,10 +224,10 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     while at < handles.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&held, (at) as usize) } {
             let ty = &unsafe { nikaia_std::proven::read(&handles, (at) as usize) }.name;
-            let symbol = format!("{}_{}_free", prefix, ty);
+            let symbol = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = ty] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}_{}_free", __nikaia_f0, __nikaia_f1);
             cx_claim(&mut build.symbols, &symbol, ty)?;
-            build.rust.push_str(&format!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}(handle: *mut nikaia_std::c_boundary::Handle<{}>) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    // SAFETY: the C caller hands a handle this library made, or NULL, and uses it no more (ADR-284 D6).\n    unsafe {{ nikaia_std::c_boundary::free(handle) }}\n}}\n", symbol, ty));
-            build.declarations.push_str(&format!("int {}({}_{} *handle);\n", symbol, prefix, ty));
+            { use ::core::fmt::Write as _; let _ = build.rust.write_fmt(format_args!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}(handle: *mut nikaia_std::c_boundary::Handle<{}>) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    // SAFETY: the C caller hands a handle this library made, or NULL, and uses it no more (ADR-284 D6).\n    unsafe {{ nikaia_std::c_boundary::free(handle) }}\n}}\n", symbol, ty)); };
+            { use ::core::fmt::Write as _; let _ = build.declarations.write_fmt(format_args!("int {}({}_{} *handle);\n", symbol, prefix, ty)); };
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }

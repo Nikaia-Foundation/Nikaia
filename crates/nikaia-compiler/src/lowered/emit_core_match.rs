@@ -1379,8 +1379,8 @@ pub(crate) fn emit_kind_narrowed(read: &str) -> (String, String) {
     let parameter = unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
     let case = unsafe { nikaia_std::proven::read(&parts, (1) as usize) };
     let close: String = String::from(").unwrap()");
-    if case == "Text" { return (format!("nikaia_std::kind::text::<{}>(&", parameter), close); }
-    if case == "Bytes" { return (format!("nikaia_std::kind::bytes::<{}>(&", parameter), close); }
+    if case == "Text" { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 28 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::kind::text::<{}>(&", __nikaia_f0), close); }
+    if case == "Bytes" { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 29 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::kind::bytes::<{}>(&", __nikaia_f0), close); }
     let scalar = emit_kind_scalar(case);
     if scalar == "" { return (String::from(""), String::from("")); }
     (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = scalar, __nikaia_f1 = parameter] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "nikaia_std::kind::scalar::<{}, {}>(&", __nikaia_f0, __nikaia_f1), close)

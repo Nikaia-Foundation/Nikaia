@@ -420,10 +420,10 @@ impl EmitState {
         let kind = self.named_error_of(world, thrown);
         if kind == 0 { return String::from("std::boxed::Box<dyn std::error::Error>"); }
         let name = unsafe { nikaia_std::proven::read(&thrown, (0) as usize) };
-        if kind == 2 { return format!("nikaia_std::error::Thrown<{}>", library_error_path(name, self.is_std)); }
+        if kind == 2 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = library_error_path(name, self.is_std)] 27 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::error::Thrown<{}>", __nikaia_f0); }
         let mut shown: String = String::from("");
         if self.borrows_named(world, name) { shown = self.channel_params(elided, params, static_params, borrows); }
-        format!("nikaia_std::error::Thrown<{}{}>", name, shown)
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = shown] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "nikaia_std::error::Thrown<{}{}>", __nikaia_f0, __nikaia_f1)
     }
     pub(crate) fn channel_params(&self, elided: bool, params: &str, static_params: &str, borrows: bool) -> String {
         if elided && !borrows { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = static_params] 2 + nikaia_std::block::room(__nikaia_f0), "<{}>", __nikaia_f0); }
@@ -461,7 +461,7 @@ impl EmitState {
             }
         }
         let channel = &scope.channel;
-        format!("|error: std::boxed::Box<dyn std::error::Error>| -> {} {{ {}{}unreachable!(\"a function value failed outside its set\") }}", channel, sums, arms)
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = channel, __nikaia_f1 = sums, __nikaia_f2 = arms] 113 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "|error: std::boxed::Box<dyn std::error::Error>| -> {} {{ {}{}unreachable!(\"a function value failed outside its set\") }}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
     }
     pub(crate) fn answers_a_trait(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool { throws_answers_a_trait(&self.own_contracts, world.library, key) }
     pub(crate) fn fails_in_the_box(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool {

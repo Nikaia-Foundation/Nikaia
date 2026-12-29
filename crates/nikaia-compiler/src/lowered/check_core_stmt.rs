@@ -1715,8 +1715,8 @@ pub(crate) fn check_core_stmt_kept_read_shown(state: &CheckState, world: &CheckW
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let held = match dotted_path(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let name = world.words.resolve(method);
-            let key = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return Some(format!("{}.{}()", held, name)) };
-            Some(format!("{}.{}({})", held, name, check_core_stmt_key_shown(world, key)))
+            let key = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = name] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}()", __nikaia_f0, __nikaia_f1)) };
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = name, __nikaia_f2 = check_core_stmt_key_shown(world, key)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}.{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2))
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -4359,11 +4359,11 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
             let parts: Vec<&str> = written.split('.').collect::<Vec<_>>();
             let found = match state.binding(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
             match found.without_mut {
-                None => { if state.flow.read_only_views.contains_key(&found.id) { state.a_changed_binding_says_mut(&format!("{}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), &written, "its elements are changed by this `for mut`", span.clone()); } else {
+                None => { if state.flow.read_only_views.contains_key(&found.id) { state.a_changed_binding_says_mut(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), &written, "its elements are changed by this `for mut`", span.clone()); } else {
                     mut_view = true;
                     state.facts.mut_view_reads.insert(id_of(iter) as i64, if value_only { String::from("map") } else { String::from("") });
                     check_narrow_written_through(state, iter);
-                    state.a_change_noted(&format!("{}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), &written);
+                    state.a_change_noted(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), &written);
                 } },
                 Some(ref kept) => { state.a_for_mut_over_a_list_not_mut(&written, &head, &kept.kind, span); },
             }
@@ -9263,14 +9263,14 @@ pub(crate) fn check_core_placed_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_
     check_core_returned_beside(world, candidates)
 }
 
-pub(crate) fn check_core_grammars_in(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> i64 {
+pub(crate) fn check_core_grammars_in(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> i64 {
     let mut holding: i64 = 0;
     for file in files.iter() { if check_core_holds_a_grammar(file) { holding = unsafe { nikaia_std::proven::add::<i64>(holding, 1) }; } }
     holding
 }
 
 #[inline(always)]
-pub(crate) fn check_core_holds_a_grammar(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+pub(crate) fn check_core_holds_a_grammar(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     for item in file.items.iter() {
         match &item.node {
             Item::Grammar(_) => { return true; },
@@ -9292,7 +9292,7 @@ pub(crate) fn check_core_returned_counted(world: &CheckWorld<'_, '_, '_, '_, '_,
     named
 }
 
-pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
+pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in file.items.iter() {
         match &item.node {
@@ -9330,7 +9330,7 @@ pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_,
     read
 }
 
-pub(crate) fn check_core_names_any(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn check_core_names_any(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &collections::BTreeSet<String>) -> bool {
     let read = check_core_names_read_in(file);
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { read.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
@@ -9579,7 +9579,7 @@ pub(crate) fn check_core_lent_in_block(state: &mut CheckState, world: &CheckWorl
                     let site = check_core_box_site(&state, world, value);
                     made = match site.split_once("::") {
                         None => site,
-                        Some(parts) => format!("{}", parts.0),
+                        Some(parts) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parts.0] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0),
                     };
                 }
                 if bare.contains(nikaia_std::index::as_text(&made)) { check_core_lent_from(state, world, block, at, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), value, &made, owner, own, in_turn, if in_turn { whole } else { in_block }); }

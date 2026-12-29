@@ -121,7 +121,7 @@ impl CheckState {
         };
         if !is_a_hull(&held) { return; }
         let container = nikaia_std::index::or(self.set_receiver.as_deref(), || "this lock");
-        self.findings.push(check_refusal("NK2208", span, format!("`{}` has no `set_after`. Write `set(…; after: …)` instead.", container), vec![String::from("`set` with `after:` compares and stores while holding the lock once."), String::from("Written like this, a failure would be silently dropped.")], Some(format!("Write `{}.set(neu; after: seen)`, where `seen` is the value you read from the lock.", container))));
+        self.findings.push(check_refusal("NK2208", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = container] 60 + nikaia_std::block::room(__nikaia_f0), "`{}` has no `set_after`. Write `set(…; after: …)` instead.", __nikaia_f0), vec![String::from("`set` with `after:` compares and stores while holding the lock once."), String::from("Written like this, a failure would be silently dropped.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = container] 81 + nikaia_std::block::room(__nikaia_f0), "Write `{}.set(neu; after: seen)`, where `seen` is the value you read from the lock.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

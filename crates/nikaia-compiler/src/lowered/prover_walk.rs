@@ -810,7 +810,7 @@ pub(crate) fn prover_resumable(walk: &mut ProverWalk, scope: &mut ProverScope, t
                 fields.reserve(scope.ints.iter().size_hint().0); for path in scope.ints.iter() {
                     if !path.starts_with("self.") || path.contains('#') || path.ends_with(" =") { continue; }
                     let now = walk.arena.var(path);
-                    let at_entry = walk.arena.var(&format!("entry@{}", path));
+                    let at_entry = walk.arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 6 + nikaia_std::block::room(__nikaia_f0), "entry@{}", __nikaia_f0));
                     scope.facts.push(walk.arena.equal(at_entry, now));
                     fields.push(nikaia_std::block::Text::from(path.to_string()));
                 }

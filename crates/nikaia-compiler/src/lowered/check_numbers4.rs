@@ -251,7 +251,7 @@ impl CheckState {
                             let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if an_open_part(number) { self.open_number_given(world, number, part, span); } else {
                                 number = self.literals_placed(world, part, span);
-                                self.open_number_named(number, format!("{}.{}", name, i));
+                                self.open_number_named(number, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1));
                             }
                         },
                         _ => {

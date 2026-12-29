@@ -106,7 +106,7 @@ pub(crate) fn an_owned_text_name(name: &str, view: bool) -> bool {
 pub(crate) fn option_left_out(default: &str, ty: &Ty) -> String {
     if a_written_absence(default) { return String::from("None"); }
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("Some({})", option_left_out(a_written_present(default), inner)) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option_left_out(a_written_present(default), inner)] 6 + nikaia_std::block::room(__nikaia_f0), "Some({})", __nikaia_f0) },
         Ty::Named { name, view, .. } => {
             let view = *view;
             if default.starts_with('[') {
@@ -147,8 +147,8 @@ pub(crate) fn held_nullable(literal: &str, inner: &Ty) -> String {
     if a_written_absence(literal) { return String::from("None"); }
     let present = a_written_present(literal);
     match inner {
-        Ty::Named { name, view, .. } => { let view = *view; format!("Some({})", held_text(present, name, view)) },
-        _ => format!("Some({})", present),
+        Ty::Named { name, view, .. } => { let view = *view; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held_text(present, name, view)] 6 + nikaia_std::block::room(__nikaia_f0), "Some({})", __nikaia_f0) },
+        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = present] 6 + nikaia_std::block::room(__nikaia_f0), "Some({})", __nikaia_f0),
     }
 }
 

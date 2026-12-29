@@ -39,8 +39,8 @@ pub fn restated(reported: &Reported, on_the_line: Option<&str>, source: &str, bo
     if at < 0 { return None; }
     let boundary = unsafe { nikaia_std::proven::read(&boundaries, (at) as usize) };
     let word = &boundary.word;
-    let below = if !label.is_empty() { format!("{} - {}", reported.message, label) } else { nikaia_std::block::Text::from(reported.message.to_string()) };
-    #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("The Rust compiler said: {}", below)];
+    let below = if !label.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reported.message, __nikaia_f1 = label] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} - {}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::block::Text::from(reported.message.to_string()) };
+    #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = below] 24 + nikaia_std::block::room(__nikaia_f0), "The Rust compiler said: {}", __nikaia_f0)];
     if !boundary.moved.is_empty() {
         let moved = nikaia_std::block::Text::from(boundary.moved.join(", "));
         notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = moved] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`'s {} changed since it was described.", __nikaia_f0, __nikaia_f1));

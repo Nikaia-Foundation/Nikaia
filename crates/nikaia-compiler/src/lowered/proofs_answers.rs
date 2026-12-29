@@ -1160,7 +1160,7 @@ pub fn proofs_record_at(t: &mut ProofsThread, used: &collections::BTreeMap<i64, 
     if root.is_some() && !nikaia_std::fs::path::starts_with(&(path), root.as_ref().unwrap()) { return; }
     let file = proofs_file_of(book, &path);
     for (at, parts) in used.iter() {
-        let place = format!("{}:{}{}", file, proofs_place_of(*at, source), kind);
+        let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file, __nikaia_f1 = proofs_place_of(*at, source), __nikaia_f2 = kind] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}:{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         book.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string()));
         book.used.insert(place);
     }

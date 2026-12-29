@@ -1043,7 +1043,7 @@ pub(crate) fn rebuild_open_boxes<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             for at in rebuild_own_parts(&world.here, tree, func) {
                 let part = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if shut.contains(&node_key(part)) { continue; }
-                open.push(match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue });
+                open.push((node_key(part), visited_in_expr(part)));
                 rebuild_open_boxes(world, tree, part, shut, open);
             }
         },
