@@ -4,8 +4,7 @@
 // over text and over bytes, each with the parse's context beside it, in place
 // of winnow's `Stateful<LocatingSlice<_>, _>` that winnow-grammar's
 // `winnow-grammar-rt/src/rt.rs` names `InputOf`. With it what a failing rule
-// answers (`ErrMode`). What a rule asks of its error type (`RtError`) waits for
-// a trait that requires another one (#6223).
+// answers (`ErrMode`) and what a rule asks of its error type (`RtError`).
 // Nothing calls it yet; the engine switches to it in step 5 of #3931.
 //
 // **The four things a rule does with an input** are the trait `ParserInput`:
@@ -177,6 +176,28 @@ impl[E] ErrMode[E] {
 	}
 }
 
+/// **What a generated rule asks of its error type `E`**: what `Diagnostics`
+/// says, and that two alternatives' errors become one. `ParseError` and
+/// `EmptyError` fill it.
+pub trait RtError: Diagnostics {
+	/// The error of a choice whose alternatives failed with `self` and `other`.
+	fn or(keep self, keep other: Self) -> Self sync
+}
+
+impl RtError for ParseError {
+	/// The better of the two (`merge`), and neither of them decides the parse
+	/// any more: the choice around them failed as a whole.
+	fn or(keep self, keep other: ParseError) -> ParseError {
+		return self.undecided().merge(other.undecided())
+	}
+}
+
+impl RtError for EmptyError {
+	fn or(keep self, keep _other: EmptyError) -> EmptyError {
+		return self
+	}
+}
+
 // Two bytes on, back, and what was seen on the way, over either input.
 fn there_and_back[I: ParserInput](mut input: I) -> Vec[i64] sync {
 	let start = input.kept()
@@ -234,4 +255,16 @@ test "a failure is turned into a decided one and back" {
 	let again = decided.backtrack()
 	assert(again.is_backtrack())
 	assert(again.into_inner() == 4)
+}
+
+test "a choice reports the alternative that got further" {
+	let near = ParseError::fail(1, "bc".bytes, "near")
+	let far = ParseError::fail(2, "c".bytes, "far")
+	let both = near.or(far)
+	assert((both.core?.offset ?? -1) == 2)
+}
+
+test "a choice of the fast pass says nothing" {
+	let both = EmptyError {}.or(EmptyError {})
+	assert(both.into_parse_error() == null)
 }

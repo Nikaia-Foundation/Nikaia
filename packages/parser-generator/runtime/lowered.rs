@@ -155,7 +155,7 @@ pub mod error {
 }
 pub mod input {
     #[allow(unused_imports)]
-    pub use super::{ParserInput, ParseInputOf, ParseBytesOf, ErrMode};
+    pub use super::{ParserInput, ParseInputOf, ParseBytesOf, ErrMode, RtError};
 }
 pub mod intern_cache {
     #[allow(unused_imports)]
@@ -226,4 +226,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "90c48d5358c9a7971f4401dcb8a12752b1a5bca536c35e471ed0ba5858b613ab";
+pub const LOWERED_DIGEST: &str = "9e9e29d6c86a59ccf82906f516ed969122d15aa30409b375e69b587116f838c4";

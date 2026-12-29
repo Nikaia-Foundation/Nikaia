@@ -115,6 +115,18 @@ impl<E> ErrMode<E> {
     }
 }
 
+pub trait RtError: Diagnostics {
+    fn or(self, other: Self) -> Self;
+}
+
+impl RtError for ParseError {
+    fn or(self, other: ParseError) -> ParseError { self.undecided().merge(other.undecided()) }
+}
+
+impl RtError for EmptyError {
+    fn or(self, _other: EmptyError) -> EmptyError { self }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn there_and_back<I: ParserInput>(input: &mut I) -> Vec<i64> {
@@ -180,6 +192,20 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let near = ParseError::fail(1, &"bc".as_bytes(), "near");
+    let far = ParseError::fail(2, &"c".as_bytes(), "far");
+    let both = near.or(far);
+    match ((nikaia_std::index::or(both.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2) { nikaia_std::abort::assertion_failed("assert((both.core?.offset ?? -1) == 2)", None, &[("both.core?.offset ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let both = (EmptyError {  }).or(EmptyError {  });
+    match (&(both.into_parse_error()), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(both.into_parse_error() == null)", None, &[("both.into_parse_error()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn input_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -189,5 +215,7 @@ pub(crate) fn input_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std:
         ("input::both_inputs_go_back_to_a_kept_place", __nikaia_test_2),
         ("input::going_back_leaves_the_context_as_the_parse_left_it", __nikaia_test_3),
         ("input::a_failure_is_turned_into_a_decided_one_and_back", __nikaia_test_4),
+        ("input::a_choice_reports_the_alternative_that_got_further", __nikaia_test_5),
+        ("input::a_choice_of_the_fast_pass_says_nothing", __nikaia_test_6),
     ]
 }
