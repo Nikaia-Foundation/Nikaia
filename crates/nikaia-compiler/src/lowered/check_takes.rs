@@ -1438,7 +1438,7 @@ impl CheckState {
     pub(crate) fn a_part_left_out(&mut self) {
         let outs = self.parts_out.copy_owned();
         let gives = &self.gives;
-        let ways = self.ways_out.copy_owned();
+        let ways = &self.ways_out;
         self.parts_out = vec![];
         let mut reports: Vec<CheckMissing> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for index in 0..outs.len() as i64 {
@@ -1489,7 +1489,7 @@ impl CheckState {
             }
         }
         let mut said: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for report in reports.iter() { if !report.parts.is_empty() { said.push_in(self.a_part_is_missing(&outs, &ways, report), nikaia_std::block::place::Block); } }
+        for report in reports.iter() { if !report.parts.is_empty() { said.push_in(self.a_part_is_missing(&outs, ways, report), nikaia_std::block::place::Block); } }
         for one in said.iter() { self.findings.push(one.clone()); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

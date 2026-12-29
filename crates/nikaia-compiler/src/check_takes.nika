@@ -2908,7 +2908,7 @@ impl CheckState {
 	fn a_part_left_out(ref mut self) sync {
 		let outs = self.parts_out.clone()
 		let gives = self.gives
-		let ways = self.ways_out.clone()
+		let ways = self.ways_out
 		self.parts_out = []
 		// `gives` and `ways_out` stay for `data_handed_over_is_used_again`,
 		// which clears them (#3985, #5728).

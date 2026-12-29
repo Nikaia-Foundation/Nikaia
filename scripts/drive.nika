@@ -7379,7 +7379,7 @@ fn drive_package_look() -> Vec[String] throws {
 	for line in stat.split("\n") {
 		let part: Vec[String] = line.split("\t").collect()
 		if part.len() != 3 { continue }
-		let path = part[2].clone()
+		let path = part[2]
 		if path.starts_with(".github/") { look.push(f"{path} changed") }
 		if path.ends_with(".baseline") { look.push(f"{path} changed") }
 		let more = (text::parse_i64(part[0]) ?? 0) - (text::parse_i64(part[1]) ?? 0)
