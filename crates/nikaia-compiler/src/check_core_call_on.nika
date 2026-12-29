@@ -2814,10 +2814,10 @@ fn check_core_call_on_member(
 			|| entry == "contains_key"
 			|| entry == "remove"
 			|| entry == "entry") {
-				check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span)
-			} else if key == "Entry::or_insert" {
-				check_core_call_on_member_one(state, world, key, bound, args, found, 0, "V", span)
-			}
+		check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span)
+	} else if key == "Entry::or_insert" {
+		check_core_call_on_member_one(state, world, key, bound, args, found, 0, "V", span)
+	}
 }
 
 /// **A method call the ledger describes**: reached, asked whether it changes,
@@ -3853,9 +3853,14 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
 	// **A bound with arguments is met by an `impl` with the same ones**
-	// (ADR-generic-traits-v1 D6), asked only where a generic trait stands.
-	if world.own.trait_params.len() > 0 || world.library.trait_params.len() > 0 {
-		let unmet = bindings_read_off_impls(world, key, bound)
+	// (ADR-generic-traits-v1 D6), asked only where a generic trait stands
+	// or one with an associated type (ADR-associated-types-v1 D3).
+	if world.own.trait_params.len() > 0
+		|| world.library.trait_params.len() > 0
+		|| world.own.trait_types.len() > 0
+		|| world.library.trait_types.len() > 0
+	{
+		let unmet = bindings_read_off_impls(state, world, key, bound)
 		state.a_bound_with_other_arguments(key, bound, unmet, span)
 	}
 	if state.facts.walk.on {
@@ -5133,19 +5138,19 @@ fn check_core_call_on_own_kept_as_a_view(
 			&& (own_text
 					|| !check_core_call_on_lends_a_local(state, world, receiver, args[i])
 					&& check_core_call_on_own_value(state, world, args[i], have, want)) {
-						let said = spoken_in(
-							f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
-							have,
-							want,
-						)
-						state.findings.push(check_refusal(
-							"NK1102",
-							check_span_at(world, args[i], span),
-							said,
-							[],
-							"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.",
-						))
-					}
+			let said = spoken_in(
+				f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
+				have,
+				want,
+			)
+			state.findings.push(check_refusal(
+				"NK1102",
+				check_span_at(world, args[i], span),
+				said,
+				[],
+				"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.",
+			))
+		}
 		i += 1
 	}
 }
@@ -5378,8 +5383,8 @@ fn check_core_call_on_part_outlived(
 	if whole
 		&& (!check_core_call_on_lends_a_local(state, world, receiver, part)
 				|| !check_core_call_on_made_here(state, world, part)) {
-					return
-				}
+		return
+	}
 	let made = state.binding(root) ?? return
 	let holder = state.binding(held) ?? return
 	if made.id <= holder.id

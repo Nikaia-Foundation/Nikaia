@@ -2247,8 +2247,8 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.a_pattern_of_owned_text(&key, contract, args, &found, span);
     for (name, ty) in argument_bindings(contract, &found) { bound.entry(String::from(name)).or_insert(ty); } ::core::mem::drop(moving);
     state.a_bound_the_argument_does_not_meet(world, &key, &bound, span);
-    if !world.own.trait_params.is_empty() || !world.library.trait_params.is_empty() {
-        let unmet = bindings_read_off_impls(world, &key, &mut bound);
+    if !world.own.trait_params.is_empty() || !world.library.trait_params.is_empty() || !world.own.trait_types.is_empty() || !world.library.trait_types.is_empty() {
+        let unmet = bindings_read_off_impls(&state, world, &key, &mut bound);
         state.a_bound_with_other_arguments(&key, &bound, &unmet, span);
     }
     if state.facts.walk.on { check_steps_bound(state, &bound); }
@@ -2536,8 +2536,8 @@ pub(crate) fn check_core_call_on_a_caught_error(state: &CheckState, world: &Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = entry] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple145348| {
-        let (_, contract) = __nikaia_tuple145348;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple145492| {
+        let (_, contract) = __nikaia_tuple145492;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }

@@ -2488,62 +2488,7 @@ fn check_function_fn[H: CheckHost](
 	// through it takes and hands back (ADR-generic-traits-v1 D7).
 	let outer_bound_arguments = state.bound_arguments.clone()
 	let outer_projection_fixes = state.projection_fixes.clone()
-	for g in generics {
-		let parameter = world.words.resolve(g.name).clone()
-		for fixes in g.fixes {
-			for f in fixes {
-				state.projection_fixes.insert(
-					f"{parameter}.{world.words.resolve(f.name)}",
-					host.type_of(f.ty),
-				)
-			}
-		}
-		for (at, b) in g.bounds.iter().enumerate() {
-			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
-				continue
-			}
-			let mut written: Vec[Ty] = []
-			for t in g.bound_args[at] {
-				written.push(host.type_of(t))
-			}
-			state.bound_arguments.insert(f"{parameter} {world.words.resolve(b)}", written)
-		}
-		// What the bounds give the traits they require.
-		let mut bounds: Vec[RequiredTrait] = []
-		for (at, b) in g.bounds.iter().enumerate() {
-			let mut args: Vec[Ty] = []
-			match g.bound_args.get(at) {
-				null => {},
-				written => {
-					for t in written {
-						args.push(host.type_of(t))
-					}
-				},
-			}
-			let mut fixes: Vec[(String, Ty)] = []
-			match g.fixes.get(at) {
-				null => {},
-				fixed => {
-					for f in fixed {
-						fixes.push((world.words.resolve(f.name).clone(), host.type_of(f.ty)))
-					}
-				},
-			}
-			bounds.push(RequiredTrait { name: world.words.resolve(b).clone(), args, fixes })
-		}
-		for required in with_required(world, bounds) {
-			let key = f"{parameter} {required.name}"
-			if !required.args.is_empty() && !state.bound_arguments.contains_key(key) {
-				state.bound_arguments.insert(key, required.args.clone())
-			}
-			for (own, ty) in required.fixes {
-				let place = f"{parameter}.{own}"
-				if !state.projection_fixes.contains_key(place) {
-					state.projection_fixes.insert(place, ty.clone())
-				}
-			}
-		}
-	}
+	check_function_bounds_said(state, world, host, generics)
 	// **A small copy's `self` is lowered by value** (#3939): the body reads
 	// it as an owned copy, so nothing in it is a reference to `self`.
 	let by_value = inherent
@@ -3646,4 +3591,72 @@ fn check_function_shape_reason(
 		}
 	}
 	return (f"`{parameter}` in its parameter list", 0)
+}
+
+/// **What the bounds of `generics` say**: a bound's arguments and the
+/// associated types it fixes, of its own trait and of the ones that requires
+/// (ADR-generic-traits-v1 D7, ADR-required-traits-v1 D2). For a function's
+/// brackets and an `impl`'s head alike.
+pub fn check_function_bounds_said[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	generics: ref Vec[GenericParam],
+) sync {
+	for g in generics {
+		let parameter = world.words.resolve(g.name).clone()
+		for fixes in g.fixes {
+			for f in fixes {
+				state.projection_fixes.insert(
+					f"{parameter}.{world.words.resolve(f.name)}",
+					host.type_of(f.ty),
+				)
+			}
+		}
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let mut written: Vec[Ty] = []
+			for t in g.bound_args[at] {
+				written.push(host.type_of(t))
+			}
+			state.bound_arguments.insert(f"{parameter} {world.words.resolve(b)}", written)
+		}
+		// What the bounds give the traits they require.
+		let mut bounds: Vec[RequiredTrait] = []
+		for (at, b) in g.bounds.iter().enumerate() {
+			let mut args: Vec[Ty] = []
+			match g.bound_args.get(at) {
+				null => {},
+				written => {
+					for t in written {
+						args.push(host.type_of(t))
+					}
+				},
+			}
+			let mut fixes: Vec[(String, Ty)] = []
+			match g.fixes.get(at) {
+				null => {},
+				fixed => {
+					for f in fixed {
+						fixes.push((world.words.resolve(f.name).clone(), host.type_of(f.ty)))
+					}
+				},
+			}
+			bounds.push(RequiredTrait { name: world.words.resolve(b).clone(), args, fixes })
+		}
+		for required in with_required(world, bounds) {
+			let key = f"{parameter} {required.name}"
+			if !required.args.is_empty() && !state.bound_arguments.contains_key(key) {
+				state.bound_arguments.insert(key, required.args.clone())
+			}
+			for (own, ty) in required.fixes {
+				let place = f"{parameter}.{own}"
+				if !state.projection_fixes.contains_key(place) {
+					state.projection_fixes.insert(place, ty.clone())
+				}
+			}
+		}
+	}
 }

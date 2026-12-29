@@ -1563,40 +1563,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.type_parameters = declared;
     let outer_bound_arguments = state.bound_arguments.copy_owned();
     let outer_projection_fixes = state.projection_fixes.copy_owned();
-    for g in generics.iter() {
-        let parameter = nikaia_std::block::Text::from(world.words.resolve(g.name).to_string());
-        for fixes in g.fixes.iter() { for f in fixes.iter() { state.projection_fixes.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = world.words.resolve(f.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), host.type_of(&f.ty)); } }
-        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
-            let mut written: Vec<Ty> = vec![];
-            written.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { written.push(host.type_of(t)); }
-            state.bound_arguments.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = world.words.resolve(*b)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1), written);
-        } } } }
-        let mut bounds: Vec<RequiredTrait> = vec![];
-        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            let mut args: Vec<Ty> = vec![];
-            match g.bound_args.get::<usize>(nikaia_std::count::of(at)) {
-                None => { },
-                Some(written) => { args.reserve(written.iter().size_hint().0); for t in written.iter() { args.push(host.type_of(t)); } },
-            }
-            let mut fixes: Vec<(String, Ty)> = vec![];
-            match g.fixes.get::<usize>(nikaia_std::count::of(at)) {
-                None => { },
-                Some(fixed) => { fixes.reserve(fixed.iter().size_hint().0); for f in fixed.iter() { fixes.push((nikaia_std::block::Text::from(world.words.resolve(f.name).to_string()), host.type_of(&f.ty))); } },
-            }
-            bounds.push(RequiredTrait { name: nikaia_std::block::Text::from(world.words.resolve(*b).to_string()), args, fixes });
-        } } } }
-        for required in with_required(world, &bounds) {
-            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = required.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1);
-            if !required.args.is_empty() && !state.bound_arguments.contains_key(nikaia_std::index::as_text(&key)) { state.bound_arguments.insert(key, required.args.copy_owned()); }
-            for (own, ty) in required.fixes.iter() {
-                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = own] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
-                if !state.projection_fixes.contains_key(nikaia_std::index::as_text(&place)) { state.projection_fixes.insert(place, ty.clone()); }
-            }
-        }
-    }
+    check_function_bounds_said(state, world, host, generics);
     let by_value = inherent && !is_extern && state.lent_by_value(world, host, receiver, target, args, ret_type);
     if by_value { state.facts.by_value_self.insert(nikaia_std::block::Text::from(key.to_string())); }
     let lent: Option<Receiver> = if by_value { Some(Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }) } else {
@@ -2352,5 +2319,44 @@ pub(crate) fn check_function_shape_reason(file: &ParsedView<'_, '_, '_, '_, '_, 
         }
     }
     (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 24 + nikaia_std::block::room(__nikaia_f0), "`{}` in its parameter list", __nikaia_f0), 0u32)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn check_function_bounds_said<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam]) {
+    for g in generics.iter() {
+        let parameter = nikaia_std::block::Text::from(world.words.resolve(g.name).to_string());
+        for fixes in g.fixes.iter() { for f in fixes.iter() { state.projection_fixes.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = world.words.resolve(f.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), host.type_of(&f.ty)); } }
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let mut written: Vec<Ty> = vec![];
+            written.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { written.push(host.type_of(t)); }
+            state.bound_arguments.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = world.words.resolve(*b)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1), written);
+        } } } }
+        let mut bounds: Vec<RequiredTrait> = vec![];
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+            let mut args: Vec<Ty> = vec![];
+            match g.bound_args.get::<usize>(nikaia_std::count::of(at)) {
+                None => { },
+                Some(written) => { args.reserve(written.iter().size_hint().0); for t in written.iter() { args.push(host.type_of(t)); } },
+            }
+            let mut fixes: Vec<(String, Ty)> = vec![];
+            match g.fixes.get::<usize>(nikaia_std::count::of(at)) {
+                None => { },
+                Some(fixed) => { fixes.reserve(fixed.iter().size_hint().0); for f in fixed.iter() { fixes.push((nikaia_std::block::Text::from(world.words.resolve(f.name).to_string()), host.type_of(&f.ty))); } },
+            }
+            bounds.push(RequiredTrait { name: nikaia_std::block::Text::from(world.words.resolve(*b).to_string()), args, fixes });
+        } } } }
+        for required in with_required(world, &bounds) {
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = required.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1);
+            if !required.args.is_empty() && !state.bound_arguments.contains_key(nikaia_std::index::as_text(&key)) { state.bound_arguments.insert(key, required.args.copy_owned()); }
+            for (own, ty) in required.fixes.iter() {
+                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = own] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
+                if !state.projection_fixes.contains_key(nikaia_std::index::as_text(&place)) { state.projection_fixes.insert(place, ty.clone()); }
+            }
+        }
+    }
 }
 

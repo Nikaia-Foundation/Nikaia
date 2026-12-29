@@ -1,0 +1,18 @@
+// **The caller's own bound writes another argument than the callee's**
+// (ADR-generic-traits-v1 D6, #6246): `N` is a `Store[i64]` for every type
+// the caller passes, so it is no `Store[String]`, and the message names the
+// bound to change.
+
+trait Store[K] {
+	fn first(self) -> K? sync
+}
+
+fn word[S: Store[String]](s: ref S) -> String {
+	return s.first() ?? ""
+}
+
+fn through[N: Store[i64]](n: ref N) -> String {
+	return word(n)
+}
+
+fn main() {}

@@ -68,6 +68,7 @@ pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &C
     let mut arguments: Vec<Ty> = vec![];
     arguments.reserve(target.generics.iter().size_hint().0); for g in target.generics.iter() { arguments.push(host.type_of(g)); }
     let named: Option<String> = Some(world.here.text(target.name));
+    check_function_bounds_said(state, world, host, bounds);
     for method in methods.iter() {
         state.enclosing = outer.copy_owned();
         state.subject_arguments = arguments.copy_owned();
@@ -75,6 +76,8 @@ pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &C
     }
     state.enclosing.clear();
     state.subject_arguments = vec![];
+    state.bound_arguments.clear();
+    state.projection_fixes.clear();
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

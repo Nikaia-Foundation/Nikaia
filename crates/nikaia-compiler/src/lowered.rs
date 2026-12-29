@@ -3958,7 +3958,7 @@ pub mod check_flow {
 }
 pub mod check_function {
     #[allow(unused_imports)]
-    pub use super::{check_function_public_shape_walks};
+    pub use super::{check_function_public_shape_walks, check_function_bounds_said};
 }
 pub mod check_glue {
     #[allow(unused_imports)]
@@ -4897,4 +4897,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "dba310e85657f64b7451ae0a6ae001f6e150681b10b1c6379e83627113a6b901";
+pub const LOWERED_DIGEST: &str = "6d33bd76aeff899935d9e2f932431eb39f7acb160d6ced3d72624503b575b480";

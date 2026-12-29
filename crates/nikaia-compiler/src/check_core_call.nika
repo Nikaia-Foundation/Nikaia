@@ -1581,7 +1581,7 @@ fn check_core_call_described[H: CheckHost](
 	// the bound's `impl` (ADR-generic-traits-v1 D5).
 	let mut bound = argument_bindings(contract, found)
 	check_arguments_owned_literals_bind(state, contract, args, bound)
-	let unmet = bindings_read_off_impls(world, key, bound)
+	let unmet = bindings_read_off_impls(state, world, key, bound)
 	if state.facts.walk.on {
 		check_steps_bound(state, bound)
 	}

@@ -150,6 +150,18 @@ impl CheckState {
 		for (parameter, trait_name, wanted, given) in unmet {
 			let held = bound.get(parameter) ?? continue
 			let actual = held.shown()
+			// A type the caller picks has no `impl`: its bound says it.
+			let own = a_named_type(held)
+			if own != null && self.type_parameters.contains_key(own) {
+				self.findings.push(check_refusal(
+					"NK1164",
+					span,
+					f"`{key}` needs a `{trait_name}[{wanted}]` here, but `{actual}` is a `{trait_name}[{given}]`.",
+					[f"`{key}` declares `[{parameter}: {trait_name}[{wanted}]]`, and `{actual}` is a type this function's caller picks: its bound says `{trait_name}[{given}]`."],
+					f"Write `[{actual}: {trait_name}[{wanted}]]` on this function, or pass another type.",
+				))
+				continue
+			}
 			self.findings.push(check_refusal(
 				"NK1164",
 				span,
