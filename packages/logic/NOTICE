@@ -8,9 +8,6 @@ Tactix, commit 5634f677b660829c7864f27ad19108321927e893
 (src/rules/reduce/reduce.cpp: the use marks, the glue tiers and the choice of
 the clauses a reduction deletes):
   packages/logic/src/sv_sat.nika
-(src/policies/heuristics.cpp: the move-to-front queue; src/rules/analyze and
-src/policies/default_policy.cpp: the order of bumping, and the reasons bumped):
-  packages/logic/src/sv_queue.nika
 
 MIT License
 

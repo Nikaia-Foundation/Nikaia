@@ -258,8 +258,6 @@ pub fn sv_dimacs_line_set(
 		subsume,
 		keep,
 		75,
-		true,
-		true,
 		stats,
 	)
 }
@@ -281,8 +279,6 @@ fn sv_dimacs_file_line(
 	subsume: bool,
 	keep: i64,
 	cut: i64,
-	queue: bool,
-	reasons: bool,
 	stats: bool,
 ) -> String {
 	// A symmetry break and a definition are steps for the whole checker,
@@ -302,8 +298,6 @@ fn sv_dimacs_file_line(
 	s.inproc.subsume = subsume
 	s.walk.effort = walk
 	s.reduce_cut = cut
-	s.queue.on = queue
-	s.queue.reasons = reasons
 	if keep > 0 && rich {
 		s.book.log.stream_rich(query, keep)
 		// Moved into the log, not copied: the file's clauses are held once.
@@ -331,12 +325,6 @@ fn sv_dimacs_file_line(
 			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.step_count()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}, shrinkable literals {a.shrinkable}, shrunken literals {a.shrunk}"
 		if a.promoted > 0 || a.in_use > 0 {
 			out = out + f"; glues lowered {a.promoted}, kept in use {a.in_use}, deleted {a.deleted}"
-		}
-		if s.queue.decisions > 0 {
-			out = out + f"; decided by the queue {s.queue.decisions}"
-		}
-		if s.queue.bumped + s.queue.given_up > 0 {
-			out = out + f"; reasons bumped {s.queue.bumped}, given up {s.queue.given_up}"
 		}
 		if a.breaks > 0 {
 			out = out + f"; symmetry breaks {a.breaks}"

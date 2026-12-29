@@ -1872,6 +1872,41 @@ conflicts (17 and 11), with its 95 % bootstrap interval.
   and the run over all 128 files. That run is due once more of the search's
   changes are in.
 
+### 7.14 A move-to-front queue and bumped reasons (#5684): left out
+
+After Tactix (and kissat): in the focused mode the search decides the variable
+a conflict moved to the front of a queue last, in place of the one of highest
+activity; and with the variables an analysis met it bumps those in the reasons
+of the learned clause's literals (limit 10, rate 10, with the delay). **Neither
+helps our search, so neither is in the code.** The code measured is commit
+4138216fef; with both parts off it made the search of before step for step on
+three files.
+
+Measured on 2026-12-29, 60 s for each run, three side by side. First the 44
+runs of section 7.13 (22 files we solve, each as it is and once scrambled);
+the ratios are conflicts against the search without the change, over the runs
+both solved, with their 95 % bootstrap interval:
+
+| variant | solved of 44 | PAR-2 | conflicts, unsatisfiable | conflicts, satisfiable |
+| :--- | ---: | ---: | ---: | ---: |
+| without | 39 | 25.1 s | 1 | 1 |
+| queue | 36 | 31.5 s | 1.15 (0.96 to 1.35) | 1.73 (0.64 to 4.30) |
+| reasons | 34 | 36.3 s | 1.10 (1.03 to 1.21) | 1.00 (0.39 to 2.69) |
+| both | 36 | 32.4 s | 1.28 (1.13 to 1.46) | 1.33 (0.56 to 3.08) |
+
+These files were chosen because an older state of our search solved them, which
+favours it. So the 15 files of `tests/solver/milestones.txt` marked `open`,
+which only kissat or CaDiCaL solved, ran as well: 2 solved without the change,
+1 with the queue, 2 with the reasons, 1 with both. No answer was wrong in any
+run.
+
+* **On termination-analysis the queue does save conflicts**, 11 % on the file
+  and 31 % on its scrambled copy; kissat needs less than a tenth of ours there,
+  so the order of decisions is not what separates us.
+* **On set-covering/0ccb the queue costs the answer**, in both copies.
+* **Not ruled out**: the queue beside other parts of kissat that our search does
+  not have yet. Instruction counts and all 128 files were not measured.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
