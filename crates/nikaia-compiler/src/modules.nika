@@ -59,7 +59,7 @@ pub fn a_use_refused(
 		}
 		let written = segments.join("::")
 		if segments.len() > 1 && !reachable.contains(written) {
-			let first = segments[0].clone()
+			let first = segments[0]
 			let notes: Vec[String] = if alone {
 				[]
 			} else {
