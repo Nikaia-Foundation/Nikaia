@@ -1,0 +1,76 @@
+// Known defect: renaming an error two packages down leaves the program's ledger old (#6240)
+// #6240, ADR-021, ADR-100 D5: what a program's ledger says of a dependency is
+// read from the ledger that dependency ships, which changes with the packages
+// beneath it. The program uses `lib`, `lib` uses `base`, and `base` alone is
+// edited: its error gets another name, and the program's `main` is said to
+// fail with that one. Before, the cache's key named only the files of the
+// program and of `lib`, so the program kept the ledger with the old error.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// The package at the bottom, whose function fails with `error`.
+fn base(root: ref fs::Root, error: String) throws {
+	fs::write(
+		"base/src/lib.nika",
+		root,
+		f"pub enum {error} {{\n\tOdd,\n}}\n\nimpl Error for {error} {{\n\tfn message(ref self) -> String {{ return \"odd\" }}\n}}\n\npub fn half(n: i64) -> i64 throws {{\n\tif n % 2 == 1 {{\n\t\tthrow {error}::Odd\n\t}}\n\treturn n / 2\n}}\n",
+	)
+}
+
+// What the program prints, and what its ledger says its `main` fails with.
+fn ran(root: ref fs::Root) -> String throws {
+	let out = process::command(toolchain(), ["run"]).dir(root.join("app").path().to_text()).run()
+	if !out.ok {
+		return out.stderr
+	}
+	let ledger = fs::read_to_string("app/nikaia.contracts", root)
+	let said = ledger.lines().skip_while(fn(l) { l != "[fn.\"main\"]" }).find(fn(l) {
+		l.starts_with("throws")
+	}) ?? "nothing"
+	return f"{out.stdout.trim()}, main {said}"
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	let at = root.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/base/src", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write(
+		"base/nikaia.toml",
+		root,
+		"[package]\nname = \"base\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write(
+		"lib/nikaia.toml",
+		root,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n\n[dependencies]\nbase = { path = \"../base\" }\n",
+	)
+	fs::write(
+		"lib/src/lib.nika",
+		root,
+		"use base\n\npub fn quarter(n: i64) -> i64 throws {\n\treturn base::half(base::half(n))\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		root,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		root,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::quarter(8))\n}\n",
+	)
+	base(root, "Bad")
+	println(ran(root))
+	base(root, "Worse")
+	println(ran(root))
+}
