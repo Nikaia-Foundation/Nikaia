@@ -153,6 +153,22 @@ fn emit_item_lent_view(world: ref EmitWorld, ty: ref Type) -> Type? {
 	return viewed
 }
 
+/// A trait method's result that `from` names, as the view it is lowered as:
+/// `emit_item_lent_view`, and a text that may be absent too, `String? from
+/// self` as `Option<&'r str>`. The signature decides it and no body does
+/// (ADR-views-v5 D14), so an impl that only hands back `null` lowers the same
+/// (`hb_trait_from`, `text_tiers.nika`).
+fn emit_item_lent_result(world: ref EmitWorld, ty: ref Type) -> Type? {
+	let mut held = ty.clone()
+	held.is_nullable = false
+	if !ty.is_nullable || ty.is_view || emit_text(world, ty.name) != "String" {
+		return emit_item_lent_view(world, ty)
+	}
+	let mut viewed = emit_item_lent_view(world, held) ?? return null
+	viewed.is_nullable = true
+	return viewed
+}
+
 /// The receiver, as a declaration writes it.
 fn emit_item_receiver(given: ref Receiver?) -> String {
 	let receiver = given ?? return "self"
@@ -1749,7 +1765,7 @@ impl EmitState {
 		if !from_names.is_empty() {
 			match method.ret_type {
 				ty => {
-					let viewed = emit_item_lent_view(world, ty) ?? ty.clone()
+					let viewed = emit_item_lent_result(world, ty) ?? ty.clone()
 					returned = a_list_read_as_a_slice(self.emit_item_ty(
 						world,
 						walk,

@@ -15703,7 +15703,8 @@ fn hb_item(
 
 /// **An impl's method written `from` takes the trait's signature** (ADR-views-v5
 /// D2, D8, D14, #1250): the trait lowers a plain `String` its `from` names,
-/// and a `String` result, as views (`emit_item_lent_view`), so the impl's are
+/// and a `String` or `String?` result, as views (`emit_item_lent_view`,
+/// `emit_item_lent_result`), so the impl's are
 /// views too, whatever its body hands back; `return a` under `from a` then
 /// lends `a`. **A `from` result is a view of any type** (D8, #1327): a
 /// parameter or result a free function's `from` makes a view
@@ -15752,7 +15753,7 @@ fn hb_trait_from(
 				return
 			}
 			let text_result = match ret_type {
-				t => hb_plain_text(t, words),
+				t => hb_plain_text(t, words) || hb_plain_nullable_text(t, words),
 				null => false,
 			}
 			if text_result {
@@ -15819,6 +15820,16 @@ fn hb_plain_text(t: ref Type, words: ref winnow_grammar::InternerContext) -> boo
 		&& !t.is_mut
 		&& !t.is_slice
 		&& t.code == null
+}
+
+/// A `String?` written plain: `hb_plain_text`, but for the option.
+fn hb_plain_nullable_text(t: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+	if !t.is_nullable {
+		return false
+	}
+	let mut held = t.clone()
+	held.is_nullable = false
+	return hb_plain_text(held, words)
 }
 
 /// `free`: a function of the file, not a method; only such a one is entered

@@ -10233,7 +10233,7 @@ pub(crate) fn hb_trait_from(item: &mut Item, words: &winnow_grammar::InternerCon
             } ::core::mem::drop(fed);
             if ret_from.is_empty() { return; }
             let text_result = match ret_type {
-                Some(t) => hb_plain_text(t, words),
+                Some(t) => hb_plain_text(t, words) || hb_plain_nullable_text(t, words),
                 None => false,
             };
             if text_result {
@@ -10280,6 +10280,13 @@ pub(crate) fn hb_traits_fed(items: &[Spanned<Item>], words: &winnow_grammar::Int
 }
 
 pub(crate) fn hb_plain_text(t: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(t.name) == "String" && t.generics.is_empty() && !t.is_view && !t.is_nullable && !t.is_mut && !t.is_slice && (*t.code).is_none() }
+
+pub(crate) fn hb_plain_nullable_text(t: &Type, words: &winnow_grammar::InternerContext) -> bool {
+    if !t.is_nullable { return false; }
+    let mut held = t.clone();
+    held.is_nullable = false;
+    hb_plain_text(&held, words)
+}
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
@@ -10954,7 +10961,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_558292 = nikaia_std::tether::Keep::new();
+    let __keep_558660 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

@@ -102,6 +102,15 @@ pub(crate) fn emit_item_lent_view(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, 
     Some(viewed)
 }
 
+pub(crate) fn emit_item_lent_result(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> Option<Type> {
+    let mut held = ty.clone();
+    held.is_nullable = false;
+    if !ty.is_nullable || ty.is_view || emit_text(world, ty.name) != "String" { return emit_item_lent_view(world, ty); }
+    let mut viewed = match emit_item_lent_view(world, &held) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    viewed.is_nullable = true;
+    Some(viewed)
+}
+
 pub(crate) fn emit_item_receiver(given: Option<&Receiver>) -> String {
     let receiver = match given { Some(__nikaia_value) => __nikaia_value, None => return String::from("self") };
     if receiver.is_ref && receiver.is_mut { return String::from("&mut self"); }
@@ -905,7 +914,7 @@ impl EmitState {
         if !from_names.is_empty() {
             match &method.ret_type {
                 Some(ty) => {
-                    let viewed = nikaia_std::index::or(emit_item_lent_view(world, ty), || ty.clone().into());
+                    let viewed = nikaia_std::index::or(emit_item_lent_result(world, ty), || ty.clone().into());
                     returned = a_list_read_as_a_slice(self.emit_item_ty(world, walk, host, &viewed, &EmitLifetimes::Shared));
                     shares_a_lifetime = shares_a_lifetime || returned.contains("'r");
                 },
