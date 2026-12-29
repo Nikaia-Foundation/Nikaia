@@ -289,7 +289,7 @@ pub struct SvSat {
 	/// learned, `sv_sat_no_place()` where it has none there; cleared after
 	/// each analysis.
 	low: Vec[u32],
-	/// The variables an analysis met, in the order it bumps them, and the
+	/// The variables an analysis met, which it bumps at its end, and the
 	/// path of a minimization walk: kept for their room.
 	met: Vec[u32],
 	path: Vec[SvTrace],
@@ -309,6 +309,9 @@ pub struct SvSat {
 	pub inproc: SvInproc,
 	/// The local walk of the rephasing cycle (`sv_probsat.nika`, #4496).
 	pub walk: SvProbsat,
+	/// The focused mode's decision queue, and the bumping of reasons
+	/// (`sv_queue.nika`, #5684).
+	pub queue: SvQueue,
 }
 
 /// How many reasons deep a minimization walk goes before it keeps the
@@ -561,6 +564,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		pb: sv_pb(),
 		inproc: sv_inproc(),
 		walk: sv_probsat(),
+		queue: sv_queue(),
 	}
 	for _ in 0..<2 * sv_sat_glues() {
 		s.used_glue.push(0)
@@ -1375,9 +1379,6 @@ impl SvSat {
 			}
 		}
 		lits[0] = p ^ 1
-		for i in 0..<self.met.len() {
-			self.bump_var(self.met[i] as i64)
-		}
 		// Minimization (MiniSat's recursive form, #4075 r4, #4436): a literal
 		// whose reason clause has only literals of the clause, of level zero
 		// or themselves so implied leaves the clause; each such variable's
@@ -1423,6 +1424,10 @@ impl SvSat {
 			self.poison[v] = false
 		}
 		self.stats.learned_lits += lits.len()
+		if self.queue.marks.len() > 0 && self.reasons_due() {
+			self.met_reasons(lits)
+		}
+		self.bump_met()
 		// The hints: the level-zero units, the removed variables' reasons
 		// in trail order, the chain's reasons in trail order, the conflict.
 		let mut hints: Vec[u32] = []
@@ -1610,7 +1615,7 @@ impl SvSat {
 					// New to the analysis: bumped as kissat bumps it
 					// (`kissat_push_analyzed`).
 					self.seen[u] = true
-					self.bump_var(u)
+					self.met.push(point >> 1)
 				}
 			} else if i < own || !self.seen[v] {
 				self.seen[v] = true
@@ -1693,6 +1698,8 @@ impl SvSat {
 		if self.stable {
 			self.keep_phases(self.limits[self.limits.len() - 1])
 		}
+		let queued = self.queued()
+		let mut front = if queued { self.queue.cursor_stamp() } else { 0 }
 		let mut at = self.trail.len() - 1
 		while at >= start {
 			let l = self.trail[at]
@@ -1702,6 +1709,10 @@ impl SvSat {
 			self.phase[v] = (l & 1) == 0
 			if self.place[v] < 0 {
 				self.heap_insert(l >> 1)
+			}
+			if queued && self.queue.stamp[v] > front {
+				front = self.queue.stamp[v]
+				self.queue.cursor = l >> 1
 			}
 			at -= 1
 		}
@@ -1767,6 +1778,7 @@ impl SvSat {
 		if self.stats.reductions == 0 {
 			self.next_reduce = self.reduce_first
 		}
+		self.queue_ready()
 		while true {
 			if self.refuted {
 				return SvSatAnswer::Unsat
@@ -1852,6 +1864,9 @@ impl SvSat {
 			if self.next_rephase == 0 {
 				self.next_rephase = self.stats.conflicts + self.rephase_int
 			}
+		} else {
+			// The stable mode kept no cursor.
+			self.queue.cursor = self.queue.head
 		}
 	}
 
@@ -1937,10 +1952,7 @@ impl SvSat {
 			let k = self.pb.conflict
 			self.pb.conflict = -1
 			if self.pb_learn(k) {
-				self.bump = self.bump + self.bump / 19
-				if self.bump > 1152921504606846976 {
-					self.rescale()
-				}
+				self.raise_bump()
 				return
 			}
 			self.pb.stats.fallbacks += 1
@@ -1959,6 +1971,14 @@ impl SvSat {
 			let first = learned.lits[0]
 			let c = self.add_clause(learned.lits, id, learned.glue, true)
 			self.assign(first, c)
+		}
+		self.raise_bump()
+	}
+
+	/// Lets the next conflict's bumps count more, where they go to the heap.
+	fn raise_bump(ref mut self) {
+		if self.queued() {
+			return
 		}
 		self.bump = self.bump + self.bump / 19
 		if self.bump > 1152921504606846976 {
@@ -2114,10 +2134,15 @@ impl SvSat {
 		}
 	}
 
-	/// The next decision: the open variable of highest activity in its
+	/// The next decision: in the focused mode of `solve` the open variable
+	/// nearest the front of the queue, else that of highest activity; in its
 	/// saved phase, its target phase in the stable mode; `null` where every
 	/// variable is assigned.
 	fn pick(ref mut self) -> u32? {
+		if self.queued() {
+			let v = self.queue_next() ?? return null
+			return if self.phase[v as i64] { v << 1 } else { (v << 1) | 1 }
+		}
 		while self.heap.len() > 0 {
 			let v = self.heap_pop()
 			if self.is_open(v as i64) {
@@ -2321,7 +2346,12 @@ impl SvSat {
 		}
 	}
 
+	/// Bumps `v` in the order of the mode.
 	fn bump_var(ref mut self, v: i64) {
+		if self.queued() {
+			self.queue_bump(v as u32)
+			return
+		}
 		self.activity[v] += self.bump
 		if self.activity[v] > 1152921504606846976 {
 			self.rescale()
@@ -2341,7 +2371,8 @@ impl SvSat {
 		self.bump = self.bump / 1073741824 + 1
 	}
 
-	/// Rebuilds the decision heap without the variables `out` marks.
+	/// Rebuilds the decision heap, and the queue, without the variables
+	/// `out` marks.
 	fn heap_keep_out(ref mut self, out: ref Vec[bool]) {
 		let old = self.heap.clone()
 		self.heap.truncate(0)
@@ -2352,6 +2383,9 @@ impl SvSat {
 			if !out[v as i64] {
 				self.heap_insert(v)
 			}
+		}
+		if self.queue.live {
+			self.queue_keep_out(out)
 		}
 	}
 

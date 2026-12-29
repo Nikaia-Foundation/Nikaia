@@ -289,7 +289,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496),
 /// clauses subsumed and strengthened between restarts unless `subsume=0` (#4437);
 /// `keep=N` checks and drops the proof log each time it holds `N` numbers,
-/// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
+/// `0` keeps it whole (#4453); `queue=0` decides by activity in the focused
+/// mode too, `reasons=0` bumps no reasons (#5684); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
 fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
@@ -305,6 +306,8 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut subsume = true
 	let mut keep = SV_DIMACS_KEEP
 	let mut cut: i64 = 75
+	let mut queue = true
+	let mut reasons = true
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -337,6 +340,10 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				keep = value
 			} else if name == "cut" {
 				cut = value
+			} else if name == "queue" {
+				queue = value != 0
+			} else if name == "reasons" {
+				reasons = value != 0
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -369,6 +376,8 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		subsume,
 		keep,
 		cut,
+		queue,
+		reasons,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")
