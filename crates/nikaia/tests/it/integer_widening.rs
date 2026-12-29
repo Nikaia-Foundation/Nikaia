@@ -3,7 +3,7 @@
 //! into `i64` at a `let`, an argument (`v.push(a)` too), a `return`, a last expression, a field
 //! and an assignment, and a list element of a stated type. `u64` into `i64` can
 //! lose a value and stays refused at each of them. What the programs that
-//! widen compute is `tests/language/src/integer_widening.nika`; here are the
+//! widen compute is `tests/language/src/numbers/integer_widening.nika`; here are the
 //! refusals, the lowering and what needs a build of its own.
 use crate::common;
 use nikaia::testing::check::CodeOps;

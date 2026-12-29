@@ -13,7 +13,7 @@
 //! it used to stop at this unit.
 //!
 //! What a program built this way computes is in
-//! `tests/language/src/anonymous_constructors.nika`.
+//! `tests/language/src/lists/anonymous_constructors.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
@@ -164,7 +164,7 @@ fn every_finding(source: &str) -> Vec<nikaia::testing::check::Finding> {
 /// `BTreeSet` as types and none of them as constructed, so each now has its
 /// `::new` entry, and `NK1190` stands where the next such gap would land.
 /// What they hold once built is in
-/// `tests/language/src/anonymous_constructors.nika`.
+/// `tests/language/src/lists/anonymous_constructors.nika`.
 #[test]
 fn the_other_three_collections_are_built() {
     // Text for the lookups: a key that is not already a view is passed by

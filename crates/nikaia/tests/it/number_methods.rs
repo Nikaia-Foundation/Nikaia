@@ -5,7 +5,7 @@
 //! *nothing is known* - which made the function around it `async` and handed
 //! the call to `rustc` as written.
 //!
-//! What the methods compute is `tests/language/src/number_methods.nika`.
+//! What the methods compute is `tests/language/src/numbers/methods.nika`.
 
 use crate::common;
 use nikaia::testing::contracts::STD;
@@ -84,7 +84,7 @@ fn a_method_of_a_number_nothing_describes_is_refused() {
 /// `NK1210`, a method missing from the ledger is a program refused, so text,
 /// powers, the smaller of two and a float's floor have entries - and the
 /// function that calls them stays a plain one. What they compute is
-/// `tests/language/src/number_methods.nika`.
+/// `tests/language/src/numbers/methods.nika`.
 #[test]
 fn the_common_methods_of_a_number_are_described() {
     let source = "fn calc(a: i64, c: i32, d: i32, u: u64, f: f64, g: f64) -> String {\n\

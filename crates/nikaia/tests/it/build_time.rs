@@ -13,7 +13,7 @@
 //!
 //! What a built program reads back from its constants - the run half of the
 //! tests below whose value crosses into the program - is
-//! `tests/build-time/src/build_time.nika`; this file keeps what is refused and
+//! `tests/language/src/build_time/build_time.nika`; this file keeps what is refused and
 //! what is lowered.
 
 use nikaia::testing::contracts::STD;

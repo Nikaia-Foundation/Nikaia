@@ -9,7 +9,7 @@
 //! is refused in this language's words, and nothing did.
 //!
 //! What the programs that are not refused compute is
-//! `tests/language/src/handed_over.nika`; this file keeps the refusals and what
+//! `tests/language/src/views/handed_over.nika`; this file keeps the refusals and what
 //! the lowering writes.
 use crate::common;
 use nikaia::testing::check::CodeOps;
@@ -197,7 +197,7 @@ fn a_statement_that_hands_over_twice_is_refused() {
 
 /// **A part of an owned value is handed over**: `p.name` is not there after it
 /// went, and neither is `p` as a whole (ADR-collections-v4 D42). That the rest stays is
-/// `tests/language/src/handed_over.nika`.
+/// `tests/language/src/views/handed_over.nika`.
 #[test]
 fn a_part_handed_over_is_gone() {
     let head = "struct P {\n    name: String,\n    x: i64,\n}\n\n";
@@ -335,7 +335,7 @@ fn a_read_through_the_brackets_warns_about_nothing() {
 // --- ADR-collections-v4: the rest of ADR-collections-v4 --------------------------------------------
 
 /// **`insert` keeps its key**, as the brackets do: what it writes and hands back
-/// is `tests/language/src/handed_over.nika`.
+/// is `tests/language/src/views/handed_over.nika`.
 #[test]
 fn insert_keeps_its_key() {
     one_refusal(

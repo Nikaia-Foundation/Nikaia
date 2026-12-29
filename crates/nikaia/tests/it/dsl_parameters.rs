@@ -9,7 +9,7 @@
 //!
 //! The first of those is checked by running the program, because a lowering
 //! that produces plausible-looking Rust which does not build is worth nothing:
-//! that is `tests/language/src/dsl_parameters.nika`.
+//! that is `tests/language/src/types/dsl_parameters.nika`.
 
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -342,7 +342,7 @@ fn parameters_handed_to_a_callee_that_is_no_driver_are_refused() {
     );
 
     // The same statement given to a driver is what the help hands over, and
-    // it is a program (that it runs is `tests/language/src/dsl_parameters.nika`).
+    // it is a program (that it runs is `tests/language/src/types/dsl_parameters.nika`).
     let source = "pub struct Page { name: String }\n\
                   \n\
                   impl Page {\n\

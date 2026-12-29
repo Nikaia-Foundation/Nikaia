@@ -7,7 +7,7 @@
 //! to decide was where it lives and what it promises.
 //!
 //! What a program reads from one when it runs is
-//! `tests/language/src/channels.nika`; here are the ledger, the lowering and
+//! `tests/language/src/tasks/channels.nika`; here are the ledger, the lowering and
 //! the refusals.
 
 use nikaia::testing::contracts::contracts_arguments;

@@ -19,7 +19,7 @@
 //! C.1](../../../docs/specification/30-nikaia-tooling.md)'s class, and the hole
 //! this package would have opened if the emitter had not been told.
 //!
-//! A program with both bounds runs in `tests/language/src/shape_bounds.nika`.
+//! A program with both bounds runs in `tests/language/src/types/shape_bounds.nika`.
 
 use nikaia::testing::check::{self, Finding};
 use nikaia::testing::contracts::STD;

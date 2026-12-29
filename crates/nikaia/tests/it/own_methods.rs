@@ -3,7 +3,7 @@
 //! (`NK1209`), not by `rustc` in words about generated code. And what was found
 //! on the way: a list of text asked about an owned text, and the type of an
 //! `if` whose other arm leaves. What that lookup answers is
-//! `tests/build-time/src/own_methods.nika`.
+//! `tests/language/src/types/own_methods.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
@@ -94,7 +94,7 @@ fn an_impl_of_the_programs_own_type_or_trait_is_not() {
 /// `comptime NAMES: Array[ref String, N]` and an owned `name` took a `&&str`
 /// below and was given a `String`; and a `let` from an `if` whose `else`
 /// returns had no type at all, so the call was not seen as a lookup. Both
-/// compile and answer now (`tests/build-time/src/own_methods.nika`), and the
+/// compile and answer now (`tests/language/src/types/own_methods.nika`), and the
 /// function does not pause.
 #[test]
 fn an_owned_text_is_looked_up_in_an_array_of_views() {

@@ -5,7 +5,7 @@
 //! ring of types that hold each other inline go behind a `Box` below; a program
 //! builds, matches and reads them as the types it declared. That the box is
 //! invisible - which a test of the emitted text could not show - is shown by
-//! the programs in `tests/language/src/recursive_types.nika`, run by `nikaia
+//! the programs in `tests/language/src/types/recursive_types.nika`, run by `nikaia
 //! test` at both settings; here stay what the lowering writes and what is
 //! refused.
 //!

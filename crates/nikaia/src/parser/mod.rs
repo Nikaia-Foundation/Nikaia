@@ -462,12 +462,18 @@ impl Parsed {
     /// to keep the same one. Written for the sub-project a grammar run compiles
     /// ([`crate::grammar_run`]), which wants the types and the grammar and not
     /// the program's `fn main`.
+    ///
+    /// **The `test` blocks a build set aside do not travel**: such a program is
+    /// a build-time run's, which compiles none (ADR-269 D1), and each run
+    /// proved every test of the project again (#6138).
     pub fn keeping(&self, keep: impl Fn(&ast::Item) -> bool) -> Parsed {
         // The choosing is `tools/parsed_tree.nika`'s.
-        self.with_items(nikaia_compiler::parsed_tree::parsed_kept_items(
+        let mut kept = self.with_items(nikaia_compiler::parsed_tree::parsed_kept_items(
             &self.program.items,
             &mut &keep,
-        ))
+        ));
+        kept.program.set_aside.clear();
+        kept
     }
 
     /// The same file with `items` in place of its own: the interner, the

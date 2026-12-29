@@ -3,9 +3,9 @@
 // the refusal of a `match` without `else` stay in
 // `crates/nikaia/tests/error_sums.rs`.
 //
-// The error type is declared here and the sum is written once, at the entry,
-// in `main.nika`: which of the two carries a lifetime is read from the
-// package's declarations, not the file's (#530).
+// The error type is declared here and the sum is written once, in the
+// directory's first file, `catch_handler.nika`: which of the two carries a
+// lifetime is read from the package's declarations, not the file's (#530).
 
 use std::fs
 use std::io

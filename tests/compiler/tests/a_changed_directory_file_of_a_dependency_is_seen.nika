@@ -1,0 +1,81 @@
+// #6138, ADR-100 D3, ADR-286 D37: a package's record names the files of its
+// directories beside its own, so a program over it believes its ledger only
+// while they hash as recorded. The package's function fails with the error
+// its directory throws; a change in the directory's file alone, with no file
+// of the program or of the package's `src/` touched, changes what the
+// program's `main` is said to fail with. Before, the record left the
+// directory out and the program kept the old error.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// The directory's file, whose function fails with `error`.
+fn inner(root: ref fs::Root, error: String) throws {
+	fs::write(
+		"lib/src/model/twice.nika",
+		root,
+		f"use model::rows\n\npub enum {error} {{\n\tOver,\n}}\n\nimpl Error for {error} {{\n\tfn message(ref self) -> String {{ return \"over\" }}\n}}\n\npub fn twice(n: i64) -> i64 throws {{\n\tif n < 0 {{\n\t\tthrow {error}::Over\n\t}}\n\treturn rows::add(n, n)\n}}\n",
+	)
+}
+
+// What the program prints, and what its ledger says its `main` fails with.
+fn ran(root: ref fs::Root) -> String throws {
+	let out = process::command(toolchain(), ["run"]).dir(root.join("app").path().to_text()).run()
+	if !out.ok {
+		return out.stderr
+	}
+	let ledger = fs::read_to_string("app/nikaia.contracts", root)
+	let said = ledger.lines().skip_while(fn(l) { l != "[fn.\"main\"]" }).find(fn(l) {
+		l.starts_with("throws")
+	}) ?? "nothing"
+	return f"{out.stdout.trim()}, main {said}"
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	let at = root.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src/model/rows", f"{at}/app/src"]).run()
+	fs::write(
+		"lib/nikaia.toml",
+		root,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write(
+		"lib/src/lib.nika",
+		root,
+		"use model\n\npub fn outer(n: i64) -> i64 throws {\n\treturn model::twice(n)\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		root,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		root,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::outer(4))\n}\n",
+	)
+	fs::write(
+		"lib/src/model/rows/add.nika",
+		root,
+		"pub fn add(a: i64, b: i64) -> i64 {\n\treturn a + b\n}\n",
+	)
+	inner(root, "Low")
+	println(ran(root))
+	let record = fs::read_to_string("lib/nikaia.derived", root)
+	let named: Vec[String] = record.lines().filter(fn(l) { l.contains(".nika\" = ") }).map(fn(l) {
+		(l.split(" = ").next() ?? "").clone()
+	}).collect()
+	println(f"recorded: {named.join(", ")}")
+	inner(root, "High")
+	println(ran(root))
+}

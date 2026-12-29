@@ -21,7 +21,7 @@
 //! test and break the language.
 //!
 //! **What the programs compute** with their arguments lent is
-//! `tests/language/src/lent_arguments.nika`, run by `nikaia test`: that the
+//! `tests/language/src/views/lent_arguments.nika`, run by `nikaia test`: that the
 //! declaration and the call agree is shown by the language below accepting
 //! both at once. Here stay where the `&` is written and what is refused.
 
@@ -283,7 +283,7 @@ fn an_argument_whose_type_is_not_known_is_still_lent() {
 /// one word. Without the column this test compiled to `&Vec<i64>`.
 #[test]
 fn a_parameter_a_method_changes_in_place_is_not_lent() {
-    // The changing half runs in `tests/language/src/lent_arguments.nika`. Here
+    // The changing half runs in `tests/language/src/views/lent_arguments.nika`. Here
     // is the reading twin beside it, which is the half that says the column
     // is about *changing* the receiver and not about calling a method on one.
     let rust = lowered(

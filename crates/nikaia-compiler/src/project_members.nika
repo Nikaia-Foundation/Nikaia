@@ -141,18 +141,27 @@ fn project_members_a_directory(
 		&& !directories_left_out(manifest.directories, f"src/{name}", true)
 }
 
-/// The package each `use` line of the `.nika` files in `dir` names, as it is
-/// written (`json`, `model::rows`): the path after `use` on a line that starts
-/// with it, which is where a `use` is written (at the top of a file, Part III
-/// 13.2).
-fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
-	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+/// The `.nika` files in `dir` that can be read: the name and the text of each.
+fn project_members_files(dir: ref fs::Path) -> Vec[(String, String)] {
+	let mut out: Vec[(String, String)] = []
 	let names = fs::read_dir(".", fs::Root::Dir(dir.clone())) catch { return out }
 	for name in names.iter() {
 		if (name.extension()?.text_of() ?? "") != "nika" {
 			continue
 		}
 		let text = fs::read_to_string(dir.join(name), fs::Root::Anywhere) catch { continue }
+		out.push((name.text_of(), text))
+	}
+	return out
+}
+
+/// The package each `use` line of the `.nika` files in `dir` names, as it is
+/// written (`json`, `model::rows`): the path after `use` on a line that starts
+/// with it, which is where a `use` is written (at the top of a file, Part III
+/// 13.2).
+fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for (_, text) in project_members_files(dir) {
 		for line in text.lines() {
 			let rest = line.strip_prefix("use ") ?? continue
 			let word: String = rest.trim_start().scalars.take_while(fn(c) {
@@ -582,6 +591,7 @@ fn project_members_inside[H: ProjectMembersHost](
 				inside: true,
 				for_tests: for_tests,
 				cycle: partners,
+				directory_sources: collections::BTreeMap(),
 			})
 		}
 	}
@@ -763,6 +773,52 @@ pub struct ProjectMembersDependency {
 	/// ledgers are inferred together with its own; empty for every other
 	/// package.
 	pub cycle: collections::BTreeSet[String],
+	/// **The files of its own directories** (ADR-286 D37), each `<directory>/
+	/// <file>` below its `src/` with the SHA-256 of its bytes: its ledger is an
+	/// answer about them too ([ADR-100](../../../docs/specification/adr/adr-100.md)
+	/// D3), though this build reads none of them. Empty for a directory of the
+	/// project, whose files are read.
+	pub directory_sources: collections::BTreeMap[String, String],
+}
+
+/// How `[sources]` names a file of a directory that a `use` writes as
+/// `written` (`model::rows`): its path from `src/`.
+pub fn project_members_source_name(written: String, file: String) -> String {
+	return f"{written.replace("::", "/")}/{file}"
+}
+
+/// `ProjectMembersDependency.directory_sources` of the package at `root`,
+/// without the directories only its tests read (D40).
+fn project_members_directory_sources(
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (path, dir) in project_members_directories(manifest, root) {
+		if directories_are_for_tests(manifest.directories, path) {
+			continue
+		}
+		for (file, text) in project_members_files(dir) {
+			let bytes: Vec[u8] = text.bytes().collect()
+			out.insert(project_members_source_name(path, file), hash::sha256_hex(bytes))
+		}
+	}
+	return out
+}
+
+/// **What a build's cache key says of the files it reads of no unit** (ADR-021):
+/// those in the directories of its packages, a line each. What the program's
+/// ledger says of such a package changes with them.
+pub fn project_members_directories_key(
+	dependencies: ref Vec[ProjectMembersDependency],
+) -> String {
+	let mut out: String = ""
+	for one in dependencies {
+		for (file, digest) in one.directory_sources {
+			out.push_str(f"{one.name} {file} {digest}\n")
+		}
+	}
+	return out
 }
 
 /// **The packages a project depends on by path**
@@ -878,6 +934,7 @@ fn project_members_packages_in[H: ProjectMembersHost](
 			module: "",
 			renames: project_members_renames_in(dependency, root, here, fetched, host),
 			reachable: project_members_reachable(dependency, root, host),
+			directory_sources: project_members_directory_sources(dependency, root),
 			root: root,
 			lowered: project_members_lowered_crate(manifest, name),
 			beneath: false,
@@ -958,6 +1015,7 @@ fn project_members_beneath[H: ProjectMembersHost](
 			module: "",
 			renames: project_members_renames_in(dependency, at, here, fetched, host),
 			reachable: project_members_reachable(dependency, at, host),
+			directory_sources: project_members_directory_sources(dependency, at),
 			root: at.clone(),
 			src: project_members_src(dependency, at),
 			lowered: crates.get(word)?.clone(),
