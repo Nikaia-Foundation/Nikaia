@@ -1,0 +1,2 @@
+Fact: Core | run `scripts/warnings.nika` on a changed compiler file before the long build: a recursive function that passes a path from `fs::read_dir` on to `fs::canonical` under `fs::Root::Anywhere` is counted as NK1308 at each such call, so canonicalise once at the top of the function (2026-12-28, `48a19971`)
+Fact: Core | a `pub fn` of a directory package that another package calls inside an `assert` must promise `sync`, or the test reports `test ok: false` (2026-12-28, `48a19971`)
