@@ -142,8 +142,13 @@ struct KeepsWalk {
 	held: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// **The type of each name an arm binds** (`keeps_bound_types`, #4600), so
 	/// a number read off one is a copy; `Unknown` for a name of no known
-	/// type, or bound at two.
+	/// type. A name is here while the walk is in its arm (`keeps_enter_arm`),
+	/// so two arms may bind one name at two types (#6261).
 	parts: collections::BTreeMap[String, Ty],
+	/// The same for every arm of the body at once, for the value the body ends
+	/// in, which is handed back after the walk has left the arms: `Unknown` for
+	/// a name bound at two types.
+	every_part: collections::BTreeMap[String, Ty],
 }
 
 /// What `body` does with each of its function's parameters.
@@ -169,6 +174,7 @@ pub fn uses_in(
 		bytes_of: collections::BTreeMap(),
 		held: collections::BTreeMap(),
 		parts: collections::BTreeMap(),
+		every_part: collections::BTreeMap(),
 	}
 	keeps_lent_into_last(
 		body,
@@ -253,6 +259,7 @@ fn keeps_block_from(
 		}
 	}
 	if hands_back && block.stmts.len() > 0 {
+		walk.parts = walk.every_part.clone()
 		match block.stmts[block.stmts.len() - 1].node {
 			Stmt::Expr(value) => hand_back(value, interner, holes_of, context, own, library, walk),
 			else => {},
@@ -326,18 +333,23 @@ fn keeps_block_binding(
 	library: ref Ledger,
 	mut walk: KeepsWalk,
 ) {
+	let outer = walk.parts.clone()
 	for name in bound {
 		if walk.parts.contains_key(name) {
 			walk.parts.insert(name.clone(), Ty::Unknown)
+		}
+		if walk.every_part.contains_key(name) {
+			walk.every_part.insert(name.clone(), Ty::Unknown)
 		}
 	}
 	let hidden = keeps_hidden_of(bound, context)
 	if hidden.len() == 0 {
 		keeps_block(block, interner, holes_of, context, own, library, walk)
-		return
+	} else {
+		let narrowed = keeps_without(context, hidden)
+		keeps_block(block, interner, holes_of, narrowed, own, library, walk)
 	}
-	let narrowed = keeps_without(context, hidden)
-	keeps_block(block, interner, holes_of, narrowed, own, library, walk)
+	walk.parts = outer
 }
 
 /// The parameters among `bound`.
@@ -485,13 +497,14 @@ fn keeps_statement(
 			}
 			let from_part = walk.parts.contains_key(field_root(value, interner) ?? "")
 			for (k, bound) in names.iter().enumerate() {
-				if from_part || walk.parts.contains_key(interner.resolve(bound)) {
+				if from_part || walk.every_part.contains_key(interner.resolve(bound)) {
 					let ty = if names.len() == 1 {
 						keeps_place_type(value, interner, context, own, library, walk.parts)
 					} else {
 						Ty::Unknown
 					}
-					keeps_note_part(interner.resolve(bound), ty, walk.parts)
+					keeps_note_part(interner.resolve(bound), ty.clone(), walk.parts)
+					keeps_note_part(interner.resolve(bound), ty, walk.every_part)
 				}
 				walk.literals.remove(interner.resolve(bound))
 				walk.bytes_of.remove(interner.resolve(bound))
@@ -2231,15 +2244,18 @@ fn keeps_expression(
 		Expr::Match { value, arms, .. } => {
 			keeps_expression(value, interner, holes_of, context, own, library, walk)
 			for arm in arms {
+				let outer = walk.parts.clone()
+				keeps_enter_arm(value, arm, interner, context, own, library, walk)
 				let hidden = keeps_hidden_of(keeps_arm_binds(arm, interner), context)
 				if hidden.len() == 0 {
 					keeps_maybe(arm.guard, interner, holes_of, context, own, library, walk)
 					keeps_expression(arm.body, interner, holes_of, context, own, library, walk)
-					continue
+				} else {
+					let narrowed = keeps_without(context, hidden)
+					keeps_maybe(arm.guard, interner, holes_of, narrowed, own, library, walk)
+					keeps_expression(arm.body, interner, holes_of, narrowed, own, library, walk)
 				}
-				let narrowed = keeps_without(context, hidden)
-				keeps_maybe(arm.guard, interner, holes_of, narrowed, own, library, walk)
-				keeps_expression(arm.body, interner, holes_of, narrowed, own, library, walk)
+				walk.parts = outer
 			}
 		}
 		Expr::StructLit { name, fields, .. } => {
@@ -2467,15 +2483,18 @@ fn keeps_blocks_in(
 			keeps_blocks_in(expr, interner, holes_of, context, own, library, walk)
 			keeps_block(handler, interner, holes_of, context, own, library, walk)
 		}
-		Expr::Match { arms, .. } => {
+		Expr::Match { value, arms, .. } => {
 			for arm in arms {
+				let outer = walk.parts.clone()
+				keeps_enter_arm(value, arm, interner, context, own, library, walk)
 				let hidden = keeps_hidden_of(keeps_arm_binds(arm, interner), context)
 				if hidden.len() == 0 {
 					keeps_blocks_in(arm.body, interner, holes_of, context, own, library, walk)
-					continue
+				} else {
+					let narrowed = keeps_without(context, hidden)
+					keeps_blocks_in(arm.body, interner, holes_of, narrowed, own, library, walk)
 				}
-				let narrowed = keeps_without(context, hidden)
-				keeps_blocks_in(arm.body, interner, holes_of, narrowed, own, library, walk)
+				walk.parts = outer
 			}
 		}
 		Expr::Select(arms, _, _, _, _, _) => {
@@ -4617,8 +4636,33 @@ fn an_arm_hands_on_what_it_binds(
 	return false
 }
 
-/// The types an arm's names have, kept for the arms' bodies
-/// (`KeepsWalk.parts`, #4600).
+/// **The names `arm` binds have the arm's own types in its body** (#6261):
+/// written over what `KeepsWalk.parts` says of a name outside it, which the
+/// caller puts back after the arm. A name bound of a lent parameter has none.
+fn keeps_enter_arm(
+	subject: ref Expr,
+	arm: ref MatchArm,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	let lent = context.lent.contains(parameter_named(subject, interner, context) ?? "")
+	let ty = keeps_place_type(subject, interner, context, own, library, walk.parts)
+	let mut types: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	keeps_bound_types(arm.pattern, ty, interner, own, library, types)
+	for (name, of) in types {
+		if !lent {
+			walk.parts.insert(name.clone(), of.clone())
+		} else if walk.parts.contains_key(name) {
+			walk.parts.insert(name.clone(), Ty::Unknown)
+		}
+	}
+}
+
+/// The types all the arms' names have, kept for the value the body ends in
+/// (`KeepsWalk.every_part`, #4600).
 fn keeps_note_arms(
 	subject: ref Expr,
 	arms: ref Vec[MatchArm],
@@ -4630,7 +4674,7 @@ fn keeps_note_arms(
 ) {
 	let ty = keeps_place_type(subject, interner, context, own, library, walk.parts)
 	for arm in arms {
-		keeps_bound_types(arm.pattern, ty, interner, own, library, walk.parts)
+		keeps_bound_types(arm.pattern, ty, interner, own, library, walk.every_part)
 	}
 }
 
@@ -4665,7 +4709,7 @@ fn keeps_alias_arms(
 }
 
 /// A name bound at `ty`: a second binding of another type leaves none, since
-/// the walk's names are the body's and not a scope's.
+/// the names of `KeepsWalk.every_part` are the body's and not a scope's.
 fn keeps_note_part(name: String, ty: Ty, mut into: collections::BTreeMap[String, Ty]) {
 	let before = into[name]?.clone() ?? ty.clone()
 	into.insert(name.clone(), if before == ty { ty.clone() } else { Ty::Unknown })
