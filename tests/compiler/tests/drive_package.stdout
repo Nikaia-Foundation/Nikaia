@@ -228,3 +228,16 @@ LOCAL RED nikaia lower of every test program
 timed out in the batch, once more alone: kept.nika
 PACKAGE-RED 24.12-6 <hangs>: nikaia lower of every test program
 exit 1, steps run: 31, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== a removed project's target/ is there, stopped
+PACKAGE 24.12-7 <left>: the whole check
+LOCAL first what was red in the last check
+exit -1, steps run: 21, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== the same commit: what was left
+PACKAGE 24.12-7 <left>: the whole check
+PACKAGE <left>: the last check was stopped; its 14 green steps are not run again
+PACKAGE <left> green, the whole check
+PACKAGE-GREEN 24.12-7 <left>: not pushed (--no-push)
+exit 0, steps run: 14, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>
+== a file beside that target/
+PACKAGE-REFUSED 24.12-7: the tree has changes HEAD does not hold: ?? tests/gone/
+exit 2, steps run: 0, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/eight <checked lane <lane eight> <beside 1>> checked-at/five <checked lane <lane five> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked-at/seven <checked lane <lane seven> <beside 1>> checked-at/six <checked lane <lane six> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/eight <lane eight> checked/five <lane five> checked/four <lane four> checked/seven <lane seven> checked/six <lane six> queue/24.12 <Merge queue/three into develop>

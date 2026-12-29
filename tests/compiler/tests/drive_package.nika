@@ -145,7 +145,7 @@ fn main() throws {
 	)
 	sh(
 		work,
-		"git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nscripts/drive.nika\\n' > .git/info/exclude; for f in crates/nikaia/src/check/a.rs docs/notes packages/logic/a packages/logic-sound/a packages/logic/competition/a packages/logic/rod/a assets/badges/a; do echo base > $f; done; echo old > tests/specification/EXPECTED.txt; touch tests/compiler/tests/kept.asserts tests/compiler/tests/kept.nika tests/compiler/tests/refused.nika tests/compiler/tests/refused.stderr; git add -A; git commit -q -m base",
+		"git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\n/target/\\nscripts/drive.nika\\n' > .git/info/exclude; for f in crates/nikaia/src/check/a.rs docs/notes packages/logic/a packages/logic-sound/a packages/logic/competition/a packages/logic/rod/a assets/badges/a; do echo base > $f; done; echo old > tests/specification/EXPECTED.txt; touch tests/compiler/tests/kept.asserts tests/compiler/tests/kept.nika tests/compiler/tests/refused.nika tests/compiler/tests/refused.stderr; git add -A; git commit -q -m base",
 	)
 	sh(
 		work,
@@ -299,7 +299,7 @@ fn main() throws {
 		"sed \"s|'[^']*/|'|g; s| --allow.*||; s| --exe .*||; s|-j [0-9]*|-j N|\" bin/ran; ls target/package",
 	))
 	sh(work, "echo more >> docs/stop; git commit -q -am 'stop again'")
-	fs::write("work/bin/during", tmp, stop)
+	fs::write("work/bin/during", tmp, stop.clone())
 	package(bench, "stopped again", ["--no-push", "24.12-5"])
 	fs::write("work/bin/during", tmp, "")
 	sh(work, "echo else >> docs/stop; git commit -q -am 'another commit'")
@@ -318,4 +318,19 @@ fn main() throws {
 	sh(work, "echo hangs > docs/stop; git commit -q -am hangs")
 	fs::write("work/bin/hang", tmp, "[ $2 != kept.nika ] || exec tail -f /dev/null\n")
 	package(bench, "a program that hangs alone too", ["--no-push", "24.12-6"])
+
+	// What the builds of a project left that HEAD holds no more, unknown to
+	// `.gitignore`: no change of the tree, also where a stop is gone on from. A
+	// file beside its `target/` is one.
+	fs::write("work/bin/hang", tmp, "")
+	sh(
+		work,
+		"echo left > docs/stop; git commit -q -am left; mkdir -p tests/gone/target/fast; touch tests/gone/target/fast/built",
+	)
+	fs::write("work/bin/during", tmp, stop)
+	package(bench, "a removed project's target/ is there, stopped", ["--no-push", "24.12-7"])
+	fs::write("work/bin/during", tmp, "")
+	package(bench, "the same commit: what was left", ["--no-push", "24.12-7"])
+	sh(work, "touch tests/gone/nikaia.lock; echo more >> docs/stop; git commit -q -am 'left more'")
+	package(bench, "a file beside that target/", ["--no-push", "24.12-7"])
 }

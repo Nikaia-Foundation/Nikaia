@@ -255,6 +255,9 @@ reports under *Briefs and reports*.
     kill, the 2 h of a background task) goes on when the same command is called
     again on the same commit: the steps that were green (`target/package/green`)
     are not run again. A new commit, or a check that ended, runs every step.
+    The tree must be clean. The `target/` of a project HEAD holds no more (moved
+    or removed, its line in `.gitignore` too) is no change of it; any file beside
+    that `target/` is one.
   * **Collecting and landing in one call** (owner, 2026-12-28):
     `--package --land --collect` waits until three marked lanes are there, or
     one that has waited three hours, or a priority one; takes the next free

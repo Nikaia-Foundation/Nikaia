@@ -3420,7 +3420,7 @@ fn drive_step_known(title: String) -> bool throws {
 fn drive_step_noted(title: String) throws {
 	if drive_steps_green().len() == 0 || title.contains("\n") { return }
 	for l in process::command("git", ["status", "--porcelain"]).run().stdout.split("\n") {
-		if l == "" { continue }
+		if l == "" || drive_left_build(l) { continue }
 		let path = (l.strip_prefix(" M ") ?? "").clone()
 		if !(path == "nikaia.lock" || path.ends_with("/nikaia.lock"))
 			|| !drive_toolchain_only(".", path) {
@@ -7694,12 +7694,32 @@ fn drive_package_beside(name: String) -> String throws {
 }
 
 // Every change of the tree HEAD does not hold, untracked files too, in one
-// line; "" when it is clean.
+// line; "" when it is clean. The build output of a project HEAD holds no more
+// is none (drive_left_build).
 fn drive_package_dirty() -> String throws {
-	return process::command(
-		"git",
-		["status", "--porcelain"],
-	).run().stdout.trim().split("\n").collect().join(" ")
+	let mut lines: Vec[String] = []
+	for l in process::command("git", ["status", "--porcelain"]).run().stdout.split("\n") {
+		if l != "" && !drive_left_build(l) { lines.push(l.clone()) }
+	}
+	return lines.join(" ").trim().clone()
+}
+
+// Whether LINE of `git status --porcelain` is a directory without any file of
+// HEAD where nothing lies outside a `target/`: what the builds of a project
+// left that was moved or removed, its line in `.gitignore` with it (package
+// 29.12-2: `?? tests/build-time/` after its project joined `tests/language`).
+// Files git ignores are asked for too: one beside `target/` is no build output.
+fn drive_left_build(line: String) -> bool throws {
+	let dir = (line.strip_prefix("?? ") ?? "").clone()
+	if !dir.ends_with("/") || dir.starts_with("target/") || dir.contains("/target/") {
+		return false
+	}
+	let held = process::command("git", ["ls-files", "--others", "-z", "--", "./" + dir]).run()
+	if !held.ok || held.stdout == "" { return false }
+	for file in held.stdout.split("\0") {
+		if file != "" && !file.contains("/target/") { return false }
+	}
+	return true
 }
 
 // Whether SHA was found green here: `whole` or `scripts` by the package's
