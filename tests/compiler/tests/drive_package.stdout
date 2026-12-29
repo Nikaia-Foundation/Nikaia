@@ -190,14 +190,14 @@ cargo clippy --version
 cargo build -q --profile fast -p nikaia
 nikaia test --std
 nikaia test --project tests/page-examples
-nikaia run scripts/ledgers.nika -- --check
-nikaia run scripts/unproved.nika -- --check
-cargo test -q --workspace --exclude nikaia --profile fast --tests
-nikaia test --project target/drive-sound/packages/logic-sound
-nikaia run scripts/workgate.nika -- --log target/drive-work.log
-nikaia run scripts/perfgate.nika -- --running --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
-cargo clippy -q --all-targets -j N -- -D warnings
 cargo check -q -p nikaia-std --no-default-features --features reentrancy-check --target wasm32-unknown-unknown
+cargo clippy -q --all-targets -j N -- -D warnings
+cargo test -q --workspace --exclude nikaia --profile fast --tests
+nikaia run scripts/ledgers.nika -- --check
+nikaia run scripts/perfgate.nika -- --running --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+nikaia run scripts/unproved.nika -- --check
+nikaia run scripts/workgate.nika -- --log target/drive-work.log
+nikaia test --project target/drive-sound/packages/logic-sound
 rustup check
 rustup toolchain install 999.0.1 --profile minimal -c clippy
 cargo clippy -q --all-targets -- -D warnings

@@ -294,9 +294,14 @@ fn main() throws {
 	package(bench, "stopped in the tests of std", ["--no-push", "24.12-5"])
 	fs::write("work/bin/during", tmp, "")
 	package(bench, "the same commit: what was left", ["--no-push", "24.12-5"])
+	// The driver runs these side by side, as many as the machine's memory
+	// holds, so the order they note themselves in says nothing: each run of
+	// them is listed sorted.
+	let aside = "/ledgers[.]nika -- --check|unproved[.]nika|--exclude nikaia|logic-sound|workgate|perfgate|clippy -q --all-targets -j|wasm32/"
+	let sorted = f"awk '{aside} {{ print | \"LC_ALL=C sort\"; next }} {{ close(\"LC_ALL=C sort\"); print; fflush() }}'"
 	println(sh(
 		work,
-		"sed \"s|'[^']*/|'|g; s| --allow.*||; s| --exe .*||; s|-j [0-9]*|-j N|\" bin/ran; ls target/package",
+		f"sed \"s|'[^']*/|'|g; s| --allow.*||; s| --exe .*||; s|-j [0-9]*|-j N|\" bin/ran | {sorted}; ls target/package",
 	))
 	sh(work, "echo more >> docs/stop; git commit -q -am 'stop again'")
 	fs::write("work/bin/during", tmp, stop.clone())
