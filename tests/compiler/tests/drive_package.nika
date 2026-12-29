@@ -227,7 +227,11 @@ fn main() throws {
 		work,
 		f"{lane}; lane nine docs/nikaia.unproved 'overflow 9\nindex 2'; lane ten docs/nikaia.unproved 'overflow 5\nindex 4'",
 	)
-	package(bench, "a conflict in a ledger of unproved checks", ["--no-push", "24.12-9", "nine", "ten"])
+	package(
+		bench,
+		"a conflict in a ledger of unproved checks",
+		["--no-push", "24.12-9", "nine", "ten"],
+	)
 	println(sh(work, "cat docs/nikaia.unproved; git checkout -q -B package origin/develop"))
 
 	// Scripts, their tests and documents: develop's green answers for the rest.
@@ -244,14 +248,16 @@ fn main() throws {
 	sh(work, "git rm -q packages/logic-sound/a; git commit -q -m 'a package file deleted'")
 	package(bench, "a file of a package deleted beside it", ["--no-push", "24.12-2"])
 
-	// The marked states: too few, then enough.
-	let mark = "mark() { sha=$(git rev-parse origin/queue/$1); at=$(git commit-tree -m \"checked lane $sha $(git rev-parse origin/develop)\" $(git hash-object -t tree -w /dev/null)); git push -q -f origin $sha:refs/heads/checked/$1 $at:refs/heads/checked-at/$1; }"
+	// The marked states: too few, then enough, the longest waiting first. A mark's
+	// date counts in seconds, so each gets its own (`aged` seconds ago): marks set
+	// in one second would come by name, on a loaded machine by time.
+	let mark = "mark() { sha=$(git rev-parse origin/queue/$1); at=$(git commit-tree -m \"checked lane $sha $(git rev-parse origin/develop)\" $(git hash-object -t tree -w /dev/null)); git push -q -f origin $sha:refs/heads/checked/$1 $at:refs/heads/checked-at/$1; }; aged() { GIT_COMMITTER_DATE=\"@$(($(date +%s) - $2)) +0000\" mark $1; }"
 	sh(
 		work,
-		f"{lane}; {mark}; git checkout -q -B package origin/develop; for l in four five six; do lane $l docs/$l $l; done; git fetch -q origin; mark four",
+		f"{lane}; {mark}; git checkout -q -B package origin/develop; for l in four five six; do lane $l docs/$l $l; done; git fetch -q origin; aged four 30",
 	)
 	package(bench, "collect: one marked state", ["--no-push", "--collect", "24.12-3"])
-	sh(work, f"{mark}; mark five; mark six")
+	sh(work, f"{mark}; aged five 20; aged six 10")
 	package(bench, "collect: three marked states", ["--no-push", "--collect", "24.12-3"])
 	println(sh(work, "ls docs | tr '\\n' ' '"))
 
