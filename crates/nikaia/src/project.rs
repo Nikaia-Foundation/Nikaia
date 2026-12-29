@@ -1817,7 +1817,12 @@ fn check_unit_of(
                 .alike
                 .get_or_init(|| {
                     let library = foreign_library(around.foreign).ok()?;
-                    Some(crate::bounds_alike(promised, &library, around.beside))
+                    Some(crate::bounds_alike(
+                        &unit.parsed,
+                        promised,
+                        &library,
+                        around.beside,
+                    ))
                 })
                 .as_ref(),
         },
