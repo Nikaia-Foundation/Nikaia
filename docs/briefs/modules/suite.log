@@ -1,0 +1,9 @@
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 8, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 4, overflow 36, division 1, pub-field 0: current
+packages/parser-generator/runtime: index 8, overflow 18, division 0, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 824 (ledger 818)
+  build_eval.nika index 12 (ledger 11)
+  modules.nika index 18 (ledger 13)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
