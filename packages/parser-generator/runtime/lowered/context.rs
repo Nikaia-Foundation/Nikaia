@@ -305,6 +305,68 @@ impl Shelves for NoShelf {
     fn shelve(&mut self, _text: String) -> Option<&str> { None }
 }
 
+pub(crate) const KEEP_MAX: i64 = 65536;
+
+#[derive(Debug)]
+pub struct Spare {
+    pub(crate) room: mem::Room,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Spare {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.room)
+    }
+}
+
+impl Spare {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn new() -> Spare { Spare { room: mem::Room::new() } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn kept() -> KeptSpare {
+        let mut spare = Spare::new();
+        if mem::thread_is_marked() { spare.room.swap_with_thread(); }
+        KeptSpare { spare }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn take<T>(&mut self) -> Vec<T> { self.room.take() }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn put<T>(&mut self, list: Vec<T>) { self.room.put(list); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn bytes(&self) -> i64 { self.room.bytes() }
+}
+
+#[derive(Debug)]
+pub struct KeptSpare {
+    pub spare: Spare,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeptSpare {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.spare)
+    }
+}
+
+impl Drop for KeptSpare {
+    fn drop(&mut self) {
+        let mine = self.spare.bytes();
+        if mine == 0 || mine > KEEP_MAX { return; }
+        if !mem::thread_is_marked() {
+            mem::mark_thread();
+            return;
+        }
+        self.spare.room.swap_with_thread();
+        if self.spare.bytes() > mine { self.spare.room.swap_with_thread(); }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Sink<E> {
     pub(crate) first: Option<E>,
@@ -321,6 +383,14 @@ impl<E> Sink<E> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn new() -> Sink<E> { Sink { first: None, more: Vec::new() } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn from_spare(spare: &mut Spare) -> Sink<E> { Sink { first: None, more: spare.take() } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn recycle(self, spare: &mut Spare) { spare.put(self.more); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
@@ -562,13 +632,103 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn words_of(window: &str, spare: &mut Spare) -> i64 {
+    let mut sink = Sink::from_spare(spare);
+    for word in window.split(' ') { sink.push(word); }
+    let count = sink.len() as i64;
+    sink.recycle(spare);
+    count
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn room_for(bytes: i64) -> Vec<u8> { Vec::with_capacity(nikaia_std::count::of(bytes)) }
+
+pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let texts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0i64..100 { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |n| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = n, __nikaia_f2 = n, __nikaia_f3 = n] 87, "a{} b{} c{} d{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut spare = Spare::new();
+    let mut words: i64 = 0;
+    let mut first: i64 = 0;
+    let before = mem::allocations();
+    for text in texts.iter() {
+        words += words_of(text, &mut spare);
+        if first == 0 { first = mem::allocations() - before; }
+    }
+    let asked = mem::allocations() - before;
+    if !(words == 400) { nikaia_std::abort::assertion_failed("assert(words == 400; message: \"every word, once\")", Some(&("every word, once")), &[("words", (&&nikaia_std::abort::Operand(&(words))).shown()), ]) };
+    if !(first > 0) { nikaia_std::abort::assertion_failed("assert(first > 0; message: \"the first sink asks for its room\")", Some(&("the first sink asks for its room")), &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
+    if !(asked == first) { nikaia_std::abort::assertion_failed("assert(asked == first; message: \"the 99 after it ask for none\")", Some(&("the 99 after it ask for none")), &[("asked", (&&nikaia_std::abort::Operand(&(asked))).shown()), ("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut spare = Spare::new();
+    let numbers: Vec<i64> = vec![1, 2, 3];
+    spare.put(numbers);
+    let held = spare.bytes();
+    let small: Vec<u8> = spare.take();
+    if !(small.is_empty()) { nikaia_std::abort::assertion_failed("assert(small.len() == 0; message: \"an empty list\")", Some(&("an empty list")), &[("small.len()", (&&nikaia_std::abort::Operand(&(small.len() as i64))).shown()), ]) };
+    if !(held >= 24) { nikaia_std::abort::assertion_failed("assert(held >= 24; message: \"three numbers of 8 bytes\")", Some(&("three numbers of 8 bytes")), &[("held", (&&nikaia_std::abort::Operand(&(held))).shown()), ]) };
+    match ((spare.bytes()), ) { (__nikaia_left, ) => if !(__nikaia_left == held) { nikaia_std::abort::assertion_failed("assert(spare.bytes() == held; message: \"the room stays for one that fits\")", Some(&("the room stays for one that fits")), &[("spare.bytes()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("held", (&&nikaia_std::abort::Operand(&(held))).shown()), ]) } };
+    Ok(())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn parse_filling(bytes: i64) {
+    let mut kept = Spare::kept(); let _ = &kept;
+    kept.spare.put(room_for(bytes));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn kept_bytes() -> i64 {
+    let kept = Spare::kept(); let _ = &kept;
+    kept.spare.bytes()
+}
+
+pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    parse_filling(100);
+    let after_first = kept_bytes();
+    if !(after_first == 0) { nikaia_std::abort::assertion_failed("assert(after_first == 0; message: \"the first parse of a thread leaves none\")", Some(&("the first parse of a thread leaves none")), &[("after_first", (&&nikaia_std::abort::Operand(&(after_first))).shown()), ]) };
+    parse_filling(200);
+    let after_second = kept_bytes();
+    if !(after_second == 200) { nikaia_std::abort::assertion_failed("assert(after_second == 200; message: \"the second leaves its room\")", Some(&("the second leaves its room")), &[("after_second", (&&nikaia_std::abort::Operand(&(after_second))).shown()), ]) };
+    parse_filling(unsafe { nikaia_std::proven::add::<i64>(KEEP_MAX, 1) });
+    let after_large = kept_bytes();
+    if !(after_large == 0) { nikaia_std::abort::assertion_failed("assert(after_large == 0; message: \"a room above the limit is freed\")", Some(&("a room above the limit is freed")), &[("after_large", (&&nikaia_std::abort::Operand(&(after_large))).shown()), ]) };
+    parse_filling(KEEP_MAX);
+    let at_limit = kept_bytes();
+    if !(at_limit == KEEP_MAX) { nikaia_std::abort::assertion_failed("assert(at_limit == KEEP_MAX; message: \"one of the limit is kept\")", Some(&("one of the limit is kept")), &[("at_limit", (&&nikaia_std::abort::Operand(&(at_limit))).shown()), ("KEEP_MAX", (&&nikaia_std::abort::Operand(&(KEEP_MAX))).shown()), ]) };
+    parse_filling(unsafe { nikaia_std::proven::add::<i64>(KEEP_MAX, 1) });
+    nested(300, 500);
+    let inner_larger = kept_bytes();
+    if !(inner_larger == 500) { nikaia_std::abort::assertion_failed("assert(inner_larger == 500; message: \"the inner parse left the larger room\")", Some(&("the inner parse left the larger room")), &[("inner_larger", (&&nikaia_std::abort::Operand(&(inner_larger))).shown()), ]) };
+    parse_filling(unsafe { nikaia_std::proven::add::<i64>(KEEP_MAX, 1) });
+    nested(500, 300);
+    let outer_larger = kept_bytes();
+    if !(outer_larger == 500) { nikaia_std::abort::assertion_failed("assert(outer_larger == 500; message: \"the outer parse had the larger room\")", Some(&("the outer parse had the larger room")), &[("outer_larger", (&&nikaia_std::abort::Operand(&(outer_larger))).shown()), ]) };
+    Ok(())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn nested(outer: i64, inner: i64) {
+    let mut kept = Spare::kept(); let _ = &kept;
+    parse_filling(inner);
+    kept.spare.put(room_for(outer));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn depth<C: Ctx>(c: &C) -> i64 { c.cx().rules.len() as i64 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn enter<C: Ctx>(c: &mut C, rule: &str) { c.with_context(&mut |cx| { (*cx).rules.push(nikaia_std::block::Text::from(rule.to_string())) }); }
 
-pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut cx = ParseContext::new(0);
     enter(&mut cx, "outer");
     let outer = depth(&cx);
@@ -589,7 +749,7 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let a = SpannedValue::new(String::from("x"), 1, 2);
     match (&(SpannedValue::new(String::from("x"), 5, 6)), ) { (__nikaia_right, ) => if !(a == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(a == SpannedValue(\"x\", 5, 6); message: \"where it lay does not count\")", Some(&("where it lay does not count")), &[("a", (&&nikaia_std::abort::Operand(&(a))).shown()), ("SpannedValue(\"x\", 5, 6)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -609,7 +769,10 @@ pub(crate) fn context_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), st
         ("context::bytes_that_are_not_utf_8_have_no_symbol", __nikaia_test_7),
         ("context::a_sink_hands_out_what_it_took_the_oldest_first", __nikaia_test_8),
         ("context::a_drained_sink_is_filled_again_in_the_room_it_has", __nikaia_test_9),
-        ("context::a_context_and_one_that_emits_are_used_alike", __nikaia_test_10),
-        ("context::a_spanned_value_is_compared_by_its_value", __nikaia_test_11),
+        ("context::sinks_of_views_of_100_texts_ask_for_memory_once", __nikaia_test_10),
+        ("context::a_list_of_items_of_another_size_gets_none_of_the_room", __nikaia_test_11),
+        ("context::a_thread_keeps_the_largest_room_up_to_the_limit_from_its_second_parse_on", __nikaia_test_12),
+        ("context::a_context_and_one_that_emits_are_used_alike", __nikaia_test_13),
+        ("context::a_spanned_value_is_compared_by_its_value", __nikaia_test_14),
     ]
 }
