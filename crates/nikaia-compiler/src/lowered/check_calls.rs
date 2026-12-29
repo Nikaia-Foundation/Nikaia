@@ -235,38 +235,46 @@ pub(crate) fn own_bound_fixes(state: &CheckState, parameter: &str) -> Option<Vec
     if out.is_empty() { None } else { Some(out) }
 }
 
-#[inline(always)]
 pub(crate) fn impl_arguments(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, held: &Ty) -> Option<Vec<Ty>> {
     let base = match held {
         Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
         _ => return None,
     };
     if state.type_parameters.contains_key(nikaia_std::index::as_text(&base)) { return own_bound_arguments(state, &base, trait_name); }
-    let here = impl_arguments_in(&world.here, trait_name, &base, held);
-    if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
-    for view in world.beside.iter() {
-        let found = impl_arguments_in(view, trait_name, &base, held);
-        if found.is_some() { return std::convert::identity(found); }
-    }
-    let short = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_last_segment(trait_name), __nikaia_f1 = type_last_segment(&base)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
-    let written = match *nikaia_std::index::get(&world.own.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => return None } };
-    impl_arguments_written(written, &base, held)
+    impl_arguments_of(world, trait_name, &base, held)
 }
 
 #[inline(always)]
+pub(crate) fn impl_arguments_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
+    let here = impl_arguments_in(&world.here, trait_name, base, held);
+    if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
+    for view in world.beside.iter() {
+        let found = impl_arguments_in(view, trait_name, base, held);
+        if found.is_some() { return std::convert::identity(found); }
+    }
+    let short = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_last_segment(trait_name), __nikaia_f1 = type_last_segment(base)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
+    let written = match *nikaia_std::index::get(&world.own.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    impl_arguments_written(written, base, held)
+}
+
 pub(crate) fn impl_fixed_types(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, held: &Ty) -> Option<Vec<(String, Ty)>> {
     let base = match held {
         Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
         _ => return None,
     };
     if state.type_parameters.contains_key(nikaia_std::index::as_text(&base)) { return own_bound_fixes(state, &base); }
-    let here = impl_fixed_types_in(&world.here, trait_name, &base, held);
+    impl_fixed_types_of(world, trait_name, &base, held)
+}
+
+#[inline(always)]
+pub(crate) fn impl_fixed_types_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<(String, Ty)>> {
+    let here = impl_fixed_types_in(&world.here, trait_name, base, held);
     if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
     for view in world.beside.iter() {
-        let found = impl_fixed_types_in(view, trait_name, &base, held);
+        let found = impl_fixed_types_in(view, trait_name, base, held);
         if found.is_some() { return std::convert::identity(found); }
     }
-    let short = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_last_segment(trait_name), __nikaia_f1 = type_last_segment(&base)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
+    let short = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_last_segment(trait_name), __nikaia_f1 = type_last_segment(base)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
     let written = match *nikaia_std::index::get(&world.own.impl_types, &short) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_types, &short) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     let mut out: Vec<(String, Ty)> = vec![];
     out.reserve(written.iter().size_hint().0); for (name, text) in written.iter() {
@@ -331,7 +339,6 @@ pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
     None
 }
 
-#[inline(always)]
 pub(crate) fn impl_arguments_written(written: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
     let (own, key) = impl_key_brackets(written);
     let (trait_part, head_part) = match key.split_once(" for ") { Some(__nikaia_value) => __nikaia_value, None => return None };

@@ -416,6 +416,16 @@ fn impl_arguments(
 	if state.type_parameters.contains_key(base) {
 		return own_bound_arguments(state, base, trait_name)
 	}
+	return impl_arguments_of(world, trait_name, base, held)
+}
+
+/// The same for a type that is no parameter of the caller's.
+fn impl_arguments_of(
+	world: ref CheckWorld,
+	trait_name: String,
+	base: String,
+	held: ref Ty,
+) -> Vec[Ty]? {
 	let here = impl_arguments_in(world.here, trait_name, base, held)
 	if here != null {
 		return here
@@ -454,6 +464,16 @@ fn impl_fixed_types(
 	if state.type_parameters.contains_key(base) {
 		return own_bound_fixes(state, base)
 	}
+	return impl_fixed_types_of(world, trait_name, base, held)
+}
+
+/// The same for a type that is no parameter of the caller's.
+fn impl_fixed_types_of(
+	world: ref CheckWorld,
+	trait_name: String,
+	base: String,
+	held: ref Ty,
+) -> Vec[(String, Ty)]? {
 	let here = impl_fixed_types_in(world.here, trait_name, base, held)
 	if here != null {
 		return here

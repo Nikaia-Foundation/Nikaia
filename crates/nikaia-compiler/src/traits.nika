@@ -117,6 +117,7 @@ pub fn check_impls(
 									named,
 									target_name,
 									written,
+									required_declaring(own, library, named, written),
 									method.span.clone(),
 								))
 								continue
@@ -210,7 +211,13 @@ fn described_impl(
 				let written = names.resolve(symbol).clone()
 				given.push(written.clone())
 				if !declared.contains(ref written) {
-					found.push(not_in_the_trait(named, target_name, written, method.span.clone()))
+					found.push(not_in_the_trait(
+						named,
+						target_name,
+						written,
+						required_declaring(own, library, named, written),
+						method.span.clone(),
+					))
 					continue
 				}
 				let wanting = library.functions[f"{named}::{written}"]?.clone() ?? continue
@@ -299,7 +306,13 @@ fn language_trait(
 				if written == wanted {
 					given = true
 				} else {
-					found.push(not_in_the_trait(trait_name, target, written, method.span.clone()))
+					found.push(not_in_the_trait(
+						trait_name,
+						target,
+						written,
+						null,
+						method.span.clone(),
+					))
 				}
 			}
 			else => {}
@@ -480,7 +493,13 @@ fn iterator_trait(
 						}
 					}
 				} else {
-					found.push(not_in_the_trait("Iterator", target, written, method.span.clone()))
+					found.push(not_in_the_trait(
+						"Iterator",
+						target,
+						written,
+						null,
+						method.span.clone(),
+					))
 				}
 			}
 			else => {}
@@ -787,8 +806,20 @@ fn not_in_the_trait(
 	trait_name: String,
 	target: String,
 	method: String,
+	required: String?,
 	span: Span,
 ) -> Finding {
+	// **A method of a trait this one requires stands in that trait's own
+	// `impl`** (ADR-required-traits-v1 D3).
+	if required != null {
+		return refusal(
+			"NK1130",
+			span,
+			f"`{trait_name}` has no method called `{method}`.",
+			[f"`{method}` belongs to `{required ?? ""}`, which `{trait_name}` requires."],
+			f"Move it to `impl {required ?? ""} for {target}`.",
+		)
+	}
 	let notes: Vec[String] = [f"`impl {trait_name} for {target}` can only hold `{trait_name}`'s methods. The type's own methods go in a separate `impl {target}`."]
 	return refusal(
 		"NK1130",
@@ -863,6 +894,7 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 				bounds_counted(world, view, generics, item.span, refused)
 				bounds_counted(world, view, requires, item.span, refused)
 				bound_arguments_met(asking, world, view, requires, generics, item.span, refused)
+				requirements_sound(world, view, view.text(name), methods, item.span, refused)
 				for method in methods {
 					bounds_counted(world, view, method.node.generics, method.span, refused)
 					projections_declared(
@@ -933,9 +965,6 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 					item.span,
 					refused,
 				)
-				if trait_args.len() == 0 {
-					continue
-				}
 				let trait_text = view.text(symbol)
 				let parameters: collections::BTreeSet[String] = impl_declared_parameters(
 					view.words,
@@ -947,6 +976,28 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 				for a in trait_args {
 					args.push(written_ty(view.words, view.aliases, a).parameterise(parameters))
 				}
+				// What each slot of the head is declared to be (ADR-295 D20).
+				let mut slots: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+				for p in parameters {
+					slots.insert(p.clone(), [])
+				}
+				for g in head {
+					let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+					slots.insert(view.text(g.name), names_with_required(world, named))
+				}
+				required_impls_there(
+					asking,
+					world,
+					view,
+					RequiredTrait { name: trait_text.clone(), args: args.clone(), fixes: [] },
+					written_ty(view.words, view.aliases, target).parameterise(parameters),
+					slots,
+					item.span,
+					refused,
+				)
+				if trait_args.len() == 0 {
+					continue
+				}
 				let written = impl_written(view, trait_text, trait_args, target)
 				let short = f"{type_last_segment(trait_text)} for {type_last_segment(view.text(target.name))}"
 				let mut first: String? = seen[short]?.clone()
@@ -957,15 +1008,6 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 					refused.push(implemented_twice(written, first ?? "", item.span))
 				} else {
 					seen.insert(short, written)
-				}
-				// What each slot of the head is declared to be (ADR-295 D20).
-				let mut slots: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-				for p in parameters {
-					slots.insert(p.clone(), [])
-				}
-				for g in head {
-					let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
-					slots.insert(view.text(g.name), names_with_required(world, named))
 				}
 				let target_text = written_ty(view.words, view.aliases, target).shown()
 				arguments_meet_parameters(
@@ -1375,10 +1417,19 @@ fn required_in_file(view: ref ParsedView, trait_text: String) -> Vec[RequiredTra
 /// written ones first, then the required ones, nearest first; one reached on
 /// two ways stands once, as does one on a circle.
 fn with_required(world: ref CheckWorld, written: ref Vec[RequiredTrait]) -> Vec[RequiredTrait] {
-	let mut out: Vec[RequiredTrait] = written.clone()
+	return required_steps(world, written).iter().map(fn(s) { s.one.clone() }).collect()
+}
+
+/// The same with the entry that requires each, for a message that names the
+/// way.
+fn required_steps(world: ref CheckWorld, written: ref Vec[RequiredTrait]) -> Vec[RequiredStep] {
+	let mut out: Vec[RequiredStep] = written.iter().map(fn(w) {
+		RequiredStep { one: w.clone(), by: -1 }
+	}).collect()
 	let mut at = 0
 	while at < out.len() {
-		let one = out[at].clone()
+		let one = out[at].one.clone()
+		let by = at
 		at += 1
 		let more = required_directly(world, one.name)
 		if more.is_empty() {
@@ -1390,14 +1441,17 @@ fn with_required(world: ref CheckWorld, written: ref Vec[RequiredTrait]) -> Vec[
 			given.insert(name.clone(), ty.clone())
 		}
 		for required in more {
-			if out.iter().any(fn(o) { o.name == required.name }) {
+			if out.iter().any(fn(o) { o.one.name == required.name }) {
 				continue
 			}
 			let args: Vec[Ty] = required.args.iter().map(fn(t) { substitute(t, given) }).collect()
 			let fixes: Vec[(String, Ty)] = required.fixes.iter().map(fn(f) {
 				(f.0.clone(), substitute(f.1, given))
 			}).collect()
-			out.push(RequiredTrait { name: required.name.clone(), args, fixes })
+			out.push(RequiredStep {
+				one: RequiredTrait { name: required.name.clone(), args, fixes },
+				by: by,
+			})
 		}
 	}
 	return out
@@ -1995,4 +2049,567 @@ fn projections_in(view: ref ParsedView, ty: ref Type, mut named: Vec[String]) {
 	for inner in ty.generics {
 		projections_in(view, inner, named)
 	}
+}
+
+/// **One trait of a bound with everything it requires**, and which entry of
+/// the list requires it: `by` is that entry's place, -1 for a written one.
+struct RequiredStep {
+	one: RequiredTrait,
+	by: i64,
+}
+
+/// **The way from a written trait to one it requires** (ADR-required-traits-v1
+/// D5): `` `RtError` requires `Traced`, which requires `Diagnostics` ``.
+fn required_way(steps: ref Vec[RequiredStep], to: i64) -> String {
+	let mut said: String = ""
+	for (n, name) in required_names_on_the_way(steps, to).iter().enumerate() {
+		if n == 0 {
+			said = f"`{name}`"
+		} else if n == 1 {
+			said = f"{said} requires `{name}`"
+		} else {
+			said = f"{said}, which requires `{name}`"
+		}
+	}
+	return said
+}
+
+// The traits on that way, the written one first.
+fn required_names_on_the_way(steps: ref Vec[RequiredStep], to: i64) -> Vec[String] {
+	let mut back: Vec[String] = []
+	let mut now = to
+	while now >= 0 {
+		let step = steps.get(now) ?? break
+		back.push(step.one.name.clone())
+		now = step.by
+	}
+	return back.iter().rev().cloned().collect()
+}
+
+/// **What a trait's own declaration owes the traits it requires**
+/// (ADR-required-traits-v1 D1, D4): none of them is a shape, none leads back
+/// to it (`NK1436`), and no method name stands twice over all of them
+/// (`NK1437`).
+fn requirements_sound(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	own: String,
+	methods: ref Vec[Spanned[TraitMethod]],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let direct = required_directly(world, own)
+	if direct.is_empty() {
+		return
+	}
+	for one in direct {
+		let shape = (one.name == "Struct" || one.name == "Enum" || one.name == "Fn")
+			&& !world.own.traits.contains_key(one.name)
+		if shape {
+			refused.push(check_refusal(
+				"NK1436",
+				span,
+				f"`{own}` can't require `{one.name}`, which isn't a trait.",
+				[f"`{one.name}` says what a type is, not what it does, so no `impl` could answer it."],
+				f"Take it out here, and write it in the bound of the function that needs it: `[T: {own} + {one.name}]`.",
+			))
+		}
+	}
+	let steps = required_steps(
+		world,
+		[RequiredTrait { name: own.clone(), args: [], fixes: [] }],
+	)
+	for at in 0..<steps.len() {
+		let step = steps.get(at) ?? break
+		if !required_directly(world, step.one.name).iter().any(fn(r) { r.name == own }) {
+			continue
+		}
+		// **One circle is one message**, at the first of its traits.
+		let circle = required_names_on_the_way(steps, at)
+		if first_declared_of(world, circle) == own {
+			let way = if circle.len() == 1 { f"`{own}` requires `{own}`" } else {
+				f"{required_way(steps, at)}, which requires `{own}`"
+			}
+			refused.push(check_refusal(
+				"NK1436",
+				span,
+				f"`{own}` requires itself.",
+				[f"{way}."],
+				"Take out one of these requirements. If each needs the other's methods, they are one trait.",
+			))
+		}
+		return
+	}
+	methods_declared_once(world, view, own, direct, steps, methods, span, refused)
+}
+
+// The first of `names` a file of the program declares, in the files' order.
+fn first_declared_of(world: ref CheckWorld, names: ref Vec[String]) -> String {
+	if world.here_at < 0 {
+		return first_declared_in(world.here, names) ?? ""
+	}
+	for view in world.beside {
+		let found = first_declared_in(view, names)
+		if found != null {
+			return found ?? ""
+		}
+	}
+	return ""
+}
+
+fn first_declared_in(view: ref ParsedView, names: ref Vec[String]) -> String? {
+	for item in view.items {
+		match item.node {
+			Item::Trait { name, .. } => {
+				if names.contains(view.text(name)) {
+					return view.text(name)
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+// `NK1437` for each method name two traits of `steps` declare, where no trait
+// directly required has both already: there it is that trait's own refusal.
+fn methods_declared_once(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	own: String,
+	direct: ref Vec[RequiredTrait],
+	steps: ref Vec[RequiredStep],
+	methods: ref Vec[Spanned[TraitMethod]],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let mut declared: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (at, step) in steps.iter().enumerate() {
+		for method in trait_methods_of(world, step.one.name) {
+			let first = declared.get(method)?.clone() ?? -1
+			if first < 0 {
+				declared.insert(method.clone(), at)
+				continue
+			}
+			let one = steps.get(first)?.one?.name?.clone() ?? continue
+			let other = step.one.name.clone()
+			let nearer = direct.iter().any(fn(d) {
+				let below = names_with_required(world, [d.name.clone()])
+				below.contains(one) && below.contains(other)
+			})
+			if nearer {
+				continue
+			}
+			let mut notes: Vec[String] = [
+				f"`{one}` declares `{trait_method_shown(world, one, method)}`, and `{other}` declares `{trait_method_shown(world, other, method)}`.",
+			]
+			let mut place = span.clone()
+			let mut help = f"Rename one of the two, or require only one of `{one}` and `{other}`."
+			if one == own {
+				notes.push(f"{required_way(steps, at)}.")
+				help = f"Rename `{own}`'s `{method}`, or take it out: `{other}`'s is there already."
+				for m in methods {
+					if view.text(m.node.name) == method {
+						place = m.span.clone()
+					}
+				}
+			} else {
+				notes.push(f"{required_way(steps, first)}, and {required_way(steps, at)}.")
+			}
+			refused.push(check_refusal(
+				"NK1437",
+				place,
+				f"`{own}` would have two methods called `{method}`.",
+				notes,
+				help,
+			))
+		}
+	}
+}
+
+// The ledger that declares the trait: this program's, or else a library's.
+fn trait_ledger(world: ref CheckWorld, trait_text: String) -> ref Ledger {
+	return if world.own.traits.contains_key(trait_text) { world.own } else { world.library }
+}
+
+// The names of a trait's methods; of the language's, the one an `impl` writes.
+fn trait_methods_of(world: ref CheckWorld, trait_text: String) -> Vec[String] {
+	let mut methods: Vec[String] = []
+	for method in trait_ledger(world, trait_text).traits.get(trait_text)?.clone()
+		?? collections::BTreeSet() {
+		methods.push(method.clone())
+	}
+	if methods.is_empty() {
+		match trait_text {
+			"Eq" => methods.push("eq"),
+			"Ord" => methods.push("compare"),
+			"Hash" => methods.push("hash"),
+			else => {},
+		}
+	}
+	return methods
+}
+
+// A trait's method as its declaration writes it.
+fn trait_method_shown(world: ref CheckWorld, trait_text: String, method: String) -> String {
+	return trait_method_given(
+		trait_ledger(world, trait_text),
+		trait_text,
+		method,
+		collections::BTreeMap(),
+	)
+}
+
+// The same with the trait's parameters replaced by what `given` says.
+fn trait_method_given(
+	ledger: ref Ledger,
+	trait_text: String,
+	method: String,
+	given: ref collections::BTreeMap[String, Ty],
+) -> String {
+	let contract = ledger.functions[f"{trait_text}::{method}"] ?? return f"fn {method}(…)"
+	let mut signature = contract.signature?.clone() ?? return f"fn {method}(…)"
+	if !given.is_empty() {
+		let parameters: collections::BTreeSet[String] = given.keys().cloned().collect()
+		let mut bound = given.clone()
+		for own in signature.type_params {
+			if !bound.contains_key(own) {
+				bound.insert(own.clone(), Ty::Var { name: own.clone(), view: false })
+			}
+		}
+		let params: Vec[(String, Ty)] = signature.params.iter().map(fn(p) {
+			(p.0.clone(), substitute(p.1.parameterise(parameters), bound))
+		}).collect()
+		let result = signature.result?.parameterise(parameters)?.substituted_in(bound)
+		signature.params = params
+		signature.result = result
+	}
+	if contract.mutates && !signature.mutable.contains("self") {
+		signature.mutable.push("self")
+	}
+	let sync_word = if contract.sync_claim.is_sync() { " sync" } else { "" }
+	let throws_word = if contract.fails_with.is_empty() { "" } else { " throws" }
+	return f"fn {method}{signature.shown(contract.keeps)}{sync_word}{throws_word}"
+}
+
+/// **The `impl` a message asks for**, with what stands in its body: the
+/// associated types and the methods' signatures (ADR-required-traits-v1 D5).
+fn impl_to_write(world: ref CheckWorld, one: ref RequiredTrait, held: ref Ty) -> String {
+	let ledger = trait_ledger(world, one.name)
+	let mut given: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for (n, name) in (trait_parameter_names(world, one.name) ?? []).iter().enumerate() {
+		let ty = one.args.get(n) ?? continue
+		given.insert(name.clone(), ty.clone())
+	}
+	let mut parts: Vec[String] = []
+	for (name, _) in ledger.trait_types.get(one.name)?.clone() ?? [] {
+		let fixed = one.fixes.iter().find(fn(f) { f.0 == name })?.1?.shown() ?? "…"
+		parts.push(f"type {name} = {fixed}")
+	}
+	// The language's signatures write the type itself as `T`.
+	if !ledger.traits.contains_key(one.name) {
+		given.insert("T", held.clone())
+	}
+	for method in trait_methods_of(world, one.name) {
+		let contract = ledger.functions[f"{one.name}::{method}"] ?? continue
+		if !contract.default_body {
+			parts.push(trait_method_given(ledger, one.name, method, given))
+		}
+	}
+	let head = f"impl {required_words(one)} for {held.in_words()}"
+	return if parts.is_empty() { f"{head} {{}}" } else { f"{head} {{ {parts.join("; ")} }}" }
+}
+
+// A required trait as an `impl` names it: with its arguments, without what it
+// fixes, which stands in the `impl`'s body.
+fn required_head(one: ref RequiredTrait) -> String {
+	return required_text(RequiredTrait {
+		name: one.name.clone(),
+		args: one.args.clone(),
+		fixes: [],
+	})
+}
+
+// The same as a program writes it, a parameter by its bare name.
+fn required_words(one: ref RequiredTrait) -> String {
+	return required_head(one).replace("$", "")
+}
+
+/// **Why a type lacks a trait its `impl` requires**: no `impl` at all
+/// (`absent`), or one that does not answer the question, with what it says.
+struct RequiredLack {
+	absent: bool,
+	said: String,
+	note: String,
+	help: String,
+}
+
+// Null where the type has the trait as it is required, and where that cannot
+// be told (Part III C.4).
+fn required_lack(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	held: ref Ty,
+	one: ref RequiredTrait,
+) -> RequiredLack? {
+	if !bound_met(asking, world, scope, held, one.name) {
+		let unmet = unmet_impl_head(asking, world, scope, held, one.name)
+		if unmet == null {
+			return RequiredLack {
+				absent: true,
+				said: "which is missing",
+				note: "",
+				help: f"Add `{impl_to_write(world, one, held)}`.",
+			}
+		}
+		let (note, help) = unmet_head_said(asking, world, scope, one.name, unmet ?? return null)
+		return RequiredLack {
+			absent: false,
+			said: "and the one there holds for fewer types",
+			note: note,
+			help: help,
+		}
+	}
+	let base = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return null,
+	}
+	let had = impl_arguments_of(world, one.name, base, held)
+	if had != null {
+		let args = had ?? []
+		let theirs = required_head(RequiredTrait { name: one.name.clone(), args, fixes: [] })
+		if said_differently(theirs, required_head(one)) {
+			return RequiredLack {
+				absent: false,
+				said: "and the one there has other arguments",
+				note: f"`{held.in_words()}` implements `{theirs}`, and a type implements a trait once.",
+				help: f"Make it `impl {required_words(one)} for {held.in_words()}`, or change what this `impl` gives its trait.",
+			}
+		}
+	}
+	let fixed = impl_fixed_types_of(world, one.name, base, held) ?? return null
+	for (name, wanted) in one.fixes {
+		let given = fixed.iter().find(fn(f) { f.0 == name })?.1?.shown() ?? continue
+		if said_differently(given, wanted.shown()) {
+			return RequiredLack {
+				absent: false,
+				said: "and the one there fixes another type",
+				note: f"`impl {one.name} for {held.in_words()}` fixes `{name} = {given}`, and `{required_text(one)}` is required.",
+				help: f"Write `type {name} = {wanted.shown()}` in that `impl`.",
+			}
+		}
+	}
+	return null
+}
+
+// Whether two types as shown differ, where both are known: a projection
+// (`Self.Item`) and what is not known say nothing.
+fn said_differently(one: String, other: String) -> bool {
+	let open = one.contains("$") || other.contains("$") || one.contains(".")
+		|| other.contains(".")
+		|| one.contains("_]")
+		|| other.contains("_]")
+	return one != other && !open
+}
+
+/// **`NK1435`: the `impl` of a trait whose requirements the type does not
+/// meet** (ADR-required-traits-v1 D3, D5): one message for all that is
+/// missing, at the program's own `impl`.
+fn required_impls_there(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	written: ref RequiredTrait,
+	held: ref Ty,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let steps = required_steps(world, [written.clone()])
+	let mut heads: Vec[String] = []
+	let mut said: Vec[String] = []
+	let mut ways: Vec[String] = []
+	let mut notes: Vec[String] = []
+	let mut help: Vec[String] = []
+	let mut labels: Vec[CheckLabel] = []
+	for (at, step) in steps.iter().enumerate() {
+		if at == 0 {
+			continue
+		}
+		let lack = required_lack(asking, world, scope, held, step.one) ?? continue
+		if lack.absent && nearer_impl(world, held, step.one.name, steps, at, span) {
+			continue
+		}
+		heads.push(f"`impl {required_words(step.one)} for {held.in_words()}`")
+		if !said.contains(lack.said) {
+			said.push(lack.said.clone())
+		}
+		ways.push(required_way(steps, at))
+		if !lack.note.is_empty() {
+			notes.push(lack.note.clone())
+		}
+		help.push(lack.help.clone())
+		requirement_labels(view, steps, at, labels)
+	}
+	if heads.is_empty() {
+		return
+	}
+	let mut what = said.first()?.clone() ?? ""
+	if said.len() > 1 {
+		what = "and not all of them are there"
+	} else if heads.len() > 1 && what == "which is missing" {
+		what = "which are missing"
+	}
+	// A way that another one goes on from says nothing of its own.
+	let mut all: Vec[String] = []
+	for way in ways {
+		if !ways.iter().any(fn(w) { w.starts_with(f"{way}, ") }) {
+			all.push(f"{way}.")
+		}
+	}
+	all.extend(notes)
+	let mut finding = check_refusal(
+		"NK1435",
+		span,
+		f"`impl {required_words(written)} for {held.in_words()}` needs {heads.join(" and ")}, {what}.",
+		all,
+		help.join(" "),
+	)
+	if !labels.is_empty() {
+		finding.labels.push(CheckLabel { span: span.clone(), word: "", text: "", main: true })
+		finding.labels.extend(labels)
+	}
+	refused.push(finding)
+}
+
+// The declarations on the way that this file holds, each requirement once.
+fn requirement_labels(
+	view: ref ParsedView,
+	steps: ref Vec[RequiredStep],
+	to: i64,
+	mut labels: Vec[CheckLabel],
+) {
+	let names = required_names_on_the_way(steps, to)
+	for (requiring, required) in names.iter().zip(names.iter().skip(1)) {
+		for item in view.items {
+			match item.node {
+				Item::Trait { name, .. } => {
+					let text = f"`{requiring}` requires `{required}` here"
+					if view.text(name) != requiring || labels.iter().any(fn(l) { l.text == text }) {
+						continue
+					}
+					labels.push(CheckLabel {
+						span: item.span.clone(),
+						word: required.clone(),
+						text: text,
+						main: false,
+					})
+				},
+				else => {},
+			}
+		}
+	}
+}
+
+// Whether another `impl` of the type is nearer to the missing trait, or as
+// near and written before: there it is reported (D5).
+fn nearer_impl(
+	world: ref CheckWorld,
+	held: ref Ty,
+	missing: String,
+	steps: ref Vec[RequiredStep],
+	at: i64,
+	span: ref Span,
+) -> bool {
+	let base = match held {
+		Ty::Named { name, .. } => type_last_segment(name),
+		else => return false,
+	}
+	let distance = required_names_on_the_way(steps, at).len()
+	if world.here_at < 0 {
+		return nearer_impl_in(world, world.here, base, missing, distance, span.start as i64)
+	}
+	for (n, view) in world.beside.iter().enumerate() {
+		// In a file before this one every `impl` stands before, in a later
+		// one none does.
+		let mut before = span.start as i64
+		if n < world.here_at {
+			before = i64::MAX
+		} else if n > world.here_at {
+			before = -1
+		}
+		if nearer_impl_in(world, view, base, missing, distance, before) {
+			return true
+		}
+	}
+	return false
+}
+
+fn nearer_impl_in(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	base: String,
+	missing: String,
+	distance: i64,
+	before: i64,
+) -> bool {
+	for item in view.items {
+		match item.node {
+			Item::Impl { trait_name, target, .. } => {
+				let symbol = trait_name ?? continue
+				if type_last_segment(view.text(target.name)) != base {
+					continue
+				}
+				let other = required_steps(
+					world,
+					[RequiredTrait { name: view.text(symbol), args: [], fixes: [] }],
+				)
+				for (at, step) in other.iter().enumerate() {
+					if at == 0 || step.one.name != missing {
+						continue
+					}
+					let theirs = required_names_on_the_way(other, at).len()
+					if theirs < distance
+						|| (theirs == distance && (item.span.start as i64) < before) {
+						return true
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The trait among those `named` requires that declares `method`**, read off
+/// the ledgers alone: what `NK1130` names where the method stands in the wrong
+/// `impl` (ADR-required-traits-v1 D3).
+fn required_declaring(
+	own: ref Ledger,
+	library: ref Ledger,
+	named: String,
+	method: String,
+) -> String? {
+	let mut names: Vec[String] = [named.clone()]
+	let mut at = 0
+	while at < names.len() {
+		let one = names.get(at)?.clone() ?? break
+		at += 1
+		let methods = own.traits.get(one)?.clone()
+			?? library.traits.get(one)?.clone()
+			?? collections::BTreeSet()
+		if at > 1 && methods.contains(method) {
+			return one
+		}
+		for required in own.trait_supers.get(one)?.clone()
+			?? library.trait_supers.get(one)?.clone()
+			?? [] {
+			let name = required_trait(required, collections::BTreeSet()).name
+			if !names.contains(name) {
+				names.push(name)
+			}
+		}
+	}
+	return null
 }

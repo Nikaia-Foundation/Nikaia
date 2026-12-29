@@ -84,7 +84,12 @@ impl CheckState {
                     way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = actual] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `impl {} for {} {{ … }}`, or pass a type that already has one.", __nikaia_f0, __nikaia_f1);
                     if actual.contains("::") && described_trait(world.library, trait_name) && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = actual] 100 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Record the crate's impl in its description, `[impl.\"{} for {}\"]`, or pass a type that already has one.", __nikaia_f0, __nikaia_f1); }
                 }
-                self.findings.push(check_refusal("NK1164", span, message, vec![note], Some(way_out)));
+                let mut notes: Vec<String> = vec![note];
+                if !shape && !of_the_caller {
+                    let more: Vec<String> = names_with_required(world, &vec![nikaia_std::block::Text::from(trait_name.to_string())]).iter().filter(|&n| { ::core::convert::AsRef::<str>::as_ref(&(n)) != ::core::convert::AsRef::<str>::as_ref(&(trait_name)) && !self.answers_for(world, &actual, n) }).map(|n| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }).collect::<Vec<_>>();
+                    if !more.is_empty() { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = nikaia_std::block::Text::from(more.join(" and ")), __nikaia_f2 = actual, __nikaia_f3 = if more.len() == 1 { "it" } else { "each" }] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` requires {}, so `{}` needs an `impl` of {} too.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); }
+                }
+                self.findings.push(check_refusal("NK1164", span, message, notes, Some(way_out)));
             }
         }
     }

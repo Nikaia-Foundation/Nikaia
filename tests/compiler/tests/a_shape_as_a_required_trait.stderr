@@ -1,0 +1,17 @@
+error[NK1436]: `Row` can't require `Struct`, which isn't a trait.
+  --> tests/a_shape_as_a_required_trait.nika:5:1
+   |
+ 5 | trait Row: Struct {
+   | ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `Struct` says what a type is, not what it does, so no `impl` could answer it.
+   = help: Take it out here, and write it in the bound of the function that needs it: `[T: Row + Struct]`.
+error[NK1436]: `Key` can't require `Enum`, which isn't a trait.
+  --> tests/a_shape_as_a_required_trait.nika:9:1
+   |
+ 9 | trait Key: Hash + Enum {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `Enum` says what a type is, not what it does, so no `impl` could answer it.
+   = help: Take it out here, and write it in the bound of the function that needs it: `[T: Key + Enum]`.
+2 type errors

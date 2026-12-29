@@ -130,7 +130,19 @@ impl CheckState {
 						way_out = f"Record the crate's impl in its description, `[impl.\"{trait_name} for {actual}\"]`, or pass a type that already has one."
 					}
 				}
-				self.findings.push(check_refusal("NK1164", span, message, [note], way_out))
+				let mut notes: Vec[String] = [note]
+				if !shape && !of_the_caller {
+					// **The traits it requires are owed too**, so one message
+					// says all that is to write (ADR-required-traits-v1 D3).
+					let more: Vec[String] = names_with_required(world, [trait_name.clone()]).iter()
+						.filter(fn(n) { n != trait_name && !self.answers_for(world, actual, n) })
+						.map(fn(n) { f"`{n}`" })
+						.collect()
+					if !more.is_empty() {
+						notes.push(f"`{trait_name}` requires {more.join(" and ")}, so `{actual}` needs an `impl` of {if more.len() == 1 { "it" } else { "each" }} too.")
+					}
+				}
+				self.findings.push(check_refusal("NK1164", span, message, notes, way_out))
 			}
 		}
 	}
