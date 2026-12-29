@@ -1,0 +1,662 @@
+// What is still missing until a function body is one table of rows (#6158,
+// ADR-body-steps-v1 D12), counted, so that nothing new of the old kind comes
+// in unnoticed.
+//
+//     nikaia run scripts/body-steps.nika
+//     nikaia run scripts/body-steps.nika -- --check
+//     nikaia run scripts/body-steps.nika -- --add STEP
+//     nikaia run scripts/body-steps.nika -- --refresh
+//
+// It runs in the root of a checkout and reads the compiler's sources, `std`'s
+// contracts and its own list, `scripts/body-steps.txt`. Alone it prints the
+// table of the collecting issue (#6155), ready to paste. The letters are that
+// table's.
+//
+// The list names every piece of the old kind and who takes it in: `old` for a
+// piece that was there when the list was written, else the number of the step.
+// One piece per line, sorted, `KIND NAME OWNER`:
+//
+//     file NAME ROLE        a source of the compiler: `tree` reads a body as a
+//                           tree, `rows` reads rows, `none` reads no body (its
+//                           owner is `-`). C, and D: steps 29 to 35
+//     construct ENUM::NAME  a construct the parser writes as a tree. A
+//     table FIELD           a table of `CheckFacts` keyed by a node. B
+//     walk FILE FUNCTION    a walk the type check makes over a body. G
+//     later FIELD           a fact only files of steps 29 to 35 write and a
+//                           file of steps 15 to 22 reads. H
+//     silent NAME           a line of `std` that does not say what its result
+//                           looks into. F
+//
+// and four kinds that are no pieces: `view-type NAME` (a type of `std` that is
+// a view though no `ref` is written in it), `defect NUMBER KIND` (J, `ownership`
+// or `types`), `measured LETTER FIGURE...` (E and L, which are too dear to count
+// on every push), `limit KIND N` (at most N lines of the kind may say `old`)
+// and `built STEP` (the step is done: no piece may name it).
+//
+// `--check` compares the sources with the list and asks nothing else, no GitHub
+// either. A piece the list does not have is refused: the change either does
+// without it, or `--add STEP` writes its line, naming the step that takes it
+// in. `--refresh` drops the lines whose piece is gone, writes the files that
+// read no body, and lowers the limits; no limit ever rises. A walk is found by
+// its line only: a new one shows as a file that reads the tree.
+//
+// Exit 0 when the list holds, 1 when it does not, 2 for a wrong call.
+
+use std::cli
+use std::collections
+use std::fs
+use std::path
+use std::process
+use std::text
+
+fn steps_sources() -> String {
+	return "crates/nikaia-compiler/src"
+}
+
+fn steps_list() -> String {
+	return "scripts/body-steps.txt"
+}
+
+// The kinds that name a piece of the old kind.
+fn steps_kinds() -> Vec[String] {
+	return ["construct", "file", "later", "silent", "table", "walk"]
+}
+
+// One line of the list, or one thing found in the sources.
+struct Piece {
+	kind: String,
+	name: String,
+	owner: String,
+}
+
+// The list as it is written.
+struct Listed {
+	pieces: Vec[Piece],
+	views: Vec[String],
+	defects: Vec[Piece],
+	measured: Vec[Piece],
+	limits: Vec[Piece],
+	built: Vec[String],
+	// A line that is none of these, with what is wrong about it.
+	wrong: Vec[String],
+}
+
+// One source of the compiler, its comment lines blanked.
+struct Source {
+	name: String,
+	lines: Vec[String],
+}
+
+// Whether the byte at AT of S belongs to a word.
+fn steps_in_word(s: String, at: i64) -> bool {
+	if at < 0 || at >= s.bytes.len() { return false }
+	let c = s.bytes[at] as scalar
+	return c.is_alphanumeric() || c == '_'
+}
+
+// The word S begins with, "" where it begins with none.
+fn steps_word(s: String) -> String throws {
+	let mut n = 0
+	while steps_in_word(s, n) { n += 1 }
+	return s.bytes[0..<n].text().clone()
+}
+
+// Whether S begins with a capital letter, as a variant's name does.
+fn steps_capital(s: String) -> bool {
+	if s.is_empty() { return false }
+	return (s.bytes[0] as scalar).is_uppercase()
+}
+
+// Every word of LINE that follows WORD, where WORD does not itself continue
+// another one: `Expr::` in `Stmt::Expr(Expr::Call` answers `Call`.
+fn steps_after(line: String, word: String) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	let parts: Vec[String] = line.split(word).collect()
+	for i in 1..<parts.len() {
+		let before = parts[i - 1]
+		if steps_in_word(before, before.bytes.len() - 1) { continue }
+		out.push(steps_word(parts[i]))
+	}
+	return out
+}
+
+fn steps_number(s: String) -> i64 {
+	return text::parse_i64(s) ?? 0
+}
+
+fn steps_from_to(owner: String, low: i64, high: i64) -> bool {
+	let step = steps_number(owner)
+	return step >= low && step <= high
+}
+
+// The sources of the compiler, in the order of their names.
+fn steps_read_sources() -> Vec[Source] throws {
+	let dir = steps_sources()
+	let mut names: Vec[String] = []
+	for entry in fs::read_dir(".", fs::Root::Dir(dir.clone())) {
+		let shown = entry.display()
+		let (_, last) = shown.rsplit_once("/") ?? ("", shown)
+		if last.ends_with(".nika") && path::is_below(last) { names.push(last.clone()) }
+	}
+	names.sort()
+	let mut out: Vec[Source] = []
+	for name in names {
+		let source = fs::read_to_string(name, fs::Root::Dir(dir.clone()))
+		let mut lines: Vec[String] = []
+		for line in source.lines() {
+			if line.trim().starts_with("//") { lines.push("") } else { lines.push(line.clone()) }
+		}
+		out.push(Source { name, lines })
+	}
+	return out
+}
+
+fn steps_lines_of(sources: ref Vec[Source], name: String) -> Vec[String] {
+	for s in sources {
+		if s.name == name { return s.lines.clone() }
+	}
+	return []
+}
+
+// How often a file names a variant of the tree of a body (C).
+fn steps_tree_places(source: ref Source) -> i64 throws {
+	let mut n = 0
+	for line in source.lines {
+		if !line.contains("::") { continue }
+		for word in ["Expr::", "Stmt::", "MatchPattern::"] {
+			for named in steps_after(line, word) {
+				if steps_capital(named) { n += 1 }
+			}
+		}
+	}
+	return n
+}
+
+// What stands one tab deep between the line HEAD and its closing brace: the
+// variants of an enum, the fields of a struct.
+fn steps_members(lines: ref Vec[String], head: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut within = false
+	for line in lines {
+		if line == head {
+			within = true
+			continue
+		}
+		if !within { continue }
+		if line == "}" { break }
+		if line.starts_with("\t") && !line.starts_with("\t\t") { out.push(line.trim().clone()) }
+	}
+	return out
+}
+
+// The enums whose variants are the constructs of a body and of a grammar's
+// patterns (A).
+fn steps_construct_enums() -> Vec[String] {
+	return ["Expr", "Stmt", "MatchPattern", "FPart", "UnaryOp", "BinaryOp", "Pattern", "Repeat"]
+}
+
+fn steps_constructs(sources: ref Vec[Source]) -> Vec[String] throws {
+	let lines = steps_lines_of(sources, "ast.nika")
+	let mut out: Vec[String] = []
+	for named in steps_construct_enums() {
+		for member in steps_members(lines, f"pub enum {named} {{") {
+			if steps_capital(member) { out.push(f"{named}::{steps_word(member)}") }
+		}
+	}
+	return out
+}
+
+// The tables of `CheckFacts` keyed by a node: a map or a set whose key is a
+// node's number, or begins with one (B).
+fn steps_tables(sources: ref Vec[Source]) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for member in steps_members(
+		steps_lines_of(sources, "check_facts.nika"),
+		"pub struct CheckFacts {",
+	) {
+		let field = member.trim_start_matches("pub ")
+		let (name, held) = field.split_once(": ") ?? (field, "")
+		for keyed in ["BTreeMap[i64", "BTreeSet[i64", "BTreeMap[(i64", "BTreeSet[(i64"] {
+			if held.starts_with(f"collections::{keyed}") { out.push(name.clone()) }
+		}
+	}
+	return out
+}
+
+fn steps_has_function(sources: ref Vec[Source], file: String, function: String) -> bool throws {
+	for line in steps_lines_of(sources, file) {
+		if !line.contains(function) { continue }
+		if steps_after(line, "fn ").contains(function) { return true }
+	}
+	return false
+}
+
+// Whether TAIL, what follows a field, writes it.
+fn steps_writes(tail: String) -> bool {
+	let t = tail.trim_start()
+	if t.starts_with("+=") || t.starts_with("=") && !t.starts_with("==") { return true }
+	for call in [
+		"insert",
+		"push",
+		"push_str",
+		"extend",
+		"append",
+		"add",
+		"remove",
+		"retain",
+		"clear",
+		"update",
+		"entry",
+	] {
+		if t.starts_with(f".{call}(") { return true }
+	}
+	return false
+}
+
+// The facts the types are worked out from although a later part finds them
+// (H): a field of `CheckFacts` or `CheckState` written by files of steps 29 to
+// 35 alone and read by a file of steps 15 to 22.
+fn steps_later(sources: ref Vec[Source], list: ref Listed) -> Vec[String] throws {
+	let mut fields: collections::BTreeSet[String] = collections::BTreeSet()
+	for (file, head) in [("check_facts.nika", "CheckFacts"), ("check_state.nika", "CheckState")] {
+		for member in steps_members(steps_lines_of(sources, file), f"pub struct {head} {{") {
+			let field = member.trim_start_matches("pub ")
+			let (name, _) = field.split_once(": ") ?? ("", "")
+			if !name.is_empty() { fields.insert(name.clone()) }
+		}
+	}
+	let mut late: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut elsewhere: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut typed: collections::BTreeSet[String] = collections::BTreeSet()
+	for source in sources {
+		let owner = steps_file_owner(list, source.name)
+		let owns = steps_from_to(owner, 29, 35)
+		let types = steps_from_to(owner, 15, 22)
+		for line in source.lines {
+			if !line.contains(".") { continue }
+			for word in ["state.", "facts.", "self.", "it."] {
+				if !line.contains(word) { continue }
+				let parts: Vec[String] = line.split(word).collect()
+				for i in 1..<parts.len() {
+					let before = parts[i - 1]
+					if steps_in_word(before, before.bytes.len() - 1) { continue }
+					let name = steps_word(parts[i])
+					if !fields.contains(name) { continue }
+					let tail = parts[i].strip_prefix(name) ?? ""
+					if steps_writes(tail) {
+						if owns { late.insert(name) } else { elsewhere.insert(name) }
+					} else if types {
+						typed.insert(name)
+					}
+				}
+			}
+		}
+	}
+	let mut out: Vec[String] = []
+	for name in late {
+		if typed.contains(name) && !elsewhere.contains(name) { out.push(name.clone()) }
+	}
+	return out
+}
+
+// Where the bracket S begins with closes: how many bytes it takes, 0 where S
+// begins with none.
+fn steps_bracket(s: String) -> i64 {
+	let mut depth = 0
+	for i in 0..<s.bytes.len() {
+		let c = s.bytes[i] as scalar
+		if c == '(' || c == '[' { depth += 1 }
+		if c == ')' || c == ']' { depth -= 1 }
+		if depth == 0 { return if i == 0 { 0 } else { i + 1 } }
+	}
+	return 0
+}
+
+// The result a signature writes, "" where it writes none.
+fn steps_result(signature: String) -> String throws {
+	let mut rest = signature
+	if rest.starts_with("[") {
+		rest = rest.bytes[steps_bracket(rest)..<rest.bytes.len()].text().clone()
+	}
+	rest = rest.bytes[steps_bracket(rest)..<rest.bytes.len()].text().trim().clone()
+	return (rest.strip_prefix("-> ") ?? "").clone()
+}
+
+// Whether RESULT can look into something and does not say into what.
+fn steps_silent(result: String, views: ref Vec[String]) -> bool throws {
+	let parts: Vec[String] = result.split("ref ").collect()
+	for i in 1..<parts.len() {
+		let before = parts[i - 1]
+		if !steps_in_word(before, before.bytes.len() - 1) { return true }
+	}
+	if (result.starts_with("Seq[") || result.starts_with("Par[")) && !result.contains("ref(") {
+		return true
+	}
+	let path = steps_word_path(result)
+	let (_, last) = path.rsplit_once("::") ?? ("", path)
+	return views.contains(last)
+}
+
+// The path S begins with: `collections::Entry` of `collections::Entry[K, V]`.
+fn steps_word_path(s: String) -> String throws {
+	let mut n = 0
+	while steps_in_word(s, n) || n < s.bytes.len() && s.bytes[n] as scalar == ':' { n += 1 }
+	return s.bytes[0..<n].text().clone()
+}
+
+// The lines of `std` that do not say what their result looks into (F).
+fn steps_ledger(views: ref Vec[String]) -> Vec[String] throws {
+	let file = "crates/nikaia-std/std.contracts"
+	if !fs::exists(file, fs::Root::Dir(".")) { return [] }
+	let mut out: Vec[String] = []
+	let mut name = ""
+	let mut said = false
+	let mut silent = false
+	for line in fs::read_to_string(file, fs::Root::Dir(".")).lines() {
+		if line.starts_with("[") {
+			if silent && !said { out.push(name) }
+			name = ((line.strip_prefix("[fn.\"") ?? "").strip_suffix("\"]") ?? "").clone()
+			said = false
+			silent = false
+			continue
+		}
+		if name.is_empty() { continue }
+		let (key, value) = line.split_once(" = ") ?? ("", "")
+		if ["returns", "views", "views_through"].contains(key) { said = true }
+		if key == "signature" {
+			let signature = (value.strip_prefix("\"") ?? "").strip_suffix("\"") ?? ""
+			silent = steps_silent(steps_result(signature.clone()), views)
+		}
+	}
+	if silent && !said { out.push(name) }
+	return out
+}
+
+// Every function with a body in the repository (I): all of them are written
+// by the old emitter until step 45 begins.
+fn steps_bodies() -> i64 throws {
+	let mut n = 0
+	for top in ["benches", "crates", "examples", "packages", "scripts", "tests", "tools"] {
+		if !fs::exists(top, fs::Root::Dir(".")) { continue }
+		for entry in fs::walk(top, fs::Root::Dir(".")) {
+			let name = entry.display()
+			if !name.ends_with(".nika") || !path::is_below(name) { continue }
+			for line in fs::read_to_string(name, fs::Root::Dir(top)).lines() {
+				if !line.contains("fn ") { continue }
+				let t = line.trim_start()
+				let bare = t.trim_start_matches("pub ")
+				if bare.starts_with("fn ") && line.contains("{") { n += 1 }
+			}
+		}
+	}
+	return n
+}
+
+fn steps_read_list() -> Listed throws {
+	let mut list = Listed {
+		pieces: [],
+		views: [],
+		defects: [],
+		measured: [],
+		limits: [],
+		built: [],
+		wrong: [],
+	}
+	if !fs::exists(steps_list(), fs::Root::Dir(".")) { return list }
+	for line in fs::read_to_string(steps_list(), fs::Root::Dir(".")).lines() {
+		if line.is_empty() || line.starts_with("#") { continue }
+		let (kind, rest) = line.split_once(" ") ?? (line, "")
+		if kind == "view-type" {
+			list.views.push(rest.clone())
+			continue
+		}
+		if kind == "built" {
+			list.built.push(rest.clone())
+			continue
+		}
+		if kind == "measured" {
+			let (letter, figure) = rest.split_once(" ") ?? (rest, "")
+			list.measured.push(Piece {
+				kind: kind.clone(),
+				name: letter.clone(),
+				owner: figure.clone(),
+			})
+			continue
+		}
+		let (name, owner) = rest.rsplit_once(" ") ?? (rest, "")
+		let piece = Piece { kind: kind.clone(), name: name.clone(), owner: owner.clone() }
+		if kind == "defect" {
+			list.defects.push(piece)
+			continue
+		}
+		if kind == "limit" {
+			list.limits.push(piece)
+			continue
+		}
+		if !steps_kinds().contains(kind) {
+			list.wrong.push(f"{line}: the list has no kind `{kind}`")
+			continue
+		}
+		let free = owner == "-" && kind == "file" && !name.ends_with(" tree")
+		if owner != "old" && !free && steps_number(owner) == 0 {
+			list.wrong.push(f"{line}: it names no step that takes this in")
+		}
+		if owner == "old" && kind == "file" {
+			list.wrong.push(f"{line}: a file belongs to exactly one step")
+		}
+		list.pieces.push(piece)
+	}
+	return list
+}
+
+fn steps_file_owner(list: ref Listed, file: String) -> String {
+	for piece in list.pieces {
+		if piece.kind == "file" && piece.name == f"{file} tree" { return piece.owner.clone() }
+	}
+	return "-"
+}
+
+// Every piece the sources hold now, its owner as the list has it, "" where the
+// list does not have it.
+fn steps_found(sources: ref Vec[Source], list: ref Listed) -> Vec[Piece] throws {
+	let mut owners: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for piece in list.pieces { owners.insert(f"{piece.kind} {piece.name}", piece.owner.clone()) }
+	let mut names: Vec[(String, String)] = []
+	for source in sources {
+		let mut role = if steps_tree_places(source) > 0 { "tree" } else { "none" }
+		if role == "none" && owners.contains_key(f"file {source.name} rows") { role = "rows" }
+		names.push(("file", f"{source.name} {role}"))
+	}
+	for name in steps_constructs(sources) { names.push(("construct", name)) }
+	for name in steps_tables(sources) { names.push(("table", name)) }
+	for name in steps_later(sources, list) { names.push(("later", name)) }
+	for name in steps_ledger(list.views) { names.push(("silent", name)) }
+	for piece in list.pieces {
+		if piece.kind != "walk" { continue }
+		let (file, function) = piece.name.split_once(" ") ?? ("", "")
+		if steps_has_function(sources, file, function) { names.push(("walk", piece.name.clone())) }
+	}
+	let mut out: Vec[Piece] = []
+	for (kind, name) in names {
+		let owner = owners.get(f"{kind} {name}") ?? ""
+		out.push(Piece { kind, name, owner: owner.clone() })
+	}
+	return out
+}
+
+fn steps_old(pieces: ref Vec[Piece], kind: String) -> i64 {
+	let mut n = 0
+	for piece in pieces {
+		if piece.kind == kind && piece.owner == "old" { n += 1 }
+	}
+	return n
+}
+
+fn steps_limit(list: ref Listed, kind: String) -> i64? {
+	for limit in list.limits {
+		if limit.name == kind { return steps_number(limit.owner) }
+	}
+	return null
+}
+
+// What a piece is, in words.
+fn steps_said(piece: ref Piece) -> String {
+	let name = piece.name
+	if piece.kind == "construct" {
+		return f"`{name}` in ast.nika is a construct the parser writes as a tree"
+	}
+	if piece.kind == "table" {
+		return f"`{name}` in CheckFacts is a table keyed by a node of the tree"
+	}
+	if piece.kind == "walk" { return f"`{name}` is a walk over a body" }
+	if piece.kind == "later" {
+		return f"`{name}` is read while the types are worked out and written only after"
+	}
+	if piece.kind == "silent" {
+		return f"`{name}` in std.contracts does not say what its result looks into"
+	}
+	let (file, role) = name.split_once(" ") ?? (name, "")
+	if role == "tree" { return f"{file} reads a body as a tree" }
+	return f"{file} is a new source and reads no body"
+}
+
+// What is wrong between the sources and the list, one line each.
+fn steps_faults(found: ref Vec[Piece], list: ref Listed) -> Vec[String] throws {
+	let mut out = list.wrong.clone()
+	for piece in found {
+		if piece.owner.is_empty() {
+			let role_none = piece.kind == "file" && !piece.name.ends_with(" tree")
+			let how = if role_none { "--refresh writes its line" } else {
+				"--add STEP writes the line that names the step taking it in"
+			}
+			out.push(f"{steps_said(piece)}, and {steps_list()} has no line for it: {how}")
+		} else if list.built.contains(piece.owner) {
+			out.push(f"{steps_said(piece)}, and step {piece.owner} that takes it in is built: write it the new way")
+		}
+	}
+	for kind in steps_kinds() {
+		let most = steps_limit(list, kind) ?? 0
+		let old = steps_old(list.pieces, kind)
+		if old > most {
+			out.push(f"{old} lines of the kind `{kind}` say `old` and {most} may: a new piece names its step")
+		}
+	}
+	return out
+}
+
+fn steps_gone(found: ref Vec[Piece], list: ref Listed) -> Vec[String] {
+	let mut there: collections::BTreeSet[String] = collections::BTreeSet()
+	for piece in found { there.insert(f"{piece.kind} {piece.name}") }
+	let mut out: Vec[String] = []
+	for piece in list.pieces {
+		let line = f"{piece.kind} {piece.name}"
+		if !there.contains(line) { out.push(line) }
+	}
+	return out
+}
+
+// Writes the list from what was found: a piece without an owner is given to
+// STEP, or left out where STEP is "". A file that reads no body needs none.
+fn steps_write(found: ref Vec[Piece], list: ref Listed, step: String) throws {
+	let mut lines: Vec[String] = []
+	for piece in found {
+		let free = piece.kind == "file" && !piece.name.ends_with(" tree")
+		let mut owner = piece.owner.clone()
+		if owner.is_empty() { owner = if free { "-" } else { step.clone() } }
+		if !owner.is_empty() { lines.push(f"{piece.kind} {piece.name} {owner}") }
+	}
+	for name in list.views { lines.push(f"view-type {name}") }
+	for d in list.defects { lines.push(f"defect {d.name} {d.owner}") }
+	for m in list.measured { lines.push(f"measured {m.name} {m.owner}") }
+	for name in list.built { lines.push(f"built {name}") }
+	for kind in steps_kinds() {
+		let old = steps_old(found, kind)
+		let most = steps_limit(list, kind) ?? 0
+		let kept = if old < most { old } else { most }
+		if kept > 0 { lines.push(f"limit {kind} {kept}") }
+	}
+	lines.sort()
+	let mut out = "# Written and read by scripts/body-steps.nika, whose head says what each line means.\n"
+	for line in lines { out.push_str(f"{line}\n") }
+	fs::write(steps_list(), fs::Root::Dir("."), out)
+}
+
+fn steps_count(found: ref Vec[Piece], kind: String) -> i64 {
+	let mut n = 0
+	for piece in found {
+		if piece.kind == kind { n += 1 }
+	}
+	return n
+}
+
+fn steps_measured(list: ref Listed, letter: String) -> String {
+	for m in list.measured {
+		if m.name == letter { return m.owner.clone() }
+	}
+	return "not measured"
+}
+
+fn steps_print(found: ref Vec[Piece], list: ref Listed, sources: ref Vec[Source]) throws {
+	let mut trees = 0
+	let mut owning = 0
+	let mut places = 0
+	for piece in found {
+		if piece.kind != "file" || !piece.name.ends_with(" tree") { continue }
+		trees += 1
+		if steps_from_to(piece.owner, 29, 35) { owning += 1 }
+	}
+	for source in sources { places += steps_tree_places(source) }
+	println("| Number | Today | Goal | Reached with step |")
+	println("|---|---:|---:|---:|")
+	println(f"| A. Constructs the parser does not write as rows | {steps_count(found, "construct")} | 0 | 12 |")
+	println(f"| B. Tables in `CheckFacts` keyed by a place in the source tree | {steps_count(found, "table")} | 0 | 48 |")
+	println(f"| C. Files of the compiler that read a body as a tree ({places} places) | {trees} | 0 | 48 |")
+	println(f"| D. Of these, files that work out ownership, views and copies | {owning} | 0 | 35 |")
+	println(f"| E. Expressions whose type is unknown without an error | {steps_measured(list, "E")} | 0 | 22 |")
+	println(f"| F. `std` lines that do not say what their result looks into | {steps_count(found, "silent")} | 0 | 24 |")
+	println(f"| G. Kinds of walk the type check makes over a body | {steps_count(found, "walk")} | 1 | 35 |")
+	println(f"| H. Facts the type check reads that are worked out later | {steps_count(found, "later")} | 0 | 35 |")
+	println(f"| I. Function bodies in this repository written by the old emitter | {steps_bodies()} | 0 | 45 |")
+	println(f"| J. Traced defects of this family still open | {list.defects.len()} | 0 | 35 |")
+	println("| K. Table entries and emitter forms without a proof | counted from step 6 on | 0 | 51 |")
+	println(f"| L. Instructions of `nikaia check` on kani, spec-coverage and strategy-search | {steps_measured(list, "L")} | below today | 48 |")
+}
+
+fn steps_usage() throws {
+	eprintln("body-steps: usage: nikaia run scripts/body-steps.nika [-- --check | --add STEP | --refresh]")
+	process::exit(2)
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	let mode = if args.len() > 1 { args[1].clone() } else { "" }
+	let step = if args.len() > 2 { args[2].clone() } else { "" }
+	let wanted = if mode == "--add" { 3 } else if mode.is_empty() { 1 } else { 2 }
+	if !["", "--check", "--add", "--refresh"].contains(mode) || args.len() != wanted {
+		steps_usage()
+	}
+	if mode == "--add" && steps_number(step) <= 0 { steps_usage() }
+	let sources = steps_read_sources()
+	let mut list = steps_read_list()
+	let mut found = steps_found(sources, list)
+	if mode == "--add" || mode == "--refresh" {
+		steps_write(found, list, step)
+		list = steps_read_list()
+		found = steps_found(sources, list)
+	}
+	let faults = steps_faults(found, list)
+	for fault in faults { println(f"body-steps: {fault}") }
+	if mode.is_empty() {
+		steps_print(found, list, sources)
+	} else if faults.len() == 0 {
+		let gone = steps_gone(found, list)
+		let fell = if gone.len() > 0 {
+			f", {gone.len()} lines are done, --refresh drops them"
+		} else {
+			""
+		}
+		println(f"body-steps: {steps_count(found, "table")} tables, {steps_count(found, "file")} files: current{fell}")
+	}
+	if faults.len() > 0 { process::exit(1) }
+}
