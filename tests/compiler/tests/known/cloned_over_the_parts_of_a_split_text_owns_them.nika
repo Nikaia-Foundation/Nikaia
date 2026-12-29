@@ -1,0 +1,6 @@
+// Known defect: `line.split(" ").cloned()` is an internal compiler error (`str: Clone` is not satisfied) (#4954)
+fn main() throws {
+	let line = "a b c"
+	let own: Vec[String] = line.split(" ").cloned().collect()
+	println(f"{own.len()}")
+}

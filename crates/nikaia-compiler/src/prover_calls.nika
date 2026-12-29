@@ -2259,7 +2259,7 @@ fn prover_start_joined(one: i64?, other: i64?) -> i64? {
 
 /// The root a `root.join(part)` chain is joined under (D11): the
 /// receiver of the first `join`.
-fn prover_root_base(arg: ref Expr) -> Expr {
+fn prover_root_base(arg: ref Expr) -> ref Expr {
 	match arg {
 		Expr::MethodCall { receiver, args, .. } => {
 			if args.len() == 1 {
@@ -2268,7 +2268,7 @@ fn prover_root_base(arg: ref Expr) -> Expr {
 		},
 		else => {},
 	}
-	return arg.clone()
+	return arg
 }
 
 /// Whether `value` is the empty text, written `""` (#2919).
@@ -2680,7 +2680,11 @@ impl OutsideProof {
 	/// the empty text and the names bound to it (`empty`), which start
 	/// nothing (D18 item 1, #2919); null where it starts with a literal
 	/// piece.
-	fn first_part(ref self, value: ref Expr, words: ref winnow_grammar::InternerContext) -> Expr? {
+	fn first_part(
+		ref self,
+		value: ref Expr,
+		words: ref winnow_grammar::InternerContext,
+	) -> ref Expr? {
 		match value {
 			Expr::LitInterpolated { parts, .. } => {
 				for part in parts {
@@ -2701,7 +2705,7 @@ impl OutsideProof {
 			},
 			Expr::Binary { op, lhs, rhs, .. } => {
 				if op != BinaryOp::Add {
-					return value.clone()
+					return value
 				}
 				if self.starts_nothing(lhs, words) {
 					return self.first_part(rhs, words)
@@ -2709,7 +2713,7 @@ impl OutsideProof {
 				return self.first_part(lhs, words)
 			},
 			Expr::LitStr { .. } => return null,
-			else => return value.clone(),
+			else => return value,
 		}
 	}
 

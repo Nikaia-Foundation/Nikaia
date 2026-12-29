@@ -1,6 +1,6 @@
 fix: TMP/src/main.nika:2: NK1353: replaced `.chars()` with `.scalars`
 TMP/src/main.nika:6: NK1353: replaced `.chars()` with `.scalars`
-fn shout(word: ref str) -> i64 {
+fn shout(word: String) -> i64 {
     return (word + "!").scalars.count()
 }
 

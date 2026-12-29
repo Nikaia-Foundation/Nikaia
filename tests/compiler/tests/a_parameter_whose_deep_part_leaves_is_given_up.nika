@@ -1,9 +1,10 @@
-// The caller of a function that hands back `o.i.one` has given `o` up (#4867).
+// The caller of a function that keeps `o` and hands back `o.i.one` has given `o`
+// up (#4867). Without `keep` the result is a view and `o` stays usable (D12).
 
 struct In { one: Vec[i64]? }
 struct Out { i: In }
 
-fn some(o: Out) -> Vec[i64]? {
+fn some(keep o: Out) -> Vec[i64]? {
 	return o.i.one
 }
 

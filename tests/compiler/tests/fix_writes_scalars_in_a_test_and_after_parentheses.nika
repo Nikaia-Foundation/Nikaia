@@ -18,7 +18,7 @@ fn main() throws {
     process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"shout\"\nversion = \"0.1.0\"\n")
     let file = f"{tmp.path().to_text()}/src/main.nika"
-    let source = "fn shout(word: ref str) -> i64 {\n    return (word + \"!\").chars().count()\n}\n\ntest \"a count of scalars\" {\n    let n = \"tea\".chars().count()\n    assert(n == 3)\n    assert(shout(\"hi\") == 3)\n}\n\nfn main() throws {\n    println(shout(\"tea\"))\n}\n"
+    let source = "fn shout(word: String) -> i64 {\n    return (word + \"!\").chars().count()\n}\n\ntest \"a count of scalars\" {\n    let n = \"tea\".chars().count()\n    assert(n == 3)\n    assert(shout(\"hi\") == 3)\n}\n\nfn main() throws {\n    println(shout(\"tea\"))\n}\n"
     fs::write("src/main.nika", tmp, source)
     let fixed = process::command(nikaia, ["fix", file.clone()]).run()
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))

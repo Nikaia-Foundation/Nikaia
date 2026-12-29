@@ -178,7 +178,7 @@ fn cr_std_tree_of(printed: String) -> Vec[String] {
 /// **The manifest of the `std`** that `text` (a generated manifest and its
 /// members') names by `path =`. A dependency added to it changes the tree
 /// before the lock says so: Cargo writes the lock only at the next build.
-fn cr_std_manifests(dir: ref fs::Path, text: ref String) -> String {
+fn cr_std_manifests(dir: ref fs::Path, text: String) -> String {
 	let mut out: String = ""
 	for line in text.lines() {
 		if !line.contains("nikaia-std") {

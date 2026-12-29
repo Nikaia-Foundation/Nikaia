@@ -551,7 +551,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
 
 pub(crate) fn features_readers_sent(reach: &FeaturesReach, features: &[ManifestFeature], package: &str) -> Result<(), nikaia_std::error::Thrown<FeaturesRefusal>> {
     for k in 0..reach.resolved.len() as i64 {
-        let feature = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&reach.resolved, (k) as usize) }.name.to_string());
+        let feature = &unsafe { nikaia_std::proven::read(&reach.resolved, (k) as usize) }.name;
         for at in 0..reach.items.len() as i64 {
             if !*(&(&reach.reached[(k) as usize])[(at) as usize]) { continue; }
             let path = match features_reader_path(&unsafe { nikaia_std::proven::read(&reach.items, (at) as usize) }.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -562,7 +562,7 @@ pub(crate) fn features_readers_sent(reach: &FeaturesReach, features: &[ManifestF
             let (owner, field, copies) = match features_unsendable(&reach.items, &reach.lines, item.trim()) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut entry: String = String::from("");
             for one in features.iter() {
-                if one.name != feature { continue; }
+                if one.name != *feature { continue; }
                 for written in one.entries.iter() {
                     let full = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = path] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                     if entry.is_empty() && (*written == full || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(full)), ::core::convert::AsRef::<str>::as_ref(&(written)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() })) { entry = nikaia_std::block::Text::from(written.to_string()); }

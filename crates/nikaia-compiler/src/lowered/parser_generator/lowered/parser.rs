@@ -235,8 +235,8 @@ pub fn parse_vis(s: &mut Stream) -> Vec<Tok> {
     s.pos += 1;
     match nikaia_std::index::or(s.nth(0), || Tok::Punct(String::from(""), false)) {
         Tok::Group(ref d, ref inner) => { if d == "(" && !inner.is_empty() {
-            let first = (*unsafe { nikaia_std::proven::read(&inner, (0) as usize) }).clone();
-            if inner.len() == 1 && (is_ident(&first, "crate") || is_ident(&first, "self") || is_ident(&first, "super")) || is_ident(&first, "in") { s.pos += 1; }
+            let first = unsafe { nikaia_std::proven::read(&inner, (0) as usize) };
+            if inner.len() == 1 && (is_ident(first, "crate") || is_ident(first, "self") || is_ident(first, "super")) || is_ident(first, "in") { s.pos += 1; }
         } },
         _ => { },
     }

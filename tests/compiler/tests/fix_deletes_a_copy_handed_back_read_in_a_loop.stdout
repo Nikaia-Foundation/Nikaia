@@ -1,0 +1,51 @@
+fix: TMP/main.nika:14: NK1350: deleted `.clone()`
+TMP/main.nika:23: NK1350: deleted `.clone()`
+TMP/main.nika:30: NK1350: deleted `.clone()`
+struct Cell {
+    text: String,
+    kind: i64,
+}
+
+struct Row {
+    cells: Vec[Cell],
+}
+
+fn found(rows: Vec[Row], kind: i64) -> String? {
+    for row in rows {
+        for c in row.cells {
+            if c.kind == kind {
+                return c.text
+            }
+        }
+    }
+    return null
+}
+
+fn past_the_prefix(p: String) -> String? {
+    let head = p.strip_prefix("n") ?? return null
+    return head
+}
+
+fn named(c: ref Cell) -> String? {
+    if c.kind == 0 {
+        return null
+    }
+    return c.text
+}
+
+fn main() throws {
+    let rows = [Row { cells: [Cell { text: f"n{1}", kind: 1 }, Cell { text: f"n{2}", kind: 0 }] }]
+    println(found(rows, 1) ?? "none")
+    for row in rows {
+        for c in row.cells {
+            let rest = past_the_prefix(c.text) ?? continue
+            let name = named(c)
+            println(f"{rest} {name ?? "none"}")
+        }
+    }
+}
+check: Checked TMP/main.nika
+same output: true
+n1
+1 n1
+2 none

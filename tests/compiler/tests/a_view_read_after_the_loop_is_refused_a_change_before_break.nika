@@ -1,0 +1,22 @@
+// **`break` goes on after the loop, where the view is read** (Part of #4980).
+
+struct WalkCjd {
+	rules: Vec[String],
+	failed: Vec[i64],
+}
+
+fn lost_cjd(mut walk: WalkCjd, at: i64) {
+	walk.rules.push(f"r{at}")
+}
+
+fn main() throws {
+	let mut walk = WalkCjd { rules: [f"a{1}", f"b{2}"], failed: [1] }
+	let first = walk.rules[0]
+	for k in 0..<3 {
+		if k == 1 {
+			lost_cjd(walk, k)
+			break
+		}
+	}
+	println(first)
+}

@@ -1,0 +1,40 @@
+warning[NK1350]: `cut_before` hands back a copy of `p`, and every caller only reads it.
+   --> tests/a_copy_of_a_piece_of_a_text_handed_back_is_warned.nika:22:27
+    |
+ 22 | 	return p.before(at.start).clone()
+    |                           ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `p`.
+warning[NK1350]: `line_with` hands back a copy of `p`, and every caller only reads it.
+   --> tests/a_copy_of_a_piece_of_a_text_handed_back_is_warned.nika:31:10
+    |
+ 31 | 	return p.clone()
+    |          ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `p`.
+warning[NK1350]: `first_part` hands back a copy of `p`, and every caller only reads it.
+   --> tests/a_copy_of_a_piece_of_a_text_handed_back_is_warned.nika:36:17
+    |
+ 36 | 	return parts[0].clone()
+    |                 ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `p`.
+warning[NK1350]: `past_the_prefix` hands back a copy of `p`, and every caller only reads it.
+   --> tests/a_copy_of_a_piece_of_a_text_handed_back_is_warned.nika:41:13
+    |
+ 41 | 	return head.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `p`.
+warning[NK1350]: This `.clone()` is the last use of `head`: it copies `head` only to drop it.
+   --> tests/a_copy_of_a_piece_of_a_text_handed_back_is_warned.nika:46:9
+    |
+ 46 | 	return head.clone()
+    |         ^^^^^^^^^^^^
+    |
+    = note: Nothing reads `head` after it, so it can be handed over itself.
+    = help: Hand `head` itself: write `head` for `head.clone()`.

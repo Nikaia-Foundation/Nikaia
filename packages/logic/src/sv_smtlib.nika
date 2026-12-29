@@ -1382,7 +1382,7 @@ impl SvSmtReader {
 			if op == "*" {
 				let mut acc = lins[0].clone()
 				for at in 1..<n {
-					let next = lins[at].clone()
+					let next = lins[at]
 					if next.terms.len() == 0 {
 						acc = sv_lin_scale(acc, next.c) ?? return sv_overflow(lg_show(sexp))
 					} else if acc.terms.len() == 0 {
@@ -1399,7 +1399,7 @@ impl SvSmtReader {
 			if op == "/" && n >= 2 {
 				let mut acc = lins[0].clone()
 				for at in 1..<n {
-					let next = lins[at].clone()
+					let next = lins[at]
 					if next.terms.len() > 0 || next.c.num == 0 {
 						let x = self.nl_arg(acc) ?? return sv_overflow(lg_show(sexp))
 						let y = self.nl_arg(next) ?? return sv_overflow(lg_show(sexp))
@@ -1421,7 +1421,7 @@ impl SvSmtReader {
 				}
 				let mut acc = lins[0].clone()
 				for at in 1..<n {
-					let next = lins[at].clone()
+					let next = lins[at]
 					if acc.terms.len() == 0 && next.terms.len() == 0 && next.c.num != 0 {
 						// The one quotient out of `i64`: the least by `-1`.
 						if next.c.num == -1 && acc.c.num.checked_neg() == null {
@@ -1447,7 +1447,7 @@ impl SvSmtReader {
 				return SvGot::Val(SvVal::Lin(acc))
 			}
 			if op == "int.pow2" && n == 1 {
-				let a = lins[0].clone()
+				let a = lins[0]
 				if self.is_real(a) {
 					return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
 				}

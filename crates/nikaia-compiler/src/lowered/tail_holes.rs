@@ -179,10 +179,10 @@ impl CheckState {
         let world = judge.world;
         let words = world.words;
         let built = match self.flow.tails.types.get(&node_key(cell)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let (owner, _) = match tail_hole_type(&built) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !tail_harmless_type(world, &built) { return None; }
+        let (owner, _) = match tail_hole_type(built) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !tail_harmless_type(world, built) { return None; }
         let result = match self.flow.tails.types.get(&node_key(call)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let handed = match tail_hole_type(&result) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let handed = match tail_hole_type(result) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if handed.0 != owner { return None; }
         let contract = match world.own.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut field: String = String::from("");
@@ -343,7 +343,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn tail_hole_compared(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let plain = copies_plainly(&ty) || ty.unseen().text() == "String";
+        let plain = copies_plainly(ty) || ty.unseen().text() == "String";
         if !plain { return false; }
         match expr {
             Expr::MethodCall { receiver, method, args, .. } => {

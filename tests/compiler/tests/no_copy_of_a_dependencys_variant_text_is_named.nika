@@ -1,0 +1,74 @@
+// No `NK1350` at a text a function hands back out of an arm of a dependency's
+// enum (#4980): the repair would not check (`NK1104`), since the variant's
+// payload is not read across packages, so the copy stays.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn lib_source() -> String {
+	let lines = ["pub enum Tok {",
+		"\tIdent(String),",
+		"\tNum(i64),",
+		"}",]
+	return lines.join("\n")
+}
+
+fn app_source() -> String {
+	let lines = ["use lib",
+		"",
+		"fn ident_at(ts: ref Vec[lib::Tok], i: i64) -> String? {",
+		"\tif i >= ts.len() {",
+		"\t\treturn null",
+		"\t}",
+		"\treturn match ts[i] {",
+		"\t\tlib::Tok::Ident(s) => s.clone(),",
+		"\t\telse => null,",
+		"\t}",
+		"}",
+		"",
+		"fn main() throws {",
+		"\tlet ts: Vec[lib::Tok] = [lib::Tok::Ident(f\"a{1}\"), lib::Tok::Num(2)]",
+		"\tlet n = ident_at(ts, 0)",
+		"\tmatch n {",
+		"\t\ts => println(s.bytes.len()),",
+		"\t\tnull => {},",
+		"\t}",
+		"}",]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
+	).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/lib.nika", tmp, lib_source())
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write("app/src/main.nika", tmp, app_source())
+	let ran = process::command(toolchain(), ["run"]).dir(tmp.join("app").path().to_text()).env(
+		"RUST_BACKTRACE",
+		"0",
+	).run()
+	println(f"{ran.stdout.trim()}\nexit {ran.code}")
+	let checked = process::command(
+		toolchain(),
+		["check"],
+	).dir(tmp.join("app").path().to_text()).run()
+	println(f"check exit {checked.code}")
+	println(f"warned: {checked.stderr.lines().any(fn(line) { line.contains("NK1350") })}")
+}

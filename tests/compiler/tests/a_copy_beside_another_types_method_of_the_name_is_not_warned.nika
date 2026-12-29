@@ -1,0 +1,35 @@
+// A method that calls the method of the same name of another type does not
+// call itself: what that one hands back is new, so the copy beside it is
+// needed and `NK1350` stays silent (#4980).
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+struct Inner {
+	least: i64,
+}
+
+impl Inner {
+	fn enough(ref self, node: ref Node) -> Node {
+		return Node { name: f"{node.name}!", size: self.least }
+	}
+}
+
+struct Outer {
+	inner: Inner,
+}
+
+impl Outer {
+	fn enough(ref self, node: ref Node) -> Node {
+		if node.size < self.inner.least { return self.inner.enough(node) }
+		return node.clone()
+	}
+}
+
+fn main() throws {
+	let outer = Outer { inner: Inner { least: 2 } }
+	println(outer.enough(Node { name: "n1", size: 1 }).name)
+	println(outer.enough(Node { name: "n2", size: 2 }).name)
+}

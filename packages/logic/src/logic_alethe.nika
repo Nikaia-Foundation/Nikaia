@@ -593,7 +593,7 @@ fn lg_closed(w: ref LgWalked, held: ref collections::BTreeSet[i64], open: ref co
                 lg_refuse(ex, "a split of a disjunction not open")
                 return null
             }
-            let alternatives = w.indexed.ors[which].clone()
+            let alternatives = w.indexed.ors[which]
             if alternatives.len() != cases.len() {
                 lg_refuse(ex, "a split with another number of cases")
                 return null
@@ -671,7 +671,7 @@ fn lg_refutation_closed(w: ref LgWalked, held: ref collections::BTreeSet[i64], r
                     lg_refuse(ex, "a step that is not before it")
                     return null
                 }
-                let before = made_lin[from].clone()
+                let before = made_lin[from]
                 let after = lg_tightened(before)
                 if lg_same_lin(before, after) {
                     made_atom.push(made_atom[from].clone())

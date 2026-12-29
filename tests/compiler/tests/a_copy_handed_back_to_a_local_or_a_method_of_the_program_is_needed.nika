@@ -1,0 +1,51 @@
+// `NK1350` counts a call as one that only reads by what is really called: a
+// lambda bearing a function's name, or the program's own method
+// named as a question about a list, may keep the result. No warning here.
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+impl Node {
+	fn contains(keep self) -> Node {
+		return self
+	}
+}
+
+fn to_a_lambda(node: Node) -> Node {
+	return node.clone()
+}
+
+fn to_a_method(node: Node) -> Node {
+	return node.clone()
+}
+
+fn under_a_lambda(node: Node) -> Node {
+	return node.clone()
+}
+
+fn width_of(node: Node) -> i64 {
+	return node.size
+}
+
+fn by_a_lambda(node: Node) -> String {
+	let width_of = fn(one: Node) { one }
+	let back = width_of(to_a_lambda(node))
+	return f"{back.name} {node.name}"
+}
+
+fn by_a_method(node: Node) -> String {
+	let back = to_a_method(node).contains()
+	return f"{back.name} {node.name}"
+}
+
+fn main() throws {
+	let node = Node { name: f"n", size: 2 }
+	println(by_a_lambda(node))
+	println(by_a_method(node))
+	println(width_of(node))
+	println(under_a_lambda(node).size)
+	let under_a_lambda = fn(one: i64) { one + 1 }
+	println(under_a_lambda(4))
+}

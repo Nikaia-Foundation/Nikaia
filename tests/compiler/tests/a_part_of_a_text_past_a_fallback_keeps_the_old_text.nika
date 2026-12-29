@@ -1,0 +1,16 @@
+// A part of a text bound past a `??` still reads the old text when the text
+// is given a new value afterwards (ADR-views-v5 D3).
+
+fn built(from: String) -> String {
+	let mut out = String()
+	out.push_str(from)
+	return out
+}
+
+fn main() throws {
+	let mut line = built("abc")
+	let part = line.strip_suffix("c") ?? ""
+	line = built("x")
+	println(part)
+	println(line)
+}

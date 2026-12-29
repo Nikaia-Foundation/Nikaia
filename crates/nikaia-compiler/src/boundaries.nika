@@ -65,7 +65,7 @@ pub fn restated(
 		return null
 	}
 	let boundary = boundaries[at]
-	let word = boundary.word.clone()
+	let word = boundary.word
 	let below = if !label.is_empty() { f"{reported.message} - {label}" } else {
 		reported.message.clone()
 	}

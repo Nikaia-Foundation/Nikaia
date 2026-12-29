@@ -1,0 +1,32 @@
+fix: TMP/main.nika:6: NK1350: deleted `.clone()`
+TMP/main.nika:23: NK1350: inserted `.clone()`
+struct Node {
+    name: String,
+}
+
+fn name_of(node: Node) -> String {
+    return node.name
+}
+
+fn eats(keep text: String) -> bool {
+    let mut kept: Vec[String] = []
+    kept.push(text)
+    return kept.len() > 0
+}
+
+fn long_name(text: String) -> bool {
+    return text.bytes.len() > 3
+}
+
+fn main() throws {
+    let node = Node { name: f"n{1}" }
+    let several = f"{1}" == "1"
+    println(name_of(node))
+    println(match several { true if eats(name_of(node).clone()) => 1, else => 2 })
+    println(match several { true if long_name(name_of(node)) => 1, else => 2 })
+}
+check: Checked TMP/main.nika
+same output: true
+n1
+1
+2

@@ -258,7 +258,7 @@ impl CheckState {
                     match part {
                         FPart::Hole { expr: hole, .. } => {
                             let ty = match types.get(&node_key(hole)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                            if !tail_hole_plain(hole) || !tail_add_basic(&ty) { return false; }
+                            if !tail_hole_plain(hole) || !tail_add_basic(ty) { return false; }
                         },
                         _ => { },
                     }

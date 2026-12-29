@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1862 (Draft)
-**Date:** 2026-12-28
+**Version:** 0.0.1863 (Draft)
+**Date:** 2026-12-29
 
 ---
 
@@ -583,6 +583,8 @@ Every other DSL a library drives accepts its parameters with the **typed
 spread**:
 
 ```nika
+struct Template {}
+
 impl Template {
     // Subject: self (the parsed block) ; Config: the DSL's parameters
     pub fn prepare(self; ...args: Self::dsl) -> Self::dsl {

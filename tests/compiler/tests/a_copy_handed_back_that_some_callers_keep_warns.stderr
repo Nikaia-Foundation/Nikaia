@@ -1,0 +1,40 @@
+warning[NK1350]: `first_of` hands back a copy of `from`, and 1 of its 2 calls only reads it.
+   --> tests/a_copy_handed_back_that_some_callers_keep_warns.nika:16:17
+    |
+ 16 | 		return from[0].clone()
+    |                 ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `from`. Write `.clone()` at each call that keeps the result.
+warning[NK1350]: `halfway` hands back a copy of `node`, and 1 of its 2 calls only reads it.
+   --> tests/a_copy_handed_back_that_some_callers_keep_warns.nika:22:13
+    |
+ 22 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`. Write `.clone()` at each call that keeps the result.
+warning[NK1350]: `mostly` hands back a copy of `node`, and 2 of its 3 calls only read it.
+   --> tests/a_copy_handed_back_that_some_callers_keep_warns.nika:30:13
+    |
+ 30 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`. Write `?.clone()` at each call that keeps the result.
+warning[NK1350]: `handed_to_a_reader` hands back a copy of `node`, and 1 of its 2 calls only reads it.
+   --> tests/a_copy_handed_back_that_some_callers_keep_warns.nika:35:13
+    |
+ 35 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`. Write `.clone()` at each call that keeps the result.
+warning[NK1350]: `measured` hands back a copy of `node`, and 1 of its 2 calls only reads it.
+   --> tests/a_copy_handed_back_that_some_callers_keep_warns.nika:40:13
+    |
+ 40 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`. Write `.clone()` at each call that keeps the result.

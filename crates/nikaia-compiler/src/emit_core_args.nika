@@ -2660,7 +2660,7 @@ impl EmitState {
 		let signature = contract.signature?.clone() ?? return []
 		let mut params: Vec[Type] = []
 		for at in 0..<signature.params.len() {
-			let ty = signature.params[at].1.clone()
+			let ty = signature.params[at].1
 			let mut one = tier_written_type(unviewed_type(ty), world.words) ?? return []
 			let receiver = at == 0 && signature.takes_a_receiver()
 			one.is_view = ty.is_a_view() && !receiver
@@ -4573,6 +4573,7 @@ impl EmitState {
 			if outer == scope.channel {
 				owner = scope.function.clone()
 			}
+			let pausing = walk.async_pausing
 			self.emit_call_scope_body(
 				world,
 				walk,
@@ -4584,7 +4585,7 @@ impl EmitState {
 				scope,
 				outer,
 				owner,
-				walk.async_pausing,
+				pausing,
 			)
 		}
 		walk.async_groups.pop()

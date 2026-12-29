@@ -555,7 +555,7 @@ fn close_scope(mut walk: BufferWalk) {
 	if walk.frames.len() == 0 {
 		return
 	}
-	let names = walk.frames[walk.frames.len() - 1].clone()
+	let names = walk.frames[walk.frames.len() - 1]
 	for name in names {
 		let mut stack = walk.locals[name]?.clone() ?? continue
 		if stack.len() > 0 {
@@ -3322,7 +3322,8 @@ fn buffer_block(
 		match last.node {
 			Stmt::Expr(value) => {
 				walk.statement = last.span.start as i64
-				let origins = origins_of(value, ask, holes_of, unaliased, walk)
+				// A buffer the arm ends in is moved out of it, not viewed.
+				let origins = moved_origins(value, ask, holes_of, unaliased, walk)
 				// A buffer of the arm's own handed on whole is a move: the
 				// value views nothing of the arm (#5131).
 				if !note_moved_tail(value, ask, walk) {
@@ -3429,8 +3430,10 @@ fn walked_statement(
 			// if c { made } else { f"{n}" }` views nothing of `made`. A name
 			// bound to a `.clone()` holds a value of its own whatever was
 			// copied: `let mut why = said.split(" ").collect()[0].clone()`.
-			let arms = whole
-				&& (a_text_name(target, ask, walk) || a_copied_name(target, ask, walk))
+			// A field or an element takes the buffer in the same way:
+			// `line.from = match .. { null => site, .. }`.
+			let arms = op == null
+				&& (!whole || a_text_name(target, ask, walk) || a_copied_name(target, ask, walk))
 				&& !is_the_buffer(value, ask, walk)
 			let mut origins = if arms {
 				moved_origins(value, ask, holes_of, unaliased, walk)
@@ -4157,7 +4160,7 @@ fn lent_out_of_an_arm(
 ) {
 	for origin in origins {
 		let found = walk.sources[origin] ?? continue
-		let path = found.path.clone()
+		let path = found.path
 		if path.len() > walk.path.len() && a_prefix(walk.path, path) {
 			escape(origin.clone(), Escape::Outer(name.clone()), walk)
 		}
@@ -5826,7 +5829,7 @@ fn text_field_of_a_call(
 		if one.name == field {
 			// An optional field moved out is no buffer of one type.
 			return match one.ty {
-				Ty::Named { .. } => text_of_a_field(one.ty),
+				Ty::Named { .. } => text_of_a_field(one.ty)?.clone(),
 				else => null,
 			}
 		}
@@ -5871,7 +5874,7 @@ fn text_moved_out_of_a_holder(
 			if whole && optional {
 				return null
 			}
-			return text_of_a_field(one.ty)
+			return text_of_a_field(one.ty)?.clone()
 		}
 	}
 	return null
@@ -5893,7 +5896,7 @@ fn held_text_field(
 	let found = ask.own.types[held] ?? ask.library.types[held] ?? return null
 	for one in found.fields {
 		if one.name == field {
-			return match text_of_a_field(one.ty) {
+			return match text_of_a_field(one.ty)?.clone() {
 				null => null,
 				else => local.at,
 			}
@@ -5908,7 +5911,7 @@ fn held_text_field(
 fn text_of_a_field(ty: ref Ty) -> String? {
 	return match ty {
 		Ty::Named { name, .. } => match a_viewed_buffer(name) {
-			true => name.clone(),
+			true => name,
 			false => null,
 		},
 		Ty::Nullable(inner) => text_of_a_field(inner),
@@ -6387,7 +6390,7 @@ fn flow_into(
 	}
 	for origin in origins {
 		let found = walk.sources[origin] ?? continue
-		let path = found.path.clone()
+		let path = found.path
 		let around = local.path.len() <= path.len() && a_prefix(local.path, path)
 		// **A struct lent to a struct or a text name of its own block needs no
 		// keep** (#5140):
@@ -6847,7 +6850,8 @@ fn put_by_method(
 // **The origins of a value handed over whole** (#969): none where it is the
 // buffer itself, and through an `if`, a `match` or a block, those of each arm
 // that is not: `xs.push(if c { "_" } else { written })` moves `written`, as
-// `xs.push(written)` does, and views nothing of this frame.
+// `xs.push(written)` does, and views nothing of this frame. An arm the text
+// tiers took as a view of its name (`ask.viewed`) is no move.
 fn moved_origins(
 	expr: ref Expr,
 	ask: ref BufferAsk,
@@ -6855,6 +6859,9 @@ fn moved_origins(
 	unaliased: fn(ref String) -> String sync,
 	mut walk: BufferWalk,
 ) -> collections::BTreeSet[(i64, String)] {
+	if ask.viewed.contains(node_key(expr)) {
+		return origins_of(expr, ask, holes_of, unaliased, walk)
+	}
 	if is_the_buffer(expr, ask, walk) {
 		return lent_by_the_buffer(expr, ask, walk)
 	}
@@ -6907,8 +6914,11 @@ fn moved_tail_origins(
 		Stmt::Expr(value) => {
 			let outer = walk.statement
 			walk.statement = last.span.start as i64
-			let origins = moved_origins(value, ask, holes_of, unaliased, walk)
+			let mut origins = moved_origins(value, ask, holes_of, unaliased, walk)
 			walk.statement = outer
+			for each in walk.tails.get(last.span.start as i64) ?? none {
+				origins.insert(each.clone())
+			}
 			origins
 		}
 		else => none,
@@ -8687,13 +8697,13 @@ fn note_made_struct(id: (i64, String), name: String, node: i64, mut walk: Buffer
 // D23): `g(Pair { a: x, b: y })` handing back `Pair { a: p.b, b: p.a }` points
 // into what the struct's views point into, so the struct may end with the
 // statement. Not where the result may view the struct itself, `ref Pair`.
-fn a_loan_of_views(name: ref String, result: ref Ty, ask: ref BufferAsk) -> bool {
+fn a_loan_of_views(name: String, result: ref Ty, ask: ref BufferAsk) -> bool {
 	return made_of_views(name, ask, []) && !views_a_struct(result, ask, [])
 }
 
 // Whether every field of the struct `name` is a view or a number, or a struct
 // of such: it owns nothing a view could point into.
-fn made_of_views(name: ref String, ask: ref BufferAsk, seen: ref Vec[String]) -> bool {
+fn made_of_views(name: String, ask: ref BufferAsk, seen: ref Vec[String]) -> bool {
 	let found = ask.own.types[name] ?? ask.library.types[name] ?? return false
 	if found.fields.is_empty() || found.variants.len() > 0 || seen.contains(name) {
 		return false
@@ -10710,20 +10720,20 @@ fn untethered_let(
 }
 
 // The local a place starts from: `o` of `o.w`.
-fn untethered_local(place: ref String) -> String {
+fn untethered_local(place: String) -> String {
 	let (local, _) = place.split_once(".") ?? return place.clone()
 	return local.clone()
 }
 
 // Notes that the statement at `at` takes a view of `place`.
-fn untethered_taken(place: ref String, at: i64, mut walk: UntetheredWalk) {
+fn untethered_taken(place: String, at: i64, mut walk: UntetheredWalk) {
 	let bound = source_at(walk.lets[untethered_local(place)] ?? return)
 	walk.taken.push((bound, place.clone(), at))
 }
 
 // **The local a view handed back points into moves into the caller's keep**:
 // whole, or, where it holds a view itself, only the part looked at (#5499).
-fn untethered_anchor(place: ref String, at: i64, ask: ref BufferAsk, mut walk: UntetheredWalk) {
+fn untethered_anchor(place: String, at: i64, ask: ref BufferAsk, mut walk: UntetheredWalk) {
 	let local = untethered_local(place)
 	let source = walk.lets[local]?.clone() ?? return
 	let ty = noted_type(walk.here, local)
@@ -10757,7 +10767,7 @@ fn part_puts(
 	for place in held.places {
 		parts.insert(owned_part(place, held.ty, ask) ?? return false)
 	}
-	let local = held.name.clone()
+	let local = held.name
 	let mut after = -1
 	let mut late = false
 	for block in check_visit_blocks_within(body) {

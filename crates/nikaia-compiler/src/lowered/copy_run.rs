@@ -285,7 +285,7 @@ pub(crate) fn copy_run_lent_to(contract: &FnContract, at: i64, given: i64) -> bo
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     if signature.takes_a_receiver() || given != signature.params.len() as i64 { return false; }
     if at < 0 || at >= signature.params.len() as i64 { return false; }
-    let parameter = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0.to_string());
+    let parameter = &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0;
     if nikaia_std::list::contains(&signature.mutable, &parameter) || nikaia_std::list::contains(&contract.keeps, &parameter) || nikaia_std::list::contains(&contract.borrows, &parameter) || nikaia_std::list::contains(&contract.by_value, &parameter) || nikaia_std::list::contains(&contract.at_once, &parameter) || nikaia_std::list::contains(&contract.held_whole, &parameter) { return false; }
     copy_run_a_list(&unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1)
 }

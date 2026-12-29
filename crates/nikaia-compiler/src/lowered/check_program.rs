@@ -71,7 +71,9 @@ pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &C
     for method in methods.iter() {
         state.enclosing = outer.copy_owned();
         state.subject_arguments = arguments.copy_owned();
+        if inherent { state.a_hand_back_entered(world, &method.node); }
         check_function_function(state, world, host, &method.node, &method.span, (named).as_deref(), inherent);
+        state.flow.hand_backs.inside = String::from("");
     }
     state.enclosing.clear();
     state.subject_arguments = vec![];
@@ -86,6 +88,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
     check_patterns_bare_ranges(state, world);
     check_literals_parameter_words(state, world);
     check_handed_c_owned(state, world);
+    state.copies_handed_back_found(world);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Comptime { .. } => { },
@@ -98,7 +101,9 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             Item::Fn { .. } => {
                 state.an_entry_point(world, &item.node, &item.span, false);
                 state.main_parameters(world, &item.node, &item.span);
+                state.a_hand_back_entered(world, &item.node);
                 check_function_function(state, world, host, &item.node, &item.span, None, false);
+                state.flow.hand_backs.inside = String::from("");
             },
             Item::Struct { fields, .. } => {
                 for field in fields.iter() { check_defaults_a_field_default(state, world, host, field); }
@@ -148,6 +153,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
     }
     state.code_parameters_that_change(&check_program_trait_methods(world));
     wait_order_check(state, world);
+    state.copies_handed_back_said(world);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -324,7 +330,7 @@ pub(crate) fn check_program_slot_calls_said(state: &mut CheckState, world: &Chec
                 let written = world.here.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
                 if !state.walks_fields.contains_key(nikaia_std::index::as_text(&written)) && !check_core_takes_a_field(world, &written) { continue; }
                 let said = check_program_slot_calls(&state, world, &written);
-                if !said.is_empty() { state.facts.slot_calls.insert(nikaia_std::block::Text::from(written.to_string()), said); }
+                if !said.is_empty() { state.facts.slot_calls.insert(written, said); }
             },
             _ => { },
         }

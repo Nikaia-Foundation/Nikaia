@@ -314,8 +314,8 @@ impl EmitState {
             let i = emit_tail_argument(call, planned, place.saturating_sub(planned.recv));
             if walk.owned_param != "" && emit_tail_name(param) == walk.owned_param {
                 let handed = match args.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-                if self.emit_owned_argument(&walk, &args) != node_key(&handed) { return Ok(false); }
-                walk.owned_arguments.insert(node_key(&handed));
+                if self.emit_owned_argument(&walk, &args) != node_key(handed) { return Ok(false); }
+                walk.owned_arguments.insert(node_key(handed));
             }
             let answer = match call.args.get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
             if answer == TAIL_SAME {

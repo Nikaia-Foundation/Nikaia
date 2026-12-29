@@ -130,7 +130,7 @@ fn lg_branch_refuted(state: ref LgBranch, refutation: ref LgRefutation) -> LgSea
                 relies.extend(state.held_why[i].clone())
                 steps.push(LgStep::Hypothesis(state.held_atoms[i]))
             },
-            else => steps.push(step.clone()),
+            else => steps.push(step),
         }
     }
     return LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps: steps }), relies: relies }
@@ -575,7 +575,7 @@ fn lg_follow(indexed: ref LgIndexed, branch: ref LgChecking, certificate: ref Lg
                 verdict.rejected = LgRejected::NotOpen { disjunction: which }
                 return
             }
-            let alternatives = indexed.ors[which].clone()
+            let alternatives = indexed.ors[which]
             if alternatives.len() != cases.len() {
                 verdict.rejected = LgRejected::Cases { expected: alternatives.len(), found: cases.len() }
                 return

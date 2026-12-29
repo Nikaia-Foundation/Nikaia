@@ -847,7 +847,7 @@ pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, re
         if alts.is_empty() { continue; }
         let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         whys.reserve_in(alts.iter().size_hint().0, nikaia_std::block::place::Block); for alt in alts.iter() { whys.push_in(nikaia_std::block::Text::from(alt.why.to_string()), nikaia_std::block::place::Block); }
-        let call = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.call.to_string());
+        let call = &unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.call;
         let how = nikaia_std::block::Text::from(whys.join("; "));
         let mut said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call, __nikaia_f1 = how] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`: {}.", __nikaia_f0, __nikaia_f1);
         let value = *nikaia_std::index::get(&values, bound);
@@ -976,7 +976,7 @@ pub(crate) fn property_given(rest: &str, params: &[String], args: &[Expr], words
         for j in 0..params.len() as i64 {
             if ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&params, (j) as usize) })) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(part)), ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&params, (j) as usize) })), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) {
                 let arg = match args.get::<usize>(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let on = match path_of(&arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let on = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 given = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = nikaia_std::index::or(part.strip_prefix(&**unsafe { nikaia_std::proven::read(&params, (j) as usize) }), || "")] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
                 break;
             }

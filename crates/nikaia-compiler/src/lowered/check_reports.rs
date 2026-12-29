@@ -57,7 +57,7 @@ impl CheckState {
         let wanted = match self.bounds_wanted(world, key) { Some(__nikaia_value) => __nikaia_value, None => return };
         for (parameter, traits) in wanted.iter() {
             let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let actual = match a_named_type(&held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let actual = match a_named_type(held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let of_the_caller = self.type_parameters.contains_key(nikaia_std::index::as_text(&actual));
             for trait_name in traits.iter() {
                 if self.answers_for(world, &actual, trait_name) { continue; }
@@ -96,8 +96,8 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_changed_binding_says_mut(&mut self, name: &str, how: &str, changed_at: Span) {
-        self.a_change_noted(name);
+    pub(crate) fn a_changed_binding_says_mut(&mut self, name: &str, place: &str, how: &str, changed_at: Span) {
+        self.a_change_noted(name, place);
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return };
         if local.without_mut.is_none() {
             let through = match match self.flow.read_only_views.get(&local.id) {

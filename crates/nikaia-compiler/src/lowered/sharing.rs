@@ -391,7 +391,7 @@ pub(crate) fn declared_field_type(ty: &str, field: &str, asked: &Asked<'_, '_, '
 }
 
 pub(crate) fn without_a_view(ty: &str) -> String {
-    let mut out: String = String::from("");
+    let mut out: String = String::with_capacity(nikaia_std::count::of(ty.as_bytes().len() as i64));
     let mut leading = true;
     for c in ty.chars() {
         if leading && c == '&' { continue; }
@@ -682,9 +682,9 @@ impl Slots {
         self.force(function, value, nikaia_std::block::Text::from(why.to_string()), None);
     }
     pub(crate) fn only_keeps_force(&mut self) {
-        let kept = self.kept.copy_owned();
-        self.forced = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kept.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple33994| {
-            let (key, why) = __nikaia_tuple33994;
+        let kept = &self.kept;
+        self.forced = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kept.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple34012| {
+            let (key, why) = __nikaia_tuple34012;
             Forced { key: nikaia_std::block::Text::from(key.to_string()), why: nikaia_std::block::Text::from(why.to_string()), fallback: None }
         }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     }
@@ -751,8 +751,8 @@ pub(crate) fn owner_of_slot(key: &str) -> (String, String) {
 pub fn a_slot_can_be_shared(own: &Ledger) -> bool {
     a_field_holds_shared(own) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |contract| {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple38363| {
-            let (_, ty) = __nikaia_tuple38363;
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple38381| {
+            let (_, ty) = __nikaia_tuple38381;
             holds_shared(ty)
         }) { __nikaia_found = true; break; } } __nikaia_found } } }) || holds_shared(nikaia_std::index::or(signature.result.as_ref(), || &Ty::Unknown))
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
@@ -1955,10 +1955,7 @@ pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[C
     for at in 0..args.len() as i64 {
         let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
         if putting {
-            let callee = nikaia_std::index::or(match called.callee.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            }, || "".into());
+            let callee = nikaia_std::index::or(called.callee.as_deref(), || "");
             if walk.moves.put_arguments.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1)))) { a_value_is_kept(arg, &kept_reason(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 21 + nikaia_std::block::room(__nikaia_f0), "what `{}` is given here", __nikaia_f0)), asked, walk); }
         }
         let handle = named_handle(arg, asked.names, &walk.scope);
@@ -2000,22 +1997,22 @@ pub(crate) fn an_argument_that_is_not_a_handle(called: &SharingCall, described: 
     }
     let known = match described { Some(__nikaia_value) => __nikaia_value, None => return };
     if ((at) as usize) >= known.params.len() { return; }
-    let param = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.0.to_string());
+    let param = &unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.0;
     if !by_value_shared(&unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.1) { return; }
     let source = slot_of(arg, asked, walk);
     if source.is_none() {
         if walk.slots.candidates.contains(nikaia_std::index::as_text(&known.key)) {
             let made = match made_noted(arg, &unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.1, asked, walk) { Some(__nikaia_value) => __nikaia_value, None => return };
-            walk.slots.reaches(&made, &slot(&known.key, &param), &known.key, called.node);
+            walk.slots.reaches(&made, &slot(&known.key, param), &known.key, called.node);
             return;
         }
-        made_into(arg, &unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.1, &slot(&known.key, &param), asked, walk);
+        made_into(arg, &unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.1, &slot(&known.key, param), asked, walk);
         return;
     }
     let found = match source { Some(__nikaia_value) => __nikaia_value, None => return };
     let (owner, named) = split_slot(&found);
-    if named != RESULT { walk.slots.duplicates(&owner, &named, handed_on_to(&known.key, &param)); }
-    walk.slots.reaches(&found, &slot(&known.key, &param), &known.key, called.node);
+    if named != RESULT { walk.slots.duplicates(&owner, &named, handed_on_to(&known.key, param)); }
+    walk.slots.reaches(&found, &slot(&known.key, param), &known.key, called.node);
 }
 
 pub(crate) fn made_slot(value: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 27, "<made {}>", __nikaia_f0) }
@@ -2046,20 +2043,20 @@ pub(crate) fn made_noted(value: &Expr, ty: &Ty, asked: &Asked<'_, '_, '_>, walk:
 }
 
 pub(crate) fn a_handle_handed_on(called: &SharingCall, described: Option<&Described>, at: i64, handle: &str, moved: bool, walk: &mut SharingWalk) {
-    let function = nikaia_std::block::Text::from(walk.function.to_string());
+    let function = &walk.function;
     if described.is_none() {
-        walk.slots.force(&function, handle, unseen((called.callee).as_deref()), Some(unseen_kind(called)));
+        walk.slots.force(function, handle, unseen((called.callee).as_deref()), Some(unseen_kind(called)));
         return;
     }
     let known = match described { Some(__nikaia_value) => __nikaia_value, None => return };
     if at >= known.params.len() as i64 {
         let callee = nikaia_std::index::or(called.callee.as_deref(), || "the callee");
-        walk.slots.force(&function, handle, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 47 + nikaia_std::block::room(__nikaia_f0), "`{}` takes it in a position no contract describes", __nikaia_f0), Some(Fallback::UncoveredArgument));
+        walk.slots.force(function, handle, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 47 + nikaia_std::block::room(__nikaia_f0), "`{}` takes it in a position no contract describes", __nikaia_f0), Some(Fallback::UncoveredArgument));
         return;
     }
-    let param = nikaia_std::block::Text::from((&known.params[nikaia_std::index::at(at)]).0.to_string());
-    if by_value_shared(&unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.1) && !moved { walk.slots.duplicates(&function, handle, handed_on_to(&known.key, &param)); }
-    walk.slots.reaches(&slot(&function, handle), &slot(&known.key, &param), &known.key, called.node);
+    let param = &(&known.params[nikaia_std::index::at(at)]).0;
+    if by_value_shared(&unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.1) && !moved { walk.slots.duplicates(function, handle, handed_on_to(&known.key, param)); }
+    walk.slots.reaches(&slot(function, handle), &slot(&known.key, param), &known.key, called.node);
 }
 
 pub(crate) fn unseen_kind(called: &SharingCall) -> Fallback {

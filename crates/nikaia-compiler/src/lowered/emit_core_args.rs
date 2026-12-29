@@ -1363,8 +1363,8 @@ impl EmitState {
         } { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         let mut params: Vec<Type> = vec![];
         for at in 0..signature.params.len() as i64 {
-            let ty = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.clone();
-            let mut one = match tier_written_type(&unviewed_type(&ty), world.words) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+            let ty = &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1;
+            let mut one = match tier_written_type(&unviewed_type(ty), world.words) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
             let receiver = at == 0 && signature.takes_a_receiver();
             one.is_view = ty.is_a_view() && !receiver;
             params.push(one);
@@ -2227,7 +2227,8 @@ impl EmitState {
         if channel == "nikaia_std::task::Crashed" && !plain { self.emit_core_block(world, walk, &mut body, host, block, depth, flow, scope, &EmitTail::Value)?; } else {
             let mut owner: String = String::from("");
             if outer == scope.channel { owner = nikaia_std::block::Text::from(scope.function.to_string()); }
-            self.emit_call_scope_body(world, walk, &mut body, host, block, depth, &flow, scope, &outer, &owner, walk.async_pausing)?;
+            let pausing = walk.async_pausing;
+            self.emit_call_scope_body(world, walk, &mut body, host, block, depth, &flow, scope, &outer, &owner, pausing)?;
         }
         walk.async_groups.pop();
         walk.async_handles = handles;

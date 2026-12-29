@@ -500,7 +500,7 @@ fn seq_tail(seq: ref Vec[ModelPattern], rules: ref Vec[Rule], mut seen: Vec[Stri
 fn called_rule(
 	path: ref Vec[Tok],
 	args: ref Vec[Argument],
-	rules: ref Vec[Rule],
+	rules: Vec[Rule],
 	seen: ref Vec[String],
 ) -> Rule? {
 	let name = path_get_ident(path) ?? return null
@@ -509,7 +509,7 @@ fn called_rule(
 	}
 	for r in rules {
 		if r.name == name {
-			return r.clone()
+			return r
 		}
 	}
 	return null

@@ -169,7 +169,7 @@ pub fn prove_ledgered_of_text(text: &str) -> Option<ProveLedgered> {
         let mut words: Vec<String> = vec![];
         for word in line.split(' ') { words.push(bf_unword(word)); }
         if words.is_empty() { return None; }
-        let tag = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string());
+        let tag = unsafe { nikaia_std::proven::read(&words, (0) as usize) };
         if in_condition && (tag == "condition" || tag == "summary") {
             s.conditions.push(condition.copy_owned());
             condition = vec![];

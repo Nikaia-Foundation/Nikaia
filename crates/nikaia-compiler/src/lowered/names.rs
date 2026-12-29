@@ -158,6 +158,85 @@ pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut 
 
 pub fn names_in_block(block: &Block, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { for stmt in block.stmts.iter() { names_in_statement(&stmt.node, words, out); } }
 
+pub fn names_in_grammar(def: &GrammarDef, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    for rule in def.rules.iter() {
+        for option in rule.config.iter() { names_in(&option.default, words, out); }
+        names_in_alternatives(&rule.alts, words, out);
+    }
+}
+
+#[inline(always)]
+pub(crate) fn names_in_alternatives(alts: &[GrammarAlt], words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    for alt in alts.iter() {
+        names_in_pattern(&alt.pattern.node, words, out);
+        maybe_names_in_block((alt.action).as_ref(), words, out);
+    }
+}
+
+pub(crate) fn names_in_pattern(pattern: &Pattern, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
+    match pattern {
+        Pattern::Seq(parts) => { for part in parts.iter() { names_in_pattern(&part.node, words, out); } },
+        Pattern::Choice(parts) => { for part in parts.iter() { names_in_pattern(&part.node, words, out); } },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Literal(_) => { },
+        Pattern::Ref { name, args, config, .. } => {
+            let name = *name;
+            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            for arg in args.iter() { names_in_pattern(&arg.node, words, out); }
+            for setting in config.iter() { names_in(&setting.value, words, out); }
+        },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
+        Pattern::Cut => { },
+        Pattern::Fold(spec) => {
+            out.insert(nikaia_std::block::Text::from(words.resolve(spec.rule).to_string()));
+            for arg in spec.args.iter() { names_in(arg, words, out); }
+            for setting in spec.options.iter() { names_in(&setting.value, words, out); }
+            names_in(&spec.init, words, out);
+            names_in(&spec.step, words, out);
+            maybe_names_in((spec.merge).as_ref(), words, out);
+            for setting in spec.config.iter() { names_in(&setting.value, words, out); }
+        },
+        Pattern::Call { name, args, config, .. } => {
+            let name = *name;
+            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            for arg in args.iter() { names_in(arg, words, out); }
+            for setting in config.iter() { names_in(&setting.value, words, out); }
+        },
+        Pattern::Counted { pat, low, high, .. } => {
+            let pat = nikaia_std::boxed::open(pat);
+            names_in_pattern(&pat.node, words, out);
+            names_in(low, words, out);
+            maybe_names_in((high).as_ref(), words, out);
+        },
+        Pattern::Guard { cond, .. } => { names_in(cond, words, out); },
+        Pattern::Choose { value, arms } => {
+            names_in(value, words, out);
+            for arm in arms.iter() { names_in_alternatives(&arm.alts, words, out); }
+        },
+        Pattern::Members { key, value, sep, on_null, on_unknown, on_name, fields, .. } => {
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown); let on_name = *on_name;
+            names_in_pattern(&key.node, words, out);
+            names_in_pattern(&value.node, words, out);
+            names_in_pattern(&sep.node, words, out);
+            maybe_names_in_pattern((on_null).as_ref(), words, out);
+            maybe_names_in_pattern((on_unknown).as_ref(), words, out);
+            a_symbol(on_name, words, out);
+            for field in fields.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(field.value).to_string())); }
+        },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
+}
+
 pub fn diamond_waiters(block: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<i64, i64> {
     let mut out: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
     let count = block.stmts.len() as i64;
@@ -283,6 +362,11 @@ pub fn names_in_statement(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
 pub(crate) fn maybe_names_in(expr: Option<&Expr>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { names_in(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, words, out); }
 
 pub(crate) fn maybe_names_in_block(block: Option<&Block>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { names_in_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, words, out); }
+
+pub(crate) fn maybe_names_in_pattern(pattern: Option<&Spanned<Pattern>>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let inner = match pattern { Some(__nikaia_value) => __nikaia_value, None => return };
+    names_in_pattern(&inner.node, words, out);
+}
 
 pub(crate) fn a_symbol(name: Option<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };

@@ -1,0 +1,83 @@
+// What a function hands back where a name is bound by a loop or an arm.
+struct Node { name: String, size: i64 }
+struct Tree { nodes: Vec[Node], spare: Node }
+enum Either { Left(Node), Right { node: Node, at: i64 }, Neither }
+
+impl Tree {
+	fn large(self) -> Node? {
+		for node in self.nodes {
+			if node.size > 1 {
+				return node
+			}
+		}
+		return null
+	}
+}
+
+impl Either {
+	fn inner(self) -> Node? {
+		match self {
+			Either::Left(node) => return node,
+			Either::Right { node, .. } => return node,
+			Either::Neither => return null,
+		}
+	}
+}
+
+// Two loops over one list bind the same name.
+fn twice(nodes: Vec[Node]) -> Node? {
+	for node in nodes {
+		if node.size > 5 {
+			return node
+		}
+	}
+	for node in nodes {
+		if node.size > 1 {
+			return node
+		}
+	}
+	return null
+}
+
+// A loop inside a loop's arm.
+fn nested(rows: Vec[Vec[Node]]) -> Node? {
+	for row in rows {
+		for node in row {
+			if node.size == 3 {
+				return node
+			}
+		}
+	}
+	return null
+}
+
+// Two parameters: a view of either.
+fn of_two(a: Vec[Node], b: Vec[Node]) -> Node {
+	for node in a {
+		if node.size > 1 {
+			return node
+		}
+	}
+	return b[0]
+}
+
+fn main() throws {
+	let nodes = [
+		Node { name: "a", size: 1 },
+		Node { name: "b", size: 2 },
+		Node { name: "c", size: 3 },
+	]
+	let tree = Tree { nodes: nodes.clone(), spare: Node { name: "s", size: 0 } }
+	println(tree.large()?.name ?? "-")
+	println(tree.spare.name)
+	let left = Either::Left(Node { name: "l", size: 1 })
+	let right = Either::Right { node: Node { name: "r", size: 1 }, at: 1 }
+	println(left.inner()?.name ?? "-")
+	println(right.inner()?.name ?? "-")
+	println(Either::Neither.inner()?.name ?? "-")
+	println(twice(nodes)?.name ?? "-")
+	let rows = [nodes.clone(), nodes.clone()]
+	println(nested(rows)?.name ?? "-")
+	println(of_two(nodes, rows[1]).name)
+	println(f"{nodes.len()} {rows.len()}")
+}

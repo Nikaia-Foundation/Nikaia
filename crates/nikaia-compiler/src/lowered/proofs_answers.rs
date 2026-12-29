@@ -1150,7 +1150,7 @@ pub fn proofs_record_at(t: &mut ProofsThread, used: &collections::BTreeMap<i64, 
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let source = nikaia_std::block::Text::from(t.at.source.to_string());
+    let source = &t.at.source;
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return };
     let root = match book.root.as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
@@ -1159,7 +1159,7 @@ pub fn proofs_record_at(t: &mut ProofsThread, used: &collections::BTreeMap<i64, 
     if root.is_some() && !nikaia_std::fs::path::starts_with(&(path), root.as_ref().unwrap()) { return; }
     let file = proofs_file_of(book, &path);
     for (at, parts) in used.iter() {
-        let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file, __nikaia_f1 = proofs_place_of(*at, &source), __nikaia_f2 = kind] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}:{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+        let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file, __nikaia_f1 = proofs_place_of(*at, source), __nikaia_f2 = kind] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}:{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         book.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string()));
         book.used.insert(place);
     }
@@ -1344,7 +1344,7 @@ pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {
     }
     for key in part.dropped.iter() {
         let shelf = match part.beneath.entries.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if proofs_book_holds_entry(&into, key, &shelf) {
+        if proofs_book_holds_entry(&into, key, shelf) {
             into.entries.remove(nikaia_std::index::as_text(&key));
             if into.beneath.entries.contains_key(nikaia_std::index::as_text(&key)) { into.dropped.insert(nikaia_std::block::Text::from(key.to_string())); }
         }
@@ -1571,7 +1571,7 @@ pub async fn proofs_book_covered(book: &ProofsBook, root: &std::path::Path) -> b
     for (key, entry) in book.entries.iter() {
         if !book.asked.contains(nikaia_std::index::as_text(&key)) { continue; }
         let theirs = match held.entries.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if proofs_entry_text(&theirs) != proofs_entry_text(entry) { return false; }
+        if proofs_entry_text(theirs) != proofs_entry_text(entry) { return false; }
     }
     for (place, parts) in book.invariants.iter() {
         if !book.used.contains(nikaia_std::index::as_text(&place)) { continue; }

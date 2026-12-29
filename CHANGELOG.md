@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1863] — 2026-12-29
+
+**Builders' changes (#5493, #5494)**
+- A method may be named like a word Rust reserves and Nikaia does not (`gen`, `try`, `move`, `loop`): a call of one was an internal compiler error (NK1343), and so was one named as a grammar fold's merge.
+- `str` written as a type is refused wherever it stands (NK1135, "Write `String`."), instead of a later message that named `String` twice; types in lambdas, `impl` targets, bounds, `comptime` annotations and grammar rules are checked like all others.
+
 ## [0.0.1862] — 2026-12-28
 
 **Builders' changes (#5643, #5906, #5907, #5908, #5910, #5911, #5888, #5923, #5999)**

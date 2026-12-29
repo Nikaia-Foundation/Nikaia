@@ -1264,7 +1264,7 @@ fn bounds_fields(
 	if context.around.fields.is_empty() {
 		return
 	}
-	let writers = context.around.field_writers.clone()
+	let writers = context.around.field_writers
 	let mut bodies: Vec[ref Spanned[Item]] = []
 	for item in program.items {
 		match item.node {
@@ -2174,7 +2174,7 @@ fn bounding_return_relations_with(
 		if walk.return_scale >= 2 {
 			let c = walk.arena.int(walk.return_scale)
 			for k in 0..<walk.return_scaled_lens.len() {
-				let param = walk.return_scaled_lens[k].clone()
+				let param = walk.return_scaled_lens[k]
 				if param.is_empty() {
 					continue
 				}
@@ -2188,7 +2188,7 @@ fn bounding_return_relations_with(
 		}
 		// **At most a whole number** (#3683): `h & mask` after `mask >= 0`.
 		for k in 0..<walk.return_tops.len() {
-			let top = walk.return_tops[k].clone()
+			let top = walk.return_tops[k]
 			if top.is_empty() {
 				continue
 			}
@@ -2212,7 +2212,7 @@ fn bounding_return_relations_with(
 				}
 		}
 		for k in 0..<walk.return_scalars.len() {
-			let param = walk.return_scalars[k].clone()
+			let param = walk.return_scalars[k]
 			if param.is_empty() {
 				continue
 			}
@@ -2223,7 +2223,7 @@ fn bounding_return_relations_with(
 			}
 		}
 		for k in 0..<walk.return_lens.len() {
-			let param = walk.return_lens[k].clone()
+			let param = walk.return_lens[k]
 			if param.is_empty() {
 				continue
 			}
@@ -2270,7 +2270,7 @@ fn bounding_return_relations_with(
 					}
 				}
 				for k in 0..<walk.return_tops.len() {
-					let top = walk.return_tops[k].clone()
+					let top = walk.return_tops[k]
 					if top.is_empty() || at_most.contains(k) {
 						continue
 					}
@@ -4104,7 +4104,7 @@ fn bounding_trace_asks(mut walk: BoundsWalk) {
 	let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut taken = 0
 	for number in 0..<walk.asked.len() {
-		let one = walk.asked[number].clone()
+		let one = walk.asked[number]
 		while taken < one.after && taken < walk.decided.len() {
 			read.insert(walk.decided[taken])
 			taken += 1
@@ -8940,7 +8940,7 @@ fn bounding_derived_asked(
 		?? return proved
 	if args.len() == callee.params.len() {
 		for k in 0..<callee.claims.len() {
-			let claim = callee.claims[k].clone()
+			let claim = callee.claims[k]
 			// **The room the callee's appends need** (ADR-prover-checks-v2
 			// D13, across a call, #3126), of the list handed for it.
 			if claim.room {
@@ -9842,7 +9842,7 @@ fn bounding_element_stated(
 			out.push(walk.arena.substitute(fact, given))
 		}
 	}
-	for (each, fact, _) in walk.rule_facts.clone() {
+	for (each, fact, _) in walk.rule_facts {
 		if each == from && rules_standing(walk, facts, fact) {
 			out.push(walk.arena.substitute(fact, given))
 		}
@@ -12702,7 +12702,7 @@ fn bounding_loop_invariant(
 	// `most + 1 + depth <= 6` of a maximum the turns raise. Of every goal this
 	// costs `check --bounds` 3 % more instructions for 4 proofs in
 	// `packages/logic`.
-	for goal in walk.return_tie_goals.clone() {
+	for goal in walk.return_tie_goals {
 		let mut named = false
 		for name in wanted {
 			if walk.arena.mentions(goal, name) {
@@ -22103,7 +22103,7 @@ fn bounding_by_frame(
 	let mut landed: collections::BTreeSet[String] = collections::BTreeSet()
 	for at in lands ?? [] {
 		let name = handed.get(at) ?? continue
-		landed.insert((name ?? continue).clone())
+		landed.insert(name.clone())
 	}
 	let mut grown: Vec[(String, i64)] = []
 	for name in changed.lengths {
@@ -23720,7 +23720,7 @@ fn bounding_returned(
 			return
 		}
 		walk.return_seen.insert(node_key(built))
-		let field = walk.return_field.clone()
+		let field = walk.return_field
 		if field == "height()" {
 			bounding_height_returned(walk, facts, built, context, program, words, ask)
 			return
@@ -23806,7 +23806,7 @@ fn bounding_returned_value(
 		?? BoundsFacts { ints: collections::BTreeSet(), facts: [], evicted: 0, ran: [] }
 	let mut below: collections::BTreeSet[i64] = collections::BTreeSet()
 	for k in 0..<walk.return_params.len() {
-		let param = walk.return_params[k].clone()
+		let param = walk.return_params[k]
 		if param.is_empty() {
 			continue
 		}
@@ -24262,7 +24262,7 @@ fn bounding_measured(
 			parent.insert(a, b)
 		}
 	}
-	for (field, _) in parent.clone() {
+	for (field, _) in parent {
 		let root = bounding_alike_root(parent, field)
 		let a = bounding_length_stated(walk, f"{name}.{root}", false)
 		let b = bounding_length_stated(walk, f"{name}.{field}", false)

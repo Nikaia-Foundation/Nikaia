@@ -1,0 +1,56 @@
+warning[NK1350]: `name` is a copy of a part of `self` that is only read: nothing changes `self.name` while `name` is in use.
+   --> tests/a_clone_of_a_field_beside_a_changed_one_is_warned.nika:11:14
+    |
+ 11 | 		let name = self.name.clone()
+    |              ^^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.
+warning[NK1350]: `name` is a copy of a part of `walk` that is only read: nothing changes `walk.name` while `name` is in use.
+   --> tests/a_clone_of_a_field_beside_a_changed_one_is_warned.nika:18:13
+    |
+ 18 | 	let name = walk.name.clone()
+    |             ^^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.
+warning[NK1350]: `text` is a copy of a part of `walk` that is only read: nothing changes `walk.part.text` while `text` is in use.
+   --> tests/a_clone_of_a_field_beside_a_changed_one_is_warned.nika:24:13
+    |
+ 24 | 	let text = walk.part.text.clone()
+    |             ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.
+warning[NK1350]: `name` is a copy of a part of `walk` that is only read: nothing changes `walk.name` while `name` is in use.
+   --> tests/a_clone_of_a_field_beside_a_changed_one_is_warned.nika:35:21
+    |
+ 35 | 	let name: String = walk.name.clone()
+    |                     ^^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.
+warning[NK1350]: `name` is a copy of a part of `walk` that is only read: nothing changes `walk.name` while `name` is in use.
+   --> tests/a_clone_of_a_field_beside_a_changed_one_is_warned.nika:42:13
+    |
+ 42 | 	let name = walk.name.clone()
+    |             ^^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.
+warning[NK1350]: `walk.rules` is copied only to be walked: nothing in the loop changes it or takes it.
+   --> tests/a_clone_of_a_field_beside_a_changed_one_is_warned.nika:49:14
+    |
+ 49 | 	for rule in walk.rules.clone() {
+    |              ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `for` over a place lends its elements (ADR-views-v5 D5), so the loop can walk the place itself.
+    = help: Delete `.clone()`.
+warning[NK1350]: `name` is a copy of a part of `walk` that is only read: nothing changes `walk.name` while `name` is in use.
+   --> tests/a_clone_of_a_field_beside_a_changed_one_is_warned.nika:66:13
+    |
+ 66 | 	let name = walk.name.clone()
+    |             ^^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.

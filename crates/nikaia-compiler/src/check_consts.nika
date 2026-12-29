@@ -339,7 +339,7 @@ fn no_table(said: bool) -> CheckTable {
 /// The text a computed value is, where it is text.
 fn text_of_value(value: ref BuildValue) -> String? {
 	return match value {
-		BuildValue::Text(text) => text.clone(),
+		BuildValue::Text(text) => text,
 		else => null,
 	}
 }
@@ -386,8 +386,8 @@ fn unwritable_payload(
 	for held in carried {
 		if rust_constant_type(world.library, held) == null
 			&& state.declared_below(world, held) == null {
-				return [f"{ty}::{variant}", held.text()]
-			}
+			return [f"{ty}::{variant}", held.text()]
+		}
 	}
 	return []
 }
@@ -503,7 +503,7 @@ fn written_below(
 			if vector {
 				held = list_element(wanted)
 			}
-			let some_held: Ty? = held.clone()
+			let some_held: Ty? = held
 			let mut written: Vec[String] = []
 			for item in items {
 				let text = written_below(state, world, item, some_held, payloads, float_text)

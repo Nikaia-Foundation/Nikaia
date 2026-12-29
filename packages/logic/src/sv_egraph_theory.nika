@@ -448,7 +448,7 @@ fn sv_euf_split(apps: ref Vec[SvUfTerm], model: ref LgModel) -> Vec[SvPair] {
 		}
 	}
 	for i in broken {
-		let app = apps[i].clone()
+		let app = apps[i]
 		for other in apps {
 			if other.func != app.func || other.name == app.name {
 				continue

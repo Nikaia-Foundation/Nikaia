@@ -1622,8 +1622,11 @@ fn check_core_code_fitted(
 				let bound: Ty = state.binding(world.words.resolve(name))?.ty?.clone() ?? continue
 				// A name a test proved is read as what its option holds.
 				let proved = state.facts.narrowed_reads.contains_key(id_of(leaf) as i64)
-				let held: Ty = if proved { check_core_lambda_held(bound) } else { bound }
-				check_core_leaf_fitted(state, world, held, want, leaf)
+				if proved {
+					check_core_leaf_fitted(state, world, check_core_lambda_held(bound), want, leaf)
+				} else {
+					check_core_leaf_fitted(state, world, bound, want, leaf)
+				}
 			},
 			Expr::Path(_, _) => continue,
 			else => check_core_leaf_fitted(state, world, found, want, leaf),
@@ -2782,10 +2785,10 @@ fn check_core_a_run_option_into_a_view(found: ref Ty, expected: ref Ty) -> bool 
 }
 
 /// What a nullable type holds, or the type itself.
-fn check_core_lambda_held(ty: ref Ty) -> Ty {
+fn check_core_lambda_held(ty: Ty) -> Ty {
 	return match ty {
-		Ty::Nullable(inner) => inner.clone(),
-		else => ty.clone(),
+		Ty::Nullable(inner) => inner,
+		else => ty,
 	}
 }
 
@@ -2970,7 +2973,7 @@ fn check_core_returns[H: CheckHost](
 		}
 		if !state.flow.expected_either
 			&& check_core_a_text_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
-			state.facts.text_option_results.insert(node_key(given))
+			state.a_text_option_handed_back(world, given)
 		}
 		if check_core_a_run_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
 			state.facts.run_option_results.insert(node_key(given))

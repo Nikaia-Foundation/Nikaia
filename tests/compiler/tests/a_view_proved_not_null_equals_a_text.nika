@@ -1,0 +1,29 @@
+// A `String?` that holds a view, proved not `null`, compared with a text: with
+// a literal on either side, with a name, and with another such view.
+fn before_the_bracket(line: String) -> String? {
+	let stop = line.find("]") ?? return null
+	return line.before(stop.start)
+}
+
+fn main() throws {
+	let text = "gather]b"
+	let held = before_the_bracket(text)
+	let again = before_the_bracket(text)
+	let name = "gather"
+	if held != null {
+		println(f"literal: {held == "gather"} {held != "gather"}")
+		println(f"literal first: {"prove" == held} {"prove" != held}")
+		let either = held == "prove" || held == name
+		println(f"name: {either}")
+		if held < "h" {
+			println("ordered")
+		}
+		if again != null {
+			println(f"both: {held == again} {held != again}")
+		}
+	}
+	let owned: String? = f"gat{"her"}"
+	if owned != null {
+		println(f"owned: {owned == "gather"} {owned == "prove"}")
+	}
+}
