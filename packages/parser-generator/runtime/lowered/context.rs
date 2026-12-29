@@ -342,6 +342,20 @@ impl<E> Sink<E> {
         }
         for value in self.more.into_iter() { body(value); }
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline]
+    pub fn drain(&mut self, body: &mut dyn ::core::ops::FnMut(E)) {
+        match self.first {
+            None => { },
+            Some(_) => {
+                let Some(value) = std::mem::replace(&mut self.first, None) else { unreachable!("the pattern matched it") };
+                body(value);
+                self.first = None;
+            },
+        }
+        for value in self.more.drain(..) { body(value); }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -530,6 +544,22 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut sink = Sink::new();
+    let mut sum = 0;
+    for n in 0..8 { sink.push(n); }
+    sink.drain(&mut |v| { sum += v; });
+    if !(sum == 28) { nikaia_std::abort::assertion_failed("assert(sum == 28; message: \"every value, once\")", Some(&("every value, once")), &[("sum", (&&nikaia_std::abort::Operand(&(sum))).shown()), ]) };
+    if !(sink.is_empty()) { nikaia_std::abort::assertion_failed("assert(sink.is_empty(); message: \"and none left\")", Some(&("and none left")), &[]) };
+    let before = mem::allocations();
+    for n in 0..8 { sink.push(n); }
+    sink.drain(&mut |v| { sum += v; });
+    let asked = mem::allocations() - before;
+    if !(asked == 0) { nikaia_std::abort::assertion_failed("assert(asked == 0; message: \"the second fill asks for no memory\")", Some(&("the second fill asks for no memory")), &[("asked", (&&nikaia_std::abort::Operand(&(asked))).shown()), ]) };
+    if !(sum == 56) { nikaia_std::abort::assertion_failed("assert(sum == 56; message: \"the same values again\")", Some(&("the same values again")), &[("sum", (&&nikaia_std::abort::Operand(&(sum))).shown()), ]) };
+    Ok(())
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn depth<C: Ctx>(c: &C) -> i64 { c.cx().rules.len() as i64 }
@@ -538,7 +568,7 @@ pub(crate) fn depth<C: Ctx>(c: &C) -> i64 { c.cx().rules.len() as i64 }
 // this was written - see `contracts::sync`.
 pub(crate) fn enter<C: Ctx>(c: &mut C, rule: &str) { c.with_context(&mut |cx| { (*cx).rules.push(nikaia_std::block::Text::from(rule.to_string())) }); }
 
-pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut cx = ParseContext::new(0);
     enter(&mut cx, "outer");
     let outer = depth(&cx);
@@ -559,7 +589,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let a = SpannedValue::new(String::from("x"), 1, 2);
     match (&(SpannedValue::new(String::from("x"), 5, 6)), ) { (__nikaia_right, ) => if !(a == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(a == SpannedValue(\"x\", 5, 6); message: \"where it lay does not count\")", Some(&("where it lay does not count")), &[("a", (&&nikaia_std::abort::Operand(&(a))).shown()), ("SpannedValue(\"x\", 5, 6)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -578,7 +608,8 @@ pub(crate) fn context_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), st
         ("context::a_stream_may_drop_up_to_the_first_of_its_terminators", __nikaia_test_6),
         ("context::bytes_that_are_not_utf_8_have_no_symbol", __nikaia_test_7),
         ("context::a_sink_hands_out_what_it_took_the_oldest_first", __nikaia_test_8),
-        ("context::a_context_and_one_that_emits_are_used_alike", __nikaia_test_9),
-        ("context::a_spanned_value_is_compared_by_its_value", __nikaia_test_10),
+        ("context::a_drained_sink_is_filled_again_in_the_room_it_has", __nikaia_test_9),
+        ("context::a_context_and_one_that_emits_are_used_alike", __nikaia_test_10),
+        ("context::a_spanned_value_is_compared_by_its_value", __nikaia_test_11),
     ]
 }
