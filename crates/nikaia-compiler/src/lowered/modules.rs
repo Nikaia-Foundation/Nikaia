@@ -910,24 +910,30 @@ pub async fn modules_collect_program_test<H: ModulesHost>(entry: &std::path::Pat
 
 pub(crate) fn modules_named_by_the_program(dependencies: &[ProjectMembersDependency]) -> collections::BTreeSet<String> { dependencies.iter().filter(|&d| { !d.beneath }).map(|d| { nikaia_std::block::Text::from(d.written.to_string()) }).collect() }
 
+pub(crate) fn modules_a_crate_beside(dependency: &ProjectMembersDependency) -> bool { !dependency.inside && nikaia_std::fs::path::same(&(dependency.src), &(dependency.root)) }
+
 #[inline(always)]
 pub(crate) fn modules_written_in(dependency: &ProjectMembersDependency, dependencies: &[ProjectMembersDependency]) -> collections::BTreeSet<String> {
     let mut out = dependency.reachable.copy_owned();
-    if !dependency.inside { return out; }
-    for other in dependencies.iter() { if other.inside && out.remove(nikaia_std::index::as_text(&other.name)) { out.insert(nikaia_std::block::Text::from(other.written.to_string())); } }
+    if !dependency.inside && !modules_a_crate_beside(dependency) { return out; }
+    for other in dependencies.iter() { if other.written != other.name && out.remove(nikaia_std::index::as_text(&other.name)) { out.insert(nikaia_std::block::Text::from(other.written.to_string())); } }
     out
 }
 
 pub(crate) fn modules_paths_given(units: &mut Vec<ModulesUnit>, dependencies: &[ProjectMembersDependency]) {
-    let paths: collections::BTreeMap<String, String> = dependencies.iter().filter(|&one| { one.inside && one.written.contains("::") }).map(|one| { (nikaia_std::block::Text::from(one.written.to_string()), nikaia_std::block::Text::from(one.name.to_string())) }).collect();
-    for unit in units.iter_mut() { if (*unit).package.is_none() || (*unit).inside { (*unit).paths.extend(paths.iter().map(|(key, value)| (key.clone(), value.clone()))); } }
+    let paths: collections::BTreeMap<String, String> = dependencies.iter().filter(|&one| { one.written.contains("::") }).map(|one| { (nikaia_std::block::Text::from(one.written.to_string()), nikaia_std::block::Text::from(one.name.to_string())) }).collect();
+    for unit in units.iter_mut() {
+        let package = nikaia_std::index::or((*unit).package.as_deref(), || "");
+        let beside = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.name == package && modules_a_crate_beside(one) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if (*unit).package.is_none() || (*unit).inside || beside { (*unit).paths.extend(paths.iter().map(|(key, value)| (key.clone(), value.clone()))); }
+    }
 }
 
 pub(crate) async fn modules_dependency_units<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let mut units: Vec<ModulesUnit> = vec![];
     for dependency in dependencies.iter() {
         if dependency.lowered.is_some() { continue; }
-        let src = if dependency.inside { nikaia_std::fs::path::join(&(modules_base_of(entry)), std::path::Path::new(&(nikaia_std::block::Text::from(dependency.written.replace("::", "/"))))) } else { nikaia_std::fs::path::join(&(dependency.root), std::path::Path::new(&(MODULES_SRC))) };
+        let src = if dependency.inside { nikaia_std::fs::path::join(&(modules_base_of(entry)), std::path::Path::new(&(nikaia_std::block::Text::from(dependency.written.replace("::", "/"))))) } else { nikaia_std::fs::path::clone(&(dependency.src)) };
         if !modules_is_dir(&src) { return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dependency.name, __nikaia_f1 = nikaia_std::fs::path::display(&(src)), __nikaia_f2 = MODULES_SRC] 98 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a dependency by path, but {} doesn't exist.\nA package is a directory with a `{}/` folder in it.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"modules_dependency_units")); }
         let package: Option<String> = Some(nikaia_std::block::Text::from(dependency.name.to_string()));
         let mut read = modules_package_at(&nikaia_std::fs::path::join(&(src), std::path::Path::new(&(MODULES_ENTRY))), (package).as_deref(), &modules_written_in(dependency, dependencies), &dependency.renames, open, host).await?;

@@ -2825,6 +2825,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1433` | a range in a pattern that holds no value, `9..5`, whose arm could never be taken, or one whose ends are not two numbers or two characters; the help turns the ends round ([ADR-patterns-v1](adr/adr-patterns-v1.md) D28). |
 | `NK1442` | a `[dependencies]` key and a directory package under `src/` have one name, so a `use` of it could mean either. The message names the entry in `nikaia.toml` and the directory; the help renames one of them. An official package nobody declares yields to the directory instead ([ADR-286](adr/adr-286.md) D37). |
 | `NK1443` | a row of `[directories]` whose kind is none of `ignore`, `resources`, `tests` and `crate`, or whose key names no directory of the project; `tests` and `crate` need one under `src/`. The message shows the row in `nikaia.toml` and the help lists the four kinds ([ADR-286](adr/adr-286.md) D40). |
+| `NK1444` | a cycle through a directory that `[directories]` calls `crate`: crates can't depend on one another in a cycle. Two such directories use one another, or one uses the project it is in or a directory in the project's crate. The message names the packages of the cycle; the help moves what they share into a directory that is a `crate` too, or takes the row out ([ADR-286](adr/adr-286.md) D39, D40). |
 
 **`NK21xx`: Running at once, and capture.**
 

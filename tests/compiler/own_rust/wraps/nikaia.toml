@@ -1,0 +1,7 @@
+# A package that calls a Rust crate it describes from a `sync` function.
+[package]
+name = "wraps"
+version = "0.1.0"
+
+[dependencies]
+shim = { type = "rust", path = "../shim" }

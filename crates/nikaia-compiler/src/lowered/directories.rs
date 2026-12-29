@@ -286,6 +286,25 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub fn directories_is_crate(rows: &[(String, String)], path: &str) -> bool { nikaia_std::index::or(directories_kind_of(rows, path), || "".into()) == "crate" }
+
+pub fn directories_crate_above(dir: &std::path::Path, rows: &mut impl ::core::ops::FnMut(&std::path::Path) -> Vec<(String, String)>) -> Option<fs::Path> {
+    let whole = nikaia_std::fs::path::display(&(dir));
+    let mut below = nikaia_std::fs::path::clone(&(dir));
+    loop {
+        let above = match nikaia_std::fs::path::parent(&(below)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(below)).as_ref() {
+            Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
+            None => None,
+        }, || "".into()) == "src" {
+            let path = nikaia_std::index::or(whole.strip_prefix(&*nikaia_std::fs::path::display(&(above))), || "").trim_start_matches('/');
+            if directories_is_crate(&rows(&above), path) { return Some(above); }
+        }
+        below = above;
+    }
+    None
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn directories_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {

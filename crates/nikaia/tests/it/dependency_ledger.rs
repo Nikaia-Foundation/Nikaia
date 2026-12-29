@@ -44,6 +44,7 @@ fn depends_on(root: &Path) -> Vec<Dependency> {
         written: "lib".to_text(),
         module: String::new(),
         root: root.to_path_buf(),
+        src: root.join("src"),
         reachable: BTreeSet::new(),
         renames: BTreeMap::new(),
         lowered: None,

@@ -100,10 +100,10 @@ pub trait ProjectDriveHost {
 	/// `project_drive_spliced` over its root and its manifest, into the
 	/// crate's `src` with the `lowered` package.
 	fn write_spliced(ref self, src: ref fs::Path, lowered: String) sync throws
-	/// `project_drive_hand_modules` over its root and its manifest: the hand
-	/// root's modules, for a test build to splice in (ADR-rust-boundary-1
-	/// D24).
-	fn hand_modules(ref self) -> String sync
+	/// `project_drive_hand_modules` over member `at`'s root and its manifest:
+	/// the hand root's modules, for a crate without that root to splice in
+	/// (ADR-rust-boundary-1 D24); empty where it has none.
+	fn hand_modules(ref self, at: i64) -> String sync
 	/// The switches file the cache keys on.
 	fn switches_path(ref self) -> fs::Path sync
 	/// `target/nikaia` of the project.
@@ -480,18 +480,23 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 			return s.starts_with(member.root)
 				&& !members.iter().any(fn(other) {
 					other.root != member.root
+						&& !project_drive_shares_a_manifest(other)
 						&& other.root.starts_with(member.root)
 						&& s.starts_with(other.root)
 				})
 		}).map(fn(s) { s.clone() }).collect()
 		let entries = host.library_entries(at)
-		libraries_checked(
-			member.name,
-			member.root.join("nikaia.toml"),
-			entries,
-			host.extern_libraries(own),
-		) catch {
-			throw ProjectDriveRefusal::Refused(error.message())
+		// A `crate` directory under its project's manifest is looked at with
+		// the project.
+		if at == 0 || !project_drive_shares_a_manifest(member) {
+			libraries_checked(
+				member.name,
+				member.root.join("nikaia.toml"),
+				entries,
+				host.extern_libraries(own),
+			) catch {
+				throw ProjectDriveRefusal::Refused(error.message())
+			}
 		}
 		let on_macos = (host.host_triple() ?? "").contains("-apple-darwin")
 		let flags = libraries_link_flags(member.name, entries, on_macos) catch {
@@ -566,8 +571,10 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		// **A test block reaches the package's own Rust** (ADR-rust-boundary-1
 		// D24): the test build is a program crate, so the hand root's modules
 		// are spliced in beside the lowered items.
-		if at == 0 && host.tests_build() && host.rust_library() != null {
-			rust[at] = f"{rust[at]}{host.hand_modules()}"
+		// **And a package below the program calls its own Rust too**: its
+		// generated crate has no hand root either.
+		if at != 0 || (host.tests_build() && host.rust_library() != null) {
+			rust[at] = f"{rust[at]}{host.hand_modules(at)}"
 		}
 	}
 
@@ -2002,9 +2009,13 @@ pub fn project_drive_publishable(root: ref fs::Path, file: ref ManifestFile) thr
 	// Each name is opened under the directory it was walked from, and
 	// written under the copy's (ADR-raw-sinks-1 D13).
 	let from = fs::Root::Dir(root.clone())
-	let resources = project_drive_resources(file)
+	let mut whole = project_drive_resources(file)
+	// A `crate` directory with all it holds, its Rust among it.
+	whole.extend(file.directories.iter().filter(fn((_, kind)) { kind == "crate" }).map(
+		fn((key, _)) { directories_key(key) },
+	))
 	let mut walked: Vec[String] = ["src"]
-	walked.extend(resources.clone())
+	walked.extend(whole.clone())
 	let mut copied: Vec[String] = []
 	for key in walked {
 		let files = fs::walk(key, from) catch {
@@ -2012,7 +2023,7 @@ pub fn project_drive_publishable(root: ref fs::Path, file: ref ManifestFile) thr
 		}
 		for name in files.iter() {
 			let at = f"{key}/{name.to_text()}"
-			if !copied.contains(at) && (resources.contains(key) || project_drive_published_code(file, at)) {
+			if !copied.contains(at) && (whole.contains(key) || project_drive_published_code(file, at)) {
 				copied.push(at)
 			}
 		}
@@ -2043,6 +2054,12 @@ pub fn project_drive_publishable(root: ref fs::Path, file: ref ManifestFile) thr
 /// Whether the file `at` (`src/model/rows.nika`) is code a published package
 /// carries: a `.nika` file in no directory that holds no code (ADR-286 D40).
 /// One of a directory called `tests` is: a file with `test` blocks names it.
+/// Whether `member` is a `crate` directory (ADR-286 D40) without a manifest of
+/// its own, which has its project's.
+fn project_drive_shares_a_manifest(member: ref ProjectMembersMember) -> bool {
+	return !project_tests_is_file(member.root.join("nikaia.toml"))
+}
+
 fn project_drive_published_code(file: ref ManifestFile, at: ref fs::Path) -> bool {
 	return (at.extension()?.text_of() ?? "") == "nika"
 		&& !directories_left_out(file.directories, at.parent()?.display() ?? "", true)

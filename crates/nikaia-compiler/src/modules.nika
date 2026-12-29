@@ -1625,6 +1625,12 @@ fn modules_named_by_the_program(
 	}).collect()
 }
 
+/// Whether it is a directory of the project that is a crate of its own
+/// (`[directories]`, ADR-286 D40): its files are in its root.
+fn modules_a_crate_beside(dependency: ref ProjectMembersDependency) -> bool {
+	return !dependency.inside && dependency.src == dependency.root
+}
+
 /// What a `use` in a file of `dependency` may write: what it reaches, a
 /// directory of the project by its path (ADR-286 D37).
 fn modules_written_in(
@@ -1632,11 +1638,11 @@ fn modules_written_in(
 	dependencies: ref Vec[ProjectMembersDependency],
 ) -> collections::BTreeSet[String] {
 	let mut out = dependency.reachable.clone()
-	if !dependency.inside {
+	if !dependency.inside && !modules_a_crate_beside(dependency) {
 		return out
 	}
 	for other in dependencies {
-		if other.inside && out.remove(other.name) {
+		if other.written != other.name && out.remove(other.name) {
 			out.insert(other.written.clone())
 		}
 	}
@@ -1651,10 +1657,14 @@ fn modules_paths_given(
 	dependencies: ref Vec[ProjectMembersDependency],
 ) {
 	let paths: collections::BTreeMap[String, String] = dependencies.iter().filter(fn(one) {
-		one.inside && one.written.contains("::")
+		one.written.contains("::")
 	}).map(fn(one) { (one.written.clone(), one.name.clone()) }).collect()
 	for mut unit in units {
-		if unit.package == null || unit.inside {
+		let package = unit.package ?? ""
+		let beside = dependencies.iter().any(fn(one) {
+			one.name == package && modules_a_crate_beside(one)
+		})
+		if unit.package == null || unit.inside || beside {
 			unit.paths.extend(paths.clone())
 		}
 	}
@@ -1691,7 +1701,7 @@ fn modules_dependency_units[H: ModulesHost](
 		let src = if dependency.inside {
 			modules_base_of(entry).join(dependency.written.replace("::", "/"))
 		} else {
-			dependency.root.join(MODULES_SRC)
+			dependency.src.clone()
 		}
 		if !modules_is_dir(src) {
 			throw ModulesRefusal::Refused(f"`{dependency.name}` is a dependency by path, but {src.display()} doesn't exist.\nA package is a directory with a `{MODULES_SRC}/` folder in it.")

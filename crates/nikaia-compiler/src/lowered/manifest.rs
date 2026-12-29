@@ -214,16 +214,34 @@ pub struct ManifestFile {
     pub trust: Vec<String>,
     pub races: Vec<String>,
     pub directories: Vec<(String, String)>,
+    pub crate_of: Option<String>,
     pub root: Option<fs::Path>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ManifestFile {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.build) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.dependencies) + nikaia_std::__nikaia_deep_size!(self.codegen) + nikaia_std::__nikaia_deep_size!(self.libraries) + nikaia_std::__nikaia_deep_size!(self.features) + nikaia_std::__nikaia_deep_size!(self.rust_library) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.allow) + nikaia_std::__nikaia_deep_size!(self.trust) + nikaia_std::__nikaia_deep_size!(self.races) + nikaia_std::__nikaia_deep_size!(self.directories) + nikaia_std::__nikaia_deep_size!(self.root)
+        nikaia_std::__nikaia_deep_size!(self.build) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.dependencies) + nikaia_std::__nikaia_deep_size!(self.codegen) + nikaia_std::__nikaia_deep_size!(self.libraries) + nikaia_std::__nikaia_deep_size!(self.features) + nikaia_std::__nikaia_deep_size!(self.rust_library) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.allow) + nikaia_std::__nikaia_deep_size!(self.trust) + nikaia_std::__nikaia_deep_size!(self.races) + nikaia_std::__nikaia_deep_size!(self.directories) + nikaia_std::__nikaia_deep_size!(self.crate_of) + nikaia_std::__nikaia_deep_size!(self.root)
     }
 }
 
-pub fn manifest_empty() -> ManifestFile { ManifestFile { build: collections::BTreeMap::new(), package: collections::BTreeMap::new(), name: None, version: String::from("0.0.0"), within: None, described: None, dependencies: collections::BTreeMap::new(), codegen: collections::BTreeMap::new(), libraries: collections::BTreeMap::new(), features: vec![], rust_library: None, notes: vec![], allow: vec![], trust: vec![], races: vec![], directories: vec![], root: None } }
+pub fn manifest_of_a_crate(file: &ManifestFile, project: &std::path::Path, path: &str) -> ManifestFile {
+    let below = nikaia_std::index::or(path.strip_prefix("src/"), || std::convert::AsRef::<str>::as_ref(path));
+    let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(file.name.as_deref(), || "project"), __nikaia_f1 = nikaia_std::block::Text::from(below.replace('/', "_"))] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}_{}", __nikaia_f0, __nikaia_f1);
+    let mut out = file.clone();
+    out.package.insert(String::from("name"), nikaia_std::block::Text::from(name.to_string()));
+    out.name = Some(name);
+    out.build = collections::BTreeMap::new();
+    out.described = None;
+    out.features = vec![];
+    out.rust_library = None;
+    out.notes = vec![];
+    out.directories = vec![];
+    out.root = Some(nikaia_std::fs::path::join(&(project), std::path::Path::new(&(path))));
+    out.crate_of = Some(nikaia_std::block::Text::from(path.to_string()));
+    out
+}
+
+pub fn manifest_empty() -> ManifestFile { ManifestFile { build: collections::BTreeMap::new(), package: collections::BTreeMap::new(), name: None, version: String::from("0.0.0"), within: None, described: None, dependencies: collections::BTreeMap::new(), codegen: collections::BTreeMap::new(), libraries: collections::BTreeMap::new(), features: vec![], rust_library: None, notes: vec![], allow: vec![], trust: vec![], races: vec![], directories: vec![], crate_of: None, root: None } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ManifestFeature {

@@ -447,3 +447,32 @@ test "a published manifest names no ignored directory" {
 	let rows = [("src/a/", "ignore"), ("src/kit", "tests"), ("b", "resources")]
 	assert(directories_without_code(rows, "p") == ["p/src/a", "p/b"])
 }
+
+/// Whether the row of `path` itself makes it a crate of its own; the
+/// directories below it stay packages of the project.
+pub fn directories_is_crate(rows: ref Vec[(String, String)], path: String) -> bool {
+	return (directories_kind_of(rows, path) ?? "") == "crate"
+}
+
+/// **The project whose `[directories]` makes `dir` a crate of its own**
+/// (ADR-286 D40), or null where none above it does. `rows` answers the table
+/// of the manifest in a directory; only one with `dir` below its `src/` is
+/// asked. `dir` is canonical.
+pub fn directories_crate_above(
+	dir: ref fs::Path,
+	rows: fn(ref fs::Path) -> Vec[(String, String)] sync,
+) -> fs::Path? {
+	let whole = dir.display()
+	let mut below = dir.clone()
+	while true {
+		let above = below.parent() ?? return null
+		if (below.file_name()?.text_of() ?? "") == "src" {
+			let path = (whole.strip_prefix(above.display()) ?? "").trim_start_matches("/")
+			if directories_is_crate(rows(above), path) {
+				return above
+			}
+		}
+		below = above
+	}
+	return null
+}

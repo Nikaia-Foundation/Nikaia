@@ -593,6 +593,7 @@ fn manifest_view(manifest: &Manifest, tests: bool) -> ProjectMembersManifest {
             .filter_map(|(name, declared)| Some((name.clone(), declared.lowered.clone()?)))
             .collect(),
         directories: manifest.file().directories.clone(),
+        crate_of: manifest.file().crate_of.clone(),
         tests,
     }
 }
@@ -718,7 +719,7 @@ pub fn members_of(
 ///
 /// A table with no `path` is handed back unchanged, which is every `version`
 /// and `git` dependency there is.
-fn rooted(value: &toml::Value, root: &Path) -> toml::Value {
+pub(crate) fn rooted(value: &toml::Value, root: &Path) -> toml::Value {
     let Some(table) = value.as_table() else {
         return value.clone();
     };
@@ -791,7 +792,7 @@ fn reads_for(layout: &Layout, allowlist: Option<&Path>) -> Result<assets::Reads>
 /// code**: the same [`reads_for`] its lowering uses, for a report that has to
 /// answer as the lowering did.
 pub fn reads_for_file(input: &Path, allowlist: Option<&Path>) -> Result<assets::Reads> {
-    reads_for(&Layout::resolve(input), allowlist)
+    reads_for(&crate::manifest::layout_of(input), allowlist)
 }
 
 /// `run` with the project's `nikaia.proofs` open to read
@@ -799,7 +800,7 @@ pub fn reads_for_file(input: &Path, allowlist: Option<&Path>) -> Result<assets::
 /// infers the ledger and asks the prover as a build does, and answers from
 /// the same book; it writes none.
 pub fn with_recorded_proofs<R>(input: &Path, run: impl FnOnce() -> R) -> R {
-    let layout = Layout::resolve(input);
+    let layout = crate::manifest::layout_of(input);
     match layout.in_project {
         true => crate::proofs::with_book(crate::proofs::Book::read(&layout.root), run).0,
         false => run(),
@@ -808,7 +809,7 @@ pub fn with_recorded_proofs<R>(input: &Path, run: impl FnOnce() -> R) -> R {
 
 pub fn read_file(input: &Path) -> Result<(modules::Program, Vec<modules::Dependency>)> {
     let packages = packages_of_file(input, false)?;
-    let layout = Layout::resolve(input);
+    let layout = crate::manifest::layout_of(input);
     match layout.in_project {
         _ if is_program_test(input, &layout) => Ok((
             modules::Program::read_program_test(input, &packages)?,
@@ -823,7 +824,7 @@ pub fn read_file(input: &Path) -> Result<(modules::Program, Vec<modules::Depende
 /// them to [`lower_reading`], which reads the program itself, so the files
 /// are not parsed and their ledger inferred twice.
 pub fn packages_of_file(input: &Path, tests: bool) -> Result<Vec<modules::Dependency>> {
-    let layout = Layout::resolve(input);
+    let layout = crate::manifest::layout_of(input);
     if !layout.in_project {
         return Ok(Vec::new());
     }
@@ -1434,13 +1435,15 @@ fn with_lower_host<R>(
     want: Explain,
     run: impl FnOnce(&LowerHost<'_>, bool) -> R,
 ) -> Result<R> {
-    let entry = project_members::project_members_program_of(input);
+    let entry = project_members::project_members_program_of(input, &mut |root: &Path| {
+        crate::manifest::directories_of(root)
+    });
     let input = entry.as_path();
     // `Layout` decides where the lock and the store go, and guarantees that
     // outside a `nikaia.toml` project nothing is written into the source tree.
     // It also names the unit relative to its root: an absolute path is D7's
     // first failure direction, a key that moves with the checkout.
-    let layout = Layout::resolve(input);
+    let layout = crate::manifest::layout_of(input);
     // **A test program is read as `nikaia test` builds it** (ADR-269 D22,
     // #972): alone, with the package as its dependency, in no project.
     let program_test = !alone && is_program_test(input, &layout);
@@ -1465,7 +1468,13 @@ fn with_lower_host<R>(
     // ([ADR-rust-boundary-1](../../docs/specification/adr/adr-rust-boundary-1.md) D5). A description is
     // a file a person edits, so an edit has to reach the next build - which it
     // did not, and failed open while it did not.
-    let choices = choices.describing(crate::describe::descriptions_digest(&layout.root));
+    // A package's own are read where its files are checked, so those of
+    // `packages` are in it, and those of the project a `crate` directory is in.
+    let described: Vec<PathBuf> = std::iter::once(layout.root.clone())
+        .chain(crate::manifest::crate_of(&layout.root).map(|(_, project)| project))
+        .chain(packages.iter().map(|package| package.root.clone()))
+        .collect();
+    let choices = choices.describing(crate::describe::descriptions_beside(&described));
     // **The committed proofs are an input** (#448): a recorded answer is what
     // the lowering uses, so the file belongs in the key once it exists.
     let choices = match layout.in_project {
@@ -5845,10 +5854,12 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         self.held(written.map_err(|thrown| anyhow!("{thrown}")))
     }
 
-    fn hand_modules(&self) -> String {
+    fn hand_modules(&self, at: i64) -> String {
+        let members = self.members.borrow();
+        let member = &members[at as usize];
         nikaia_std::rt::exec::block_on(project_drive::project_drive_hand_modules(
-            &self.project.root,
-            self.project.manifest.file(),
+            &member.root,
+            member.manifest.file(),
         ))
     }
 
@@ -6501,6 +6512,7 @@ fn wrapper_lower(
     // Without it a path from outside the manifest admits would still be
     // opened as under `Dir(".")` here (ADR-raw-sinks-1 D7).
     settings.words.allow = manifest.file().allow.clone();
+    let mut dependency = false;
     // **A dependency is built at `allow`** (Part III, `unproved-checks`):
     // the drive names the entry's dependencies in `DEPENDENCIES_VAR`.
     if let (Some(root), Some(dependencies)) = (manifest.root(), std::env::var_os(DEPENDENCIES_VAR))
@@ -6511,6 +6523,7 @@ fn wrapper_lower(
             .split('\u{1f}')
             .any(|each| each == named.as_str())
         {
+            dependency = !program;
             // **Every item `pub`** where the program built is one of the
             // package's own tests (ADR-403 D4) or holds a copy of its code,
             // as `lower_member` decides it.
@@ -6533,11 +6546,10 @@ fn wrapper_lower(
     let mut lowered = lower_reading(source, &settings, no_cache, &packages, allowlist);
     SHOWN_AS.with(|cell| cell.replace(shown_outer));
     // **A test block reaches the package's own Rust** (ADR-rust-boundary-1
-    // D24): the same splice the drive writes before Cargo starts
+    // D24), and a package below the program calls its own too: the same
+    // splice the drive writes before Cargo starts
     // (`project_drive_hand_modules`), so the two write the same bytes.
-    if program
-        && root.is_none()
-        && settings.words.tests
+    if (dependency || (program && root.is_none() && settings.words.tests))
         && let (Ok(done), Some(at)) = (lowered.as_mut(), manifest.root())
     {
         done.rust.push_str(&nikaia_std::rt::exec::block_on(

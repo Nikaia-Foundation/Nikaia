@@ -331,6 +331,7 @@ pub fn project_tests_program_manifest(
 	keys.sort()
 	paths.sort()
 	return ProjectMembersManifest {
+		crate_of: null,
 		name: MODULES_PROGRAM_TEST.clone(),
 		keys: keys,
 		paths: paths,

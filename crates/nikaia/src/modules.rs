@@ -674,7 +674,12 @@ fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
 /// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
 /// refusal of a private name stays the checker's.
 pub fn offers_typed_rules(root: &Path) -> bool {
-    let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&root.join("src")) else {
+    // A `crate` directory of a project holds its files itself (ADR-286 D40).
+    let src = match crate::manifest::crate_of(root) {
+        Some((dir, _)) => dir,
+        None => root.join("src"),
+    };
+    let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&src) else {
         return false;
     };
     let files: Vec<Parsed> = paths

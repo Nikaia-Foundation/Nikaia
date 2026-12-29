@@ -412,9 +412,37 @@ pub struct ManifestFile {
 	/// **What `[directories]` treats otherwise** (ADR-286 D40): each path and
 	/// its kind, as written. `directories.nika` checks and answers them.
 	pub directories: Vec[(String, String)],
+	/// **The path of this directory in the project it is a `crate` of**
+	/// (`src/ffi`, ADR-286 D40), where that project's `[directories]` says so.
+	pub crate_of: String?,
 	/// The directory the manifest was found in, and therefore the project root.
 	/// `None` when there was no manifest at all.
 	pub root: fs::Path?,
+}
+
+/// **The manifest of a `crate` directory without one of its own** (ADR-286
+/// D40): `file` is the manifest of its project at `project`, whose
+/// dependencies and settings it has, and `path` is the directory's path in
+/// it (`src/ffi`). What is about the project's own crate is left out.
+pub fn manifest_of_a_crate(
+	file: ref ManifestFile,
+	project: ref fs::Path,
+	path: String,
+) -> ManifestFile {
+	let below = path.strip_prefix("src/") ?? path
+	let name = f"{file.name ?? "project"}_{below.replace("/", "_")}"
+	let mut out = file.clone()
+	out.package.insert("name", name.clone())
+	out.name = name
+	out.build = collections::BTreeMap()
+	out.described = null
+	out.features = []
+	out.rust_library = null
+	out.notes = []
+	out.directories = []
+	out.root = project.join(path)
+	out.crate_of = path.clone()
+	return out
 }
 
 /// The manifest of no project: every section empty.
@@ -436,6 +464,7 @@ pub fn manifest_empty() -> ManifestFile {
 		trust: [],
 		races: [],
 		directories: [],
+		crate_of: null,
 		root: null,
 	}
 }

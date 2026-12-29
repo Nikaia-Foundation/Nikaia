@@ -97,7 +97,7 @@ impl Manifest {
     /// so a file cannot be cached as part of one project and compiled with
     /// another's switches. One root-finder, deliberately.
     pub fn find(input: &Path) -> Result<Manifest> {
-        let layout = orchestrator::cache::Layout::resolve(input);
+        let layout = layout_of(input);
         if !layout.in_project {
             return Ok(Manifest::default());
         }
@@ -107,13 +107,21 @@ impl Manifest {
     /// Read a manifest at a known path. The project build already knows where
     /// the root is, and searching again from there could only find a different
     /// answer.
+    ///
+    /// A `crate` directory of a project (ADR-286 D40) without one has its
+    /// project's (`manifest_of_a_crate`).
     pub fn read(path: &Path) -> Result<Manifest> {
+        let beside = path.parent().and_then(crate_of);
+        if let (Some((dir, project)), false) = (&beside, path.is_file()) {
+            return Manifest::of_a_crate(dir, project);
+        }
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let mut manifest = Manifest::parse(&text)
             .with_context(|| format!("in {}", path.display()))
             .map_err(|e| refused!("{e:#}"))?;
         manifest.file.root = path.parent().map(Path::to_path_buf);
+        manifest.file.crate_of = beside.map(|(dir, project)| path_in(&dir, &project));
         manifest
             .fetch_git(path)
             .with_context(|| format!("in {}", path.display()))
@@ -133,6 +141,30 @@ impl Manifest {
             Some(said) => Err(refused!("{said}")),
             None => Ok(manifest),
         }
+    }
+
+    /// `manifest_of_a_crate` over the manifest of `project`, whose relative
+    /// paths are read from there.
+    fn of_a_crate(dir: &Path, project: &Path) -> Result<Manifest> {
+        let around = Manifest::read(&project.join("nikaia.toml"))?;
+        let dependencies = around
+            .dependencies
+            .into_iter()
+            .map(|(name, value)| {
+                let value = match value {
+                    Dependency::Path(path) => Dependency::Path(project.join(path)),
+                    Dependency::Rust(value) => {
+                        Dependency::Rust(crate::project::rooted(&value, project))
+                    }
+                    by_version => by_version,
+                };
+                (name, value)
+            })
+            .collect();
+        Ok(Manifest {
+            file: decide::manifest_of_a_crate(&around.file, project, &path_in(dir, project)),
+            dependencies,
+        })
     }
 
     /// **The packages by `git`, fetched** (ADR-registry-1 D10, #2958):
@@ -294,6 +326,38 @@ impl Manifest {
         flag.or_else(|| self.file.build.get(key).map(String::as_str))
             .unwrap_or(default)
     }
+}
+
+/// `dir`, canonical, and the project it is a `crate` of (ADR-286 D40), if any.
+pub fn crate_of(dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    let dir = dir.canonicalize().ok()?;
+    let project =
+        directories::directories_crate_above(&dir, &mut |root: &Path| directories_of(root))?;
+    Some((dir, project))
+}
+
+/// The path of `dir` in the project above it, as `[directories]` writes it.
+fn path_in(dir: &Path, project: &Path) -> String {
+    dir.strip_prefix(project)
+        .unwrap_or(dir)
+        .to_string_lossy()
+        .to_text()
+}
+
+/// `Layout::resolve`, where a `crate` directory of a project (ADR-286 D40) is
+/// a root of its own: the store is the project's, and so is the lock where
+/// the directory has no manifest.
+pub fn layout_of(input: &Path) -> orchestrator::cache::Layout {
+    use orchestrator::cache::Layout;
+    let Some((dir, project)) = input.parent().and_then(crate_of) else {
+        return Layout::resolve(input);
+    };
+    let mut layout = Layout::resolve(&project.join("nikaia.toml"));
+    if dir.join("nikaia.toml").is_file() {
+        layout.lock = dir.join("nikaia.lock");
+    }
+    layout.root = dir;
+    layout
 }
 
 /// The rows of `[directories]` in the `nikaia.toml` of `root`, or none.
