@@ -1666,22 +1666,23 @@ pub fn modules_directory_root(crate_root: &str, module: &str) -> String {
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_root, __nikaia_f1 = nikaia_std::block::Text::from(steps.join("::"))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn modules_directory_named(crate_root: &str, name: &str, module: &str) -> String {
+pub(crate) fn modules_directory_named(crate_root: &str, name: &str, module: &str, shown: bool) -> String {
     let path = modules_directory_root(crate_root, module);
     let called = if project_members_prefix(module) == name { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(name)] 4 + nikaia_std::block::room(__nikaia_f0), " as {}", __nikaia_f0) };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = called] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "#[allow(unused_imports)]\nuse {}{};\n", __nikaia_f0, __nikaia_f1)
+    let reach = if shown { "pub " } else { "" };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reach, __nikaia_f1 = path, __nikaia_f2 = called] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "#[allow(unused_imports)]\n{}use {}{};\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 pub(crate) fn modules_nested_named<H: ModulesEmitHost>(host: &H, directories: &collections::BTreeMap<String, String>) -> String {
     let mut out = String::new();
-    for (name, module) in directories.iter() { if module != name { out.push_str(&modules_directory_named(&host.crate_root(), name, module)); } }
+    for (name, module) in directories.iter() { if module != name { out.push_str(&modules_directory_named(&host.crate_root(), name, module, true)); } }
     out
 }
 
 #[inline(always)]
 pub(crate) fn modules_directory_opened<H: ModulesEmitHost>(host: &H, name: &str, module: &str, directories: &collections::BTreeMap<String, String>) -> String {
     let mut out = host.package_preamble(name);
-    for (other, at) in directories.iter() { if other != name && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(at)), ::core::convert::AsRef::<str>::as_ref(&(module)), ::core::convert::AsRef::<str>::as_ref(&(other)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => !(__nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some()) }) { out.push_str(&modules_directory_named(&host.crate_root(), other, at)); } }
+    for (other, at) in directories.iter() { if other != name && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(at)), ::core::convert::AsRef::<str>::as_ref(&(module)), ::core::convert::AsRef::<str>::as_ref(&(other)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => !(__nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some()) }) { out.push_str(&modules_directory_named(&host.crate_root(), other, at, false)); } }
     out
 }
 

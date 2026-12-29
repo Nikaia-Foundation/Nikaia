@@ -3003,19 +3003,28 @@ pub fn modules_directory_root(crate_root: String, module: String) -> String {
 }
 
 /// The import that names directory package `name`, whose `mod` is at `module`,
-/// where it is not in scope by itself.
-fn modules_directory_named(crate_root: String, name: String, module: String) -> String {
+/// where it is not in scope by itself; `shown` where a crate that uses this
+/// one names it too.
+fn modules_directory_named(
+	crate_root: String,
+	name: String,
+	module: String,
+	shown: bool,
+) -> String {
 	let path = modules_directory_root(crate_root, module)
 	let called = if project_members_prefix(module) == name {
 		""
 	} else {
 		f" as {escaped_name(name)}"
 	}
-	return f"#[allow(unused_imports)]\nuse {path}{called};\n"
+	let reach = if shown { "pub " } else { "" }
+	return f"#[allow(unused_imports)]\n{reach}use {path}{called};\n"
 }
 
 /// The directories in the crate's root that are no `mod` of it by their word:
-/// the ones in another directory.
+/// the ones in another directory. A crate that uses this one names their
+/// items by that word, for its ledger does (`lib::rows::Low`, an item of
+/// `model::rows`), and an error's name goes there with no `use` (#6239).
 fn modules_nested_named[H: ModulesEmitHost](
 	host: ref H,
 	directories: ref collections::BTreeMap[String, String],
@@ -3023,7 +3032,7 @@ fn modules_nested_named[H: ModulesEmitHost](
 	let mut out = String()
 	for (name, module) in directories {
 		if module != name {
-			out.push_str(modules_directory_named(host.crate_root(), name, module))
+			out.push_str(modules_directory_named(host.crate_root(), name, module, true))
 		}
 	}
 	return out
@@ -3042,7 +3051,7 @@ fn modules_directory_opened[H: ModulesEmitHost](
 	let mut out = host.package_preamble(name)
 	for (other, at) in directories {
 		if other != name && at != f"{module}::{other}" {
-			out.push_str(modules_directory_named(host.crate_root(), other, at))
+			out.push_str(modules_directory_named(host.crate_root(), other, at, false))
 		}
 	}
 	return out
