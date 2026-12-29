@@ -1850,6 +1850,28 @@ means over the 18 runs that every variant solved:
 * **The square-root interval is left out.** It solves two unsatisfiable runs
   more and seven satisfiable ones fewer.
 
+As a check of the finished commit, the 22 files of
+`tests/solver/milestones.txt` that are not `open` ran before and after it on
+2026-12-29, each as it is and in one newly scrambled copy, 60 s each and three
+runs side by side. No answer was wrong and no run was lost:
+
+| runs | solved before | solved after | PAR-2 before | PAR-2 after | conflicts, after / before |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| satisfiable (26) | 19 | 21 | 40.0 s | 35.4 s | 0.70 (0.34 to 1.63) |
+| unsatisfiable (18) | 18 | 18 | 9.9 s | 10.3 s | 0.79 (0.65 to 0.94) |
+
+The ratio is the geometric mean over the runs both solved with at least 100
+conflicts (17 and 11), with its 95 % bootstrap interval.
+
+* **On unsatisfiable files the saving of conflicts is shown**; on satisfiable
+  ones the luck of a run is larger than the effect, single files move by ten
+  times and more in both directions.
+* **The seconds gain less than the conflicts**: 0.91 of before over all runs,
+  within the noise.
+* **Not measured, by the owner's decision of 2026-12-29**: instruction counts,
+  and the run over all 128 files. That run is due once more of the search's
+  changes are in.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
