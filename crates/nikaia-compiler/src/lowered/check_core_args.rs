@@ -404,7 +404,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
             _ => { },
         }
     }
-    if !lends { lends = check_core_args_lent(world, callee, at); }
+    if !lends { lends = check_core_args_lent(world, callee, at) || check_core_args_lent_past_a_receiver(world, callee, at, declared_here); }
     if !lends && at < expected.len() as i64 && state.borrowing_self && check_core_field_of_self(world, arg).is_some() {
         let found = check_core_expr(state, world, host, arg, span);
         let through = state.seen_through(world, &found);
