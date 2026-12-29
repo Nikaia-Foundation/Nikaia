@@ -37,7 +37,7 @@ fn library() -> String {
 		"pub extern fn took() -> i64 sync {",
 		"\tlet started = time::now()",
 		"\tlet mut n = 0",
-		"\tfor i in 0..1000 { n = n + i }",
+		"\tfor i in 0..=1000 { n = n + i }",
 		"\tif started.elapsed().in_nanos() < 0 || time::since_epoch().in_seconds() < 1700000000 {",
 		"\t\treturn -1",
 		"\t}",

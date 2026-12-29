@@ -1710,31 +1710,29 @@ fn check_core_call_on_pushed(
 		&& check_core_call_on_empty_list(state, pushed_name) {
 		let local = state.binding(pushed_name) ?? return
 		let id = local.id
-		let at = span.start as i64
-		state.flow.open_numbers.insert(
-			at,
-			CheckOpenNumber {
-				name: pushed_name.clone(),
-				element: true,
-				levels: 1,
-				at: span.clone(),
-				joined: at,
-				asks: [],
-				given: [],
-				shifted: [],
-				derived: [],
-				written: [],
-				casts: [],
-				shifts: [],
-				met: [],
-				typed: false,
-				sites: [],
-				lets: [],
-				arms: [],
-			},
-		)
+		// **The number is the list's `let`'s** (ADR-285 D27, D34), where its
+		// type is written; where no type can stand there, the literals carry it.
+		let made = local.empty_list ?? -1
+		let around = if made >= 0
+			&& check_core_call_on_a_list_let(state, made)
+			&& !state.flow.open_numbers.contains_key(made) {
+			check_core_call_on_set_around(state, local.ty, made, "")
+		} else {
+			null
+		}
+		let at = if around != null { made } else { span.start as i64 }
+		let mut number = check_core_stmt_open_number(pushed_name, true, span)
+		number.joined = at
+		state.flow.open_numbers.insert(at, number)
+		if around != null {
+			state.flow.set_numbers.insert(at, around ?? ("", ""))
+		} else {
+			state.flow.open_literal_lists.insert(at)
+		}
 		state.open_number_given(world, at, args[0], span)
 		state.flow.open_elements.insert(id, at)
+		// Its elements are a number from here on, as those of `[3]` are.
+		check_core_call_on_retyped(state, pushed_name, [Ty::OpenInteger])
 	} else if open >= 0 && one_pushed {
 		let ty: String? = integer_named(value_of_a_copy(found[0].unseen()))
 		if ty != null {
@@ -1743,6 +1741,9 @@ fn check_core_call_on_pushed(
 			}
 		} else if state.number_shaped(world, args[0]) {
 			state.open_number_given(world, open, args[0], span)
+		} else {
+			// Anything else is refused (`NK1102`), and types nothing.
+			return
 		}
 	}
 	let mut have = false
@@ -1804,6 +1805,11 @@ fn check_core_call_on_pushed(
 /// `let`: a type at once, a number once its uses decide it, and text only
 /// where nothing else uses the set. An element with no type to write there
 /// leaves the set to `NK1153`.
+///
+/// **So does a list of `contains`** (ADR-135 D2): `v.contains("a")` of `let v
+/// = []`. **An `insert` types a set as far as the language below doesn't**: a
+/// number is open until its uses decide it, and what is no number is
+/// remembered, so that a later use of another type is refused here.
 fn check_core_call_on_set_asked(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1829,12 +1835,25 @@ fn check_core_call_on_set_asked(
 	}
 	let local: CheckLocal = state.binding(name) ?? return
 	let at: i64 = local.empty_list ?? return
-	if !a_set_type(state.flow.empty_types[at] ?? "") {
+	let holds = if key == "Vec::contains" {
+		check_core_call_on_a_list_let(state, at) && !check_core_call_on_a_typed_list(local.ty)
+	} else {
+		a_set_type(state.flow.empty_types[at] ?? "")
+	}
+	if !holds {
 		return
 	}
 	let wanted: String = if part == "" { name.clone() } else { f"{name}.{part}" }
 	let given = found[0]
 	let element = value_of_a_copy(given.unseen())
+	let waiting: (String, Span)? = state.flow.empty_lists[at]?.clone()
+	let inserts = entry == "insert"
+	let of_a_list = key == "Vec::contains"
+	// What is put into it types it, here or in the language below, which also
+	// reads a list's type off what the list is asked for.
+	if (inserts || of_a_list) && (waiting?.0 ?? "") == wanted {
+		state.flow.empty_lists.remove(at)
+	}
 	if state.flow.set_numbers.contains_key(at) {
 		let number = state.flow.open_numbers[at] ?? return
 		if number.name != wanted {
@@ -1845,21 +1864,20 @@ fn check_core_call_on_set_asked(
 			check_core_call_on_ask(state, state.open_root(at), asked ?? "", span)
 		} else if state.number_shaped(world, args[0]) {
 			state.open_number_given(world, state.open_root(at), args[0], span)
-		} else {
-			check_core_call_on_set_holds(state, world, key, "i64", args, found, span)
 		}
+		// Anything else is no number: `check_core_call_on_member` refuses it.
 		return
 	}
 	// **Text asked first, then something else** is a mismatch, as in a set
 	// whose type is written.
 	let is_text = is_text_type(element)
-	let marked: String = state.flow.empty_lists[at]?.0?.clone() ?? name.clone()
+	let marked: String = waiting?.0?.clone() ?? name.clone()
 	if !is_text && marked == wanted && state.flow.text_sets.contains_key(at) {
 		check_core_call_on_set_holds(state, world, key, "String", args, found, span)
 		return
 	}
-	let mark: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return
-	if entry == "insert" || mark.0 != wanted {
+	let mark: (String, Span) = waiting?.clone() ?? return
+	if mark.0 != wanted {
 		return
 	}
 	let around = check_core_call_on_set_around(state, local.ty, at, part) ?? return
@@ -1867,15 +1885,29 @@ fn check_core_call_on_set_asked(
 		if state.number_shaped(world, args[0]) && !state.flow.open_numbers.contains_key(at) {
 			state.flow.open_numbers.insert(at, check_core_stmt_open_number(wanted, true, mark.1))
 			state.flow.set_numbers.insert(at, around)
+			if !inserts {
+				state.flow.looked_up.insert(at)
+			}
 			state.open_number_given(world, at, args[0], span)
 			if part == "" && !state.flow.empty_hulls.contains_key(at) {
 				state.flow.open_elements.insert(local.id, at)
+				if key == "Vec::contains" {
+					check_core_call_on_retyped(state, name, [Ty::OpenInteger])
+				}
 			}
 		}
 		return
 	}
 	if is_text {
 		state.flow.text_sets.insert(at, f"{around.0}String{around.1}")
+		if of_a_list {
+			state.flow.empty_lists.insert(at, mark)
+		}
+		return
+	}
+	// What an `insert` hands over is typed where it copies: any other may be a
+	// view below, whose set is one of views.
+	if inserts && (given.is_a_view() || !a_copy_by_value(element)) {
 		return
 	}
 	let ordered = (state.flow.empty_types[at] ?? "") == "BTreeSet"
@@ -1886,6 +1918,104 @@ fn check_core_call_on_set_asked(
 	if part == "" && !state.flow.empty_hulls.contains_key(at) {
 		check_core_call_on_retyped(state, name, [element])
 	}
+}
+
+/// Whether the `let` at `at` in `empty_lists` made a list: no map, no set and
+/// no `null`.
+fn check_core_call_on_a_list_let(state: ref CheckState, at: i64) -> bool sync {
+	return !state.flow.empty_types.contains_key(at)
+		&& !state.flow.empty_maps.contains(at)
+		&& !state.flow.empty_nulls.contains(at)
+}
+
+/// Whether a type is a list whose element type is known.
+fn check_core_call_on_a_typed_list(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => name == "Vec" && args.iter().any(fn(a) { !a.is_open() }),
+		else => false,
+	}
+}
+
+/// **What a collection of an open number is given besides numbers** (ADR-285
+/// D34, D43): the receiver's bindings with that number read as the type its
+/// uses asked for so far, or as an `i64`, for each part a value of another
+/// known type is handed to. `null` where there is none.
+fn check_core_call_on_open_held(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	key: String,
+	bound: ref collections::BTreeMap[String, Ty],
+	found: ref Vec[Ty],
+) -> collections::BTreeMap[String, Ty]? sync {
+	if state.flow.open_numbers.is_empty() || found.is_empty() {
+		return null
+	}
+	let entry = check_core_call_on_base(key)
+	// Each part: its variable, its number, and the argument handed to it.
+	let mut parts: Vec[(String, i64, i64)] = []
+	if key == "Entry::or_insert" {
+		parts.push(("V", check_core_call_on_entry_values(state, world, receiver), 0))
+	} else if key.starts_with("collections::HashMap::")
+		|| key.starts_with("collections::BTreeMap::") {
+		let opens = check_core_call_on_open_map_parts(state, world, receiver)
+		parts.push(("K", opens.get(0) ?? -1, 0))
+		parts.push(("V", opens.get(1) ?? -1, 1))
+	} else if key.starts_with("Vec::")
+		|| key.starts_with("collections::HashSet::")
+		|| key.starts_with("collections::BTreeSet::") {
+		let at = if key == "Vec::insert" { 1 } else { 0 }
+		// A list's `remove` takes a position.
+		if key != "Vec::remove" && entry != "extend" {
+			parts.push(("T", state.open_items_of(world, receiver) ?? -1, at))
+		}
+	}
+	let mut held: collections::BTreeMap[String, Ty]? = null
+	for (name, number, at) in parts {
+		let given: ref Ty = found.get(at) ?? continue
+		let of_a_number = integer_named(value_of_a_copy(given.unseen())) != null
+		if number < 0 || given.unseen().is_open() || of_a_number {
+			continue
+		}
+		let mut now = held ?? bound.clone()
+		now.insert(
+			name.clone(),
+			check_core_call_on_named(check_core_call_on_asked_type(state, number)),
+		)
+		held = now
+	}
+	return held
+}
+
+/// The key type a key of type `given` meets in `map`: the one its open keys are
+/// asked for where `given` is known and no integer, else `held`.
+fn check_core_call_on_open_key(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	map: ref Expr,
+	held: ref Ty,
+	given: ref Ty,
+) -> Ty sync {
+	let number = check_core_call_on_open_map_parts(state, world, map).first() ?? -1
+	if !held.is_open()
+		|| number < 0
+		|| given.unseen().is_open()
+		|| integer_named(value_of_a_copy(given.unseen())) != null {
+		return held.clone()
+	}
+	return check_core_call_on_named(check_core_call_on_asked_type(state, number))
+}
+
+/// The type an open number's uses asked for so far, by its root; `i64` where
+/// none did.
+fn check_core_call_on_asked_type(state: ref CheckState, number: i64) -> String sync {
+	let entry = state.flow.open_numbers.get(number) ?? return "i64"
+	for ask in entry.asks {
+		if ask.2 {
+			return ask.0.clone()
+		}
+	}
+	return "i64"
 }
 
 /// Checks what a set of `element`s is given or asked for, where the
@@ -2126,7 +2256,8 @@ fn check_core_call_on_given[H: CheckHost](
 /// **`extend` takes elements of the receiver's type** (ADR-collections-v4 D3,
 /// #963): the ledger cannot say "a list, a set or a sequence of `T`" in one
 /// parameter type, so `items` is `?` there and the element is compared here.
-/// Two numbers are left to the literal rules (an `[1, 2]` is not yet `u8`).
+/// A number without a type is left to the literal rules (an `[1, 2]` is not
+/// yet `u8`); two of two types are refused, as nothing converts the elements.
 fn check_core_call_on_extended(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2180,7 +2311,10 @@ fn check_core_call_on_extended(
 		Ty::Named { name, .. } => a_number_name(name),
 		else => false,
 	}
-	if numbers || check_steps_fits(state, have, want) {
+	// A float written there is of the elements' type, and may stand in a
+	// lambda too: two float types are left as they are.
+	let other_number = numbers && check_core_call_on_two_numbers(have, want)
+	if !other_number && (numbers || check_steps_fits(state, have, want)) {
 		return
 	}
 	let at = check_span_at(world, args[0], span)
@@ -2194,7 +2328,11 @@ fn check_core_call_on_extended(
 			have,
 		),
 		notes: [],
-		help: shown_in(way_out_of_a_mismatch(have, want), want, have),
+		help: if other_number {
+			f"Convert each element on the way: `xs.extend(ys.iter().map(fn(y) {{ y as {want.text()} }}))`."
+		} else {
+			shown_in(way_out_of_a_mismatch(have, want), want, have)
+		},
 		labels: [],
 		edit: null,
 	})
@@ -2420,7 +2558,22 @@ fn check_core_call_on_part_fits(have: ref Ty, want: ref Ty) -> bool sync {
 		Ty::Nullable(inner) => inner,
 		else => want,
 	}
-	return text_as_a_path(given, asked) < 0 && check_core_call_on_may_fit(have, want)
+	// **Nor is a number inside converted**: an integer widens where it stands
+	// alone in a slot (ADR-285 D32), not as a part of a value already made.
+	return text_as_a_path(given, asked) < 0
+		&& !check_core_call_on_two_numbers(given, asked)
+		&& check_core_call_on_may_fit(have, want)
+}
+
+/// Whether two types are two number types neither of which a literal could
+/// still take: two integers of two widths, or an integer and a float.
+fn check_core_call_on_two_numbers(have: ref Ty, want: ref Ty) -> bool sync {
+	let given = integer_named(have.unseen())
+	let asked = integer_named(want.unseen())
+	if given != null && asked != null {
+		return given != asked
+	}
+	return (given != null && a_float_type(want)) || (asked != null && a_float_type(have))
 }
 
 fn check_core_call_on_tuple_fits(parts: ref Vec[Ty], want: ref Ty) -> bool sync {
@@ -2486,7 +2639,10 @@ fn check_core_call_on_member_one(
 		))
 		return
 	}
+	// **An integer is no float here, nor a float an integer**: nothing converts
+	// one that has its type (Part I 2.2).
 	let fits = check_core_call_on_may_fit(have, want)
+		&& !(a_float_type(have) != a_float_type(want) && check_core_call_on_two_numbers(have, want))
 	if state.facts.walk.on {
 		check_steps_compared(state, have, want, fits)
 	}
@@ -3172,6 +3328,9 @@ fn check_core_call_on_described[H: CheckHost](
 		if at < expected.len() {
 			expected[at] = check_core_call_on_failing_fn(expected[at])
 		}
+		if at < args.len() {
+			state.flow.through_lambdas.insert(id_of(args[at]) as i64)
+		}
 	}
 	let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
 	let outer_caught = state.flow.caught
@@ -3382,6 +3541,11 @@ fn check_core_call_on_described[H: CheckHost](
 	if key == "Vec::extend" && found.len() == 1 {
 		state.number_asked(world, receiver, found[0], span, true)
 	}
+	// **What is pushed onto a list of `T?`s of an open number is that number**
+	// too (#5390).
+	if key == "Vec::push" && args.len() == 1 && found.len() == 1 {
+		state.open_option_pushed(world, receiver, args[0], found[0], span)
+	}
 	if args.len() == 1 && found.len() == 1 && check_core_call_on_puts_items(key) {
 		let held: Vec[i64] = if key.ends_with("Map::extend") {
 			check_core_call_on_open_map_parts(state, world, receiver)
@@ -3582,7 +3746,8 @@ fn check_core_call_on_described[H: CheckHost](
 	)
 	check_core_call_on_given(state, world, host, key, contract, args, found, expected, span)
 	check_core_call_on_extended(state, world, key, bound, args, found, span)
-	check_core_call_on_member(state, world, key, bound, args, found, span)
+	let held = check_core_call_on_open_held(state, world, receiver, key, bound, found)
+	check_core_call_on_member(state, world, key, held ?? bound.clone(), args, found, span)
 	if (key == "Vec::contains" || key == "Array::contains") && args.len() == 1 && found.len() == 1 {
 		check_core_ops_contained_parts(state, world, on, receiver, args[0], found[0])
 	}
@@ -4014,6 +4179,20 @@ fn check_core_call_on_open_answer(
 	return result.clone()
 }
 
+/// Whether `receiver` is the `error` a handler was given.
+fn check_core_call_on_a_caught_error(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+) -> bool sync {
+	let name = match receiver {
+		Expr::Variable(word, _) => world.words.resolve(word),
+		else => return false,
+	}
+	let local = state.binding(name) ?? return false
+	return state.flow.caught_names.contains(local.id)
+}
+
 /// Whether `name` is an error of `std`'s, one its functions throw or a fatal
 /// one, whose ledger has no method `entry` of its own.
 fn check_core_call_on_a_library_error(
@@ -4052,7 +4231,7 @@ fn check_core_call_on[H: CheckHost](
 			else => {},
 		}
 		if an_error {
-			check_core_call_on_reached(state, null)
+			check_core_call_on_reached(state, "Error::full")
 			check_core_call_on_quiet(state, receiver)
 			return check_core_call_on_named("String")
 		}
@@ -4066,7 +4245,7 @@ fn check_core_call_on[H: CheckHost](
 		}
 		if own_word {
 			state.facts.library_error_words.insert(node_key(receiver))
-			check_core_call_on_reached(state, null)
+			check_core_call_on_reached(state, f"Error::{entry}")
 			check_core_call_on_quiet(state, receiver)
 			return check_core_call_on_named("String")
 		}
@@ -4077,11 +4256,12 @@ fn check_core_call_on[H: CheckHost](
 		for a in args {
 			check_core_expr(state, world, host, a, span)
 		}
-		check_core_call_on_reached(state, null)
 		check_core_call_on_quiet(state, receiver)
 		if (entry == "message" || entry == "full") && args.len() == 0 {
+			check_core_call_on_reached(state, f"Error::{entry}")
 			return check_core_call_on_named("String")
 		}
+		check_core_call_on_reached(state, null)
 		let listed = members_named(members)
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
@@ -4136,6 +4316,13 @@ fn check_core_call_on[H: CheckHost](
 		)
 		let own = integer_named(result) ?? ""
 		let callee = state.facts.method_callees[id_of(receiver) as i64]?.clone() ?? ""
+		// **A method only an `i64` has asks the number for one** (ADR-285 D24,
+		// #5393): a trait of the program's, whose `impl` for `i64` this is.
+		if callee != "" && resolve_method(world, f"i32::{entry}") == null {
+			state.flow.open_calls.remove(id_of(receiver) as i64)
+			state.number_asked(world, receiver, check_core_call_on_named("i64"), span, true)
+			return result
+		}
 		if own == "i64" || (own != "" && callee == f"{own}::{entry}") {
 			return Ty::OpenInteger
 		}
@@ -4191,9 +4378,18 @@ fn check_core_call_on[H: CheckHost](
 			check_core_expr(state, world, host, a, span)
 		}
 		check_core_call_on_code(state, world, on, receiver, entry, span)
-		check_core_call_on_reached(state, null)
+		// **A caught error answers `Error`'s methods, whatever it is** (Part I
+		// 7.1, #5888): its set is not named in the round `sync` is inferred
+		// from, and the trait promises that they never pause.
+		let asked = (entry == "message" || entry == "full")
+			&& args.len() == 0
+			&& check_core_call_on_a_caught_error(state, world, receiver)
+		check_core_call_on_reached(state, if asked { f"Error::{entry}" } else { null })
 		state.method_propagates(id_of(receiver) as i64, false)
 		state.method_pauses(id_of(receiver) as i64, false)
+		if asked {
+			return check_core_call_on_named("String")
+		}
 		return Ty::Unknown
 	}
 	let mut found: CheckResolved? = resolve_method(world, f"{type_name}::{entry}")

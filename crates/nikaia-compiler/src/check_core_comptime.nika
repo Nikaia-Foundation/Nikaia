@@ -114,6 +114,42 @@ fn check_core_comptime_arrives(want: ref Ty) -> Ty {
 	}
 }
 
+/// **The open number a `comptime`'s list of numbers holds** (ADR-285 D34,
+/// #5710), given each number the build computed.
+fn check_core_comptime_list_opened(
+	mut state: CheckState,
+	id: i64,
+	name: String,
+	found: ref Ty,
+	evaluated: ref BuildValue?,
+	span: ref Span,
+) sync {
+	if !check_core_stmt_an_unknown_list(found) {
+		return
+	}
+	let mut number = check_core_stmt_open_number(name, true, span)
+	let items = check_core_comptime_items(evaluated)
+	for item in items {
+		match item {
+			BuildValue::Int(n) => number.given.push((
+				CheckConstant { value: n, beyond: false, pinned: null },
+				Span { start: span.start, end: span.end },
+				false,
+			)),
+			else => return,
+		}
+	}
+	if items.is_empty() {
+		return
+	}
+	let at = span.start as i64
+	state.flow.open_numbers.insert(at, number)
+	state.flow.open_literal_lists.insert(at)
+	state.flow.open_elements.insert(id, at)
+	let suffix: String? = state.flow.value_copy?.suffix?.clone()
+	state.flow.open_comptime_lists.insert(at, (items.len(), suffix))
+}
+
 /// The struct the value names, where it is the type `want` names.
 fn check_core_comptime_struct_named(want: ref Ty, evaluated: ref BuildValue?) -> String? {
 	let value = evaluated ?? return null
@@ -882,6 +918,7 @@ fn check_core_comptime_binding[H: CheckHost](
 			said_a_part = true
 		}
 	}
+	let once = at_turn == null
 	if below != null && written != null && !said_a_part {
 		let spelled = below ?? return Ty::Unknown
 		let text = written ?? return Ty::Unknown
@@ -944,6 +981,12 @@ fn check_core_comptime_binding[H: CheckHost](
 	let id = state.a_new_binding()
 	if open {
 		state.open_comptimes.insert(id, Span { start: span.start, end: span.end })
+	}
+	// **A list written in numbers has one open number for its elements**
+	// (ADR-285 D34, #5710), as a `let`'s has: the uses in the function type
+	// it. One of the file is read by many functions, and keeps the build's.
+	if !declared && once && state.current != null {
+		check_core_comptime_list_opened(state, id, bound, found, evaluated, span)
 	}
 	let mut constant: Integer? = null
 	if shape == 1 {

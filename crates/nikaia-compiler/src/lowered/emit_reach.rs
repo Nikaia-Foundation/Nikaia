@@ -121,7 +121,7 @@ pub(crate) fn reach_closed(graph: &collections::BTreeMap<String, collections::BT
     reaches
 }
 
-pub fn reach_across(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ledgers: &collections::BTreeMap<String, Ledger>) -> collections::BTreeSet<String> {
+pub fn reach_across(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ledgers: &collections::BTreeMap<String, Ledger>) -> collections::BTreeSet<String> {
     let mut keys: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (package, ledger) in ledgers.iter() { keys.extend(ledger.functions.keys().map(move |key| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = key] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) })); }
     let index = reach_index_of(keys);

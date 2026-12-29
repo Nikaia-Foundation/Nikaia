@@ -209,7 +209,7 @@ pub(crate) fn sysroot_declared_text(source: &str, start: i64, end: i64, cut: &[(
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> (Vec<SysrootDeclared>, String) {
+pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> (Vec<SysrootDeclared>, String) {
     let mut out: Vec<SysrootDeclared> = vec![];
     let mut whole: String = String::from("");
     for item in unit.items.iter() {
@@ -231,7 +231,7 @@ pub fn sysroot_declared(source: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn sysroot_item_names(item: &Spanned<Item>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<String> {
+pub(crate) fn sysroot_item_names(item: &Spanned<Item>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     match &item.node {
         Item::Fn { name, .. } => { let name = *name; names.push(unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => return names })); },
@@ -951,10 +951,86 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct SysrootTestHost {
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootTestHost {
+    fn heap(&self) -> usize {
+        0
+    }
+}
+
+impl SysrootHost for SysrootTestHost {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn use_entry(&self, entry: &std::path::Path) { }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn unique_beside(&self, path: &std::path::Path) -> fs::Path { nikaia_std::fs::path::clone(&(path)) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn rustc_cpus(&self, triple: &str, more: &[String]) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+        Ok(String::from(""))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn copy_kept(&self, from: &std::path::Path, to: &std::path::Path) -> bool { false }
+}
+
+pub(crate) async fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let host = SysrootTestHost {  };
+    let tmp = (match fs::scratch() { __nikaia_result => __nikaia_result? });
+    let files = vec![nikaia_std::fs::path::clone(&(nikaia_std::runtime::root_path(&(nikaia_std::runtime::root_join(&(tmp), std::path::Path::new(&(std::path::Path::new(&("a.nika")))))))))];
+    match fs::write(std::path::Path::new(&("a.nika")), &tmp, "fn f() -> i64 sync { 1 }\n", false, true).await {
+        Ok(_) => {},
+        Err(error) => { panic(format!("{}", nikaia_std::text::escape_control(&format!("{}", error)))); },
+    };
+    let one = sysroot_lowered_key(Some("c1"), "m", &files, &host).await;
+    if !(one.is_some()) { nikaia_std::abort::assertion_failed("assert(one != null)", None, &[("one", (&&nikaia_std::abort::Operand(&(one))).shown()), ]) };
+    let again = sysroot_lowered_key(Some("c1"), "m", &files, &host).await;
+    if !(one == again) { nikaia_std::abort::assertion_failed("assert(one == again)", None, &[("one", (&&nikaia_std::abort::Operand(&(one))).shown()), ("again", (&&nikaia_std::abort::Operand(&(again))).shown()), ]) };
+    let other_compiler = sysroot_lowered_key(Some("c2"), "m", &files, &host).await;
+    if !(one != other_compiler) { nikaia_std::abort::assertion_failed("assert(one != other_compiler)", None, &[("one", (&&nikaia_std::abort::Operand(&(one))).shown()), ("other_compiler", (&&nikaia_std::abort::Operand(&(other_compiler))).shown()), ]) };
+    match fs::write(std::path::Path::new(&("a.nika")), &tmp, "fn f() -> i64 sync { 2 }\n", false, true).await {
+        Ok(_) => {},
+        Err(error) => { panic(format!("{}", nikaia_std::text::escape_control(&format!("{}", error)))); },
+    };
+    let other_text = sysroot_lowered_key(Some("c1"), "m", &files, &host).await;
+    if !(one != other_text) { nikaia_std::abort::assertion_failed("assert(one != other_text)", None, &[("one", (&&nikaia_std::abort::Operand(&(one))).shown()), ("other_text", (&&nikaia_std::abort::Operand(&(other_text))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let levels = match sysroot_cpu_levels("x86_64-unknown-linux-gnu", &SysrootTestHost {  }) {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            panic(format!("{}", nikaia_std::text::escape_control(&format!("{}", error))))
+        },
+    };
+    match (&(vec!["x86-64", "x86-64-v2", "x86-64-v3", "x86-64-v4", "native"]), ) { (__nikaia_right, ) => if !(levels == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(levels == [\"x86-64\", \"x86-64-v2\", \"x86-64-v3\", \"x86-64-v4\", \"native\"])", None, &[("levels", (&&nikaia_std::abort::Operand(&(levels))).shown()), ("[\"x86-64\", \"x86-64-v2\", \"x86-64-v3\", \"x86-64-v4\", \"native\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said: String = String::from("    native    - Select the CPU of the current host (currently znver4).\ntarget_feature=\"avx\"\ntarget_feature=\"avx2\"\nunix\n");
+    match (&(sysroot_native_cpu(&said)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "native=znver4;target_feature=\"avx\",target_feature=\"avx2\"") { nikaia_std::abort::assertion_failed("assert(sysroot_native_cpu(said) == \"native=znver4;target_feature=\\\"avx\\\",target_feature=\\\"avx2\\\"\")", None, &[("sysroot_native_cpu(said)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sysroot_cache_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sysroot_cache::a_kept_ledger_reads_back_as_it_was_written", __nikaia_test_0),
+        ("sysroot_cache::the_lowering_key_follows_text_and_compiler", __nikaia_test_1_to_its_end),
+        ("sysroot_cache::x86_64_has_four_levels_and_native", __nikaia_test_2),
+        ("sysroot_cache::native_is_the_cpu_found", __nikaia_test_3),
     ]
+}
+
+pub(crate) fn __nikaia_test_1_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_1())?;
+    Ok(())
 }

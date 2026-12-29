@@ -1213,7 +1213,7 @@ pub(crate) fn comptime_reach_pattern(words: &winnow_grammar::InternerContext, pa
             for field in fields.iter() { comptime_reach_pattern(words, &field.pat, out); }
         },
         MatchPattern::Or(parts) => { for part in parts.iter() { comptime_reach_pattern(words, part, out); } },
-        MatchPattern::Range { start, end } => {
+        MatchPattern::Range { start, end, .. } => {
             comptime_reach_expr(words, start, out);
             comptime_reach_expr(words, end, out);
         },

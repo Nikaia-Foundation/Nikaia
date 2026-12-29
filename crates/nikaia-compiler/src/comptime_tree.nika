@@ -1944,7 +1944,7 @@ fn comptime_reach_pattern(
 				comptime_reach_pattern(words, part, out)
 			}
 		},
-		MatchPattern::Range { start, end } => {
+		MatchPattern::Range { start, end, .. } => {
 			comptime_reach_expr(words, start, out)
 			comptime_reach_expr(words, end, out)
 		},

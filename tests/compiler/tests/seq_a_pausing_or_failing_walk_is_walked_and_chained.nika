@@ -33,7 +33,7 @@ fn main() throws {
     println(f"{four.iter().filter(fn(x) { slow(x) > 2 }).count()}")
     println(xs.iter().map(fn(x) { slow(x) + 1 }).map(fn(x) { x * 10 }).filter(fn(x) { x > 20 }).join(","))
     let names: Vec[String] = ["a", "b", "c"]
-    let cut = (1..10).map(fn(x) { slow(x) }).skip(1).step_by(3).take(2).zip(names.iter()).collect()
+    let cut = (1..=10).map(fn(x) { slow(x) }).skip(1).step_by(3).take(2).zip(names.iter()).collect()
     println(cut.iter().map(fn(p) { f"({p.0}, {p.1})" }).join(" "))
     let mut ys: Vec[i64] = [3, 1, 2]
     ys.sort_by_key(fn(y) { slow(y) })

@@ -5294,7 +5294,7 @@ impl EmitState {
 	}
 
 	/// **The width a short copy loop runs over** (#4386): `N - c` for a
-	/// `for i in a..<b` (or `a..b`) whose body holds `xs[i] = xs[i + c]`
+	/// `for i in a..<b` (or `a..=b`) whose body holds `xs[i] = xs[i + c]`
 	/// (`N` for `xs[i - c]`), `xs` an `Array` of `N` items, at most 64, the
 	/// write and the read proved; null for another loop.
 	fn emit_stmt_short_copy_width(

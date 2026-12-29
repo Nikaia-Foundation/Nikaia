@@ -74,6 +74,31 @@ pub(crate) fn check_core_comptime_arrives(want: &Ty) -> Ty {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_comptime_list_opened(state: &mut CheckState, id: i64, name: &str, found: &Ty, evaluated: Option<&BuildValue>, span: &Span) {
+    if !check_core_stmt_an_unknown_list(found) { return; }
+    let mut number = check_core_stmt_open_number(name, true, span);
+    let items = check_core_comptime_items(evaluated);
+    for item in items.iter() {
+        match item {
+            BuildValue::Int(n) => { number.given.push((CheckConstant { value: *n, beyond: false, pinned: None }, Span { start: span.start, end: span.end }, false)); },
+            _ => { return; },
+        }
+    }
+    if items.is_empty() { return; }
+    let at = span.start as i64;
+    state.flow.open_numbers.insert(at, number);
+    state.flow.open_literal_lists.insert(at);
+    state.flow.open_elements.insert(id, at);
+    let suffix: Option<String> = match state.flow.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.suffix.as_str()) {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    };
+    state.flow.open_comptime_lists.insert(at, (items.len() as i64, suffix));
+}
+
 pub(crate) fn check_core_comptime_struct_named(want: &Ty, evaluated: Option<&BuildValue>) -> Option<String> {
     let value = match evaluated { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut named: String = String::from("");
@@ -354,8 +379,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_16897 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_16897);
+                let __keep_17904 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_17904);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -551,6 +576,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             said_a_part = true;
         }
     }
+    let once = at_turn.is_none();
     if below.is_some() && written.is_some() && !said_a_part {
         let spelled = match below { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let text = match written { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
@@ -583,6 +609,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     if check_simd_byte_vectors(&held) { lanes = check_simd_most_built((evaluated).as_ref()); }
     let id = state.a_new_binding();
     if open { state.open_comptimes.insert(id, Span { start: span.start, end: span.end }); }
+    if !declared && once && state.current.is_some() { check_core_comptime_list_opened(state, id, &bound, &found, (evaluated).as_ref(), span); }
     let mut constant: Option<Integer> = None;
     if shape == 1 {
         let computed = match match evaluated.as_ref() {
@@ -712,7 +739,7 @@ pub(crate) fn check_core_dsl_grammar<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, 
     None
 }
 
-pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, package: &str, named: &str) -> Option<&'r GrammarDef> {
+pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, package: &str, named: &str) -> Option<&'r GrammarDef> {
     let from: String = nikaia_std::index::or(match view.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -730,7 +757,7 @@ pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<winnow_grammar::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
+pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<winnow_grammar::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
     #[allow(unused_mut)] let mut entries: Vec<String> = vec![];
     #[allow(unused_mut)] let mut mains: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries;
     let mut rules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries; #[allow(unused_mut, clippy::redundant_locals)] let mut mains = mains;
@@ -768,7 +795,7 @@ pub(crate) fn a_grammar_not_entered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
+pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
     for one in def.rules.iter() { if view.text(one.name) == rule { return if one.is_entry { None } else { Some(a_rule_that_is_no_entry(owner, rule)) }; } }
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match def.closed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { view.text(*name) == rule }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(a_rule_that_is_no_entry(owner, rule)); }
     None
@@ -1042,7 +1069,7 @@ impl nikaia_std::block::DeepSize for CheckComptimeTaken {
     }
 }
 
-pub(crate) fn check_core_comptime_slots(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg]) -> Vec<i64> {
+pub(crate) fn check_core_comptime_slots(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg]) -> Vec<i64> {
     let mut slots: Vec<i64> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, each) = __nikaia_item; 
@@ -1052,7 +1079,7 @@ pub(crate) fn check_core_comptime_slots(file: &ParsedView<'_, '_, '_, '_, '_, '_
     slots
 }
 
-pub(crate) fn check_core_comptime_params_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeMap<String, Vec<i64>> {
+pub(crate) fn check_core_comptime_params_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeMap<String, Vec<i64>> {
     let mut found: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
     for item in file.items.iter() {
         match &item.node {
@@ -1100,7 +1127,7 @@ pub(crate) fn check_core_comptime_taken(state: &CheckState, world: &CheckWorld<'
     }
 }
 
-pub(crate) fn check_core_comptime_taken_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], callee: &CheckCallee) -> Option<CheckComptimeTaken> {
+pub(crate) fn check_core_comptime_taken_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], callee: &CheckCallee) -> Option<CheckComptimeTaken> {
     if callee.file < 0 { return None; }
     let file = match files.get::<usize>(nikaia_std::count::of(callee.file)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if file.package != world.here.package { return None; }
@@ -1118,7 +1145,7 @@ pub(crate) fn check_core_comptime_taken_in(world: &CheckWorld<'_, '_, '_, '_, '_
     }
 }
 
-pub(crate) fn check_core_comptime_taken_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], receiver: bool) -> Option<CheckComptimeTaken> {
+pub(crate) fn check_core_comptime_taken_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], receiver: bool) -> Option<CheckComptimeTaken> {
     let slots = check_core_comptime_slots(file, args);
     if slots.is_empty() && !receiver { return None; }
     let mut params: Vec<FnArg> = vec![];

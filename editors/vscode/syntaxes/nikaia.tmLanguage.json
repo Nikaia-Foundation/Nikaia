@@ -564,7 +564,7 @@
         },
         {
           "name": "keyword.operator.range.nika",
-          "match": "\\.\\.=|\\.\\."
+          "match": "\\.\\.[=<]|\\.\\."
         },
         {
           "name": "keyword.operator.assignment.nika",

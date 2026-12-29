@@ -225,7 +225,7 @@ fn a_yes_or_no_match_and_a_field_named_as_its_value() {
                   \n\
                   fn letter(c: scalar) -> bool {\n\
                   \x20   return match c {\n\
-                  \x20       'a'..'z' | 'A'..'Z' => true,\n\
+                  \x20       'a'..='z' | 'A'..='Z' => true,\n\
                   \x20       else => false,\n\
                   \x20   }\n\
                   }\n\

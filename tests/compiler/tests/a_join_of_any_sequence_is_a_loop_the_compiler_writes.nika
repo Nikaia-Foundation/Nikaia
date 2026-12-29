@@ -14,7 +14,7 @@ fn main() throws {
     let s = "a,b,c"
     println(xs.iter().map(dbl).join(", "))
     println((0..<4).join("-"))
-    println((0..3).join("-"))
+    println((0..=3).join("-"))
     let r = 2..<5
     println(r.join(":"))
     println(s.scalars.join("+"))

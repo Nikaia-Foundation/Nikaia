@@ -1,0 +1,27 @@
+// Handing code over fails with nothing (#5911, ADR-351 D2), and a call that
+// runs it fails with what it was handed: said once, at the call.
+fn work() throws {
+	println("w")
+}
+
+fn run(f: fn() throws) throws {
+	f()
+}
+
+fn kids() {
+	run(fn { work() })
+}
+
+fn walked() -> i64 {
+	return [1, 2].iter().map(fn(x) { one(x) }).count()
+}
+
+fn one(x: i64) -> i64 throws {
+	println(x)
+	return x
+}
+
+fn main() throws {
+	kids()
+	println(walked())
+}

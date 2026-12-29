@@ -501,7 +501,6 @@ impl nikaia_std::block::DeepSize for FmtShape {
 // this was written - see `contracts::sync`.
 pub(crate) fn fmt_shape(toks: &[FmtToken]) -> FmtShape {
     let mut stack: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut under: i64 = 0;
     let mut bars = 0;
     let mut depth: Vec<i64> = vec![];
     let mut barred: Vec<bool> = vec![];
@@ -514,16 +513,16 @@ pub(crate) fn fmt_shape(toks: &[FmtToken]) -> FmtShape {
                 stack.pop();
                 bars -= 1;
             }
-            if !stack.is_empty() { stack.pop(); } else { under = unsafe { nikaia_std::proven::add::<i64>(under, 1) }; }
-            depth.push(unsafe { nikaia_std::proven::sub::<i64>(stack.len() as i64, under) });
+            stack.pop();
+            depth.push(stack.len() as i64);
             barred.push(bars > 0);
         } else if bar && top == "|" {
             stack.pop();
             bars -= 1;
-            depth.push(unsafe { nikaia_std::proven::sub::<i64>(stack.len() as i64, under) });
+            depth.push(stack.len() as i64);
             barred.push(true);
         } else {
-            depth.push(unsafe { nikaia_std::proven::sub::<i64>(stack.len() as i64, under) });
+            depth.push(stack.len() as i64);
             if t.kind == FmtKind::Open {
                 stack.push_in(nikaia_std::block::Text::from(t.text.to_string()), nikaia_std::block::place::Block);
                 barred.push(bars > 0);
@@ -735,7 +734,8 @@ impl FmtPrinter {
             if t.kind == FmtKind::Open {
                 let rules = t.text == "{" && k == fmt_last_code(&line.toks) && fmt_opens_grammar(&line.toks);
                 let mut inner = indent + 1;
-                if t.text == "{" && continues && self.head && *unsafe { nikaia_std::proven::read(&shape.depth, (k) as usize) } == 0 && !self.in_grammar() { inner = unsafe { nikaia_std::proven::add::<i64>(base, 1) }; }
+                let under = self.inner();
+                if t.text == "{" && continues && self.head && *unsafe { nikaia_std::proven::read(&shape.depth, (k) as usize) } == 0 && !self.in_grammar() && under < indent { inner = unsafe { nikaia_std::proven::add::<i64>(under, 1) }; }
                 self.frames.push(FmtFrame { open: nikaia_std::block::Text::from(t.text.to_string()), inner, commas: 0, rules });
             } else if t.kind == FmtKind::Close { self.frames.pop(); } else if t.kind == FmtKind::Punct && t.text == "," && !*unsafe { nikaia_std::proven::read(&shape.barred, (k) as usize) } && !self.frames.is_empty() {
                 let n = self.frames.len() as i64;

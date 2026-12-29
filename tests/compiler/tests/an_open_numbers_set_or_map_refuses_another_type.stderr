@@ -1,0 +1,52 @@
+error[NK1102]: `collections::HashSet::insert` expects `i64` here, but you're passing `String`.
+  --> tests/an_open_numbers_set_or_map_refuses_another_type.nika:9:11
+   |
+ 9 | 	s.insert("a")
+   |           ^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `String`.
+error[NK1102]: `collections::BTreeSet::insert` expects `String` here, but you're passing a number.
+   --> tests/an_open_numbers_set_or_map_refuses_another_type.nika:12:11
+    |
+ 12 | 	t.insert(3)
+    |           ^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String`, or give the number to a place that holds one.
+error[NK1102]: `collections::HashSet::insert` expects `bool` here, but you're passing a number.
+   --> tests/an_open_numbers_set_or_map_refuses_another_type.nika:15:11
+    |
+ 15 | 	b.insert(3)
+    |           ^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `bool`, or give the number to a place that holds one.
+error[NK1102]: `collections::HashMap::insert` expects `i64` here, but you're passing `String`.
+   --> tests/an_open_numbers_set_or_map_refuses_another_type.nika:18:11
+    |
+ 18 | 	m.insert("a", 1)
+    |           ^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `String`.
+error[NK1102]: `collections::HashMap::insert` expects `i64` here, but you're passing `String`.
+   --> tests/an_open_numbers_set_or_map_refuses_another_type.nika:21:14
+    |
+ 21 | 	n.insert(4, "x")
+    |              ^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `String`.
+error[NK1105]: You're assigning a view of a `String` to something that holds `i64`.
+   --> tests/an_open_numbers_set_or_map_refuses_another_type.nika:24:11
+    |
+ 24 | 	k["b"] = "x"
+    |           ^^^
+    |
+    = help: Make it an `i64`.
+error[NK1105]: This key is a view of a `String`, but the map's keys are `i64`.
+   --> tests/an_open_numbers_set_or_map_refuses_another_type.nika:27:4
+    |
+ 27 | 	i["b"] = 2
+    |    ^^^
+    |
+    = help: Make it an `i64`.
+7 type errors

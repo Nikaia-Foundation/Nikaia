@@ -98,7 +98,7 @@ pub(crate) fn host_stopped_line(said: &str) -> String {
     nikaia_std::block::Text::from(said.to_string())
 }
 
-pub(crate) fn host_folds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, enums: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn host_folds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, enums: &collections::BTreeSet<String>) -> bool {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -168,12 +168,12 @@ pub(crate) fn host_folds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn host_all_fold(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, values: &[Expr], enums: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn host_all_fold(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, values: &[Expr], enums: &collections::BTreeSet<String>) -> bool {
     for value in values.iter() { if !host_folds(view, value, enums) { return false; } }
     true
 }
 
-pub(crate) fn host_branch_folds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, enums: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn host_branch_folds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, enums: &collections::BTreeSet<String>) -> bool {
     if block.stmts.len() != 1 { return false; }
     match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
         Stmt::Expr(inner) => host_folds(view, inner, enums),
@@ -182,7 +182,7 @@ pub(crate) fn host_branch_folds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 }
 
 #[inline(always)]
-pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         let named: String = match &item.node {
             Item::Enum { name, .. } => { let name = *name; view.text(name) },
@@ -192,7 +192,7 @@ pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, here: &str, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, here: &str, out: &mut collections::BTreeSet<String>) {
     let from: String = nikaia_std::index::or(match view.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -227,7 +227,7 @@ pub(crate) fn host_grammars_and_enums(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn host_grammars_seen_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, reader: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
+pub(crate) fn host_grammars_seen_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, reader: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
     let mut grammars: collections::BTreeSet<String> = collections::BTreeSet::new();
     for file in world.beside.iter() {
         host_grammar_names(file, &nikaia_std::index::or(match reader.package.as_ref() {
@@ -239,7 +239,7 @@ pub(crate) fn host_grammars_seen_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn host_runs_a_grammar(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, grammars: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn host_runs_a_grammar(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, grammars: &collections::BTreeSet<String>) -> bool {
     let mut runs = false;
     for expr in visited_in_expr(value) {
         match expr {
@@ -316,7 +316,7 @@ pub(crate) fn host_ring_key(package: Option<&str>, name: &str) -> String {
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn host_ring_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
+pub(crate) fn host_ring_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; Some(host_ring_key((view.package).as_deref(), &view.text(name))) },
         Expr::Path(path, _) => {
@@ -327,7 +327,7 @@ pub(crate) fn host_ring_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn host_reads_a_run(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, enums: &collections::BTreeSet<String>, worked: &collections::BTreeSet<String>, seen: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn host_reads_a_run(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, enums: &collections::BTreeSet<String>, worked: &collections::BTreeSet<String>, seen: &mut collections::BTreeSet<String>) -> bool {
     for expr in visited_in_expr(value) {
         let named = match host_ring_named(view, expr) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if worked.contains(nikaia_std::index::as_text(&named)) || seen.contains(nikaia_std::index::as_text(&named)) { continue; }
@@ -348,7 +348,7 @@ pub(crate) fn host_reads_a_run(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     false
 }
 
-pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &mut collections::BTreeSet<String>, options: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &mut collections::BTreeSet<String>, options: &mut collections::BTreeMap<String, Vec<String>>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Comptime { name, .. } => {
@@ -368,7 +368,7 @@ pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<String>) {
+pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<String>) {
     let read = host_ring_named(view, expr);
     if read.is_some() {
         let named = match read { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -391,7 +391,7 @@ pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, reader: Option<&str>, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, graph: &mut collections::BTreeMap<String, Vec<String>>, labels: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, reader: Option<&str>, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, graph: &mut collections::BTreeMap<String, Vec<String>>, labels: &mut collections::BTreeMap<String, String>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Comptime { name, value, .. } => {

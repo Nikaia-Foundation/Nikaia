@@ -421,9 +421,15 @@ fn check_core_field[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let mut read = check_core_expr(state, world, host, base, span)
-	// **A choice a field is read off is lent** (ADR-views-v5 D5, #5761).
+	// **A choice a field is read off is lent** (ADR-views-v5 D5, #5761), as
+	// reading `p.a.s` leaves `p.a` where it is (#5977). What keeps the field
+	// takes it out of the choice (`a_lent_base_taken`).
 	if !safe && is_a_choice(base) {
-		read = state.lent_choice_read(world, base, false) ?? read
+		let lent = state.lent_choice_read(world, base, true)
+		if lent != null {
+			state.flow.lent_bases.insert(node_key(base))
+			read = lent ?? read
+		}
 	}
 	let mut got = check_core_field_walked(state, world, host, expr, safe, base, read, name, span)
 	// **A path of fields a `null` test proved is read as the `T`** (ADR-382).
@@ -3520,7 +3526,13 @@ fn check_core_index_of(
 	if (b == "HashMap" || b == "Map" || b == "BTreeMap") && args.len() == 2 {
 		state.facts.map_indices.insert(id_of(base) as i64)
 		state.flow.read_a_map = !writing
-		state.a_map_key(world, args[0], key, index, writing, span)
+		// **Text is no key written into a map of open numbers** (ADR-285 D43).
+		let keys = if writing {
+			check_core_call_on_open_key(state, world, base, args[0], key)
+		} else {
+			args[0].clone()
+		}
+		state.a_map_key(world, keys, key, index, writing, span)
 		// **A key read is a use of a map's open keys** (ADR-285 D43).
 		if !writing {
 			check_core_call_on_key_read(state, world, base, index, span)

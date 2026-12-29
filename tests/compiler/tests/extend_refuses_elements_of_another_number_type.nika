@@ -1,0 +1,22 @@
+// `extend` converts no element (ADR-collections-v4 D3, #4873): a list of one
+// number type does not go into a list or a set of another.
+
+use std::collections
+
+fn main() throws {
+	let mut v: Vec[i64] = []
+	let b: Vec[u8] = [1, 2]
+	v.extend(b)
+	let bytes = "abc".bytes
+	v.extend(bytes)
+	let mut s: collections::HashSet[i64] = collections::HashSet()
+	let c: Vec[u8] = [1, 2]
+	s.extend(c)
+	let mut f: Vec[f64] = []
+	let whole: Vec[i64] = [4]
+	f.extend(whole)
+	let mut same: Vec[u8] = []
+	same.extend([1, 2])
+	same.extend("abc".bytes)
+	println(v.len() + s.len() + f.len() + same.len())
+}

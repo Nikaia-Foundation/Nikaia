@@ -215,7 +215,7 @@ fn a_sum_over_an_exclusive_range_is_proved_past_the_loop() {
 fn an_inclusive_range_counts_its_end() {
     let source = "fn main() {\n\
                   \x20   let mut total = 0\n\
-                  \x20   for i in 1..10 {\n\
+                  \x20   for i in 1..=10 {\n\
                   \x20       total = total + 2\n\
                   \x20   }\n\
                   \x20   assert(total == 20)\n\

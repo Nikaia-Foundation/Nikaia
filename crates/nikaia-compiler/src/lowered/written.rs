@@ -40,7 +40,7 @@ pub fn written_expression(names: &winnow_grammar::InternerContext, expr: &Expr) 
         Expr::ListRepeat { value, count, .. } => { let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, value), __nikaia_f1 = written_expression(names, count)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "[{}; {}]", __nikaia_f0, __nikaia_f1) },
         Expr::Range { start, end, inclusive, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
-            let dots = if inclusive { ".." } else { "..<" };
+            let dots = if inclusive { "..=" } else { "..<" };
             nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand(names, start), __nikaia_f1 = dots, __nikaia_f2 = operand(names, end)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
         },
         _ => String::from("…"),

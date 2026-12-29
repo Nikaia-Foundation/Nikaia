@@ -1,0 +1,24 @@
+plain: panic = "unwind"
+  nikaia-std by a path that holds it: true
+  winnow-grammar: false
+  winnow: false
+  trace = 
+  regex = 
+crate: panic = "unwind"
+  nikaia-std by a path that holds it: true
+  winnow-grammar: false
+  winnow: false
+  trace = 
+  regex = { version = "1.5" }
+grammar: panic = "unwind"
+  nikaia-std by a path that holds it: true
+  winnow-grammar: true
+  winnow: true
+  trace = ["winnow-grammar/trace"]
+  regex = 
+wasm: panic = "abort"
+  nikaia-std by a path that holds it: true
+  winnow-grammar: false
+  winnow: false
+  trace = 
+  regex = 

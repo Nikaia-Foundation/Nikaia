@@ -147,6 +147,21 @@ pub fn absorb_into(
 			ledger.code_throws.insert(field.clone(), set.clone())
 		}
 	}
+	// **A published field of code is `?` to every other package** (ADR-351 D4),
+	// also where `other` was read from its contracts, which name no set for it.
+	if qualified {
+		for (owner, contract) in other.types {
+			for field in contract.fields {
+				if !contract.public || !field.public || !check_core_stmt_holds_code(field.ty) {
+					continue
+				}
+				let key = f"{prefix}::{owner}.{field.name}"
+				if !ledger.code_throws.contains_key(key) {
+					ledger.code_throws.insert(key, ["?"])
+				}
+			}
+		}
+	}
 	// **This package's own word for itself is never renamed.**
 	let mut kept: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for (from, to) in renames {

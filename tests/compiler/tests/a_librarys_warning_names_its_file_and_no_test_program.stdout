@@ -1,0 +1,43 @@
+test --filter calls0:
+  exit 0
+  program "calls0" (tests/calls0.nika) ... ok
+  test result: ok. 1 passed; 0 failed
+test --both-settings:
+  exit 0
+  program "calls0" (tests/calls0.nika) ... ok
+  program "calls1" (tests/calls1.nika) ... ok
+  program "calls2" (tests/calls2.nika) ... ok
+  program "calls3" (tests/calls3.nika) ... ok
+  program "calls4" (tests/calls4.nika) ... ok
+  program "calls5" (tests/calls5.nika) ... ok
+  program "calls6" (tests/calls6.nika) ... ok
+  program "calls7" (tests/calls7.nika) ... ok
+  program "own" (tests/own.nika) ... ok
+  test result: ok. 9 passed; 0 failed
+build:
+  exit 0
+  warning: Unused variable: `n`.
+  --> src/main.nika:2:1
+  warning: Unused variable: `t`.
+  --> src/main.nika:2:1
+  warning: Unused variable: `k`.
+  --> src/beside.nika:3:1
+test:
+  exit 0
+  warning: Unused variable: `n`.
+  --> src/main.nika:2:1
+  warning: Unused variable: `t`.
+  --> src/main.nika:2:1
+  warning: Unused variable: `k`.
+  --> src/beside.nika:3:1
+  test "four" (src/main.nika:6) ... ok
+  program "calls0" (tests/calls0.nika) ... ok
+  program "calls1" (tests/calls1.nika) ... ok
+  program "calls2" (tests/calls2.nika) ... ok
+  program "calls3" (tests/calls3.nika) ... ok
+  program "calls4" (tests/calls4.nika) ... ok
+  program "calls5" (tests/calls5.nika) ... ok
+  program "calls6" (tests/calls6.nika) ... ok
+  program "calls7" (tests/calls7.nika) ... ok
+  program "own" (tests/own.nika) ... ok
+  test result: ok. 10 passed; 0 failed; 8 taken from their last run

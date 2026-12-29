@@ -39,7 +39,7 @@ fn main() throws {
 			"a loop in the pass",
 			"",
 			"f(n: i64) -> i64",
-			f"{head}let mut s = 0\n\tfor k in 1..n {{ s += k }}\n\treturn s + f(n - 1)",
+			f"{head}let mut s = 0\n\tfor k in 1..=n {{ s += k }}\n\treturn s + f(n - 1)",
 			"f(3)",
 		),
 		(

@@ -326,18 +326,19 @@ A range without an end, `xs[1..]`, has no end to include and is written with
 `..`. So are the rest of a struct, a list, a tuple or a variant (D10, D43, D44)
 and the spread of an argument list: none of them is a range.
 
-### D29 — A bare `a..b` is refused, and the message names both forms.
+### D29 — A bare `a..b` keeps its meaning, the end included, and is warned of; `nikaia fix` writes `a..=b`.
 
-"`0..n` does not say whether it includes `n`: write `0..=n` to include it,
-`0..<n` to stop before it." This holds in all four places of D28, and for
-`xs[..b]`. The one-character slip that gave a value too many is an error.
+"This range doesn't say whether it includes its end." The help says that it
+does, and names both forms: `..=` to say so, `..<` to stop before it. This is
+`NK1434`, a warning, in all four places of D28 and for `xs[..b]`. A program
+written before the two forms builds and gives the result it gave.
 
-### D30 — The change is made at once, with the pages and the corpus in it, and refuses old programs rather than changing them.
+### D30 — The old form never takes the other meaning, and the change that warns of it moves the corpus.
 
-Every bare `a..b` in the compiler's sources, the packages, the tests and the
-pages becomes `a..=b` in the change that refuses it. `..` never takes the other
-meaning, so a program that has not moved yet does not build, and none runs with
-another result than before.
+`nikaia fix --only NK1434` turns every `a..b` of a program into `a..=b`, which
+changes nothing it does. The compiler's sources, the packages, the tests and the
+pages are moved in the change that adds the warning, so none of them teaches the
+old form.
 
 ### The catch-all, and when a `match` is complete
 
@@ -447,6 +448,8 @@ second variant: adding a variant is a breaking change (Part I 7.1),
 and the refusal says at each site which variant was meant.
 
 ### D34 — `process::exit(code)` throws `process::Exit(code)`.
+
+*Superseded by [ADR-exit-v1](adr-exit-v1.md) D2: `exit` is no error. Not built yet.*
 
 [ADR-345](adr-345.md) D3's error, written short.
 
@@ -633,8 +636,8 @@ that depends on how Rust spells patterns in a signature.
 * A reader who sees `_` knows a value arrived and was ignored on purpose; one
   who ignores a file that way is told that it is closed on that line.
 * A reader who sees a range knows which end it takes without knowing the
-  language. It costs one character on an inclusive range, and every bare range
-  written so far is refused until it is moved (#5963).
+  language. It costs one character on an inclusive range; a bare range written so
+  far runs as before and is warned of until `nikaia fix` has moved it.
 * `..` is left with the meanings that have no end: *from here on* in a cut, *the
   rest* in a pattern, and the spread of an argument list.
 * `match` and `if` say *otherwise* with one word, and `_` has one reading.
@@ -647,7 +650,7 @@ that depends on how Rust spells patterns in a signature.
   walk, the ledger's readers included, which map a part's name to its
   argument's component; and the refusals `NK1136`, `NK1144`, `NK1150`, `NK1151`,
   `NK1155`, `NK1252`, `NK1253`, `NK1255`, `NK1256`, `NK1258`, `NK1259`,
-  `NK1283` and those of D28, D29 and D41.
+  `NK1283` and those of D28 and D41; and the warning of D29.
 
 ## 6. What this does not decide
 

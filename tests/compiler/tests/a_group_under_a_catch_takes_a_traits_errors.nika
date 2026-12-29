@@ -1,0 +1,42 @@
+// `async { (async disk.load(), …) } catch { … }` over a trait's method was not
+// translated in a function whose own set does not name the error: the group
+// failed in the function's channel, which cannot hold what the `catch` takes
+// (ADR-async-v7 D21).
+struct Late {
+	n: i64,
+}
+
+impl Error for Late {
+	fn message(ref self) -> String {
+		return f"late {self.n}"
+	}
+}
+
+trait Loader {
+	fn load(ref self) -> i64 throws
+}
+
+struct Disk {
+	n: i64,
+}
+
+impl Loader for Disk {
+	fn load(ref self) -> i64 throws {
+		if self.n > 0 {
+			throw Late { n: self.n }
+		}
+		return 5
+	}
+}
+
+fn main() throws {
+	let disk = Disk { n: 1 }
+	let b = async { (async disk.load(), async disk.load()) } catch {
+		println(error.message())
+		(1, 2)
+	}
+	println(b.0)
+	let whole = Disk { n: 0 }
+	let c = async { (async whole.load(), async whole.load()) } catch { (1, 2) }
+	println(c.0 + c.1)
+}

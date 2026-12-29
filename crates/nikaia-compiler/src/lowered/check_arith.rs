@@ -462,6 +462,12 @@ impl CheckState {
         self.flow.unknown_said += 1;
         if self.a_function_of_a_parameter(world, expr, span) { return; }
         let shown = arith_shown(&written_expression(world.words, expr));
+        let unsaid = check_core_call_only_brackets_say(self, world, expr);
+        if unsaid.is_some() {
+            let (called, parameter, bracketed) = match unsaid { Some(__nikaia_value) => __nikaia_value, None => return };
+            self.findings.push(check_refusal("NK1245", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 40 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` is.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called, __nikaia_f1 = parameter] 212 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "No argument of `{}` says what its `{}` is, and the place the call stands in doesn't either: a type parameter is filled from the arguments or the brackets of the call, or from the type its place declares (Part I 4.6).", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bracketed] 31 + nikaia_std::block::room(__nikaia_f0), "Write the type in brackets: `{}`.", __nikaia_f0))));
+            return;
+        }
         self.findings.push(check_refusal("NK1245", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 40 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` is.", __nikaia_f0), vec![String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

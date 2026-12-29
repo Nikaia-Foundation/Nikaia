@@ -335,7 +335,7 @@ pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
+pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => { if view.text(def.name) == owner { return Some(grammar_entry_interns(view.words, def, entry)); } },
@@ -1092,11 +1092,17 @@ pub(crate) fn check_core_a_mut_parameter_given_away<H: CheckHost>(state: &mut Ch
         return;
     }
     if ty.is_unknown() || state.copied(world, &ty) { return; }
-    let mut way: &'static str = "";
-    if what == "handed back" { way = " to return"; }
+    let mut way: String = String::from("");
+    if what == "handed back" { way = String::from(" to return"); }
+    state.findings.push(check_core_a_mut_parameter_kept(&name, &ty, &way, span));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_mut_parameter_kept(name: &str, ty: &Ty, way: &str, span: &Span) -> CheckFinding {
     let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = ty.shown()] 133 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`mut {}` is passed as `ref mut`, so the caller's `{}` is changed in place and stays the caller's. Giving it away would take it from them.", __nikaia_f0, __nikaia_f1)];
     let help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = way, __nikaia_f2 = name, __nikaia_f3 = name] 140 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Write `{}.clone()` for a copy{}, or, if the function is meant to use up its value, take `keep {}` and change a local of its own: `let mut own = {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); #[allow(clippy::redundant_locals)] let notes = notes;
-    state.findings.push(check_refusal("NK1131", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 64 + nikaia_std::block::room(__nikaia_f0), "You can't give away `{}` here: a `mut` parameter is only borrowed.", __nikaia_f0), notes, Some(help)));
+    check_refusal("NK1131", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 64 + nikaia_std::block::room(__nikaia_f0), "You can't give away `{}` here: a `mut` parameter is only borrowed.", __nikaia_f0), notes, Some(help))
 }
 
 pub(crate) fn check_core_grammar_input_refused(key: &str, given: &Ty, stream: bool, span: &Span) -> CheckFinding {

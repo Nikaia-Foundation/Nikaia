@@ -399,6 +399,12 @@ pub(crate) fn check_fields_map_first_written(state: &mut CheckState, world: &Che
                     if !open { return; }
                     let before = check_fields_map_parts(&local.ty);
                     let index_key = index_key_type(&state, world, index);
+                    let __nikaia_held_0 = check_core_call_on_open_map_parts(&state, world, base);
+                    let values = nikaia_std::index::or(__nikaia_held_0.get(1).copied(), || -1);
+                    if values >= 0 && !found.unseen().is_open() && integer_named(&value_of_a_copy(&found.unseen())).is_none() {
+                        ::core::mem::drop(local); ::core::mem::drop(before); ::core::mem::drop(index_key); state.expect_type(world, found, &check_core_call_on_named(&check_core_call_on_asked_type(&state, values)), &check_span_at(world, value, span), "assign", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = wanted] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're assigning `{}` to something that holds `{}`.", __nikaia_f0, __nikaia_f1) });
+                        return;
+                    }
                     check_core_call_on_map_written(state, world, &base_name, index, &index_key, false, value, found, false, span);
                     let now = check_fields_map_parts(&nikaia_std::index::or(state.lookup(&base_name), || Ty::Unknown));
                     if (*unsafe { nikaia_std::proven::read(&before, (0) as usize) }).is_unknown() && !(*unsafe { nikaia_std::proven::read(&now, (0) as usize) }).is_unknown() { state.a_map_key(world, unsafe { nikaia_std::proven::read(&now, (0) as usize) }, &index_key, index, true, span); }

@@ -1,0 +1,18 @@
+error[NK2605]: This function can fail, because `run` can fail.
+   --> tests/a_function_that_runs_failing_code_still_fails.nika:12:2
+    |
+ 12 | 	run(fn { work() })
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `run` can fail with `io::IoError`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `kids`, or handle it at the call: `… catch { … }`.
+error[NK2701]: This function can fail, because a step of what `count` walks can fail.
+   --> tests/a_function_that_runs_failing_code_still_fails.nika:16:2
+    |
+ 16 | 	return [1, 2].iter().map(fn(x) { one(x) }).count()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `count` asks the sequence for every element, and this sequence reads as it goes, so a read can fail.
+    = help: Add `throws` to `walked`, or handle it at the call: `… catch { … }`.
+2 places that can fail without saying so

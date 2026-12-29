@@ -1,0 +1,85 @@
+// `Two | Num | Soft => …` over a caught `error` was refused with NK1155
+// (#5910): the bare name of an error type is that type (ADR-357 D1) and binds
+// nothing, beside `|` too. The names count for whether the `match` is
+// complete.
+struct Two {
+	n: i64,
+}
+
+struct Num {
+	n: i64,
+}
+
+struct Soft {
+	n: i64,
+}
+
+impl Error for Two {
+	fn message(ref self) -> String {
+		return "two"
+	}
+}
+
+impl Error for Num {
+	fn message(ref self) -> String {
+		return "num"
+	}
+}
+
+impl Error for Soft {
+	fn message(ref self) -> String {
+		return "soft"
+	}
+}
+
+fn go(k: i64) -> i64 throws {
+	if k == 0 {
+		throw Two { n: 1 }
+	}
+	if k == 1 {
+		throw Num { n: 1 }
+	}
+	if k == 2 {
+		throw Soft { n: 1 }
+	}
+	return k
+}
+
+fn some(k: i64) -> i64 {
+	return go(k) catch {
+		Two | Soft => 10
+		Num { n } => 20 + n
+	}
+}
+
+fn boxed(k: i64) -> i64 {
+	return {
+		let n = go(k)
+		n + go(k)
+	} catch {
+		Two | Num => 30
+		else => 40
+	}
+}
+
+fn one(k: i64) -> i64 {
+	return only(k) catch { Num => 50 }
+}
+
+fn only(k: i64) -> i64 throws {
+	if k == 0 {
+		throw Num { n: 1 }
+	}
+	return k
+}
+
+fn main() throws {
+	let n = go(1) catch {
+		match error { Two | Num | Soft => println("any") }
+		0
+	}
+	println(n)
+	println(some(0) + some(1) + some(2) + some(3))
+	println(boxed(0) + boxed(1) + boxed(2) + boxed(3))
+	println(one(0))
+}

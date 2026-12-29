@@ -1460,12 +1460,25 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
         None => None,
     };
     state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: promised.clone() });
+    let was_value = state.flow.fails_as_a_value;
+    let enclosing: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if promised.met_at_call {
+        state.flow.fails_as_a_value = true;
+        state.flow.guarded = None;
+    }
     let outer = check_core_lambda_enter(state);
     let walked = check_core_block(state, world, host, body);
     state.a_map_read_handed_back(world, &walked, body);
     check_core_lambda_parts_handed_back(state, world, host, body, span);
     let tail = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
     if !state.flow.last_lambda_returns.is_empty() { state.flow.lambda_gives.insert(id, state.flow.last_lambda_returns.copy_owned()); }
+    if promised.met_at_call {
+        state.flow.fails_as_a_value = was_value;
+        state.flow.guarded = enclosing;
+    }
     let seen: Option<CheckHanded> = match state.handed_over.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1745,7 +1758,7 @@ pub(crate) fn check_core_returned_for_nothing(state: &mut CheckState, found: &Ty
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_return_lent(state: &mut CheckState, given: &Expr, span: &Span, in_an_expression: bool) { if in_an_expression { state.facts.lent_reads.insert(node_key(given)); } else { state.facts.lent_returns.insert(span.start as i64); } }
+pub(crate) fn check_core_a_return_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, span: &Span, in_an_expression: bool) { if state.a_name_of_a_part_that_may_change(world, check_peeled(given)) { state.facts.lent_heads.insert(node_key(check_peeled(given))); } else if in_an_expression { state.facts.lent_reads.insert(node_key(given)); } else { state.facts.lent_returns.insert(span.start as i64); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1762,7 +1775,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             let ty = check_core_expr(state, world, host, given, span);
             lending = ty == a_string_type();
         }
-        if lending { check_core_a_return_lent(state, given, span, in_an_expression); }
+        if lending { check_core_a_return_lent(state, world, given, span, in_an_expression); }
         match given {
             Expr::Unary { op, expr, .. } => {
                 let expr = nikaia_std::boxed::open(expr);
@@ -1819,7 +1832,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             None => None,
         }, || Ty::Unknown)) {
             lending = true;
-            check_core_a_return_lent(state, given, span, in_an_expression);
+            check_core_a_return_lent(state, world, given, span, in_an_expression);
         }
         if lending && check_core_a_part_read(&state, given) && check_core_a_nullable(&found) && !found.is_a_view() && check_core_a_nullable(&nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1862,7 +1875,10 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         state.findings.push(check_refusal("NK1392", span, String::from("This function is declared `-> never`, so it can't `return`."), vec![String::from("A function that says `-> never` never comes back to its caller; a `return` would (ADR-never-v1).")], Some(String::from("Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back."))));
         return;
     }
-    if !lending && !refused && !expected.is_a_view() && value.is_some() { state.a_proved_base_given_back(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }, &found); }
+    if !lending && !refused && !expected.is_a_view() && value.is_some() {
+        state.a_proved_base_given_back(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }, &found);
+        state.a_lent_base_given_back(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }, &found, span);
+    }
     if !lending && !refused && value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
         if check_core_a_lent_tuple_handed_back(state, world, given, &found, &expected, span) { return; }

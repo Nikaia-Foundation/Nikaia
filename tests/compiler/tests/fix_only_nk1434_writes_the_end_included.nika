@@ -1,0 +1,26 @@
+// `nikaia fix --only NK1434` writes the `=` a bare range leaves out, in every
+// place a range stands, and the program prints what it printed (ADR-patterns-v1
+// D29, D30).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write("main.nika", tmp, "fn main() throws {\n\tlet xs = [1, 2, 3, 4]\n\tfor i in 0..2 {\n\t\tprintln(f\"{i} {xs[..i].len()} {xs[i..].len()} {(0..i).sum()}\")\n\t}\n\tprintln(match 'x' {\n\t\t'a'..'z' => \"letter\",\n\t\telse => \"sign\",\n\t})\n}\n")
+	let file = f"{tmp.path().to_text()}/main.nika"
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", "--only", "NK1434", file.clone()]).run()
+	print(f"--only NK1434: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"the same: {before.stdout == after.stdout}")
+	print(after.stdout)
+}

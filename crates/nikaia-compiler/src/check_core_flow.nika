@@ -2415,7 +2415,8 @@ fn check_core_flow_arm[H: CheckHost](
 	span: ref Span,
 ) -> Ty? sync {
 	// **Every alternative of an or-pattern binds the same names** (ADR-patterns-v1 D1).
-	state.an_or_pattern_that_binds_unevenly(world, arm.pattern, span)
+	let over_error = check_core_flow_variable(world, value) == "error"
+	state.an_or_pattern_that_binds_unevenly(world, arm.pattern, over_error, span)
 	a_pattern_range_without_a_value(state, world, host, arm.pattern, span)
 	state.a_pattern_naming_a_member_a_type_does_not_have(world, arm.pattern, span)
 	state.a_pattern_inside_a_box(world, arm.pattern, span)
@@ -3623,10 +3624,13 @@ fn check_core_flow_hands_back_a_word(
 
 /// Whether a handler of type `value` hands back `null` beside a guarded
 /// `answers` that is known and not `T?` (#884): `null`, or a `T?` of the
-/// guarded type.
+/// guarded type. So is one beside a number whose type its uses decide
+/// (ADR-285 D1, #5906), as the call of a generic function hands back.
 fn check_core_flow_widened_by_null(
 	mut state: CheckState,
+	world: ref CheckWorld,
 	value: ref Ty,
+	guarded_expr: ref Expr,
 	answers: ref Ty,
 ) -> bool sync {
 	let guarded = answers.unseen()
@@ -3635,7 +3639,7 @@ fn check_core_flow_widened_by_null(
 		Ty::Nullable(_) => true,
 		else => false,
 	}
-	if guarded.is_open() || already {
+	if already || guarded.is_open() && !state.number_shaped(world, guarded_expr) {
 		return false
 	}
 	return match given {
@@ -3984,6 +3988,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 		state.nothing_here_can_fail(guarded, task, per_task, grouped, span)
 	}
 	let id = state.a_new_binding()
+	state.flow.caught_names.insert(id)
 	state.scope.push([CheckLocal::free("error", caught, id)])
 	// **A set that cannot be named is open** (ADR-351 D4): a `match` over it
 	// covers nothing without `else`, as one over several types does.
@@ -4132,7 +4137,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// 7.1, #884), as a `null` arm of an `if` does: the guarded value is
 	// `Some`. A `T` that is already `T?` stays `T?` and fits below.
 	if !state.block_leaves(world, handler)
-		&& check_core_flow_widened_by_null(state, value, answers) {
+		&& check_core_flow_widened_by_null(state, world, value, guarded_expr, answers) {
 		state.facts.nullable_catches.insert(node_key(guarded_expr))
 		return Ty::Nullable(answers.clone())
 	}

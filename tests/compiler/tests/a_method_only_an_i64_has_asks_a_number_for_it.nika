@@ -1,0 +1,27 @@
+// A method a trait of the program's gives `i64` is a use of an untyped number
+// that asks for one (ADR-285 D24, #5393).
+
+trait Two {
+	fn two(ref self) -> i64
+	fn plus(ref self, n: i64) -> i64
+}
+
+impl Two for i64 {
+	fn two(ref self) -> i64 {
+		self + 1
+	}
+
+	fn plus(ref self, n: i64) -> i64 {
+		self + n
+	}
+}
+
+fn main() throws {
+	let s = 3
+	println(s.two())
+	let xs = [1, 2]
+	println(xs[0].two())
+	for x in xs {
+		println(x.plus(4000000000))
+	}
+}

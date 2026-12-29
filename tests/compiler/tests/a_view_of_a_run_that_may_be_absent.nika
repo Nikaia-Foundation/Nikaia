@@ -85,7 +85,7 @@ fn main() throws {
 		println(text)
 	}
 	let v = [1, 2, 3]
-	println(f"{size(v)} {size(v[0..1])} {size(null)} {size(maybe(2))}")
+	println(f"{size(v)} {size(v[0..=1])} {size(null)} {size(maybe(2))}")
 	println(f"{size(pick(v, true))} {size(pick(v, false))} {size(part(v).run)}")
 	let whole: ref Array[i64]? = v
 	let array: Array[i64, 2] = [8, 9]

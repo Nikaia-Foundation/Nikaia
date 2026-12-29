@@ -287,7 +287,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     if result.is_none() { check_core_stmt_tail_catches_unused(state, body); }
                     let outer_std = state.flow.at_a_std_lambda;
                     state.flow.at_a_std_lambda = !declared_here && callee.is_some();
-                    let (came_to, paused) = check_core_lambda(state, world, host, id, params, mutable, body, given, &CheckPromises { may_pause: pauses, may_fail: fails }, span);
+                    let (came_to, paused) = ({ let __nikaia_arg8 = &CheckPromises { may_pause: pauses, may_fail: fails, met_at_call: fails && !state.flow.through_lambdas.contains(&id) }; check_core_lambda(state, world, host, id, params, mutable, body, given, __nikaia_arg8, span) });
                     state.flow.at_a_std_lambda = outer_std;
                     if runs { check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from); } else {
                         let outer: Option<String> = state.an_outer_binding_changed(bound_from, floor);
@@ -696,8 +696,41 @@ pub(crate) fn check_core_argument_fits<H: CheckHost>(state: &mut CheckState, wor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_running_told(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], patterns: &[Ty], said: &[String], bound: &mut collections::BTreeMap<String, Ty>) -> bool {
+    let mut told = false;
+    for (arg, pattern) in args.iter().zip(patterns.iter()) {
+        let (names, types) = match arg {
+            Expr::Closure { params, types, .. } => (&(params)[..], &(types)[..]),
+            _ => continue,
+        };
+        let wanted = match pattern {
+            Ty::Fn { params, .. } => params,
+            _ => continue,
+        };
+        let written: Vec<Option<Ty>> = check_core_ops_written(world, types, names.len() as i64);
+        for (own, want) in written.iter().zip(wanted.iter()) {
+            let ty: &Ty = match own { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let name: String = match want {
+                Ty::Var { name, view } => { let view = *view; if view { continue; } else { nikaia_std::block::Text::from(name.to_string()) } },
+                _ => continue,
+            };
+            let now: Ty = match match bound.get(nikaia_std::index::as_text(&name)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if nikaia_std::list::contains(&said, &name) || wholly_known(&now) || !wholly_known(ty) || !now.fits(ty) { continue; } ::core::mem::drop(now);
+            bound.insert(name, ty.clone());
+            told = true;
+        }
+    }
+    told
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], patterns: &[Ty], bound: &mut collections::BTreeMap<String, Ty>, expected: &mut Vec<Ty>, declared_here: bool, callee: Option<&FnContract>, span: &Span) -> Vec<Ty> {
+    let said: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bound.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
@@ -721,7 +754,8 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
         if ((at) as usize) < patterns.len() {
             let before = bound.len() as i64;
             bind(unsafe { nikaia_std::proven::read(&patterns, (at) as usize) }, unsafe { nikaia_std::proven::read(&out, (at) as usize) }, bound);
-            if (bound.len() as i64) > before {
+            let told = check_core_args_running_told(world, args, patterns, &said, bound);
+            if told || (bound.len() as i64) > before {
                 let mut later: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 while later < expected.len() as i64 && later < patterns.len() as i64 {
                     { let __nikaia_stored = substitute(unsafe { nikaia_std::proven::read(&patterns, (later) as usize) }, &bound); unsafe { nikaia_std::proven::write(&mut *expected, (later) as usize, __nikaia_stored) }; }
@@ -870,7 +904,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = writing;
     let outer_inside = state.inside_a_door;
     state.inside_a_door = true;
-    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true }, span); ::core::mem::drop(held);
+    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true, met_at_call: false }, span); ::core::mem::drop(held);
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }
@@ -1413,6 +1447,19 @@ pub(crate) fn check_core_args_code_said(state: &mut CheckState, current: &str, p
     state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
 }
 
+pub(crate) fn check_core_args_field_set(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, key: &str) -> Option<Vec<String>> {
+    if world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) || world.own.types.contains_key(nikaia_std::index::as_text(&owner)) {
+        return match *nikaia_std::index::get(&world.own.code_throws, key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+    }
+    Some(nikaia_std::index::or(match *nikaia_std::index::get(&world.library.code_throws, key) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![String::from("?")].into()))
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
@@ -1422,7 +1469,8 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
         Ty::Fn { ref params, ref result, is_sync, can_throw, .. } => {
             let result = nikaia_std::boxed::open(result);
             let pauses: bool = !is_sync;
-            let fails: bool = can_throw;
+            let mut fails: bool = can_throw;
+            let mut placed = false;
             let found = check_core_arguments_to_code(state, world, host, args, params, world.words.resolve(method), span);
             check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span); ::core::mem::drop(found);
             match on {
@@ -1434,6 +1482,7 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
                             None => None,
                         }, || "".into());
                         check_core_args_a_field_called(state, &current, &key);
+                        placed = world.own.types.contains_key(nikaia_std::index::as_text(&name));
                     }
                     if world.own.code_locks.contains_key(nikaia_std::index::as_text(&key)) {
                         let holds = match (*nikaia_std::index::get(&world.own.code_locks, &key)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1442,11 +1491,15 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
                         state.a_lock_inside_a_lock(&key, &holds, span);
                         state.inside_a_door = own;
                     }
-                    if world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) {
-                        let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let set: Option<Vec<String>> = if fails { check_core_args_field_set(world, name, &key) } else { None };
+                    if set.is_some() {
                         let mut contract = FnContract::empty();
-                        contract.fails_with = set.copy_owned();
+                        contract.fails_with = set.unwrap();
                         state.may_fail_here(world, host, &key, &contract, span);
+                        if contract.fails_with.is_empty() {
+                            fails = false;
+                            state.facts.sure_calls.insert(id_of(receiver) as i64);
+                        }
                     }
                 },
                 _ => { },
@@ -1457,7 +1510,7 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
-                check_core_args_code_said(state, &current, pauses, fails);
+                check_core_args_code_said(state, &current, pauses, fails && !placed);
             }
             if fails {
                 state.flow.fallible_methods.insert(id_of(receiver) as i64);

@@ -46,8 +46,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 pub mod assets;
 pub mod ast;
-#[doc(hidden)]
-pub mod baton;
 pub mod bounds;
 pub mod bounds_report;
 pub mod build_env;

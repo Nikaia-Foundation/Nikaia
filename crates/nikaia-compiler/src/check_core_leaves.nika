@@ -2317,6 +2317,14 @@ fn check_core_lambda[H: CheckHost](
 		caught: false,
 		promised: promised.clone(),
 	}
+	// **Handing code over calls nothing** (ADR-351 D2, #5911): under a type
+	// that says `throws` the failure is the code's, met where it is called.
+	let was_value = state.flow.fails_as_a_value
+	let enclosing: CheckGuarded? = state.flow.guarded?.clone()
+	if promised.met_at_call {
+		state.flow.fails_as_a_value = true
+		state.flow.guarded = null
+	}
 	let outer = check_core_lambda_enter(state)
 	let walked = check_core_block(state, world, host, body)
 	state.a_map_read_handed_back(world, walked, body)
@@ -2324,6 +2332,10 @@ fn check_core_lambda[H: CheckHost](
 	let tail = check_core_lambda_leave(state, outer, walked, body)
 	if state.flow.last_lambda_returns.len() > 0 {
 		state.flow.lambda_gives.insert(id, state.flow.last_lambda_returns.clone())
+	}
+	if promised.met_at_call {
+		state.flow.fails_as_a_value = was_value
+		state.flow.guarded = enclosing
 	}
 	let seen: CheckHanded? = state.handed_over?.clone()
 	state.handed_over = outer_handed
@@ -2812,11 +2824,16 @@ fn check_core_returned_for_nothing(mut state: CheckState, found: ref Ty, span: r
 /// it, which is no `return` or another one.
 fn check_core_a_return_lent(
 	mut state: CheckState,
+	world: ref CheckWorld,
 	given: ref Expr,
 	span: ref Span,
 	in_an_expression: bool,
 ) sync {
-	if in_an_expression {
+	if state.a_name_of_a_part_that_may_change(world, check_peeled(given)) {
+		// **A part a `match` bound in a `mut` place is a `&mut` below**: what
+		// it points to is lent, since a view of the name ends with the arm.
+		state.facts.lent_heads.insert(node_key(check_peeled(given)))
+	} else if in_an_expression {
 		state.facts.lent_reads.insert(node_key(given))
 	} else {
 		state.facts.lent_returns.insert(span.start as i64)
@@ -2856,7 +2873,7 @@ fn check_core_returns[H: CheckHost](
 			lending = ty == a_string_type()
 		}
 		if lending {
-			check_core_a_return_lent(state, given, span, in_an_expression)
+			check_core_a_return_lent(state, world, given, span, in_an_expression)
 		}
 		match given {
 			Expr::Unary { op, expr, .. } => {
@@ -2932,7 +2949,7 @@ fn check_core_returns[H: CheckHost](
 		if !lending
 			&& state.a_made_element_lent(world, given, state.expected?.clone() ?? Ty::Unknown) {
 			lending = true
-			check_core_a_return_lent(state, given, span, in_an_expression)
+			check_core_a_return_lent(state, world, given, span, in_an_expression)
 		}
 		// **A `T?` lent into a `ref T?` result is the option of a view**
 		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
@@ -3007,6 +3024,7 @@ fn check_core_returns[H: CheckHost](
 	}
 	if !lending && !refused && !expected.is_a_view() && value != null {
 		state.a_proved_base_given_back(world, value ?? return, found)
+		state.a_lent_base_given_back(world, value ?? return, found, span)
 	}
 	if !lending && !refused && value != null {
 		let given = value ?? return
