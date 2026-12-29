@@ -1,0 +1,37 @@
+// `known => known.merge(e)` over a field of `mut self` reached rustc (#5897)
+//
+// The arm takes the whole value out of the nullable field and gives it to a
+// method that keeps its receiver; the field is written again before the
+// function leaves (ADR-views-v5 D18, D20, D33). Given to a `keep` parameter it
+// worked, given as the receiver rustc refused the lowered file (`NK1343`).
+pub struct Err1 {
+	pub offset: i64,
+	pub words: Vec[String],
+}
+
+impl Err1 {
+	pub fn merge(keep self, keep other: Err1) -> Err1 sync {
+		return if self.offset > other.offset { self } else { other }
+	}
+}
+
+pub struct Cx {
+	furthest: Err1?,
+}
+
+impl Cx {
+	pub fn hold(mut self, keep e: Err1) sync {
+		self.furthest = match self.furthest {
+			null => e,
+			known => known.merge(e),
+		}
+	}
+}
+
+fn main() throws {
+	let mut c = Cx { furthest: null, }
+	c.hold(Err1 { offset: 1, words: ["a"], })
+	c.hold(Err1 { offset: 3, words: ["b"], })
+	c.hold(Err1 { offset: 2, words: ["c"], })
+	println(f"{c.furthest?.offset ?? 0}")
+}

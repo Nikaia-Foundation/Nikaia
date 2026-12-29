@@ -1,0 +1,17 @@
+// Whether a `match` is whole does not depend on the arguments
+// (#6212, ADR-generic-enums-v1 D3).
+
+enum Outcome[E] {
+	Backtrack(E),
+	Cut(E),
+}
+
+fn read(o: Outcome[i64]) -> i64 {
+	return match o {
+		Outcome::Cut(n) => n,
+	}
+}
+
+fn main() throws {
+	println(f"{read(Outcome::Cut(1))}")
+}

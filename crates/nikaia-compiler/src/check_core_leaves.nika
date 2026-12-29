@@ -2051,7 +2051,7 @@ fn check_core_holes_an_empty_element(
 		else => return none,
 	}
 	let at = check_core_expr_empty_list(state, name)
-	if at < 0 || state.flow.empty_maps.contains(at) {
+	if at < 0 || state.flow.empty_maps.contains(at) || state.flow.empty_arguments.contains_key(at) {
 		return none
 	}
 	let held: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return none

@@ -1,0 +1,32 @@
+// A trait method with a type parameter of its own could not be called through a bound (#5897)
+//
+// `with_context[R]` answers what its body answers. Called on a `C: Ctx`, the
+// `R` was read as a type named `R`, and the call was refused with `NK1104`.
+// The trait's contract carries the method's own parameters like any other
+// function's.
+pub struct Cx {
+	pub n: i64,
+}
+
+pub trait Ctx {
+	fn with_context[R](mut self, body: fn(mut cx: Cx) -> R sync) -> R sync
+}
+
+impl Ctx for Cx {
+	fn with_context[R](mut self, body: fn(mut cx: Cx) -> R sync) -> R sync {
+		return body(self)
+	}
+}
+
+fn go[C: Ctx](mut c: C) -> i64 sync {
+	return c.with_context(fn(mut cx) {
+		cx.n += 1
+		cx.n
+	})
+}
+
+fn main() throws {
+	let mut c = Cx { n: 1, }
+	println(go(c))
+	println(c.n)
+}

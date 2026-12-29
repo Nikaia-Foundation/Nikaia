@@ -278,6 +278,91 @@ impl CheckComparable {
 		return false
 	}
 
+	/// `implements` for a type with its arguments: `impl[T: Eq] Eq for
+	/// Shelf[T]` says nothing of a `Shelf[Plain]` (ADR-295 D20).
+	fn implements_for(
+		ref self,
+		trait_name: String,
+		name: String,
+		args: ref Vec[Ty],
+		mut seen: collections::BTreeSet[String],
+	) -> bool {
+		if !self.implements(trait_name, name) {
+			return false
+		}
+		let key = f"{trait_name} for {name}"
+		let heads = self.own.impl_heads[key] ?? self.library.impl_heads[key] ?? return true
+		let ty = Ty::Named { name: name.clone(), args: args.clone(), view: false }
+		let scope: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+		for written in heads {
+			let head = impl_head_read(written)
+			let mut slots: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+			if head_fits(head.target, ty, scope, slots) && self.head_holds(head, slots, seen) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// The note on an `impl` that holds for other arguments than the type's;
+	/// the general one where there is none.
+	fn why_not(ref self, trait_name: String, ty: ref Ty, general: String) -> String {
+		let name = match ty {
+			Ty::Named { name, .. } => name.clone(),
+			else => return general.clone(),
+		}
+		if !self.implements(trait_name, name) {
+			return general.clone()
+		}
+		let key = f"{trait_name} for {name}"
+		let heads = self.own.impl_heads[key]
+			?? self.library.impl_heads[key]
+			?? return general.clone()
+		let shown: Vec[String] = heads.iter().map(fn(h) {
+			f"`{impl_head_read(h).shown()}`"
+		}).collect()
+		return f"`{trait_name}` is implemented only for {shown.join(" and ")}."
+	}
+
+	// Whether what each parameter of a head stands for meets its bounds.
+	fn head_holds(
+		ref self,
+		head: ref ImplHead,
+		slots: ref collections::BTreeMap[String, Ty],
+		mut seen: collections::BTreeSet[String],
+	) -> bool {
+		let scope: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+		for (parameter, bounds) in head.parameters {
+			let ty = slots.get(parameter) ?? continue
+			for bound in bounds {
+				let held = if self.own.traits.contains_key(bound) {
+					self.is_a(ty, bound)
+				} else if bound == "Eq" {
+					self.asking(ty, CompareStrength::Totally, seen)
+				} else if bound == "Ord" {
+					self.asking(ty, CompareStrength::Orders, seen)
+				} else if bound == "Hash" {
+					self.asking(ty, CompareStrength::Hashes, seen)
+				} else { bound != "Clone" || self.clones(ty, scope) }
+				if !held {
+					return false
+				}
+			}
+		}
+		return true
+	}
+
+	// Whether a type has an `impl` of a trait the program declares; what is no
+	// named type is not refused here (Part III C.4).
+	fn is_a(ref self, ty: ref Ty, trait_name: String) -> bool {
+		let name = match ty {
+			Ty::Named { name, .. } => name.clone(),
+			else => return true,
+		}
+		let types = self.own.implementations.get(trait_name) ?? return false
+		return types.contains(name)
+	}
+
 	/// `seen` is the types already being asked about, so a type that holds
 	/// itself answers once rather than forever.
 	fn asking(
@@ -369,16 +454,16 @@ impl CheckComparable {
 				// **A hand-written hash answers; a hand-written equality
 				// alone refuses** (ADR-010 D11, D12): a hash derived from the
 				// fields would disagree with it.
-				if self.implements("Hash", name) {
+				if self.implements_for("Hash", name, args, seen) {
 					return true
 				}
-				if self.implements("Eq", name) {
+				if self.implements_for("Eq", name, args, seen) {
 					return false
 				}
 			} else if how == CompareStrength::Orders || how == CompareStrength::Ranks {
-				return self.implements("Ord", name)
+				return self.implements_for("Ord", name, args, seen)
 			} else if self.implements("Eq", name) {
-				return true
+				return self.implements_for("Eq", name, args, seen)
 			}
 		}
 		if self.structs.contains_key(name) {
@@ -429,18 +514,18 @@ impl CheckComparable {
 		// of this package does (ADR-traits-order-v1 D5, ADR-010 D12, #2031): its ledger
 		// records the `impl`, and its type has no derive to stand for it.
 		if how == CompareStrength::Hashes {
-			if self.implements("Hash", name) {
+			if self.implements_for("Hash", name, args, seen) {
 				return true
 			}
-			if self.implements("Eq", name) {
+			if self.implements_for("Eq", name, args, seen) {
 				return false
 			}
 		} else if how == CompareStrength::Orders || how == CompareStrength::Ranks {
-			if self.implements("Ord", name) {
+			if self.implements_for("Ord", name, args, seen) {
 				return true
 			}
 		} else if self.implements("Eq", name) {
-			return true
+			return self.implements_for("Eq", name, args, seen)
 		}
 		// A type whose parts are Rust: the column, whose absence is no.
 		for ledger in [self.own, self.library] {
@@ -585,9 +670,9 @@ fn compare_refusal(
 ) -> CheckFinding? {
 	let mut found: String = ""
 	if !asking.of(left) {
-		found = left.shown()
+		found = left.in_words()
 	} else if !asking.of(right) {
-		found = right.shown()
+		found = right.in_words()
 	}
 	if found == "" {
 		return null
@@ -597,7 +682,7 @@ fn compare_refusal(
 		"NK1188",
 		span,
 		f"You can't compare two `{found}` values with `==`.",
-		[note],
+		[asking.why_not("Eq", if asking.of(left) { right } else { left }, note)],
 		"Compare the parts that matter, or give the type a method that says what being equal means for it.",
 	)
 }
@@ -615,20 +700,25 @@ fn compare_order_refusal(
 ) -> CheckFinding? {
 	let mut found: String = ""
 	if !asking.ranks(left) {
-		found = left.shown()
+		found = left.in_words()
 	} else if !asking.ranks(right) {
-		found = right.shown()
+		found = right.in_words()
 	}
 	if found == "" {
 		return null
 	}
 	let note: String = "A number, a `String`, a `bool`, a `scalar`, and a tuple, list or option of those have an order. A `struct` or an `enum` you declare has one only through `impl Ord`, and a type from a library only where its ledger says `orders = true`."
+	let why = asking.why_not("Ord", if asking.ranks(left) { right } else { left }, note)
+	// An `impl` with a condition is there already, and a second is no way out.
+	let help = if why == note {
+		f"Compare the parts that matter, or write `impl Ord for {found} {{ … }}` where it is your type."
+	} else { "Compare the parts that matter." }
 	return check_refusal(
 		"NK1188",
 		span,
 		f"You can't order two `{found}` values with `{op}`.",
-		[note],
-		f"Compare the parts that matter, or write `impl Ord for {found} {{ … }}` where it is your type.",
+		[why],
+		help,
 	)
 }
 

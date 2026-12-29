@@ -81,13 +81,13 @@ fn main() throws {
 	checked(
 		tmp,
 		"described",
-		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nfn measured[T: shapes::Area](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
+		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nimpl shapes::Named for Square {\n\tfn name(ref self) -> String {\n\t\treturn \"square\"\n\t}\n}\n\nfn measured[T: shapes::Area](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
 	)
 	let lib = fs::read_to_string("rs/src/lib.rs", tmp)
 	fs::write("rs/src/lib.rs", tmp, f"{lib}\n// Changed since the review.\n")
 	checked(
 		tmp,
 		"moved",
-		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nfn measured[T: shapes::Area](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
+		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nimpl shapes::Named for Square {\n\tfn name(ref self) -> String {\n\t\treturn \"square\"\n\t}\n}\n\nfn measured[T: shapes::Area](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
 	)
 }

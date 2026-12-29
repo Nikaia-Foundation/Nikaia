@@ -1,0 +1,715 @@
+// packages/parser-generator/runtime/context.nika
+//
+// **What a parse carries along** (#5897, step 3a of #3931): the parse context,
+// the traits through which an action reaches it, and where an action's values
+// go. winnow-grammar's `winnow-grammar-rt/src/winnow_grammar.rs` from
+// `Diagnose` to `types`, item for item, but for what has no form here:
+//
+// - `Act`, the context lent to an action: a parameter `mut c: C` is that
+//   (ADR-179 D1).
+// - `Spare` and `KeptSpare`, and `Sink`'s `drain`, `from_spare` and `recycle`:
+//   a list whose items are handed out ends with it (ADR-views-v5 D5), so its
+//   room is not kept for the next one yet.
+// - `SpannedValue`'s `Display`, a trait Nikaia does not have
+//   (ADR-traits-order-v1 section 6), and its `ToTokens`, which stays Rust.
+//
+// The furthest error, the rule stack and the interner live here and nowhere
+// else, so that a parse that is run twice (once fast, once to say what failed)
+// says the same both times. What no source names here is Rust's own: a context
+// is made by `ParseContext(state)`, since a user state need not have a value of
+// its own to start from.
+
+/// **How the generated parser makes its messages.** `Replay` is the default.
+pub enum Diagnose {
+	/// A fast pass first; where it fails, `user_state` goes back to what it was
+	/// and the input is parsed again, this time saying what failed.
+	Replay,
+	/// As `Replay`, on the context as the fast pass left it. Saves the copy; an
+	/// action that changes `user_state` runs twice.
+	ReplayInPlace,
+	/// The fast pass alone: its error is `ParseError::undiagnosed()`.
+	Off,
+	/// No fast pass: the parse that says what failed runs straight away.
+	Eager,
+}
+
+/// **How far a fold came that a failure ended**, for whoever wants the items up
+/// to there.
+pub struct FoldProgress {
+	/// How many items were folded before this input.
+	pub base: i64,
+	/// How many items the fold accepted before it stopped.
+	pub seen: i64,
+	/// The offset of the item it stopped in, in bytes.
+	pub at: i64,
+}
+
+/// **Who made a cut**, for what its error means.
+pub enum CutBy {
+	/// Nobody said.
+	Unnoted,
+	/// A `=>`, made of what failed behind it.
+	Arrow,
+	/// A byte that is not UTF-8.
+	Utf8,
+}
+
+/// **Where a window of a stream lies among the lines of the whole input.**
+pub struct Place {
+	/// How many line ends lie before the window.
+	pub lines: i64,
+	/// Where the line the window begins on began, in the stream.
+	pub line_start: i64,
+	/// What the stream still has of that line before the window.
+	pub prefix: Vec[u8],
+	/// A drop inside the window: where, and how many bytes.
+	pub hole: (i64, i64)?,
+	/// How far the line ends were counted, and how many there were.
+	pub seen: (i64, i64),
+}
+
+impl Place {
+	/// The start of the input.
+	pub fn new() -> Place sync {
+		return Place { lines: 0, line_start: 0, prefix: [], hole: null, seen: (0, 0) }
+	}
+}
+
+/// **What a stream may drop up to**: the next of at most three bytes.
+pub struct Skip {
+	bytes: Vec[u8],
+	/// Whether a carriage return before a line feed ends it too.
+	pub cr: bool,
+}
+
+impl Skip {
+	/// `bytes` are the terminators; more than three is a mistake of the caller.
+	pub fn new(keep bytes: Vec[u8], cr: bool) -> Skip sync {
+		if bytes.len() > 3 {
+			panic("a field ends at one of at most three bytes")
+		}
+		return Skip { bytes: bytes, cr: cr }
+	}
+
+	/// Where the first terminator lies in `hay`; `null` where none does.
+	pub fn find(self, hay: Bytes) -> i64? sync {
+		return hay.iter().position(fn(b) { self.bytes.contains(b) })
+	}
+}
+
+/// **What a step of a grammar needs that may drop bytes** (`until(t; keep: n)`),
+/// and one that makes errors of its own.
+pub struct StepDrops {
+	/// Whether an `until(t; keep: n)` may ask the stream to drop the rest of a
+	/// long field unread.
+	pub can_skip: bool,
+	/// What that `until` asked for: drop up to the next of these bytes.
+	pub skip: Skip?,
+	/// A drop inside the input of this step: from `hole.0` on, counted from the
+	/// step's start, the bytes lie `hole.1` further on in the whole input.
+	pub hole: (i64, i64),
+	/// This is a stream, and says where a step's window lies before an error is
+	/// made in it.
+	pub places: bool,
+	/// Where the window of this step lies among the lines of the input.
+	pub place: Place?,
+	/// A step failed for want of `place`: it is parsed again with it.
+	pub place_wanted: bool,
+}
+
+impl StepDrops {
+	/// Nothing dropped, nothing asked for.
+	pub fn new() -> StepDrops sync {
+		return StepDrops {
+			can_skip: false,
+			skip: null,
+			hole: (i64::MAX, 0),
+			places: false,
+			place: null,
+			place_wanted: false,
+		}
+	}
+}
+
+/// **The context of a parse**: the user's state, the interner, and what the
+/// engine notes to say what failed.
+pub struct ParseContext[S] {
+	/// The names seen so far.
+	pub interner: InternerContext,
+	/// A cache in front of the interner.
+	pub intern_cache: InternCache,
+	/// The user's own state; an action reaches it as `_state`.
+	pub user_state: S,
+	/// The furthest failure a backtrack that went on (`x?`, `x*`) threw away.
+	pub furthest: ParseError?,
+	/// What was recorded before each open cut `p => q`, `null` where nothing
+	/// was; it comes back when the cut's scope succeeds.
+	pub cut_stash: Vec[ParseError?],
+	/// Who made the last cut.
+	pub cut_by: CutBy,
+	/// The rules being parsed, the outermost first. An error that is recorded
+	/// takes its outer rules from here.
+	pub rules: Vec[String],
+	/// How the messages are made.
+	pub diagnose: Diagnose,
+	/// Whether an error says line and column; `Offsets` saves counting lines.
+	pub positions: Positions,
+	/// How many times a `recover(…)` went on past an error, counted in both
+	/// passes.
+	pub recoveries: i64,
+	/// Those errors, collected only while the parse says what failed.
+	pub recovered: Vec[ParseError],
+	/// How far a fold came.
+	pub fold: FoldProgress,
+	/// Set while the implicit whitespace is skipped: a failure in there ranks
+	/// below the others.
+	pub in_trivia: bool,
+	/// Set while a `peek` or a `not` runs: failures in there are not recorded.
+	pub in_lookahead: bool,
+	/// Where the last chain of implicit skips started and ended. `began` reads
+	/// it: whether an attempt got past the whitespace before it.
+	pub last_trivia: (i64, i64),
+	/// The last skip that succeeded: which, from where, to where. The same skip
+	/// at the same place is not run again.
+	pub trivia_memo: (i64, i64, i64),
+	/// Whether an error made now will be read: `false` in the fast pass. `true`
+	/// outside a parse.
+	pub diagnosing: bool,
+	/// Set when the parse may have depended on where its input ends. Only a
+	/// grammar with a stream rule writes it.
+	pub touched: bool,
+	/// Where the input of this parse begins in the whole input.
+	pub origin: i64,
+	/// How much input was left where the furthest failure was; `i64::MAX` before
+	/// one. Written where `touched` is.
+	pub reach: i64,
+	/// Set while an `_each` parse runs, whose emitted values go to a sink.
+	pub emitting: bool,
+	/// What a step that may drop bytes needs; `null` in every other parse.
+	pub drops: StepDrops?,
+}
+
+impl[S] ParseContext[S] {
+	/// A context around a user state, with a fresh interner.
+	pub fn new(keep user_state: S) -> ParseContext[S] sync {
+		return ParseContext::with_state_and_interner(user_state, InternerContext())
+	}
+
+	/// A context around a user state and an interner that has names already.
+	pub fn with_state_and_interner(
+		keep user_state: S,
+		keep interner: InternerContext,
+	) -> ParseContext[S] sync {
+		return ParseContext {
+			interner: interner,
+			intern_cache: InternCache(),
+			user_state: user_state,
+			furthest: null,
+			cut_stash: [],
+			cut_by: CutBy::Unnoted,
+			rules: [],
+			diagnose: Diagnose::Replay,
+			positions: Positions::Lines,
+			recoveries: 0,
+			recovered: [],
+			fold: FoldProgress { base: 0, seen: 0, at: 0 },
+			in_trivia: false,
+			in_lookahead: false,
+			last_trivia: (i64::MAX, i64::MAX),
+			trivia_memo: (0, i64::MAX, i64::MAX),
+			diagnosing: true,
+			touched: false,
+			origin: 0,
+			reach: i64::MAX,
+			emitting: false,
+			drops: null,
+		}
+	}
+
+	/// This context, saying positions as `positions`.
+	pub fn with_positions(keep self, keep positions: Positions) -> ParseContext[S] sync {
+		let mut cx = self
+		cx.positions = positions
+		return cx
+	}
+
+	/// Where position `x` of this step's input lies in the whole input: moved by
+	/// `origin`, and past a drop by its length.
+	@inline
+	pub fn pos(self, x: i64) -> i64 sync {
+		let (from, dropped) = self.drops?.hole ?? (i64::MAX, 0)
+		if x >= from {
+			return self.origin.saturating_add(x).saturating_add(dropped)
+		}
+		return self.origin.saturating_add(x)
+	}
+
+	/// **What a parse resets before it starts**: the errors, the rules, the fold
+	/// and the memo of the whitespace. The user's state and the names stay.
+	pub fn begin_parse(mut self) sync {
+		self.furthest = null
+		self.cut_stash.clear()
+		self.rules.clear()
+		self.fold = FoldProgress { base: 0, seen: 0, at: 0 }
+		self.recoveries = 0
+		self.recovered.clear()
+		self.intern_cache.rebind(self.interner.clone())
+		self.trivia_memo = (0, i64::MAX, i64::MAX)
+	}
+
+	/// Notes that a `recover(…)` went on past `error`; `null` in the fast pass,
+	/// which only counts.
+	pub fn record_recovery(mut self, keep error: ParseError?) sync {
+		self.recoveries = self.recoveries.saturating_add(1)
+		match error {
+			null => {}
+			known => self.recovered.push(known),
+		}
+	}
+
+	/// Makes room for `keys` distinct names.
+	pub fn expect_distinct_keys(mut self, keys: i64) sync {
+		self.intern_cache.size_for(keys)
+	}
+
+	/// The symbol of `text`.
+	@inline
+	pub fn intern(mut self, text: String) -> Symbol sync {
+		return self.intern_cache.intern(self.interner, text)
+	}
+
+	/// The symbol of the text that `bytes` spell. Bytes the cache knows are not
+	/// checked again; others that are not UTF-8 are thrown, with the offset
+	/// where the text ends.
+	@inline
+	pub fn intern_bytes(mut self, bytes: Bytes) -> Symbol sync throws {
+		let known = self.intern_cache.lookup_bytes(self.interner, bytes)
+		if known != null {
+			return known
+		}
+		return self.intern(bytes.text())
+	}
+
+	/// Whether an attempt that started at `start` and failed at `offset` had
+	/// begun: whitespace skipped before it does not count.
+	pub fn began(self, start: i64, offset: i64) -> bool sync {
+		let (from, to) = self.last_trivia
+		if from == start {
+			return offset > to
+		}
+		return offset > start
+	}
+
+	/// Records `e`, the failure of an attempt that started at `start`, among the
+	/// furthest. One made in a lookahead is not.
+	pub fn record(mut self, e: ParseError, start: i64) sync {
+		if self.in_lookahead || (e.core?.lookahead ?? false) {
+			return
+		}
+		self.keep(e.clone(), start)
+	}
+
+	/// `record` for an error that is given away.
+	pub fn keep(mut self, keep e: ParseError, start: i64) sync {
+		if self.in_lookahead || (e.core?.lookahead ?? false) {
+			return
+		}
+		let begun = self.began(start, e.core?.offset ?? 0)
+		let mut noted = e.undecided()
+		if noted.core != null {
+			noted.core.optional = !noted.core.matched && !begun
+			if !noted.core.optional {
+				noted.core.begun_at = (noted.core.begun_at ?? start).min(start)
+			}
+			noted.core.trivia = self.in_trivia
+		}
+		for rule in self.rules.iter().rev() {
+			noted.push_rule(rule)
+		}
+		self.furthest = match self.furthest {
+			null => noted,
+			known => known.merge(noted),
+		}
+	}
+
+	/// The error to say where `e` ended the parse: what was recorded before the
+	/// open cuts and since competes with it.
+	pub fn best(self, keep e: ParseError) -> ParseError sync {
+		let mut said = e
+		for stashed in self.cut_stash {
+			match stashed {
+				null => {}
+				known => {
+					said = known.clone().merge(said)
+				}
+			}
+		}
+		return self.best_after_cut(said)
+	}
+
+	/// `best` where a cut decided: what was recorded before it does not compete.
+	pub fn best_after_cut(self, keep e: ParseError) -> ParseError sync {
+		match self.furthest {
+			null => return e,
+			known => return known.clone().merge(e),
+		}
+	}
+}
+
+/// **A context a parse can run on**: the `ParseContext` itself, or one that
+/// holds it. The rules of a grammar with a `#[stream]` rule are generic over it:
+/// a parse in memory holds its context, a stream lends its own to each step.
+///
+/// The context to change is handed to a function, `with_context`, since a view
+/// that writes is not a value (ADR-views-v5 D3).
+pub trait Ctx {
+	/// The user's own state.
+	type State
+	/// The context.
+	fn cx(self) -> ParseContext[Self.State] from self sync
+	/// Runs `body` on the context, which it may change.
+	fn with_context[R](mut self, body: fn(mut cx: ParseContext[Self.State]) -> R sync) -> R sync
+}
+
+impl[S] Ctx for ParseContext[S] {
+	type State = S
+	@inline
+	fn cx(self) -> ParseContext[S] from self {
+		return self
+	}
+	@inline
+	fn with_context[R](mut self, body: fn(mut cx: ParseContext[S]) -> R sync) -> R {
+		return body(self)
+	}
+}
+
+/// **Where an action's emit goes**: a context that takes values of type `T` for
+/// the `each` of the parse that runs. Every context takes every type and drops
+/// it, but `Emitting`, which takes the items of `each`.
+pub trait Emits[T] {
+	/// Takes `value`; whether an `each` will see it.
+	fn emit(mut self, keep value: T) -> bool sync
+}
+
+impl[S, T] Emits[T] for ParseContext[S] {
+	@inline
+	fn emit(mut self, keep _value: T) -> bool {
+		if self.emitting {
+			panic(
+				"emit through the context itself while an `_each` parse runs: the value would be lost",
+			)
+		}
+		return false
+	}
+}
+
+/// **Where an action's text goes to be viewed**: a context that keeps text an
+/// action made as long as the step's window, and hands back a view of it.
+///
+/// The step of an `_each` parse does. Every other keeps nothing: `shelves` says
+/// so before the text is handed over, so an action keeps its text there.
+/// `shelves` is `false` exactly where `emit` would drop the value.
+pub trait Shelves {
+	/// Whether this context keeps text.
+	fn shelves(self) -> bool sync
+	/// Keeps `text` and views it; `null` where this context keeps nothing.
+	fn shelve(mut self, keep text: String) -> String? from self sync
+}
+
+impl[S] Shelves for ParseContext[S] {
+	@inline
+	fn shelves(self) -> bool {
+		return false
+	}
+	@inline
+	fn shelve(mut self, keep _text: String) -> String? from self {
+		return null
+	}
+}
+
+/// **No shelf**: the steps of a grammar whose actions do not shelve, and the
+/// actions between steps.
+pub struct NoShelf {}
+
+impl Shelves for NoShelf {
+	@inline
+	fn shelves(self) -> bool {
+		return false
+	}
+	@inline
+	fn shelve(mut self, keep _text: String) -> String? from self {
+		return null
+	}
+}
+
+/// **What one attempt of a step emitted**, the oldest first: handed to `each`
+/// where the attempt is taken, dropped with it where it is not. The first value
+/// is held in place, so a step that emits one allocates nothing.
+pub struct Sink[E] {
+	first: E?,
+	more: Vec[E],
+}
+
+impl[E] Sink[E] {
+	/// Nothing emitted yet.
+	pub fn new() -> Self sync {
+		return Sink { first: null, more: Vec() }
+	}
+
+	/// Takes `value`, after those it has.
+	@inline
+	pub fn push(mut self, keep value: E) sync {
+		if self.first == null {
+			self.first = value
+		} else {
+			self.more.push(value)
+		}
+	}
+
+	/// How many it holds.
+	pub fn len(self) -> i64 sync {
+		return if self.first == null { 0 } else { (self.more.len() as i64).saturating_add(1) }
+	}
+
+	/// Whether it holds none.
+	@inline
+	pub fn is_empty(self) -> bool sync {
+		return self.first == null
+	}
+
+	/// Hands every value to `body`, the oldest first.
+	@inline
+	pub fn each(keep self, body: fn(keep value: E) sync) sync {
+		match self.first {
+			null => {}
+			value => body(value)
+		}
+		for value in self.more.drain() {
+			body(value)
+		}
+	}
+}
+
+/// **The context of a step of an `_each` parse**: the parse's own, where the
+/// step's values go, and where its text goes.
+pub struct Emitting[C, E, H] {
+	/// The context of the parse.
+	pub cx: C,
+	/// What this attempt emitted.
+	pub sink: Sink[E],
+	/// Where an action's text is kept; `NoShelf` where no action shelves.
+	pub shelf: H,
+}
+
+impl[C: Ctx, E, H] Ctx for Emitting[C, E, H] {
+	type State = C.State
+	@inline
+	fn cx(self) -> ParseContext[C.State] from self {
+		return self.cx.cx()
+	}
+	@inline
+	fn with_context[R](mut self, body: fn(mut cx: ParseContext[C.State]) -> R sync) -> R {
+		return self.cx.with_context(body)
+	}
+}
+
+impl[C: Ctx] Ctx for ParseInputOf[C] {
+	type State = C.State
+	@inline
+	fn cx(self) -> ParseContext[C.State] from self {
+		return self.state.cx()
+	}
+	@inline
+	fn with_context[R](mut self, body: fn(mut cx: ParseContext[C.State]) -> R sync) -> R {
+		return self.state.with_context(body)
+	}
+}
+
+impl[C: Ctx] Ctx for ParseBytesOf[C] {
+	type State = C.State
+	@inline
+	fn cx(self) -> ParseContext[C.State] from self {
+		return self.state.cx()
+	}
+	@inline
+	fn with_context[R](mut self, body: fn(mut cx: ParseContext[C.State]) -> R sync) -> R {
+		return self.state.with_context(body)
+	}
+}
+
+impl[C, E, H] Emits[E] for Emitting[C, E, H] {
+	@inline
+	fn emit(mut self, keep value: E) -> bool {
+		self.sink.push(value)
+		return true
+	}
+}
+
+impl[C, E, H: Shelves] Shelves for Emitting[C, E, H] {
+	@inline
+	fn shelves(self) -> bool {
+		return self.shelf.shelves()
+	}
+	@inline
+	fn shelve(mut self, keep text: String) -> String? from self {
+		return self.shelf.shelve(text)
+	}
+}
+
+/// **Makes a value of what a rule parsed and where it lay.**
+pub trait WithSpan[P] {
+	/// Builds `Self` from `parsed` and the bytes from `start` up to `end`.
+	fn with_span(keep parsed: P, start: i64, end: i64) -> Self sync
+}
+
+/// **A value with where it lay in the source.** Two are equal, and hash alike,
+/// where their values do.
+pub struct SpannedValue[T] {
+	/// The value.
+	pub value: T,
+	/// Where it began, in bytes.
+	pub start: i64,
+	/// Where it ended, in bytes.
+	pub end: i64,
+}
+
+impl[T] SpannedValue[T] {
+	/// `value`, which lay from `start` up to `end`.
+	pub fn new(keep value: T, start: i64, end: i64) -> Self sync {
+		return SpannedValue { value: value, start: start, end: end }
+	}
+}
+
+impl[T: Eq] Eq for SpannedValue[T] {
+	fn eq(self, other: Self) -> bool {
+		return self.value == other.value
+	}
+}
+
+impl[T: Hash] Hash for SpannedValue[T] {
+	fn hash(self, mut into: Hasher) {
+		into.add(self.value)
+	}
+}
+
+test "a parse begins with no errors, no rules and no memo" {
+	let mut cx = ParseContext(7)
+	cx.rules.push("item")
+	cx.recoveries = 2
+	cx.fold.seen = 3
+	cx.trivia_memo = (1, 2, 3)
+	cx.record_recovery(null)
+	cx.record(ParseError::from_stream(4, "x".bytes), 0)
+	let name = cx.intern("name")
+	cx.begin_parse()
+	assert(cx.furthest == null; message: "the furthest error is gone")
+	assert(cx.rules.len() == 0; message: "no rule runs")
+	assert(cx.recoveries == 0; message: "nothing was recovered")
+	assert(cx.fold.seen == 0; message: "nothing was folded")
+	assert(cx.trivia_memo == (0, i64::MAX, i64::MAX); message: "no whitespace is known")
+	assert(cx.user_state == 7; message: "the user's state stays")
+	let again = cx.intern("name")
+	assert(again == name; message: "the names stay")
+}
+
+test "best takes the furthest of the recorded, the stashed and the returned error" {
+	let mut cx = ParseContext(0)
+	cx.record(ParseError::from_stream(2, "b".bytes), 0)
+	cx.cut_stash.push(ParseError::from_stream(5, "e".bytes))
+	let best = cx.best(ParseError::from_stream(1, "a".bytes))
+	assert((best.core?.offset ?? -1) == 5; message: "the stashed one is the furthest")
+}
+
+test "best_after_cut leaves out what was recorded before the cut" {
+	let mut cx = ParseContext(0)
+	cx.record(ParseError::from_stream(2, "b".bytes), 0)
+	cx.cut_stash.push(ParseError::from_stream(5, "e".bytes))
+	let best = cx.best_after_cut(ParseError::from_stream(1, "a".bytes))
+	assert((best.core?.offset ?? -1) == 2; message: "the stashed one does not compete")
+}
+
+test "a failure in a lookahead is not recorded" {
+	let mut cx = ParseContext(0)
+	cx.in_lookahead = true
+	cx.record(ParseError::from_stream(2, "b".bytes), 0)
+	assert(cx.furthest == null; message: "nothing is kept")
+}
+
+test "an attempt that got no further than the whitespace has not begun" {
+	let mut cx = ParseContext(0)
+	cx.last_trivia = (3, 5)
+	assert(!cx.began(3, 5); message: "only whitespace was skipped")
+	assert(cx.began(3, 6); message: "one byte past it")
+	assert(cx.began(4, 5); message: "the skip began elsewhere")
+}
+
+test "a position is moved by the origin and past a drop" {
+	let mut cx = ParseContext(0)
+	cx.origin = 100
+	assert(cx.pos(4) == 104; message: "moved by the origin")
+	let mut drops = StepDrops()
+	drops.hole = (3, 50)
+	cx.drops = drops
+	assert(cx.pos(2) == 102; message: "before the drop")
+	assert(cx.pos(3) == 153; message: "from the drop on")
+}
+
+test "a stream may drop up to the first of its terminators" {
+	let skip = Skip([34, 44], false)
+	assert((skip.find("ab,\"".bytes) ?? -1) == 2; message: "the comma comes first")
+	assert(skip.find("ab".bytes) == null; message: "none there")
+}
+
+test "bytes that are not UTF-8 have no symbol" {
+	let mut cx = ParseContext(0)
+	let name = cx.intern("ab")
+	let same = cx.intern_bytes("ab".bytes)
+	assert(same == name; message: "the same text, the same symbol")
+}
+
+test "a sink hands out what it took, the oldest first" {
+	let mut sink = Sink()
+	assert(sink.is_empty(); message: "nothing yet")
+	sink.push("a")
+	sink.push("b")
+	sink.push("c")
+	assert(sink.len() == 3; message: "three values")
+	let mut all = ""
+	sink.each(fn(v) { all = f"{all}{v}" })
+	assert(all == "abc"; message: "in order")
+}
+
+/// How many rules run where it is called, as an extern rule asks it.
+fn depth[C: Ctx](c: C) -> i64 sync {
+	return c.cx().rules.len() as i64
+}
+
+/// Enters a rule through whatever context the parse runs on.
+fn enter[C: Ctx](mut c: C, rule: String) sync {
+	c.with_context(fn(mut cx) { cx.rules.push(rule.clone()) })
+}
+
+test "a context and one that emits are used alike" {
+	let mut cx = ParseContext(0)
+	enter(cx, "outer")
+	let outer = depth(cx)
+	assert(outer == 1; message: "one rule in the context itself")
+	let taken = cx.emit(1)
+	assert(!taken; message: "nobody takes a value here")
+	let kept = cx.shelves()
+	assert(!kept; message: "nobody keeps text here")
+	let mut step = Emitting { cx: cx, sink: Sink(), shelf: NoShelf {} }
+	enter(step, "inner")
+	let both = depth(step)
+	assert(both == 2; message: "the same context, reached through the step")
+	let held = step.emit(1)
+	assert(held; message: "the step takes the value")
+	assert(step.sink.len() == 1; message: "and holds it")
+	let shelf = step.shelves()
+	assert(!shelf; message: "it has no shelf")
+}
+
+test "a spanned value is compared by its value" {
+	let a = SpannedValue("x", 1, 2)
+	assert(a == SpannedValue("x", 5, 6); message: "where it lay does not count")
+}

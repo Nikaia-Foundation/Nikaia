@@ -1,0 +1,33 @@
+error[NK1188]: You can't compare two `Shelf[Plain]` values with `==`.
+   --> tests/an_equality_reads_what_its_impl_holds_for.nika:32:19
+    |
+ 32 | 	println(plain(1) == plain(1))
+    |                   ^^^^^^^^^^^
+    |
+    = note: `Eq` is implemented only for `Shelf[T: Eq]`.
+    = help: Compare the parts that matter, or give the type a method that says what being equal means for it.
+error[NK1188]: You can't order two `Shelf[Plain]` values with `<`.
+   --> tests/an_equality_reads_what_its_impl_holds_for.nika:33:19
+    |
+ 33 | 	println(plain(1) < plain(2))
+    |                   ^^^^^^^^^^
+    |
+    = note: `Ord` is implemented only for `Shelf[T: Ord]`.
+    = help: Compare the parts that matter.
+error[NK1188]: You can't compare two `Shelf[Shelf[Plain]]` values with `==`.
+   --> tests/an_equality_reads_what_its_impl_holds_for.nika:34:46
+    |
+ 34 | 	println(Shelf { item: plain(1), weight: 1 } == Shelf { item: plain(1), weight: 1 })
+    |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Eq` is implemented only for `Shelf[T: Eq]`.
+    = help: Compare the parts that matter, or give the type a method that says what being equal means for it.
+error[NK1188]: You can't compare two `Shelf[f64]` values with `==`.
+   --> tests/an_equality_reads_what_its_impl_holds_for.nika:35:41
+    |
+ 35 | 	println(Shelf { item: 1.5, weight: 1 } == Shelf { item: 2.5, weight: 1 })
+    |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Eq` is implemented only for `Shelf[T: Eq]`.
+    = help: Compare the parts that matter, or give the type a method that says what being equal means for it.
+4 type errors

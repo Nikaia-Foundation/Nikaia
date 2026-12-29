@@ -35,6 +35,8 @@ use nikaia_std::collections;
 use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::raw;
+#[allow(unused_imports)]
+use nikaia_std::text;
 
 #[allow(unsafe_code)]
 mod ascii_lowered {
@@ -59,6 +61,17 @@ mod collect_lowered {
 pub use collect_lowered::*;
 
 #[allow(unsafe_code)]
+mod context_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/context.rs");
+}
+#[allow(unused_imports)]
+pub use context_lowered::*;
+
+#[allow(unsafe_code)]
 mod error_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -68,6 +81,17 @@ mod error_lowered {
 }
 #[allow(unused_imports)]
 pub use error_lowered::*;
+
+#[allow(unsafe_code)]
+mod input_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/input.rs");
+}
+#[allow(unused_imports)]
+pub use input_lowered::*;
 
 #[allow(unsafe_code)]
 mod intern_cache_lowered {
@@ -121,9 +145,17 @@ pub mod collect {
     #[allow(unused_imports)]
     pub use super::{Collect};
 }
+pub mod context {
+    #[allow(unused_imports)]
+    pub use super::{Diagnose, FoldProgress, CutBy, Place, Skip, StepDrops, ParseContext, Ctx, Emits, Shelves, NoShelf, Sink, Emitting, WithSpan, SpannedValue};
+}
 pub mod error {
     #[allow(unused_imports)]
     pub use super::{PRIO_NORMAL, PRIO_LABELED, PRIO_AGGREGATED, PRIO_STRUCTURAL, Positions, Excerpt, ErrorCore, ParseError, next_word, Lines, Diagnostics, EmptyError};
+}
+pub mod input {
+    #[allow(unused_imports)]
+    pub use super::{ParserInput, ParseInputOf, ParseBytesOf, ErrMode, RtError};
 }
 pub mod intern_cache {
     #[allow(unused_imports)]
@@ -148,7 +180,9 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(collect_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(context_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(error_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(input_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -192,4 +226,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d00e63b45b186e7c87a1b621fee3fae96aa4dd5dd20a2ab697ee02d73bb36ba3";
+pub const LOWERED_DIGEST: &str = "9e9e29d6c86a59ccf82906f516ed969122d15aa30409b375e69b587116f838c4";

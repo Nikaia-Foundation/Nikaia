@@ -1,0 +1,19 @@
+error[NK1164]: `print_out` needs a `Report` here, but `Plain` isn't one.
+   --> tests/a_call_without_the_required_trait.nika:36:2
+    |
+ 36 | 	println(print_out(Plain { n: 1 }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `print_out` declares `[R: Report]`, so the type passed has to have `Report`'s methods, and `Plain` doesn't implement it.
+    = note: `Report` requires `Named` and `Counted`, so `Plain` needs an `impl` of each too.
+    = help: Write `impl Report for Plain { … }`, or pass a type that already has one.
+error[NK1164]: `print_out` needs a `Report` here, but `Host` isn't one.
+   --> tests/a_call_without_the_required_trait.nika:37:2
+    |
+ 37 | 	println(print_out(Host { n: 1 }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `print_out` declares `[R: Report]`, so the type passed has to have `Report`'s methods, and `Host` doesn't implement it.
+    = note: `Report` requires `Counted`, so `Host` needs an `impl` of it too.
+    = help: Write `impl Report for Host { … }`, or pass a type that already has one.
+2 type errors

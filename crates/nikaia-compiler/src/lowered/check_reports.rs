@@ -60,7 +60,10 @@ impl CheckState {
             let actual = match a_named_type(held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let of_the_caller = self.type_parameters.contains_key(nikaia_std::index::as_text(&actual));
             for trait_name in traits.iter() {
-                if self.answers_for(world, &actual, trait_name) { continue; }
+                if self.answers_for(world, &actual, trait_name) {
+                    self.a_head_the_argument_does_not_meet(world, key, held, trait_name, span);
+                    continue;
+                }
                 let shape = (trait_name == "Struct" || trait_name == "Enum" || trait_name == "Fn") && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name));
                 let mut message: String = String::from("");
                 let mut note: String = String::from("");
@@ -81,9 +84,20 @@ impl CheckState {
                     way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = actual] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `impl {} for {} {{ … }}`, or pass a type that already has one.", __nikaia_f0, __nikaia_f1);
                     if actual.contains("::") && described_trait(world.library, trait_name) && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = actual] 100 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Record the crate's impl in its description, `[impl.\"{} for {}\"]`, or pass a type that already has one.", __nikaia_f0, __nikaia_f1); }
                 }
-                self.findings.push(check_refusal("NK1164", span, message, vec![note], Some(way_out)));
+                let mut notes: Vec<String> = vec![note];
+                if !shape && !of_the_caller {
+                    let more: Vec<String> = names_with_required(world, &vec![nikaia_std::block::Text::from(trait_name.to_string())]).iter().filter(|&n| { ::core::convert::AsRef::<str>::as_ref(&(n)) != ::core::convert::AsRef::<str>::as_ref(&(trait_name)) && !self.answers_for(world, &actual, n) }).map(|n| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }).collect::<Vec<_>>();
+                    if !more.is_empty() { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = nikaia_std::block::Text::from(more.join(" and ")), __nikaia_f2 = actual, __nikaia_f3 = if more.len() == 1 { "it" } else { "each" }] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` requires {}, so `{}` needs an `impl` of {} too.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); }
+                }
+                self.findings.push(check_refusal("NK1164", span, message, notes, Some(way_out)));
             }
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_head_the_argument_does_not_meet(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, held: &Ty, trait_name: &str, span: &Span) {
+        let said = match unmet_head_of(&world.parts_beside, &self.structs, &self.enums, &self.enum_payloads, &self.struct_parameters, &self.type_parameters, world, held, trait_name) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.findings.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = trait_name, __nikaia_f2 = held.in_words()] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` needs a `{}` here, but `{}` isn't one.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![said.0], Some(said.1)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -91,6 +105,11 @@ impl CheckState {
         for (parameter, trait_name, wanted, given) in unmet.iter() {
             let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let actual = held.shown();
+            let own = a_named_type(held);
+            if own.is_some() && self.type_parameters.contains_key(nikaia_std::index::as_text(&own.as_ref().unwrap())) {
+                self.findings.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = trait_name, __nikaia_f2 = wanted, __nikaia_f3 = actual, __nikaia_f4 = trait_name, __nikaia_f5 = given] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "`{}` needs a `{}[{}]` here, but `{}` is a `{}[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter, __nikaia_f2 = trait_name, __nikaia_f3 = wanted, __nikaia_f4 = actual, __nikaia_f5 = trait_name, __nikaia_f6 = given] 89 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "`{}` declares `[{}: {}[{}]]`, and `{}` is a type this function's caller picks: its bound says `{}[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = actual, __nikaia_f1 = trait_name, __nikaia_f2 = wanted] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `[{}: {}[{}]]` on this function, or pass another type.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
+                continue;
+            }
             self.findings.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = trait_name, __nikaia_f2 = wanted, __nikaia_f3 = actual, __nikaia_f4 = trait_name, __nikaia_f5 = given] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "`{}` needs a `{}[{}]` here, but `{}` is a `{}[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter, __nikaia_f2 = trait_name, __nikaia_f3 = wanted, __nikaia_f4 = trait_name, __nikaia_f5 = actual, __nikaia_f6 = given, __nikaia_f7 = wanted] 104 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7), "`{}` declares `[{}: {}[{}]]`, and a type implements a trait once: the `impl` of `{}` for `{}` writes `[{}]`, not `[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = wanted, __nikaia_f2 = trait_name, __nikaia_f3 = given] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Pass a type whose `impl` writes `{}[{}]`, or bound by `{}[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))));
         }
     }

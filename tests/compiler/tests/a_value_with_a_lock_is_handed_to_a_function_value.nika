@@ -1,0 +1,20 @@
+// A value that holds a lock, handed to a parameter that is a function, was refused with NK2503 (found while building #5897)
+// ADR-303 D7 is for a call nothing describes. A function value's type
+// describes it, and the lambda behind it is walked where it is written.
+struct Names {
+	texts: SharedMut[Vec[String]],
+	pub count: i64,
+}
+
+fn change(mut names: Names, body: fn(mut names: Names) -> i64 sync) -> i64 sync {
+	return body(names)
+}
+
+fn main() throws {
+	let mut names = Names { texts: SharedMut([]), count: 1 }
+	let got = change(names, fn(mut held) {
+		held.count += 1
+		held.count + 1
+	})
+	println(f"{got} {names.count}")
+}

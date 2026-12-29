@@ -1,0 +1,37 @@
+error[NK1435]: `impl Report for Shelf[T]` needs `impl Show for Shelf[T]`, and the one there holds for fewer types.
+   --> tests/an_impl_whose_required_one_holds_for_fewer_types.nika:26:1
+    |
+ 12 | trait Report: Show {
+    |               ---- `Report` requires `Show` here
+    ...
+ 26 | impl Report for Shelf[T] {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Report` requires `Show`.
+    = note: `Show` is implemented for `Shelf[T: Show]`, and `T` isn't declared to be a `Show`.
+    = help: Declare it to be one: `T: Show`.
+error[NK1435]: `impl Cache[i64] for Tray` needs `impl Store[i64] for Tray`, and the one there has other arguments.
+   --> tests/an_impl_whose_required_one_holds_for_fewer_types.nika:66:1
+    |
+ 52 | trait Cache[K]: Store[K] {
+    |                 ----- `Cache` requires `Store` here
+    ...
+ 66 | impl Cache[i64] for Tray {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Cache` requires `Store`.
+    = note: `Tray` implements `Store[String]`, and a type implements a trait once.
+    = help: Make it `impl Store[i64] for Tray`, or change what this `impl` gives its trait.
+error[NK1435]: `impl Bytes for Bin` needs `impl Source for Bin`, and the one there fixes another type.
+   --> tests/an_impl_whose_required_one_holds_for_fewer_types.nika:92:1
+    |
+ 77 | trait Bytes: Source[Item = u8] {
+    |              ------ `Bytes` requires `Source` here
+    ...
+ 92 | impl Bytes for Bin {
+    | ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Bytes` requires `Source`.
+    = note: `impl Source for Bin` fixes `Item = i64`, and `Source[Item = u8]` is required.
+    = help: Write `type Item = u8` in that `impl`.
+3 type errors

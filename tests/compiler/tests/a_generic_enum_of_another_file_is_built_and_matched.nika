@@ -1,0 +1,17 @@
+// An enum with type parameters declared in another file is built, matched and asked for its methods (#6212)
+use compiler_tests
+
+/// What a file reads of another file's enum is its ledger entry, which
+/// carries the parameters (ADR-generic-enums-v1 D5): `src/generic_enum_beside.nika`,
+/// used by `src/generic_enum_beside_caller.nika` and here.
+fn main() throws {
+	let back: compiler_tests::BesideOutcome[i64] = compiler_tests::BesideOutcome::Back(4)
+	println(f"{compiler_tests::beside_sum(back)} {back.waits()}")
+	println(f"{compiler_tests::beside_sum(compiler_tests::beside_cut(2, 5))}")
+	let wait: compiler_tests::BesideOutcome[i64] = compiler_tests::BesideOutcome::Wait
+	println(f"{compiler_tests::beside_sum(wait)} {wait.waits()}")
+	match compiler_tests::beside_cut(f"no {1}", 7) {
+		compiler_tests::BesideOutcome::Cut { why, at } => println(f"{why} at {at}"),
+		else => println("other"),
+	}
+}

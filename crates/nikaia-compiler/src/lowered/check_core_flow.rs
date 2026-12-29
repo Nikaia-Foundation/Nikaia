@@ -815,11 +815,13 @@ pub(crate) fn check_core_flow_variant_set(state: &CheckState, world: &CheckWorld
     let mut set: Vec<i64> = vec![];
     let parts: Vec<MatchPattern> = match check_core_flow_variant_values(pattern) { Some(__nikaia_value) => __nikaia_value, None => return set };
     let key = check_core_flow_variant_key(state, world, pattern, typed);
-    let types: Vec<Ty> = match match *nikaia_std::index::get(&state.variant_parts, &key) {
+    let declared: Vec<Ty> = match match *nikaia_std::index::get(&state.variant_parts, &key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(parts); return set } };
-    if (types.len() as i64) != parts.len() as i64 { ::core::mem::drop(parts); ::core::mem::drop(types); return set; }
+    let bound = state.arguments_of(world, typed);
+    let types: Vec<Ty> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |ty| { substitute(ty, &bound) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    if (types.len() as i64) != parts.len() as i64 { ::core::mem::drop(parts); ::core::mem::drop(declared); ::core::mem::drop(types); return set; }
     for i in 0..types.len() as i64 {
         let nullable = matches!(*unsafe { nikaia_std::proven::read(&types, (i) as usize) }, Ty::Nullable(_));
         let mut covered = false;
@@ -834,7 +836,7 @@ pub(crate) fn check_core_flow_variant_set(state: &CheckState, world: &CheckWorld
             }
         } else if nullable && check_core_flow_a_value_part(state, world, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, unsafe { nikaia_std::proven::read(&types, (i) as usize) }) { covered = true; }
         if covered { set.push(i); }
-    }
+    } ::core::mem::drop(declared);
     set
 }
 
@@ -1151,6 +1153,20 @@ pub(crate) fn check_core_flow_types_nothing(pattern: &MatchPattern) -> bool {
         MatchPattern::Otherwise => true,
         MatchPattern::Path(segments) => segments.len() == 1,
         _ => check_core_flow_a_null_pattern(pattern),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_binds_nothing(pattern: &MatchPattern) -> bool {
+    match pattern {
+        MatchPattern::RestNamed(_) => false,
+        MatchPattern::Path(segments) => segments.len() > 1,
+        MatchPattern::List(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_binds_nothing(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        MatchPattern::Or(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_binds_nothing(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        MatchPattern::Tuple { parts, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_binds_nothing(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        MatchPattern::Named { fields, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |field| { check_core_flow_binds_nothing(&field.pat) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        _ => true,
     }
 }
 
@@ -1829,9 +1845,11 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let outer_read = state.flow.read_a_map;
     state.flow.read_a_map = false;
     let untyped_null = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { check_core_flow_types_nothing(&arm.pattern) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { check_core_stmt_an_untyped_null(&state, world, value) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
+    let open_argument = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { check_core_flow_binds_nothing(&arm.pattern) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { check_core_stmt_an_open_argument(&state, world, value) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
     let mut on = check_core_expr(state, world, host, value, span);
     if is_a_choice(value) { on = nikaia_std::index::or(state.lent_choice_read(world, value, false), || on.into()); }
     if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
+    if open_argument.0 >= 0 { state.flow.empty_lists.insert(open_argument.0, open_argument.1.clone()); }
     state.flow.read_a_map = outer_read || state.flow.read_a_map;
     let subject = check_core_flow_variable(world, value);
     if subject != "" {

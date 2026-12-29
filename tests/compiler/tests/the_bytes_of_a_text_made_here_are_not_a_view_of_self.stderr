@@ -1,0 +1,15 @@
+error[NK1104]: You're returning a `Bytes` of its own, but the function is declared to return `Bytes from self`.
+   --> tests/the_bytes_of_a_text_made_here_are_not_a_view_of_self.nika:12:10
+    |
+ 12 | 		return made.bytes
+    |          ^^^^^^^^^^
+    |
+    = help: Hand back a view of `self`, or drop `from self` from the declaration (and from the trait's, where it implements one) so the result is a `Bytes` of its own.
+error[NK1104]: You're returning a `Bytes` of its own, but the function is declared to return `Bytes from self`.
+   --> tests/the_bytes_of_a_text_made_here_are_not_a_view_of_self.nika:20:10
+    |
+ 20 | 		return self.shown().trim().bytes
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back a view of `self`, or drop `from self` from the declaration (and from the trait's, where it implements one) so the result is a `Bytes` of its own.
+2 type errors

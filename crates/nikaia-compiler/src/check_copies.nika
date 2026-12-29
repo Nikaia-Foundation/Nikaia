@@ -48,7 +48,10 @@ fn copies_parts_of(
 			}
 			parts.insert(named, held)
 		},
-		Item::Enum { name, variants, .. } => {
+		Item::Enum { name, generics, variants, .. } => {
+			if generics.len() > 0 {
+				return
+			}
 			let named = other.text(name)
 			if parts.contains_key(named) {
 				return

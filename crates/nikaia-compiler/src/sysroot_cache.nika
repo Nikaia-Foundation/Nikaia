@@ -462,6 +462,15 @@ pub fn sysroot_names(
 	if own.trait_types.len() > 0 || own.impl_types.len() > 0 {
 		sysroot_part(read, f"{own.trait_types:?} {own.impl_types:?}")
 	}
+	// What an `impl` holds for (ADR-295 D20), only where one says it.
+	if own.impl_heads.len() > 0 {
+		sysroot_part(read, f"{own.impl_heads:?}")
+	}
+	// The traits a trait requires (ADR-required-traits-v1 D6), only where one
+	// stands.
+	if own.trait_supers.len() > 0 {
+		sysroot_part(read, f"{own.trait_supers:?}")
+	}
 	for at in 0..<names.len() {
 		sysroot_part(read, names[at])
 		sysroot_part(read, wholes[at])
@@ -1261,6 +1270,7 @@ test "a kept ledger reads back as it was written" {
 	take.stores = ["a:b"]
 	take.held_whole = ["b"]
 	take.copies_whole = ["a:out:t"]
+	take.views_through = true
 	take.lends = ["b"]
 	take.copies_run = ["a,#0,@b,", "a,@b,len,incl"]
 	take.rebuilds = ["a"]
@@ -1292,6 +1302,7 @@ test "a kept ledger reads back as it was written" {
 	assert(text.contains("s\ttake\ta:b\n"))
 	assert(text.contains("h\ttake\tb\n"))
 	assert(text.contains("copies_whole = [\"a:out:t\"]\n"))
+	assert(text.contains("views_through = true\n"))
 	assert(text.contains("lends = [\"b\"]\n"))
 	assert(text.contains("copies_run = [\"a,#0,@b,\", \"a,@b,len,incl\"]\n"))
 	assert(text.contains("r\ttake\ta\n"))

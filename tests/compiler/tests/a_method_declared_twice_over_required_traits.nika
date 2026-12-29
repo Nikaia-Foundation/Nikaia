@@ -1,0 +1,45 @@
+// `NK1437`: a method name stands once in a trait and everything it requires
+// (ADR-required-traits-v1 D4; #6223). `Tagged` declares `name`, which `Named`
+// has; `Both` requires two traits that each declare `count`; `Listed`
+// requires `Both` and declares nothing twice itself, so it isn't reported
+// again. `Path` reaches `Named` on two ways: one trait, no conflict.
+
+trait Named {
+	fn name(self) -> String sync
+}
+
+trait Tagged: Named {
+	fn name(self, long: bool) -> String sync
+}
+
+trait Rows {
+	fn count(self) -> i64 sync
+}
+
+trait Columns {
+	fn count(self) -> i64 sync
+}
+
+trait Both: Rows + Columns {
+	fn both(self) -> i64 sync
+}
+
+trait Listed: Both {
+	fn listed(self) -> i64 sync
+}
+
+trait Left: Named {
+	fn left(self) -> i64 sync
+}
+
+trait Right: Named {
+	fn right(self) -> i64 sync
+}
+
+trait Path: Left + Right {
+	fn path(self) -> i64 sync
+}
+
+fn main() throws {
+	println(1)
+}

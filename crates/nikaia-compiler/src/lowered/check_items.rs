@@ -411,7 +411,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 pub(crate) fn item_enum_placeholder_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<String> {
     for item in view.items.iter() {
         let found: Option<String> = match &item.node {
-            Item::Enum { name: declared, variants, .. } => { let declared = *declared; if view.text(declared) == name { item_placeholder_of_enum(view, name, variants) } else { None } },
+            Item::Enum { name: declared, generics, variants, .. } => { let declared = *declared; if generics.is_empty() && view.text(declared) == name { item_placeholder_of_enum(view, name, variants) } else { None } },
             _ => None,
         };
         if found.is_some() { return std::convert::identity(found); }
@@ -420,6 +420,7 @@ pub(crate) fn item_enum_placeholder_in(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) -> Option<String> {
+    if !contract.params.is_empty() { return None; }
     let mut best: Option<String> = None;
     let mut best_size: i64 = -1;
     for variant in contract.variants.iter() {
@@ -757,9 +758,9 @@ pub(crate) fn item_leafed_enums(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     for file in files.iter() {
         for item in file.items.iter() {
             match &item.node {
-                Item::Enum { name, variants, .. } => {
+                Item::Enum { name, generics, variants, .. } => {
                     let name = *name;
-                    if item_has_a_leaf(variants) { leafed.insert(file.text(name)); } else { others.insert(file.text(name)); }
+                    if generics.is_empty() && item_has_a_leaf(variants) { leafed.insert(file.text(name)); } else { others.insert(file.text(name)); }
                 },
                 Item::Struct { name, .. } => {
                     let name = *name;
@@ -802,6 +803,16 @@ pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_
                         names.reserve(params.iter().size_hint().0); for p in params.iter() { names.push(file.text(p.name)); }
                         let mut members: Vec<Type> = vec![];
                         members.reserve(fields.iter().size_hint().0); for f in fields.iter() { members.push(f.ty.clone()); }
+                        generics.insert(file.text(name), ItemGeneric { file: file.clone(), params: names, members });
+                    }
+                },
+                Item::Enum { name, generics: params, .. } => {
+                    let name = *name;
+                    if !params.is_empty() {
+                        let mut names: Vec<String> = vec![];
+                        names.reserve(params.iter().size_hint().0); for p in params.iter() { names.push(file.text(p.name)); }
+                        let mut members: Vec<Type> = vec![];
+                        for held in item_members_of(file, &item.node) { members.push(held.ty.clone()); }
                         generics.insert(file.text(name), ItemGeneric { file: file.clone(), params: names, members });
                     }
                 },

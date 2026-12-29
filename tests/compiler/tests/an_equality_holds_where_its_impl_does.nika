@@ -1,0 +1,32 @@
+// The counterpart of `an_equality_reads_what_its_impl_holds_for`: where the
+// item answers the bound, `==`, `<` and a list of the type compare (#6252).
+
+struct Shelf[T] {
+	item: T,
+	weight: i64,
+}
+
+impl[T: Eq] Eq for Shelf[T] {
+	fn eq(self, other: Self) -> bool {
+		return self.weight == other.weight
+	}
+}
+
+impl[T: Ord] Ord for Shelf[T] {
+	fn compare(self, other: Self) -> Ordering {
+		return self.weight.compare(other.weight)
+	}
+}
+
+fn alike[T: Eq](a: Shelf[T], b: Shelf[T]) -> bool {
+	return a == b
+}
+
+fn main() throws {
+	println(Shelf { item: 1, weight: 2 } == Shelf { item: 3, weight: 2 })
+	println(Shelf { item: 1, weight: 2 } < Shelf { item: 3, weight: 4 })
+	println(alike(Shelf { item: "a", weight: 1 }, Shelf { item: "b", weight: 2 }))
+	let nested = Shelf { item: Shelf { item: 1, weight: 5 }, weight: 1 }
+	println(nested == Shelf { item: Shelf { item: 2, weight: 6 }, weight: 1 })
+	println([Shelf { item: 1, weight: 2 }] == [Shelf { item: 3, weight: 2 }])
+}

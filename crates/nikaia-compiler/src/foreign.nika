@@ -166,7 +166,10 @@ fn trait_paths(item: ref Item, names: ref winnow_grammar::InternerContext) -> Ve
 	let mut out: Vec[String] = []
 	match item {
 		Item::Fn { generics, .. } => bounds_into(generics, names, out),
-		Item::Trait { generics, .. } => bounds_into(generics, names, out),
+		Item::Trait { generics, requires, .. } => {
+			bounds_into(generics, names, out)
+			bounds_into(requires, names, out)
+		},
 		Item::Impl { trait_name, bounds, generics, .. } => {
 			match trait_name {
 				null => {},

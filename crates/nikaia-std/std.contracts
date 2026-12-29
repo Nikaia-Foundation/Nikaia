@@ -11159,6 +11159,7 @@ panics = false
 sync = true
 touches = []
 signature = "(ref self) -> ref(self) String"
+views_through = true
 
 # The whole text.
 [fn."text::Cursor::text"]
@@ -11167,6 +11168,7 @@ panics = false
 sync = true
 touches = []
 signature = "(ref self) -> ref(self) String"
+views_through = true
 
 # One match of a search, a view of the searched text (ADR-text-positions-v3 D2): `start` and
 # `end` are positions of that text, `end` where a scanner goes on.
