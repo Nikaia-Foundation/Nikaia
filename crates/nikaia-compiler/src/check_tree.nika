@@ -768,7 +768,7 @@ fn check_tree_item(
 			check_tree_fixed(walk, here, "types", types)
 			here
 		},
-		Item::Trait { name, methods, is_public, generics, types } => {
+		Item::Trait { name, methods, is_public, generics, requires, types } => {
 			let here = check_tree_named_item(
 				walk,
 				up,
@@ -780,6 +780,7 @@ fn check_tree_item(
 			)
 			check_tree_signatures(walk, here, "methods", methods)
 			check_tree_generics(walk, here, "generics", generics)
+			check_tree_generics(walk, here, "requires", requires)
 			check_tree_generics(walk, here, "types", types)
 			here
 		},

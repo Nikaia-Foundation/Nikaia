@@ -260,6 +260,18 @@ impl EmitState {
 		host: ref H,
 		param: ref GenericParam,
 	) -> String sync {
+		return emit_bounded_with(world, param, self.emit_item_bound_args(world, walk, host, param))
+	}
+
+	/// What stands in brackets behind each bound of a parameter, one per bound:
+	/// `<String>`, or empty.
+	fn emit_item_bound_args[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		param: ref GenericParam,
+	) -> Vec[String] sync {
 		let mut spelled: Vec[String] = []
 		for (at, bound) in param.bounds.iter().enumerate() {
 			let mut parts: Vec[String] = []
@@ -294,7 +306,7 @@ impl EmitState {
 			}
 			spelled.push(emit_angled(parts))
 		}
-		return emit_bounded_with(world, param, spelled)
+		return spelled
 	}
 
 	/// **The parameters a trait with a lifetime bounds** (#5050), by name.
@@ -900,7 +912,7 @@ impl EmitState {
 			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
 			// the method is a signature with a `;` where an `impl`'s has a body
 			// (ADR-295 D6). No method here is `async` (ADR-295 D9, #253).
-			Item::Trait { name, methods, is_public, generics, types } => {
+			Item::Trait { name, methods, is_public, generics, requires, types } => {
 				let vis = if is_public || self.every_item_public { "pub " } else { "" }
 				// `trait Store[T]` is `trait Store<T>` (ADR-generic-traits-v1 D9).
 				let mut declared: Vec[String] = []
@@ -926,7 +938,20 @@ impl EmitState {
 							emit_item_holds_self(world, arg.ty, false)
 						})
 				})
-				let over = if sized { ": Sized" } else { "" }
+				// **The traits it requires are Rust's supertraits**
+				// (ADR-required-traits-v1 D7): `trait RtError: Diagnostics`.
+				let mut above: Vec[String] = []
+				for r in requires {
+					above.extend(emit_bounds_with(
+						world,
+						r,
+						self.emit_item_bound_args(world, walk, host, r),
+					))
+				}
+				if sized {
+					above.push("Sized")
+				}
+				let over = if above.len() > 0 { f": {above.join(" + ")}" } else { "" }
 				out.push(f"{vis}trait {escaped_name(emit_text(world, name))}{emit_angled(declared)}{over} {{\n")
 				// `type Slice: Eq` is `type Slice: Eq;` (ADR-associated-types-v1 D7).
 				for t in types {
@@ -1705,35 +1730,35 @@ impl EmitState {
 				&& arg.ty.is_tuple
 				&& !arg.ty.is_nullable
 				&& self.emit_fn_lends(world, key, at) {
-					// **So is a tuple** (#5941): `p: (K, V)` is `&(K, V)`, which
-					// no type written as a view says.
-					reference = "&"
-					written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Elided)
-				} else if !arg.mutable && !arg.keep && !arg.ty.is_view && self.emit_fn_lends(world,
-					key,
-					at) {
-						// **A by-value data parameter the column runs is lent**
-						// (ADR-277 D17, #1498), as the impl's and the call's are:
-						// `text: String` is `&str`, `x: T?` the option of a view.
-						let mut viewed = arg.ty.clone()
-						viewed.is_view = true
-						viewed.either = false
-						written = a_list_read_as_a_slice(self.emit_item_ty(
-							world,
-							walk,
-							host,
-							viewed,
-							EmitLifetimes::Elided,
-						))
-					} else {
-						written = self.emit_item_ty(
-							world,
-							walk,
-							host,
-							arg.ty,
-							EmitLifetimes::Elided,
-						)
-					}
+				// **So is a tuple** (#5941): `p: (K, V)` is `&(K, V)`, which
+				// no type written as a view says.
+				reference = "&"
+				written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Elided)
+			} else if !arg.mutable && !arg.keep && !arg.ty.is_view && self.emit_fn_lends(world,
+				key,
+				at) {
+					// **A by-value data parameter the column runs is lent**
+					// (ADR-277 D17, #1498), as the impl's and the call's are:
+					// `text: String` is `&str`, `x: T?` the option of a view.
+					let mut viewed = arg.ty.clone()
+					viewed.is_view = true
+					viewed.either = false
+					written = a_list_read_as_a_slice(self.emit_item_ty(
+						world,
+						walk,
+						host,
+						viewed,
+						EmitLifetimes::Elided,
+					))
+				} else {
+					written = self.emit_item_ty(
+						world,
+						walk,
+						host,
+						arg.ty,
+						EmitLifetimes::Elided,
+					)
+				}
 			// **A list the method only reads is a slice**, as it is in the impl.
 			let plain_list = !foreign
 				&& emit_text(world, arg.ty.name) == "Vec"

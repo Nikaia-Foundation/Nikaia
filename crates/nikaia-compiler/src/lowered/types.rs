@@ -118,7 +118,11 @@ pub(crate) fn bounds_of(names: &winnow_grammar::InternerContext, item: &Item, tr
         Item::Fn { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Struct { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Enum { generics, .. } => { bounds_in(names, generics, traits, span, out); },
-        Item::Trait { generics, .. } => { bounds_in(names, generics, traits, span, out); },
+        Item::Trait { name, generics, requires, .. } => {
+            let name = *name;
+            bounds_in(names, generics, traits, span, out);
+            required_in(names, &name, requires, traits, span, out);
+        },
         Item::Impl { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         _ => { },
     }
@@ -134,12 +138,26 @@ pub(crate) fn bounds_in(names: &winnow_grammar::InternerContext, generics: &[Gen
     }
 }
 
+#[inline(always)]
+pub(crate) fn required_in(names: &winnow_grammar::InternerContext, requiring: &winnow_grammar::Symbol, requires: &[GenericParam], traits: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
+    for required in requires.iter() {
+        for bound in required.bounds.iter() {
+            let bound = *bound;
+            let name = nikaia_std::block::Text::from(names.resolve(bound).to_string());
+            if !name.contains("::") && !traits.contains(nikaia_std::index::as_text(&name)) { out.push(refusal("NK1135", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 27 + nikaia_std::block::room(__nikaia_f0), "There's no trait called `{}`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(*requiring), __nikaia_f1 = names.resolve(*requiring)] 104 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` requires it: after the colon stand the traits that every type implementing `{}` must implement as well.", __nikaia_f0, __nikaia_f1)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 54 + nikaia_std::block::room(__nikaia_f0), "Declare `{}` with `trait`, or remove it after the colon.", __nikaia_f0))); }
+        }
+    }
+}
+
 pub(crate) fn trait_arguments_written(names: &winnow_grammar::InternerContext, item: &Item, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
     match item {
         Item::Fn { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
         Item::Struct { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
         Item::Enum { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
-        Item::Trait { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
+        Item::Trait { generics, requires, .. } => {
+            bound_arguments_written(names, generics, known, span, out);
+            bound_arguments_written(names, requires, known, span, out);
+        },
         Item::Impl { trait_args, methods, .. } => {
             for a in trait_args.iter() { written_at(names, a, known, false, span, out); }
             for method in methods.iter() {

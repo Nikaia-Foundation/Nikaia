@@ -1556,7 +1556,7 @@ pub(crate) fn keeps_owner_of(receiver: &Expr, method: &str, interner: &winnow_gr
                 None => { },
             }
             let bounds = match *nikaia_std::index::get(&context.bounds, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return keeps_language_compare(written, method, context) };
-            for bound in bounds.iter() {
+            for bound in bounds_with_required(own, library, bounds) {
                 let by_bound = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 if own.functions.contains_key(nikaia_std::index::as_text(&by_bound)) || library.functions.contains_key(nikaia_std::index::as_text(&by_bound)) { return Some(nikaia_std::block::Text::from(bound.to_string())); }
             }

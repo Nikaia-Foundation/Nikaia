@@ -430,7 +430,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                     } } } }
                 },
                 Item::Extern { declarations, .. } => { for entry in declared_extern(view.words, view.aliases, declarations) { ledger.functions.insert(entry.key, entry.contract); } },
-                Item::Trait { name, methods, is_public, generics, types } => {
+                Item::Trait { name, methods, is_public, generics, requires, types } => {
                     let is_public = *is_public; let name = *name;
                     let own = view.text(name);
                     if !generics.is_empty() {
@@ -439,6 +439,11 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                             (view.text(g.name), bounds)
                         }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                         ledger.trait_params.insert(nikaia_std::block::Text::from(own.to_string()), params);
+                    }
+                    for r in requires.iter() {
+                        let written = required_traits(view, r, &collections::BTreeSet::new());
+                        let supers: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match written.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { required_text(one) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                        ledger.trait_supers.insert(nikaia_std::block::Text::from(own.to_string()), supers);
                     }
                     if !types.is_empty() {
                         let declared_types: Vec<(String, Vec<String>)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| {

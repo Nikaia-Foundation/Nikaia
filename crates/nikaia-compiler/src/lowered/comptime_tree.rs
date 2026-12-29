@@ -657,9 +657,10 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             }
             sure = Some(certain);
         },
-        Item::Trait { name, methods, .. } => {
+        Item::Trait { name, methods, requires, .. } => {
             let name = *name;
             names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            comptime_reach_generics(words, requires, &mut reads);
             for method in methods.iter() {
                 comptime_reach_attributes(words, &method.attributes, &mut reads);
                 comptime_reach_declared(words, &method.node, &mut reads);

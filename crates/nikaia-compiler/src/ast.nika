@@ -226,6 +226,12 @@ pub enum Item {
 		/// **`[T]` of `trait Store[T]`** (ADR-generic-traits-v1 D1): in its
 		/// signatures a parameter is a type. Empty for a trait without brackets.
 		generics: Vec[GenericParam],
+		/// **`: Diagnostics` of `trait RtError: Diagnostics`**
+		/// ([ADR-required-traits-v1](../../../docs/specification/adr/adr-required-traits-v1.md)
+		/// D1): the traits every type that implements this one implements too.
+		/// Empty, or one parameter under the trait's own name, which stands for
+		/// that type and carries them as its bounds.
+		requires: Vec[GenericParam],
 		/// **The associated types it declares**
 		/// ([ADR-associated-types-v1](../../../docs/specification/adr/adr-associated-types-v1.md)
 		/// D1): `type Slice: Eq`, a name with its bounds, in source order.

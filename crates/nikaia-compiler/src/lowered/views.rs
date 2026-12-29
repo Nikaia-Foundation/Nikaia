@@ -3834,7 +3834,7 @@ pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Her
 
 pub(crate) fn rsrc_method_of_a_bound(asked: &Asked<'_, '_, '_>, known: &collections::BTreeMap<String, ResultSrcKnown>, flow: &ResultSrcFlow, subject: &str, name: &str) -> Option<String> {
     let owners = match *nikaia_std::index::get(&flow.bounds, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    for owner in owners.iter() {
+    for owner in bounds_with_required(asked.own, asked.library, owners) {
         let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if known.contains_key(nikaia_std::index::as_text(&named)) || asked.own.functions.contains_key(nikaia_std::index::as_text(&named)) || asked.library.functions.contains_key(nikaia_std::index::as_text(&named)) { return Some(named); }
     }

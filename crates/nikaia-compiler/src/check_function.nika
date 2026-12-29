@@ -43,8 +43,8 @@ fn check_function_walks_the_fields_of(
 								|| member == "attribute"
 								|| member == "attributes"
 								|| member == "functions" && shape == "fields") {
-									return true
-								}
+						return true
+					}
 				}
 			},
 			else => {},
@@ -2477,7 +2477,8 @@ fn check_function_fn[H: CheckHost](
 		for b in g.bounds {
 			bounds.push(world.words.resolve(b).clone())
 		}
-		declared.insert(world.words.resolve(g.name).clone(), bounds)
+		// A bound is every trait it requires too (ADR-required-traits-v1 D2).
+		declared.insert(world.words.resolve(g.name).clone(), names_with_required(world, bounds))
 	}
 	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
 	parameters.insert("Self")
@@ -2506,6 +2507,41 @@ fn check_function_fn[H: CheckHost](
 				written.push(host.type_of(t))
 			}
 			state.bound_arguments.insert(f"{parameter} {world.words.resolve(b)}", written)
+		}
+		// What the bounds give the traits they require.
+		let mut bounds: Vec[RequiredTrait] = []
+		for (at, b) in g.bounds.iter().enumerate() {
+			let mut args: Vec[Ty] = []
+			match g.bound_args.get(at) {
+				null => {},
+				written => {
+					for t in written {
+						args.push(host.type_of(t))
+					}
+				},
+			}
+			let mut fixes: Vec[(String, Ty)] = []
+			match g.fixes.get(at) {
+				null => {},
+				fixed => {
+					for f in fixed {
+						fixes.push((world.words.resolve(f.name).clone(), host.type_of(f.ty)))
+					}
+				},
+			}
+			bounds.push(RequiredTrait { name: world.words.resolve(b).clone(), args, fixes })
+		}
+		for required in with_required(world, bounds) {
+			let key = f"{parameter} {required.name}"
+			if !required.args.is_empty() && !state.bound_arguments.contains_key(key) {
+				state.bound_arguments.insert(key, required.args.clone())
+			}
+			for (own, ty) in required.fixes {
+				let place = f"{parameter}.{own}"
+				if !state.projection_fixes.contains_key(place) {
+					state.projection_fixes.insert(place, ty.clone())
+				}
+			}
 		}
 	}
 	// **A small copy's `self` is lowered by value** (#3939): the body reads

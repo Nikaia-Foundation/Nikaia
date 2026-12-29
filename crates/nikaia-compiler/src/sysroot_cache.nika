@@ -462,6 +462,11 @@ pub fn sysroot_names(
 	if own.trait_types.len() > 0 || own.impl_types.len() > 0 {
 		sysroot_part(read, f"{own.trait_types:?} {own.impl_types:?}")
 	}
+	// The traits a trait requires (ADR-required-traits-v1 D6), only where one
+	// stands.
+	if own.trait_supers.len() > 0 {
+		sysroot_part(read, f"{own.trait_supers:?}")
+	}
 	for at in 0..<names.len() {
 		sysroot_part(read, names[at])
 		sysroot_part(read, wholes[at])

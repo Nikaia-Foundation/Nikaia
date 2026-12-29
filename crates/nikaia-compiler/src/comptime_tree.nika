@@ -1200,8 +1200,9 @@ fn comptime_piece(
 			}
 			sure = certain
 		},
-		Item::Trait { name, methods, .. } => {
+		Item::Trait { name, methods, requires, .. } => {
 			names.push(words.resolve(name).clone())
+			comptime_reach_generics(words, requires, reads)
 			for method in methods {
 				comptime_reach_attributes(words, method.attributes, reads)
 				comptime_reach_declared(words, method.node, reads)

@@ -194,7 +194,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
             st.owner = outer;
             return Item::Impl { trait_name, target, methods: methods2, words: said, bounds, trait_args, generics, types };
         },
-        Item::Trait { name, methods, is_public, generics, types } => { return Item::Trait { name, methods: numbers_trait_methods(methods, st), is_public, generics, types }; },
+        Item::Trait { name, methods, is_public, generics, requires, types } => { return Item::Trait { name, methods: numbers_trait_methods(methods, st), is_public, generics, requires, types }; },
         Item::Extern { abi, library, declarations, opaque } => {
             let declarations2 = numbers_trait_methods(declarations, st);
             let mut opaque2: Vec<Spanned<OpaqueType>> = vec![];

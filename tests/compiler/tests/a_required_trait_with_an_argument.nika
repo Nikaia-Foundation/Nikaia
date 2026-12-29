@@ -1,0 +1,86 @@
+// A required trait takes arguments (ADR-required-traits-v1 D1, D2; Part I
+// 4.7; #6223): `Cache[K]` requires `Store[K]` for its own parameter, so the
+// bound `Cache[String]` puts a `String` through `Store`'s `put`; and
+// `Bytes` requires a `Stream` whose associated type is `u8`, so what
+// `next_one` hands out is counted with as one.
+
+trait Store[K] {
+	fn put(mut self, keep item: K) sync
+	fn count(self) -> i64 sync
+}
+
+trait Cache[K]: Store[K] {
+	fn hits(self) -> i64 sync
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+	hits: i64,
+}
+
+impl Store[T] for Shelf[T] {
+	fn put(mut self, keep item: T) sync {
+		self.items.push(item)
+	}
+
+	fn count(self) -> i64 sync {
+		return self.items.len()
+	}
+}
+
+impl Cache[T] for Shelf[T] {
+	fn hits(self) -> i64 sync {
+		return self.hits
+	}
+}
+
+fn fill[C: Cache[String]](mut c: C) {
+	c.put("a")
+	c.put("b")
+}
+
+fn seen[C: Cache[T], T](c: ref C) -> i64 {
+	return c.count() * 10 + c.hits()
+}
+
+trait Stream {
+	type Token
+	fn next_one(self, at: i64) -> Self::Token sync
+}
+
+trait Bytes: Stream[Token = u8] {
+	fn size(self) -> i64 sync
+}
+
+struct Text {
+	bytes: Vec[u8],
+}
+
+impl Stream for Text {
+	type Token = u8
+
+	fn next_one(self, at: i64) -> u8 sync {
+		return self.bytes[at]
+	}
+}
+
+impl Bytes for Text {
+	fn size(self) -> i64 sync {
+		return self.bytes.len()
+	}
+}
+
+fn sum[B: Bytes](b: ref B) -> i64 {
+	let mut total = 0
+	for i in 0..<b.size() {
+		total += b.next_one(i) as i64
+	}
+	return total
+}
+
+fn main() throws {
+	let mut s: Shelf[String] = Shelf { items: [], hits: 7 }
+	fill(s)
+	println(f"{seen[Shelf[String], String](s)}")
+	println(f"{sum(Text { bytes: [1, 2, 3] })}")
+}

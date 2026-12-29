@@ -532,12 +532,16 @@ fn emit_tables_keeping_traits(
 		for unit in units {
 			for item in unit.items {
 				match item.node {
-					Item::Trait { name, generics, types, .. } => {
-						if generics.iter().chain(types.iter()).any(fn(param) {
-							param.bounds.iter().any(fn(one) { found.contains(unit.text(one)) })
-						}) {
-							found.insert(unit.text(name))
-						}
+					Item::Trait { name, generics, requires, types, .. } => {
+						if generics
+							.iter()
+							.chain(requires.iter())
+							.chain(types.iter())
+							.any(fn(param) {
+								param.bounds.iter().any(fn(one) { found.contains(unit.text(one)) })
+							}) {
+								found.insert(unit.text(name))
+							}
 					},
 					else => {},
 				}

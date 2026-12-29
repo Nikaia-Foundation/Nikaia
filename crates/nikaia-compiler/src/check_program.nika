@@ -103,7 +103,7 @@ fn check_program_impl[H: CheckHost](
 				}
 			}
 		}
-		outer.insert(name, traits)
+		outer.insert(name, names_with_required(world, traits))
 	}
 	// **The head's own brackets, as types.** `impl Holder[T]` writes a
 	// parameter and `impl Holder[i64]` writes a type, and `type_of` needs to

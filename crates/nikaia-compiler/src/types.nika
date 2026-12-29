@@ -301,7 +301,10 @@ fn bounds_of(
 		Item::Fn { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Struct { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Enum { generics, .. } => bounds_in(names, generics, traits, span, out),
-		Item::Trait { generics, .. } => bounds_in(names, generics, traits, span, out),
+		Item::Trait { name, generics, requires, .. } => {
+			bounds_in(names, generics, traits, span, out)
+			required_in(names, name, requires, traits, span, out)
+		},
 		Item::Impl { generics, .. } => bounds_in(names, generics, traits, span, out),
 		else => {},
 	}
@@ -330,6 +333,31 @@ fn bounds_in(
 	}
 }
 
+// **A trait requires declared traits only** (ADR-required-traits-v1 D1).
+fn required_in(
+	names: ref winnow_grammar::InternerContext,
+	requiring: ref winnow_grammar::Symbol,
+	requires: ref Vec[GenericParam],
+	traits: ref collections::BTreeSet[String],
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	for required in requires {
+		for bound in required.bounds {
+			let name = names.resolve(bound).clone()
+			if !name.contains("::") && !traits.contains(name) {
+				out.push(refusal(
+					"NK1135",
+					span.clone(),
+					f"There's no trait called `{name}`.",
+					[f"`{names.resolve(requiring)}` requires it: after the colon stand the traits that every type implementing `{names.resolve(requiring)}` must implement as well."],
+					f"Declare `{name}` with `trait`, or remove it after the colon.",
+				))
+			}
+		}
+	}
+}
+
 // **A trait's argument is a type, or a parameter declared where the trait is
 // named** (ADR-generic-traits-v1 D3): one of the function's brackets, or a
 // slot of the `impl`'s target. Any other name is `NK1135`, so `impl Store[T]
@@ -345,7 +373,10 @@ fn trait_arguments_written(
 		Item::Fn { generics, .. } => bound_arguments_written(names, generics, known, span, out),
 		Item::Struct { generics, .. } => bound_arguments_written(names, generics, known, span, out),
 		Item::Enum { generics, .. } => bound_arguments_written(names, generics, known, span, out),
-		Item::Trait { generics, .. } => bound_arguments_written(names, generics, known, span, out),
+		Item::Trait { generics, requires, .. } => {
+			bound_arguments_written(names, generics, known, span, out)
+			bound_arguments_written(names, requires, known, span, out)
+		},
 		Item::Impl { trait_args, methods, .. } => {
 			for a in trait_args {
 				written_at(names, a, known, false, span, out)

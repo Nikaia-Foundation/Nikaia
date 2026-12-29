@@ -15,6 +15,8 @@ pub(crate) fn entries_where(ledger: &Ledger, kept: &mut impl ::core::ops::FnMut(
     for (key, methods) in ledger.traits.iter() { if kept(key) { out.traits.insert(nikaia_std::block::Text::from(key.to_string()), methods.copy_owned()); } }
     out.trait_params.clear();
     for (key, params) in ledger.trait_params.iter() { if kept(key) { out.trait_params.insert(nikaia_std::block::Text::from(key.to_string()), params.copy_owned()); } }
+    out.trait_supers.clear();
+    for (key, supers) in ledger.trait_supers.iter() { if kept(key) { out.trait_supers.insert(nikaia_std::block::Text::from(key.to_string()), supers.copy_owned()); } }
     out.trait_types.clear();
     for (key, types) in ledger.trait_types.iter() { if kept(key) { out.trait_types.insert(nikaia_std::block::Text::from(key.to_string()), types.copy_owned()); } }
     out.constants.clear();
@@ -179,7 +181,19 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
         }
         ledger.trait_params.insert(key_under(name, &prefix, qualified), named);
     }
-    for (name, supers) in other.trait_supers.iter() { ledger.trait_supers.insert(key_under(name, &prefix, qualified), supers.copy_owned()); }
+    for (name, supers) in other.trait_supers.iter() {
+        let mut named: Vec<String> = vec![];
+        named.reserve(supers.iter().size_hint().0); for written in supers.iter() {
+            let mut one = required_trait(written, &collections::BTreeSet::new());
+            if qualified && declared.contains(nikaia_std::index::as_text(&one.name)) { one.name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = one.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
+            let mut args: Vec<Ty> = vec![];
+            args.reserve(one.args.iter().size_hint().0); for t in one.args.iter() { args.push(qualified_ty(t, &prefix, qualified, &declared, &kept)); }
+            let mut fixes: Vec<(String, Ty)> = vec![];
+            fixes.reserve(one.fixes.iter().size_hint().0); for (own, t) in one.fixes.iter() { fixes.push((nikaia_std::block::Text::from(own.to_string()), qualified_ty(t, &prefix, qualified, &declared, &kept))); }
+            named.push(required_text(&RequiredTrait { name: nikaia_std::block::Text::from(one.name.to_string()), args, fixes }));
+        }
+        ledger.trait_supers.insert(key_under(name, &prefix, qualified), named);
+    }
     for (key, written) in other.impl_keys.iter() { ledger.impl_keys.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(written.to_string())); }
     for (name, types) in other.trait_types.iter() { ledger.trait_types.insert(key_under(name, &prefix, qualified), types.copy_owned()); }
     for (key, fixed) in other.impl_types.iter() { ledger.impl_types.insert(nikaia_std::block::Text::from(key.to_string()), fixed.copy_owned()); }

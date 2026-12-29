@@ -343,9 +343,9 @@ pub(crate) fn emit_tables_keeping_traits(units: &[ParsedView<'_, '_, '_, '_, '_,
         for unit in units.iter() {
             for item in unit.items.iter() {
                 match &item.node {
-                    Item::Trait { name, generics, types, .. } => {
+                    Item::Trait { name, generics, requires, types, .. } => {
                         let name = *name;
-                        if generics.iter().chain(types.iter()).any(|param| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { found.contains(nikaia_std::index::as_text(&(unit.text(*one)))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { found.insert(unit.text(name)); }
+                        if generics.iter().chain(requires.iter()).chain(types.iter()).any(|param| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { found.contains(nikaia_std::index::as_text(&(unit.text(*one)))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { found.insert(unit.text(name)); }
                     },
                     _ => { },
                 }
@@ -402,11 +402,11 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
 }
 
 pub fn emit_tables_lent_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
-    ledger.types.iter().filter(|&__nikaia_tuple19131| {
-        let (name, contract) = __nikaia_tuple19131;
+    ledger.types.iter().filter(|&__nikaia_tuple19200| {
+        let (name, contract) = __nikaia_tuple19200;
         name.contains("::") && !contract.tethered.is_empty()
-    }).map(|__nikaia_tuple19217| {
-        let (name, _) = __nikaia_tuple19217;
+    }).map(|__nikaia_tuple19286| {
+        let (name, _) = __nikaia_tuple19286;
         nikaia_std::block::Text::from(name.to_string())
     }).collect()
 }

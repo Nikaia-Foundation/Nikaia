@@ -1941,13 +1941,24 @@ grammar! {
             KW_TRAIT
             name:NAME
             generics:generic_list?
+            requires:generic_bound?
             "{" entries:trait_entry* "}"
             -> {
                 // `trait Store[T]` (ADR-generic-traits-v1 D1): its parameters
                 // read as a function's, bounds included.
                 let generics = generics.unwrap_or_default();
                 let (methods, types) = body_entries(entries);
-                Item::Trait { name, methods, is_public: vis.is_some(), generics, types }
+                // `trait RtError: Diagnostics` (ADR-required-traits-v1 D1).
+                let requires = requires
+                    .map(|(bounds, bound_args, fixes)| GenericParam {
+                        name,
+                        bounds,
+                        bound_args,
+                        fixes,
+                    })
+                    .into_iter()
+                    .collect();
+                Item::Trait { name, methods, is_public: vis.is_some(), generics, requires, types }
             }
 
         // **A trait declares an associated type** (ADR-associated-types-v1

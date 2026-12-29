@@ -52,6 +52,12 @@ fn entries_where(ledger: ref Ledger, kept: fn(String) -> bool sync) -> Ledger {
 			out.trait_params.insert(key.clone(), params.clone())
 		}
 	}
+	out.trait_supers.clear()
+	for (key, supers) in ledger.trait_supers {
+		if kept(key) {
+			out.trait_supers.insert(key.clone(), supers.clone())
+		}
+	}
 	out.trait_types.clear()
 	for (key, types) in ledger.trait_types {
 		if kept(key) {
@@ -339,10 +345,27 @@ pub fn absorb_into(
 		}
 		ledger.trait_params.insert(key_under(name, prefix, qualified), named)
 	}
-	// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1): its
-	// names are crate paths already, so only the key is put under `module::`.
+	// **The traits a trait requires** (ADR-required-traits-v1 D6): the
+	// module's own trait and its own types are named so here too; a described
+	// Rust trait's (ADR-rust-traits-v1 D1) are crate paths already.
 	for (name, supers) in other.trait_supers {
-		ledger.trait_supers.insert(key_under(name, prefix, qualified), supers.clone())
+		let mut named: Vec[String] = []
+		for written in supers {
+			let mut one = required_trait(written, collections::BTreeSet())
+			if qualified && declared.contains(one.name) {
+				one.name = f"{prefix}::{one.name}"
+			}
+			let mut args: Vec[Ty] = []
+			for t in one.args {
+				args.push(qualified_ty(t, prefix, qualified, declared, kept))
+			}
+			let mut fixes: Vec[(String, Ty)] = []
+			for (own, t) in one.fixes {
+				fixes.push((own.clone(), qualified_ty(t, prefix, qualified, declared, kept)))
+			}
+			named.push(required_text(RequiredTrait { name: one.name.clone(), args, fixes }))
+		}
+		ledger.trait_supers.insert(key_under(name, prefix, qualified), named)
 	}
 	for (key, written) in other.impl_keys {
 		ledger.impl_keys.insert(key.clone(), written.clone())

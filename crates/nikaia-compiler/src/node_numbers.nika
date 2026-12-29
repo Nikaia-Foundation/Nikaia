@@ -370,12 +370,13 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				types: types,
 			}
 		},
-		Item::Trait { name, methods, is_public, generics, types } => {
+		Item::Trait { name, methods, is_public, generics, requires, types } => {
 			return Item::Trait {
 				name: name,
 				methods: numbers_trait_methods(methods, st),
 				is_public: is_public,
 				generics: generics,
+				requires: requires,
 				types: types,
 			}
 		},
@@ -995,7 +996,12 @@ fn numbers_match_pattern(pattern: MatchPattern, mut st: NodeNumbersState) -> Mat
 			if dots != null { st.bare_ranges.push(dots) }
 			let start2 = numbers_expr(start, st)
 			let end2 = numbers_expr(end, st)
-			return MatchPattern::Range { start: start2, end: end2, inclusive: inclusive, dots: null }
+			return MatchPattern::Range {
+				start: start2,
+				end: end2,
+				inclusive: inclusive,
+				dots: null,
+			}
 		},
 		other => {
 			return other
@@ -1223,7 +1229,13 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			let id2 = numbers_id(id, st)
 			let start2 = numbers_expr(start, st)
 			let end2 = numbers_expr(end, st)
-			return Expr::Range { start: start2, end: end2, inclusive: inclusive, dots: null, id: id2 }
+			return Expr::Range {
+				start: start2,
+				end: end2,
+				inclusive: inclusive,
+				dots: null,
+				id: id2,
+			}
 		},
 		Expr::Tuple(items, id) => {
 			let id2 = numbers_id(id, st)

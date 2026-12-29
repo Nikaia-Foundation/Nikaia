@@ -483,11 +483,12 @@ pub(crate) fn check_tree_item<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
             check_tree_fixed(walk, &here, "types", types);
             here
         },
-        Item::Trait { name, methods, is_public, generics, types } => {
+        Item::Trait { name, methods, is_public, generics, requires, types } => {
             let is_public = *is_public; let name = *name;
             let here = ({ let __nikaia_arg4 = walk.text(name); check_tree_named_item(walk, up, role, "Trait", Some(&__nikaia_arg4), (check_tree_more(vec![check_tree_mark("is_public", is_public)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (span).as_ref()) });
             check_tree_signatures(walk, &here, "methods", methods);
             check_tree_generics(walk, &here, "generics", generics);
+            check_tree_generics(walk, &here, "requires", requires);
             check_tree_generics(walk, &here, "types", types);
             here
         },

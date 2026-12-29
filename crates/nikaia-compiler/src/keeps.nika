@@ -3435,7 +3435,7 @@ fn keeps_owner_of(
 			// of `c: C` with `[C: Count]` is `Count::count`.
 			let bounds = context.bounds[interner.resolve(ident)]
 				?? return keeps_language_compare(written, method, context)
-			for bound in bounds {
+			for bound in bounds_with_required(own, library, bounds) {
 				let by_bound = f"{bound}::{method}"
 				if own.functions.contains_key(by_bound)
 					|| library.functions.contains_key(by_bound) {

@@ -4027,10 +4027,10 @@ fn descend(
 				if literal
 					&& ((callee != "" && unit.package.read_by_free.contains(f"{callee}#{i}"))
 							|| read_by_a_path_call(unit, asked, func, i)) {
-								descend(unit, asked, args[i], span, own_buffer, here)
-							} else {
-								stores(unit, asked, args[i], span, own_buffer, here)
-							}
+					descend(unit, asked, args[i], span, own_buffer, here)
+				} else {
+					stores(unit, asked, args[i], span, own_buffer, here)
+				}
 			}
 			stores_config(unit, asked, config, span, own_buffer, here)
 		}
@@ -6378,7 +6378,7 @@ fn rsrc_method_of_a_bound(
 	name: String,
 ) -> String? {
 	let owners = flow.bounds[subject] ?? return null
-	for owner in owners {
+	for owner in bounds_with_required(asked.own, asked.library, owners) {
 		let named = f"{owner}::{name}"
 		if known.contains_key(named)
 			|| asked.own.functions.contains_key(named)
@@ -8199,50 +8199,59 @@ fn places_of(
 						|| rsrc_plain_bytes(asked, arg.ty)
 						|| arg.ty.is_view) && (arg.ty.is_view
 								|| rsrc_lent(asked, own_contract, position)) {
-									sources.push(named)
-								} else if !arg.mutable && rsrc_text_list(unit,
-									asked,
-									arg.ty) && rsrc_lent(asked,
-										own_contract,
-										position) {
-											// **A lent list of text, or of structs that hold it** (ADR-views-v5
-											// D32, #2478): a part of an element a `for` walks of it, pushed
-											// into the place, points into the caller's list.
-											sources.push(named)
-										} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && rsrc_views_inside(arg.ty) {
-											// **A list of views handed over** (ADR-tether-v1 D27,
-											// #2924): `v: Vec[ref String]` the caller built of its
-											// text, pushed into the place, points into the caller's
-											// text as a lent one does.
-											sources.push(named)
-										} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && (!rsrc_lent(asked,
-											own_contract,
-											position) || lent.contains(named)) && rsrc_type_holds_view(asked,
-												arg.ty) {
-													if !rsrc_bytes_only(asked, arg.ty)
-														&& lent.contains(named) {
-														only_lent.push(named.clone())
-													}
-													// **A value holding views handed over** (#2417): a
-													// `Node` the function takes, whose parts are pushed
-													// into the place, points into what the caller's
-													// value viewed. **So does one it is lent** (#5070):
-													// `h.names = walk.names`.
-													sources.push(named)
-												} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_bytes_only(asked,
-													arg.ty) && rsrc_lent(asked,
-														own_contract,
-														position) && !rsrc_textless(unit,
-															asked,
-															arg.ty,
-															[]) {
-																// **Any other lent parameter** (ADR-views-v5 D32,
-																// #3798): `n: Node` handed on to a call that keeps a
-																// view of it in the place is `&Node` below, as one
-																// written `ref Node` is.
-																sources.push(named.clone())
-																only_lent.push(named)
-															}
+					sources.push(named)
+				} else if !arg.mutable && rsrc_text_list(unit,
+					asked,
+					arg.ty) && rsrc_lent(asked,
+						own_contract,
+						position) {
+							// **A lent list of text, or of structs that hold it** (ADR-views-v5
+							// D32, #2478): a part of an element a `for` walks of it, pushed
+							// into the place, points into the caller's list.
+							sources.push(named)
+						} else if !arg.mutable
+					&& arg.ty.code == null
+					&& !arg.ty.is_view
+					&& rsrc_views_inside(arg.ty) {
+					// **A list of views handed over** (ADR-tether-v1 D27,
+					// #2924): `v: Vec[ref String]` the caller built of its
+					// text, pushed into the place, points into the caller's
+					// text as a lent one does.
+					sources.push(named)
+				} else if !arg.mutable
+					&& arg.ty.code == null
+					&& !arg.ty.is_view
+					&& (!rsrc_lent(asked,
+						own_contract,
+						position) || lent.contains(named)) && rsrc_type_holds_view(asked,
+							arg.ty) {
+								if !rsrc_bytes_only(asked, arg.ty)
+									&& lent.contains(named) {
+									only_lent.push(named.clone())
+								}
+								// **A value holding views handed over** (#2417): a
+								// `Node` the function takes, whose parts are pushed
+								// into the place, points into what the caller's
+								// value viewed. **So does one it is lent** (#5070):
+								// `h.names = walk.names`.
+								sources.push(named)
+							} else if !arg.mutable
+					&& arg.ty.code == null
+					&& !arg.ty.is_view
+					&& !rsrc_bytes_only(asked,
+						arg.ty) && rsrc_lent(asked,
+							own_contract,
+							position) && !rsrc_textless(unit,
+								asked,
+								arg.ty,
+								[]) {
+									// **Any other lent parameter** (ADR-views-v5 D32,
+									// #3798): `n: Node` handed on to a call that keeps a
+									// view of it in the place is `&Node` below, as one
+									// written `ref Node` is.
+									sources.push(named.clone())
+									only_lent.push(named)
+								}
 				position += 1
 			}
 			if places.len() == 0 || sources.len() == 0 {

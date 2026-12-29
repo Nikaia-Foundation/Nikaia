@@ -500,14 +500,16 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
         match &item.node {
             Item::Fn { generics, args, ret_type, .. } => {
                 bounds_counted(world, view, generics, &item.span, &mut refused);
-                bound_arguments_met(asking, world, view, generics, &item.span, &mut refused);
+                bound_arguments_met(asking, world, view, generics, &vec![], &item.span, &mut refused);
                 projections_declared(world, view, generics, args, (ret_type).as_ref(), "", &item.span, &mut refused);
             },
             Item::Enum { generics, .. } => { bounds_counted(world, view, generics, &item.span, &mut refused); },
             Item::Struct { generics, .. } => { bounds_counted(world, view, generics, &item.span, &mut refused); },
-            Item::Trait { name, generics, methods, .. } => {
+            Item::Trait { name, generics, methods, requires, .. } => {
                 let name = *name;
                 bounds_counted(world, view, generics, &item.span, &mut refused);
+                bounds_counted(world, view, requires, &item.span, &mut refused);
+                bound_arguments_met(asking, world, view, requires, generics, &item.span, &mut refused);
                 for method in methods.iter() {
                     bounds_counted(world, view, &method.node.generics, &method.span, &mut refused);
                     projections_declared(world, view, &method.node.generics, &method.node.args, (method.node.ret_type).as_ref(), &view.text(name), &method.span, &mut refused);
@@ -526,7 +528,7 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
                     match &method.node {
                         Item::Fn { generics, args, ret_type, .. } => {
                             bounds_counted(world, view, generics, &method.span, &mut refused);
-                            bound_arguments_met(asking, world, view, generics, &method.span, &mut refused);
+                            bound_arguments_met(asking, world, view, generics, &head, &method.span, &mut refused);
                             projections_declared(world, view, generics, args, (ret_type).as_ref(), &own_trait, &method.span, &mut refused);
                         },
                         _ => { },
@@ -552,7 +554,7 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
                 for p in parameters.iter() { slots.insert(nikaia_std::block::Text::from(p.to_string()), vec![]); }
                 for g in head.iter() {
                     let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                    slots.insert(view.text(g.name), named);
+                    slots.insert(view.text(g.name), names_with_required(world, &named));
                 }
                 let target_text = written_ty(view.words, view.aliases, target).shown();
                 arguments_meet_parameters(asking, world, &trait_text, &args, &slots, &target_text, &item.span, &mut refused);
@@ -619,7 +621,6 @@ pub(crate) fn arguments_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
     refused.push(check_refusal("NK1399", span, message, vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 82 + nikaia_std::block::room(__nikaia_f0), "Name it `{}`, with a type, or a parameter declared here, in place of each parameter.", __nikaia_f0))));
 }
 
-#[inline(always)]
 pub(crate) fn trait_parameter_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<String>> {
     let here = trait_parameters_in(&world.here, trait_text);
     if here.is_some() { return Some(trait_parameters_named(&nikaia_std::index::or(here, || vec![].into()))); }
@@ -676,12 +677,12 @@ pub(crate) fn first_impl_elsewhere(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn implemented_twice(written: &str, first: &str, span: &Span) -> CheckFinding { check_refusal("NK1398", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = first] 67 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a second `impl` of the trait for the type: `{}` stands already.", __nikaia_f0, __nikaia_f1), vec![String::from("A type implements a trait once, whatever the arguments, so a bound reads the arguments off the type's one `impl` (ADR-generic-traits-v1 D4).")], Some(String::from("Keep one of the two `impl`s; for a second list of arguments, declare a second trait."))) }
 
-pub(crate) fn bound_arguments_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
+pub(crate) fn bound_arguments_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], around: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
     let mut scope: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for g in generics.iter() {
+    for g in generics.iter().chain(around.iter()) {
         let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-        scope.insert(view.text(g.name), named);
+        scope.insert(view.text(g.name), names_with_required(world, &named));
         parameters.insert(view.text(g.name));
     }
     for g in generics.iter() {
@@ -724,6 +725,87 @@ pub(crate) fn trait_parameters_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
         }
     }
     None
+}
+
+pub(crate) fn required_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &GenericParam, parameters: &collections::BTreeSet<String>) -> Vec<RequiredTrait> {
+    let mut out: Vec<RequiredTrait> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+        let mut args: Vec<Ty> = vec![];
+        match param.bound_args.get::<usize>(nikaia_std::count::of(at)) {
+            None => { },
+            Some(written) => { args.reserve(written.iter().size_hint().0); for t in written.iter() { args.push(written_ty(view.words, view.aliases, t).parameterise(parameters)); } },
+        }
+        let mut fixes: Vec<(String, Ty)> = vec![];
+        match param.fixes.get::<usize>(nikaia_std::count::of(at)) {
+            None => { },
+            Some(fixed) => { fixes.reserve(fixed.iter().size_hint().0); for f in fixed.iter() { fixes.push((view.text(f.name), written_ty(view.words, view.aliases, &f.ty).parameterise(parameters))); } },
+        }
+        out.push(RequiredTrait { name: view.text(*b), args, fixes });
+    } } } }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn required_directly(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Vec<RequiredTrait> {
+    let here = required_in_file(&world.here, trait_text);
+    if here.is_some() { return nikaia_std::index::or(here, || vec![].into()); }
+    for other in world.beside.iter() {
+        let found = required_in_file(other, trait_text);
+        if found.is_some() { return nikaia_std::index::or(found, || vec![].into()); }
+    }
+    let written = match *nikaia_std::index::get(&world.own.trait_supers, trait_text) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.trait_supers, trait_text) { Some(__nikaia_value) => __nikaia_value, None => return vec![] } };
+    let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let written = written;
+    for name in nikaia_std::index::or(trait_parameter_names(world, trait_text), || vec![].into()) { parameters.insert(nikaia_std::block::Text::from(name.to_string())); }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match written.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { required_trait(one, &parameters) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+}
+
+pub(crate) fn required_in_file(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<RequiredTrait>> {
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Trait { name, generics, requires, .. } => {
+                let name = *name;
+                if view.text(name) != trait_text { continue; }
+                let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
+                for g in generics.iter() { parameters.insert(view.text(g.name)); }
+                let mut out: Vec<RequiredTrait> = vec![];
+                for r in requires.iter() { out.extend(required_traits(view, r, &parameters)); }
+                return Some(out);
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+#[inline(always)]
+pub(crate) fn with_required(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &[RequiredTrait]) -> Vec<RequiredTrait> {
+    let mut out: Vec<RequiredTrait> = written.copy_owned();
+    let mut at: i64 = 0;
+    while ((at) as usize) < out.len() {
+        let one = (*unsafe { nikaia_std::proven::read(&out, (at) as usize) }).clone();
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        let more = required_directly(world, &one.name);
+        if more.is_empty() { continue; }
+        let mut given: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::or(trait_parameter_names(world, &one.name), || vec![].into()).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, name) = __nikaia_item; 
+            let ty = match one.args.get::<usize>(nikaia_std::count::of(n)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            given.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone());
+        } } } }
+        out.reserve(more.iter().size_hint().0); for required in more.iter() {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { o.name == required.name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            let args: Vec<Ty> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match required.args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { substitute(t, &given) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let fixes: Vec<(String, Ty)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match required.fixes.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { (nikaia_std::block::Text::from(f.0.to_string()), substitute(&f.1, &given)) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            out.push(RequiredTrait { name: nikaia_std::block::Text::from(required.name.to_string()), args, fixes });
+        }
+    }
+    out
+}
+
+pub(crate) fn names_with_required(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[String]) -> Vec<String> {
+    let written: Vec<RequiredTrait> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { RequiredTrait { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], fixes: vec![] } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    with_required(world, &written).iter().map(|one| { nikaia_std::block::Text::from(one.name.to_string()) }).collect::<Vec<_>>()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -789,7 +871,7 @@ pub(crate) fn associated_types_fixed(asking: &CheckComparable<'_, '_, '_, '_, '_
     for p in parameters.iter() { scope.insert(nikaia_std::block::Text::from(p.to_string()), vec![]); }
     for g in head.iter() {
         let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-        scope.insert(view.text(g.name), named);
+        scope.insert(view.text(g.name), names_with_required(world, &named));
     }
     for t in types.iter() {
         let name = view.text(t.name);
@@ -867,10 +949,8 @@ pub(crate) fn projections_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
             traits.push_in(nikaia_std::block::Text::from(own_trait.to_string()), nikaia_std::block::place::Turn);
         } else {
             let parameter = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&g| { ::core::convert::AsRef::<str>::as_ref(&(view.text(g.name))) == ::core::convert::AsRef::<str>::as_ref(&(prefix)) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            traits.reserve_in(parameter.bounds.iter().size_hint().0, nikaia_std::block::place::Block); for b in parameter.bounds.iter() {
-                let b = *b;
-                traits.push_in(view.text(b), nikaia_std::block::place::Block);
-            }
+            let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parameter.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            traits.extend_in(names_with_required(world, &named), nikaia_std::block::place::Turn);
         }
         let mut declaring: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for t in traits.iter() {

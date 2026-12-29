@@ -842,7 +842,7 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 		match item.node {
 			Item::Fn { generics, args, ret_type, .. } => {
 				bounds_counted(world, view, generics, item.span, refused)
-				bound_arguments_met(asking, world, view, generics, item.span, refused)
+				bound_arguments_met(asking, world, view, generics, [], item.span, refused)
 				projections_declared(world, view, generics, args, ret_type, "", item.span, refused)
 			},
 			Item::Enum { generics, .. } => bounds_counted(
@@ -859,8 +859,10 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 				item.span,
 				refused,
 			),
-			Item::Trait { name, generics, methods, .. } => {
+			Item::Trait { name, generics, methods, requires, .. } => {
 				bounds_counted(world, view, generics, item.span, refused)
+				bounds_counted(world, view, requires, item.span, refused)
+				bound_arguments_met(asking, world, view, requires, generics, item.span, refused)
 				for method in methods {
 					bounds_counted(world, view, method.node.generics, method.span, refused)
 					projections_declared(
@@ -887,7 +889,15 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 					match method.node {
 						Item::Fn { generics, args, ret_type, .. } => {
 							bounds_counted(world, view, generics, method.span, refused)
-							bound_arguments_met(asking, world, view, generics, method.span, refused)
+							bound_arguments_met(
+								asking,
+								world,
+								view,
+								generics,
+								head,
+								method.span,
+								refused,
+							)
 							projections_declared(
 								world,
 								view,
@@ -955,7 +965,7 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 				}
 				for g in head {
 					let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
-					slots.insert(view.text(g.name), named)
+					slots.insert(view.text(g.name), names_with_required(world, named))
 				}
 				let target_text = written_ty(view.words, view.aliases, target).shown()
 				arguments_meet_parameters(
@@ -1189,21 +1199,23 @@ fn implemented_twice(written: String, first: String, span: ref Span) -> CheckFin
 	)
 }
 
-// Each bound with arguments a function's brackets write: each argument meets
-// the bound the trait's parameter carries (D1).
+// Each bound with arguments that `generics` write (a function's brackets, or
+// what a trait requires): each argument meets the bound the trait's parameter
+// carries (D1). `around` are the parameters in scope beside them.
 fn bound_arguments_met(
 	asking: ref CheckComparable,
 	world: ref CheckWorld,
 	view: ref ParsedView,
 	generics: ref Vec[GenericParam],
+	around: ref Vec[GenericParam],
 	span: ref Span,
 	mut refused: Vec[CheckFinding],
 ) {
 	let mut scope: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
-	for g in generics {
+	for g in generics.iter().chain(around.iter()) {
 		let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
-		scope.insert(view.text(g.name), named)
+		scope.insert(view.text(g.name), names_with_required(world, named))
 		parameters.insert(view.text(g.name))
 	}
 	for g in generics {
@@ -1273,6 +1285,130 @@ fn trait_parameters_in(
 		}
 	}
 	return null
+}
+
+/// The bounds one parameter carries, each with its arguments and the
+/// associated types it fixes; `parameters` are the names that stand there as
+/// type parameters.
+fn required_traits(
+	view: ref ParsedView,
+	param: ref GenericParam,
+	parameters: ref collections::BTreeSet[String],
+) -> Vec[RequiredTrait] {
+	let mut out: Vec[RequiredTrait] = []
+	for (at, b) in param.bounds.iter().enumerate() {
+		let mut args: Vec[Ty] = []
+		match param.bound_args.get(at) {
+			null => {},
+			written => {
+				for t in written {
+					args.push(written_ty(view.words, view.aliases, t).parameterise(parameters))
+				}
+			},
+		}
+		let mut fixes: Vec[(String, Ty)] = []
+		match param.fixes.get(at) {
+			null => {},
+			fixed => {
+				for f in fixed {
+					fixes.push((
+						view.text(f.name),
+						written_ty(view.words, view.aliases, f.ty).parameterise(parameters),
+					))
+				}
+			},
+		}
+		out.push(RequiredTrait { name: view.text(b), args, fixes })
+	}
+	return out
+}
+
+/// **The traits `trait_text` names after its colon** (ADR-required-traits-v1
+/// D1), in terms of its own parameters: from a file of the program, or else
+/// from a ledger.
+fn required_directly(world: ref CheckWorld, trait_text: String) -> Vec[RequiredTrait] {
+	let here = required_in_file(world.here, trait_text)
+	if here != null {
+		return here ?? []
+	}
+	for other in world.beside {
+		let found = required_in_file(other, trait_text)
+		if found != null {
+			return found ?? []
+		}
+	}
+	let written = world.own.trait_supers[trait_text]
+		?? world.library.trait_supers[trait_text]
+		?? return []
+	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in trait_parameter_names(world, trait_text) ?? [] {
+		parameters.insert(name.clone())
+	}
+	return written.iter().map(fn(one) { required_trait(one, parameters) }).collect()
+}
+
+// The same, where one file declares the trait.
+fn required_in_file(view: ref ParsedView, trait_text: String) -> Vec[RequiredTrait]? {
+	for item in view.items {
+		match item.node {
+			Item::Trait { name, generics, requires, .. } => {
+				if view.text(name) != trait_text {
+					continue
+				}
+				let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+				for g in generics {
+					parameters.insert(view.text(g.name))
+				}
+				let mut out: Vec[RequiredTrait] = []
+				for r in requires {
+					out.extend(required_traits(view, r, parameters))
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// **A bound with every trait it requires** (ADR-required-traits-v1 D2), the
+/// written ones first, then the required ones, nearest first; one reached on
+/// two ways stands once, as does one on a circle.
+fn with_required(world: ref CheckWorld, written: ref Vec[RequiredTrait]) -> Vec[RequiredTrait] {
+	let mut out: Vec[RequiredTrait] = written.clone()
+	let mut at = 0
+	while at < out.len() {
+		let one = out[at].clone()
+		at += 1
+		let more = required_directly(world, one.name)
+		if more.is_empty() {
+			continue
+		}
+		let mut given: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		for (n, name) in (trait_parameter_names(world, one.name) ?? []).iter().enumerate() {
+			let ty = one.args.get(n) ?? continue
+			given.insert(name.clone(), ty.clone())
+		}
+		for required in more {
+			if out.iter().any(fn(o) { o.name == required.name }) {
+				continue
+			}
+			let args: Vec[Ty] = required.args.iter().map(fn(t) { substitute(t, given) }).collect()
+			let fixes: Vec[(String, Ty)] = required.fixes.iter().map(fn(f) {
+				(f.0.clone(), substitute(f.1, given))
+			}).collect()
+			out.push(RequiredTrait { name: required.name.clone(), args, fixes })
+		}
+	}
+	return out
+}
+
+/// The same for a list of names alone.
+fn names_with_required(world: ref CheckWorld, names: ref Vec[String]) -> Vec[String] {
+	let written: Vec[RequiredTrait] = names.iter().map(fn(name) {
+		RequiredTrait { name: name.clone(), args: [], fixes: [] }
+	}).collect()
+	return with_required(world, written).iter().map(fn(one) { one.name.clone() }).collect()
 }
 
 // `NK1164` for each argument that does not meet its parameter's bound;
@@ -1432,7 +1568,7 @@ fn associated_types_fixed(
 	}
 	for g in head {
 		let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
-		scope.insert(view.text(g.name), named)
+		scope.insert(view.text(g.name), names_with_required(world, named))
 	}
 	for t in types {
 		let name = view.text(t.name)
@@ -1553,9 +1689,8 @@ fn projections_declared(
 			traits.push(own_trait.clone())
 		} else {
 			let parameter = generics.iter().find(fn(g) { view.text(g.name) == prefix }) ?? continue
-			for b in parameter.bounds {
-				traits.push(view.text(b))
-			}
+			let named: Vec[String] = parameter.bounds.iter().map(fn(b) { view.text(b) }).collect()
+			traits.extend(names_with_required(world, named))
 		}
 		let mut declaring: Vec[String] = []
 		for t in traits {

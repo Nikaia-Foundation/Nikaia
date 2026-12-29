@@ -156,9 +156,9 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
     for g in generics.iter() {
         let own = view.text(g.name);
         let held: Ty = match *nikaia_std::index::get(&bound, &own) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
-        for b in g.bounds.iter() {
-            let b = *b;
-            let fixed = match impl_fixed_types(world, &view.text(b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        for b in names_with_required(world, &named) {
+            let fixed = match impl_fixed_types(world, &b, &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for (name, ty) in fixed.iter() {
                 let projection = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                 if bound.get(nikaia_std::index::as_text(&projection)).is_none() { bound.insert(projection, ty.clone()); }

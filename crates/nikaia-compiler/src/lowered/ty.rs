@@ -2443,6 +2443,45 @@ pub(crate) fn unnamed_failure() -> Vec<String> {
     vec![name]
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RequiredTrait {
+    pub(crate) name: String,
+    pub(crate) args: Vec<Ty>,
+    pub(crate) fixes: Vec<(String, Ty)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RequiredTrait {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.fixes)
+    }
+}
+
+pub fn required_trait(written: &str, parameters: &collections::BTreeSet<String>) -> RequiredTrait {
+    let mut args: Vec<Ty> = vec![];
+    #[allow(unused_mut)] let mut fixes: Vec<(String, Ty)> = vec![];
+    let opened = written.split_once('['); #[allow(unused_mut, clippy::redundant_locals)] let mut fixes = fixes;
+    if opened.is_none() { return RequiredTrait { name: nikaia_std::block::Text::from(written.to_string()), args, fixes }; }
+    let (name, rest) = nikaia_std::index::or(opened, || ("", "")); #[allow(unused_mut, clippy::redundant_locals)] let mut fixes = fixes;
+    for part in split_args(nikaia_std::index::or(rest.strip_suffix(']'), || std::convert::AsRef::<str>::as_ref(rest))) {
+        if part == "" { continue; }
+        let fixed = part.split_once(" = ");
+        if fixed.is_none() {
+            args.push(parse(&part).parameterise(parameters));
+            continue;
+        }
+        let (own, ty) = match fixed { Some(__nikaia_value) => __nikaia_value, None => continue };
+        fixes.push((nikaia_std::block::Text::from(own.to_string()), parse(ty).parameterise(parameters)));
+    }
+    RequiredTrait { name: nikaia_std::block::Text::from(name.to_string()), args, fixes }
+}
+
+pub fn required_text(required: &RequiredTrait) -> String {
+    let mut parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match required.args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { t.shown() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    parts.reserve(required.fixes.iter().size_hint().0); for (name, ty) in required.fixes.iter() { parts.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = ty.shown()] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} = {}", __nikaia_f0, __nikaia_f1)); }
+    if parts.is_empty() { return nikaia_std::block::Text::from(required.name.to_string()); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = required.name, __nikaia_f1 = nikaia_std::block::Text::from(parts.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1)
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn ty_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {

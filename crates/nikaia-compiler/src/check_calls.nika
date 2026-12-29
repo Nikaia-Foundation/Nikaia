@@ -274,8 +274,9 @@ fn read_off_bounds(
 	for g in generics {
 		let own = view.text(g.name)
 		let held: Ty = (bound[own] ?? continue).clone()
-		for b in g.bounds {
-			let fixed = impl_fixed_types(world, view.text(b), held) ?? continue
+		let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+		for b in names_with_required(world, named) {
+			let fixed = impl_fixed_types(world, b, held) ?? continue
 			for (name, ty) in fixed {
 				let projection = f"{own}.{name}"
 				if bound.get(projection) == null {

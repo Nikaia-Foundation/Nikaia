@@ -63,7 +63,7 @@ pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &C
                 }
             }
         }
-        outer.insert(name, traits);
+        outer.insert(name, names_with_required(world, &traits));
     }
     let mut arguments: Vec<Ty> = vec![];
     arguments.reserve(target.generics.iter().size_hint().0); for g in target.generics.iter() { arguments.push(host.type_of(g)); }
