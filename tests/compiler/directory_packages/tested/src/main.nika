@@ -1,0 +1,9 @@
+use model
+
+fn main() throws {
+	println(f"{model::twice(2)}")
+}
+
+test "the program's own" {
+	assert(model::twice(1) == 2)
+}

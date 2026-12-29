@@ -1,0 +1,9 @@
+use a::rows as others
+
+pub struct Row {
+	pub text: String,
+}
+
+pub fn name() -> String {
+	return f"rows of b beside {others::name()}"
+}

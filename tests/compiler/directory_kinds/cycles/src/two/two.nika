@@ -1,0 +1,5 @@
+use one
+
+pub fn second() -> i64 {
+	return if true { 2 } else { one::first() }
+}

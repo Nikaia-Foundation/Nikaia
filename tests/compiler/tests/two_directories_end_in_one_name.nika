@@ -1,0 +1,33 @@
+// #6135: `use a::rows` and `use b::rows` in one file give it the name `rows`
+// twice: `NK1338`, as for two packages, and `as` settles it (ADR-286 D14, D37).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/ends"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/ends", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	let refused = process::command(toolchain(), ["check"]).dir(dir).run()
+	println(f"check ok: {refused.ok}")
+	print(refused.stderr)
+	let main = "use a::rows\nuse b::rows as shown\n\nfn main() throws {\n\tlet one = rows::Row { id: 1 }\n\tlet two = shown::Row { text: \"two\" }\n\tprintln(rows::name())\n\tprintln(shown::name())\n\tprintln(f\"{one.id} {two.text}\")\n}\n"
+	fs::write("ends/src/main.nika", tmp, main)
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+}

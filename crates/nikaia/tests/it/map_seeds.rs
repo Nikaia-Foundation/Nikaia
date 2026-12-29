@@ -25,7 +25,8 @@ fn lower(dir: &Path, package: &str) -> String {
         || {
             let root = dir.join(package);
             let manifest = nikaia::testing::manifest::Manifest::read(&root.join("nikaia.toml"))?;
-            let dependencies = nikaia::testing::project::packages_of(&manifest, &root, false)?;
+            let dependencies =
+                nikaia::testing::project::packages_of(&manifest, &root, false, false)?;
             nikaia::testing::modules::Program::read_with(&root.join("src/main.nika"), &dependencies)
         },
     )

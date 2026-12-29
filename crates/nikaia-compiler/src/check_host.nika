@@ -174,9 +174,9 @@ fn host_stopped_line(said: String) -> String {
 /// tuple, a list, a struct, a variant built, `f"…"`, an operator, an index, a
 /// field, an `if` whose branches are values, and `asset("…")`. Anything else
 /// is code - a call, a method, a block with statements - and is compiled and
-/// run with the program, never interpreted.
+/// run with the program, never interpreted. `view` is the file it stands in.
 fn host_folds(
-	world: ref CheckWorld,
+	view: ref ParsedView,
 	value: ref Expr,
 	enums: ref collections::BTreeSet[String],
 ) -> bool {
@@ -187,19 +187,19 @@ fn host_folds(
 		Expr::LitStr { .. } => true,
 		Expr::Variable(_, _) => true,
 		Expr::Path(_, _) => true,
-		Expr::Tuple(parts, _) => host_all_fold(world, parts, enums),
-		Expr::ListLit { items, .. } => host_all_fold(world, items, enums),
-		Expr::Unary { expr, .. } => host_folds(world, expr, enums),
-		Expr::Binary { lhs, rhs, .. } => host_folds(world, lhs, enums)
-			&& host_folds(world, rhs, enums),
-		Expr::Index { base, index, .. } => host_folds(world, base, enums)
-			&& host_folds(world, index, enums),
-		Expr::Field { base, .. } => host_folds(world, base, enums),
+		Expr::Tuple(parts, _) => host_all_fold(view, parts, enums),
+		Expr::ListLit { items, .. } => host_all_fold(view, items, enums),
+		Expr::Unary { expr, .. } => host_folds(view, expr, enums),
+		Expr::Binary { lhs, rhs, .. } => host_folds(view, lhs, enums)
+			&& host_folds(view, rhs, enums),
+		Expr::Index { base, index, .. } => host_folds(view, base, enums)
+			&& host_folds(view, index, enums),
+		Expr::Field { base, .. } => host_folds(view, base, enums),
 		Expr::StructLit { fields, .. } => {
 			let mut all = true
 			for field in fields {
 				let given = field.value?.clone()
-				if given == null || !host_folds(world, given ?? Expr::LitNull(fresh_id()), enums) {
+				if given == null || !host_folds(view, given ?? Expr::LitNull(fresh_id()), enums) {
 					all = false
 				}
 			}
@@ -210,7 +210,7 @@ fn host_folds(
 			for part in parts {
 				match part {
 					FPart::Hole { expr, .. } => {
-						if !host_folds(world, expr, enums) {
+						if !host_folds(view, expr, enums) {
 							all = false
 						}
 					},
@@ -220,25 +220,25 @@ fn host_folds(
 			all
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			let mut all = host_folds(world, cond, enums)
-				&& host_branch_folds(world, then_branch, enums)
+			let mut all = host_folds(view, cond, enums)
+				&& host_branch_folds(view, then_branch, enums)
 			if else_branch != null {
 				let other = else_branch?.clone() ?? Block { stmts: [] }
-				all = all && host_branch_folds(world, other, enums)
+				all = all && host_branch_folds(view, other, enums)
 			}
 			all
 		},
 		Expr::Call { func, args, config, .. } => {
 			// The compiler answers these itself (ADR-source-place-v1 D1, D4).
-			if source_asked(world.words, world.here.aliases, value) != null {
+			if source_asked(view.words, view.aliases, value) != null {
 				return true
 			}
 			match func {
-				Expr::Variable(name, _) => world.words.resolve(name) == "asset",
+				Expr::Variable(name, _) => view.words.resolve(name) == "asset",
 				Expr::Path(path, _) => path.len() == 2
-					&& enums.contains(world.words.resolve(path[0]))
+					&& enums.contains(view.words.resolve(path[0]))
 					&& config.len() == 0
-					&& host_all_fold(world, args, enums),
+					&& host_all_fold(view, args, enums),
 				else => false,
 			}
 		},
@@ -247,12 +247,12 @@ fn host_folds(
 }
 
 fn host_all_fold(
-	world: ref CheckWorld,
+	view: ref ParsedView,
 	values: ref Vec[Expr],
 	enums: ref collections::BTreeSet[String],
 ) -> bool {
 	for value in values {
-		if !host_folds(world, value, enums) {
+		if !host_folds(view, value, enums) {
 			return false
 		}
 	}
@@ -261,7 +261,7 @@ fn host_all_fold(
 
 /// A branch that is one value.
 fn host_branch_folds(
-	world: ref CheckWorld,
+	view: ref ParsedView,
 	block: ref Block,
 	enums: ref collections::BTreeSet[String],
 ) -> bool {
@@ -269,7 +269,7 @@ fn host_branch_folds(
 		return false
 	}
 	return match block.stmts[0].node {
-		Stmt::Expr(inner) => host_folds(world, inner, enums),
+		Stmt::Expr(inner) => host_folds(view, inner, enums),
 		else => false,
 	}
 }
@@ -328,10 +328,22 @@ fn host_grammars_and_enums(
 	return (grammars, enums)
 }
 
-/// Whether an initialiser runs a grammar of the program, `Json.value(..)` or
+/// The names of the grammars, as `reader`, a file of the program, writes them.
+fn host_grammars_seen_from(
+	world: ref CheckWorld,
+	reader: ref ParsedView,
+) -> collections::BTreeSet[String] {
+	let mut grammars: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in world.beside {
+		host_grammar_names(file, reader.package?.clone() ?? "", grammars)
+	}
+	return grammars
+}
+
+/// Whether an initialiser of a file runs a grammar of the program, `Json.value(..)` or
 /// `Json::value(..)`, or one of a package, `json::Json::value(..)`.
 fn host_runs_a_grammar(
-	world: ref CheckWorld,
+	view: ref ParsedView,
 	value: ref Expr,
 	grammars: ref collections::BTreeSet[String],
 ) -> bool {
@@ -341,12 +353,12 @@ fn host_runs_a_grammar(
 			Expr::Call { func, .. } => {
 				match func {
 					Expr::Path(path, _) => {
-						if path.len() > 0 && grammars.contains(world.words.resolve(path[0])) {
+						if path.len() > 0 && grammars.contains(view.words.resolve(path[0])) {
 							runs = true
 						}
 						if path.len() == 3 {
-							let theirs = f"{world.words.resolve(path[0])}::{world.words.resolve(path[1])}"
-							if grammars.contains(world.here.unaliased(theirs)) {
+							let theirs = f"{view.words.resolve(path[0])}::{view.words.resolve(path[1])}"
+							if grammars.contains(view.unaliased(theirs)) {
 								runs = true
 							}
 						}
@@ -357,7 +369,7 @@ fn host_runs_a_grammar(
 			Expr::MethodCall { receiver, .. } => {
 				match receiver {
 					Expr::Variable(name, _) => {
-						if grammars.contains(world.words.resolve(name)) {
+						if grammars.contains(view.words.resolve(name)) {
 							runs = true
 						}
 					},
@@ -410,6 +422,68 @@ fn host_assets_in[H: CheckHost](
 	return found
 }
 
+/// The item `name` of `package` as a ring walk files it: under its package's
+/// name, and the program's own under none.
+fn host_ring_key(package: String?, name: String) -> String {
+	let of = package?.clone() ?? return name.clone()
+	return f"{of}::{name}"
+}
+
+/// **The item `expr` names**, as a ring walk files it: a name alone is one of
+/// the file's own package, `http::LIMIT` one of another (Part I 9.2).
+fn host_ring_named(view: ref ParsedView, expr: ref Expr) -> String? {
+	return match expr {
+		Expr::Variable(name, _) => host_ring_key(view.package, view.text(name)),
+		Expr::Path(path, _) => {
+			if path.len() != 2 {
+				return null
+			}
+			view.unaliased(f"{view.text(path[0])}::{view.text(path[1])}")
+		},
+		else => null,
+	}
+}
+
+/// **Whether `value` reads a constant not worked out yet whose initialiser
+/// runs code** (Part II 10.2, ADR-321 D1), itself or through another it reads:
+/// one of another package or one declared below. Such a value is compiled and
+/// run, for the constant it reads is. `worked` are the constants worked out,
+/// `seen` those asked about.
+fn host_reads_a_run(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	value: ref Expr,
+	enums: ref collections::BTreeSet[String],
+	worked: ref collections::BTreeSet[String],
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	for expr in visited_in_expr(value) {
+		let named = host_ring_named(view, expr) ?? continue
+		if worked.contains(named) || seen.contains(named) {
+			continue
+		}
+		seen.insert(named.clone())
+		for file in world.beside {
+			for item in file.items {
+				match item.node {
+					Item::Comptime { name, value: theirs, .. } => {
+						if host_ring_key(file.package, file.text(name)) != named
+							|| host_runs_a_grammar(file, theirs, host_grammars_seen_from(world, file)) {
+							continue
+						}
+						if !host_folds(file, theirs, enums)
+							|| host_reads_a_run(world, file, theirs, enums, worked, seen) {
+							return true
+						}
+					},
+					else => {},
+				}
+			}
+		}
+	}
+	return false
+}
+
 /// **The names a build-time value is computed from, for its rings**
 /// (Part II 10.2): each item `comptime`, and each free function with the
 /// options a call may leave out.
@@ -421,7 +495,7 @@ fn host_ring_names(
 	for item in view.items {
 		match item.node {
 			Item::Comptime { name, .. } => {
-				comptimes.insert(view.text(name))
+				comptimes.insert(host_ring_key(view.package, view.text(name)))
 			},
 			Item::Fn { name, receiver, config, .. } => {
 				if receiver == null && name != null {
@@ -429,7 +503,7 @@ fn host_ring_names(
 					for option in config {
 						held.push(view.text(option.name))
 					}
-					options.insert(view.text(name ?? continue), held)
+					options.insert(host_ring_key(view.package, view.text(name ?? continue)), held)
 				}
 			},
 			else => {},
@@ -447,32 +521,28 @@ fn host_ring_edge(
 	options: ref collections::BTreeMap[String, Vec[String]],
 	mut out: Vec[String],
 ) {
+	let read = host_ring_named(view, expr)
+	if read != null {
+		let named = read ?? return
+		if comptimes.contains(named) {
+			out.push(f"c:{named}")
+		}
+		if options.get(named) != null {
+			out.push(f"f:{named}")
+		}
+	}
 	match expr {
-		Expr::Variable(name, _) => {
-			let named = view.text(name)
-			if comptimes.contains(named) {
-				out.push(f"c:{named}")
-			}
-			if options.get(named) != null {
-				out.push(f"f:{named}")
-			}
-		},
 		Expr::Call { func, config, .. } => {
-			match func {
-				Expr::Variable(name, _) => {
-					let named = view.text(name)
-					let mut given: collections::BTreeSet[String] = collections::BTreeSet()
-					for arg in config {
-						given.insert(view.text(arg.name))
-					}
-					let declared: Vec[String] = options.get(named)?.clone() ?? []
-					for option in declared {
-						if !given.contains(option) {
-							out.push(f"d:{named}:{option}")
-						}
-					}
-				},
-				else => {},
+			let named = host_ring_named(view, func) ?? return
+			let mut given: collections::BTreeSet[String] = collections::BTreeSet()
+			for arg in config {
+				given.insert(view.text(arg.name))
+			}
+			let declared: Vec[String] = options.get(named)?.clone() ?? []
+			for option in declared {
+				if !given.contains(option) {
+					out.push(f"d:{named}:{option}")
+				}
 			}
 		},
 		else => {},
@@ -481,9 +551,11 @@ fn host_ring_edge(
 
 /// The steps of a ring walk out of one file: each `comptime`'s initialiser,
 /// each free function's body and each of its options' defaults, with the name
-/// a ring says for each.
+/// a ring says for each: the name alone where the file is of `reader`, the
+/// package of the value asked about, and under its package's otherwise.
 fn host_ring_graph(
 	view: ref ParsedView,
+	reader: String?,
 	comptimes: ref collections::BTreeSet[String],
 	options: ref collections::BTreeMap[String, Vec[String]],
 	mut graph: collections::BTreeMap[String, Vec[String]],
@@ -492,23 +564,26 @@ fn host_ring_graph(
 	for item in view.items {
 		match item.node {
 			Item::Comptime { name, value, .. } => {
-				let named = view.text(name)
+				let named = host_ring_key(view.package, view.text(name))
+				let said = if view.package == reader { view.text(name) } else { named.clone() }
 				let mut out: Vec[String] = []
 				for expr in visited_in_expr(value) {
 					host_ring_edge(view, expr, comptimes, options, out)
 				}
 				graph.insert(f"c:{named}", out)
-				labels.insert(f"c:{named}", named)
+				labels.insert(f"c:{named}", said)
 			},
 			Item::Fn { name, receiver, config, body, .. } => {
 				if receiver == null && name != null {
-					let named = view.text(name ?? continue)
+					let own = view.text(name ?? continue)
+					let named = host_ring_key(view.package, own)
+					let said = if view.package == reader { own } else { named.clone() }
 					let mut out: Vec[String] = []
 					for expr in visited_in_block(body) {
 						host_ring_edge(view, expr, comptimes, options, out)
 					}
 					graph.insert(f"f:{named}", out)
-					labels.insert(f"f:{named}", named.clone())
+					labels.insert(f"f:{named}", said.clone())
 					for option in config {
 						let mut read: Vec[String] = []
 						for expr in visited_in_expr(option.default) {
@@ -516,7 +591,7 @@ fn host_ring_graph(
 						}
 						let key = f"d:{named}:{view.text(option.name)}"
 						graph.insert(key.clone(), read)
-						labels.insert(key, named.clone())
+						labels.insert(key, said.clone())
 					}
 				}
 			},
@@ -600,10 +675,10 @@ fn host_ring(world: ref CheckWorld, value: ref Expr) -> Vec[String] {
 	let mut graph: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	let mut labels: collections::BTreeMap[String, String] = collections::BTreeMap()
 	if world.here_at < 0 {
-		host_ring_graph(world.here, comptimes, options, graph, labels)
+		host_ring_graph(world.here, world.here.package, comptimes, options, graph, labels)
 	}
 	for file in world.beside {
-		host_ring_graph(file, comptimes, options, graph, labels)
+		host_ring_graph(file, world.here.package, comptimes, options, graph, labels)
 	}
 	let mut path: Vec[String] = []
 	let mut done: collections::BTreeSet[String] = collections::BTreeSet()
@@ -794,13 +869,24 @@ impl CheckState {
 		// **A grammar run is its own** (ADR-grammar-build-time-v1): its parser is compiled and
 		// run by the grammar's build-time directory, and the text it reads is folded.
 		let (grammars, enums) = host_grammars_and_enums(world)
-		if host_runs_a_grammar(world, value, grammars) {
+		if host_runs_a_grammar(world.here, value, grammars) {
 			return nothing
 		}
 		// **Code somewhere in it**, which is what D1 compiles: an initialiser
 		// of literals alone is folded. A variant built is a value written down.
-		if host_folds(world, value, enums) {
-			return nothing
+		if host_folds(world.here, value, enums) {
+			let mut worked: collections::BTreeSet[String] = collections::BTreeSet()
+			for depth in 0..<self.scope.len() {
+				for local in self.scope[depth] {
+					if depth > 0 || host_known(local) != null {
+						worked.insert(host_ring_key(world.here.package, local.name))
+					}
+				}
+			}
+			let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+			if !host_reads_a_run(world, world.here, value, enums, worked, seen) {
+				return nothing
+			}
 		}
 		// **Nowhere to compile it is a refusal** (D19), not a value left open.
 		if !host.somewhere() {

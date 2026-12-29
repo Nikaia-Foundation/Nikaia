@@ -384,6 +384,13 @@ pub async fn describe_descriptions_digest(directory: &std::path::Path) -> String
     hash::sha256_hex(all.as_bytes())
 }
 
+pub async fn describe_descriptions_beside(roots: &[fs::Path]) -> String {
+    let digests: Vec<String> = (async { match ::core::iter::IntoIterator::into_iter(roots.iter()) { mut __nikaia_sequence => { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async |root| { describe_descriptions_digest(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts")))).await }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out } } }).await;
+    let mut said = digests.len() as i64;
+    while said > 0 && (*unsafe { nikaia_std::proven::read(&digests, (nikaia_std::proven::sub::<i64>(said, 1)) as usize) }).is_empty() { said = unsafe { nikaia_std::proven::sub::<i64>(said, 1) }; }
+    nikaia_std::block::Text::from(digests.iter().take(nikaia_std::count::of(said)).cloned().collect::<Vec<_>>().join(","))
+}
+
 pub async fn describe_names_the_program_writes<H: DescribeHost>(root: &std::path::Path, crate_word: &str, contracts: &str, host: &H) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for qualified in describe_qualified_written(root, contracts, host).await {

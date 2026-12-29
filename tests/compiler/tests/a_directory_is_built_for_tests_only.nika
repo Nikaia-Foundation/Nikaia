@@ -1,0 +1,53 @@
+// #6137: a directory `[directories]` calls `tests` is read by `nikaia test`
+// alone: a broken file there does not stop `nikaia build` and is reported by
+// `nikaia test`, and code outside the tests that uses it is refused.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// `verb` in `dir`, and what it said.
+fn said(dir: String, verb: String) throws {
+	println(f"== {verb}")
+	let ran = process::command(toolchain(), [verb.clone()])
+		.dir(dir)
+		.env("NIKAIA_TEST_BUILD_TIME_LIMIT", "0")
+		.run()
+	println(f"ok: {ran.ok}")
+	print(ran.stdout.replace(dir, "DIR"))
+	if !ran.ok { print(ran.stderr.replace(dir, "DIR")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/tested"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_kinds/tested", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	said(dir, "run")
+	said(dir, "test")
+	println("-- a broken file in the directory")
+	fs::write("tested/src/testkit/broken.nika", tmp, "this is no code\n")
+	said(dir, "build")
+	said(dir, "test")
+	fs::remove("tested/src/testkit/broken.nika", tmp)
+	println("-- code outside the tests uses it")
+	fs::write(
+		"tested/src/main.nika",
+		tmp,
+		"use testkit\n\nfn main() throws {\n\tprintln(testkit::three())\n}\n",
+	)
+	said(dir, "build")
+	said(dir, "test")
+}

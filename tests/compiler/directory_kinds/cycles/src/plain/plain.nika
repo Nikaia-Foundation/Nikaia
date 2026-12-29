@@ -1,0 +1,3 @@
+pub fn plain() -> i64 {
+	return 1
+}

@@ -636,6 +636,19 @@ pub fn describe_descriptions_digest(directory: ref fs::Path) -> String {
 	return hash::sha256_hex(all.bytes().collect())
 }
 
+/// **What a build's key holds of the descriptions it reads**: those in the
+/// `contracts/` of each package of `roots`, the program's own first.
+pub fn describe_descriptions_beside(roots: ref Vec[fs::Path]) -> String {
+	let digests: Vec[String] = roots.iter().map(fn(root) {
+		describe_descriptions_digest(root.join("contracts"))
+	}).collect()
+	let mut said = digests.len()
+	while said > 0 && digests[said - 1].is_empty() {
+		said -= 1
+	}
+	return digests.iter().take(said).cloned().collect().join(",")
+}
+
 /// **The names of `crate_word` every `.nika` under `root` writes**, without
 /// the crate word in front: the walk `NK2504` runs, read one segment further.
 ///

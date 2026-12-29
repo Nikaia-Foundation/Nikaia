@@ -401,6 +401,26 @@ impl CheckState {
 			|| self.flow.lent_walks.contains(self.walk_node(world, receiver))
 	}
 
+	/// **Whether a call hands on one item of a walk that lends its items**:
+	/// `find`, `next` and `max_by_key` say `T?` of the receiver's `T`.
+	fn a_lent_walk_that_hands(
+		ref self,
+		world: ref CheckWorld,
+		contract: ref FnContract,
+		receiver: ref Expr,
+	) -> bool sync {
+		let signature = contract.signature ?? return false
+		let result: Ty = signature.result?.clone() ?? return false
+		let item: Ty = match result {
+			Ty::Nullable(inner) => inner,
+			else => return false,
+		}
+		let held = open_walk_variable(signature) ?? return false
+		let handed = open_walk_named(item) ?? return false
+		return handed == held
+			&& self.flow.lent_walks.contains(self.walk_node(world, receiver))
+	}
+
 	/// A tuple read out of a lent name is lent, and so is the one a lent
 	/// `(A, B)?` holds past a jump: `let (a, b) = pair ?? return` (`Option<&(A,
 	/// B)>` below).

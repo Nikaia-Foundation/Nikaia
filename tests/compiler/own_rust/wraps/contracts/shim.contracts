@@ -1,0 +1,9 @@
+version = 4
+
+[fn."shim::package_version"]
+pub = true
+sync = true
+touches = []
+locks = false
+threads = false
+signature = "() -> String"

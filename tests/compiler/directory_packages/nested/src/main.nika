@@ -1,0 +1,17 @@
+use model
+use model::rows
+use net::http as web
+
+fn main() throws {
+	let stored = model::Row { id: 7 }
+	let shown = rows::Row { text: "seven" }
+	println(f"{stored.id} {shown.text}")
+	println(f"{model::describe(stored)} {shown.describe()}")
+	println(rows::of_model(model::Row { id: 8 }).text)
+	println(f"{web::port()}")
+	println(model::first())
+}
+
+test "the entry reaches a nested directory" {
+	assert(rows::of_model(model::Row { id: 1 }).text == "row 1")
+}

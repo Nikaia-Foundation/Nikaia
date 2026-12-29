@@ -1,0 +1,11 @@
+== check
+ok: true
+Checked the package and 0 test programs
+== run
+ok: true
+built as version 0.2.0
+a shape with 3 sides
+7
+a shape with 4 sides
+== the members
+members = ["crates", "ffi", "crates_model_rows", "crates_shapes"]
