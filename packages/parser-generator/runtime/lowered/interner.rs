@@ -161,7 +161,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
         let number = interner.intern_string(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 25, "name {}", __nikaia_f0)).index();
         if !(number == i) { nikaia_std::abort::assertion_failed("assert(number == i; message: f\"{i}: {number}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i, __nikaia_f1 = number] 42, "{}: {}", __nikaia_f0, __nikaia_f1))), &[("number", (&&nikaia_std::abort::Operand(&(number))).shown()), ("i", (&&nikaia_std::abort::Operand(&(i))).shown()), ]) };
     }
-    for i in 0i32..1000i32 {
+    for i in 0i64..1000i64 {
         let text = interner.resolve(&Symbol::from_index(i as u32));
         match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 25, "name {}", __nikaia_f0)), ) { (__nikaia_right, ) => if !(text == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(text == f\"name {i}\"; message: f\"{i}: {text}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i, __nikaia_f1 = text] 22 + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ("f\"name {i}\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     }

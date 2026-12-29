@@ -643,7 +643,7 @@ impl Cleanup for Noted {
 fn main() throws {
     let held = Noted { name: f"held" }
     let mut many: Vec[String] = []
-    for i in 0..1000 {
+    for i in 0..=1000 {
         many.push(f"row {i}")
     }
     println(f"rows {many.len()} {held.name}")
@@ -664,7 +664,7 @@ impl Cleanup for Noted {
 fn main() throws {
     let held = Noted { name: f"plain" }
     let mut many: Vec[String] = []
-    for i in 0..1000 {
+    for i in 0..=1000 {
         many.push(f"row {i}")
     }
     println(f"rows {many.len()} {held.name}")

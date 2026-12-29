@@ -223,7 +223,13 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, name: winnow_grammar::Symbol, span: &Span) -> Ty {
     let mut read = check_core_expr(state, world, host, base, span);
-    if !safe && is_a_choice(base) { read = nikaia_std::index::or(state.lent_choice_read(world, base, false), || read.into()); }
+    if !safe && is_a_choice(base) {
+        let lent = state.lent_choice_read(world, base, true);
+        if lent.is_some() {
+            state.flow.lent_bases.insert(node_key(base));
+            read = nikaia_std::index::or(lent, || read.into());
+        }
+    }
     let mut got = check_core_field_walked(state, world, host, expr, safe, base, &read, name, span);
     if !safe { got = check_narrow_path_read(state, world, expr, &got, span); }
     if state.facts.walk.on { check_steps_worked_out(state, CheckCalc::Field(read.shown(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), got.shown())); }
@@ -2188,7 +2194,8 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
     if (b == "HashMap" || b == "Map" || b == "BTreeMap") && args.len() == 2 {
         state.facts.map_indices.insert(id_of(base) as i64);
         state.flow.read_a_map = !writing;
-        state.a_map_key(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &key, index, writing, span);
+        let keys = if writing { check_core_call_on_open_key(&state, world, base, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &key) } else { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() };
+        state.a_map_key(world, &keys, &key, index, writing, span);
         if !writing { check_core_call_on_key_read(state, world, base, index, span); }
         let value: Ty = (*unsafe { nikaia_std::proven::read(&args, (1) as usize) }).clone();
         if !writing {

@@ -23,4 +23,7 @@ same tree after a failure: 1 runs, ledger walk-2
 same tree again: 0 runs, ledger walk-2
 told to read the worktree's crates: 1
 a failed refresh ends with: failed examples/a
-told to build no program: 0 of 4
+last built from target/ledger-tree: 0 sources made new
+last built from target/ledger-tree/target/ledger-tree: 1 sources made new
+last built from ../other: 1 sources made new
+told to build no program: 0 of 7

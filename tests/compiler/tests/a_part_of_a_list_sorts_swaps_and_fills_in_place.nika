@@ -10,7 +10,7 @@ fn main() throws {
     let mut a: Array[u32, 4] = [4, 3, 2, 1]
     a[1..<4].sort()
     let k = 1
-    a[0..k].swap(0, 1)
+    a[0..=k].swap(0, 1)
     p[k..<from].reverse()
     println(f"{p[0]} {p[1]} {p[2]} {p[3]} {p[4]} {p[5]} / {a[0]} {a[1]} {a[2]} {a[3]}")
 }

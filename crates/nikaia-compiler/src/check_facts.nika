@@ -1339,6 +1339,10 @@ pub struct CheckFacts {
 	pub task_takes: collections::BTreeMap[i64, Vec[String]],
 	pub field_calls: collections::BTreeMap[i64, bool],
 	pub kept_calls: collections::BTreeMap[i64, (bool, bool)],
+	/// **The calls of a field or a name of code whose type says `throws` and
+	/// in which no failing code is stored** (Part I 7.1, ADR-351 D3), by the
+	/// receiver's node or the name's: they cannot fail.
+	pub sure_calls: collections::BTreeSet[i64],
 	pub kept_args: collections::BTreeSet[i64],
 	/// A kept value handed to a parameter that only runs it, whose own call is
 	/// not the parameter's (#832, #4910), by the argument: the closure between.
@@ -1990,7 +1994,7 @@ pub struct CheckFacts {
 	/// (`counted_cuts`); read as a map's key, it goes in as it is (#1345).
 	pub bytes_cuts: collections::BTreeSet[i64],
 	/// **A cut of a `Bytes` kept is the same owner at a count** (ADR-373 D1,
-	/// D3, #2190): `b.cut(a..c)`, not a copy, so a mapping stays mapped while
+	/// D3, #2190): `b.cut(a..<c)`, not a copy, so a mapping stays mapped while
 	/// the cut lives. A cut of a text's bytes is not here: those are copied
 	/// (ADR-320 D11). Read only beside `kept_text_bytes`, which a slot that
 	/// takes a view takes the node out of.
@@ -2564,6 +2568,7 @@ impl CheckFacts {
 			task_takes: collections::BTreeMap(),
 			field_calls: collections::BTreeMap(),
 			kept_calls: collections::BTreeMap(),
+			sure_calls: collections::BTreeSet(),
 			kept_args: collections::BTreeSet(),
 			kept_runs: collections::BTreeMap(),
 			sent_results: collections::BTreeMap(),

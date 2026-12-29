@@ -1,38 +1,41 @@
 // A range in a pattern that holds no value is `NK1433`: its arm could never
-// be taken (ADR-patterns-v1 D28). So is one whose ends are not two numbers or
+// be taken (ADR-patterns-v1 D28): `..<` stops before its end, so `5..<5` holds
+// none either. So is one whose ends are not two numbers or
 // two characters. Each is found inside a tuple and an `|` too.
 
 fn number(n: i64) -> String {
 	return match n {
-		9..5 => "never",
+		9..=5 => "never",
+		9..<5 => "never",
+		5..<5 => "never",
 		else => "other",
 	}
 }
 
 fn letter(c: scalar) -> String {
 	return match c {
-		'a'..'f' | 'z'..'x' => "some",
+		'a'..='f' | 'z'..='x' => "some",
 		else => "other",
 	}
 }
 
 fn pair(p: (i64, i64)) -> String {
 	return match p {
-		(0, 20..10) => "never",
+		(0, 20..=10) => "never",
 		else => "other",
 	}
 }
 
 fn mixed(n: i64) -> String {
 	return match n {
-		1..'z' => "mixed",
+		1..='z' => "mixed",
 		else => "other",
 	}
 }
 
 fn text(s: String) -> String {
 	return match s {
-		"a".."f" => "text",
+		"a"..="f" => "text",
 		else => "other",
 	}
 }

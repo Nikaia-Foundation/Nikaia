@@ -60,8 +60,8 @@ impl Parsed {
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_> {
-        compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: match self.package.as_ref() {
+    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_> {
+        compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, bare_ranges: &self.program.bare_ranges, package: match self.package.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, dropped_views: &self.dropped_views, weights: &self.weights, origin: &self.origin, spreads: &self.spreads, copied_from: match self.copied_from.as_ref() {
@@ -76,7 +76,7 @@ impl Parsed {
             Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, origin: _, refused_moves: _, dropped_views: _, holes: _, kept_calls: _, bounds_beside: _, bounds: _, next_id: _, typed_rules: _, spreads: _, spread_left: _, comments: _, dumped_source: _ } => {
                 let mut said: String = String::from("");
                 match read {
-                    compiler::Program { items, set_aside } => {
+                    compiler::Program { items, set_aside, bare_ranges: _ } => {
                         for item in items.iter() { said.push_str(&compiler::walker_item(item)); }
                         said.push('|');
                         for item in set_aside.iter() { said.push_str(&compiler::walker_item(item)); }
@@ -153,8 +153,8 @@ impl compiler::EmitHolesHost for Parsed {
     // this was written - see `contracts::sync`.
     fn cached_holes(&self) -> collections::BTreeMap<(i64, String), compiler::Expr> {
         self.holes.access(|holes| {
-            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple12118| {
-                let ((site, text), expr) = __nikaia_tuple12118; let site = nikaia_std::num::value(site);
+            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple12176| {
+                let ((site, text), expr) = __nikaia_tuple12176; let site = nikaia_std::num::value(site);
                 ((site as i64, nikaia_std::block::Text::from(text.to_string())), expr.clone())
             }).collect();
             all
@@ -164,8 +164,8 @@ impl compiler::EmitHolesHost for Parsed {
     // this was written - see `contracts::sync`.
     fn cached_kept_calls(&self) -> collections::BTreeMap<(String, i64), compiler::EmitKeptCall> {
         self.kept_calls.access(|kept| {
-            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple12476| {
-                let (key, (names, call)) = __nikaia_tuple12476;
+            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple12534| {
+                let (key, (names, call)) = __nikaia_tuple12534;
                 (key.clone(), compiler::EmitKeptCall { names: names.copy_owned(), call: call.clone() })
             }).collect();
             all

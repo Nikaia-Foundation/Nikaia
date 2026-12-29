@@ -175,7 +175,7 @@ impl nikaia_std::block::DeepSize for CodeTake {
     }
 }
 
-pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -188,7 +188,7 @@ pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '
     out
 }
 
-pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -211,7 +211,7 @@ pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '
     }
 }
 
-pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut methods: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for file in files.iter() {
@@ -251,7 +251,7 @@ pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_,
     out
 }
 
-pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut methods: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -287,7 +287,7 @@ pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_,
     out
 }
 
-pub fn tier_beneath_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, bool> {
+pub fn tier_beneath_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, bool> {
     let mut out: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for file in files.iter() {
         let package = match file.package.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -350,7 +350,7 @@ pub(crate) fn owned_text_list(names: &winnow_grammar::InternerContext, ty: &Type
     plain_string(names, element) && !element.is_nullable && !element.lasting
 }
 
-pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut called: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for file in files.iter() {
@@ -409,7 +409,7 @@ pub(crate) fn bc_item(item: &Item, words: &winnow_grammar::InternerContext, own:
     }
 }
 
-pub fn tier_code_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>> {
+pub fn tier_code_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>> {
     let mut out: collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -440,7 +440,7 @@ pub(crate) fn handed_type(ty: &Type) -> Type {
     out
 }
 
-pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<FieldContract>> {
+pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<FieldContract>> {
     let mut out: collections::BTreeMap<String, Vec<FieldContract>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -2583,6 +2583,37 @@ pub(crate) fn bind_lent_payloads(pattern: &MatchPattern, scrutinee: &Expr, ask: 
     }
 }
 
+pub(crate) fn gives_the_place_a_value(body: &Expr, scrutinee: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let read = match field_path_words(scrutinee, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut blocks: Vec<&Block> = vec![];
+    for each in check_visit_expr_blocks(body) { blocks.extend(check_visit_blocks_within(each)); }
+    for block in blocks.iter() {
+        let block = *block;
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Assign { target, op, .. } => {
+                    let written = match field_path_words(target, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if op.is_none() && a_path_revives(&written, &read) { return true; }
+                },
+                _ => { },
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn field_path_words(place: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    match place {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let held = match field_path_words(base, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = ask.names.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
+        },
+        _ => None,
+    }
+}
+
 #[inline(always)]
 pub(crate) fn payload_text(variant: &str, field: &str, at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<bool> {
     if at >= 0 {
@@ -2831,7 +2862,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_147733 = nikaia_std::tether::Keep::new();
+                let __keep_148993 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -6695,9 +6726,10 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
                 let mut bound = bind_static_payloads(&arm.pattern, ask, walk);
                 bind_tuple_parts(&arm.pattern, &scrutinee, ask, walk);
                 bind_whole_name(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk);
-                let some_from = bind_some_payload(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk);
+                let taken = gives_the_place_a_value(&arm.body, value, ask);
+                let some_from = if taken && !scrutinee.still { None } else { bind_some_payload(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk) };
                 if some_from.is_some() { bound = true; }
-                bind_lent_payloads(&arm.pattern, value, ask, walk);
+                if !taken { bind_lent_payloads(&arm.pattern, value, ask, walk); }
                 if arm.guard.is_some() {
                     let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                     tier_expr(guard, ask, walk);
@@ -9840,7 +9872,7 @@ impl nikaia_std::block::DeepSize for SliceFills {
     }
 }
 
-pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {
+pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {
     let mut filled: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     let mut pieces: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for file in files.iter() { for item in file.items.iter() { sf_item(&item.node, file.words, &mut filled, &mut pieces); } }
@@ -10908,7 +10940,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_555091 = nikaia_std::tether::Keep::new();
+    let __keep_556577 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

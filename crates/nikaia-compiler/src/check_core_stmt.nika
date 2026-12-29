@@ -1523,6 +1523,17 @@ fn check_core_stmt_an_unknown_list(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// Whether a type is a list of `T?`s whose `T` nothing typed (#5390).
+fn check_core_stmt_open_options(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => name == "Vec"
+			&& args.len() == 1
+			&& check_core_ops_nullable(args[0])
+			&& number_option_inside(args[0]).is_open(),
+		else => false,
+	}
+}
+
 /// Whether a type is a hull (`Shared`, `SharedMut`, `Locked`) of a list,
 /// of lists, whose element nothing typed (#2689).
 fn check_core_stmt_a_hull_of_an_unknown_list(ty: ref Ty) -> bool sync {
@@ -3127,9 +3138,18 @@ fn check_core_stmt_let[H: CheckHost](
 	if lent_choice || lent_by_arms {
 		check_core_stmt_lent_names(state, world, names)
 	}
+	// **Nor is it over a field read off a choice of places** (#5977), which is
+	// viewed where it is, and over parts beside values made there (#5352).
+	let a_field_viewed = !mutable
+		&& state.a_lent_base(value) != null
+		&& check_core_stmt_a_place(state, value)
+	let beside_made = choosing
+		&& !mutable
+		&& !lent_choice
+		&& state.parts_and_made_arms_bound(world, value)
 	if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part {
 		check_core_stmt_lent_let(state, world, names, span)
-	} else if lent_choice || lent_by_arms {
+	} else if lent_choice || lent_by_arms || a_field_viewed || beside_made {
 		// Lent arm by arm above, so nothing is handed over.
 	} else if over_part == 1 && state.takes_away(world, found) {
 		// **Only read, it is a view of the part** (ADR-views-v5 D23): lent
@@ -3406,6 +3426,11 @@ fn check_core_stmt_let[H: CheckHost](
 		if chosen_view != null || chosen_text != null {
 			bound = chosen_view ?? chosen_text ?? bound
 			state.facts.run_typed_lets.insert(span.start as i64)
+		} else if choosing && !mutable && state.parts_and_made_arms_bound(world, value) {
+			// **So is one over parts of a place and values made there** (#5349),
+			// as the same `let` without a type is.
+			bound = check_core_stmt_viewed(bound)
+			state.facts.run_typed_lets.insert(span.start as i64)
 		}
 	} else if chosen_view != null {
 		bound = chosen_view ?? found.clone()
@@ -3559,6 +3584,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !bytes_view
 		&& state.findings.len() as i64 == findings_before {
 		state.arms_left_in_place(world, value, span)
+		state.mut_parameters_an_arm_gives(world, value, !check_core_stmt_owns_whole(bound), span)
 	}
 	// **A proved name bound whole by a `let` that owns its value is given
 	// up** (ADR-382, #888), as one handed back by `return` is: the arm of
@@ -3568,6 +3594,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !seen_through
 		&& !bytes_view
 		&& !ignored_place
+		&& !changing_choice
 		&& check_core_stmt_owns_whole(bound) {
 		state.narrowed_reads_given_back(value)
 	}
@@ -3697,6 +3724,16 @@ fn check_core_stmt_let[H: CheckHost](
 					state.open_number_given(world, span.start as i64, item, span)
 					element_at = span.start as i64
 				}
+			},
+			else => {},
+		}
+	}
+	// **So has a list of them beside `null`** (#5390): `[a, null]`.
+	let mut option_at: i64? = null
+	if ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_open_options(bound) {
+		match value {
+			Expr::ListLit { items, .. } => {
+				option_at = state.open_options_listed(world, items, name, span)
 			},
 			else => {},
 		}
@@ -4082,6 +4119,9 @@ fn check_core_stmt_let[H: CheckHost](
 	let walk = state.walk_held(world, value)
 	if walk >= 0 {
 		state.flow.walk_lets.insert(id, walk)
+	}
+	if option_at != null {
+		state.flow.open_option_lists.insert(id, option_at ?? 0)
 	}
 	if element_at != null {
 		state.flow.open_elements.insert(id, element_at ?? 0)
@@ -7740,6 +7780,7 @@ fn check_core_stmt_for[H: CheckHost](
 			word => f"{world.words.resolve(word)}",
 		}
 		let id = state.a_new_binding()
+		state.flow.caught_names.insert(id)
 		state.scope.push([CheckLocal::free(name, check_core_stmt_step_error(over), id)])
 		state.flow.loops += 1
 		check_core_stmt_resumes(state, world, over, block, armed, iter, span)

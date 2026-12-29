@@ -828,7 +828,7 @@ pub(crate) fn check_core_expr_variable<H: CheckHost>(state: &mut CheckState, wor
         state.a_sequence_is_taken(&name, &ty, span);
         if world.here.viewed_arms.contains(&node_key(expr)) && ty == a_string_type() {
             let already_lent = nikaia_std::index::or(state.binding(&name).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false);
-            if !already_lent { state.facts.lent_reads.insert(node_key(expr)); }
+            if state.a_name_of_a_part_that_may_change(world, expr) { state.facts.lent_heads.insert(node_key(expr)); } else if !already_lent { state.facts.lent_reads.insert(node_key(expr)); }
             return Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true };
         }
         let nullable = matches!(ty, Ty::Nullable(_));
@@ -1047,8 +1047,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_61317 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_61317);
+        let __keep_61495 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_61495);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);
@@ -1368,7 +1368,7 @@ pub(crate) fn check_core_async_fails(state: &mut CheckState, span: &Span, error:
             if !may_fail { return; }
         }
     }
-    if state.flow.throwing || state.flow.caught || state.inside_an_action.is_some() { return; }
+    if state.flow.throwing || state.flow.caught || state.flow.fails_as_a_value || state.inside_an_action.is_some() { return; }
     if state.current.is_none() { return; }
     state.findings.push(check_refusal("NK2605", span, nikaia_std::block::Text::from(message.to_string()), vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::block::Text::from(help.to_string()))));
 }

@@ -108,8 +108,8 @@ test "a cut of text read as a value runs" {
 // the reason `*&str` is.
 test "a slice of a sequence read as a value runs" {
     let xs: Vec[i64] = [1, 2, 3, 4]
-    let bare = xs[1..2].len()
-    let run = xs[1..2]
+    let bare = xs[1..=2].len()
+    let run = xs[1..=2]
     let viewed = run.len()
     assert(bare == 2)
     assert(viewed == 2)

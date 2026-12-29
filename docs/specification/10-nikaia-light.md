@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1861 (Draft)
+**Version:** 0.0.1862 (Draft)
 **Date:** 2026-12-28
 
 ---
@@ -1352,14 +1352,12 @@ for i in 0..<5 {
 ```
 
 **`a..=b` includes its end and `a..<b` excludes it.** The spelling is the same
-in a `for`, in a slice, as a value and in a pattern. A bare `a..b` does not say
-which it means and is refused, naming both
-([ADR-patterns-v1](adr/adr-patterns-v1.md) D28, D29). Until
-[#5963](https://github.com/Nikaia-Foundation/Nikaia/issues/5963) is built, the
-compiler takes `a..b` for `a..=b` and refuses `a..=b`. A range is an ordinary
-expression: it may be given a name, passed, or indexed with. A range binds
-**looser than every operator in it**, so `0..<n - 1` is a range ending below
-`n - 1`, not a range with something subtracted from it.
+in a `for`, in a slice, as a value and in a pattern. A bare `a..b`
+includes its end as `a..=b` does, and is warned of for not saying so; `nikaia fix`
+writes the `=` ([ADR-patterns-v1](adr/adr-patterns-v1.md) D28, D29, `NK1434`). A range is an
+ordinary expression: it may be given a name, passed, or indexed with. A range
+binds **looser than every operator in it**, so `0..<n - 1` is a range ending
+below `n - 1`, not a range with something subtracted from it.
 
 **A range is a value, and walking it does not use it up.** A range kept in a
 name is walked as often as a program likes, from either end, and in steps:
@@ -2047,8 +2045,8 @@ The standard library provides types for groups of values.
     `NK1280`, and `(0..<n).map(fn(_i) { v.clone() }).collect()` writes each
     copy. For a list `n` is any whole number, and a negative one aborts as an
     index out of range does. A list literal whose only element is a range,
-    `[0..181]`, is a list of one range and warned (`NK1281`): the numbers are
-    `(0..181).collect()`; a written type, `Vec[Range[i64]]`, says it is meant.
+    `[0..=181]`, is a list of one range and warned (`NK1281`): the numbers are
+    `(0..=181).collect()`; a written type, `Vec[Range[i64]]`, says it is meant.
     A list keeps the order it was given, and that order can be changed:
     `xs.sort()` puts the elements in their natural order, and
     `xs.sort_by_key fn(x) { … }` in the order of what the closure returns. **Both
@@ -4168,6 +4166,10 @@ let m = run() catch {
     }
 }
 ```
+
+A call through a bound (4.7) runs an implementation the function does not
+name, and the rule holds there too: what passes is every fatal error the
+trait's implementations in the package throw.
 
 `process::exit(code)` throws `process::Exit(code)`, which is fatal
 (Part III 17.1). At the end of `main` it ends the program with `code`; every

@@ -1,0 +1,17 @@
+// A field handed to a parameter that keeps it is taken out of the place each
+// arm comes to (#5977): a later use of it is `NK2105`.
+struct S { bytes: Vec[i64] }
+struct A { s: S, n: i64 }
+struct Two { a: A, b: A }
+
+fn one() -> A { return A { n: 1, s: S { bytes: [1] } } }
+
+fn yes() -> bool { return true }
+
+fn eat(keep s: S) -> S { return s }
+
+fn main() throws {
+	let p = Two { a: one(), b: one() }
+	let q = eat((if yes() { p.a } else { p.b }).s)
+	println(q.bytes.len() + p.a.s.bytes.len())
+}

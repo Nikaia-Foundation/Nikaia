@@ -1,0 +1,16 @@
+// A field handed to a parameter that keeps it is not given away out of the
+// elements of a list a choice comes to (#5977): `NK1131`.
+struct S { bytes: Vec[i64] }
+struct A { s: S, n: i64 }
+
+fn one() -> A { return A { n: 1, s: S { bytes: [1] } } }
+
+fn yes() -> bool { return true }
+
+fn eat(keep s: S) -> S { return s }
+
+fn main() throws {
+	let v = [one(), one()]
+	let r = eat((if yes() { v[0] } else { v[1] }).s)
+	println(r.bytes.len())
+}

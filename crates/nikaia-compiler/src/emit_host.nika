@@ -162,3 +162,16 @@ impl EmitState {
 		self.emit_core_bare_range(world, walk, out, host, node, depth, read, scope)
 	}
 }
+
+/// **A second crossing while `what` is out** (#807): the emitter's walk leaves
+/// its Rust owner while Nikaia runs, and a host method that Nikaia calls and
+/// that crosses again finds it gone. That is a defect of the host method, so
+/// the panic names the place of the second crossing and the rule it broke.
+pub fn emit_host_already_out(what: String, at: String) -> String sync {
+	return f"{what} is already out on a crossing: {at} crosses into Nikaia from a host method that Nikaia called. The method must hand the value back (`hosted`) or take it as a parameter; if the sources and the binary disagree on a host signature, rebuild with `cargo build` after `lower-std` (#807)"
+}
+
+test "a nested crossing names itself" {
+	let said = emit_host_already_out("the walk", "src/emit/host.rs:39:9")
+	assert(said.starts_with("the walk is already out on a crossing: src/emit/host.rs:39:9 crosses"))
+}

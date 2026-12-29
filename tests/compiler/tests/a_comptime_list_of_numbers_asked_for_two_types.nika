@@ -1,0 +1,15 @@
+// A list `comptime` is of one type in a function, as a `let` list is (ADR-285
+// D24, D34, #5710): two uses that ask two are `NK1200`. So is a list of `T?`s.
+
+fn main() throws {
+	comptime l = [1, 2, 3]
+	let a: i64 = l[0]
+	let b: u8 = l[1]
+	println(a)
+	println(b)
+	let v = [1, null]
+	let c: i64? = v[0]
+	let d: u8? = v[1]
+	println(c ?? 0)
+	println(d ?? 0)
+}

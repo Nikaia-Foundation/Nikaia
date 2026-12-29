@@ -71,7 +71,7 @@ fn slices_cuts() -> String {
     let name = line.before(sep.start)
     let rest = line.after(sep.end)
     // A number the program made up cuts the bytes, not the text (ADR-text-positions-v3 D1).
-    let head = line.bytes[..2].text() catch {
+    let head = line.bytes[..=2].text() catch {
         return ""
     }
     let xs = [1, 2, 3, 4]

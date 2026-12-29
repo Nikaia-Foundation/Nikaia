@@ -1,0 +1,70 @@
+// `error.message()` in a `catch` cost a function its inferred `sync` (#5888):
+// an error's `message` never pauses, the trait promises it (Part III 13.5),
+// whichever error it is and however many can arrive.
+struct Bad {
+	message: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.message.clone()
+	}
+}
+
+struct Soft {
+	n: i64,
+}
+
+impl Error for Soft {
+	fn message(ref self) -> String {
+		return "soft"
+	}
+}
+
+fn low(n: i64) -> i64 throws {
+	if n < 0 {
+		throw Bad { message: "neg" }
+	}
+	return n
+}
+
+fn either(n: i64) -> i64 throws {
+	if n == 0 {
+		throw Soft { n: 1 }
+	}
+	return low(n)
+}
+
+pub fn high(n: i64) -> i64 throws {
+	let r = low(n) catch { throw Bad { message: f"{error.message()}; no" } }
+	return r
+}
+
+fn several(n: i64) -> String {
+	let r = either(n) catch { return error.message() }
+	return f"{r}"
+}
+
+fn long(n: i64) -> bool {
+	let r = either(n) catch { return error.full().contains("raised at") }
+	return r > 100
+}
+
+fn user(n: i64) -> i64 sync throws {
+	return high(n)
+}
+
+fn others(n: i64) -> String sync {
+	return f"{several(n)} {long(n)}"
+}
+
+fn main() throws {
+	println(user(2))
+	println(user(-1) catch {
+		println(error.message())
+		0
+	})
+	println(others(0))
+	println(others(-1))
+	println(others(3))
+}

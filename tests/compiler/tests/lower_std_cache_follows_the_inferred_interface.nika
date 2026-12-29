@@ -1,0 +1,61 @@
+// What a file's cached lowering follows in a package of two (#801, #1909):
+// `ifb` calls `ifa_one`. A change to that function's body lowers `ifa` alone,
+// so does a function `ifb` does not name, and a body that changes the inferred
+// contract (`s` is given away, no longer copied) lowers both.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// Lowers the package in `tmp` with `text` as `ifa.nika` and prints how many
+/// files came from the cache.
+fn lower(nikaia: String, tmp: ref fs::Root, what: String, text: String) throws {
+	let at = tmp.path().to_text()
+	fs::write("crates/nikaia-compiler/src/ifa.nika", tmp, text)
+	let out = process::command(nikaia, ["lower-std", "--sysroot", f"{at}/crates"]).dir(at).envs([
+		("NIKAIA_CACHE_DIR", f"{at}/cache"),
+		("NIKAIA_LOWER_CACHE_SALT", "interface"),
+	]).run()
+	for line in out.stderr.lines() {
+		if line.contains(" files from the cache") || line.contains(": unchanged") {
+			println(f"{what}: {line.split(": ").last() ?? ""}")
+			return
+		}
+	}
+	println(f"{what}: exit {out.code}\n{out.stderr}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let nikaia = toolchain()
+	process::command(
+		"mkdir",
+		["-p", f"{at}/crates/nikaia-compiler/src", f"{at}/crates/nikaia-std/src"],
+	).run()
+	let package = tmp.join("crates/nikaia-compiler/src")
+	fs::write("nikaia.toml", package, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
+	fs::write(
+		"ifb.nika",
+		package,
+		"fn ifb_two(mut v: Vec[String], s: String) sync { ifa_one(v, s) }\n",
+	)
+
+	let one = "fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"1\") }\n"
+	let three = "fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"3\") }\n"
+	let given = "fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s) }\n"
+	let new = "fn ifa_new() -> i64 sync { return 0 }\n"
+	lower(nikaia, tmp, "cold", one)
+	lower(nikaia, tmp, "unchanged", one)
+	lower(nikaia, tmp, "body changed", three)
+	lower(nikaia, tmp, "function ifb does not name", f"{three}{new}")
+	lower(nikaia, tmp, "inferred contract changed", f"{given}{new}")
+}

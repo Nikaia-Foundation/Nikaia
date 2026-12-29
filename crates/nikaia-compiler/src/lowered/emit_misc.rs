@@ -175,6 +175,10 @@ impl EmitState {
     }
     pub(crate) fn method_pauses(&self, on: i64) -> bool { self.facts.pausing_methods.contains(&on) }
     pub(crate) fn method_can_fail(&self, on: i64) -> bool { self.facts.fallible_methods.contains(&on) }
+    pub(crate) fn emit_sure_opened(&self, at: i64) -> String {
+        if !self.facts.sure_calls.contains(&at) { return String::from(""); }
+        String::from(".unwrap_or_else(|_| unreachable!(\"no failing code is stored here (ADR-351)\"))")
+    }
     pub(crate) fn emit_call_fails(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Call { func, .. } => {

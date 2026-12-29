@@ -213,7 +213,11 @@ reports under *Briefs and reports*.
     check (below) and pushes `queue/NAME` with its
     mark of the kind `package`. A `develop` that moved during the check does
     not hold it back: the mark names the one it was tested on. A source
-    conflict stops it: merge by hand, call it again.
+    conflict stops it: merge by hand, call it again with the same lanes (the
+    compiler of each is tried when the merged tree does not build). Where the
+    script itself no longer compiles on the merged `std`, put
+    `NIKAIA_SYSROOT=<dir>/crates` in front, `<dir>` a worktree of the commit
+    `target/fast/nikaia` was built from.
   * **The integrator**: `-- --integrate-package NAME`, HEAD at `checked/NAME`
     or repairs on top of it, merges a `develop` that moved, writes the version
     (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is
@@ -790,6 +794,12 @@ What the owner expects from such a round:
     the first changed more than the index's `LOWERED_DIGEST` line (#2154), then
     the badges and the ledgers; `MERGE timing build <n>s, round 1 build <n>s,
     lower-std <n>s, ..., total <n>s` logs each step.
+    A lane's own compiler is built with the declarations (`std.contracts`) of
+    the whole batch first, with its own only when that does not build.
+  * **`target/ledger-target` is one tree's**, `target/ledger-tree`: Cargo
+    takes a library another checkout built there as fresh. The driver makes
+    that tree's sources new when `nikaia.d` names another's; a red build by
+    hand leaves no such trace, so never build into it by hand.
   * **Both sides raised the prover's walk version** (`WALK_VERSION` in
     `bounds_proven.nika`): where that line is the only conflict in a source,
     the driver's merges of `develop` and the integrator's `--queue-merge` set

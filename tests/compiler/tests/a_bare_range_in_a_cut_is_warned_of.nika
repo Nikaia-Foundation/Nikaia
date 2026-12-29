@@ -1,0 +1,8 @@
+// A bare range in a cut includes its end, and is warned of for not saying so
+// (`NK1434`, ADR-patterns-v1 D29). `xs[1..]` has no end and draws nothing.
+fn main() throws {
+	let xs = [1, 2, 3, 4]
+	println(f"{xs[1..].len()}")
+	let cut = xs[0..xs.len() - 1]
+	println(f"{cut.len()}")
+}

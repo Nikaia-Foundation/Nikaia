@@ -66,3 +66,20 @@ impl EmitState {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn emit_host_already_out(what: &str, at: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = at] 276 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} is already out on a crossing: {} crosses into Nikaia from a host method that Nikaia called. The method must hand the value back (`hosted`) or take it as a parameter; if the sources and the binary disagree on a host signature, rebuild with `cargo build` after `lower-std` (#807)", __nikaia_f0, __nikaia_f1) }
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said = emit_host_already_out("the walk", "src/emit/host.rs:39:9");
+    if !(said.starts_with("the walk is already out on a crossing: src/emit/host.rs:39:9 crosses")) { nikaia_std::abort::assertion_failed("assert(said.starts_with(\"the walk is already out on a crossing: src/emit/host.rs:39:9 crosses\"))", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn emit_host_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("emit_host::a_nested_crossing_names_itself", __nikaia_test_0),
+    ]
+}

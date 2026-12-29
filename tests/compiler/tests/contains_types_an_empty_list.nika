@@ -1,0 +1,22 @@
+// What an empty list is asked for says what it holds (ADR-135 D2, #5646), as
+// it says it of a set.
+
+fn main() throws {
+	let v = []
+	println(v.contains("a"))
+	let n = []
+	println(n.contains(3))
+	let b = []
+	println(b.contains(true))
+	let mut later = []
+	println(later.contains("a"))
+	for word in "x y".split(" ") {
+		later.push(word)
+	}
+	println(later.contains("x"))
+	let mut wide = []
+	println(wide.contains(3))
+	let four: i64 = 4
+	wide.push(four)
+	println(wide.contains(4))
+}

@@ -155,6 +155,7 @@ impl CheckState {
 		self.a_step_reaches_the_guard(over)
 		if self.a_step_fails_its_lambda()
 			|| self.flow.throwing
+			|| self.flow.fails_as_a_value
 			|| self.flow.caught
 			|| self.inside_an_action != null {
 			return
@@ -336,6 +337,7 @@ impl CheckState {
 		if handled
 			|| self.a_step_fails_its_lambda()
 			|| self.flow.throwing
+			|| self.flow.fails_as_a_value
 			|| self.flow.caught {
 			return
 		}

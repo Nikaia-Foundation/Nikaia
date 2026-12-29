@@ -66,7 +66,7 @@ what decides the representation and how many threads run.
 ```nika
 let hits = Shared[Locked[i32]](0)
 task::scope(|s| {
-    for _ in 0..4 { s.spawn(|| hits.update(|n| n + 1)) }
+    for _ in 0..=4 { s.spawn(|| hits.update(|n| n + 1)) }
 })
 ```
 

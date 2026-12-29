@@ -510,6 +510,7 @@ fn tier_set_id(mut expr: Expr, keep id: node_id::NodeId) {
 			start,
 			end,
 			inclusive,
+			dots: null,
 			id,
 		},
 		Expr::Tuple(items, _) => expr = Expr::Tuple(items, id),

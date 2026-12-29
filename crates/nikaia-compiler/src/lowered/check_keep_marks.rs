@@ -2,7 +2,7 @@
 // Edit check_keep_marks.nika in the directory above, not this file.
 
 #[allow(clippy::too_many_arguments)]
-pub fn keep_marks_check(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>) -> Vec<CheckFinding> {
+pub fn keep_marks_check(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>) -> Vec<CheckFinding> {
     let mut out: Vec<CheckFinding> = vec![];
     let opted = keep_marks_opted_in(view);
     if !lent_code.is_empty() { keep_marks_of_lambdas_in(view, lent_code, own, library, &indexes, resolved, &mut *holes_of, &mut out); }
@@ -32,7 +32,7 @@ pub fn keep_marks_check(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_marks_of_lambdas_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
+pub(crate) fn keep_marks_of_lambdas_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { .. } => { keep_marks_of_lambdas(view, item, None, lent_code, own, library, &indexes, resolved, &mut *holes_of, out); },
@@ -46,7 +46,7 @@ pub(crate) fn keep_marks_of_lambdas_in(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_marks_of_lambdas(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
+pub(crate) fn keep_marks_of_lambdas(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
     match &item.node {
         Item::Fn { body, is_extern, .. } => {
             let is_extern = *is_extern;
@@ -78,7 +78,7 @@ pub(crate) fn keep_marks_of_lambdas(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn keep_marks_of_closure(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, node: &Expr, fallback: &Span, target: Option<&str>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
+pub(crate) fn keep_marks_of_closure(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, node: &Expr, fallback: &Span, target: Option<&str>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
     let (params, inner, id) = match node {
         Expr::Closure { params, body, id, .. } => { let id = *id; (&(params)[..], body, id) },
         _ => return,
@@ -110,7 +110,7 @@ pub(crate) fn keep_marks_of_closure(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
     }
 }
 
-pub(crate) fn keep_marks_opted_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool { keep_marks_opted_in_items(view.items) }
+pub(crate) fn keep_marks_opted_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool { keep_marks_opted_in_items(view.items) }
 
 pub(crate) fn keep_marks_opted_in_items(items: &[Spanned<Item>]) -> bool {
     for item in items.iter() {
@@ -139,7 +139,7 @@ pub(crate) fn keep_marks_written(receiver: Option<&Receiver>, args: &[FnArg]) ->
     consumes || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.keep }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn keep_marks_of_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<bool>> {
+pub(crate) fn keep_marks_of_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<bool>> {
     let mut marks: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
     keep_marks_traits_of(view, &mut declared, &mut marks);
@@ -147,7 +147,7 @@ pub(crate) fn keep_marks_of_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_,
     marks
 }
 
-pub(crate) fn keep_marks_traits_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: &mut collections::BTreeSet<String>, marks: &mut collections::BTreeMap<String, Vec<bool>>) {
+pub(crate) fn keep_marks_traits_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: &mut collections::BTreeSet<String>, marks: &mut collections::BTreeMap<String, Vec<bool>>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Trait { name, methods, .. } => {
@@ -175,7 +175,7 @@ pub(crate) fn keep_marks_row(receiver: Option<&Receiver>, args: &[FnArg]) -> Vec
 }
 
 #[inline(always)]
-pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Spanned<Item>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, out: &mut Vec<CheckFinding>) {
+pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Spanned<Item>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, out: &mut Vec<CheckFinding>) {
     match &method.node {
         Item::Fn { name, receiver, args, .. } => {
             let name = *name;
@@ -209,7 +209,7 @@ pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn keep_marks_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], method: &Spanned<Item>, target: Option<&str>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
+pub(crate) fn keep_marks_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], method: &Spanned<Item>, target: Option<&str>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
     match &method.node {
         Item::Fn { name, args, body, .. } => {
             let name = *name;
@@ -255,7 +255,7 @@ pub(crate) fn keep_marks_trait_marks(traits: &collections::BTreeMap<String, Vec<
     nikaia_std::index::or(marks.get::<usize>(nikaia_std::count::of(at)).copied(), || false)
 }
 
-pub(crate) fn keep_marks_a_copy(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger, ty: &Ty) -> bool {
+pub(crate) fn keep_marks_a_copy(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger, ty: &Ty) -> bool {
     let mut copies = keeps_copy_types(view);
     if keeps_a_copy_type(ty, &copies) { return true; }
     let mut parts: collections::BTreeMap<String, Vec<Ty>> = collections::BTreeMap::new();
@@ -313,7 +313,7 @@ pub(crate) fn keep_marks_stored_in(own: &Ledger, key: &str, parameter: &str) -> 
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], method: &Spanned<Item>, target: Option<&str>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
+pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], method: &Spanned<Item>, target: Option<&str>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
     match &method.node {
         Item::Fn { name, args, body, is_extern, .. } => {
             let is_extern = *is_extern; let name = *name;
@@ -352,7 +352,7 @@ pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, 
 }
 
 #[inline(always)]
-pub(crate) fn keep_marks_fed_into(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, args: &[FnArg], parameter: &str) -> Option<String> {
+pub(crate) fn keep_marks_fed_into(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, args: &[FnArg], parameter: &str) -> Option<String> {
     for expr in visited_in_block(body) {
         let into = match keep_marks_store_of(view, expr, args, parameter) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some(into);
@@ -361,7 +361,7 @@ pub(crate) fn keep_marks_fed_into(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
 }
 
 #[inline(always)]
-pub(crate) fn keep_marks_trait_feeds(own: &Ledger, at_trait: &str, args: &[FnArg], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, into: &str, source: i64) -> bool {
+pub(crate) fn keep_marks_trait_feeds(own: &Ledger, at_trait: &str, args: &[FnArg], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, into: &str, source: i64) -> bool {
     let contract = match *nikaia_std::index::get(&own.functions, at_trait) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let mut place: i64 = 1;
@@ -374,7 +374,7 @@ pub(crate) fn keep_marks_trait_feeds(own: &Ledger, at_trait: &str, args: &[FnArg
     nikaia_std::list::contains(&contract.stores, &wanted)
 }
 
-pub(crate) fn keep_marks_store_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, args: &[FnArg], parameter: &str) -> Option<String> {
+pub(crate) fn keep_marks_store_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, args: &[FnArg], parameter: &str) -> Option<String> {
     match expr {
         Expr::MethodCall { receiver, method, args: given, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -389,7 +389,7 @@ pub(crate) fn keep_marks_store_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn keep_marks_mentions(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, parameter: &str) -> bool {
+pub(crate) fn keep_marks_mentions(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, parameter: &str) -> bool {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -431,7 +431,7 @@ pub(crate) fn keep_marks_mentions(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn keep_marks_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, opted: bool, out: &mut Vec<CheckFinding>) {
+pub(crate) fn keep_marks_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, opted: bool, out: &mut Vec<CheckFinding>) {
     match &item.node {
         Item::Fn { args, is_extern, .. } => {
             let is_extern = *is_extern;
@@ -467,7 +467,7 @@ pub(crate) fn keep_marks_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn keep_marks_help(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, parameter: &str, key: &str) -> String {
+pub(crate) fn keep_marks_help(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, parameter: &str, key: &str) -> String {
     let marked = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = key] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `keep {}` in the signature of `{}`", __nikaia_f0, __nikaia_f1);
     match &item.node {
         Item::Fn { body, .. } => {
@@ -479,7 +479,7 @@ pub(crate) fn keep_marks_help(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn keep_marks_changed_cut(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, grown: &collections::BTreeSet<String>, parameter: &str) -> Option<String> {
+pub(crate) fn keep_marks_changed_cut(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, grown: &collections::BTreeSet<String>, parameter: &str) -> Option<String> {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, mutable, .. } => {
@@ -497,7 +497,7 @@ pub(crate) fn keep_marks_changed_cut(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_marks_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
+pub(crate) fn keep_marks_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
     match &item.node {
         Item::Fn { body, .. } => {
             let mut stmts: Vec<Spanned<Stmt>> = vec![];
@@ -515,13 +515,13 @@ pub(crate) fn keep_marks_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_marks_body_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn keep_marks_body_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let mut visited: collections::BTreeSet<String> = collections::BTreeSet::new();
     keep_marks_body_keeps_from(view, item, target, parameter, own, library, &indexes, resolved, &mut *holes_of, &mut visited)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_marks_body_keeps_from(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, visited: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn keep_marks_body_keeps_from(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, visited: &mut collections::BTreeSet<String>) -> bool {
     match &item.node {
         Item::Fn { body, .. } => keep_marks_prefix_keeps_from(view, item, (match target {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -532,14 +532,14 @@ pub(crate) fn keep_marks_body_keeps_from(view: &ParsedView<'_, '_, '_, '_, '_, '
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_marks_prefix_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, stmts: &[Spanned<Stmt>], own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn keep_marks_prefix_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, stmts: &[Spanned<Stmt>], own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let mut visited: collections::BTreeSet<String> = collections::BTreeSet::new();
     keep_marks_prefix_keeps_from(view, item, target, parameter, stmts, own, library, &indexes, resolved, &mut *holes_of, &mut visited)
 }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn keep_marks_prefix_keeps_from(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, stmts: &[Spanned<Stmt>], own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, visited: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn keep_marks_prefix_keeps_from(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, stmts: &[Spanned<Stmt>], own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, visited: &mut collections::BTreeSet<String>) -> bool {
     match &item.node {
         Item::Fn { name, generics, receiver, args, config, spread, ret_type, is_sync, sync_by, is_public, can_throw, is_extern, ret_from, .. } => {
             let can_throw = *can_throw; let is_extern = *is_extern; let is_public = *is_public; let is_sync = *is_sync; let name = *name; let spread = *spread;
@@ -564,7 +564,7 @@ pub(crate) fn keep_marks_prefix_keeps_from(view: &ParsedView<'_, '_, '_, '_, '_,
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn keep_marks_callee_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, visited: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn keep_marks_callee_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, visited: &mut collections::BTreeSet<String>) -> bool {
     let settling: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     if !keeps_its(callee, at, &settling, own, library) { return false; }
     let contract = match *nikaia_std::index::get(&own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -581,7 +581,7 @@ pub(crate) fn keep_marks_callee_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
 }
 
 #[inline(always)]
-pub(crate) fn keep_marks_declared(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<(Spanned<Item>, Option<String>)> {
+pub(crate) fn keep_marks_declared(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<(Spanned<Item>, Option<String>)> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
@@ -609,7 +609,7 @@ pub(crate) fn keep_marks_declared(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn keep_marks_keeping_site(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
+pub(crate) fn keep_marks_keeping_site(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
     let body: Block = match &item.node {
         Item::Fn { body, .. } => body.clone(),
         _ => return None,
@@ -666,7 +666,7 @@ pub(crate) fn keep_marks_as_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn keep_marks_written_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<Vec<String>> {
+pub(crate) fn keep_marks_written_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<Vec<String>> {
     let callee = match keep_marks_callee_in(view, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
     match callee.item.node {
         Item::Fn { receiver, ref args, .. } => {
@@ -697,7 +697,7 @@ impl nikaia_std::block::DeepSize for KeepMarksCallee {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn keep_marks_callee_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<KeepMarksCallee> {
+pub(crate) fn keep_marks_callee_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<KeepMarksCallee> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
@@ -731,7 +731,7 @@ pub(crate) fn keep_marks_callee_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn keep_marks_sites(findings: &mut Vec<CheckFinding>, kept_by_calls: &collections::BTreeMap<i64, (String, String)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], here: i64, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
+pub fn keep_marks_sites(findings: &mut Vec<CheckFinding>, kept_by_calls: &collections::BTreeMap<i64, (String, String)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], here: i64, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
     if kept_by_calls.is_empty() { return; }
     for finding in findings.iter_mut() {
         if (*finding).code != "NK1102" { continue; }

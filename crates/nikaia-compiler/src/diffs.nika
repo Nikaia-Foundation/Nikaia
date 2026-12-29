@@ -144,3 +144,41 @@ fn same_lines(a: ref Vec[String], b: ref Vec[String]) -> bool {
 	}
 	return true
 }
+
+/// `--locked` names the entry a changed line belongs to: a contract line is
+/// short and repeats, so a bare `sync = true` would not say whose it is.
+test "a locked diff says whose contract moved" {
+	let committed = "version = 1\n\n[fn.\"a\"]\nsync = true\n\n[fn.\"b\"]\n"
+	let built = "version = 1\n\n[fn.\"a\"]\nsync = true\n\n[fn.\"b\"]\nsync = \"inferred\"\n"
+	assert(changed_lines(built, committed) == ["  [fn.\"b\"]", "      sync = \"inferred\""])
+}
+
+/// An entry is named once, however many of its lines changed.
+test "an entry is named once for all of its changes" {
+	let committed = "version = 1\n\n[fn.\"a\"]\n"
+	let built = "version = 1\n\n[fn.\"a\"]\nsync = \"inferred\"\nthrows = true\n"
+	assert(changed_lines(built, committed) == [
+		"  [fn.\"a\"]",
+		"      sync = \"inferred\"",
+		"      throws = true",
+	])
+}
+
+/// A wholly new entry names itself, and is not named twice.
+test "a new entry names itself once" {
+	let committed = "version = 1\n"
+	let built = "version = 1\n\n[fn.\"z\"]\nsync = \"inferred\"\nthrows = true\n"
+	assert(changed_lines(built, committed) == [
+		"  [fn.\"z\"]",
+		"      sync = \"inferred\"",
+		"      throws = true",
+	])
+}
+
+/// A header line belongs to no entry and is reported on its own, which is
+/// what a toolchain upgrade changing the inference looks like.
+test "a changed header is reported without an entry" {
+	let committed = "version = 1\ninference = \"stage0-signatures\"\n"
+	let built = "version = 1\ninference = \"stage0-signatures+sync-bodies\"\n"
+	assert(changed_lines(built, committed) == ["  inference = \"stage0-signatures+sync-bodies\""])
+}

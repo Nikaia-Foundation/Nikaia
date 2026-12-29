@@ -1836,6 +1836,38 @@ fn check_core_ops_outlives_the_slot(
 	}
 }
 
+/// **A list of text written as the fallback is the list the left side holds**
+/// (ADR-text-representation-v2 D4): `names?.clone() ?? ["?"]` over a
+/// `Vec[String]?` builds each `String` where the list is kept, as `let v:
+/// Vec[String] = ["?"]` does, and so does each end of a choice. The type the
+/// fallback comes to.
+fn check_core_ops_written_lists(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	fallback: ref Expr,
+	other: ref Ty,
+	inner: ref Ty,
+) -> Ty sync {
+	let mut built: Ty? = null
+	let mut all = true
+	for leaf in state.value_leaves(world, fallback) {
+		let made: Ty? = match leaf {
+			Expr::ListLit { .. } => state.text_literal(world, inner, leaf, true)
+				?? state.tuple_list_literal(world, other, inner, leaf),
+			else => null,
+		}
+		if made == null {
+			all = false
+		} else {
+			built = made
+		}
+	}
+	if !all {
+		return other.clone()
+	}
+	return built ?? other.clone()
+}
+
 fn check_core_ops_coalesce[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1897,6 +1929,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 	let inner = check_core_ops_inside(left)
 	let place = check_core_ops_a_fields_place(state, world, value)
 		|| (check_core_ops_place(value) && !check_core_ops_a_fields_default(state, world, value))
+	if nullable {
+		other = check_core_ops_written_lists(state, world, fallback, other, inner)
+	}
 	// **A number falling back for an unsigned value is of its type** (#1297,
 	// Part I 2.2): a literal takes the type its place expects where it fits,
 	// so `m.get(k) ?? 4294967295` of a `u32` map is a `u32`, not the `i64` a
@@ -1998,9 +2033,12 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// an argument. **So is one read off a name a `let` bound to a map's read**
 	// (`let kind = m[k]`, then `kind ?? continue`), which holds a view of it.
 	// **So is each read of a chain that ends in a jump** (#4630), `a[k] ??
-	// b[k] ?? return`, as a `let` of it reads them (#694).
+	// b[k] ?? return`, as a `let` of it reads them (#694), whatever stands
+	// between: `m[k] ?? f(k) ?? return`.
 	if nullable
-		&& (leaves || check_core_stmt_a_read_that_leaves(state, world, fallback))
+		&& (leaves
+			|| jumps_at_the_end(fallback)
+			|| check_core_stmt_a_read_that_leaves(state, world, fallback))
 		&& check_core_ops_a_word(inner)
 		&& (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
 		state.facts.copied_jump_reads.insert(id_of(expr) as i64)
@@ -2083,19 +2121,19 @@ fn check_core_ops_coalesce[H: CheckHost](
 				}
 	// **Text behind a field that is a view is read, never taken** (#735):
 	// `r.c.text ?? ""` is a view of it, kept or not. **So is text a list's
-	// element holds** (ADR-279 D12, #4597): `xs[0].text ?? ""`, as `xs[0] ?? ""`.
+	// element holds** (ADR-279 D12, #4597): `xs[0].text ?? ""`, as `xs[0] ?? ""`,
+	// and what a `mut` parameter holds, which stays the caller's (#5353).
 	if place
 		&& nullable
 		&& check_core_ops_plain_text(inner)
 		&& check_core_ops_lit_str(fallback)
-		&& (check_core_ops_behind_a_view(state, world, value) || check_core_ops_in_a_list_element(
-			state,
-			value,
-		)) {
-			state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_deref()")
-			state.facts.view_fallbacks.insert(id_of(fallback) as i64)
-			return check_core_ops_view("str")
-		}
+		&& (check_core_ops_behind_a_view(state, world, value)
+				|| check_core_ops_in_a_list_element(state, value)
+				|| check_core_stmt_a_mut_parameter(state, world, value)) {
+					state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_deref()")
+					state.facts.view_fallbacks.insert(id_of(fallback) as i64)
+					return check_core_ops_view("str")
+				}
 	// **Code on the left of `??` is shared, never taken** (#1117): a kept
 	// function is cloned by a count, so `let run = run ?? return` reads the
 	// option as often as a loop comes by. So is one before a fallback that
@@ -2128,9 +2166,21 @@ fn check_core_ops_coalesce[H: CheckHost](
 			&& !jumps_at_the_end(fallback)
 			&& state.takes_away(world, inner.unseen())
 			&& check_core_ops_in_a_list_element(state, value)
+		// **So is a `mut` parameter, which only borrows its option** (#5353).
+		let of_a_mut_parameter = nullable
+			&& !leaves
+			&& !jumps_at_the_end(fallback)
+			&& state.takes_away(world, inner.unseen())
+			&& check_core_stmt_a_mut_parameter(state, world, value)
+		let stays = in_an_element || of_a_mut_parameter
+		let mut refused: Vec[CheckFinding] = []
+		if of_a_mut_parameter {
+			let name = state.rooted_at(world, value) ?? ""
+			refused.push(check_core_a_mut_parameter_kept(name, left, "", span))
+		}
 		let mut made: bool? = null
 		if opened == null
-			&& in_an_element
+			&& stays
 			&& !inner.is_a_view()
 			&& check_core_ops_same_or_open(inner, other) {
 			if check_core_ops_a_pending(state, fallback) {
@@ -2141,6 +2191,10 @@ fn check_core_ops_coalesce[H: CheckHost](
 			}
 		}
 		if opened != null {
+			// Said where the answer is kept, so where the left side is taken.
+			refused.extend(
+				state.elements_given_to_a_coalesce(world, value, left, fallback, other, span),
+			)
 			state.flow.pending_coalesces.push(CheckPendingCoalesce {
 				key: id_of(expr) as i64,
 				left: id_of(value) as i64,
@@ -2154,17 +2208,10 @@ fn check_core_ops_coalesce[H: CheckHost](
 					-1
 				},
 				fallback_ty: other.clone(),
-				elements: state.elements_given_to_a_coalesce(
-					world,
-					value,
-					left,
-					fallback,
-					other,
-					span,
-				),
+				elements: refused,
 				made: made,
 			})
-			if bound_by_let && in_an_element {
+			if bound_by_let && stays {
 				let view = a_view_of_type(inner)
 				if view != null && state.a_pending_coalesce_is_lent(expr) {
 					return view ?? inner
@@ -2174,10 +2221,10 @@ fn check_core_ops_coalesce[H: CheckHost](
 			// **Part of a list's element is moved only past a fallback that
 			// comes to a value** (#4597): past a jump, the lowering's `match`
 			// copies it.
-			let refused: Vec[CheckFinding] = if leaves || jumps_at_the_end(fallback) {
-				[]
-			} else {
-				state.elements_given_to_a_coalesce(world, value, left, fallback, other, span)
+			if !leaves && !jumps_at_the_end(fallback) {
+				refused.extend(
+					state.elements_given_to_a_coalesce(world, value, left, fallback, other, span),
+				)
 			}
 			if refused.is_empty() {
 				state.hands_over(world, value, left, "given to `??`", span)
@@ -2831,6 +2878,7 @@ fn check_core_ops_promised(declared: ref Ty?) -> CheckPromises? sync {
 		Ty::Fn { is_sync, can_throw, .. } => CheckPromises {
 			may_pause: !is_sync,
 			may_fail: can_throw,
+			met_at_call: can_throw,
 		},
 		else => null,
 	}
@@ -3065,12 +3113,12 @@ fn check_core_ops_closure[H: CheckHost](
 			pauses: false,
 			fails: false,
 			caught: false,
-			promised: CheckPromises { may_pause: true, may_fail: true },
+			promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false },
 		}
 	}
 	if promised != null {
 		let held: CheckPromises = promised?.clone()
-			?? CheckPromises { may_pause: true, may_fail: true }
+			?? CheckPromises { may_pause: true, may_fail: true, met_at_call: false }
 		state.handed_over = CheckHanded {
 			pauses: false,
 			fails: false,

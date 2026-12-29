@@ -1,0 +1,27 @@
+// `[a, null]` holds the number `a` is (ADR-285 D24, D34, #5390): what an
+// element is used as types `a`, and a literal beside it.
+
+fn first(xs: Vec[i64?]) -> i64 {
+	return xs[0] ?? 0
+}
+
+fn main() throws {
+	let s = 3
+	let a = s.abs()
+	let v = [a, null]
+	let r: i64? = v[0]
+	println(r ?? 0)
+	let t = 3
+	let w = [t.checked_add(4), null]
+	let u: i64? = w[0]
+	println(u ?? 0)
+	let b = 5
+	let mixed = [null, b, 7]
+	println(first([b, null]))
+	let last: i64? = mixed[2]
+	println(last ?? 0)
+	let mut grown = [2, null]
+	let wide: i64 = 4000000000
+	grown.push(wide)
+	println(grown.len())
+}

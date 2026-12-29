@@ -74,6 +74,10 @@ fn parser_compare_one(
 	if spans != "" {
 		return f"the nodes' spans differ{spans}"
 	}
+	let bare = parser_compare_text(f"{a.bare_ranges:?}", f"{b.bare_ranges:?}", source)
+	if bare != "" {
+		return f"the bare ranges differ{bare}"
+	}
 	let comments = pg_comments(source) catch {
 		return f"the scan for comments stops: {pg_refused(f"{error}")}"
 	}

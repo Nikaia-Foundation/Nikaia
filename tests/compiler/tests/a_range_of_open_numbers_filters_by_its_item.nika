@@ -6,7 +6,7 @@ fn quick(x: i64) -> i64 {
 }
 
 fn main() throws {
-    let compared = (1..3).filter(fn(x) { x > 1 }).count()
-    let passed = (1..5).filter(fn(x) { quick(x) % 2 == 0 }).count()
+    let compared = (1..=3).filter(fn(x) { x > 1 }).count()
+    let passed = (1..=5).filter(fn(x) { quick(x) % 2 == 0 }).count()
     println(f"{compared} {passed}")
 }

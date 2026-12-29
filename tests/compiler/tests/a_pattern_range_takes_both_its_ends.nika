@@ -4,17 +4,17 @@
 
 fn number(n: i64) -> String {
 	return match n {
-		5..5 => "five",
-		10..20 => "tens",
+		5..=5 => "five",
+		10..=20 => "tens",
 		else => "other",
 	}
 }
 
 fn letter(c: scalar) -> String {
 	return match c {
-		'\t'..'\r' => "space",
-		'\u{41}'..'Z' => "capital",
-		'ä'..'ü' => "accent",
+		'\t'..='\r' => "space",
+		'\u{41}'..='Z' => "capital",
+		'ä'..='ü' => "accent",
 		else => "other",
 	}
 }

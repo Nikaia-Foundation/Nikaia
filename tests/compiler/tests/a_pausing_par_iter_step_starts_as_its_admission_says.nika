@@ -52,7 +52,7 @@ fn fresh() -> Count {
 }
 
 fn main() throws {
-	let xs: Vec[i64] = (1..10000).collect()
+	let xs: Vec[i64] = (1..=10000).collect()
 	let c = fresh()
 	let s = xs.par_iter(admission: Three { inner: task::Adaptive() }).map(fn(x) {
 		counted(c, x)

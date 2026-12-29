@@ -15,6 +15,8 @@ pub struct ParsedView {
 	pub aliases: ref collections::BTreeMap[String, String],
 	/// The file's top-level items.
 	pub items: ref Vec[Spanned[Item]],
+	/// Where the two dots of each bare range `a..b` stand (`NK1434`).
+	pub bare_ranges: ref Vec[u32],
 	/// The package this file is a part of, where it is a dependency's.
 	pub package: String?,
 	/// Where each expression the parser made was written, by its id (#107).

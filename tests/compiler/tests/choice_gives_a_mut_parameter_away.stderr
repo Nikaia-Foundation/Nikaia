@@ -1,0 +1,9 @@
+error[NK1131]: You can't give away `k` here: a `mut` parameter is only borrowed.
+  --> tests/choice_gives_a_mut_parameter_away.nika:4:2
+   |
+ 4 | 	let got = if f { k } else { [] }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `mut k` is passed as `ref mut`, so the caller's `Vec[i64]` is changed in place and stays the caller's. Giving it away would take it from them.
+   = help: Write `k.clone()` for a copy, or, if the function is meant to use up its value, take `keep k` and change a local of its own: `let mut own = k`.
+1 type error

@@ -3284,7 +3284,7 @@ fn shared_test_alike(
 ) -> bool {
 	let ledgers: Vec[ref Ledger] = [published, own, library]
 	let words = winnow_grammar::InternerContext()
-	let program = Program { items: [], set_aside: [] }
+	let program = Program { items: [], set_aside: [], bare_ranges: [] }
 	let all: Vec[ref BoundsBeside] = files.iter().collect()
 	let mut beside: Vec[ref BoundsBeside] = []
 	for (place, file) in files.iter().enumerate() {

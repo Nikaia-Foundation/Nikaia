@@ -263,7 +263,7 @@ permutation; all proved, 218.7; HEAD before #4342, 181.5.
 
 **A short copy loop runs over its list's whole width** (supervisor,
 2026-12-20, #4386). A proof that drops a check may not make the program
-slower. In `for i in a..<b` (or `a..b`) whose body writes `xs[i] = xs[i ±
+slower. In `for i in a..<b` (or `a..=b`) whose body writes `xs[i] = xs[i ±
 c]` within one `Array` of `N` items, `N` at most 64, the write and the read
 proved, the loop has no exit but its count once the checks are gone, and the
 code generator turns it into a call of the C library's `memmove`, which
@@ -274,7 +274,7 @@ turns from `b` on skipped at the top of the body: the proofs bound `b` by
 no copy the code generator can make a call of. Keeping the read's check
 does not help: the code generator proves it away itself and makes the call
 anyway. Measured on fannkuch_bytes at x86-64 (n 10) with the block's exit
-`r >= n - 1`, which proves the rotation's reads: written `0..r`, 204.7
+`r >= n - 1`, which proves the rotation's reads: written `0..=r`, 204.7
 instructions a permutation, 104.4 million of them in `memmove`; the read
 kept, 204.8; the whole width, 171.9 with no `memmove`, as much as the exit
 `r == n - 1`, which leaves the reads checked.

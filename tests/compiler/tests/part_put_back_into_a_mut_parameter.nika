@@ -1,0 +1,35 @@
+// A `mut` parameter assigned whole keeps what the new value is made of, so a
+// `let` over a part of it takes the part (#5357).
+struct P { a: Vec[i64], n: i64 }
+enum Kind { Text(Vec[i64]), None }
+
+fn field(mut p: P) {
+	let got = p.a
+	p = P { a: got, n: 1 }
+}
+
+fn part(mut k: Kind) {
+	let got = match k { Kind::Text(list) => list, Kind::None => [] }
+	k = Kind::Text(got)
+}
+
+impl P {
+	fn renewed(mut self) {
+		let got = self.a
+		self = P { a: got, n: 5 }
+	}
+}
+
+fn main() throws {
+	let mut p = P { a: [1], n: 0 }
+	field(p)
+	println(f"{p.a.len()} {p.n}")
+	p.renewed()
+	println(f"{p.a.len()} {p.n}")
+	let mut k = Kind::Text([1, 2])
+	part(k)
+	match k {
+		Kind::Text(l) => println(l.len()),
+		Kind::None => println("none"),
+	}
+}

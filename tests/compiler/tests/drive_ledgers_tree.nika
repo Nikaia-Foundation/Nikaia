@@ -16,6 +16,10 @@
 // timing lines on standard error. The refresh reads the worktree's `crates/`,
 // not the sysroot its driver was started with.
 //
+// A target directory another checkout built into last (its `nikaia.d` names
+// that checkout's sources) makes the sources of the worktree new, so that cargo
+// does not take the other's libraries for theirs; its own build does not.
+//
 // Only a merge refreshes without building the programs (`--unbuilt`): a
 // refresh before a suite is not told to, though the script knows the flag.
 use std::env
@@ -93,7 +97,7 @@ fn again(nikaia: String, repo: String, tmp: ref fs::Root) throws {
     sh(tmp.path().to_text(), f"git init -q -b develop {work}")
     sh(
         work,
-        f"{id}; mkdir -p crates/nikaia-compiler/src examples/a crates/nikaia-std scripts bin; echo std > crates/nikaia-std/Cargo.toml; echo walk-1 > {src}; echo walk-0 > examples/a/nikaia.proofs; echo '// --unbuilt' > scripts/ledgers.nika; printf 'target/\\nbin/\\nruns\\ntold\\nred\\nsysroot\\n' > .git/info/exclude; git add -A; git commit -q -m base",
+        f"{id}; mkdir -p crates/nikaia-compiler/src examples/a crates/nikaia-std scripts bin; echo std > crates/nikaia-std/Cargo.toml; echo std > crates/nikaia-std/lib.rs; echo walk-1 > {src}; echo walk-0 > examples/a/nikaia.proofs; echo '// --unbuilt' > scripts/ledgers.nika; printf 'target/\\nbin/\\nruns\\ntold\\nred\\nsysroot\\n' > .git/info/exclude; git add -A; git commit -q -m base",
     )
     let counted = stub_cargo().replace(
         "#!/bin/sh\\nf=",
@@ -126,6 +130,15 @@ fn again(nikaia: String, repo: String, tmp: ref fs::Root) throws {
     process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "true"]).dir(work).envs([("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo()), ("TMPDIR", own_temp(tmp)), ("NIKAIA_SYSROOT", f"{repo}/crates")]).run()
     println(f"told to read the worktree's crates: {sh(work, "grep -c '/target/ledger-tree/crates$' sysroot || true")}")
     println(f"a failed refresh ends with: {sh(work, "tail -n 1 target/drive-ledgers.failed")}")
+    sh(work, "rm red")
+    for last in ["target/ledger-tree", "target/ledger-tree/target/ledger-tree", "../other"] {
+        sh(
+            work,
+            f"echo '{last}' > {src}; git commit -q -am 'the walk after {last}'; touch -d 2001-01-01 target/ledger-tree/crates/nikaia-std/lib.rs; git -C target/ledger-tree update-index -q --refresh; echo \"$PWD/target/ledger-target/fast/nikaia: $PWD/{last}/crates/nikaia-std/lib.rs\" > target/ledger-target/fast/nikaia.d",
+        )
+        process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "true"]).dir(work).envs([("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo()), ("TMPDIR", own_temp(tmp))]).run()
+        println(f"last built from {last}: {sh(work, "find target/ledger-tree/crates -name '*.rs' -newermt 2002-01-01 | wc -l")} sources made new")
+    }
     println(f"told to build no program: {sh(work, "grep -c -e --unbuilt told || true")} of {sh(work, "grep -c -e --refresh told")}")
 }
 

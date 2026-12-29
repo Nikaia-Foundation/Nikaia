@@ -55,7 +55,7 @@ impl CheckState {
 			outer.unnamed_fatal = outer.unnamed_fatal || guarded.unnamed_fatal
 			self.flow.guarded = outer
 		}
-		if self.flow.throwing || self.flow.caught {
+		if self.flow.throwing || self.flow.caught || self.flow.fails_as_a_value {
 			return
 		}
 		let promised = self.handed_over?.promised?.may_fail ?? true
@@ -143,7 +143,10 @@ impl CheckState {
 	/// I 7.1, #1627): it fails the function as a failing call does, and the
 	/// language below has no `Result` to give it to.
 	fn a_throw_here(ref mut self, thrown: ref Ty, span: ref Span) sync {
-		if self.flow.throwing || self.flow.caught || self.inside_an_action != null {
+		if self.flow.throwing
+			|| self.flow.caught
+			|| self.flow.fails_as_a_value
+			|| self.inside_an_action != null {
 			return
 		}
 		let function = self.current?.clone() ?? return
@@ -232,7 +235,10 @@ impl CheckState {
 				}
 			}
 		}
-		if contract.fails_with.len() == 0 || self.flow.throwing || self.flow.caught {
+		if contract.fails_with.len() == 0
+			|| self.flow.throwing
+			|| self.flow.caught
+			|| self.flow.fails_as_a_value {
 			return
 		}
 		// A grammar action is not code inside a function, and its failure does

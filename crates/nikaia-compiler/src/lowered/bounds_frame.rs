@@ -2055,7 +2055,7 @@ pub(crate) fn shared_test_tables(files: &[BoundsBeside], own: &Ledger, library: 
 pub(crate) fn shared_test_alike(files: &[BoundsBeside], at: i64, published: &Ledger, own: &Ledger, library: &Ledger) -> bool {
     let ledgers: Vec<&Ledger> = vec![published, own, library];
     let words = winnow_grammar::InternerContext::new();
-    let program = Program { items: vec![], set_aside: vec![] };
+    let program = Program { items: vec![], set_aside: vec![], bare_ranges: vec![] };
     let all: Vec<&BoundsBeside> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); ::core::mem::drop(all);
     let mut beside: Vec<&BoundsBeside> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {

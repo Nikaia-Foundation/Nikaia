@@ -1,0 +1,47 @@
+// A type parameter no argument names is said in the call's brackets (Part I
+// 4.6, ADR-type-kinds-v1 D9): alone in a list, beside another element, with
+// two type parameters and as a type's own function (#5945).
+struct Unmade { }
+
+impl Error for Unmade {
+	fn message(self) -> String {
+		return "nothing of this type"
+	}
+}
+
+struct Shelf {
+	size: i64,
+}
+
+impl Shelf {
+	fn first[T]() -> T throws {
+		return match T::kind {
+			I64 => 7,
+			else => throw Unmade { },
+		}
+	}
+}
+
+fn one[T]() -> T throws {
+	return match T::kind {
+		I64 => 1,
+		Text => f"one",
+		else => throw Unmade { },
+	}
+}
+
+fn second[A, B](_a: A) -> B throws {
+	return match B::kind {
+		Text => f"two",
+		else => throw Unmade { },
+	}
+}
+
+fn main() throws {
+	let numbers: Vec[i64] = [one[i64](), 2]
+	let texts: Vec[String] = [one[String]()]
+	let others: Vec[String] = [second[i64, String](3)]
+	let shelved: Vec[i64] = [Shelf::first[i64]()]
+	println(f"{numbers[0] + numbers[1]} {texts[0]} {others[0]} {shelved[0]}")
+	println(f"{Shelf { size: 1 }.size}")
+}
