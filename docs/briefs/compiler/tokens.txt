@@ -1,0 +1,2 @@
+/home/user/Nikaia/docs/briefs/compiler/qa/qa-task.md 1460915 31 1382927 68183 9747
+/home/user/Nikaia/docs/briefs/compiler/issue-6263.md 3199709 71 2893718 261575 44326
