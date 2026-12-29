@@ -523,7 +523,7 @@ impl EmitState {
         match each {
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                let key = call_pausing_key(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, func);
+                let key = call_pausing_key(&self.facts.run_code_calls, world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, func);
                 if key.is_some() { return true; }
             },
             Expr::MethodCall { receiver, .. } => {

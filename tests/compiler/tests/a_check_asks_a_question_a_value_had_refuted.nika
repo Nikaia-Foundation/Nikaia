@@ -1,0 +1,72 @@
+// #5964: a walk asks whether `sorted[next]` stays inside `entries` twice:
+// first on its own account, where values from an earlier answer already
+// refute it and nothing is put, then for the check itself. The check's ask
+// has to be put and written to the record, or the trace of the walk depends
+// on which walk ran before it. So the record lists the question twice.
+// The locals nobody reads are part of the case: they are values the prover
+// chooses, and without them no earlier answer refutes the question.
+use std::env
+use std::fs
+use std::process
+
+comptime PROGRAM: ref String = "
+fn build(lengths: Array[u8], root: i64, entries: Array[u32], mut table: Array[u32]) -> bool {
+    let mut counts: Array[i64, 16] = [0; 16]
+    let coded = lengths.len() - counts[0]
+    let mut starts: Array[i64, 16] = [0; 16]
+    let mut open = 1
+    let mut start = 0
+    let mut sorted: Array[i64, 320] = [0; 320]
+    let mut code = 0
+    let mut next = 0
+    let mut filled = 1
+    let mut top = filled
+    let mut begin = 0
+    let mut beginning = -1
+    for length in root + 1..15 { // the end included
+        let bits = 257
+        for done in 0..<counts[length] {
+            beginning = code & 1
+            let mut more = 1
+            let mut room = counts[length] - done
+            let entry = entries[sorted[next]] + bits
+            next += 1
+            code = following(code, (1 << length) - 1)
+        }
+    }
+    return true
+}
+
+fn following(code: i64, ones: i64) -> i64 {
+    let zeros = code ^ ones
+    let bit = 1 << (63 - zeros.leading_zeros())
+    return (code & (bit - 1)) | bit
+}
+
+fn main() throws {
+    let mut t: Vec[u32] = [0; 512]
+    println(build([1, 1], 7, [5, 6], t))
+}
+"
+
+comptime QUESTION: ref String = "sorted[next] >= 0 && sorted[next] < entries.len(): open"
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(
+		toolchain(),
+		["check", "--bounds", "--bounds-trace", "asks", "main.nika"],
+	).dir(tmp.path().to_text()).run().stdout.clone()
+	let mut asked = 0
+	for line in out.lines() {
+		if line.starts_with("  ask") && line.contains(QUESTION) { asked += 1 }
+	}
+	println(f"asked {asked} times")
+}

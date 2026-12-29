@@ -1454,6 +1454,7 @@ fn par_call_pauses(
 ) -> bool sync {
 	return match call {
 		Expr::Call { func, .. } => call_pausing_key(
+			facts.run_code_calls,
 			names,
 			aliases,
 			facts.bound_calls,

@@ -1,0 +1,323 @@
+// packages/logic/src/sv_subsume.nika
+//
+// **Subsumption and strengthening** (#4437), a step of the inprocessing round
+// (`sv_inproc.nika`) before variables are eliminated.
+//
+// * **Subsumed.** A clause whose literals all stand in another one makes that
+//   one superfluous: it is deleted.
+// * **Strengthened.** Where all of `d` stands in `c` but for one literal,
+//   whose negation does, the resolvent of the two is `c` without it: the
+//   shorter clause is learned from both and `c` deleted.
+// * **Forward, by size.** The clauses are visited from short to long, each
+//   held against those before it. One that stays is put into the list of one
+//   of its literals only, the one with the shortest list: a clause that
+//   subsumes or strengthens `c` has that literal or its negation in `c`, so
+//   the lists of `c`'s literals and their negations are all that is read.
+// * **Learned clauses** take part where their glue is at most `sub_glue`, for
+//   the search soon forgets the others. A learned clause that subsumes one of
+//   the query is one of the query from then on. A strengthened clause is
+//   learned or not as it was.
+// * **Only what is new.** A clause is visited where two of its variables are in
+//   clauses added since the last round, and put into a list where all are.
+// * **Units.** A literal false at level zero counts as absent; its unit is a
+//   hint of the step. A clause that a unit of this round satisfies is passed
+//   over, and deleted by the next round.
+//
+// Follows `src/rules/subsume_forward` and `src/rules/strengthen` of Tactix,
+// commit 5634f677b660829c7864f27ad19108321927e893,
+// Copyright (c) 2026 Haoze Wu, MIT licence (`packages/logic/NOTICE`).
+
+/// The most clauses of a list that is read or grows.
+comptime SV_SUB_LIST: i64 = 100
+
+/// What a list holds against the clause visited: `by`, the clause that
+/// subsumes it (`flip` is `SV_SUB_NONE`) or strengthens it by its literal
+/// `flip`; `SV_SUB_NONE` where there is none.
+struct SvSubFound {
+	by: u32,
+	flip: u32,
+	ticks: i64,
+}
+
+/// No clause and no literal.
+comptime SV_SUB_NONE: u32 = 4294967295
+
+/// Reads the clauses of `list` against the one whose open literals are
+/// `marked`: the first that subsumes it, else the first that strengthens it.
+fn sv_sub_find(
+	arena: ref Array[u32],
+	value: ref Array[u8],
+	marked: ref Array[bool],
+	list: ref Array[u32],
+) -> SvSubFound {
+	let mut found = SvSubFound { by: SV_SUB_NONE, flip: SV_SUB_NONE, ticks: 0 }
+	for d in list {
+		found.ticks += 1
+		let at = d as i64 + 3
+		let mut flip = SV_SUB_NONE
+		let mut fits = true
+		for l in arena[at..<at + arena[d as i64] as i64] {
+			if marked[l as i64] || value[l as i64] == 0 {
+				continue
+			}
+			if value[l as i64] > 1 || flip != SV_SUB_NONE || !marked[(l ^ 1) as i64] {
+				fits = false
+				break
+			}
+			flip = l ^ 1
+		}
+		if !fits {
+			continue
+		}
+		if flip == SV_SUB_NONE {
+			found.by = d
+			found.flip = flip
+			return found
+		}
+		if found.by == SV_SUB_NONE {
+			found.by = d
+			found.flip = flip
+		}
+	}
+	return found
+}
+
+/// Marks in `fresh` the variables of the clauses that take part and are
+/// newer than log entry `seen`; the newest entry.
+fn sv_sub_fresh(arena: ref Array[u32], glue: i64, seen: i64, mut fresh: Array[bool]) -> i64 {
+	let mut newest = seen
+	let mut c: i64 = 0
+	while c < arena.len() {
+		let to = c + 3 + arena[c] as i64
+		let id = arena[c + 2] as i64
+		if id > seen && sv_sub_takes(arena[c + 1], glue) {
+			if id > newest {
+				newest = id
+			}
+			for l in arena[c + 3..<to] {
+				fresh[sv_sat_var(l)] = true
+			}
+		}
+		c = to
+	}
+	return newest
+}
+
+/// Whether a clause with the header word `info` takes part.
+fn sv_sub_takes(info: u32, glue: i64) -> bool {
+	return (info & 2) == 0 && ((info & 1) == 0 || (info >> 2) as i64 <= glue)
+}
+
+/// The clauses to visit, of at most `most` literals and with two variables
+/// in `fresh`: by size, those of the query before the learned ones, then by
+/// place. Each is `size << 33 | learned << 32 | place`.
+fn sv_sub_order(arena: ref Array[u32], glue: i64, most: i64, fresh: ref Array[bool]) -> Vec[i64] {
+	let mut keys: Vec[i64] = []
+	let mut c: i64 = 0
+	while c < arena.len() {
+		let size = arena[c] as i64
+		let info = arena[c + 1]
+		if size <= most && sv_sub_takes(info, glue) {
+			let mut n = 0
+			for l in arena[c + 3..<c + 3 + size] {
+				if fresh[sv_sat_var(l)] {
+					n += 1
+				}
+			}
+			if n > 1 {
+				keys.push((size * 2 + (info & 1) as i64) * 4294967296 + c)
+			}
+		}
+		c += size + 3
+	}
+	keys.sort()
+	return keys
+}
+
+impl SvSat {
+	/// Deletes the subsumed clauses and strengthens those it can, while the
+	/// step's ticks last. The clauses not reached are visited by the next
+	/// round.
+	fn inproc_subsume(ref mut self) {
+		let nvars = self.var_count()
+		self.inproc_reserve(nvars)
+		while self.inproc.fresh.len() < nvars {
+			self.inproc.fresh.push(false)
+		}
+		let budget = self.inproc_budget()
+		self.inproc.ticks = 0
+		self.inproc.seen = sv_sub_fresh(
+			self.arena[0..<self.arena.len()],
+			self.inproc.sub_glue,
+			self.inproc.seen,
+			self.inproc.fresh[0..<self.inproc.fresh.len()],
+		)
+		let order = sv_sub_order(
+			self.arena[0..<self.arena.len()],
+			self.inproc.sub_glue,
+			self.inproc.size_limit,
+			self.inproc.fresh[0..<self.inproc.fresh.len()],
+		)
+		self.inproc.occurs.release()
+		let mut done = 0
+		for key in order {
+			if self.refuted || self.inproc.ticks > budget || self.book.log.over() {
+				break
+			}
+			done += 1
+			self.inproc_visit(key % 4294967296)
+		}
+		self.inproc.occurs.release()
+		for v in 0..<nvars {
+			self.inproc.fresh[v] = false
+		}
+		for key in order[done..<order.len()] {
+			let c = key % 4294967296
+			for k in 0..<(self.arena[c] as i64) {
+				self.inproc.fresh[sv_sat_var(self.arena[c + 3 + k])] = true
+			}
+		}
+	}
+
+	/// Holds clause `first` against the clauses in the lists, again where it was
+	/// strengthened, and puts what stays into a list.
+	fn inproc_visit(ref mut self, first: i64) {
+		let mut c = first
+		while true {
+			let mut open: Vec[u32] = []
+			for k in 0..<(self.arena[c] as i64) {
+				let l = self.arena[c + 3 + k]
+				let value = self.lit_value(l)
+				if value > 0 {
+					return
+				}
+				if value == 0 {
+					open.push(l)
+				}
+			}
+			// One that units of this round leave a literal or none is the
+			// propagation's.
+			if open.len() < 2 {
+				return
+			}
+			let found = self.inproc_against(open)
+			if found.by == SV_SUB_NONE {
+				self.inproc_list(c, open)
+				return
+			}
+			if found.flip == SV_SUB_NONE {
+				self.inproc_subsumed(c, found.by as i64)
+				return
+			}
+			c = self.inproc_strengthen(c, open, found)
+			if c < 0 {
+				return
+			}
+		}
+	}
+
+	/// What the lists of the literals `open` and of their negations hold
+	/// against the clause of these literals.
+	fn inproc_against(ref mut self, open: ref Vec[u32]) -> SvSubFound {
+		for l in open {
+			self.inproc.marked[l as i64] = true
+		}
+		self.inproc.ticks += 1
+		let mut best = SvSubFound { by: SV_SUB_NONE, flip: SV_SUB_NONE, ticks: 0 }
+		for l in open {
+			for w in [l, l ^ 1] {
+				let s = self.inproc.occurs.spans[w as i64]
+				if s.size == 0 || (best.by != SV_SUB_NONE && best.flip == SV_SUB_NONE) {
+					continue
+				}
+				let from = s.from as i64
+				let found = sv_sub_find(
+					self.arena[0..<self.arena.len()],
+					self.value[0..<self.value.len()],
+					self.inproc.marked[0..<self.inproc.marked.len()],
+					self.inproc.occurs.items[from..<from + s.size as i64],
+				)
+				self.inproc.ticks += found.ticks
+				if found.by != SV_SUB_NONE
+					&& (best.by == SV_SUB_NONE || found.flip == SV_SUB_NONE) {
+					best = found
+				}
+			}
+		}
+		for l in open {
+			self.inproc.marked[l as i64] = false
+		}
+		return best
+	}
+
+	/// Deletes clause `c`, which clause `d` subsumes; `d` takes its place in
+	/// the query.
+	fn inproc_subsumed(ref mut self, c: i64, d: i64) {
+		if (self.arena[c + 1] & 1) == 0 {
+			if (self.arena[d + 1] & 1) == 1 {
+				self.arena[d + 1] = 0
+				self.inproc.promoted += 1
+			}
+			self.inproc_retry(c)
+		}
+		self.inproc_delete(c)
+		self.inproc.subsumed += 1
+	}
+
+	/// Replaces clause `c`, whose open literals are `open`, by the one
+	/// without `found.flip`; its name, `-1` where it is a unit.
+	fn inproc_strengthen(ref mut self, c: i64, open: ref Vec[u32], found: SvSubFound) -> i64 {
+		let d = found.by as i64
+		let mut kept: Vec[u32] = []
+		for l in open {
+			if l != found.flip {
+				kept.push(l)
+			}
+		}
+		let mut hints: Vec[u32] = []
+		self.inproc_unit_hints(c, hints)
+		self.inproc_unit_hints(d, hints)
+		hints.push(self.clause_id(c))
+		hints.push(self.clause_id(d))
+		let id = self.book.log.learn(kept, hints)
+		self.stats.learned += 1
+		self.inproc.strengthened += 1
+		let info = self.arena[c + 1]
+		let learned = (info & 1) == 1
+		if !learned {
+			self.inproc_retry(c)
+		}
+		self.inproc_delete(c)
+		if kept.len() == 1 {
+			self.assign_unit(kept[0], id)
+			return -1
+		}
+		let glue = (info >> 2) as i64
+		let most = kept.len() - 1
+		return self.attach(kept, id, if glue < most { glue } else { most }, learned) as i64
+	}
+
+	/// Puts clause `c` into the shortest list of its literals `open`, where all
+	/// its variables are new.
+	fn inproc_list(ref mut self, c: i64, open: ref Vec[u32]) {
+		let mut best = open[0]
+		for l in open {
+			if !self.inproc.fresh[sv_sat_var(l)] {
+				return
+			}
+			if self.inproc.occurs.len(l as i64) <= self.inproc.occurs.len(best as i64) {
+				best = l
+			}
+		}
+		if self.inproc.occurs.len(best as i64) < SV_SUB_LIST {
+			self.inproc.occurs.push(best as i64, c as u32)
+		}
+	}
+
+	/// Lets the elimination try the variables of clause `c` again.
+	fn inproc_retry(ref mut self, c: i64) {
+		for k in 0..<(self.arena[c] as i64) {
+			self.inproc.tried[sv_sat_var(self.arena[c + 3 + k])] = false
+		}
+	}
+}

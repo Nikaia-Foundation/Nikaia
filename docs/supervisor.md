@@ -435,10 +435,10 @@ reports under *Briefs and reports*.
   rebases by hand, and nobody writes into a lane's queue ref. A conflict in a
   source does not stop the lane there: its session gets one `WAKE MERGE` line
   per set of files, the driver goes on with the state it has, and the session
-  merges by hand when it suits; only the merge before a landing stops on a
-  conflict. A merge that brings a changed `scripts/*.nika` restarts the
-  driver with it (`RESTART drive: ...`). Not for the pinned solver lane,
-  below.
+  merges by hand when it suits, after `drive.nika -- --stop DIR` (below);
+  only the merge before a landing stops on a conflict. A merge that brings a
+  changed `scripts/*.nika` restarts the driver with it (`RESTART drive: ...`).
+  Not for the pinned solver lane, below.
 * **The solver lane works against a pinned compiler** (owner, 2026-12-19).
   `packages/logic` is built and tested with a compiler binary held fixed in
   `target/pin/solver/nikaia` (its commit in `target/pin/solver/commit`), not
@@ -522,6 +522,10 @@ reports under *Briefs and reports*.
     a compiler test that ran into its time limit runs once more alone, with the
     same limit, and that decides for it (`TIMEOUT under load, alone: ok` or
     `RED`);
+    a step that ends red while the kernel ended a process for lack of memory
+    (the `oom_kill` count of `/proc/vmstat` rose since the step began) runs
+    once more with no step beside it, and that decides for it (`OOM under
+    load, alone: ok` or `RED`);
     `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
     nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
@@ -782,6 +786,17 @@ What the owner expects from such a round:
   other way that does not lead its own process session prints once `drive:
   attached to the caller and ends with it; start it with --watch DIR` and
   goes on.
+* **Stopping the driver** (#5079): `nikaia run scripts/drive.nika -- --stop
+  docs/briefs/LANE`, before a hand merge or a change to the driver. It ends the
+  lane's driver, its running builder or QA agent and all they started (by the
+  driver's session and the run's mark `NIKAIA_AGENT_RUN`), asks first, kills
+  after 10 seconds, prints `ENDED <pid> <program> <age>` for each and returns
+  once none is left (exit 1 when some still are after a minute). It then names
+  the checkout's uncommitted changes, those since the agent began apart from
+  the older ones: in a shared checkout another agent's count too. The running
+  `--watch` ends with `DRIVER EXIT stopped by --stop` and starts nothing;
+  `--watch` again starts the driver, which resumes the brief it was on. The
+  lane's check for the mark goes on, in its own worktree.
 * **Act only on that final line.** `cycle.nika -- DIR --done N` clears an
   OWNER line; after the owner's answer, start `drive.nika` again. A `RESTART
   drive: ...` line needs nothing: the driver runs the changed script again by
@@ -868,6 +883,12 @@ What the owner expects from such a round:
   supervisor files every `partial|blocked` report's defect (issue `ready` and
   bug brief, *Reported defects are filed*) and decides obvious language gaps
   itself (*Language decisions*); a non-obvious one goes to the owner.
+* **What an agent left running ends with its run** (#5079). `agent.nika` starts
+  claude in a process session of its own, whose processes carry the run's mark
+  `<lane>/<session id>` in `NIKAIA_AGENT_RUN`; once claude has ended it ends
+  what is left of that session or carries the mark in any other. `DIR/drive.log`
+  has one line `LEFTOVER <pid> <program> <age>` for each. Nothing to do; a
+  program that comes back in many runs is a finding for the builder's rules.
 * **Every debrief is read when it lands** (owner, 2026-11-04: a retrospective
   after each run, not after a batch). `agent.nika` writes `BRIEF.debrief.md`
   after each run; the supervisor watches the driver's log for `builder done`,

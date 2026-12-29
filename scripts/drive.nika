@@ -15,10 +15,13 @@
 //     nikaia run scripts/drive.nika -- --watch target/package --integrator [--max N]
 //     nikaia run scripts/drive.nika -- --focus [--max N] [--ignore-ci-red] [--dry-run]
 //     nikaia run scripts/drive.nika -- --watch DIR [--focus] [the flags of a run]
+//     nikaia run scripts/drive.nika -- --stop DIR
 //
 // `--watch DIR` (#3965; owner, 2026-12-16) is what a session runs in the
 // background: it starts DIR's driver detached when none runs and watches it,
 // ending with the one line that asks for the session (drive_watch).
+// `--stop DIR` (#5079) ends that driver, its running agent and what they
+// started, and names the uncommitted changes of the run (drive_halt).
 // `--focus` (owner, 2026-11-01) rotates through the areas of
 // docs/briefs/focus.txt (`block N`, `area NAME DIR [ISSUE]` lines, ISSUE the
 // lane's issue, `current NAME COUNT`): up to `block` builder briefs of the
@@ -569,7 +572,7 @@ fn drive_wake_line(dir: String, said: String) -> String throws {
 		act = "file it as a `ready` issue, its `#N` line first in batch.txt, then restart the driver"
 	} else if body.starts_with("MERGE conflict") {
 		kind = "MERGE"
-		act = "stop the driver, merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state"
+		act = f"stop the driver (nikaia run scripts/drive.nika -- --stop {dir}), merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state"
 	} else if body.contains("merge left open") {
 		kind = "MERGE"
 		act = "finish or abort the merge in the shared checkout now, then restart the driver"
@@ -2865,8 +2868,9 @@ fn drive_proved_report(dir: String) throws {
 // answer and the round goes on (drive_reds_said). Red: the output, else "".
 fn drive_merge_check(base: String, merge: String) -> String throws {
 	drive_log(f"MERGE {drive_short(merge.clone())} short checks")
-	let built = process::command("sh", ["-c", "cargo build -q --profile fast -p nikaia 2>&1"]).run()
-	if !built.ok { return "cargo build --profile fast -p nikaia\n" + built.stdout + built.stderr }
+	let title = "cargo build --profile fast -p nikaia"
+	let built = drive_step_run(title, "cargo build -q --profile fast -p nikaia")
+	if !built.ok { return f"{title}\n{built.stdout}{built.stderr}" }
 	return drive_reds_said(drive_watch_tests(drive_changed_since(base, merge), false))
 }
 
@@ -2942,13 +2946,11 @@ fn drive_pages_judged(mut reds: ref Vec[(String, String)], exe: String) throws {
 	if drive_step_known(title) { return }
 	let began = drive_now()
 	drive_log("LOCAL page examples")
-	let pages = process::command(
-		"sh",
-		[
-			"-c",
-			f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1",
-		],
-	).run()
+	let title = "nikaia test --project tests/page-examples"
+	let pages = drive_step_run(
+		title,
+		f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples",
+	)
 	let said = pages.stdout + pages.stderr
 	drive_judged(
 		reds,
@@ -3039,10 +3041,22 @@ fn drive_watched() -> Vec[String] {
 fn drive_warnings(paths: Vec[String]) -> String throws {
 	let exe = drive_exe()
 	let mut args: Vec[String] = ["run", "scripts/warnings.nika", "--"]
-	for p in drive_warnings_of(paths) { args.push(p.clone()) }
+	// Asked again here, where the path becomes an argument (NK1308).
+	for p in drive_warnings_of(paths) {
+		if process::is_operand(p) { args.push(p.clone()) }
+	}
 	if exe == "" || args.len() == 3 { return "" }
 	drive_log(f"LOCAL warnings ({args.len() - 3} .nika files)")
-	let out = process::command(exe, args).env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
+	let ooms = drive_oom_count()
+	let mut out = process::command(exe, args.clone()).env(
+		"NIKAIA_CACHE_LIMIT",
+		drive_cache_limit(),
+	).run()
+	if !out.ok && drive_oom_count() > ooms {
+		let began = drive_now()
+		out = process::command(exe, args).env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
+		drive_oom_said("nikaia run scripts/warnings.nika", out.ok, began)
+	}
 	if out.ok { return "" }
 	return "nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)\n"
 		+ drive_tail(out.stdout + out.stderr, 60)
@@ -3114,6 +3128,8 @@ fn drive_warnings_beside(exe: String) -> Vec[DriveWaiting] throws {
 // ended at its first red step, so the defects of one batch came out one per
 // round; at least nine red rounds held 168 commits for 17 hours). Returned:
 // each red step's command with the end of its output, none when green.
+// A step red while the kernel ended a process for lack of memory runs once
+// more alone, and only that run is judged (drive_step_run, #5079).
 // WHOLE is a package's check (drive_package_check): every step runs whatever
 // PATHS names (there every file of the repository, for the filters), and one
 // that cannot answer (no log of the ledger check, a work log without a line)
@@ -3150,10 +3166,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	let digested = "nikaia run scripts/perfgate.nika -- --digests"
 	if !drive_step_known(digested) {
 		drive_log("LOCAL perfgate --digests")
-		let digests = process::command(
-			"sh",
-			["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"],
-		).run()
+		let digests = drive_step_run(digested, f"'{exe}' run scripts/perfgate.nika -- --digests")
 		said = digests.stdout + digests.stderr
 		drive_judged(reds, digested, digests.ok, said, drive_tail(said, 60), began)
 	}
@@ -3172,13 +3185,10 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		let dump = if whole {
 			f"rm -rf '{accepted}' && mkdir -p '{accepted}' && NIKAIA_DUMP_ACCEPTED='{accepted}' "
 		} else { "" }
-		let out = process::command(
-			"sh",
-			[
-				"-c",
-				f"{{ {dump}cargo test -q --profile fast -p nikaia --test it -- --exact{skips}; }} 2>&1",
-			],
-		).run()
+		let out = drive_step_run(
+			"cargo test --test it",
+			f"{dump}cargo test -q --profile fast -p nikaia --test it -- --exact{skips}",
+		)
 		tested = out.ok
 		said = out.stdout + out.stderr
 		drive_judged(reds, "cargo test --test it", out.ok, said, drive_tail(said, 60), began)
@@ -3196,10 +3206,10 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	if !drive_step_known("nikaia test --std") {
 		began = drive_now()
 		drive_log("LOCAL nikaia test --std")
-		let std = process::command(
-			"sh",
-			["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"],
-		).run()
+		let std = drive_step_run(
+			"nikaia test --std",
+			f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std",
+		)
 		said = std.stdout + std.stderr
 		drive_judged(reds, "nikaia test --std", std.ok, said, drive_tail(said, 60), began)
 	}
@@ -3223,8 +3233,9 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	let room = drive_beside_room()
 	// Theirs go last in the report, whenever they end.
 	let mut late: Vec[(String, String)] = []
-	// Those the kernel killed beside the others, run again alone at the end.
-	let mut alone: Vec[(String, String)] = []
+	// Those that ended red while the kernel ended a process for lack of
+	// memory: each runs once more when nothing runs beside it.
+	let mut killed: Vec[DriveKilled] = []
 	if whole {
 		for step in drive_warnings_beside(exe) { waiting.push(step) }
 	}
@@ -3313,18 +3324,24 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		// `benches/work.baseline`.
 		began = drive_now()
 		drive_log("LOCAL ledgers --check (the work gate's log)")
-		process::command("rm", ["-f", drive_work_log()]).run()
 		let log = drive_abs(drive_work_log())
-		let mut check = drive_step_start(
-			"ledgers",
-			f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'",
-		)
+		let ooms = drive_oom_count()
+		// The log is what one check wrote: removed before each.
+		let command = f"rm -f '{log}'; env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'"
+		let mut check = drive_step_start("ledgers", command)
 		while check.try_wait() == null {
 			drive_beside_feed(waiting, beside, room - 3)
-			drive_beside_judged(late, alone, beside)
+			drive_beside_judged(late, killed, beside)
 			process::command("sleep", ["1"]).run()
 		}
-		let (ok, text) = drive_step_end("ledgers", check)
+		let (mut ok, mut text) = drive_step_end("ledgers", check)
+		if !ok && drive_oom_count() > ooms {
+			// Alone: the steps beside it end first, the killed ones run after it.
+			drive_beside_wait(late, killed, beside)
+			let again = drive_step_alone(ledgers, command)
+			ok = again.ok
+			text = again.stdout + again.stderr
+		}
 		if !ok { logged = false }
 		drive_judged(
 			reds,
@@ -3348,16 +3365,17 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		drive_here()) && !drive_step_known("nikaia run scripts/workgate.nika") {
 			began = drive_now()
 			drive_log("LOCAL workgate")
-			let work = process::command(
-				"sh",
-				["-c", f"'{exe}' run scripts/workgate.nika -- --log {drive_work_log()} 2>&1"],
-			).run()
+			let title = "nikaia run scripts/workgate.nika"
+			let work = drive_step_run(
+				title,
+				f"'{exe}' run scripts/workgate.nika -- --log {drive_work_log()}",
+			)
 			// Exit 2 is a log with no line (every build came from a cache): no
 			// work to judge, not red; a package's check has no such excuse.
 			said = work.stdout + work.stderr
 			drive_judged(
 				reds,
-				"nikaia run scripts/workgate.nika",
+				title,
 				work.ok || (work.code == 2 && !whole),
 				said,
 				drive_tail(said, 60),
@@ -3366,10 +3384,15 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		}
 	while waiting.len() + beside.len() > 0 {
 		drive_beside_feed(waiting, beside, room)
-		drive_beside_judged(late, alone, beside)
+		drive_beside_judged(late, killed, beside)
 		if beside.len() > 0 { process::command("sleep", ["1"]).run() }
 	}
-	for (title, command) in alone { drive_plain(late, title.clone(), command.clone()) }
+	for k in killed {
+		drive_log(f"LOCAL {k.title}")
+		let out = drive_step_alone(k.title, k.command)
+		if !out.ok { drive_red_noted(k.title.clone(), k.command.clone()) }
+		drive_beside_over(late, k.name, k.title, out.ok, out.stdout, k.began)
+	}
 	for red in late { reds.push(red) }
 	return reds
 }
@@ -3380,9 +3403,47 @@ fn drive_plain(mut reds: ref Vec[(String, String)], title: String, command: Stri
 	if drive_step_known(title) { return }
 	let began = drive_now()
 	drive_log(f"LOCAL {title}")
-	let out = process::command("sh", ["-c", f"{{ {command}; }} 2>&1"]).run()
+	let out = drive_step_run(title, command)
 	if !out.ok { drive_red_noted(title, command) }
 	drive_judged(reds, title, out.ok, out.stdout, drive_tail(out.stdout, 60), began)
+}
+
+// The processes the kernel has ended for lack of memory since the machine
+// started: `oom_kill` of /proc/vmstat, which counts those of a memory cgroup's
+// limit too, whatever the cgroup version. The driver's own cgroup can be the
+// wrong one to ask, since the check for the mark may run in another. NIKAIA_DRIVE_OOM_FILE
+// names another file with that line (for tests); 0 where there is none.
+fn drive_oom_count() -> i64 throws {
+	let from = env::var("NIKAIA_DRIVE_OOM_FILE") ?? "/proc/vmstat"
+	let said = process::command(
+		"awk",
+		["$1 == \"oom_kill\" { print $2 }", from],
+	).run().stdout.trim().clone()
+	return text::parse_i64(said) ?? 0
+}
+
+// Runs the shell COMMAND, the step TITLE of the short checks, to its end, its
+// standard error in its output (#5079). Red while the kernel ended a process
+// for lack of memory, it says nothing about the code: it runs once more
+// (drive_step_alone), and that run is returned.
+fn drive_step_run(title: String, command: String) -> process::Output throws {
+	let ooms = drive_oom_count()
+	let out = process::command("sh", ["-c", f"{{ {command}; }} 2>&1"]).run()
+	if out.ok || drive_oom_count() <= ooms { return out }
+	return drive_step_alone(title, command)
+}
+
+// The second run of such a step, with no other step of the checks beside it.
+fn drive_step_alone(title: String, command: String) -> process::Output throws {
+	let began = drive_now()
+	let out = process::command("sh", ["-c", f"{{ {command}; }} 2>&1"]).run()
+	drive_oom_said(title, out.ok, began)
+	return out
+}
+
+// The log's line for the second run of the step TITLE, begun at BEGAN.
+fn drive_oom_said(title: String, ok: bool, began: i64) throws {
+	drive_log(f"OOM under load, alone: {if ok { "ok" } else { "RED" }} ({drive_now() - began} s): {title}")
 }
 
 // Notes the red step TITLE of a package's check with its COMMAND, for the next
@@ -3504,14 +3565,24 @@ fn drive_step_end(name: String, mut step: process::Child) -> (bool, String) thro
 }
 
 // A step that runs beside others: its NAME (drive_step_start), its TITLE in
-// the report, when it began, and the process.
+// the report, its COMMAND, when it began, how many processes the kernel had
+// ended for lack of memory then (drive_oom_count), and the process.
 struct DriveBeside {
 	name: String,
 	title: String,
-	began: i64,
-	step: process::Child,
 	command: String,
 	gb: i64,
+	began: i64,
+	ooms: i64,
+	step: process::Child,
+}
+
+// One that ended red while that count rose: it waits for its second run.
+struct DriveKilled {
+	name: String,
+	title: String,
+	command: String,
+	began: i64,
 }
 
 // A step that waits for room beside the others, and the GB of memory it takes
@@ -3559,6 +3630,7 @@ fn drive_beside_feed(
 			name: w.name.clone(),
 			title: w.title.clone(),
 			began: drive_now(),
+			ooms: drive_oom_count(),
 			step: drive_step_start(w.name.clone(), w.command.clone()),
 			command: w.command.clone(),
 			gb: w.gb,
@@ -3578,12 +3650,12 @@ fn drive_killed(said: String) -> bool {
 }
 
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
-// them out. One the kernel killed for want of memory (drive_killed) is not red:
-// it goes to ALONE, to run again once the others are done (clippy was killed
-// beside the workspace tests three times on 2026-12-26, green each time alone).
+// them out; one that has to run again goes to KILLED, unjudged: red while
+// the kernel ended a process (drive_oom_count), or its output says so
+// (drive_killed).
 fn drive_beside_judged(
 	mut reds: ref Vec[(String, String)],
-	mut alone: ref Vec[(String, String)],
+	mut killed: ref Vec[DriveKilled],
 	mut beside: ref Vec[DriveBeside],
 ) throws {
 	let mut i = 0
@@ -3594,17 +3666,47 @@ fn drive_beside_judged(
 		}
 		let mut b = beside.remove(i)
 		let (ok, said) = drive_step_end(b.name.clone(), b.step)
-		// The suite and the merges build into target/fast and the tree target,
-		// never target/release (#3668).
-		if b.name == "perfgate" { drive_drop_incremental("target/release", "the perf gate") }
-		if !ok && drive_killed(said) {
+		if !ok && (drive_oom_count() > b.ooms || drive_killed(said)) {
 			drive_log(f"LOCAL {b.title} killed by the kernel beside the other steps: runs again alone")
-			alone.push((b.title.clone(), b.command.clone()))
+			killed.push(DriveKilled {
+				name: b.name,
+				title: b.title.clone(),
+				command: b.command,
+				began: b.began,
+			})
 			continue
 		}
 		if !ok { drive_red_noted(b.title.clone(), b.command.clone()) }
-		drive_judged(reds, b.title, ok, said, drive_tail(said, 60), b.began)
+		drive_beside_over(reds, b.name, b.title, ok, said, b.began)
 	}
+}
+
+// Waits until none of the steps BESIDE runs, each judged as it ends.
+fn drive_beside_wait(
+	mut reds: ref Vec[(String, String)],
+	mut killed: ref Vec[DriveKilled],
+	mut beside: ref Vec[DriveBeside],
+) throws {
+	while beside.len() > 0 {
+		drive_beside_judged(reds, killed, beside)
+		if beside.len() > 0 { process::command("sleep", ["1"]).run() }
+	}
+}
+
+// The step NAME that ran beside others is over: judged, and what it leaves on
+// the disk for no one removed.
+fn drive_beside_over(
+	mut reds: ref Vec[(String, String)],
+	name: String,
+	title: String,
+	ok: bool,
+	said: String,
+	began: i64,
+) throws {
+	// The suite and the merges build into target/fast and the tree target,
+	// never target/release (#3668).
+	if name == "perfgate" { drive_drop_incremental("target/release", "the perf gate") }
+	drive_judged(reds, title, ok, said, drive_tail(said, 60), began)
 }
 
 // Whether PATHS can change the bounds prover's work: the compiler, std or a
@@ -4226,10 +4328,10 @@ fn drive_passed(out: String) -> String {
 // `nikaia test` inside PACKAGE with the compiler EXE (an absolute path):
 // "" and the passed count, or the output when red.
 fn drive_package_tests(exe: String, package: String) -> (String, String) throws {
-	let ran = process::command(exe, ["test"]).dir(package).env(
-		"NIKAIA_CACHE_LIMIT",
-		drive_cache_limit(),
-	).run()
+	let ran = drive_step_run(
+		f"nikaia test in {package}",
+		f"cd '{package}' && NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test",
+	)
 	let out = ran.stdout + ran.stderr
 	if !ran.ok {
 		if out.trim() == "" { return (f"nikaia test in {package} exited with code {ran.code}", "") }
@@ -4254,13 +4356,10 @@ fn drive_pin_tests(dir: String, sha: String) -> String throws {
 	let exe = drive_abs(bin)
 	let (failed, passed) = drive_package_tests(exe, drive_pin_package(dir))
 	if failed != "" { return failed }
-	let ran = process::command(
-		exe,
-		["test", "--filter", "solver_", "--filter", "prover_"],
-	).dir("tests/compiler").env(
-		"NIKAIA_CACHE_LIMIT",
-		drive_cache_limit(),
-	).run()
+	let ran = drive_step_run(
+		"nikaia test --filter solver_ --filter prover_ in tests/compiler",
+		f"cd tests/compiler && NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --filter solver_ --filter prover_",
+	)
 	let out = ran.stdout + ran.stderr
 	if !ran.ok {
 		if out.trim() == "" {
@@ -10632,7 +10731,17 @@ fn drive_local_tests(paths: Vec[String]) -> String throws {
 // Red: the output, else "".
 fn drive_tests_run(args: String) -> String throws {
 	let own = f"target/drive-{drive_pid()}"
+	let ooms = drive_oom_count()
+	let mut decided = false
 	let mut out = drive_tests_once(own, args)
+	// Ended by the kernel for lack of memory: the batch once more, and what
+	// that run says is the answer (#5079).
+	if out != "" && drive_oom_count() > ooms {
+		decided = true
+		let began = drive_now()
+		out = drive_tests_once(own, args)
+		drive_oom_said("nikaia test of the changed tests, scripts and areas", out == "", began)
+	}
 	if drive_compiler_lost(out) {
 		let sha = process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone()
 		drive_log(f"SUITE {drive_short(sha)} local tests interrupted (compiler rebuilt)")
@@ -10644,7 +10753,7 @@ fn drive_tests_run(args: String) -> String throws {
 	// Beside other failures too, so the report does not name load as a red:
 	// those stay red as they are, and the report says how the slow ones ended.
 	let (slow, others) = drive_timed_out(out)
-	if slow.len() > 0 {
+	if slow.len() > 0 && !decided {
 		let sha = process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone()
 		drive_log(f"SUITE {drive_short(sha)} timed out in the batch, once more alone: {slow.join(" ")}")
 		let mut again: String = ""
@@ -11073,6 +11182,11 @@ fn drive_agent(exe: String, dry: bool, dir: String, brief: String, role: String)
 	let mut done: String = ""
 	let mut first: String = ""
 	for l in out.stdout.trim().split("\n") {
+		// What the agent left running and agent.nika ended (#5079).
+		if l.starts_with("LEFTOVER ") {
+			drive_log(l)
+			continue
+		}
 		if first == "" { first = l }
 		if l.starts_with("done ") { done = l }
 	}
@@ -14546,6 +14660,205 @@ fn drive_attached() -> bool throws {
 	return sid != "" && sid != drive_pid()
 }
 
+// The processes `--stop` ends (#5079): the session SID of the lane's driver
+// ("" for none), those agent.nika marked for LANE, the lane's absolute path (in
+// NIKAIA_AGENT_RUN, `<lane>/<session id>`, one for each run around it), the
+// pids KNOWN from the round before, and all that descends from any of them;
+// none that has ended. `<pid> <program> <age in seconds> <marked>` each, the
+// driver's session first: it starts nothing new once it is gone.
+fn drive_halt_left(sid: String, lane: String, known: Vec[String]) -> Vec[String] throws {
+	let mut marked: Vec[String] = []
+	let found = process::command(
+		"sh",
+		["-c", "grep -Hsz '^NIKAIA_AGENT_RUN=' /proc/[0-9]*/environ | tr '\\0' '\\n'"],
+	).run()
+	for l in found.stdout.split("\n") {
+		let (file, value) = l.split_once("/environ:NIKAIA_AGENT_RUN=") ?? ("", "")
+		if drive_halt_marks(value, lane) {
+			marked.push((file.strip_prefix("/proc/") ?? "").clone())
+		}
+	}
+	let mut rows: Vec[Vec[String]] = []
+	for l in process::command(
+		"ps",
+		["-eo", "pid=,ppid=,sess=,stat=,etimes=,comm="],
+	).run().stdout.split("\n") {
+		let mut row: Vec[String] = []
+		for w in l.split_whitespace() { row.push(w.clone()) }
+		if row.len() >= 6 && !row[3].starts_with("Z") { rows.push(row) }
+	}
+	let mut first: Vec[String] = []
+	let mut rest: Vec[String] = []
+	let mut taken: Vec[String] = [drive_pid()]
+	let mut more = true
+	while more {
+		more = false
+		for row in rows {
+			if taken.contains(row[0]) { continue }
+			let driver = sid != "" && row[2] == sid
+			let below = row[1] != drive_pid() && taken.contains(row[1])
+			if !driver && !below && !marked.contains(row[0]) && !known.contains(row[0]) { continue }
+			taken.push(row[0].clone())
+			more = true
+			let line = f"{row[0]} {row[5]} {row[4]} {if marked.contains(row[0]) { "marked" } else { "-" }}"
+			if driver { first.push(line) } else { rest.push(line) }
+		}
+	}
+	for l in rest { first.push(l.clone()) }
+	return first
+}
+
+// Whether VALUE, a NIKAIA_AGENT_RUN, names a run of LANE.
+fn drive_halt_marks(value: String, lane: String) -> bool {
+	for one in value.split("|") {
+		if one.starts_with(f"{lane}/") { return true }
+	}
+	return false
+}
+
+// The session of DIR's driver (driver.pid), "" when it has ended. A pid file
+// older than the process that leads the session is not that process's: the pid
+// was given again after a restart of the container.
+fn drive_halt_session(dir: String) -> String throws {
+	let sid = drive_watch_alive(dir)
+	if (text::parse_i64(sid) ?? 0) < 2 { return "" }
+	let age = text::parse_i64(process::command(
+		"ps",
+		["-o", "etimes=", "-p", sid.clone()],
+	).run().stdout.trim())
+		?? return sid
+	let written = text::parse_i64(process::command(
+		"stat",
+		["-c", "%Y", f"{dir}/driver.pid"],
+	).run().stdout.trim())
+		?? 0
+	return if drive_now() - age > written + 5 { "" } else { sid }
+}
+
+// `--stop DIR` (#5079): ends the driver of DIR that `--watch` started, its
+// running builder or QA agent and all they started, asked to first, killed when
+// still there after 10 seconds, and returns once none is left (exit 1 when some
+// still are after a minute). A `DRIVER EXIT` line in DIR/driver.out goes first, so a watch
+// ends with it instead of starting the driver again. Then it names the
+// uncommitted changes made since the agent began, and those from before.
+// The brief's `.running` and `.session` stay: the next driver resumes the run.
+// The check for the mark goes on: it runs in a worktree of its own and
+// outlives its driver on purpose (drive_check_start).
+fn drive_halt(dir: String) throws {
+	let lane = process::command("realpath", ["-m", drive_abs(dir)]).run().stdout.trim().clone()
+	if drive_halt_marks(env::var("NIKAIA_AGENT_RUN") ?? "", lane) {
+		println(f"refused: this is an agent of {dir}, which --stop would end")
+		process::exit(2)
+	}
+	if !fs::exists(dir, drive_here()) {
+		println(f"refused: there is no lane directory {dir}")
+		process::exit(2)
+	}
+	let sid = drive_halt_session(dir)
+	if sid == "" {
+		println(f"no driver of {dir} runs that --watch started")
+	} else {
+		println(f"stopping the driver {sid} of {dir}")
+		fs::write(
+			f"{dir}/driver.out",
+			drive_here(),
+			"\nDRIVER EXIT stopped by --stop\n"; append: true,
+		)
+	}
+	let mut known: Vec[String] = []
+	let mut began: i64 = 0
+	let mut round: i64 = 0
+	while true {
+		let left = drive_halt_left(sid, lane, known)
+		if left.len() == 0 { break }
+		if round >= 300 {
+			println(f"still there: {left.join(", ")}")
+			process::exit(1)
+		}
+		let mut kill: Vec[String] = []
+		kill.push(if round < 50 { "-TERM" } else { "-KILL" })
+		let mut fresh = false
+		for l in left {
+			let w = l.split(" ").collect()
+			let id = text::parse_i64(w[0]) ?? 0
+			if id < 2 { continue }
+			kill.push(f"{id}")
+			if known.contains(w[0]) { continue }
+			known.push(w[0].clone())
+			fresh = true
+			println(f"ENDED {w[0]} {w[1]} {w[2]} s")
+			// Two seconds early: both times are cut to whole seconds.
+			let start = drive_now() - (text::parse_i64(w[2]) ?? 0) - 2
+			if w[3] == "marked" && (began == 0 || start < began) { began = start }
+		}
+		if fresh || round >= 50 { process::command("kill", kill).run() }
+		process::command("sleep", ["0.2"]).run()
+		round += 1
+	}
+	if sid != "" { process::command("rm", ["-f", f"{dir}/driver.pid"]).run() }
+	fs::write(
+		f"{dir}/drive.log",
+		drive_here(),
+		f"STOPPED by --stop: {known.len()} processes ended\n"; append: true,
+	)
+	println(f"STOPPED {dir}: {known.len()} processes ended")
+	drive_halt_changes(dir, began)
+}
+
+// The uncommitted changes of the checkout, those since BEGAN (seconds of the
+// epoch, the start of the agent just ended; 0: that of the last run that left
+// its `.running` in DIR, all of them where there is none) apart from the older ones. A file's time is its last
+// write, a deleted one's its directory's; one whose time cannot be read counts
+// as the run's.
+fn drive_halt_changes(dir: String, began: i64) throws {
+	let mut since = began
+	if since == 0 {
+		let left = process::command(
+			"sh",
+			[
+				"-c",
+				"stat -c %Y \"$1\"/*.running 2> /dev/null | sort -n | tail -n 1",
+				"sh",
+				drive_abs(dir),
+			],
+		).run().stdout
+		since = text::parse_i64(left.trim()) ?? 0
+	}
+	let listed = process::command(
+		"sh",
+		[
+			"-c",
+			"git -c core.quotePath=false status --porcelain --no-renames -uall | while IFS= read -r l; do p=${l#???}; t=$(stat -c %Y -- \"$p\" 2> /dev/null || stat -c %Y -- \"$(dirname -- \"$p\")\" 2> /dev/null || echo 9999999999); echo \"$t $l\"; done",
+		],
+	).run().stdout
+	let mut of_run: Vec[String] = []
+	let mut older: Vec[String] = []
+	for l in listed.split("\n") {
+		let (time, change) = l.split_once(" ") ?? continue
+		if (text::parse_i64(time) ?? since) >= since { of_run.push(change.clone()) } else {
+			older.push(change.clone())
+		}
+	}
+	if since == 0 {
+		// No run to date them by.
+		println(if of_run.len() == 0 { "no uncommitted changes" } else {
+			f"uncommitted changes, of a run or not ({of_run.len()}):"
+		})
+		for c in of_run { println(f"  {c}") }
+		return
+	}
+	if of_run.len() == 0 {
+		println("no uncommitted changes of the run")
+	} else {
+		println(f"uncommitted changes since the run began ({of_run.len()}):")
+		for c in of_run { println(f"  {c}") }
+	}
+	if older.len() > 0 {
+		println(f"uncommitted changes from before it ({older.len()}):")
+		for c in older { println(f"  {c}") }
+	}
+}
+
 // A driver that runs attached to its caller (#3965): not started by `--watch`
 // (NIKAIA_DRIVE_DETACHED) and not leading its own process session ends with
 // the background task that runs it, so it says so once on standard output
@@ -14752,6 +15065,16 @@ fn main() throws {
 			process::exit(2)
 		}
 		drive_backup(lane)
+		return
+	}
+	// Ends the lane's driver and its agent (drive_halt): DIR the lane directory.
+	if args.len() == 3 && args[1] == "--stop" {
+		let lane = args[2].trim_end_matches("/").clone()
+		if !path::is_below(lane) || !process::is_operand(lane) {
+			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
+			process::exit(2)
+		}
+		drive_halt(lane)
 		return
 	}
 	// The resume from a lane's backup, alone (drive_resume): DIR the lane
