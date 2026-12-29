@@ -1907,6 +1907,88 @@ run.
 * **Not ruled out**: the queue beside other parts of kissat that our search does
   not have yet. Instruction counts and all 128 files were not measured.
 
+### 7.15 Vivification (#4438): built, off by default
+
+`sv_vivify.nika` follows Tactix's `src/rules/vivify` (after kissat's
+`vivify.c`): learned clauses (`vivify=N`, per mille of the propagations) and
+clauses of the query (`vivify_irr=N`). With both at `0`, the default, the
+search is that of before step for step on three files. Measured on 2026-12-29
+at d0f4078a37, 60 s for each run, three side by side: the 44 runs of section
+7.13, the 15 open files of section 7.14, and three fresh scrambled copies of 13
+of the files, 98 runs. No answer was wrong.
+
+| variant | satisfiable, solved of 69 | PAR-2 | unsatisfiable, solved of 29 | PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| without | 43 | 55 s | 21 | 40 s |
+| learned clauses (70) | 41 | 58 s | 22 | 38 s |
+| clauses of the query (30) | 48 | 48 s | 16 | 59 s |
+| both | 44 | 53 s | 17 | 56 s |
+| query clauses only shortened, never deleted | 46 | 48 s | 22 | 38 s |
+| the same with learned clauses | 45 | 51 s | 22 | 38 s |
+
+* **Deleting clauses of the query costs `oddball-weighing/296f`**, in all five
+  copies. Tactix deletes a clause of the query the others subsume or imply;
+  where that was left out the file came back. Turning variable elimination off
+  did not bring it back. The last two rows are a trial, not in the code.
+* **The best row did not hold.** It was chosen from this table, so it ran again
+  on 66 copies that played no part in the choice, with the rule set before the
+  run: more files solved and a better PAR-2, no unsatisfiable family lost. It
+  solved 39, as many as the search without it, at the same PAR-2 (59.3 s).
+  With learned clauses it solved 41 (55.1 s); that variant was not the one the
+  rule was set for, and the difference is within the noise.
+* **One run of a satisfiable file says little**: the same file took between
+  4 661 and 46 449 conflicts by its copy alone (`hamiltonian/695d`).
+
+### 7.16 What separates us from kissat: its simplifications, not its search
+
+Measured on 2026-12-29 with kissat 4.0.5 (tag `rel-4.0.5`, 33c079a734) on
+unsatisfiable files, one technique switched off at a time; conflicts, which do
+not depend on the machine's load. *Search alone* is kissat with
+`--simplify=false --preprocess=false --lucky=false`; ours is the search of
+section 7.13.
+
+| file | kissat | kissat, search alone | ours |
+| :--- | ---: | ---: | ---: |
+| termination-analysis/ad9e | 34 100 | 670 142 | 482 849 |
+| set-covering/663b | 225 785 | 201 182 | 131 844 |
+| set-covering/0ccb | 900 016 | 861 658 | 504 409 |
+| oddball-weighing/296f | over 4 274 658 | 1 991 783 | 316 944 |
+| belpyramid-puzzle/09cd | 25 549 | 29 260 | 36 571 |
+| battleship/d88c | 665 483 | over 2 822 632 | not solved |
+| bitvector/9b5f | 451 616 | over 691 680 | not solved |
+
+**On four of the five files ours solves, our search needs fewer conflicts than
+kissat's search alone.** The gap on the others is what kissat does to the
+formula. Section 7 said of these families that no single technique decides and
+that the gap is the search core; it had switched off only four techniques, and
+none of the ones below.
+
+| switched off | termination-analysis | reg-n/4635 | battleship | bitvector | hardware-verification/d672 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| nothing | 34 100 | 5 263 | 665 483 | 451 616 | 519 363 |
+| sweeping | **over 200 000** | 5 263 | 665 483 | **over 1 062 212** | 487 132 |
+| variable addition (`factor`) | 33 481 | **over 100 000** | **over 2 000 000** | 552 015 | **1 103 510** |
+| equal literals (`substitute`) | 18 933 | 5 302 | 723 470 | **1 351 999** | 888 153 |
+| congruence closure | 33 899 | 5 263 | 918 082 | **1 280 310** | 509 434 |
+| vivification | 29 453 | 5 200 | 779 438 | 722 426 | 701 585 |
+| variable elimination | 33 099 | 5 263 | 563 944 | 16 505 | 616 546 |
+
+"Over" is a run that ended at its limit. Bold is at least twice the
+conflicts. These are single runs but for two: with four other seeds each,
+termination-analysis is solved with 19 190 to 33 670 conflicts, and without
+sweeping never within 150 000; reg-n/4635 with 5 450 to 5 953, and without
+variable addition never within 60 000. Elimination and sweeping alone, the
+other probing off, solve termination-analysis with 35 600.
+
+* **Sweeping** (step 3 of #4996) is the largest piece we do not have.
+* **Variable addition we have, switched off** (section 7.6). It was measured
+  with a budget of 10 000 000, which does nothing for reg-n/4635: the file is
+  still not solved in 60 s. With `bva=1000000000` ours refutes it with 1 119
+  conflicts (366 definitions replace 953 472 clauses by 133 023). battleship
+  stays unsolved with it.
+* **Equal literals** (#4439) and **congruence closure** (#4730) come next, both
+  on bitvector.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

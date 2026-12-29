@@ -4,7 +4,7 @@
 // the others of the query imply. A sat answer is printed only where the model
 // holds against the file's own clauses, an unsat one only where `sv_check`
 // accepts the log. `vivify_irr=N` gives it `N` per mille of the propagations,
-// 30 where none is given, and `vivify_irr=0` does nothing; 1000 tries the
+// none where none is given, and `vivify_irr=0` does nothing; 1000 tries the
 // clauses of a small file more than once.
 use logic
 use std::text

@@ -289,8 +289,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496),
 /// clauses subsumed and strengthened between restarts unless `subsume=0` (#4437),
 /// learned clauses vivified within `vivify` per mille of the propagations
-/// (70, `0`: not at all, #4438) and clauses of the query within `vivify_irr`
-/// (30);
+/// (`0`, not at all, unless given; Tactix's is 70, #4438) and clauses of the
+/// query within `vivify_irr` (`0`; Tactix's is 30);
 /// `keep=N` checks and drops the proof log each time it holds `N` numbers,
 /// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
