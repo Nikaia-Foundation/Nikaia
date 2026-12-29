@@ -1,6 +1,6 @@
 // Reading a map through the brackets is a `T?` (ADR-collections-v4), and a list's read is
 // a `T` (D3): what each read answers while the program runs. What is refused,
-// what is lowered and the `panic` way out are `crates/nikaia/tests/map_reads.rs`.
+// what is lowered and the `panic` way out are `crates/nikaia/tests/it/map_reads.rs`.
 
 use std::collections
 

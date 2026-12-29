@@ -1,7 +1,7 @@
 // A type that holds itself holds itself through a box the compiler writes
 // (ADR-246): a program builds, matches and reads such types as the types it
 // declared. What the lowering writes, and what is refused, stays in
-// `crates/nikaia/tests/recursive_types.rs`.
+// `crates/nikaia/tests/it/recursive_types.rs`.
 
 enum RecursiveTypesExpr {
     Num(i64),

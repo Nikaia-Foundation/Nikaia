@@ -1,7 +1,7 @@
 // Part I 2.3's nullable types and Part I 3.5's `?.` and `??` over one: what a
 // program that reaches through, falls back from and hands on a `T?` computes.
 // Where the wraps land in the lowering, and what is refused, stays in
-// `crates/nikaia/tests/nullable.rs`.
+// `crates/nikaia/tests/it/nullable.rs`.
 
 use std::collections
 

@@ -1,7 +1,7 @@
 // A set with more than one error type in it is a generated sum (ADR-280 D15),
 // and a `catch` matches on the members' variants (ADR-023 D4). The type and
 // the refusal of a `match` without `else` stay in
-// `crates/nikaia/tests/error_sums.rs`.
+// `crates/nikaia/tests/it/error_sums.rs`.
 //
 // The error type is declared here and the sum is written once, in the
 // directory's first file, `catch_handler.nika`: which of the two carries a

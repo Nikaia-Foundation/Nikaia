@@ -1,6 +1,6 @@
 // `break` and `continue`, Part I 3.3, unlabelled: what a jump does is visible
 // in what the program computes and nowhere else, since both readings of one
-// type-check. Where a jump may not stand is `crates/nikaia/tests/jumps.rs`.
+// type-check. Where a jump may not stand is `crates/nikaia/tests/it/jumps.rs`.
 
 use std::fs
 

@@ -1,7 +1,7 @@
 // `ref Array[T]`, a view of a run of elements (ADR-179): what a program reads
 // through one, since what a view points at is not a question a string
 // comparison answers. What the lowering writes and the refusals are
-// `crates/nikaia/tests/slices.rs`.
+// `crates/nikaia/tests/it/slices.rs`.
 
 // **The whole of D1 in one program**: a run of `struct`s a build computed, a
 // byte buffer, and every way a program reads one. `ROWS` is the shape that

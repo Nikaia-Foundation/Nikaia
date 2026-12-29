@@ -1,6 +1,6 @@
 // A lambda that pauses, where `std` takes one (ADR-233): what the programs
 // compute, at both settings. What the lowering writes and what is refused is
-// `crates/nikaia/tests/pausing_lambdas.rs`.
+// `crates/nikaia/tests/it/pausing_lambdas.rs`.
 
 use std::time
 use std::collections

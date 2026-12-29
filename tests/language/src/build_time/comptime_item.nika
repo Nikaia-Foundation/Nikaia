@@ -1,6 +1,6 @@
 // A `comptime` binding where an item stands (ADR-287): what the constants hold
 // when the program runs. What they are lowered to, and what is refused, is
-// `crates/nikaia/tests/comptime_item.rs`.
+// `crates/nikaia/tests/it/comptime_item.rs`.
 
 // The whole shape, run: the four kinds of initialiser the body form takes,
 // `pub`, and a function that reads a constant declared below it.

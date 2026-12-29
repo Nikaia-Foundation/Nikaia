@@ -1,6 +1,6 @@
 // `update` takes `mut v` and changes the value in place (ADR-281 D12): what a
 // lock holds after its doors ran. What the lowering writes and what is refused
-// are `crates/nikaia/tests/update_doors.rs`.
+// are `crates/nikaia/tests/it/update_doors.rs`.
 
 // **Part II 12.2's own counter**, which stopped lowering the day the page was
 // rewritten to D1's form, because a lambda's parameter did not take `mut`.

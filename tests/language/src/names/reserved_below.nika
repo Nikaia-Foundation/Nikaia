@@ -1,6 +1,6 @@
 // A name the language below reserves (ADR-298): the escape is the compiler's
 // business and invisible to the program. Where a name compiles, where it is
-// refused and how it is lowered is `crates/nikaia/tests/reserved_below.rs`.
+// refused and how it is lowered is `crates/nikaia/tests/it/reserved_below.rs`.
 
 struct ReservedBelowEvent {
     type: String,

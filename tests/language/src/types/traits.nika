@@ -1,6 +1,6 @@
 // Part I 4.7's `trait` declaration, and the bound it makes possible (ADR-295):
 // what a call through a trait or a bound computes. What the lowering writes,
-// and what is refused, stays in `crates/nikaia/tests/traits.rs`.
+// and what is refused, stays in `crates/nikaia/tests/it/traits.rs`.
 
 trait TraitsSummarize {
     fn summary(self) -> String

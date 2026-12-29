@@ -1,7 +1,7 @@
 // Programs that reached `rustc` as a file nobody wrote, or were refused though
 // correct, each found by running something and kept as the program that found
 // it. What the checker refuses, what is lowered as text and what reads files
-// stays in `crates/nikaia/tests/defects_found_running.rs`.
+// stays in `crates/nikaia/tests/it/defects_found_running.rs`.
 
 use std::collections
 

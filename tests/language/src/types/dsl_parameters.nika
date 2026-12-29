@@ -1,7 +1,7 @@
 // A DSL with deferred parameters generates a shadow type (ADR-grammar-build-time-v1 D12): the
 // statement reaches the driver with its holes as written, and the values the
 // call site gave arrive beside it. The type, the hole syntax and the refusals
-// are `crates/nikaia/tests/dsl_parameters.rs`.
+// are `crates/nikaia/tests/it/dsl_parameters.rs`.
 
 struct DslParametersDb {
     name: String,

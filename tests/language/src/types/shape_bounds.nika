@@ -1,6 +1,6 @@
 // The two bounds that ask what a type is (Part II 10.3, ADR-304 D2, D3): a
 // program with them runs. The refusals and what reaches the language below
-// stay in `crates/nikaia/tests/shape_bounds.rs`.
+// stay in `crates/nikaia/tests/it/shape_bounds.rs`.
 
 struct ShapeBoundsPoint { x: i64, y: i64 }
 enum ShapeBoundsOp { Add, Sub }

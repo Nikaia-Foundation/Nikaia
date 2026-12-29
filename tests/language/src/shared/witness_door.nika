@@ -1,6 +1,6 @@
 // `set(neu; after: seen)` is the one door for a stamped value (ADR-281 D26):
 // what it stores, and what it leaves alone when the lock moved. What is refused
-// and how it lowers is `crates/nikaia/tests/witness_door.rs`.
+// and how it lowers is `crates/nikaia/tests/it/witness_door.rs`.
 
 // **It stores, and the value is the one that was computed outside.**
 test "the store happens when nothing moved" {

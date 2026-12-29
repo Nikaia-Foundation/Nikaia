@@ -1,5 +1,5 @@
 // A `let` takes one name, or a tuple of them nested as deep as written (ADR-patterns-v1 D1): what the parts
-// hold. How it lowers and what is refused is `crates/nikaia/tests/tuple_let.rs`.
+// hold. How it lowers and what is refused is `crates/nikaia/tests/it/tuple_let.rs`.
 use std::collections
 
 

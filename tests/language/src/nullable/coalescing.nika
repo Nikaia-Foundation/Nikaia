@@ -1,6 +1,6 @@
 // `a ?? b`, and the three things a postfix `??` would be reached for, each
 // with a spelling of its own (ADR-279). The refusal of a postfix `??` stays in
-// `crates/nikaia/tests/coalescing.rs`.
+// `crates/nikaia/tests/it/coalescing.rs`.
 
 use std::collections
 
