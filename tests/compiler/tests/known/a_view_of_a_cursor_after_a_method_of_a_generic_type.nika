@@ -1,3 +1,4 @@
+// Known defect: A view of the source is refused as a view of the value (NK2305) where a method of a generic type calls another `mut self` method first (#6267)
 // A method that calls another `mut self` method of its generic type first
 // hands on the same view of its cursor's text as one that does not.
 use std::text

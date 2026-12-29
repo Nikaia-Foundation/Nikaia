@@ -1,3 +1,4 @@
+// Known defect: A view handed back through a `catch` whose handler panics is refused as a `String` of its own (NK1104) (#6266)
 // A view a `catch` hands on stays one where the handler never comes to a
 // value: `panic` gives none, as in an arm of an `if` or behind `??`.
 fn shown(b: Bytes) -> String from b sync {
