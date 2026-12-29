@@ -444,7 +444,7 @@ fn ts_counts(root: String, commit: String, compiler: String) -> Vec[i64] throws 
     for line in tree.split("\n") {
         let cut = line.split("\t").collect()
         if cut.len() < 2 { continue }
-        let path = cut[1].clone()
+        let path = cut[1]
         let blob = cut[0].split_whitespace().collect()[2].clone()
         if !process::is_operand(blob) { continue }
         if path.starts_with("crates/nikaia/src/") && path.ends_with(".rs") {

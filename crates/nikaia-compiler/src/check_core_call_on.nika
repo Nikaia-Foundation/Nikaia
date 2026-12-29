@@ -3054,7 +3054,7 @@ fn check_core_call_on_described[H: CheckHost](
 		let changed: String = state.flow.receiver_name?.clone() ?? ""
 		let takes = check_core_call_on_takes(state, world, contract)
 		if contract.mutates || takes {
-			state.a_change_noted(changed)
+			state.a_change_noted(changed, changed)
 			// **Given away whole is not changed**: the name needs no `mut` for it.
 			if !contract.mutates && check_core_call_on_keeps_self(contract) {
 				state.drained.insert(state.changed.len() as i64 - 1)
@@ -3494,7 +3494,7 @@ fn check_core_call_on_described[H: CheckHost](
 			state.no_number_has_this_method(named, entry, span)
 		}
 	}
-	let key: String = resolved.key.clone()
+	let key: String = resolved.key
 	let contract = resolved.contract
 	// **An array of plain values for a list's `extend` is copied in one run**
 	// (#3078, as a written-out list is, #3072): `out.extend(w.to_be_bytes())`
@@ -4016,7 +4016,7 @@ fn check_core_call_on_raced(
 	state.flow.settled_methods.remove(written)
 	state.flow.pausing_methods.insert(written)
 	state.a_call_that_may_pause(key, true, false, span)
-	let function = state.current?.clone() ?? ""
+	let function = state.current ?? ""
 	check_core_async_fails(
 		state,
 		span,
@@ -4414,7 +4414,7 @@ fn check_core_call_on[H: CheckHost](
 			span,
 		)
 		let own = integer_named(result) ?? ""
-		let callee = state.facts.method_callees[id_of(receiver) as i64]?.clone() ?? ""
+		let callee = state.facts.method_callees[id_of(receiver) as i64] ?? ""
 		// **A method only an `i64` has asks the number for one** (ADR-285 D24,
 		// #5393): a trait of the program's, whose `impl` for `i64` this is.
 		if callee != "" && resolve_method(world, f"i32::{entry}") == null {
@@ -4613,7 +4613,7 @@ fn check_core_safe_call_mut_entry(
 		Expr::Index { base, .. } => {
 			let path = dotted_path(world, base) ?? return
 			let parts: Vec[ref String] = path.split(".").collect()
-			let root = parts[0].clone()
+			let root = parts[0]
 			let found = state.binding(root) ?? return
 			if found.without_mut == null {
 				let mut lend: String = "&mut "
@@ -4622,7 +4622,12 @@ fn check_core_safe_call_mut_entry(
 				}
 				state.facts.mut_reaches.insert(id_of(receiver) as i64, lend)
 			} else {
-				state.a_changed_binding_says_mut(root, "the entry is changed here", span.clone())
+				state.a_changed_binding_says_mut(
+					root,
+					state.changed_place(world, root, base),
+					"the entry is changed here",
+					span.clone(),
+				)
 			}
 		},
 		else => {},

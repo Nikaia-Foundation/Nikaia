@@ -3918,7 +3918,10 @@ pub mod check_core_places {
     #[allow(unused_imports)]
     pub use super::{check_pos_sources};
 }
-pub mod check_core_stmt {}
+pub mod check_core_stmt {
+    #[allow(unused_imports)]
+    pub use super::{check_core_returned_beside};
+}
 pub mod check_core_wide {}
 pub mod check_crossings {
     #[allow(unused_imports)]
@@ -3954,7 +3957,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckInnerLoop, CheckLoopPlace, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckPartMatch, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckInnerLoop, CheckLoopPlace, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckPartMatch, CheckFlow, CheckLanesPending, CheckHandBacks, CheckPlaceClone, CheckViewedCopy, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -4196,7 +4199,7 @@ pub mod emit_exprs {}
 pub mod emit_fold {}
 pub mod emit_function {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig, emit_struct_named, emit_lends_own_text, emit_may_hold_a_view, EMIT_KANI_STUBS, EMIT_KANI_UNWIND};
+    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig, emit_holds_own_text, emit_struct_named, emit_lends_own_text, emit_may_hold_a_view, EMIT_KANI_STUBS, EMIT_KANI_UNWIND};
 }
 pub mod emit_function_body {}
 pub mod emit_grammar {}
@@ -4430,7 +4433,7 @@ pub mod named_steps {
 }
 pub mod names {
     #[allow(unused_imports)]
-    pub use super::{names_in, names_in_block, diamond_waiters, received_reads, names_in_statement};
+    pub use super::{names_in, names_in_block, names_in_grammar, diamond_waiters, received_reads, names_in_statement};
 }
 pub mod node_numbers {
     #[allow(unused_imports)]
@@ -4713,7 +4716,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_private_structs, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4897,4 +4900,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6d33bd76aeff899935d9e2f932431eb39f7acb160d6ced3d72624503b575b480";
+pub const LOWERED_DIGEST: &str = "79c908d13c4812b7fa58ada23417a06621e0967500c9e1657cac480eca80f635";

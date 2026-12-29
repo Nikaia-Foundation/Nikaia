@@ -1,0 +1,58 @@
+// Known defect: `check --stack` finds no measure for a recursion whose helper hands back a view, only for one that copies (#6238)
+// `--stack` (ADR-termination-v1 D2): the name put in is read out of a view.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "struct Told { name: String, next: Vec[String] }
+
+fn called(name: String, told: Vec[Told], seen: ref Vec[String]) -> Told? {
+	if seen.contains(name) {
+		return null
+	}
+	for t in told {
+		if t.name == name {
+			return t
+		}
+	}
+	return null
+}
+
+fn depth(name: String, told: ref Vec[Told], mut seen: Vec[String]) -> i64 {
+	let found = called(name, told, seen) ?? return 0
+	seen.push(found.name.clone())
+	let mut most = 0
+	for n in found.next {
+		most = most.max(depth(n, told, seen))
+	}
+	seen.pop()
+	return most + 1
+}
+
+fn main() throws {
+	let told = [Told { name: \"a\", next: [\"b\"] }, Told { name: \"b\", next: [\"a\"] }]
+	let mut seen: Vec[String] = []
+	println(depth(\"a\", told, seen))
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}

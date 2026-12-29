@@ -549,7 +549,7 @@ impl<'a> FbIndex<'a, 'a, 'a> {
                                 let name = *name;
                                 let at = method.span.start as i64;
                                 let called = fb_text_opt(words, name);
-                                let key = fb_key(&nikaia_std::block::Text::from(owner.name.to_string()), &nikaia_std::block::Text::from(called.to_string()));
+                                let key = fb_key(&owner.name, &called);
                                 let mut here = fb_vec_of(&ix.methods, &key);
                                 here.push(at);
                                 ix.methods.insert(key, here);
@@ -558,7 +558,7 @@ impl<'a> FbIndex<'a, 'a, 'a> {
                                     let mut named = fb_vec_of(&ix.by_name, &called);
                                     named.push(at);
                                     ix.by_name.insert(nikaia_std::block::Text::from(called.to_string()), named);
-                                    reached = nikaia_std::block::Text::from(called.to_string());
+                                    reached = called;
                                 }
                                 ix.reach(reached, at);
                                 if trait_name.is_some() { ix.implicit.insert(at); }
@@ -578,7 +578,7 @@ impl<'a> FbIndex<'a, 'a, 'a> {
         let held = self.structs.get(nikaia_std::index::as_text(&name)); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
         if held.is_none() { return out; }
         let fields = match held { Some(__nikaia_value) => __nikaia_value, None => return out };
-        for f in fields.iter() { if f.ty.args.is_empty() && fb_is_whole(&nikaia_std::block::Text::from(f.ty.name.to_string())) { out.push(f); } }
+        for f in fields.iter() { if f.ty.args.is_empty() && fb_is_whole(&f.ty.name) { out.push(f); } }
         out
     }
     pub(crate) fn field_type(&self, of: &FbTy, field: &str) -> Option<FbTy> {
@@ -589,7 +589,7 @@ impl<'a> FbIndex<'a, 'a, 'a> {
     pub(crate) fn methods_of(&self, ty: Option<&FbTy>, method: &str) -> Vec<i64> {
         if ty.is_none() { return fb_vec_of(&self.by_name, method); }
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-        if self.impls.contains(nikaia_std::index::as_text(&t.name)) { return fb_vec_of(&self.methods, &fb_key(&nikaia_std::block::Text::from(t.name.to_string()), method)); }
+        if self.impls.contains(nikaia_std::index::as_text(&t.name)) { return fb_vec_of(&self.methods, &fb_key(&t.name, method)); }
         vec![]
     }
     pub(crate) fn callees(&self, func: &Expr) -> Vec<i64> {
@@ -597,7 +597,7 @@ impl<'a> FbIndex<'a, 'a, 'a> {
             Expr::Variable(name, _) => {
                 let name = *name;
                 let written = self.text(name);
-                if self.impls.contains(nikaia_std::index::as_text(&written)) || self.structs.contains_key(nikaia_std::index::as_text(&written)) { return fb_vec_of(&self.methods, &fb_key(&nikaia_std::block::Text::from(written.to_string()), "")); }
+                if self.impls.contains(nikaia_std::index::as_text(&written)) || self.structs.contains_key(nikaia_std::index::as_text(&written)) { return fb_vec_of(&self.methods, &fb_key(&written, "")); }
                 let at = self.free.get(nikaia_std::index::as_text(&written));
                 if at.is_none() { return vec![]; }
                 return vec![nikaia_std::index::or(at, || 0)];
@@ -1226,7 +1226,7 @@ impl FbMerge {
                 _ => { },
             }
             if rebinds { self.broken = true; }
-            let field = self.sum_of_both(ix, &stmt.node, &nikaia_std::block::Text::from(other.to_string()));
+            let field = self.sum_of_both(ix, &stmt.node, &other);
             if field.is_some() {
                 let name = match field { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if summed.contains(nikaia_std::index::as_text(&name)) { self.bad.insert(nikaia_std::block::Text::from(name.to_string())); }
@@ -1323,7 +1323,7 @@ impl FbMerge {
                                     },
                                     _ => { return false; },
                                 }
-                            } else if name == "or_insert" && !inserted && args.len() == 1 && fb_named(ix.words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &nikaia_std::block::Text::from(value.to_string())) { inserted = true; } else if name == "entry" && args.len() == 1 && fb_named(ix.words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &nikaia_std::block::Text::from(key.to_string())) { target = Some(receiver); } else { return false; }
+                            } else if name == "or_insert" && !inserted && args.len() == 1 && fb_named(ix.words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value) { inserted = true; } else if name == "entry" && args.len() == 1 && fb_named(ix.words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, key) { target = Some(receiver); } else { return false; }
                             cur = receiver;
                         },
                         _ => { return false; },
@@ -1366,8 +1366,8 @@ impl FbMerge {
                         let handed = fb_unref(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
                         if !fb_named(ix.words, receiver, into) || !fb_named(ix.words, handed, value) { return false; }
                         if map.args.len() < 2 { return false; }
-                        let inner = (*unsafe { nikaia_std::proven::read(&map.args, (1) as usize) }).clone();
-                        let callees = ix.methods_of(Some(&inner), &ix.text(method));
+                        let inner = unsafe { nikaia_std::proven::read(&map.args, (1) as usize) };
+                        let callees = ix.methods_of(Some(inner), &ix.text(method));
                         if callees.len() != 1 { return false; }
                         self.function(host, ix, *unsafe { nikaia_std::proven::read(&callees, (0) as usize) });
                         return true;
@@ -1547,10 +1547,10 @@ impl FbUses {
             Expr::StructLit { name, .. } => {
                 let name = *name;
                 let written = ix.text(name);
-                for f in ix.whole_fields(&nikaia_std::block::Text::from(written.to_string())) { self.touch(&nikaia_std::block::Text::from(written.to_string()), &nikaia_std::block::Text::from(f.name.to_string()), owner); }
+                for f in ix.whole_fields(&written) { self.touch(&nikaia_std::block::Text::from(written.to_string()), &nikaia_std::block::Text::from(f.name.to_string()), owner); }
                 if written == "Self" {
                     let me = self.struct_of_self(ix, owner);
-                    for (ty, fields) in ix.structs.iter() { if me == "" || me == *ty { for f in fields.iter() { if fb_is_whole(&nikaia_std::block::Text::from(f.ty.name.to_string())) { self.touch(&nikaia_std::block::Text::from(ty.to_string()), &nikaia_std::block::Text::from(f.name.to_string()), owner); } } } }
+                    for (ty, fields) in ix.structs.iter() { if me == "" || me == *ty { for f in fields.iter() { if fb_is_whole(&f.ty.name) { self.touch(&nikaia_std::block::Text::from(ty.to_string()), &nikaia_std::block::Text::from(f.name.to_string()), owner); } } } }
                 }
             },
             Expr::With { fields, .. } => { for f in fields.iter() { self.touch("", &ix.text(f.name), owner); } },
@@ -1657,7 +1657,7 @@ pub(crate) fn fb_merge_callees(ix: &FbIndex<'_, '_, '_>, merging: &Expr, acc: &F
                             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                             if !fb_is_param(receiver, *unsafe { nikaia_std::proven::read(&params, (0) as usize) }) || args.len() != 1 { return vec![]; }
                             let handed = fb_unref(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
-                            if fb_is_param(handed, *unsafe { nikaia_std::proven::read(&params, (1) as usize) }) { return ix.methods_of(Some(&acc.clone()), &ix.text(method)); }
+                            if fb_is_param(handed, *unsafe { nikaia_std::proven::read(&params, (1) as usize) }) { return ix.methods_of(Some(acc), &ix.text(method)); }
                             return vec![];
                         },
                         _ => return vec![],
@@ -1708,7 +1708,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
     match &spec.init {
         Expr::Variable(..) => {
             let mut starts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for at in fb_vec_of(&ix.methods, &fb_key(&nikaia_std::block::Text::from(acc.name.to_string()), "")) {
+            for at in fb_vec_of(&ix.methods, &fb_key(&acc.name, "")) {
                 let fun = match ix.fns.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if fun.args.is_empty() { starts.push_in(at, nikaia_std::block::place::Block); }
             }
@@ -1855,7 +1855,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         for site in sites.iter() {
             let site = *site;
             let ty = match arithmetic.get(&site) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let room = match fb_range(&nikaia_std::block::Text::from(ty.to_string())) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let room = match fb_range(ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if room.below == 0u64 && lowered { continue; }
             let fits = match bound {
                 None => false,

@@ -1,0 +1,28 @@
+// **The copy walked stays where the loop changes the list and goes on with
+// `continue`** (Part of #4980): NK1350 is silent, for without the copy the next
+// turn would read a list that has changed.
+
+struct WalkCjb {
+	rules: Vec[String],
+	failed: Vec[i64],
+}
+
+fn lost_cjb(mut walk: WalkCjb, at: i64) {
+	walk.rules.push(f"r{at}")
+}
+
+fn turns_cjb(mut walk: WalkCjb) throws {
+	for rule in walk.rules.clone() {
+		if rule == "a1" {
+			lost_cjb(walk, 1)
+			continue
+		}
+		println(rule)
+	}
+}
+
+fn main() throws {
+	let mut walk = WalkCjb { rules: [f"a{1}", f"b{2}"], failed: [1] }
+	turns_cjb(walk)
+	println(f"{walk.rules.len()}")
+}

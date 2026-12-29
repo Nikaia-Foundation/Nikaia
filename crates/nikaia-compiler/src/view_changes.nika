@@ -177,6 +177,12 @@ struct VcView {
 	way_out: collections::BTreeMap[String, String],
 	/// The first later statement that uses it, where one does.
 	used: Span?,
+	/// Where the next turn of the loop around, or what follows that loop, reads
+	/// it: what a `continue` still reaches. `null` for a view made in this turn.
+	next: Span?,
+	/// Where what follows the loop around reads it: what a `break` still
+	/// reaches.
+	past: Span?,
 	/// The call that made it, as written (`longest(x, y)`), where one did,
 	/// with the callee and each argument as shown there.
 	call: String?,
@@ -255,9 +261,6 @@ struct VcWalk {
 	/// self`, and a `mut` parameter that is not a view itself, whose data
 	/// lies elsewhere (ADR-views-v5 D3, #5078).
 	places: collections::BTreeSet[String],
-	/// The `return`s of the function walked, by their first byte: not one in
-	/// a lambda or a task, which leaves only that (`vc_leaving`).
-	leaving: collections::BTreeSet[i64],
 	/// The unit's `extern` declarations, by name: C may keep a pointer it
 	/// is handed (ADR-c-boundary-v2 D9).
 	externs: collections::BTreeSet[String],
@@ -268,6 +271,12 @@ struct VcWalk {
 	/// each one an inner block took into its own `let` and gave to a variable
 	/// of a block around it, until the block that declares that variable.
 	ended: Vec[VcEnded],
+	/// The parameters of the function walked that are lent (`node: ref Node`):
+	/// handing one on hands on the reference, and the value stays where it is.
+	lent_params: collections::BTreeSet[String],
+	/// The refusals of handing on a variable, each with its name: they stand
+	/// where the name is not only a lent value's (`vc_lent_names`).
+	lent_handed: Vec[(String, Finding)],
 	/// Where the names given a value in the block walked are read once it is
 	/// left (#5446).
 	later: VcLater,
@@ -286,7 +295,7 @@ struct VcLater {
 /// The statement that next reads a name, where one does, and whether what the
 /// name held before is `over` without: it is given another value, or the
 /// function is left.
-struct VcNext {
+struct VcFollow {
 	used: Span?,
 	over: bool,
 }
@@ -306,6 +315,9 @@ struct VcEnded {
 struct VcCall {
 	method: bool,
 	callee: String?,
+	/// At a method call, the node of the receiver, which `method_callees`
+	/// knows it by.
+	on: i64,
 	root: String?,
 	path: String,
 	/// The receiver's place as written (`vc_path_of`), which a raw pointer is
@@ -404,10 +416,11 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 		lets: collections::BTreeMap(),
 		params: collections::BTreeSet(),
 		places: collections::BTreeSet(),
-		leaving: collections::BTreeSet(),
 		externs: collections::BTreeSet(),
 		tails: collections::BTreeSet(),
 		ended: [],
+		lent_params: collections::BTreeSet(),
+		lent_handed: [],
 		later: vc_none_later(),
 	}
 	for item in ask.items {
@@ -542,11 +555,11 @@ fn vc_function(
 		Item::Fn { body, receiver, args, ret_type, .. } => {
 			walk.params.clear()
 			walk.places.clear()
-			walk.leaving.clear()
-			vc_leaving(body, walk.leaving)
 			walk.lets.clear()
 			walk.tails.clear()
 			walk.ended.clear()
+			walk.lent_params.clear()
+			walk.lent_handed.clear()
 			walk.later = vc_none_later()
 			if receiver != null {
 				walk.params.insert("self")
@@ -556,6 +569,9 @@ fn vc_function(
 			}
 			for arg in args {
 				walk.params.insert(ask.names.resolve(arg.name).clone())
+				if arg.ty.is_view && !arg.ty.is_mut && !arg.mutable {
+					walk.lent_params.insert(ask.names.resolve(arg.name).clone())
+				}
 				if arg.mutable && !arg.ty.is_view {
 					walk.places.insert(ask.names.resolve(arg.name).clone())
 				}
@@ -565,45 +581,74 @@ fn vc_function(
 			}
 			let none: Vec[VcView] = []
 			vc_block_from(body, none, vc_position_parameters(item.span, ask), ask, holes_of, walk)
+			if walk.lent_handed.len() > 0 {
+				let lent = vc_lent_names(body, walk.lent_params, ask)
+				for (name, refusal) in walk.lent_handed {
+					if !lent.contains(name) {
+						walk.findings.push(refusal.clone())
+					}
+				}
+			}
 		}
 		else => {},
 	}
 }
 
-/// The `return`s in `block` and in the branches, arms and loops that are
-/// statements of it. One anywhere else is not listed, so what follows it
-/// counts as reached.
-fn vc_leaving(block: ref Block, mut out: collections::BTreeSet[i64]) {
-	for stmt in block.stmts {
-		match stmt.node {
-			Stmt::Return(_) => {
-				out.insert(stmt.span.start as i64)
+/// The names of `body` that only ever stand for a lent value: the `params`
+/// that are lent, and a name of a `match` arm where the value matched is a
+/// place under such a name. A name the body also binds another way, by a
+/// statement, a lambda, a `select` arm or an arm of any other value, is not
+/// one of them, and neither is a name taken out of it.
+fn vc_lent_names(
+	body: ref Block,
+	params: ref collections::BTreeSet[String],
+	ask: ref VcAsk,
+) -> collections::BTreeSet[String] {
+	// Each arm name with the lent name it may come from, `""` for none.
+	let mut bound: Vec[(String, String)] = []
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Match { value, arms, .. } => {
+				let root = root_of(ask.names, value) ?? ""
+				for arm in arms {
+					let mut names: Vec[String] = []
+					frame_pattern_names(arm.pattern, ask.names, names)
+					for name in names {
+						bound.push((name, root.clone()))
+					}
+				}
 			}
-			Stmt::For { body, .. } => vc_leaving(body, out),
-			Stmt::While { body, .. } => vc_leaving(body, out),
-			Stmt::Expr(expr) => vc_leaving_expr(expr, out),
+			Expr::Select(arms, _, _, _, _, _) => {
+				for arm in arms {
+					bound.push((ask.names.resolve(arm.binding ?? continue).clone(), ""))
+				}
+			}
 			else => {},
 		}
 	}
-}
-
-fn vc_leaving_expr(expr: ref Expr, mut out: collections::BTreeSet[i64]) {
-	match expr {
-		Expr::If { then_branch, else_branch, .. } => {
-			vc_leaving(then_branch, out)
-			match else_branch {
-				null => {}
-				otherwise => vc_leaving(otherwise, out),
-			}
+	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in params {
+		if !rebinds(body, name, ask.names) {
+			lent.insert(name.clone())
 		}
-		Expr::Match { arms, .. } => {
-			for arm in arms {
-				vc_leaving_expr(arm.body, out)
-			}
-		}
-		Expr::Block(block, _) => vc_leaving(block, out),
-		else => {},
 	}
+	for (name, root) in bound {
+		if root != "" && !rebinds(body, name, ask.names) {
+			lent.insert(name.clone())
+		}
+	}
+	// A name goes as soon as one arm binds it out of a value that is not lent,
+	// and what is taken out of it goes after it.
+	let mut before = lent.len() + 1
+	while lent.len() < before {
+		before = lent.len()
+		for (name, root) in bound {
+			if !lent.contains(root) {
+				lent.remove(name)
+			}
+		}
+	}
+	return lent
 }
 
 /// The statements that are the value of `block`: its last expression, and
@@ -838,7 +883,7 @@ fn vc_last_named(views: ref Vec[VcView], name: String) -> i64 {
 /// What the variable `name` views, by all it was given: a struct built over
 /// two places, or a list two were put into, looks at both (#5208).
 fn vc_all_named(name: String, views: ref Vec[VcView]) -> VcView? {
-	let last = vc_named_view(name, views) ?? return null
+	let last = vc_named_view(name, views)?.clone() ?? return null
 	if last.pointer || last.exclusive || last.lent_only || last.looped {
 		return last
 	}
@@ -1029,7 +1074,7 @@ fn vc_call_at(
 					)
 				}
 			}
-			let lent = vc_lent_by(callee, false, args, taken, shared, ask, holes_of)
+			let lent = vc_lent_by(callee, false, false, args, taken, shared, ask, holes_of)
 			let mut handed: Vec[VcHanded] = []
 			if lent.at.len() > 0 {
 				for j in 0..<args.len() {
@@ -1042,6 +1087,7 @@ fn vc_call_at(
 			out.push(VcCall {
 				method: false,
 				callee: callee,
+				on: 0,
 				root: null,
 				path: "",
 				written: "",
@@ -1096,15 +1142,17 @@ fn vc_shared(
 	let mut found = vc_shares_nothing()
 	found.root = root_of(ask.names, changed) ?? ""
 	found.list = list.clone()
+	// The receiver itself, where a method is called.
+	let on = id_of(changed) as i64
 	let mut called = false
 	for j in 0..<args.len() {
 		if j == at || !vc_reads_path(args[j], list, ask.names, holes_of) {
 			continue
 		}
 		let node = id_of(args[j]) as i64
-		let mutable = vc_shared_mut(at, callee, method, j, ask)
+		let mutable = vc_shared_mut(at, callee, method, on, j, ask)
 		if !(mutable && ask.lent_args.contains(node))
-			&& vc_value_read(args[j], j, callee, method, ask, walk) {
+			&& vc_value_read(args[j], j, callee, method, on, ask, walk) {
 			// Its value is read before the element is borrowed, and so before
 			// the arguments that stay lent: a call of the program's among
 			// those would run after it.
@@ -1141,7 +1189,7 @@ fn vc_shared(
 	}
 	// Two changed fields beside one lent one are apart from each other too.
 	for j in found.args {
-		if j < 0 || j >= args.len() || !vc_shared_mut(at, callee, method, j, ask) {
+		if j < 0 || j >= args.len() || !vc_shared_mut(at, callee, method, on, j, ask) {
 			continue
 		}
 		for k in found.args {
@@ -1162,6 +1210,7 @@ fn vc_shared_mut(
 	at: i64,
 	callee: String,
 	method: String,
+	on: i64,
 	j: i64,
 	ask: ref VcAsk,
 ) -> bool {
@@ -1171,9 +1220,9 @@ fn vc_shared_mut(
 	// An argument's position, never near the limit: `j + 1` is proved.
 	if j < 0 || j > 65535 { return false }
 	let after = j + 1
-	return vc_methods_in(ask.own, ask.own_methods, method).iter().any(fn(one) {
+	return vc_methods_in(ask.own, ask.own_methods, method, on, ask).iter().any(fn(one) {
 		vc_subject_first(one) && vc_mut_param(one, after)
-	}) || vc_methods_in(ask.library, ask.library_methods, method).iter().any(fn(one) {
+	}) || vc_methods_in(ask.library, ask.library_methods, method, on, ask).iter().any(fn(one) {
 		vc_subject_first(one) && vc_mut_param(one, after)
 	})
 }
@@ -1200,7 +1249,7 @@ fn vc_shared_noted(
 	let callee = call.callee ?? return
 	for arg in shared.given {
 		let read = vc_captured_view(arg, shared.root, shared.list, views, ask, holes_of) ?? continue
-		let root = shared.root.clone()
+		let root = shared.root
 		let labels: Vec[CheckLabel] = [vc_label(
 			at.clone(),
 			root,
@@ -1231,6 +1280,7 @@ fn vc_value_read(
 	j: i64,
 	callee: String,
 	method: String,
+	on: i64,
 	ask: ref VcAsk,
 	walk: ref VcWalk,
 ) -> bool {
@@ -1251,7 +1301,7 @@ fn vc_value_read(
 		return false
 	}
 	return if method == "" { !vc_fn_lends(callee, j, ask) } else {
-		!vc_method_lends(method, j, ask)
+		!vc_method_lends(method, on, j, ask)
 	}
 }
 
@@ -1260,8 +1310,16 @@ fn vc_runs_the_programs(expr: ref Expr, walk: ref VcWalk, ask: ref VcAsk) -> boo
 	return visited_in_expr(expr).iter().any(fn(each) {
 		return match each {
 			Expr::Call { .. } => true,
-			Expr::MethodCall { method, .. } => !vc_library_method(ask.names.resolve(method), ask),
-			Expr::SafeMethod { method, .. } => !vc_library_method(ask.names.resolve(method), ask),
+			Expr::MethodCall { receiver, method, .. } => !vc_library_method(
+				ask.names.resolve(method),
+				id_of(receiver) as i64,
+				ask,
+			),
+			Expr::SafeMethod { receiver, method, .. } => !vc_library_method(
+				ask.names.resolve(method),
+				id_of(receiver) as i64,
+				ask,
+			),
 			else => false,
 		}
 	})
@@ -1526,9 +1584,10 @@ fn vc_index_moves(
 	}
 	return visited_in_expr(arg).iter().any(fn(each) {
 		return match each {
-			Expr::MethodCall { method, args, .. } => {
+			Expr::MethodCall { receiver, method, args, .. } => {
 				let called = ask.names.resolve(method)
-				!vc_library_method(called, ask) && args.iter().any(fn(given) {
+				let on = id_of(receiver) as i64
+				!vc_library_method(called, on, ask) && args.iter().any(fn(given) {
 					vc_expr_is_named(given, name, ask)
 				})
 			},
@@ -1641,6 +1700,8 @@ fn vc_walk_view(
 		else => vc_walk_part(at, name, value, outer, ask) ?? return null,
 	}
 	view.name = name.clone()
+	view.next = null
+	view.past = null
 	view.made = at.clone()
 	view.from = f"`{name}` walks `{written_expression(ask.names, value)}`"
 	view.call = null
@@ -1732,7 +1793,7 @@ fn vc_paths_changed(
 		let mut nodes: Vec[ref Expr] = []
 		check_visit_stmt_into(stmt.node, nodes)
 		for call in vc_calls_of(stmt.node, nodes, ask, holes_of, walk) {
-			if call.changes && vc_methods_all(call.callee ?? "", true, ask) {
+			if call.changes && vc_methods_all(call.callee ?? "", call.on, true, ask) {
 				out.insert(call.path.clone())
 			}
 			for (_, path) in call.lent_mut {
@@ -1849,6 +1910,8 @@ fn vc_keeping(
 		shown: [],
 		help: vc_capture_help(name),
 		looped: false,
+		next: null,
+		past: null,
 		exclusive: false,
 		entry: false,
 		lent_only: false,
@@ -2022,7 +2085,7 @@ fn vc_walk_part(
 		Expr::Variable(other, _) => if ask.walks.contains(node) {
 			vc_sure(vc_place_view(at, name, given, outer, ask))
 		} else {
-			vc_sure(vc_named_view(ask.names.resolve(other), outer))
+			vc_sure(vc_named_view(ask.names.resolve(other), outer)?.clone())
 		},
 		Expr::Field { base, .. } => {
 			if !ask.walks.contains(node) {
@@ -2086,7 +2149,7 @@ fn vc_method_call_at(
 	let mut root = root_of(ask.names, receiver)
 	let called = ask.names.resolve(method)
 	let changes = ask.lent_args.contains(id_of(receiver) as i64)
-		|| vc_methods_all(called, true, ask)
+		|| vc_methods_all(called, id_of(receiver) as i64, true, ask)
 	let mut shared = if changes {
 		vc_shared(receiver, -1, args, "", called, ask, holes_of, walk)
 	} else {
@@ -2140,7 +2203,7 @@ fn vc_method_call_at(
 		}
 	}
 	let taken = vc_taken_as(args, ask)
-	let lent_mut = vc_lent_by(called, true, args, taken, shared, ask, holes_of)
+	let lent_mut = vc_lent_by(called, true, safe, args, taken, shared, ask, holes_of)
 	let mut handed: Vec[VcHanded] = []
 	for j in 0..<args.len() {
 		if (lent_mut.at.len() > 0 || !receiver_read.contains(j)) && !shared.args.contains(j) {
@@ -2150,6 +2213,7 @@ fn vc_method_call_at(
 	out.push(VcCall {
 		method: true,
 		callee: called.clone(),
+		on: id_of(receiver) as i64,
 		root: root,
 		path: path,
 		written: written,
@@ -2251,6 +2315,7 @@ struct VcLent {
 fn vc_lent_by(
 	callee: String?,
 	method: bool,
+	safe: bool,
 	args: ref Vec[Expr],
 	taken: ref Vec[HandedAs],
 	shared: ref VcShared,
@@ -2270,9 +2335,12 @@ fn vc_lent_by(
 		// and so is a later one made in the call (`f(w, g(w))`): the
 		// lowering binds it ahead (`emit_call_hoisted`). A place read
 		// after it reads `root` under the `&mut`; a lambda is looked at
-		// by `vc_view_beside_mut` (#4922).
+		// by `vc_view_beside_mut` (#4922). A method's later argument that
+		// copies is bound ahead too, except under `?.`.
 		for j in i + 1..<args.len() {
-			if !made_in_the_call(args[j])
+			let bound_ahead = made_in_the_call(args[j])
+				|| (method && !safe && ask.read_ahead.contains(id_of(args[j]) as i64))
+			if !bound_ahead
 				&& !shared.args.contains(j)
 				&& !vc_copied_before(args[j], taken, i, j)
 				&& vc_reads_path(args[j], path, ask.names, holes_of) {
@@ -2426,17 +2494,31 @@ fn vc_first_use(
 	return null
 }
 
+/// Whether the method call on the receiver `on` can mean the method of the
+/// ledger key `entry`: the one the checker resolved it to, or any of the name
+/// where it resolved none a ledger knows.
+fn vc_meant(on: i64, entry: String, ask: ref VcAsk) -> bool {
+	let key = ask.callees[on] ?? return true
+	if !ask.own.functions.contains_key(key) && !ask.library.functions.contains_key(key) {
+		return true
+	}
+	return key == entry
+}
+
 /// The contracts of the methods of that name one ledger knows. A plain
-/// function of the name stands in the same bucket and is no method.
+/// function of the name stands in the same bucket and is no method, and so is
+/// a method the checker saw the call does not mean (`vc_meant`).
 fn vc_methods_in(
 	ledger: ref Ledger,
 	index: ref MethodIndex,
 	method: ref String,
+	on: i64,
+	ask: ref VcAsk,
 ) -> Vec[ref FnContract] {
 	let mut found: Vec[ref FnContract] = []
 	let bucket = index.keys[method] ?? return found
 	for key in bucket {
-		if key.contains("::") {
+		if key.contains("::") && vc_meant(on, key, ask) {
 			found.push(ledger.functions[key] ?? continue)
 		}
 	}
@@ -2445,9 +2527,9 @@ fn vc_methods_in(
 
 /// Whether every method of that name the ledgers know takes its subject as
 /// its own (`keep self`, ADR-views-v5 D2): neither lent nor written `mut`.
-fn vc_methods_all_take_self(method: String, ask: ref VcAsk) -> bool {
-	let own = vc_methods_in(ask.own, ask.own_methods, method)
-	let library = vc_methods_in(ask.library, ask.library_methods, method)
+fn vc_methods_all_take_self(method: String, on: i64, ask: ref VcAsk) -> bool {
+	let own = vc_methods_in(ask.own, ask.own_methods, method, on, ask)
+	let library = vc_methods_in(ask.library, ask.library_methods, method, on, ask)
 	return own.len() + library.len() > 0
 		&& own.iter().all(fn(contract) { return vc_takes_self(contract) })
 		&& library.iter().all(fn(contract) { return vc_takes_self(contract) })
@@ -2463,29 +2545,29 @@ fn vc_takes_self(contract: ref FnContract) -> bool {
 
 /// Whether every method of that name the ledgers know changes its subject
 /// (`mutates`), or leaves it (`!mutates`).
-fn vc_methods_all(method: String, mutates: bool, ask: ref VcAsk) -> bool {
-	let own = vc_methods_in(ask.own, ask.own_methods, method)
-	let library = vc_methods_in(ask.library, ask.library_methods, method)
+fn vc_methods_all(method: String, on: i64, mutates: bool, ask: ref VcAsk) -> bool {
+	let own = vc_methods_in(ask.own, ask.own_methods, method, on, ask)
+	let library = vc_methods_in(ask.library, ask.library_methods, method, on, ask)
 	return own.len() + library.len() > 0
 		&& own.iter().all(fn(contract) { return contract.mutates == mutates })
 		&& library.iter().all(fn(contract) { return contract.mutates == mutates })
 }
 
 /// Whether only the library has a method of that name.
-fn vc_library_method(method: String, ask: ref VcAsk) -> bool {
-	return vc_methods_in(ask.own, ask.own_methods, method).len() == 0
-		&& vc_methods_in(ask.library, ask.library_methods, method).len() > 0
+fn vc_library_method(method: String, on: i64, ask: ref VcAsk) -> bool {
+	return vc_methods_in(ask.own, ask.own_methods, method, on, ask).len() == 0
+		&& vc_methods_in(ask.library, ask.library_methods, method, on, ask).len() > 0
 }
 
 /// Whether a method of that name the ledgers know keeps its argument
 /// `index`, counted after the subject.
-fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk) -> bool {
-	for contract in vc_methods_in(ask.own, ask.own_methods, method) {
+fn vc_method_keeps(method: String, on: i64, index: i64, ask: ref VcAsk) -> bool {
+	for contract in vc_methods_in(ask.own, ask.own_methods, method, on, ask) {
 		if vc_subject_first(contract) && vc_owns(contract, index + 1) {
 			return true
 		}
 	}
-	for contract in vc_methods_in(ask.library, ask.library_methods, method) {
+	for contract in vc_methods_in(ask.library, ask.library_methods, method, on, ask) {
 		if vc_subject_first(contract) && vc_owns(contract, index + 1) {
 			return true
 		}
@@ -2495,15 +2577,15 @@ fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk) -> bool {
 
 /// Whether a method of that name the ledgers know lends its argument
 /// `index`, counted after the subject, by reference (#1300).
-fn vc_method_lends(method: String, index: i64, ask: ref VcAsk) -> bool {
+fn vc_method_lends(method: String, on: i64, index: i64, ask: ref VcAsk) -> bool {
 	// An argument's position, never near the limit: `index + 1` is proved.
 	if index < 0 || index > 65535 { return false }
-	for contract in vc_methods_in(ask.own, ask.own_methods, method) {
+	for contract in vc_methods_in(ask.own, ask.own_methods, method, on, ask) {
 		if vc_subject_first(contract) && lends_in_own(contract, index + 1, [ask.library]) {
 			return true
 		}
 	}
-	for contract in vc_methods_in(ask.library, ask.library_methods, method) {
+	for contract in vc_methods_in(ask.library, ask.library_methods, method, on, ask) {
 		if vc_subject_first(contract) && lends_in(contract, index + 1, [ask.library]) {
 			return true
 		}
@@ -2514,15 +2596,15 @@ fn vc_method_lends(method: String, index: i64, ask: ref VcAsk) -> bool {
 /// Whether a method of that name the ledgers know runs its argument `index`,
 /// counted after the subject, and does not keep it: a lambda there lends what
 /// it captures while the method runs, however the method takes it (#4922).
-fn vc_method_runs(method: String, index: i64, ask: ref VcAsk) -> bool {
+fn vc_method_runs(method: String, on: i64, index: i64, ask: ref VcAsk) -> bool {
 	// An argument's position, never near the limit: `index + 1` is proved.
 	if index < 0 || index > 65535 { return false }
-	for contract in vc_methods_in(ask.own, ask.own_methods, method) {
+	for contract in vc_methods_in(ask.own, ask.own_methods, method, on, ask) {
 		if vc_subject_first(contract) && vc_runs(contract, index + 1) {
 			return true
 		}
 	}
-	for contract in vc_methods_in(ask.library, ask.library_methods, method) {
+	for contract in vc_methods_in(ask.library, ask.library_methods, method, on, ask) {
 		if vc_subject_first(contract) && vc_runs(contract, index + 1) {
 			return true
 		}
@@ -2603,9 +2685,12 @@ fn vc_changes(
 	check_visit_stmt_into(stmt, nodes)
 	for call in vc_calls_of(stmt, nodes, ask, holes_of, walk) {
 		if call.method {
+			if call.lent_mut.iter().any(fn(place) { return place.0 == name }) {
+				return true
+			}
 			let root = call.root ?? continue
 			let method = call.callee ?? continue
-			if root == name && !vc_methods_all(method, false, ask) {
+			if root == name && !vc_methods_all(method, call.on, false, ask) {
 				return true
 			}
 			// An argument it takes `mut` (#5153).
@@ -2874,7 +2959,7 @@ fn vc_receiver_lent(
 	mut walk: VcWalk,
 ) {
 	for (position, arg) in call.made {
-		if !emit_arg_is_closure(arg) || !vc_method_runs(method, position, ask) {
+		if !emit_arg_is_closure(arg) || !vc_method_runs(method, call.on, position, ask) {
 			continue
 		}
 		if call.receiver_read.contains(position) {
@@ -2928,7 +3013,7 @@ fn vc_receiver_lent(
 				}
 			}
 		}
-		if !reads || !(call.lent.contains(index) || vc_method_lends(method, index, ask)) {
+		if !reads || !(call.lent.contains(index) || vc_method_lends(method, call.on, index, ask)) {
 			continue
 		}
 		let shown = call.paths[index]
@@ -2958,7 +3043,7 @@ fn vc_receiver_lent(
 	for handed in call.handed {
 		if vc_said_of_the_receiver(call, handed.at)
 			|| !vc_handed_reads(handed, root, call.path, views)
-			|| !(call.lent.contains(handed.at) || vc_method_lends(method, handed.at, ask)) {
+			|| !(call.lent.contains(handed.at) || vc_method_lends(method, call.on, handed.at, ask)) {
 			continue
 		}
 		// A cut is copied where it stands: `c[0..<1].clone()`.
@@ -3281,10 +3366,10 @@ fn vc_view_beside_mut(
 			if emit_arg_is_closure(call.lent_args[j]) {
 				let runs = vc_takes_by_reference(callee, call.method, call.taken, j, ask)
 					|| if call.method {
-					vc_method_runs(callee, j, ask)
-				} else {
-					vc_fn_runs(callee, j, ask)
-				}
+						vc_method_runs(callee, call.on, j, ask)
+					} else {
+						vc_fn_runs(callee, j, ask)
+					}
 				if (runs || j > i)
 					&& vc_reads_path(call.lent_args[j], path, ask.names, holes_of) {
 					vc_lambda_reads(callee, root, null, at, walk)
@@ -3369,10 +3454,10 @@ fn vc_handed_view(
 	ask: ref VcAsk,
 ) -> VcView? {
 	return match arg {
-		Expr::Variable(name, _) => vc_named_view(ask.names.resolve(name), views),
+		Expr::Variable(name, _) => vc_named_view(ask.names.resolve(name), views)?.clone(),
 		// `e ?? ""` hands what `e` views.
 		Expr::Coalesce { value: Expr::Variable(name, _), fallback, .. } => vc_either_view(
-			vc_named_view(ask.names.resolve(name), views),
+			vc_named_view(ask.names.resolve(name), views)?.clone(),
 			vc_sure(vc_handed_view(at, fallback, views, ask)),
 		),
 		else => vc_view_of(at, "", arg, views, ask),
@@ -3432,12 +3517,12 @@ fn vc_sure(view: VcView?) -> VcView? {
 	return one
 }
 
-fn vc_named_view(name: String, views: ref Vec[VcView]) -> VcView? {
+fn vc_named_view(name: String, views: Vec[VcView]) -> VcView? {
 	let held = vc_last_named(views, name)
 	if held < 0 {
 		return null
 	}
-	return views[held].clone()
+	return views[held]
 }
 
 /// The view a value is that is one of two: it points into what either does.
@@ -3530,6 +3615,9 @@ fn vc_receiver_view(
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
 ) -> VcView? {
+	if vc_views_past_self(receiver, ask) {
+		return vc_field_view(at, name, receiver, outer, ask)
+	}
 	return match receiver {
 		Expr::MethodCall { .. } | Expr::SafeMethod { .. } => vc_sure(
 			vc_view_of(at, name, receiver, outer, ask),
@@ -3703,13 +3791,13 @@ fn vc_changes_in(
 		if call.entry {
 			// The entry's own call is the change; a step on it only runs its
 			// lambda under it. A program's own `entry` may hold nothing.
-			if vc_library_method("entry", ask) {
+			if vc_library_method("entry", -1, ask) {
 				vc_receiver_lent(call, root, method, at, views, ask, holes_of, walk)
 			}
 		} else if call.changes {
 			// What `self` holds may be a view that outlives the call (#3363), so
 			// a view still used is asked by the name's methods alone.
-			if vc_methods_all(method, true, ask) {
+			if vc_methods_all(method, call.on, true, ask) {
 				changed.push((root.clone(), call.path.clone(), call.written.clone()))
 			}
 			vc_receiver_lent(call, root, method, at, views, ask, holes_of, walk)
@@ -3767,7 +3855,7 @@ fn vc_changes_in(
 			for index in 0..<call.names.len() {
 				let name = call.names[index] ?? continue
 				if vc_gives_over(call.taken, index)
-					?? vc_method_keeps(callee, index, ask) {
+					?? vc_method_keeps(callee, call.on, index, ask) {
 					handed.push((name.clone(), callee.clone(), false))
 				}
 			}
@@ -3777,7 +3865,7 @@ fn vc_changes_in(
 			let root = call.root ?? continue
 			if call.path == root
 				&& !call.entry
-				&& vc_methods_all_take_self(callee, ask) {
+				&& vc_methods_all_take_self(callee, call.on, ask) {
 				handed.push((root.clone(), callee.clone(), true))
 			}
 			continue
@@ -3833,6 +3921,8 @@ fn vc_view_of(
 				view.help = f"Use `{name}` before this change."
 			}
 			view.name = name.clone()
+			view.next = null
+			view.past = null
 			view.made = at.clone()
 			return view
 		}
@@ -3917,11 +4007,24 @@ fn vc_view_of(
 						),
 						else => beside,
 					}
-					let mut view = vc_either_view(vc_got_view(at, name, left, outer, ask), other)
-						?? return null
+					// A `get` is sent on to `vc_got_view`; any other call is
+					// a view as the call alone is.
+					let own = match left {
+						Expr::MethodCall { .. } => vc_view_of(at, name, left, outer, ask),
+						Expr::SafeMethod { receiver, .. } => if vc_copy_asked(left, ask)
+							&& vc_is_a_place(receiver) {
+							vc_place_view(at, name, receiver, outer, ask)
+						} else {
+							vc_got_view(at, name, left, outer, ask)
+						},
+						else => null,
+					}
+					let mut view = vc_either_view(own, other) ?? return null
 					view.from = vc_from_either(name, left, fallback, both, ask) ?? view.from
 					return view
 				}
+				// `first(xs) ?? return` points into `xs`, as the call alone does.
+				Expr::Call { .. } => return vc_view_of(at, name, left, outer, ask),
 				// **Memory a handle owns, or the fallback** (ADR-c-boundary-v2
 				// D19): `unsafe { sqlite3_column_blob(stmt, 0) } ?? []` is a
 				// view of `stmt` as the call alone is; the fallback is static.
@@ -4032,6 +4135,8 @@ fn vc_view_of(
 				shown: shown,
 				help: help,
 				looped: false,
+				next: null,
+				past: null,
 				exclusive: entry,
 				entry: entry,
 				lent_only: false,
@@ -4072,6 +4177,9 @@ fn vc_view_of(
 			}
 			if ask.names.resolve(method) == "get" {
 				return vc_got_view(at, name, value, outer, ask)
+			}
+			if vc_copy_asked(value, ask) {
+				return vc_view_of(at, name, receiver, outer, ask)
 			}
 			if !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
@@ -4121,6 +4229,17 @@ fn vc_view_of(
 		}
 		else => return null,
 	}
+}
+
+/// **A `.clone()` the checker asks about** (`NK1350`, #4956): read as the
+/// place it copies, to say whether the program holds without the copy. A
+/// clone is among the receiver's views only for that question.
+fn vc_copy_asked(value: ref Expr, ask: ref VcAsk) -> bool {
+	let method = match value {
+		Expr::MethodCall { method, .. } | Expr::SafeMethod { method, .. } => method,
+		else => return false,
+	}
+	return ask.receiver_views.contains(id_of(value) as i64) && ask.names.resolve(method) == "clone"
 }
 
 /// **A value of a branch is what the branch's last value is** (#4921):
@@ -4476,6 +4595,8 @@ fn vc_type_may_view(ty: ref Ty, ask: ref VcAsk) -> bool {
 fn vc_joined(held: VcView?, part: VcView?, at: ref Span, name: String) -> VcView? {
 	let mut added = part ?? return held
 	added.name = name.clone()
+	added.next = null
+	added.past = null
 	added.made = at.clone()
 	// A struct that holds views is not a reference to what they view (#4745).
 	added.reference = false
@@ -4647,13 +4768,13 @@ fn vc_entry_held(
 			if !holes && ask.read_copies.contains(node) {
 				return null
 			}
-			vc_named_view(root_of(ask.names, part) ?? "", views)
+			vc_named_view(root_of(ask.names, part) ?? "", views)?.clone()
 		},
 		Expr::Field { .. } | Expr::Index { .. } => {
 			if !holes && !ask.lent_args.contains(node) {
 				return null
 			}
-			vc_named_view(root_of(ask.names, part) ?? "", views)
+			vc_named_view(root_of(ask.names, part) ?? "", views)?.clone()
 				?? vc_entry_view(at, "", part, views, ask)
 		},
 		else => vc_sure(vc_view_of(at, "", part, views, ask)),
@@ -4896,7 +5017,7 @@ fn vc_loop_view(
 	match iter {
 		Expr::Variable(name, _) => {
 			// A walk bound before the loop reads what it walks in it.
-			let bound = vc_sure(vc_named_view(ask.names.resolve(name), outer))
+			let bound = vc_sure(vc_named_view(ask.names.resolve(name), outer)?.clone())
 			match bound {
 				null => {}
 				one => {
@@ -4914,7 +5035,10 @@ fn vc_loop_view(
 			roots.extend(lent.roots)
 			parts.extend(lent.parts)
 		}
-		Expr::MethodCall { .. } => {
+		Expr::MethodCall { receiver, .. } => {
+			if vc_copy_asked(iter, ask) {
+				return vc_loop_view(receiver, at, outer, ask)
+			}
 			if !vc_a_walk(iter, ask) {
 				return null
 			}
@@ -4968,6 +5092,8 @@ fn vc_loop_view(
 		shown: [],
 		help: help,
 		looped: true,
+		next: null,
+		past: null,
 		exclusive: viewed,
 		entry: false,
 		lent_only: false,
@@ -5008,6 +5134,8 @@ fn vc_place_view(
 		shown: [],
 		help: if entry { outer[held].help?.clone() } else { null },
 		looped: false,
+		next: null,
+		past: null,
 		exclusive: entry,
 		entry: entry,
 		lent_only: false,
@@ -5044,6 +5172,68 @@ fn vc_field_view(
 	view.roots = held.roots
 	view.parts = held.parts
 	return view
+}
+
+/// Whether the method called on `receiver` hands back text its view fields
+/// view, and none `self` itself holds: `fn next(mut self) -> String` of a
+/// `Cursor { input: text, pos: 0 }`. A later change to the receiver leaves
+/// such a view alone, as it does a cut of a view field (`vc_field_view`).
+/// Judged as the lowering judges the result's lifetime (#3363), for a method
+/// of a struct of this file; any other hands back a view of its receiver.
+fn vc_views_past_self(receiver: ref Expr, ask: ref VcAsk) -> bool {
+	let key = ask.callees[id_of(receiver) as i64] ?? return false
+	for item in ask.items {
+		match item.node {
+			Item::Impl { trait_name, target, methods, .. } => {
+				let owner = ask.names.resolve(target.name)
+				if trait_name == null && key.starts_with(f"{owner}::") {
+					for method in methods {
+						if vc_hands_back_past_self(method.node, owner, key, ask) {
+							return true
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+fn vc_hands_back_past_self(method: ref Item, owner: String, key: String, ask: ref VcAsk) -> bool {
+	match method {
+		Item::Fn { name, receiver, args, ret_type, body, .. } => {
+			let called = name ?? return false
+			if f"{owner}::{ask.names.resolve(called)}" != key {
+				return false
+			}
+			let subject = receiver ?? return false
+			let result = ret_type ?? return false
+			// Only text: what is asked below is which text is lent.
+			if !subject.is_ref
+				|| ask.names.resolve(result.name) != "String"
+				|| !result.generics.is_empty() {
+				return false
+			}
+			for each in args {
+				if emit_may_hold_a_view(ask.names, ask.items, each.ty, collections::BTreeSet())
+					|| emit_holds_own_text(ask.names, ask.items, each.ty, collections::BTreeSet()) {
+					return false
+				}
+			}
+			let held = emit_struct_named(ask.names, ask.items, owner) ?? return false
+			if !emit_may_hold_a_view(ask.names, ask.items, held, collections::BTreeSet()) {
+				return false
+			}
+			let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+			callers.insert(f"S|{key}#self")
+			if subject.is_mut {
+				callers.insert("|mut")
+			}
+			return !emit_lends_own_text(ask.names, ask.items, body, "self", held, callers)
+		},
+		else => return false,
+	}
 }
 
 /// The view a `let mut` over an element or a field of a `mut` place binds
@@ -5204,11 +5394,11 @@ fn vc_kept_by_method(
 		let contract = ask.own.functions[callee ?? ""] ?? return []
 		return vc_kept_by(at, method, contract, 1, args, views, ask)
 	}
-	if !vc_methods_in(ask.library, ask.library_methods, method).is_empty() {
+	if !vc_methods_in(ask.library, ask.library_methods, method, id_of(receiver) as i64, ask).is_empty() {
 		return []
 	}
 	let mut said: ref FnContract? = null
-	for contract in vc_methods_in(ask.own, ask.own_methods, method) {
+	for contract in vc_methods_in(ask.own, ask.own_methods, method, id_of(receiver) as i64, ask) {
 		if !vc_subject_first(contract) || contract.stores.is_empty() {
 			return []
 		}
@@ -5328,6 +5518,8 @@ fn vc_kept_by(
 			shown: [],
 			help: f"Use `{holder}` before this change, or hand `{callee}` a copy: `{root}.clone()`.",
 			looped: false,
+			next: null,
+			past: null,
 			exclusive: false,
 			entry: false,
 			lent_only: false,
@@ -5450,7 +5642,7 @@ fn vc_returns(block: ref Block, param: String, ask: ref VcAsk) -> bool {
 
 /// The first statement from `from` on that names `name`.
 fn vc_used_after(
-	block: ref Block,
+	block: Block,
 	from: i64,
 	name: String,
 	ask: ref VcAsk,
@@ -5458,10 +5650,131 @@ fn vc_used_after(
 ) -> Span? {
 	for k in from..<block.stmts.len() {
 		if vc_mentions_stmt(block.stmts[k].node, name, ask, holes_of) {
-			return block.stmts[k].span.clone()
+			return block.stmts[k].span
+		}
+		// A `let` of the same name: what follows reads that one.
+		match block.stmts[k].node {
+			Stmt::Let { names, .. } => {
+				for bound in names {
+					if ask.names.resolve(bound) == name {
+						return null
+					}
+				}
+			}
+			else => {}
 		}
 	}
 	return null
+}
+
+/// What the statements after a point do first with the value a name holds.
+enum VcNext {
+	/// They neither read it nor give the name a new one.
+	Nothing,
+	/// They read it.
+	Read,
+	/// They give the name a new value whole; the old one is read no more.
+	Replaced,
+}
+
+/// The first statement from `from` on that reads the value `name` holds now.
+/// `whole`: a `v = other` gives the name a new value, so what follows reads
+/// that one; through a `ref mut` or a pointer it writes into what is viewed.
+fn vc_read_after(
+	block: ref Block,
+	from: i64,
+	name: String,
+	whole: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> (Span?, bool) {
+	if !whole {
+		return (vc_used_after(block, from, name, ask, holes_of)?.clone(), false)
+	}
+	for k in from..<block.stmts.len() {
+		match vc_next_in(block.stmts[k].node, name, ask, holes_of) {
+			VcNext::Read => return (block.stmts[k].span.clone(), false),
+			VcNext::Replaced => return (null, true),
+			VcNext::Nothing => {}
+		}
+		if vc_lets_name(block.stmts[k].node, name, ask) {
+			return (null, false)
+		}
+	}
+	return (null, false)
+}
+
+/// Whether `stmt` is a `let` of `name`: what follows reads that one.
+fn vc_lets_name(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
+	return match stmt {
+		Stmt::Let { names, .. } => names.iter().any(fn(bound) { ask.names.resolve(bound) == name }),
+		else => false,
+	}
+}
+
+/// What one statement does first with the value `name` holds. An `if` is
+/// followed into its branches: it replaces the value where both do.
+fn vc_next_in(
+	stmt: ref Stmt,
+	name: String,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> VcNext {
+	if !vc_mentions_stmt(stmt, name, ask, holes_of) {
+		return VcNext::Nothing
+	}
+	return match stmt {
+		Stmt::Assign { target, op, value, .. } => {
+			let itself = match target {
+				Expr::Variable(symbol, _) => ask.names.resolve(symbol) == name,
+				else => false,
+			}
+			if itself && op == null && !vc_mentions_in(value, name, ask, holes_of) {
+				VcNext::Replaced
+			} else {
+				VcNext::Read
+			}
+		}
+		Stmt::Expr(expr) => match expr {
+			Expr::If { cond, then_branch, else_branch, .. } => {
+				if vc_mentions_in(cond, name, ask, holes_of) {
+					return VcNext::Read
+				}
+				let (read, replaced) = vc_read_after(then_branch, 0, name, true, ask, holes_of)
+				if read != null {
+					return VcNext::Read
+				}
+				let other = else_branch ?? return VcNext::Nothing
+				let (read_there, replaced_there) = vc_read_after(other, 0, name, true, ask, holes_of)
+				if read_there != null {
+					return VcNext::Read
+				}
+				if replaced && replaced_there { VcNext::Replaced } else { VcNext::Nothing }
+			}
+			else => VcNext::Read,
+		}
+		else => VcNext::Read,
+	}
+}
+
+/// Whether `expr` names `name`, in the blocks it holds too.
+fn vc_mentions_in(
+	expr: ref Expr,
+	name: String,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	if expr_names_name(expr, name, ask.names, holes_of) {
+		return true
+	}
+	for inner in check_visit_expr_blocks(expr) {
+		for each in inner.stmts {
+			if vc_mentions_stmt(each.node, name, ask, holes_of) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 fn vc_block(
@@ -5597,7 +5910,7 @@ fn vc_stored_in(
 								} else {
 									parts.push(("", args[i].clone()))
 								}
-							} else if vc_method_keeps(name, i as i64, ask) {
+							} else if vc_method_keeps(name, id_of(receiver) as i64, i as i64, ask) {
 								vc_lent_parts(args[i], ask, parts)
 							}
 						}
@@ -5656,6 +5969,8 @@ fn vc_stored_in(
 				shown: [],
 				help: f"Use `{holder}` before this change, or put a copy of the text into it with `.clone()`.",
 				looped: false,
+				next: null,
+				past: null,
 				exclusive: false,
 				entry: false,
 				lent_only: false,
@@ -6006,12 +6321,7 @@ fn vc_block_from(
 	let mut blocks: Vec[ref Block] = []
 	let mut renames: Vec[VcRename] = []
 	let leaves = vc_leaves(block)
-	// **A block that ends in the function's `return`** (#5078): what follows
-	// it is not reached from here, so a view from outside is used by the
-	// rest of the block or not at all.
-	let returning = block.stmts.len() > 0
-		&& walk.leaving.contains(block.stmts[block.stmts.len() - 1].span.start as i64)
-	let followed_from = if returning { 0 } else { own_from }
+	let jumping = vc_jumps(block)
 	// **A view this block gives a variable of a block around it is read after
 	// this one too** (#5446): `v = View { t: t }` in a loop, `v` read behind it.
 	// Not one of a name the block binds itself (`bound`).
@@ -6023,19 +6333,36 @@ fn vc_block_from(
 	}
 	for j in 0..<block.stmts.len() {
 		let stmt = block.stmts[j]
+		// A view of a block around this one is used later here, or where that
+		// block goes on. A way out of this turn reaches the next one, or what
+		// follows the loop.
+		let mut only_here: collections::BTreeSet[String] = collections::BTreeSet()
 		for v in 0..<views.len() {
 			if views[v].lent_only {
 				continue
 			}
+			let name = views[v].name
 			let made = views[v].made.start
 			let here = made > first || (made == first && !nested_alone)
-			if v < followed_from && !here {
-				continue
+			let around = if v < own_from && !leaves && !here {
+				outer.get(v)?.used?.clone()
+			} else {
+				null
 			}
-			let name = views[v].name.clone()
-			let mut used = vc_used_after(block, j + 1, name, ask, holes_of)
-			if used == null && here && !bound.contains(name) {
+			let whole = !views[v].exclusive && !views[v].pointer
+			let (read, replaced) = vc_read_after(block, j + 1, name, whole, ask, holes_of)
+			let mut used = if replaced { null } else { read ?? around }
+			if used == null && !replaced && here && !bound.contains(name) {
 				used = vc_read_beyond(block, name, walk.later)
+			}
+			if jumping && used == null && (views[v].next != null || views[v].past != null) {
+				used = vc_jump_read(block, j + 1, views[v], whole, ask, holes_of)
+				if used == null {
+					used = vc_jump_in(stmt.node, views[v], whole, ask, holes_of)
+					if used != null {
+						only_here.insert(name.clone())
+					}
+				}
 			}
 			views[v].used = used
 		}
@@ -6067,15 +6394,26 @@ fn vc_block_from(
 				if whole && vc_given_a_holder(stmt.node, ask) {
 					let name = (root_of(ask.names, target) ?? "").clone()
 					let mut left: Vec[VcView] = []
+					// The variable goes on into the next turn with its new
+					// value, as it did with the old one.
+					let mut next: Span? = null
+					let mut past: Span? = null
 					for view in views {
 						if view.name != name || view.exclusive || view.pointer {
 							left.push(view.clone())
+						} else {
+							next = view.next?.clone()
+							past = view.past?.clone()
 						}
 					}
 					views = left
 					match given {
 						null => {}
-						view => views.push(view)
+						view => {
+							view.next = next
+							view.past = past
+							views.push(view)
+						}
 					}
 				}
 				if whole {
@@ -6143,9 +6481,19 @@ fn vc_block_from(
 		}
 		// Nested blocks: a loop around a change uses what its body names.
 		let mut inner_views = views.clone()
+		// A nested block finds the ways out it holds itself: one in another
+		// branch does not follow it.
+		for mut view in inner_views {
+			if only_here.contains(view.name) {
+				view.used = null
+			}
+		}
 		if looping {
 			for mut view in inner_views {
-				let name = view.name.clone()
+				let name = view.name
+				let whole = !view.exclusive && !view.pointer
+				view.next = vc_next_turn(stmt, view, whole, ask, holes_of)
+				view.past = view.used?.clone()
 				if view.used == null
 					&& !view.lent_only
 					&& vc_mentions_stmt(stmt.node, name, ask, holes_of) {
@@ -6164,6 +6512,7 @@ fn vc_block_from(
 								lent.roots.insert(landed.clone())
 							}
 						}
+						lent.next = at
 						inner_views.push(lent)
 					},
 				}
@@ -6182,10 +6531,10 @@ fn vc_block_from(
 		}
 		vc_ended_after(block, j, ended_before, declared, ask, holes_of, walk)
 		vc_renames_held(stmt, renames, declared, ask, walk)
-		let from = if leaves { own_from } else { 0 }
+		let from = if leaves && !jumping { own_from } else { 0 }
 		vc_renames_closed(block, j, from, views, renames, ask, holes_of, walk)
 		for made in vc_rename_of(stmt, ask, walk) {
-			if vc_still_read(block, j, from, views, made.name.clone(), true, ask, holes_of) {
+			if vc_still_read(block, j, from, views, made.name, true, ask, holes_of) {
 				renames.push(made)
 			}
 		}
@@ -6219,6 +6568,140 @@ fn vc_block_from(
 			vc_settle_binding(entry.0, bound, changed, walk)
 		}
 	}
+}
+
+/// Whether a block holds a `break` or a `continue` of the loop around it.
+fn vc_jumps(block: ref Block) -> bool {
+	for stmt in block.stmts {
+		let (goes_on, stops) = vc_jumps_of(stmt.node)
+		if goes_on || stops {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether a statement holds a `continue`, and whether it holds a `break`, of
+/// the loop around it. The body of a loop inside it has its own.
+fn vc_jumps_of(stmt: ref Stmt) -> (bool, bool) {
+	let mut goes_on = false
+	let mut stops = false
+	let mut blocks: Vec[ref Block] = []
+	match stmt {
+		Stmt::Continue => return (true, false),
+		Stmt::Break => return (false, true),
+		Stmt::For { iter, .. } => blocks = check_visit_expr_blocks(iter),
+		Stmt::While { cond, .. } => blocks = check_visit_expr_blocks(cond),
+		else => blocks = check_visit_stmt_blocks(stmt),
+	}
+	let mut own: Vec[ref Expr] = []
+	check_visit_stmt_into(stmt, own)
+	for expr in own {
+		match expr {
+			Expr::Continue(..) => goes_on = true,
+			Expr::Break(..) => stops = true,
+			else => {}
+		}
+	}
+	for inner in blocks {
+		for each in inner.stmts {
+			let (goes_on_there, stops_there) = vc_jumps_of(each.node)
+			goes_on = goes_on || goes_on_there
+			stops = stops || stops_there
+		}
+	}
+	return (goes_on, stops)
+}
+
+/// Where the value a view holds is read after a `continue` or a `break` that
+/// the statements from `from` on reach before they give the name a new one.
+fn vc_jump_read(
+	block: ref Block,
+	from: i64,
+	view: ref VcView,
+	whole: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Span? {
+	for k in from..<block.stmts.len() {
+		let stmt = block.stmts.get(k) ?? break
+		let read = vc_jump_in(stmt.node, view, whole, ask, holes_of)
+		if read != null {
+			return read
+		}
+		if whole {
+			match vc_next_in(stmt.node, view.name, ask, holes_of) {
+				VcNext::Replaced => return null,
+				else => {}
+			}
+		}
+		if vc_lets_name(stmt.node, view.name, ask) {
+			return null
+		}
+	}
+	return null
+}
+
+/// The same for the ways out one statement holds. An `if` is followed into its
+/// branches, as `vc_next_in` does.
+fn vc_jump_in(
+	stmt: ref Stmt,
+	view: ref VcView,
+	whole: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Span? {
+	match stmt {
+		Stmt::Expr(expr) => match expr {
+			Expr::If { then_branch, else_branch, .. } => {
+				let read = vc_jump_read(then_branch, 0, view, whole, ask, holes_of)
+				if read != null {
+					return read
+				}
+				let other = else_branch ?? return null
+				return vc_jump_read(other, 0, view, whole, ask, holes_of)
+			}
+			else => {}
+		}
+		else => {}
+	}
+	let (goes_on, stops) = vc_jumps_of(stmt)
+	if goes_on && view.next != null {
+		return view.next?.clone()
+	}
+	if stops {
+		return view.past?.clone()
+	}
+	return null
+}
+
+/// Where the value a view holds at the end of a turn of the loop `stmt` is read
+/// next: in the loop, or after it.
+fn vc_next_turn(
+	stmt: ref Spanned[Stmt],
+	view: ref VcView,
+	whole: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Span? {
+	match stmt.node {
+		Stmt::While { cond, .. } => {
+			if vc_mentions_in(cond, view.name, ask, holes_of) {
+				return stmt.span.clone()
+			}
+		}
+		else => {}
+	}
+	for body in check_visit_stmt_blocks(stmt.node) {
+		let (read, replaced) = vc_read_after(body, 0, view.name, whole, ask, holes_of)
+		if read != null {
+			return read
+		}
+		if replaced {
+			return view.used?.clone()
+		}
+	}
+	return view.used?.clone()
 }
 
 fn vc_none_later() -> VcLater {
@@ -6281,7 +6764,7 @@ fn vc_given_by(stmt: ref Stmt, ask: ref VcAsk, mut out: collections::BTreeSet[St
 						}
 						let name = ask.names.resolve(method)
 						if args.len() > 1 {
-							let methods = vc_methods_in(ask.own, ask.own_methods, name)
+							let methods = vc_methods_in(ask.own, ask.own_methods, name, id_of(receiver) as i64, ask)
 							if methods.iter().any(fn(contract) { !contract.stores.is_empty() }) {
 								vc_roots_onto(args, ask, out)
 							}
@@ -6331,7 +6814,7 @@ fn vc_later_of(
 			}
 			Stmt::While { cond, body, .. } => {
 				let again = if vc_names_in(cond, name, ask, holes_of) {
-					VcNext { used: stmt.span.clone(), over: false }
+					VcFollow { used: stmt.span.clone(), over: false }
 				} else {
 					vc_next_read(body, 0, name, ask, holes_of)
 				}
@@ -6408,14 +6891,14 @@ fn vc_next_read(
 	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-) -> VcNext {
+) -> VcFollow {
 	for k in from..<block.stmts.len() {
-		let next = vc_next_in(block.stmts[k], name, ask, holes_of)
+		let next = vc_follow_in(block.stmts[k], name, ask, holes_of)
 		if next.used != null || next.over {
 			return next
 		}
 	}
-	let last = block.stmts.last() ?? return VcNext { used: null, over: false }
+	let last = block.stmts.last() ?? return VcFollow { used: null, over: false }
 	let over = match last.node {
 		Stmt::Return(_) => true,
 		Stmt::Expr(value) => match value {
@@ -6424,16 +6907,16 @@ fn vc_next_read(
 		},
 		else => false,
 	}
-	return VcNext { used: null, over: over }
+	return VcFollow { used: null, over: over }
 }
 
 /// `vc_next_read` of one statement.
-fn vc_next_in(
+fn vc_follow_in(
 	stmt: ref Spanned[Stmt],
 	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-) -> VcNext {
+) -> VcFollow {
 	// Whether it gives the name another value, and reads it before it does;
 	// how many blocks it holds where it always runs one of them.
 	let mut anew = false
@@ -6451,7 +6934,7 @@ fn vc_next_in(
 		Stmt::For { bindings, iter, .. } => {
 			read = vc_names_in(iter, name, ask, holes_of)
 			if !read && bindings.iter().any(fn(each) { ask.names.resolve(each) == name }) {
-				return VcNext { used: null, over: false }
+				return VcFollow { used: null, over: false }
 			}
 		}
 		else => {
@@ -6470,7 +6953,7 @@ fn vc_next_in(
 		}
 	}
 	if read {
-		return VcNext { used: stmt.span.clone(), over: false }
+		return VcFollow { used: stmt.span.clone(), over: false }
 	}
 	let inside = check_visit_stmt_blocks(stmt.node)
 	let mut over = inside.len() == ways
@@ -6481,7 +6964,7 @@ fn vc_next_in(
 		}
 		over = over && next.over
 	}
-	return VcNext { used: null, over: anew || over }
+	return VcFollow { used: null, over: anew || over }
 }
 
 /// Whether a block's last statement leaves it for good, so that what is read
@@ -6550,7 +7033,7 @@ fn vc_still_read(
 		if starts && (view.pointer || view.lent_only || view.exclusive || view.writes) {
 			continue
 		}
-		if vc_used_after(block, j + 1, view.name.clone(), ask, holes_of) != null {
+		if vc_used_after(block, j + 1, view.name, ask, holes_of) != null {
 			return true
 		}
 	}
@@ -6618,8 +7101,8 @@ fn vc_binds(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
 fn vc_assigned_within(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
 	for inner in check_visit_stmt_blocks(stmt) {
 		for each in inner.stmts {
-			if vc_gives_whole(each.node, name.clone(), ask)
-				|| vc_assigned_within(each.node, name.clone(), ask) {
+			if vc_gives_whole(each.node, name, ask)
+				|| vc_assigned_within(each.node, name, ask) {
 				return true
 			}
 		}
@@ -6753,7 +7236,7 @@ fn vc_descend_plainly(
 	}
 }
 
-/// The view an arm's bare name binds out of a read of a place.
+/// The view an arm's bare name binds out of a read of a place or a call.
 fn vc_arm_view(
 	at: ref Span,
 	pattern: ref MatchPattern,
@@ -6777,11 +7260,13 @@ fn vc_arm_view(
 	}
 	match value {
 		Expr::Variable(other, _) => {
-			let mut view = vc_named_view(ask.names.resolve(other), outer) ?? return null
+			let mut view = vc_named_view(ask.names.resolve(other), outer)?.clone() ?? return null
 			if !view.entry {
 				return null
 			}
 			view.name = name.clone()
+			view.next = null
+			view.past = null
 			return view
 		}
 		else => {}
@@ -6789,7 +7274,12 @@ fn vc_arm_view(
 	if ask.entries.contains(id_of(value) as i64) {
 		return vc_entry_view(at, name, value, outer, ask)
 	}
-	return vc_got_view(at, name, value, outer, ask)
+	return match value {
+		// `match first(xs) { v => .. }` binds what `let v = first(xs) ??
+		// return` binds: the view the call hands back.
+		Expr::MethodCall { .. } | Expr::Call { .. } => vc_view_of(at, name, value, outer, ask),
+		else => vc_got_view(at, name, value, outer, ask),
+	}
 }
 
 /// The view `name` holds of a read of a place by `get`, or by a method that
@@ -7125,6 +7615,8 @@ fn vc_let(
 			shown: [],
 			help: f"Use `{name}` before this change, or build it with a copy: `{root}.clone()`.",
 			looped: false,
+			next: null,
+			past: null,
 			exclusive: false,
 			entry: false,
 			lent_only: false,
@@ -7305,7 +7797,7 @@ fn vc_refuse_move(
 	if view.used == null {
 		return false
 	}
-	let viewer = view.name.clone()
+	let viewer = view.name
 	let position = refusal.position
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{position}` must hold text of its own", true),
@@ -7402,7 +7894,7 @@ fn vc_refuse_hand_over(
 		vc_refuse_pointer(root, f"handed to `{callee}`", at, view, walk)
 		return
 	}
-	let name = view.name.clone()
+	let name = view.name
 	// **A C call that changes a handle ends the memory it owns**
 	// (ADR-c-boundary-v2 D19, D20): the view is of a handle, not of text,
 	// and a handle has no copy.
@@ -7457,7 +7949,7 @@ fn vc_refuse_hand_over(
 			help.push_str(f" Or copy `{name}` itself: `let {name} = {call}.clone()`.")
 		},
 	}
-	walk.findings.push(Finding {
+	let refusal = Finding {
 		code: "NK2305",
 		span: at.clone(),
 		message: f"`{callee}` gets `{root}`, but `{name}` {vc_still_reads(view, root)}.",
@@ -7465,7 +7957,15 @@ fn vc_refuse_hand_over(
 		help: help,
 		warning: false,
 		labels: labels,
-	})
+	}
+	// **A lent value handed on is the reference alone**: the value it reads
+	// stays its owner's, so a view of it stays good. Which names are lent is
+	// asked at the function's end.
+	if !subject {
+		walk.lent_handed.push((root.clone(), refusal))
+	} else {
+		walk.findings.push(refusal)
+	}
 }
 
 /// D2 of ADR-text-representation-v2: the cut bound to `name` takes the text of `root`
@@ -7482,7 +7982,7 @@ fn vc_refuse_given_cut(
 		return
 	}
 	let view = views[held]
-	let viewer = view.name.clone()
+	let viewer = view.name
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(
 			at.clone(),
@@ -7556,6 +8056,8 @@ fn vc_pointer_of(
 			}
 			let mut view = outer[held].clone()
 			view.name = name.clone()
+			view.next = null
+			view.past = null
 			if made == "reading" {
 				view.writes = false
 			}
@@ -8149,7 +8651,7 @@ fn vc_pointer_escapes(
 						continue
 					}
 					for i in 0..<args.len() {
-						if !vc_method_keeps(called, i, ask) {
+						if !vc_method_keeps(called, id_of(receiver) as i64, i, ask) {
 							continue
 						}
 						match vc_pointer_carried(args[i], at, views, ask) {
@@ -8290,7 +8792,7 @@ fn vc_refuse_by(
 		vc_refuse_pointer(root, "changed", at, view, walk)
 		return
 	}
-	let name = view.name.clone()
+	let name = view.name
 	let captured = if view.looped { null } else { vc_capture_in(view, root) }
 	let shown = match captured {
 		null => view.from.clone(),

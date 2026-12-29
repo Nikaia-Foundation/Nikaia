@@ -1,0 +1,32 @@
+use std::collections
+
+// No `NK1350` at the copy of a map's entry a function hands back: a view of
+// it is not yet handed out (#4177), so its deletion would refuse the program
+// (#4980).
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+fn node_for_a_map(size: i64) -> Node {
+	return Node { name: f"n{size}", size: size }
+}
+
+fn map_entry_copied(nodes: collections::BTreeMap[String, Node], key: String) -> Node? {
+	return nodes.get(key)?.clone()
+}
+
+fn map_entry_or_null(nodes: collections::BTreeMap[String, Node], key: String) -> Node? {
+	let found = nodes.get(key) ?? return null
+	return found.clone()
+}
+
+fn main() throws {
+	let mut nodes: collections::BTreeMap[String, Node] = collections::BTreeMap()
+	nodes.insert("a", node_for_a_map(1))
+	nodes.insert("b", node_for_a_map(2))
+	println(map_entry_copied(nodes, "a")?.name ?? "none")
+	println(map_entry_or_null(nodes, "b")?.name ?? "none")
+	println(nodes.len())
+}

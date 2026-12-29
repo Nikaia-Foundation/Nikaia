@@ -1,0 +1,96 @@
+// A copied field stays unwarned where the original changes while the copy is
+// in use (#4956): the same path is changed, the whole struct is assigned or
+// handed on as `mut` between the `let` and the last read, a loop over the
+// copy changes what it walks, the copy is read in a lambda, or an element's
+// other field is changed (a `Vec` is lent whole). So does a field taken out of
+// a struct this body owns, read again after it or in each turn of a loop
+// (`NK2105`), or a `mut` parameter's field bound to a written `String`, which
+// would take it out of the caller's struct (`NK2108`). Deleting one of these would be refused or read the new value.
+struct Item { names: Vec[String], seen: i64 }
+struct Walk { name: String, rules: Vec[String], items: Vec[Item], seen: i64 }
+
+fn grow(mut walk: Walk) { walk.name.push('!') }
+
+fn same_path(mut walk: Walk) -> i64 {
+	let name = walk.name.clone()
+	walk.name.push('x')
+	return name.bytes.len()
+}
+
+fn whole_root(mut walk: Walk) -> i64 {
+	let name = walk.name.clone()
+	walk = Walk { name: "", rules: ["ab"], items: [Item { names: ["q"], seen: 0 }], seen: 0 }
+	return name.bytes.len()
+}
+
+fn handed_on(mut walk: Walk) -> i64 {
+	let name = walk.name.clone()
+	grow(walk)
+	return name.bytes.len()
+}
+
+fn walked(mut walk: Walk) {
+	for rule in walk.rules.clone() {
+		walk.rules.push(f"{rule}+")
+	}
+}
+
+fn walked_handed_on(mut walk: Walk) {
+	for rule in walk.rules.clone() {
+		grow(walk)
+		walk.seen += rule.bytes.len()
+	}
+}
+
+fn in_a_lambda(mut walk: Walk) -> i64 {
+	let name = walk.name.clone()
+	walk.seen += 1
+	return walk.rules.iter().filter(fn(rule) { rule.bytes.len() > name.bytes.len() }).count()
+}
+
+fn written(mut walk: Walk) {
+	let name: String = walk.name.clone()
+	walk.seen += name.bytes.len()
+	walk.seen += name.bytes.len()
+}
+
+fn of_an_element(mut walk: Walk) -> i64 {
+	let names = walk.items[0].names.clone()
+	walk.items[0].seen += 1
+	return names.len()
+}
+
+fn made() -> Walk {
+	return Walk { name: f"m{1}", rules: ["b"], items: [], seen: 0 }
+}
+
+fn owned_read_again() -> i64 {
+	let mut walk = made()
+	let name = walk.name.clone()
+	walk.seen += 1
+	return walk.name.bytes.len() + name.bytes.len() + walk.seen
+}
+
+fn owned_in_a_loop() -> i64 {
+	let mut walk = made()
+	for i in 0..<3 {
+		let name = walk.name.clone()
+		walk.seen += name.bytes.len() + i
+	}
+	return walk.seen
+}
+
+fn main() throws {
+	let mut walk = Walk {
+		name: f"a{1}",
+		rules: ["b"],
+		items: [Item { names: ["q"], seen: 0 }],
+		seen: 0,
+	}
+	println(f"{same_path(walk)} {whole_root(walk)} {handed_on(walk)}")
+	walked(walk)
+	walked_handed_on(walk)
+	written(walk)
+	println(f"{in_a_lambda(walk)} {of_an_element(walk)} {walk.rules.len()} {walk.seen}")
+	println(f"{owned_read_again()} {owned_in_a_loop()}")
+}

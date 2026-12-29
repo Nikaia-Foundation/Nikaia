@@ -790,7 +790,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		def: ref GrammarDef,
-		name: ref String,
+		name: String,
 		bytes: bool,
 		at: i64,
 	) sync throws {
@@ -1084,7 +1084,7 @@ impl EmitState {
 		// `emit_scanned_run`) over the function written after the grammar.
 		for i in 0..<walk.grammar_scan_conds.len() {
 			out.push(f"\n        use super::__nikaia_scan_{name}_{i} as __nikaia_scan_{i};\n")
-			let params = walk.grammar_scan_params[i].clone()
+			let params = walk.grammar_scan_params[i]
 			let taken = if !params.is_empty() { f"({params})" } else { "" }
 			out.push(f"        extern rule __nikaia_scan_{i}{taken} -> ();\n")
 		}
@@ -1137,7 +1137,7 @@ impl EmitState {
 		out.push(f"          head:first rest:{emit_list_rule()}_more<T>(item = item, sep = sep)*\n")
 		out.push("            -> { let mut all = vec![head]; all.extend(rest); all }\n")
 		out.push("        | \"\"\n")
-		out.push("            -> { Vec::new() }\n")
+		out.push(f"            -> {{ Vec::new() }}\n")
 		let items = walk.grammar_items.clone()
 		for name in items {
 			let found: GrammarRule? = walk.grammar_typed.get(name)?.clone()

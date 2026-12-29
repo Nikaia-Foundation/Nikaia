@@ -135,7 +135,10 @@ fn visited_in_expr_into(expr: ref Expr, mut out: Vec[ref Expr]) {
 		},
 		Expr::Match { value, arms, .. } => {
 			visited_in_expr_into(value, out)
+			// **An arm's guard is an expression of the tree too** (#4980):
+			// `true if eats(name_of(node)) => 1` calls both.
 			for arm in arms {
+				visited_in_maybe_into(arm.guard, out)
 				visited_in_expr_into(arm.body, out)
 			}
 		},

@@ -925,13 +925,13 @@ pub(crate) fn check_core_call_copied_whole(state: &mut CheckState, world: &Check
     let mut at: i64 = 0;
     for given in args.iter() {
         if at >= signature.params.len() as i64 || at >= found.len() as i64 { return; }
-        let parameter = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0.to_string());
+        let parameter = &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0;
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if !check_core_call_made_for_the_call(given) || (*unsafe { nikaia_std::proven::read(&found, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }).is_a_view() { continue; }
         for copy in contract.copies_whole.iter() {
             let parts: Vec<&str> = copy.split(':').collect::<Vec<_>>();
             if parts.len() != 3 || *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } != parameter { continue; }
-            let place = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string());
+            let place = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) };
             let element = *unsafe { nikaia_std::proven::read(&parts, (2) as usize) };
             let at_given = check_span_at(world, given, span);
             let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = parameter, __nikaia_f2 = parameter, __nikaia_f3 = place, __nikaia_f4 = parameter, __nikaia_f5 = place, __nikaia_f6 = parameter] 214 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "Let `{}` keep `{}` (`keep {}: …`) and hand it over itself: write `{} = {}` or `{}.push({})` for the `.clone()`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6);
@@ -1277,8 +1277,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_71918 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_71918).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_71902 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_71902).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
@@ -1993,8 +1993,8 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     let got: Ty = check_core_call_named_call(state, world, host, base, &name, args, config, span, Some(&said));
     if !needed && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.findings.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(warned); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |found| { found.code == "NK1110" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.findings.remove(nikaia_std::count::of(warned)); }
     if !needed && !check_core_call_wrapped_by_brackets(&said, &state.flow.filled_given) { return Some(got); }
-    let bound = state.flow.filled_bound.copy_owned();
-    let values = state.flow.filled_given.copy_owned();
+    let bound = &state.flow.filled_bound;
+    let values = &state.flow.filled_given;
     at = 0;
     for parameter in parameters.iter() {
         if at < filled.len() as i64 {
@@ -2122,8 +2122,8 @@ pub(crate) fn check_core_call_brackets_fit<H: CheckHost>(state: &mut CheckState,
         let want = substitute(&ty, brackets);
         let lends = if own { lends_in_own(contract, at, &vec![world.library]) } else { lends_in(contract, at, &vec![world.library]) };
         let owned = check_core_call_goes_in_as(&want, value);
-        if bare && !lends && state.a_view_of_what_does_not_copy(world, value, &owned) {
-            state.a_view_kept_whole(key, &name, value, &owned, &check_span_at(world, arg, span));
+        if bare && !lends && state.a_view_of_what_does_not_copy(world, value, owned) {
+            state.a_view_kept_whole(key, &name, value, owned, &check_span_at(world, arg, span));
             continue;
         }
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -2146,10 +2146,10 @@ pub(crate) fn check_core_call_brackets_fit<H: CheckHost>(state: &mut CheckState,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_goes_in_as(want: &Ty, value: &Ty) -> Ty {
+pub(crate) fn check_core_call_goes_in_as<'r>(want: &'r Ty, value: &Ty) -> &'r Ty {
     match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if check_arguments_nullable(value) { want.clone() } else { inner.clone() } },
-        _ => want.clone(),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if check_arguments_nullable(value) { want } else { inner } },
+        _ => want,
     }
 }
 

@@ -920,7 +920,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		value: ref Expr,
-		to: ref String,
+		to: String,
 	) sync {
 		if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
 			return
@@ -1080,7 +1080,7 @@ impl CheckState {
 		if self.scope.len() == 0 || handed_from < 0 {
 			return
 		}
-		let frame = self.scope[self.scope.len() - 1].clone()
+		let frame = self.scope[self.scope.len() - 1]
 		for local in frame {
 			if !self.flow.in_place_parts.contains(local.id) {
 				continue
@@ -1285,7 +1285,7 @@ impl CheckState {
 		found: ref Vec[(String, i64)],
 		handed_from: i64,
 		gives_from: i64,
-		view: ref String,
+		view: String,
 		around: i64,
 	) -> bool sync {
 		let mut ids: collections::BTreeSet[i64] = collections::BTreeSet()

@@ -382,7 +382,7 @@ fn copy_run_lent_to(contract: ref FnContract, at: i64, given: i64) -> bool sync 
 	if at < 0 || at >= signature.params.len() as i64 {
 		return false
 	}
-	let parameter = signature.params[at].0.clone()
+	let parameter = signature.params[at].0
 	if signature.mutable.contains(parameter)
 		|| contract.keeps.contains(parameter)
 		|| contract.borrows.contains(parameter)

@@ -121,7 +121,7 @@ impl CheckState {
 		if arguments.len() == 0 || !arguments[0].1.is_unknown() {
 			return
 		}
-		let param: String = arguments[0].0.clone()
+		let param: String = arguments[0].0
 		// **A search is `std`'s own call** (#877), which lends its needle
 		// with `&` whatever it is: no `owned_patterns` entry for it.
 		// `replace` is the language below's, as `contains` is.

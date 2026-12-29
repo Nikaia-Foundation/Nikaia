@@ -1,0 +1,14 @@
+error[NK2305]: `n` is changed here, but `v` may point into its data and is used later.
+   --> tests/a_view_used_in_a_block_inside_is_not_read_after_a_change.nika:15:3
+    |
+ 13 | 	let v = tail(n) ?? return 0
+    |      - `v` is made here by `tail`
+    ...
+ 15 | 		n.next.clear()
+    |   ^ `n` changes here
+ 16 | 		return v.name.bytes.len()
+    |          - `v` is used here, after the change
+    |
+    = note: `tail` may hand back what it was given as `node`.
+    = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+1 change to data a view still to be used may point into

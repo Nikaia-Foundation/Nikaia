@@ -727,7 +727,7 @@ impl EmitState {
 		function: String,
 		body: ref Block,
 	) -> bool {
-		let source = args[at].clone()
+		let source = args[at]
 		let name = emit_text(world, source.name)
 		if source.mutable || emit_store_place(stores, name) || !emit_store_source(stores, name) {
 			return false
@@ -811,7 +811,7 @@ impl EmitState {
 		for each in visited_in_block(body) {
 			match each {
 				Expr::MethodCall { method, args, .. } => {
-					if !args.iter().any(fn(a) { emit_rooted_at(world.words, a, param) }) {
+					if !args.iter().any(fn(a) { emit_rooted_at(world.words, world.items, a, param) }) {
 						continue
 					}
 					for key in method_keys(world.own_methods, world.words.resolve(method)) {
@@ -827,11 +827,9 @@ impl EmitState {
 					match func {
 						Expr::Variable(callee, _) => {
 							if params.iter().any(fn(p) { p.name == callee })
-								&& args.iter().any(fn(a) {
-									emit_rooted_at(world.words, a, param)
-								}) {
-									return true
-								}
+								&& args.iter().any(fn(a) { emit_rooted_at(world.words, world.items, a, param) }) {
+								return true
+							}
 						},
 						else => {},
 					}
@@ -1243,7 +1241,7 @@ impl EmitState {
 					for entry in self.emit_fn_stores(key) {
 						match entry.split_once(":") {
 							pair => {
-								let stored = pair.0.clone()
+								let stored = pair.0
 								let (source, only_viewed) = store_source(pair.1)
 								if only_viewed {
 									viewed_only.insert(source.clone())
@@ -1613,7 +1611,7 @@ impl EmitState {
 					// **A list of such structs** (#1000): `ns: ref Vec[Node]`,
 					// where the result is no `Node` itself, points into what
 					// the elements view, and the list is written `&[Node<'r>]`.
-					let list = args[at].ty.clone()
+					let list = args[at].ty
 					if list.generics.len() == 1
 						&& emit_text(world, list.name) == "Vec"
 						&& !list.is_nullable
@@ -3233,7 +3231,7 @@ fn emit_stores_its_elements(
 		if place.ty.generics.len() != 1 || emit_text(world, place.ty.name) != "Vec" {
 			return false
 		}
-		let held = place.ty.generics[0].clone()
+		let held = place.ty.generics[0]
 		if held.name == source.ty.name || !held.is_view {
 			return false
 		}
@@ -3340,8 +3338,9 @@ fn emit_holds_viewed_text(
 /// `String`, mixed text (ADR-text-representation-v2 D15), in itself, its
 /// generics or a field of a struct of this file. A view read out of such text
 /// points into the value, not into what the value views (#3185).
-fn emit_holds_own_text(
-	words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]],
+pub fn emit_holds_own_text(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
 	ty: ref Type,
 	mut seen: collections::BTreeSet[String],
 ) -> bool {
@@ -3430,12 +3429,13 @@ pub fn emit_struct_named(
 /// Whether `expr` is the parameter `param` or a chain of fields read off it.
 fn emit_rooted_at(
 	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
 	expr: ref Expr,
 	param: String,
 ) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name) == param,
-		Expr::Field { base, .. } => emit_rooted_at(words, base, param),
+		Expr::Field { base, .. } => emit_rooted_at(words, items, base, param),
 		else => false,
 	}
 }
@@ -3541,7 +3541,8 @@ fn emit_only_looked_at(
 /// the parameter views (ADR-text-representation-v2 D21): `fn ev_text<'r>(s:
 /// &Sc<'r, 'r>) -> EitherText<'r>`.
 pub fn emit_lends_own_text(
-	words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
 	body: ref Block,
 	param: String,
 	param_ty: ref Type,
@@ -3566,9 +3567,10 @@ pub fn emit_lends_own_text(
 				match func {
 					Expr::Variable(callee, _) => {
 						for at in 0..<args.len() {
-							if emit_rooted_at(words, args[at], param)
+							if emit_rooted_at(words, items, args[at], param)
 								&& !emit_callee_lends_own_text(
-									words, items,
+									words,
+									items,
 									words.resolve(callee),
 									at,
 									callers,
@@ -3610,7 +3612,7 @@ pub fn emit_lends_own_text(
 	let heads = loops_in_block(body)
 	for each in all {
 		let id = id_of(each)
-		if id == 0 || !emit_rooted_at(words, each, param) {
+		if id == 0 || !emit_rooted_at(words, items, each, param) {
 			continue
 		}
 		for head in heads {
@@ -3626,7 +3628,8 @@ pub fn emit_lends_own_text(
 							&& !callers.contains(mark) {
 							callers.insert(mark.clone())
 							let lends = emit_lends_own_text(
-								words, items,
+								words,
+								items,
 								body,
 								bound,
 								ty.generics[0],
@@ -3646,7 +3649,7 @@ pub fn emit_lends_own_text(
 	}
 	for each in all {
 		let id = id_of(each)
-		if (id == 0 || !fine.contains(id)) && emit_rooted_at(words, each, param) {
+		if (id == 0 || !fine.contains(id)) && emit_rooted_at(words, items, each, param) {
 			match emit_rooted_type(words, items, each, param_ty) {
 				ty => {
 					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -3666,7 +3669,7 @@ pub fn emit_lends_own_text(
 	for each in all {
 		match each {
 			Expr::Match { value, arms, .. } => {
-				if emit_rooted_at(words, value, param) {
+				if emit_rooted_at(words, items, value, param) {
 					let scrutinee = emit_rooted_type(words, items, value, param_ty) ?? continue
 					for arm in arms {
 						if emit_arm_lends_own_text(
@@ -3733,7 +3736,8 @@ fn emit_bound_or_assigned_here(block: ref Block) -> Vec[u32] {
 /// Whether a variant's pattern `E::V(a, b)` over an enum of this file binds a
 /// part whose uses in `body` lend text it holds itself (#2417).
 fn emit_arm_lends_own_text(
-	words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
 	body: ref Block,
 	pattern: ref MatchPattern,
 	scrutinee: ref Type,
@@ -3767,7 +3771,8 @@ fn emit_arm_lends_own_text(
 																&& !callers.contains(mark) {
 																callers.insert(mark.clone())
 																let lends = emit_lends_own_text(
-																	words, items,
+																	words,
+																	items,
 																	body,
 																	bound,
 																	types[at],
@@ -3812,7 +3817,8 @@ fn emit_arm_lends_own_text(
 /// taken for one on the way to itself (#2417). A `false` found while a cycle
 /// was cut (`|cut`) is not kept, since the cut call may still lend.
 fn emit_callee_lends_own_text(
-	words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
 	callee: String,
 	at: i64,
 	mut callers: collections::BTreeSet[String],
@@ -3843,7 +3849,7 @@ fn emit_callee_lends_own_text(
 					// taken `mut` (an `out` list the callee pushes onto) is
 					// judged by the walk of the body below, which reads every
 					// use of this one, a push onto that list among them.
-					let arg = args[at].clone()
+					let arg = args[at]
 					if arg.keep || words.resolve(arg.name) == "" {
 						return true
 					}
@@ -3875,7 +3881,8 @@ fn emit_callee_lends_own_text(
 						callers.remove("|mut")
 					}
 					let lends = emit_lends_own_text(
-						words, items,
+						words,
+						items,
 						body,
 						words.resolve(args[at].name),
 						args[at].ty,
@@ -3910,7 +3917,8 @@ fn emit_callee_lends_own_text(
 /// type this file does not declare, other than the scalars and the
 /// collections, whose elements decide.
 pub fn emit_may_hold_a_view(
-	words: ref winnow_grammar::InternerContext, items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
 	ty: ref Type,
 	mut seen: collections::BTreeSet[String],
 ) -> bool {
@@ -4248,7 +4256,7 @@ impl EmitState {
 		checks: ref Vec[PreconditionCheck],
 		params: ref Vec[String],
 		args: ref Vec[FnArg],
-		ret: ref String,
+		ret: String,
 	) -> (String, bool, bool, Vec[String], Vec[String]) sync {
 		let proven = self.kani ?? return ("", false, true, [], [])
 		let mut wholes: Vec[String] = []

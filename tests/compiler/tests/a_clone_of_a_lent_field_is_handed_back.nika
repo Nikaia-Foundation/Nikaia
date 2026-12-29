@@ -28,8 +28,10 @@ fn whole(p: Person) -> Person {
 
 fn main() throws {
     let p = Person { name: "Ada", tags: ["a"] }
-    let n = name_of(p)
-    let t = tags_of(p)
+    let mut n = name_of(p)
+    n.push('!')
+    let mut t = tags_of(p)
+    t.push("b")
     let w = whole(p)
     let h = hold(Person { name: "Bo", tags: [] })
     println(f"{n} {t:?} {w.name} {p.name} {h.p.name}")

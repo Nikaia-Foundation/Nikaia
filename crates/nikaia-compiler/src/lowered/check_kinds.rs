@@ -352,7 +352,7 @@ impl CheckState {
             MatchPattern::Tuple { path, .. } => { return self.kind_a_variant_misfit(world, path, kind); },
             MatchPattern::Named { path, .. } => {
                 let named = self.a_struct_pattern_names(world, pattern);
-                if named.is_some() { return named.as_deref().unwrap() != kind && !self.is_variant(kind, nikaia_std::index::or(named.as_deref(), || "")); }
+                if named.is_some() { return ::core::convert::AsRef::<str>::as_ref(&(named.as_deref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(kind)) && !self.is_variant(kind, nikaia_std::index::or(named.as_deref(), || "")); }
                 return self.kind_a_variant_misfit(world, path, kind);
             },
             _ => { },

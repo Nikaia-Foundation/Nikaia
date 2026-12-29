@@ -1,0 +1,62 @@
+fix: TMP/main.nika:15: NK1350: deleted `.clone()`
+TMP/main.nika:27: NK1350: deleted `.clone()`
+TMP/main.nika:30: NK1350: deleted `.clone()`
+struct Node {
+    name: String,
+    size: i64,
+}
+
+struct Tree {
+    node: Node,
+    children: Vec[Tree],
+}
+
+fn unless_empty(node: Node) -> Node? {
+    if node.size == 0 {
+        return null
+    }
+    return node
+}
+
+fn larger(one: Node, other: Node) -> Node {
+    if one.size > other.size {
+        return one.clone()
+    }
+    return other.clone()
+}
+
+fn deep(tree: Tree, depth: i64) -> Node {
+    if depth == 0 || tree.children.len() == 0 {
+        return tree.node
+    }
+    if tree.children.len() == 1 {
+        return tree.children[0].node
+    }
+    return deep(tree.children[1], depth - 1)
+}
+
+fn kept(node: Node) -> Node {
+    return node.clone()
+}
+
+fn main() throws {
+    let node = Node { name: "n2", size: 2 }
+    let small = Node { name: "n1", size: 1 }
+    for _ in 0..<2 {
+        println(unless_empty(node)?.name ?? "none")
+    }
+    println(larger(small, node).name)
+    let mut nodes: Vec[Node] = []
+    nodes.push(kept(node))
+    println(nodes.len())
+    let leaf = Tree { node: small, children: [] }
+    let tree = Tree { node, children: [leaf] }
+    println(deep(tree, 2).name)
+}
+check: Checked TMP/main.nika
+same output: true
+n2
+n2
+n2
+1
+n1

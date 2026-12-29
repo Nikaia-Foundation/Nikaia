@@ -2429,7 +2429,7 @@ fn check_core_flow_arm[H: CheckHost](
 	typed: ref Ty,
 	lendable: bool,
 	through_the_reference: bool,
-	mut_subject: ref String?,
+	mut_subject: String?,
 	choice: i64,
 	taken: i64,
 	span: ref Span,
@@ -2940,7 +2940,7 @@ fn check_core_flow_retaken(
 fn check_core_flow_still_the_subject(
 	state: CheckState,
 	first: i64,
-	root: ref String,
+	root: String,
 	changed_from: i64,
 ) -> bool sync {
 	let mut pending: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -2975,7 +2975,7 @@ fn check_core_flow_still_the_subject(
 fn check_core_flow_binds_directly(
 	world: ref CheckWorld,
 	pattern: ref MatchPattern,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	match pattern {
 		MatchPattern::Tuple { parts, .. } => {
@@ -3001,7 +3001,7 @@ fn check_core_flow_binds_directly(
 fn check_core_flow_is_the_name(
 	world: ref CheckWorld,
 	pattern: ref MatchPattern,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	return match pattern {
 		MatchPattern::Path(one) => one.len() == 1 && world.words.resolve(one[0]) == name,
@@ -3040,7 +3040,7 @@ fn check_core_flow_caught(
 fn check_core_flow_part_matched(
 	mut state: CheckState,
 	value: ref Expr,
-	subject: ref String,
+	subject: String,
 	arms: i64,
 ) sync {
 	let key = id_of(value) as i64
@@ -3399,10 +3399,26 @@ fn check_core_flow_match[H: CheckHost](
 	return met
 }
 
+/// Whether an arm is a call that answers a `ref T?`: an option of its own,
+/// not a reference to one.
+fn a_call_answers_a_lent_option(arm: ref CheckArm) -> bool sync {
+	let tail = arm.tail ?? return false
+	let called = match check_peeled(tail) {
+		Expr::Call { .. } => true,
+		Expr::MethodCall { .. } => true,
+		else => false,
+	}
+	return called && match arm.ty {
+		Ty::Nullable(held) => held.is_a_view(),
+		else => false,
+	}
+}
+
 /// **A lent `T?` part an arm hands out beside a `null` arm** is the option
 /// of a view (ADR-views-v5 D7, D8): `M::Call(b, _) => b` over a `ref` subject
 /// is a reference to the part's option, written `b.as_ref()` so that it meets
-/// the `None` of the other arm (`lent_option_results`).
+/// the `None` of the other arm (`lent_option_results`), or the option a call
+/// answers there.
 fn check_core_flow_lent_options_beside_null(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -3412,7 +3428,7 @@ fn check_core_flow_lent_options_beside_null(
 	let mut beside_null = false
 	for arm in answered {
 		let tail = arm.tail ?? continue
-		if ends_in_null_literal(check_peeled(tail)) {
+		if ends_in_null_literal(check_peeled(tail)) || a_call_answers_a_lent_option(arm) {
 			beside_null = true
 		}
 	}
@@ -4303,7 +4319,7 @@ fn check_core_flow_race[H: CheckHost](
 		}
 	}
 	if first_ok {
-		let function = state.current?.clone() ?? ""
+		let function = state.current ?? ""
 		check_core_async_fails(
 			state,
 			span,

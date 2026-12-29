@@ -403,7 +403,7 @@ pub(crate) fn check_crossings_an_open_type(ty: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_crossings_open_holders_typed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     let depth = state.scope.len() as i64;
-    let pending = state.cleanups_pending.copy_owned();
+    let pending = &state.cleanups_pending;
     let mut kept: Vec<CheckPendingCleanup> = vec![];
     let mut open: Vec<CheckPendingCleanup> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for held in pending.iter() { if held.depth == depth && held.open.is_some() { open.push_in(held.clone(), nikaia_std::block::place::Block); } else { kept.push(held.clone()); } }
@@ -418,7 +418,7 @@ pub(crate) fn check_crossings_open_holders_typed(state: &mut CheckState, world: 
         let local = match state.binding(&held.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if local.id != bound || check_crossings_an_open_type(&local.ty) { continue; }
         check_crossings_a_value_with_a_cleanup_bound(state, world, &held.name, &local.ty, &span);
-    } ::core::mem::drop(pending); ::core::mem::drop(open);
+    }
     state.failing_cleanups_bound();
 }
 

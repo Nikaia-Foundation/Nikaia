@@ -119,7 +119,7 @@ impl EmitState {
                             if method.mutates_in_place() && method.args.len() == 1 {
                                 let by_view = if unsafe { nikaia_std::proven::read(&method.args, (0) as usize) }.ty.is_view { "&" } else { "" };
                                 let owner_type = host.ty_named(walk, &Type { name: owner, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false })?;
-                                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner_type, __nikaia_f1 = emit_text(world, name), __nikaia_f2 = by_view] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "|mut a: {}, b| {{ a.{}({}b); a }}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+                                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner_type, __nikaia_f1 = escaped_name(&emit_text(world, name)), __nikaia_f2 = by_view] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "|mut a: {}, b| {{ a.{}({}b); a }}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                                 return Ok(());
                             }
                         },

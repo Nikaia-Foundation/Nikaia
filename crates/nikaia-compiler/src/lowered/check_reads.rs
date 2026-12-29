@@ -562,7 +562,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn parts_taken_through_the_outer_arm(&mut self, subject: &str, within: i64, handed_from: i64) {
         if self.scope.is_empty() || handed_from < 0 { return; }
-        let frame = (*unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) }).copy_owned();
+        let frame = unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) };
         for local in frame.iter() {
             if !self.flow.in_place_parts.contains(&local.id) { continue; }
             let mut inner: Option<CheckTaken> = self.given_out_part(local.id);

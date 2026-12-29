@@ -245,7 +245,7 @@ pub fn prove_ledgered_of_text(text: String) -> ProveLedgered? {
 		if words.is_empty() {
 			return null
 		}
-		let tag = words[0].clone()
+		let tag = words[0]
 		if in_condition && (tag == "condition" || tag == "summary") {
 			s.conditions.push(condition.clone())
 			condition = []

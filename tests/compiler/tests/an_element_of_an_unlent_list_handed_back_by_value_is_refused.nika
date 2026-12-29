@@ -3,7 +3,8 @@ struct P {
 	s: String,
 }
 
-fn second[T](xs: Vec[T]) -> T? {
+fn second[T](keep a: T, keep b: T) -> T? {
+	let xs: Vec[T] = [a, b]
 	return xs[1]
 }
 
@@ -20,8 +21,7 @@ fn made() -> P? {
 }
 
 fn main() throws {
-	let v: Vec[i64] = [1, 2]
-	println(second(v) ?? 0)
+	println(second(1, 2) ?? 0)
 	let ps: Vec[P] = [P { s: "a" }, P { s: "b" }]
 	println(picked(ps, 1).s)
 	println(made()?.s ?? "")

@@ -402,10 +402,10 @@ pub(crate) fn seq_tail(seq: &[ModelPattern], rules: &[Rule], seen: &mut Vec<Stri
 }
 
 #[inline(always)]
-pub(crate) fn called_rule(path: &[Tok], args: &[Argument], rules: &[Rule], seen: &[String]) -> Option<Rule> {
+pub(crate) fn called_rule<'r>(path: &[Tok], args: &[Argument], rules: &'r [Rule], seen: &[String]) -> Option<&'r Rule> {
     let name = match path_get_ident(path) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !args.is_empty() || contains_name(seen, &name) { return None; }
-    for r in rules.iter() { if r.name == name { return Some(r.clone()); } }
+    for r in rules.iter() { if r.name == name { return Some(r); } }
     None
 }
 

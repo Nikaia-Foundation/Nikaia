@@ -252,10 +252,10 @@ fn from_the_end(index: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 		Expr::Binary { op, lhs, rhs, .. } => op == BinaryOp::Sub
 			&& is_int_literal(rhs)
 			&& match lhs {
-				Expr::MethodCall { method, args, .. } => args.is_empty()
-					&& words.resolve(method) == "len",
-				else => false,
-			},
+			Expr::MethodCall { method, args, .. } => args.is_empty()
+				&& words.resolve(method) == "len",
+			else => false,
+		},
 		else => false,
 	}
 }

@@ -843,7 +843,7 @@ fn history_row(case: String, variant: String, c: Count?) -> String throws {
 
 // The count `dry` gives `variant`: none where `disagree` names it, as if its
 // run had disagreed with `naive`, else `c`.
-fn dry_count(variant: String, disagree: Vec[String], c: Count) -> Count? {
+fn dry_count(variant: String, disagree: Vec[String], keep c: Count) -> Count? {
 	for d in disagree {
 		if d == variant { return null }
 	}

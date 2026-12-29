@@ -175,14 +175,15 @@ impl CheckState {
 	/// **A change to a binding that was not declared `mut`** (ADR-views-v5 D3;
 	/// `NK1138` for a parameter, `NK1139` for a `let`). Said once per binding:
 	/// a body that changes one usually does so several times. Only where the
-	/// change is certain.
+	/// change is certain. `place` is what of it changes (`changed_place`).
 	fn a_changed_binding_says_mut(
 		ref mut self,
 		name: String,
+		place: String,
 		how: String,
 		changed_at: Span,
 	) sync {
-		self.a_change_noted(name)
+		self.a_change_noted(name, place)
 		let local = self.binding(name) ?? return
 		// **A `let mut` over a place that may not be changed is a view of it**
 		// (ADR-views-v5 D18, #3883): a change through the name would land in

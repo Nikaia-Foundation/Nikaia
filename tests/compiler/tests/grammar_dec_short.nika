@@ -19,7 +19,7 @@ grammar G {
 	entry rule pair -> i32 = a:dec[i32](digit{1,2}) ";" b:dec[i32](digit{1,2}) ";;;;" eof -> {
 		a * 100 + b
 	}
-	entry rule four -> i16 = n:dec[i16](digit{2,4}) ";;;;" eof -> { n }
+	entry rule four -> i32 = n:dec[i16](digit{2,4}) ";;;;" eof -> { n as i32 }
 }
 
 fn main() throws {

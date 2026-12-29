@@ -231,8 +231,8 @@ impl nikaia_std::block::DeepSize for Pause {
 }
 
 pub fn paused(pause: &Pause) -> Shown {
-    let caller = nikaia_std::block::Text::from(pause.caller.to_string());
-    let promise = nikaia_std::block::Text::from(pause.promise.to_string());
+    let caller = &pause.caller;
+    let promise = &pause.promise;
     let callee = nikaia_std::block::Text::from(pause.callee.to_string());
     if pause.unpromised {
         let split = package_and_function(&callee);
@@ -253,10 +253,10 @@ pub fn paused(pause: &Pause) -> Shown {
 }
 
 pub(crate) fn paused_on_this_target(pause: &Pause) -> Shown {
-    let caller = nikaia_std::block::Text::from(pause.caller.to_string());
-    let promise = nikaia_std::block::Text::from(pause.promise.to_string());
+    let caller = &pause.caller;
+    let promise = &pause.promise;
     let callee = nikaia_std::block::Text::from(pause.callee.to_string());
-    let target = nikaia_std::block::Text::from(pause.pauses_here.to_string());
+    let target = &pause.pauses_here;
     let ledger = if pause.from_library { "`std`" } else { "this program" };
     let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = promise] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Call `{}` before the `{}` part and hand its result in.", __nikaia_f0, __nikaia_f1);
     if !pause.level.is_empty() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = help, __nikaia_f1 = pause.level] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\nhelp: Or build for `{}`, where it does not pause.", __nikaia_f0, __nikaia_f1); }

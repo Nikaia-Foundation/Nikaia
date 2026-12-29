@@ -1,0 +1,18 @@
+// Known defect: A function returning `str` draws a message that names one type twice (#5494)
+//
+// `str` is the compiler's own noun for a view of text and no type a program
+// writes outside an `extern` declaration (Part I 2.2, ADR-184 D2), so writing
+// it is `NK1135`, and the body is read as if the result were a `String`.
+
+fn first(all: Vec[String]) -> str {
+	return all[0]
+}
+
+fn whole(all: String) -> str {
+	return all
+}
+
+fn main() throws {
+	println(first(["a"]))
+	println(whole("b"))
+}

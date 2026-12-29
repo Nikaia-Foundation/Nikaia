@@ -16,14 +16,14 @@ panics = true
 places = true
 touches = []
 views = ["page: borrowed", "file: borrowed"]
-signature = "(mut page: Page, walk: Walk, from: i64, file: String)"
+signature = "(mut page: Page, walk: Walk, from: i64, file: ref String)"
 
 [fn."base"]
 sync = "inferred"
 panics = false
 touches = []
-views = ["path: borrowed"]
-signature = "(path: String) -> String"
+views = ["path: borrowed", "<result>: borrowed"]
+signature = "(path: String) -> String from path"
 
 [fn."between_quotes"]
 sync = "inferred"

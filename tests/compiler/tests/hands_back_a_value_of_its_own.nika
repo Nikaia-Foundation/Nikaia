@@ -1,0 +1,55 @@
+// Where one way out is a value of its own, or the parameter is `keep`, the
+// result stays the caller's: it outlives what it was made from.
+struct Node { name: String, size: i64 }
+
+fn built_too(nodes: Vec[Node]) -> Node {
+	for node in nodes {
+		if node.size > 1 {
+			return node.clone()
+		}
+	}
+	return Node { name: "none", size: 0 }
+}
+
+fn kept(keep nodes: Vec[Node]) -> Node? {
+	for node in nodes {
+		if node.size > 1 {
+			return node
+		}
+	}
+	return null
+}
+
+fn makes() -> Vec[Node] {
+	return [Node { name: "m", size: 4 }]
+}
+
+fn from_a_built_list(at: i64) -> Node? {
+	for node in makes() {
+		if node.size > at {
+			return node
+		}
+	}
+	return null
+}
+
+fn only_null(nodes: Vec[Node]) -> Node? {
+	if nodes.len() > 9 {
+		return null
+	}
+	return null
+}
+
+fn main() throws {
+	let mut out: Vec[Node] = []
+	{
+		let nodes = [Node { name: "a", size: 1 }, Node { name: "b", size: 2 }]
+		out.push(built_too(nodes))
+		println(f"{only_null(nodes) == null} {nodes.len()}")
+		out.push(kept(nodes) ?? Node { name: "-", size: 0 })
+	}
+	out.push(from_a_built_list(1) ?? Node { name: "-", size: 0 })
+	for node in out {
+		println(node.name)
+	}
+}

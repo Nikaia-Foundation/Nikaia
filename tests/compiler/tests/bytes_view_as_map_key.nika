@@ -29,7 +29,7 @@ fn by_list(m: ref collections::HashMap[Vec[i64], i64], k: Vec[i64]) -> i64 {
 // A name bound again to bytes of its own is lent, not a view.
 fn shadowed(m: ref collections::HashMap[Bytes, i64], k: Bytes, s: String) -> bool {
 	let before = m.contains_key(k)
-	let k = s.bytes.clone()
+	let k = "ab".bytes.clone()
 	return before && m.contains_key(k) && (m[k] ?? 0) == 1
 }
 

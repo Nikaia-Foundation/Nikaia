@@ -57,7 +57,7 @@ impl CheckState {
         let wanted = match self.bounds_wanted(world, key) { Some(__nikaia_value) => __nikaia_value, None => return };
         for (parameter, traits) in wanted.iter() {
             let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let actual = match a_named_type(&held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let actual = match a_named_type(held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let of_the_caller = self.type_parameters.contains_key(nikaia_std::index::as_text(&actual));
             for trait_name in traits.iter() {
                 if self.answers_for(world, &actual, trait_name) { continue; }
@@ -91,7 +91,7 @@ impl CheckState {
         for (parameter, trait_name, wanted, given) in unmet.iter() {
             let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let actual = held.shown();
-            let own = a_named_type(&held);
+            let own = a_named_type(held);
             if own.is_some() && self.type_parameters.contains_key(nikaia_std::index::as_text(&own.as_ref().unwrap())) {
                 self.findings.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = trait_name, __nikaia_f2 = wanted, __nikaia_f3 = actual, __nikaia_f4 = trait_name, __nikaia_f5 = given] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "`{}` needs a `{}[{}]` here, but `{}` is a `{}[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter, __nikaia_f2 = trait_name, __nikaia_f3 = wanted, __nikaia_f4 = actual, __nikaia_f5 = trait_name, __nikaia_f6 = given] 89 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "`{}` declares `[{}: {}[{}]]`, and `{}` is a type this function's caller picks: its bound says `{}[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = actual, __nikaia_f1 = trait_name, __nikaia_f2 = wanted] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `[{}: {}[{}]]` on this function, or pass another type.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
                 continue;
@@ -101,8 +101,8 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_changed_binding_says_mut(&mut self, name: &str, how: &str, changed_at: Span) {
-        self.a_change_noted(name);
+    pub(crate) fn a_changed_binding_says_mut(&mut self, name: &str, place: &str, how: &str, changed_at: Span) {
+        self.a_change_noted(name, place);
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return };
         if local.without_mut.is_none() {
             let through = match match self.flow.read_only_views.get(&local.id) {

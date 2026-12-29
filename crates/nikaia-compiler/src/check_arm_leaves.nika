@@ -118,6 +118,47 @@ impl CheckState {
 		return out
 	}
 
+	/// **A `String?` handed back into a `ref String?`** (#1666): what is
+	/// handed back is noted, for the emitter to write the view of its text.
+	/// Of a choice each arm is noted that is such an option itself: one arm
+	/// may be the option of a place's text and another a call that answers
+	/// a view already, and the arms have to agree below.
+	fn a_text_option_handed_back(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		let mut options: Vec[i64] = []
+		let mut told = is_a_choice(value)
+		if told {
+			for leaf in self.value_leaves(world, value) {
+				match leaf {
+					Expr::LitNull(_) => continue,
+					else => {},
+				}
+				let ty = self.arm_type_of(leaf) ?? Ty::Unknown
+				match ty {
+					Ty::Unknown => {
+						told = false
+					},
+					Ty::Nullable(_) => {
+						options.push(node_key(leaf))
+						// **A part read in place is asked for its option** (#1486),
+						// `labels.note.as_ref()`: a lend before it would be of that.
+						if !ty.is_a_view() && check_core_a_part_read(self, leaf) {
+							if !check_core_an_element_read(self, leaf) {
+								self.facts.lent_reads.remove(node_key(leaf))
+							}
+							self.facts.lent_option_results.insert(node_key(leaf))
+						}
+					},
+					else => {},
+				}
+			}
+		}
+		if !told {
+			self.facts.text_option_results.insert(node_key(value))
+			return
+		}
+		self.facts.text_option_results.extend(options)
+	}
+
 	/// The type the arm ending in `leaf` came to, where it has one.
 	fn arm_type_of(ref self, leaf: ref Expr) -> Ty? sync {
 		let ty = self.arm_types.get(node_key(leaf)) ?? return null

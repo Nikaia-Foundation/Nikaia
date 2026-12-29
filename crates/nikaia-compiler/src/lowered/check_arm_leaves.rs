@@ -85,6 +85,37 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_text_option_handed_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
+        let mut options: Vec<i64> = vec![];
+        let mut told = is_a_choice(value);
+        if told {
+            for leaf in self.value_leaves(world, value) {
+                match leaf {
+                    Expr::LitNull(_) => { continue; },
+                    _ => { },
+                }
+                let ty = nikaia_std::index::or(self.arm_type_of(leaf), || Ty::Unknown);
+                match ty {
+                    Ty::Unknown => { told = false; },
+                    Ty::Nullable(_) => {
+                        options.push(node_key(leaf));
+                        if !ty.is_a_view() && check_core_a_part_read(self, leaf) {
+                            if !check_core_an_element_read(self, leaf) { self.facts.lent_reads.remove(&node_key(leaf)); }
+                            self.facts.lent_option_results.insert(node_key(leaf));
+                        }
+                    },
+                    _ => { },
+                }
+            }
+        }
+        if !told {
+            self.facts.text_option_results.insert(node_key(value));
+            return;
+        }
+        self.facts.text_option_results.extend(options);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn arm_type_of(&self, leaf: &Expr) -> Option<Ty> {
         let ty = match self.arm_types.get(&node_key(leaf)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(ty.clone())

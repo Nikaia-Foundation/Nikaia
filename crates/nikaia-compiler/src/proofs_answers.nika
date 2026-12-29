@@ -1709,7 +1709,7 @@ pub fn proofs_record_at(
 	kind: String,
 ) {
 	let path = t.at.file?.clone() ?? return
-	let source = t.at.source.clone()
+	let source = t.at.source
 	let mut book = t.book ?? return
 	// A file outside the project is another package's, whose file this is
 	// not.
@@ -2301,7 +2301,7 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 fn proofs_book_keeps(
 	book: ref ProofsBook,
 	asked: ref collections::BTreeSet[String],
-	key: ref String,
+	key: String,
 ) -> bool {
 	return asked.contains(key) || (book.held?.contains(key) ?? false)
 }

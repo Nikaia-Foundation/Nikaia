@@ -132,7 +132,7 @@ pub(crate) fn check_function_walked_by(file: &ParsedView<'_, '_, '_, '_, '_, '_,
         let parameter = file.text(g.name);
         for (name, written) in check_function_taken(file, args) { if name == "" && written == parameter { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); } }
         if check_function_bound_walks(file, g, body) { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
-        if !walked.contains(nikaia_std::index::as_text(&parameter)) && check_function_reflects_on(file, body, &parameter) { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
+        if !walked.contains(nikaia_std::index::as_text(&parameter)) && check_function_reflects_on(file, body, &parameter) { walked.insert(parameter); }
     }
     walked
 }
@@ -160,7 +160,7 @@ pub(crate) fn check_function_keep_functions(here: &ParsedView<'_, '_, '_, '_, '_
                     let member = here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
                     if walked.contains(nikaia_std::index::as_text(&ty)) {
                         if member == "functions" && !nikaia_std::list::contains(&names, &ty) { names.push_in(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::place::Block); }
-                        if (member == "fields" || member == "variants") && !nikaia_std::list::contains(&beside, &ty) { beside.push_in(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::place::Block); }
+                        if (member == "fields" || member == "variants") && !nikaia_std::list::contains(&beside, &ty) { beside.push_in(ty, nikaia_std::block::place::Block); }
                     }
                 }
             },
@@ -213,7 +213,7 @@ pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
                         None => false,
                         Some(written) => file.text(written.name) == parameter,
                     };
-                    if handed && check_function_tests_text_or_bytes(file, body, &parameter) { walked.insert(nikaia_std::block::Text::from(parameter.to_string())); }
+                    if handed && check_function_tests_text_or_bytes(file, body, &parameter) { walked.insert(parameter); }
                 }
                 if walked.is_empty() {
                     for parameter in tested.iter() { walks.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file.text(called)] 6 + nikaia_std::block::room(__nikaia_f0), "$test {}", __nikaia_f0), nikaia_std::block::Text::from(parameter.to_string())); }
@@ -1424,7 +1424,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
         Stmt::Expr(value) => {
             if state.a_way_out_writes_no_reference(value, &Span { start: last.span.start, end: last.span.end }) { return; }
             if !lending && !tail_view && check_core_a_lent_value_last(state, world, value, expected, span) { return; }
-            if !state.flow.expected_either && check_core_a_text_option_into_a_view(&shown, expected) { state.facts.text_option_results.insert(node_key(value)); }
+            if !state.flow.expected_either && check_core_a_text_option_into_a_view(&shown, expected) { state.a_text_option_handed_back(world, value); }
             if check_core_a_run_option_into_a_view(&shown, expected) { state.facts.run_option_results.insert(node_key(value)); }
             if lending && nullable && tail_nullable && check_core_a_part_read(&state, value) {
                 state.facts.lent_option_results.insert(node_key(value));

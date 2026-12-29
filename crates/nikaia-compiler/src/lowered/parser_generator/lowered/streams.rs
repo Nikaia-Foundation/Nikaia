@@ -159,11 +159,11 @@ impl nikaia_std::block::DeepSize for StreamStep {
 
 #[inline(always)]
 pub(crate) fn stream_step<__S0: nikaia_std::hash::Seed>(rule: &Rule, rules: &collections::HashMap<String, Rule, __S0>, stream: &str) -> Result<StreamStep, nikaia_std::error::Thrown<GrammarError>> {
-    let name = nikaia_std::block::Text::from(rule.name.to_string());
+    let name = &rule.name;
     if rule.variants.len() != 1 { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = rule.variants.len() as i64] 154 + nikaia_std::block::room(__nikaia_f0), "rule `{}` has {} alternatives, and a rule on a stream's path has one: an item handed out cannot be taken back by an alternative that loses", __nikaia_f0, __nikaia_f1)), &"stream_step")); }
     if !generics_empty(&rule.generics) { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 18 + nikaia_std::block::room(__nikaia_f0), "rule `{}` is generic", __nikaia_f0)), &"stream_step")); }
     for p in rule.params.iter() { if !stream_is_value(p) { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 56 + nikaia_std::block::room(__nikaia_f0), "rule `{}` takes a parser and is inlined where it is called", __nikaia_f0)), &"stream_step")); } }
-    let v = (*unsafe { nikaia_std::proven::read(&rule.variants, (0) as usize) }).clone();
+    let v = unsafe { nikaia_std::proven::read(&rule.variants, (0) as usize) };
     if v.with_span || rule.label.is_some() || v.label.is_some() { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 81 + nikaia_std::block::room(__nikaia_f0), "rule `{}` takes a span or a label over its whole body, which a stream does not keep", __nikaia_f0)), &"stream_step")); }
     let mut found: Vec<StreamStep> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut i: i64 = 0;
@@ -283,7 +283,7 @@ impl nikaia_std::block::DeepSize for Bound {
 
 #[inline(always)]
 pub(crate) fn stream_crossings<__S0: nikaia_std::hash::Seed>(rule: &Rule, at: i64, rules: &collections::HashMap<String, Rule, __S0>, g: &GrammarDefinition, stream: &str) -> Result<Crossings, nikaia_std::error::Thrown<GrammarError>> {
-    let v = (*(&rule.variants[0])).clone();
+    let v = (&rule.variants[0]);
     let mut action: collections::TrustedSet<String> = collections::TrustedSet::default();
     idents_of_tokens(&v.action, &mut action);
     let mut after = action.copy_owned();

@@ -1,0 +1,16 @@
+// Known defect: A text chosen in a branch of an `if`, returned, and read again before that, is an internal compiler error (NK1343) (#5332)
+
+fn own_of(n: i64) -> String {
+	let named = f"n{n}"
+	let own = if n == 1 { f".{named}" } else { named }
+	if n == 3 {
+		return f"late {named}"
+	}
+	return own
+}
+
+fn main() throws {
+	println(own_of(1))
+	println(own_of(2))
+	println(own_of(3))
+}

@@ -1,0 +1,38 @@
+// A name that one `match` arm takes out of a `ref` parameter and another out
+// of a value of the function's own is not only a lent one: it is not handed
+// over while a view of it is still read.
+
+struct Node {
+	name: String,
+}
+
+enum Found {
+	One(Node),
+	Nothing,
+}
+
+fn first(node: ref Node) -> ref Node from node {
+	return node
+}
+
+fn both(lent: ref Found, own: Found, mut out: Vec[Node]) -> i64 {
+	let mut size = 0
+	match lent {
+		Found::One(node) => size = node.name.bytes.len(),
+		Found::Nothing => {},
+	}
+	match own {
+		Found::One(node) => {
+			let t = first(node)
+			out.push(node)
+			return size + t.name.bytes.len()
+		}
+		Found::Nothing => return size,
+	}
+}
+
+fn main() throws {
+	let a = Found::One(Node { name: f"a{1}" })
+	let mut out: Vec[Node] = []
+	println(both(a, Found::One(Node { name: f"b{1}" }), out))
+}

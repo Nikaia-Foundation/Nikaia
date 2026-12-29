@@ -583,7 +583,7 @@ impl EmitState {
     }
     pub(crate) fn emit_code_opening(&self, node: i64) -> String {
         let want = match self.facts.code_option_args.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-        emit_arg_opening_of(&want)
+        emit_arg_opening_of(want)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

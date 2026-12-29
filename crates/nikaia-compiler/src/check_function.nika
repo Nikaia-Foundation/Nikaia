@@ -261,7 +261,7 @@ fn check_function_walked_by(
 		// **A function that asks a type its kind or name**
 		// is a copy per type as well (ADR-type-kinds-v1 D2).
 		if !walked.contains(parameter) && check_function_reflects_on(file, body, parameter) {
-			walked.insert(parameter.clone())
+			walked.insert(parameter)
 		}
 	}
 	return walked
@@ -311,7 +311,7 @@ fn check_function_keep_functions(
 							names.push(ty.clone())
 						}
 						if (member == "fields" || member == "variants") && !beside.contains(ty) {
-							beside.push(ty.clone())
+							beside.push(ty)
 						}
 					}
 				}
@@ -392,7 +392,7 @@ fn check_function_field_walks(
 						written => file.text(written.name) == parameter,
 					}
 					if handed && check_function_tests_text_or_bytes(file, body, parameter) {
-						walked.insert(parameter.clone())
+						walked.insert(parameter)
 					}
 				}
 				if walked.len() == 0 {
@@ -2182,7 +2182,7 @@ fn check_function_tail_checks[H: CheckHost](
 			// **A `String?` handed back into a `ref String?`** (#1666).
 			if !state.flow.expected_either
 				&& check_core_a_text_option_into_a_view(shown, expected) {
-				state.facts.text_option_results.insert(node_key(value))
+				state.a_text_option_handed_back(world, value)
 			}
 			if check_core_a_run_option_into_a_view(shown, expected) {
 				state.facts.run_option_results.insert(node_key(value))

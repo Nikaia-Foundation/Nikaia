@@ -1295,7 +1295,7 @@ impl EmitState {
 					return
 				}
 				if path.len() == 2 && world.library.functions.contains_key(constructor) {
-					let written = path[0].clone()
+					let written = path[0]
 					let module: String = (world.aliases[written] ?? written).clone()
 					let made = self.path(
 						world,

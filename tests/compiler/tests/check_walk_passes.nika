@@ -35,7 +35,7 @@ fn between(line: String, before: String, after: String) -> String? {
 	let start = line.find(before) ?? return null
 	let rest = line.after(start.end)
 	let stop = rest.find(after) ?? return null
-	return rest.before(stop.start).clone()
+	return rest.before(stop.start)
 }
 
 /// What each walk of the checker over each file of `entry` was for, and its

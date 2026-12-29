@@ -1,0 +1,43 @@
+// A method that calls itself and returns its parameter, or a part of it,
+// hands back a view (ADR-views-v5 D8, D12): the argument is not kept and is
+// used again after the call (#4980).
+
+enum Node {
+	Hole { inner: Node },
+	Name(String),
+}
+
+struct Proof {
+	depth: i64,
+}
+
+impl Proof {
+	fn plain(ref self, value: Node) -> Node? {
+		match value {
+			Node::Hole { inner, .. } => return self.plain(inner),
+			else => return value,
+		}
+	}
+
+	fn lent(ref self, value: ref Node) -> ref Node? {
+		match value {
+			Node::Hole { inner, .. } => return self.lent(inner),
+			else => return value,
+		}
+	}
+}
+
+fn named(node: ref Node) -> String {
+	return match node {
+		Node::Name(name) => name.clone(),
+		else => "hole",
+	}
+}
+
+fn main() throws {
+	let proof = Proof { depth: 0 }
+	let node = Node::Hole { inner: Node::Name("e") }
+	let plain = proof.plain(node) ?? return
+	let lent = proof.lent(node) ?? return
+	println(f"{named(plain)} {named(lent)} {named(node)} {proof.depth}")
+}

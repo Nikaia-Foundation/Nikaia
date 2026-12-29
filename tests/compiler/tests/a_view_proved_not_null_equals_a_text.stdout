@@ -1,0 +1,6 @@
+literal: true false
+literal first: false true
+name: true
+ordered
+both: true false
+owned: true false
