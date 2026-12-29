@@ -1,0 +1,1 @@
+/home/user/Nikaia/docs/briefs/modules/issue-6242.md: Gate: red, `badges` and `version` in `push --since ef5831cdf7`, both only for `out of date in assets/badges/: self-hosted.svg`, which is the driver's; every other check that ran is green, clippy and fmt clean
