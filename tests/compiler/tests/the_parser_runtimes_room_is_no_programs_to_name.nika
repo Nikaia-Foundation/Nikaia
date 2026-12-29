@@ -1,0 +1,12 @@
+// #6263 (ADR-platform-layer-v1 D2): the room of an emptied list without its item
+// type, and the mark of a thread, are primitives of the parser runtime's `Spare`
+// and `KeptSpare`. A program cannot name them.
+use std::mem
+
+fn main() {
+	let mut room = mem::Room()
+	room.put([1, 2, 3])
+	if !mem::thread_is_marked() {
+		mem::mark_thread()
+	}
+}

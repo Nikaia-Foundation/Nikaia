@@ -3088,6 +3088,63 @@ reaches = ["counts"]
 # No `touches` line (ADR-touch-kinds-v2 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
+# The room of an emptied list, kept without the type of its items, and one mark
+# per thread (ADR-platform-layer-v1 D2, #6263): primitives of the parser runtime's
+# `Spare` and `KeptSpare`, which decide what is kept. No program names them.
+[type."mem::Room"]
+pub = false
+crosses = true
+
+[fn."mem::Room::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "() -> mem::Room"
+
+[fn."mem::Room::bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref mem::Room) -> i64"
+
+[fn."mem::Room::take"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[T](mut self: ref mem::Room) -> Vec[T]"
+
+[fn."mem::Room::put"]
+pub = false
+panics = false
+sync = true
+touches = []
+keeps = ["list"]
+signature = "[T](mut self: ref mem::Room, list: Vec[T])"
+
+[fn."mem::Room::swap_with_thread"]
+pub = false
+panics = false
+sync = true
+# No `touches` line (ADR-touch-kinds-v2 D6): the thread's state is the run's own, as `thread::id`.
+signature = "(mut self: ref mem::Room)"
+
+[fn."mem::thread_is_marked"]
+pub = false
+panics = false
+sync = true
+# No `touches` line (ADR-touch-kinds-v2 D6): the thread's state is the run's own, as `thread::id`.
+signature = "() -> bool"
+
+[fn."mem::mark_thread"]
+pub = false
+panics = false
+sync = true
+# No `touches` line (ADR-touch-kinds-v2 D6): the thread's state is the run's own, as `thread::id`.
+signature = "()"
+
 # ## The name of the calling thread (ADR-401)
 #
 # **`thread::id()` names the thread that calls it with a `thread::Id`**: two
