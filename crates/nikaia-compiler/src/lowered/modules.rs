@@ -1250,13 +1250,14 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
         },
         None => { },
     }
-    let sources = modules_sources_of(&own_paths, &texts, host);
+    let mut sources = modules_sources_of(&own_paths, &texts, host);
     let mut dependency = false;
     match outside {
         Some(ref name) => {
             match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&d| { d.name == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
                 Some(found) => {
                     dependency = true;
+                    sources.extend(found.directory_sources.iter().map(|(key, value)| (key.clone(), value.clone())));
                     let mut left = false;
                     for at in from..to { left = left || host.unit_spread_left(at); }
                     if !left {
@@ -1390,6 +1391,19 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
         own_checked_from = None;
         if std_alone && units == own_units { own_checked_from = Some(from); }
         absorb_own(&mut contracts, &renamed, &own);
+    }
+    for one in dependencies.iter() {
+        if !one.inside || one.for_tests { continue; }
+        let mut paths: Vec<fs::Path> = vec![];
+        let mut texts: Vec<String> = vec![];
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match packages.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, package) = __nikaia_item; 
+            if nikaia_std::index::or(package, || "") == one.name && !host.unit_is_copy(at) {
+                paths.push(host.unit_path(at));
+                texts.push(nikaia_std::block::Text::from(host.unit_source(at).to_string()));
+            }
+        } } } }
+        for (file, digest) in modules_sources_of(&paths, &texts, host) { contracts.sources.insert(project_members_source_name(&one.written, &file), digest); }
     }
     if own_groups != 1 || over_std { own_checked_from = None; }
     let mut refused: Option<String> = None;
@@ -1652,22 +1666,23 @@ pub fn modules_directory_root(crate_root: &str, module: &str) -> String {
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_root, __nikaia_f1 = nikaia_std::block::Text::from(steps.join("::"))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn modules_directory_named(crate_root: &str, name: &str, module: &str) -> String {
+pub(crate) fn modules_directory_named(crate_root: &str, name: &str, module: &str, shown: bool) -> String {
     let path = modules_directory_root(crate_root, module);
     let called = if project_members_prefix(module) == name { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(name)] 4 + nikaia_std::block::room(__nikaia_f0), " as {}", __nikaia_f0) };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = called] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "#[allow(unused_imports)]\nuse {}{};\n", __nikaia_f0, __nikaia_f1)
+    let reach = if shown { "pub " } else { "" };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reach, __nikaia_f1 = path, __nikaia_f2 = called] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "#[allow(unused_imports)]\n{}use {}{};\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 pub(crate) fn modules_nested_named<H: ModulesEmitHost>(host: &H, directories: &collections::BTreeMap<String, String>) -> String {
     let mut out = String::new();
-    for (name, module) in directories.iter() { if module != name { out.push_str(&modules_directory_named(&host.crate_root(), name, module)); } }
+    for (name, module) in directories.iter() { if module != name { out.push_str(&modules_directory_named(&host.crate_root(), name, module, true)); } }
     out
 }
 
 #[inline(always)]
 pub(crate) fn modules_directory_opened<H: ModulesEmitHost>(host: &H, name: &str, module: &str, directories: &collections::BTreeMap<String, String>) -> String {
     let mut out = host.package_preamble(name);
-    for (other, at) in directories.iter() { if other != name && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(at)), ::core::convert::AsRef::<str>::as_ref(&(module)), ::core::convert::AsRef::<str>::as_ref(&(other)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => !(__nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some()) }) { out.push_str(&modules_directory_named(&host.crate_root(), other, at)); } }
+    for (other, at) in directories.iter() { if other != name && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(at)), ::core::convert::AsRef::<str>::as_ref(&(module)), ::core::convert::AsRef::<str>::as_ref(&(other)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => !(__nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some()) }) { out.push_str(&modules_directory_named(&host.crate_root(), other, at, false)); } }
     out
 }
 

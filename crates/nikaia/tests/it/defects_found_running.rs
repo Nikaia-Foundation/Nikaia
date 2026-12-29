@@ -1,7 +1,7 @@
 //! **Programs that reached `rustc` as a file nobody wrote, or were refused
 //! though correct**, each found by running something and kept as the program
 //! that found it. What those programs compute is
-//! `tests/language/src/defects_found_running.nika`; here is what the checker
+//! `tests/language/src/compiler/defects_found_running.nika`; here is what the checker
 //! refuses beside them, what the lowering writes, and the programs that read
 //! files, run at both settings of `user-pool`.
 use crate::common;
@@ -65,7 +65,7 @@ fn runs_in(purpose: &str, source: &str, expected: &str, prepare: fn(&std::path::
 
 /// **issue #166: a `sync` function calls a parameter whose type says `sync`.** The
 /// caller is held to the word (`NK2206`), so the call keeps the promise (run in
-/// `tests/language/src/defects_found_running.nika`). A parameter *without* the
+/// `tests/language/src/compiler/defects_found_running.nika`). A parameter *without* the
 /// word is still refused.
 #[test]
 fn a_sync_function_calls_a_sync_parameter() {

@@ -11,7 +11,7 @@
 //! `pub fn rename(from: Path, to: Path, root: Root)`, and that declaration did
 //! not parse.
 //!
-//! That a program naming it runs is in `tests/language/src/from_is_a_name.nika`.
+//! That a program naming it runs is in `tests/language/src/names/from_is_a_name.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
@@ -38,7 +38,7 @@ fn from_left_the_reserved_list() {
 /// **A name in every position that declares one**, checked and lowered. That
 /// the program **runs** - because a name that parses and then lowers to
 /// something `rustc` refuses would pass a parse test and fail a reader - is in
-/// `tests/language/src/from_is_a_name.nika`.
+/// `tests/language/src/names/from_is_a_name.nika`.
 #[test]
 fn from_is_a_name_everywhere() {
     let source = "struct Move { from: i64, to: i64 }\n\

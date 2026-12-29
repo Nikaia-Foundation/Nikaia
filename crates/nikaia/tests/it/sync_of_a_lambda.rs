@@ -7,7 +7,7 @@
 //! hands over is; and the function is lowered as the `async fn` its body is, so
 //! a caller that cannot pause drives it once and one that can awaits it.
 //!
-//! What such programs compute is `tests/language/src/sync_of_a_lambda.nika`;
+//! What such programs compute is `tests/language/src/functions/sync_of_a_lambda.nika`;
 //! here are the ledger, the refusals and what the lowering writes.
 
 use crate::common;

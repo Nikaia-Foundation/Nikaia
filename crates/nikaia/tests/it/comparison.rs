@@ -12,7 +12,7 @@
 //! refused **here**, in this language's words, or C.1 stays open one type over.
 //!
 //! What the comparisons answer when they run is
-//! `tests/language/src/comparison.nika`; this file keeps the derives and the
+//! `tests/language/src/types/comparison.nika`; this file keeps the derives and the
 //! refusals.
 
 use nikaia::testing::contracts::STD;

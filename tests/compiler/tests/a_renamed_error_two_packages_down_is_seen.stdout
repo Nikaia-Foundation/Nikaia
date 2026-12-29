@@ -1,0 +1,2 @@
+2, main throws = ["base::Bad", "io::IoError"]
+2, main throws = ["base::Worse", "io::IoError"]

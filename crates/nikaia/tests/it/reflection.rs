@@ -10,7 +10,7 @@
 //! language below answers: a test that compared the emitted Rust against a
 //! string would pass for a copy that read the wrong field, and one that asked
 //! the checker would pass for a loop that was never unrolled at all. Part II
-//! 10.3's own example runs in `tests/language/src/reflection.nika`, by `nikaia
+//! 10.3's own example runs in `tests/language/src/types/reflection.nika`, by `nikaia
 //! test`; the walk over variants runs here.
 
 use crate::common;
@@ -76,7 +76,7 @@ fn ran(purpose: &str, source: &str) -> String {
 }
 
 /// **Part II 10.3's own example**, lowered here and run in
-/// `tests/language/src/reflection.nika`.
+/// `tests/language/src/types/reflection.nika`.
 ///
 /// Two types, so the unrolling is per **instantiation** and not per function:
 /// `describe__User` prints two fields and `describe__Point` prints two others,

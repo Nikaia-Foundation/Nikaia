@@ -1,0 +1,7 @@
+pub fn at(xs: ref Vec[i64], i: i64) -> i64 { return xs.get(i) ?? 0 }
+
+test "a list read by its index" {
+	let xs = [1, 2, 3]
+	assert(xs[2] == 3)
+	assert(at(xs, 1) == 2)
+}

@@ -6,7 +6,7 @@
 //! is left to the language below's inference. And a constant operation that
 //! overflows is `NK1116` wherever it stands (issue #176, closed).
 //!
-//! What the programs compute is `tests/language/src/numbers_by_use.nika`; this
+//! What the programs compute is `tests/language/src/numbers/by_use.nika`; this
 //! file keeps the generated `let` and the refusals.
 
 use nikaia::testing::contracts::STD;
@@ -52,7 +52,7 @@ fn an_index_makes_a_bare_number_an_i64() {
 
 /// **A sum through names is refused where nothing asks it to be wide** - a
 /// name is where the widening stops (ADR-285 D26). Where a use asks, it is wide:
-/// `tests/language/src/numbers_by_use.nika`.
+/// `tests/language/src/numbers/by_use.nika`.
 #[test]
 fn a_sum_nothing_asks_to_be_wide_is_refused() {
     let unasked = findings(

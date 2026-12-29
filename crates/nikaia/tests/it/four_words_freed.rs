@@ -8,7 +8,7 @@
 //! and `NK1117` can say that sentence about an ordinary name, so they were
 //! paying for nothing.
 //!
-//! That an escaped one still runs is in `tests/language/src/four_words_freed.nika`.
+//! That an escaped one still runs is in `tests/language/src/names/four_words_freed.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};

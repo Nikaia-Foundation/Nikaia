@@ -2283,7 +2283,7 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 		},
 		null => {},
 	}
-	let sources = modules_sources_of(own_paths, texts, host)
+	let mut sources = modules_sources_of(own_paths, texts, host)
 
 	let mut dependency = false
 	match outside {
@@ -2291,6 +2291,8 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 			match dependencies.iter().find(fn(d) { d.name == name }) {
 				found => {
 					dependency = true
+					// And those of its directories, which its ledger answers about.
+					sources.extend(found.directory_sources.clone())
 					// **A spread is only as wide as the checker finds it**
 					// (ADR-call-spread-v1 D1), so a file that waits for that is
 					// checked; read again with its calls written out, its
@@ -2546,6 +2548,25 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 			own_checked_from = from
 		}
 		absorb_own(contracts, renamed, own)
+	}
+	// **And the files of its directories** (ADR-286 D37), whose entries stand
+	// in this ledger too: a consumer believes it while all of them hash as
+	// recorded (ADR-100 D3). Not the ones only its tests read (D40).
+	for one in dependencies {
+		if !one.inside || one.for_tests {
+			continue
+		}
+		let mut paths: Vec[fs::Path] = []
+		let mut texts: Vec[String] = []
+		for (at, package) in packages.iter().enumerate() {
+			if (package ?? "") == one.name && !host.unit_is_copy(at) {
+				paths.push(host.unit_path(at))
+				texts.push(host.unit_source(at).clone())
+			}
+		}
+		for (file, digest) in modules_sources_of(paths, texts, host) {
+			contracts.sources.insert(project_members_source_name(one.written, file), digest)
+		}
 	}
 	if own_groups != 1 || over_std {
 		own_checked_from = null
@@ -2982,19 +3003,28 @@ pub fn modules_directory_root(crate_root: String, module: String) -> String {
 }
 
 /// The import that names directory package `name`, whose `mod` is at `module`,
-/// where it is not in scope by itself.
-fn modules_directory_named(crate_root: String, name: String, module: String) -> String {
+/// where it is not in scope by itself; `shown` where a crate that uses this
+/// one names it too.
+fn modules_directory_named(
+	crate_root: String,
+	name: String,
+	module: String,
+	shown: bool,
+) -> String {
 	let path = modules_directory_root(crate_root, module)
 	let called = if project_members_prefix(module) == name {
 		""
 	} else {
 		f" as {escaped_name(name)}"
 	}
-	return f"#[allow(unused_imports)]\nuse {path}{called};\n"
+	let reach = if shown { "pub " } else { "" }
+	return f"#[allow(unused_imports)]\n{reach}use {path}{called};\n"
 }
 
 /// The directories in the crate's root that are no `mod` of it by their word:
-/// the ones in another directory.
+/// the ones in another directory. A crate that uses this one names their
+/// items by that word, for its ledger does (`lib::rows::Low`, an item of
+/// `model::rows`), and an error's name goes there with no `use` (#6239).
 fn modules_nested_named[H: ModulesEmitHost](
 	host: ref H,
 	directories: ref collections::BTreeMap[String, String],
@@ -3002,7 +3032,7 @@ fn modules_nested_named[H: ModulesEmitHost](
 	let mut out = String()
 	for (name, module) in directories {
 		if module != name {
-			out.push_str(modules_directory_named(host.crate_root(), name, module))
+			out.push_str(modules_directory_named(host.crate_root(), name, module, true))
 		}
 	}
 	return out
@@ -3021,7 +3051,7 @@ fn modules_directory_opened[H: ModulesEmitHost](
 	let mut out = host.package_preamble(name)
 	for (other, at) in directories {
 		if other != name && at != f"{module}::{other}" {
-			out.push_str(modules_directory_named(host.crate_root(), other, at))
+			out.push_str(modules_directory_named(host.crate_root(), other, at, false))
 		}
 	}
 	return out
