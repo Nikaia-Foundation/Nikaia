@@ -447,6 +447,7 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
     let (type_params, bounds) = declared_bounds(names, &method.generics, &params, (result).as_ref()); #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
     let mut contract = FnContract::empty();
     contract.public = public;
+    contract.mutates = nikaia_std::index::or(method.receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
     if method.is_sync { contract.sync_claim = Sync::Asserted; }
     if method.can_throw { contract.fails_with = vec![String::from("?")]; }
     let pos_from: Vec<(String, String)> = check_pos_sources(names, &params, &method.args, &Block { stmts: vec![] }); #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;

@@ -129,7 +129,7 @@ signature = "(ref self) -> i64"
 pub = true
 sync = true
 keeps = ["item"]
-signature = "(ref self, keep item: T)"
+signature = "(ref mut self, keep item: T)"
 
 [fn."PackageTraitHolder::named"]
 panics = false
@@ -160,7 +160,7 @@ signature = "(ref self) -> i64"
 pub = true
 sync = true
 keeps = ["item"]
-signature = "(ref self, keep item: T)"
+signature = "(ref mut self, keep item: T)"
 
 [fn."StoreShelf::count"]
 sync = true
@@ -187,7 +187,7 @@ signature = "(ref self) -> i64"
 [fn."TraitKeepBesideSink::put"]
 pub = true
 keeps = ["text"]
-signature = "(ref self, keep text: String) -> i64"
+signature = "(ref mut self, keep text: String) -> i64"
 
 [fn."TraitViewBesideLast::put"]
 keeps = ["e"]
@@ -204,12 +204,12 @@ signature = "(ref self) -> i64"
 
 [fn."TraitViewBesideLent::see"]
 pub = true
-signature = "(ref self, e: ref TraitViewBesideItem)"
+signature = "(ref mut self, e: ref TraitViewBesideItem)"
 
 [fn."TraitViewBesideSink::put"]
 pub = true
 keeps = ["e"]
-signature = "(ref self, keep e: ref TraitViewBesideItem)"
+signature = "(ref mut self, keep e: ref TraitViewBesideItem)"
 
 [fn."TraitViewBesideSink::total"]
 pub = true

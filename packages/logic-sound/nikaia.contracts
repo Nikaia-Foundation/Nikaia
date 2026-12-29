@@ -747,7 +747,7 @@ signature = "(ref self, node: i64) -> i64"
 
 [fn."logic::SvDist::lower"]
 sync = true
-signature = "(ref self, node: i64, d: i64, unit: i64)"
+signature = "(ref mut self, node: i64, d: i64, unit: i64)"
 
 [fn."logic::SvDist::pred"]
 sync = true
@@ -3852,27 +3852,27 @@ signature = "(ref self) -> i64"
 [fn."logic::SvTh::assert"]
 pub = true
 sync = true
-signature = "(ref self, lit: u32, mut book: logic::SvBook) -> logic::SvChecked"
+signature = "(ref mut self, lit: u32, mut book: logic::SvBook) -> logic::SvChecked"
 
 [fn."logic::SvTh::backtrack"]
 pub = true
 sync = true
-signature = "(ref self, level: i64)"
+signature = "(ref mut self, level: i64)"
 
 [fn."logic::SvTh::check"]
 pub = true
 sync = true
-signature = "(ref self, final: bool, limit: ref logic::LgBudget, mut book: logic::SvBook) -> logic::SvChecked"
+signature = "(ref mut self, final: bool, limit: ref logic::LgBudget, mut book: logic::SvBook) -> logic::SvChecked"
 
 [fn."logic::SvTh::explain"]
 pub = true
 sync = true
-signature = "(ref self, lit: u32, mut book: logic::SvBook) -> logic::SvClause?"
+signature = "(ref mut self, lit: u32, mut book: logic::SvBook) -> logic::SvClause?"
 
 [fn."logic::SvTh::fact"]
 pub = true
 sync = true
-signature = "(ref self, id: u32, mut book: logic::SvBook) -> logic::SvChecked"
+signature = "(ref mut self, id: u32, mut book: logic::SvBook) -> logic::SvChecked"
 
 [fn."logic::SvTh::level"]
 pub = true
@@ -3897,12 +3897,12 @@ signature = "(ref self) -> i64"
 [fn."logic::SvTh::propagate"]
 pub = true
 sync = true
-signature = "(ref self, book: ref logic::SvBook) -> Vec[u32]"
+signature = "(ref mut self, book: ref logic::SvBook) -> Vec[u32]"
 
 [fn."logic::SvTh::push_level"]
 pub = true
 sync = true
-signature = "(ref self)"
+signature = "(ref mut self)"
 
 [fn."logic::SvTh::real_values"]
 pub = true
@@ -3922,7 +3922,7 @@ signature = "(ref self) -> Vec[u32]"
 [fn."logic::SvTh::stop_after"]
 pub = true
 sync = true
-signature = "(ref self, n: i64)"
+signature = "(ref mut self, n: i64)"
 
 [fn."logic::SvTheory::assert"]
 sync = "inferred"

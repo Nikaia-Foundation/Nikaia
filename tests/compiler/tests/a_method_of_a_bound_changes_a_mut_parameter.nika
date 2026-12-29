@@ -1,0 +1,33 @@
+// The counterpart of `a_method_of_a_bound_changes_its_receiver`: with `mut`
+// the change through the bound reaches the caller's value (#6223).
+
+trait Counter {
+	fn step(mut self) sync
+	fn read(self) -> i64 sync
+}
+
+struct Clicks {
+	n: i64,
+}
+
+impl Counter for Clicks {
+	fn step(mut self) sync {
+		self.n += 1
+	}
+
+	fn read(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn twice[C: Counter](mut counter: C) -> i64 {
+	counter.step()
+	counter.step()
+	return counter.read()
+}
+
+fn main() throws {
+	let mut clicks = Clicks { n: 1 }
+	println(twice(clicks))
+	println(clicks.n)
+}

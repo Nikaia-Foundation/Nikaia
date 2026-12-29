@@ -752,6 +752,8 @@ fn declared_trait_method(
 	let (type_params, bounds) = declared_bounds(names, method.generics, params, result)
 	let mut contract = FnContract::empty()
 	contract.public = public
+	// A call through a bound changes its receiver as one on the type does.
+	contract.mutates = method.receiver?.is_mut ?? false
 	if method.is_sync {
 		contract.sync_claim = Sync::Asserted
 	}

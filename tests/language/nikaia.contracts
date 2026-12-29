@@ -23,9 +23,10 @@ signature = "(ref self) -> i64"
 
 [fn."BorrowedSubjectOwnedRow::into_name"]
 sync = "inferred"
+keeps = ["self"]
 panics = false
 touches = []
-signature = "(self) -> ref String"
+signature = "(keep self) -> ref String"
 
 [fn."BorrowedSubjectReadRow::label"]
 sync = "inferred"

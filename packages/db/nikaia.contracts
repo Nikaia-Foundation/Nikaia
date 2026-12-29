@@ -13,7 +13,7 @@ version = 4
 pub = true
 throws = ["?"]
 keeps = ["parameters", "text"]
-signature = "(ref self, keep text: String, keep parameters: collections::HashMap[String, Value]) -> Vec[Row]"
+signature = "(ref mut self, keep text: String, keep parameters: collections::HashMap[String, Value]) -> Vec[Row]"
 
 [fn."NotIdentifier::message"]
 sync = "inferred"
@@ -65,12 +65,12 @@ signature = "(ref self) -> String"
 [fn."Transaction::commit"]
 pub = true
 throws = ["?"]
-signature = "(ref self)"
+signature = "(ref mut self)"
 
 [fn."Transaction::rollback"]
 pub = true
 throws = ["?"]
-signature = "(ref self)"
+signature = "(ref mut self)"
 
 [fn."Value::is_null"]
 pub = true
