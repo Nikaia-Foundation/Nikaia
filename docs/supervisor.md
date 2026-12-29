@@ -773,7 +773,9 @@ What the owner expects from such a round:
     where a merge's minutes go: build, `lower-std`, and another round only when
     the first changed more than the index's `LOWERED_DIGEST` line (#2154), then
     the badges and the ledgers; `MERGE timing build <n>s, round 1 build <n>s,
-    lower-std <n>s, ..., total <n>s` logs each step.
+    lower-std <n>s, ..., total <n>s` logs each step. The ledgers take `std`'s
+    compiled crate from the user's cache, where `lower-std` has just left it;
+    their walks and proofs still start empty.
     A lane's own compiler is built with the declarations (`std.contracts`) of
     the whole batch first, with its own only when that does not build.
   * **`target/ledger-target` is one tree's**, `target/ledger-tree`: Cargo
