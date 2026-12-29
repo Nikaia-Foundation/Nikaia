@@ -78,11 +78,12 @@ impl nikaia_std::block::DeepSize for BoundsState {
 #[derive(Debug)]
 pub struct BoundsHeld {
     pub(crate) state: nikaia_std::lock::Crossing<BoundsState>,
+    pub(crate) words: lock::Once<u32>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BoundsHeld {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.state)
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.words)
     }
 }
 
@@ -91,7 +92,7 @@ impl BoundsHeld {
     // this was written - see `contracts::sync`.
     pub fn none() -> BoundsHeld {
         let opened = BoundsOpened { question: vec![], found: collections::BTreeMap::new() };
-        BoundsHeld { state: nikaia_std::lock::Crossing::weighed(BoundsState { across: Across::none(), kept: None, opened, callers: None }, |value| nikaia_std::__nikaia_deep_size!(*value)) }
+        BoundsHeld { state: nikaia_std::lock::Crossing::weighed(BoundsState { across: Across::none(), kept: None, opened, callers: None }, |value| nikaia_std::__nikaia_deep_size!(*value)), words: lock::Once::new() }
     }
 }
 
@@ -276,7 +277,7 @@ pub(crate) fn bounds_viewed(parsed: &Parsed, facts: &compiler::CheckFacts, ledge
     if ledgers.len() != 3 { return None; }
     let source = match (proofs::unit_text_here(at)).map(|x0| nikaia_std::block::Text::from(x0)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let said = (*(&hashed.said[nikaia_std::index::at(at)])).get(|| {
-        let count = u32::try_from(parsed.interner.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+        let count = parsed.walk_words();
         compiler::walk_own(&parsed.program, &parsed.interner, count, &source, parsed.walk_read(count), facts, &format!("{:?}", proofs::rules_here()))
     });
     let index = hashed.index.get(|| { compiler::walk_index(&hashed.besides) });
@@ -616,7 +617,7 @@ pub fn bounds_ledgers_told(own: &compiler::Ledger, library: &compiler::Ledger, a
 pub fn bounds_required(parsed: &Parsed, at: i64, own: &compiler::Ledger, library: &compiler::Ledger, told: Option<&BoundsLedgers>, claims: &collections::BTreeSet<(i64, i64)>, comptimes: &compiler::ProveComptimes) -> compiler::ProveLedgered {
     let ledgers = match told { Some(__nikaia_value) => __nikaia_value, None => return prove::for_the_ledger(parsed, own, library, claims, comptimes) };
     let source = match (proofs::unit_text_here(at)).map(|x0| nikaia_std::block::Text::from(x0)) { Some(__nikaia_value) => __nikaia_value, None => return prove::for_the_ledger(parsed, own, library, claims, comptimes) };
-    let count = u32::try_from(parsed.interner.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+    let count = parsed.walk_words();
     let checked = format!("{:?}{:?}", claims, comptimes);
     let invariants = format!("{:?}", proofs::invariants_here());
     let rules = format!("{:?}", proofs::rules_here());

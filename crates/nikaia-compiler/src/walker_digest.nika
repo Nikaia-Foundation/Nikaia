@@ -5,14 +5,17 @@
 // takes a walk an earlier pass kept where the walker did not change between
 // them, and walks again in every doubt.
 //
-// Two sources are read, both as they were compiled in (`walker_digest`
+// Three sources are read, all as they were compiled in (`walker_digest`
 // compares them with what `build.rs` read):
 //
-// * **the hand-written Rust** counts whole, comments too: a change of any
-//   file of it is another walker. It is read here only for what it calls.
-// * **the compiler's lowered Nikaia** counts by declaration: the text of
-//   each one a walk reaches. The lowered text and not the `.nika`, because a
-//   changed emitter changes the walker a compiler holds and not its source.
+// * **the Rust of `nikaia/src`** counts by declaration: the text of each one a
+//   walk reaches, and the `use` lines of each file that holds one (#2154).
+// * **the compiler's lowered Nikaia** counts by declaration too. The lowered
+//   text and not the `.nika`, because a changed emitter changes the walker a
+//   compiler holds and not its source.
+// * **every other Rust file and ledger** (`nikaia-std` and what it is built
+//   on) counts whole, comments too: a walk calls it through its emitted code
+//   in ways no name shows.
 //
 // **What a walk reaches is worked out, never listed.** It starts at the
 // functions of `bounds_run.nika` that walk, in its lowered Rust, and follows,
@@ -26,7 +29,7 @@ use std::hash
 
 /// The file of the compiler's own crate the walks are called from, as it is
 /// lowered (`bounds_run.nika`): it is no part of the compiler's lowered set,
-/// so it counts whole, as the Rust beside it.
+/// and every declaration of it counts.
 comptime WALKER_HOST: ref String = "nikaia/src/lowered/bounds_run.rs"
 
 /// What `lower-std` says where it cannot name its walker.
@@ -34,11 +37,19 @@ comptime WALKER_UNNAMED: ref String = "lower-std: every file's bounds are walked
 
 /// The functions of [`WALKER_HOST`] that walk, and the one that says what a
 /// walk is handed and has read, followed as far as names lead.
-comptime WALKER_WALKS: ref Array[ref String] = ["bounds_run", "bounds_found_seen", "bounds_viewed", "bounds_required"]
+comptime WALKER_WALKS: ref Array[ref String] = [
+	"bounds_run",
+	"bounds_found_seen",
+	"bounds_viewed",
+	"bounds_required",
+]
 
 /// The compiler's lowered set: its index and the directory beside it.
 comptime WALKER_INDEX: ref String = "nikaia-compiler/src/lowered.rs"
 comptime WALKER_LOWERED: ref String = "nikaia-compiler/src/lowered/"
+
+/// The Rust of the compiler's own crate, which counts by what a walk reaches.
+comptime WALKER_RUST: ref String = "nikaia/src/"
 
 /// The line of an index that names its set.
 comptime WALKER_SET: ref String = "pub const LOWERED_DIGEST: &str = \""
@@ -516,6 +527,9 @@ struct WalkerRust {
 	files: Vec[WalkerFile],
 	/// Every declaration, a method of an inherent `impl` too.
 	items: Vec[WalkerItem],
+	/// The `use` lines, and what names the file of a module (`mod x;`, an
+	/// `include!`).
+	lines: Vec[WalkerItem],
 	/// The declarations of a name, methods left out.
 	named: collections::BTreeMap[String, Vec[i64]],
 	/// The trait `impl`s of a type, and its methods by name.
@@ -603,6 +617,7 @@ fn walker_renamed(
 
 fn walker_rust(files: Vec[WalkerFile]) -> WalkerRust {
 	let mut items: Vec[WalkerItem] = []
+	let mut lines: Vec[WalkerItem] = []
 	let mut named: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	let mut impls: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	let mut methods: collections::BTreeMap[String, Vec[(String, i64)]] = collections::BTreeMap()
@@ -634,6 +649,9 @@ fn walker_rust(files: Vec[WalkerFile]) -> WalkerRust {
 				continue
 			}
 			let at = items.len()
+			if item.kind == "use" || item.kind == "mod" || item.kind == "include" {
+				lines.push(item.clone())
+			}
 			if item.kind == "use" {
 				let words = walker_item_words(file, item)
 				for word in words.iter() {
@@ -698,6 +716,7 @@ fn walker_rust(files: Vec[WalkerFile]) -> WalkerRust {
 	return WalkerRust {
 		files: files,
 		items: items,
+		lines: lines,
 		named: named,
 		impls: impls,
 		methods: methods,
@@ -844,17 +863,42 @@ fn walker_by_method(rust: ref WalkerRust, item: ref WalkerItem) -> bool {
 	return false
 }
 
-/// **The words of the Rust a walk runs that may name a lowered declaration**:
-/// of what the walking functions ([`WALKER_WALKS`]) reach, and of what the
-/// rest of their file names, one step on (what keeps a walk and reads it
-/// back). A method counts where its type is reached and something reached
-/// calls its name. `null` where a walking function is not there.
-fn walker_rust_words(rust: ref WalkerRust) -> collections::BTreeSet[String]? {
+/// What a walk reaches of the hand-written Rust.
+struct WalkerRead {
+	/// The words that may name a lowered declaration.
+	words: collections::BTreeSet[String],
+	/// The declarations read for them.
+	items: collections::BTreeSet[i64],
+}
+
+/// The words of all capitals inside the text at token `at`: a format string
+/// names a constant so.
+fn walker_text_names(file: ref WalkerFile, at: i64) -> Vec[String] {
+	let token = file.tokens.get(at) ?? return []
+	if token.kind != WALKER_TEXT {
+		return []
+	}
+	let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+	walker_words_of_text(file.text, token.start, token.end, words)
+	return words.iter().filter(fn(word) {
+		word.to_uppercase() == word && word.to_lowercase() != word
+	}).map(fn(word) { word.clone() }).collect()
+}
+
+/// **The Rust a walk runs, and its words that may name a lowered
+/// declaration**: what the walking functions ([`WALKER_WALKS`]) reach, and
+/// what the rest of their file names, one step on (what keeps a walk and
+/// reads it back). A method counts where its type is reached and something
+/// reached calls its name. With `every`, the rest of the file is followed as
+/// far as the walking functions are. `null` where a walking function is not
+/// there.
+fn walker_rust_read(rust: ref WalkerRust, every: bool) -> WalkerRead? {
 	let mut words: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut types: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut queue: Vec[(i64, i64)] = []
+	let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut found = 0
 	for (at, item) in rust.items.iter().enumerate() {
 		if walker_unnamed(rust, item) {
@@ -867,6 +911,9 @@ fn walker_rust_words(rust: ref WalkerRust) -> collections::BTreeSet[String]? {
 		}
 		if WALKER_WALKS.contains(item.name) {
 			found += 1
+			seen.insert(at)
+			queue.push((at, -1))
+		} else if every {
 			seen.insert(at)
 			queue.push((at, -1))
 		} else {
@@ -882,9 +929,20 @@ fn walker_rust_words(rust: ref WalkerRust) -> collections::BTreeSet[String]? {
 		while next < queue.len() {
 			let (at, steps) = queue[next]
 			next += 1
+			read.insert(at)
 			let item = rust.items.get(at) ?? return null
 			let file = rust.files.get(item.file) ?? return null
 			for k in item.from..<item.to {
+				for name in walker_text_names(file, k) {
+					words.insert(name.clone())
+					for meant in walker_meant(rust, name, "", item.file) {
+						if steps > 0 {
+							queue.push((meant, 0))
+						} else if steps < 0 && seen.insert(meant) {
+							queue.push((meant, -1))
+						}
+					}
+				}
 				let name = walker_word(file, k, item.to)
 				if name == "" {
 					continue
@@ -907,7 +965,8 @@ fn walker_rust_words(rust: ref WalkerRust) -> collections::BTreeSet[String]? {
 				words.extend(others.clone())
 				let path = after == 58 && walker_mark(file, k + 2, item.to) == 58
 				let large = name != name.to_lowercase()
-				if path && !large {
+				// `name::<T>` is a call, `name::` a module.
+				if path && !large && walker_mark(file, k + 3, item.to) != 60 {
 					continue
 				}
 				let mut before: String = ""
@@ -919,18 +978,14 @@ fn walker_rust_words(rust: ref WalkerRust) -> collections::BTreeSet[String]? {
 						called.insert(name.clone())
 					}
 				}
-				let handed = after == 41 || after == 44
-				if before == "" && !large && after != 40 && after != 33 && !handed {
-					continue
-				}
 				if steps == 0 {
 					continue
 				}
-				let mut every = walker_meant(rust, name, before, item.file)
+				let mut all = walker_meant(rust, name, before, item.file)
 				for was in others.iter() {
-					every.extend(rust.named[was]?.clone() ?? [])
+					all.extend(rust.named[was]?.clone() ?? [])
 				}
-				for meant in every {
+				for meant in all {
 					let name = rust.items.get(meant)?.name ?? ""
 					if steps > 0 {
 						queue.push((meant, 0))
@@ -971,9 +1026,52 @@ fn walker_rust_words(rust: ref WalkerRust) -> collections::BTreeSet[String]? {
 			}
 		}
 		if next == queue.len() {
-			return words
+			return WalkerRead { words: words, items: read }
 		}
 	}
+}
+
+/// **The text of the declarations `read` of `rust`**, each with its file and,
+/// of a method, the words of its `impl`, and the lines of `rust` that say what
+/// a name in their files means and which files these are.
+fn walker_rust_text(rust: ref WalkerRust, read: ref collections::BTreeSet[i64]) -> String? {
+	let mut out: String = ""
+	let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut stems: collections::BTreeSet[String] = collections::BTreeSet()
+	for at in read.iter() {
+		let item = rust.items.get(at) ?? return null
+		let file = rust.files.get(item.file) ?? return null
+		within.insert(item.file)
+		stems.insert(item.stem.clone())
+		stems.insert(file.stem.clone())
+		out.push_str(f"{file.path} {item.owner.join(" ")}\n{walker_item_text(file, item)}\n")
+	}
+	for item in rust.lines.iter() {
+		let file = rust.files.get(item.file) ?? return null
+		let of = if item.kind == "mod" { item.name.clone() } else { item.stem.clone() }
+		let counts = if item.kind == "use" {
+			within.contains(item.file)
+		} else {
+			stems.contains(of) || stems.contains(walker_module_of(of) ?? "")
+		}
+		if counts {
+			out.push_str(f"{file.path}\n{walker_item_text(file, item)}\n")
+		}
+	}
+	return out
+}
+
+/// The text of an index without the line that names its set: that name moves
+/// with every lowered file, and each of them counts itself.
+fn walker_unset(text: String) -> String {
+	let mut out: String = ""
+	for line in text.lines() {
+		if !line.starts_with(WALKER_SET) {
+			out.push_str(line)
+			out.push_str("\n")
+		}
+	}
+	return out
 }
 
 /// The stem whose file the module `name` of an index holds, or `null`.
@@ -1110,15 +1208,29 @@ fn walker_listing[H: WalkerHost](host: ref H, within: String, mut out: Vec[Strin
 	}
 }
 
+/// **The dependencies a `Cargo.lock` names**, each with its version, where it
+/// is from and its checksum: the packages without a `source` are the
+/// repository's own, and their Rust is read itself.
+fn walker_dependencies(lock: String) -> String {
+	let mut out: String = ""
+	for package in lock.split("[[package]]") {
+		if package.contains("\nsource = ") {
+			out.push_str(package)
+		}
+	}
+	return out
+}
+
 /// **[`walker_digest`], said on standard error where there is none**: every
 /// walk is then made again, which costs only time and would go unnoticed.
 pub fn walker_named[H: WalkerHost](
 	host: ref H,
 	built: String,
 	lowered: String,
-	compiler: String,
+	rustc: String,
+	lock: String,
 ) -> String? sync {
-	let named = walker_digest(host, built, lowered, compiler)
+	let named = walker_digest(host, built, lowered, f"{rustc}\n{walker_dependencies(lock)}")
 	if named == null {
 		eprintln(WALKER_UNNAMED) catch {}
 	}
@@ -1136,8 +1248,8 @@ pub fn walker_named[H: WalkerHost](
 ///   (`lowered`), as where a `lower-std` wrote it while the compiler was
 ///   built.
 ///
-/// `compiler` is the fingerprint of what else decides (`rustc`, the
-/// dependencies of `Cargo.lock`).
+/// `compiler` is what else decides: `rustc` and [`walker_dependencies`]. Not
+/// the compiler's identity, which counts the Rust of `nikaia/src` whole.
 fn walker_digest[H: WalkerHost](
 	host: ref H,
 	built: String,
@@ -1159,10 +1271,15 @@ fn walker_digest[H: WalkerHost](
 		if path == WALKER_INDEX && !text.contains(f"{WALKER_SET}{lowered}\"") {
 			return null
 		}
-		if !set {
-			whole.push_str(line)
-		}
-		if !path.ends_with(".rs") || !(set || path.starts_with("nikaia/src/")) {
+		let read = path.ends_with(".rs") && (set || path.starts_with(WALKER_RUST))
+		if !read {
+			if path.ends_with("/lowered.rs") {
+				whole.push_str(
+					f"{path} {hash::sha256_hex(walker_unset(text).bytes().collect())}\n",
+				)
+			} else if !set {
+				whole.push_str(line)
+			}
 			continue
 		}
 		let tokens = walker_tokens(text)
@@ -1184,16 +1301,21 @@ fn walker_digest[H: WalkerHost](
 	return walker_digest_of(rust, ours, f"{compiler}\n{whole}")
 }
 
-/// [`walker_digest`] of the files read: `rust` the hand-written Rust of the
-/// compiler's crate, `ours` its lowered Nikaia, `whole` what counts whole.
+/// [`walker_digest`] of the files read: `rust` the Rust of the compiler's
+/// crate, `ours` its lowered Nikaia, `whole` what counts whole.
 pub fn walker_digest_of(
 	rust: Vec[WalkerFile],
 	ours: ref Vec[WalkerFile],
 	whole: String,
 ) -> String? {
-	let words = walker_rust_words(walker_rust(rust)) ?? return null
-	let reached = walker_reached(ours, words) ?? return null
-	return hash::sha256_hex(f"walker 1\n{whole}\n{reached}".bytes().collect())
+	let held = walker_rust(rust)
+	// What keeps a walk and reads it back is short in Rust and counts whole;
+	// of the lowered compiler it names nearly all, and there one step does.
+	let kept = walker_rust_read(held, true) ?? return null
+	let by_hand = walker_rust_text(held, kept.items) ?? return null
+	let read = walker_rust_read(held, false) ?? return null
+	let reached = walker_reached(ours, read.words) ?? return null
+	return hash::sha256_hex(f"walker 2\n{whole}\n{by_hand}\n{reached}".bytes().collect())
 }
 
 /// A `crates/` of a few files, for the tests below.
@@ -1270,9 +1392,56 @@ test "a change of what a walk calls is another walker, one elsewhere is not" {
 	// The method, reached by its type and written in another file.
 	let called = walker_tried_digest(walker_tried("false", "1", "", "one")) ?? ""
 	assert(called != "" && called != was)
-	// The hand-written Rust counts whole.
-	let hand = walker_tried_digest(walker_tried("true", "1", "// by hand", "one")) ?? ""
+	// So does the hand-written Rust: a comment is none, a declaration of the
+	// walks' own file is.
+	let said = walker_tried_digest(walker_tried("true", "1", "// by hand", "one")) ?? ""
+	assert(said == was)
+	let hand = walker_tried_digest(walker_tried("true", "1", "fn by_hand() {}", "one")) ?? ""
 	assert(hand != "" && hand != was)
+}
+
+/// `walker_tried` with the file `path` as `text`, by the compiler built from it.
+fn walker_tried_with(hand: String, path: String, text: String) -> String {
+	let mut tried = walker_tried("true", "1", hand, "one")
+	tried.files.insert(path.clone(), text.clone())
+	return walker_tried_digest(tried) ?? ""
+}
+
+test "the hand-written Rust counts by what a walk reaches" {
+	let hand = "use crate::prove::asked;\nfn bounds_seen() {\n    let f = asked;\n    f()\n}"
+	let path = "nikaia/src/prove.rs"
+	let body = "use std::fmt;\npub fn asked() {\n    left::<i64>();\n    say(\"{LIMIT}\")\n}\nfn left<T>() {}\nconst LIMIT: i64 = 1;\nfn beside() {}\n"
+	let was = walker_tried_with(hand, path, body)
+	assert(was != "")
+	// What no walk reaches, and a file it reaches nothing of.
+	let beside = walker_tried_with(hand, path, body.replace("beside() {}", "beside() { }"))
+	assert(beside == was)
+	let said = walker_tried_with(hand, path, f"// Said.\n{body}")
+	assert(said == was)
+	// What a walk reaches: by its bare name, with its type, inside a text.
+	for (old, now) in [
+		("say(", "said("),
+		("left<T>() {}", "left<T>() { }"),
+		("i64 = 1", "i64 = 2"),
+		("use std::fmt", "use std::io"),
+	] {
+		let changed = walker_tried_with(hand, path, body.replace(old, now))
+		assert(changed != "" && changed != was)
+	}
+}
+
+test "std counts whole, but for the name of its lowered set" {
+	let path = "nikaia-std/src/runtime/lowered.rs"
+	let index = f"{WALKER_SET}one\";\npub mod text;\n"
+	let was = walker_tried_with("", path, index)
+	assert(was != "")
+	let set = walker_tried_with("", path, index.replace("one", "two"))
+	assert(set == was)
+	let module = walker_tried_with("", path, index.replace("text", "list"))
+	assert(module != "" && module != was)
+	let said = walker_tried_with("", "nikaia-std/src/text.rs", "// Said.\n")
+	let other = walker_tried_with("", "nikaia-std/src/text.rs", "// Said so.\n")
+	assert(said != "" && other != "" && said != other)
 }
 
 test "a walk reaches what its own type, a renamed name and a macro lead to" {
@@ -1341,4 +1510,14 @@ test "a walker that is not the one on the disk has no digest" {
 	// Another `rustc` or dependency is another walker.
 	let other = walker_digest(tried, built, "one", "another rustc") ?? ""
 	assert(other != "" && other != held)
+}
+
+test "the dependencies are those from elsewhere, not the repository's own" {
+	let ours = "version = 4\n\n[[package]]\nname = \"json\"\nversion = \"0.1.0\"\n\n"
+	let other = "[[package]]\nname = \"sha2\"\nversion = \"0.10.8\"\nsource = \"registry\"\n"
+	let raised = "[[package]]\nname = \"sha2\"\nversion = \"0.10.9\"\nsource = \"registry\"\n"
+	let was = walker_dependencies(f"{ours}{other}")
+	assert(was.contains("0.10.8") && !was.contains("json"))
+	assert(walker_dependencies(other) == was)
+	assert(walker_dependencies(f"{ours}{raised}") != was)
 }

@@ -1924,7 +1924,8 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
         &Crates(sysroot.root().to_path_buf()),
         env!("NIKAIA_SOURCES"),
         nikaia_compiler::LOWERED_DIGEST,
-        env!("NIKAIA_COMPILER"),
+        env!("NIKAIA_RUSTC_VERSION"),
+        include_str!("../../../Cargo.lock"),
     ) {
         crate::bounds::walk_as(walker);
     }
