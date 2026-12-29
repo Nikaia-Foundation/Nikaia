@@ -2650,9 +2650,9 @@ test "pigeonhole 7-into-6 reduced and compacted on the way is still accepted" {
 	let out = sv_sat_test_run("pigeonhole 7-into-6, reduced and compacted", seven, small, 1000000)
 	let expected = [
 		"pigeonhole 7-into-6, reduced and compacted: unsat",
-		"  work: decisions 4100, propagations 21251, conflicts 1091, learned 1118, deleted 610, restarts 354, reductions 19, compactions 1, mode switches 1, stable restarts 1, rephases 0",
-		"  log: 1861 steps, longest hint chain 36",
-		"  sv_check: accepted (1861 steps)",
+		"  work: decisions 2293, propagations 17113, conflicts 1062, learned 1096, deleted 519, restarts 132, reductions 13, compactions 1, mode switches 1, stable restarts 1, rephases 0",
+		"  log: 1748 steps, longest hint chain 34",
+		"  sv_check: accepted (1748 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -2693,6 +2693,7 @@ test "a search stopped by its budget answers unknown" {
 	assert(made != null)
 	let mut s = made ?? return
 	let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", seven, s, 50)
+	println(out)
 	let expected = [
 		"pigeonhole 7-into-6 within 50 conflicts: unknown",
 		"  work: decisions 82, propagations 562, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",

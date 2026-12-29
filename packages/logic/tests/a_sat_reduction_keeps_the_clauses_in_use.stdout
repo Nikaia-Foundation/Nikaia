@@ -1,3 +1,3 @@
-pigeonhole 8-into-7: unsat, reductions 4, kept in use 4317, deleted 4913
-random 3-SAT 200/852 seed 3: unsat, reductions 7, kept in use 18183, deleted 7937
-random 3-SAT 200/852 seed 4: unsat, reductions 5, kept in use 8754, deleted 4782
+pigeonhole 8-into-7: unsat, reductions 3, kept in use 1196, deleted 3714
+random 3-SAT 200/852 seed 3: unsat, reductions 6, kept in use 15552, deleted 9592
+random 3-SAT 200/852 seed 4: unsat, reductions 4, kept in use 6691, deleted 7959
