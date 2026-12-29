@@ -72,8 +72,11 @@ impl<'a, C> ParseBytesOf<'a, C> {
     // this was written - see `contracts::sync`.
     pub fn take(&mut self, n: i64) -> Bytes {
         let start = self.at;
-        self.advance(n);
-        nikaia_std::bytes::Bytes::from(nikaia_std::index::get(&self.source, nikaia_std::index::part(start..self.at)))
+        let end = self.source.len() as i64;
+        if n < 0 || start < 0 || start > end || n > unsafe { nikaia_std::proven::sub::<i64>(end, start) } { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 52, "cannot take {} bytes: past the end", __nikaia_f0)); }
+        let to = unsafe { nikaia_std::proven::add::<i64>(start, n) };
+        self.at = to;
+        nikaia_std::bytes::Bytes::from(unsafe { nikaia_std::proven::cut(&self.source, (start) as usize, (to) as usize) })
     }
 }
 

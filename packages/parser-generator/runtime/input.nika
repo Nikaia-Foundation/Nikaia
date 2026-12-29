@@ -122,8 +122,13 @@ impl[C] ParseBytesOf[C] {
 	/// where `advance` does.
 	pub fn take(mut self, n: i64) -> Bytes sync {
 		let start = self.at
-		self.advance(n)
-		return self.source[start..<self.at]
+		let end = self.source.len() as i64
+		if n < 0 || start < 0 || start > end || n > end - start {
+			panic(f"cannot take {n} bytes: past the end")
+		}
+		let to = start + n
+		self.at = to
+		return self.source[start..<to]
 	}
 }
 
