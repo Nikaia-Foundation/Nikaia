@@ -259,9 +259,9 @@ impl nikaia_std::block::DeepSize for CheckTable {
 
 pub(crate) fn no_table(said: bool) -> CheckTable { CheckTable { found: false, below: String::from(""), written: String::from(""), said } }
 
-pub(crate) fn text_of_value(value: &BuildValue) -> Option<String> {
+pub(crate) fn text_of_value(value: &BuildValue) -> Option<&str> {
     match value {
-        BuildValue::Text(text) => Some(nikaia_std::block::Text::from(text.to_string())),
+        BuildValue::Text(text) => Some(text),
         _ => None,
     }
 }
@@ -371,7 +371,7 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
             }
             let vector = check_simd_kind(&wanted) == "Fixed";
             if vector { held = list_element(&wanted); }
-            let some_held: Option<Ty> = Some(held.clone());
+            let some_held: Option<Ty> = Some(held);
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
                 let text = match written_below(state, world, item, (some_held).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -455,8 +455,8 @@ impl CheckState {
             if parts.len() != 2 { return no_table(false); }
             let key = match text_of_value(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return no_table(false) };
             if seen.contains_key(nikaia_std::index::as_text(&key)) {
-                let first = nikaia_std::index::or(*nikaia_std::index::get(&seen, &key), || 0);
-                self.a_table_with_one_key_twice(bound, &key, first, at, span);
+                let first = nikaia_std::index::or(*nikaia_std::index::get(&seen, key), || 0);
+                self.a_table_with_one_key_twice(bound, key, first, at, span);
                 return no_table(true);
             }
             seen.insert(nikaia_std::block::Text::from(key.to_string()), at);

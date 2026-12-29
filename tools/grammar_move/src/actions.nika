@@ -67,12 +67,12 @@ fn word_at(ts: ref Vec[parser_generator::Tok], i: i64, w: String) -> bool {
 	return i < ts.len() && parser_generator::is_ident(ts[i], w)
 }
 
-fn group_at(ts: ref Vec[parser_generator::Tok], i: i64, d: String) -> Vec[parser_generator::Tok]? {
+fn group_at(ts: Vec[parser_generator::Tok], i: i64, d: String) -> Vec[parser_generator::Tok]? {
 	if i >= ts.len() {
 		return null
 	}
 	return match ts[i] {
-		parser_generator::Tok::Group(o, inner) => if o == d { inner.clone() } else { null },
+		parser_generator::Tok::Group(o, inner) => if o == d { inner } else { null },
 		else => null,
 	}
 }
@@ -150,7 +150,7 @@ fn pushed_shape(lines: ref Vec[String]) -> Vec[String]? {
 	if parts.len() != 2 {
 		return null
 	}
-	let name = parts[0].clone()
+	let name = parts[0]
 	let lit = (parts[1].strip_suffix("\"") ?? return null).clone()
 	if lit.contains("{") || lit.contains("}") || lines[2] != name {
 		return null
@@ -460,8 +460,8 @@ fn primary(
 	let last = segs[segs.len() - 1]
 	// A macro.
 	if punct_at(ts, after, "!") && after + 1 < ts.len() {
-		let inner = group_at(ts, after + 1, "[")
-			?? group_at(ts, after + 1, "(")
+		let inner = group_at(ts, after + 1, "[")?.clone()
+			?? group_at(ts, after + 1, "(")?.clone()
 			?? throw fail_at(ts, after, "a macro")
 		if last == "vec" {
 			return (ex(f"[{args_of(inner, scope).join(", ")}]"), after + 2)
@@ -474,12 +474,12 @@ fn primary(
 	if punct_at(ts, after, ":") && punct_at(ts, after + 1, ":") {
 		throw fail_at(ts, after, "a turbofish")
 	}
-	match group_at(ts, after, "(") {
+	match group_at(ts, after, "(")?.clone() {
 		inner => return (call(path, inner, scope), after + 1),
 		null => {},
 	}
 	if structs && last != "" && first_upper(last) {
-		match group_at(ts, after, "{") {
+		match group_at(ts, after, "{")?.clone() {
 			inner => return (ex(struct_text(path, inner, scope)), after + 1),
 			null => {},
 		}
@@ -680,7 +680,7 @@ fn postfix(
 		if word_at(ts, k, "as") {
 			throw fail_at(ts, k, "`as`")
 		}
-		match group_at(ts, k, "[") {
+		match group_at(ts, k, "[")?.clone() {
 			index => {
 				e = ex(f"{tight(e)}[{expr_all(index, scope)}]")
 				k += 1
@@ -703,7 +703,7 @@ fn postfix(
 		if punct_at(ts, k + 2, ":") {
 			throw fail_at(ts, k, "a turbofish")
 		}
-		let inner = group_at(ts, k + 2, "(") ?? {
+		let inner = group_at(ts, k + 2, "(")?.clone() ?? {
 			e = ex(f"{tight(e)}.{name}")
 			k += 2
 			continue
@@ -762,7 +762,7 @@ fn postfix(
 			&& inner.is_empty()
 			&& word_at(ts, k + 1, "collect")
 			&& type_is(scope, base, "Vec[String]") {
-			match group_at(ts, k + 2, "(") {
+			match group_at(ts, k + 2, "(")?.clone() {
 				g => if g.is_empty() {
 					e = ex(f"{base}.join(\"\")")
 					k += 3
@@ -788,7 +788,7 @@ pub fn nk_condition(ts: ref Vec[parser_generator::Tok], scope: ref Scope) -> Str
 // is `intern(x)` (D22); the rest of the state is not in the language (D18).
 fn state_call(ts: ref Vec[parser_generator::Tok], at: i64, scope: ref Scope) -> (Ex, i64) throws {
 	if punct_at(ts, at, ".") && word_at(ts, at + 1, "intern") {
-		match group_at(ts, at + 2, "(") {
+		match group_at(ts, at + 2, "(")?.clone() {
 			inner => return (ex(f"intern({args_of(inner, scope).join(", ")})"), at + 3),
 			null => {},
 		}
@@ -797,7 +797,7 @@ fn state_call(ts: ref Vec[parser_generator::Tok], at: i64, scope: ref Scope) -> 
 		&& word_at(ts, at + 1, "user")
 		&& punct_at(ts, at + 3, ".")
 		&& word_at(ts, at + 4, "cut") {
-		match group_at(ts, at + 5, "(") {
+		match group_at(ts, at + 5, "(")?.clone() {
 			inner => if inner.len() == 1 && word_at(inner, 0, "_span") {
 				return (ex("range"), at + 6)
 			},
@@ -823,7 +823,7 @@ fn binding_text(ts: ref Vec[parser_generator::Tok], i: i64) -> (String, i64) thr
 	if punct_at(ts, i, "_") {
 		return ("_", i + 1)
 	}
-	let inner = group_at(ts, i, "(") ?? throw fail_at(ts, i, "a binding pattern")
+	let inner = group_at(ts, i, "(")?.clone() ?? throw fail_at(ts, i, "a binding pattern")
 	let mut parts: Vec[String] = []
 	let mut k = 0
 	while k < inner.len() {
@@ -870,7 +870,7 @@ fn arm_pattern(ts: ref Vec[parser_generator::Tok], i: i64) -> (String, i64) thro
 	if !first_upper(segs[segs.len() - 1]) {
 		throw fail_at(ts, i, "an arm that binds the whole value")
 	}
-	match group_at(ts, after, "(") {
+	match group_at(ts, after, "(")?.clone() {
 		inner => {
 			let (b, k) = if inner.len() == 1 { binding_text(inner, 0) } else {
 				binding_text(ts, after)
@@ -895,7 +895,7 @@ fn arm_pattern(ts: ref Vec[parser_generator::Tok], i: i64) -> (String, i64) thro
 // `match e { p => x, … }`.
 fn match_expr(ts: ref Vec[parser_generator::Tok], i: i64, scope: ref Scope) -> (Ex, i64) throws {
 	let (on, after) = expr(ts, i + 1, scope, false)
-	let body = group_at(ts, after, "{") ?? throw fail_at(ts, after, "a `match` without its arms")
+	let body = group_at(ts, after, "{")?.clone() ?? throw fail_at(ts, after, "a `match` without its arms")
 	let mut arms: Vec[String] = []
 	let mut k = 0
 	while k < body.len() {
@@ -906,7 +906,7 @@ fn match_expr(ts: ref Vec[parser_generator::Tok], i: i64, scope: ref Scope) -> (
 		if !(punct_at(body, next, "=") && punct_at(body, next + 1, ">")) {
 			throw fail_at(body, next, "an arm's pattern")
 		}
-		let (v, at) = match group_at(body, next + 2, "{") {
+		let (v, at) = match group_at(body, next + 2, "{")?.clone() {
 			block => (block_inline(block, scope), next + 3),
 			null => {
 				let (x, n) = expr(body, next + 2, scope, true)

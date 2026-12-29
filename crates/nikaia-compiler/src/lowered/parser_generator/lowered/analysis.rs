@@ -923,7 +923,7 @@ pub(crate) fn compute_first_sets_and_errors<__S0: nikaia_std::hash::Seed, __S1: 
     for rule in g.rules.iter() {
         let mut i: i64 = 0;
         while ((i) as usize) < rule.variants.len() {
-            let v1 = (*unsafe { nikaia_std::proven::read(&rule.variants, (i) as usize) }).clone();
+            let v1 = unsafe { nikaia_std::proven::read(&rule.variants, (i) as usize) };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             if action_may_fail(&v1.action) { continue; }
             let mut j: i64 = i;
@@ -1057,14 +1057,14 @@ pub(crate) fn collect_first_from_pattern<__S0: nikaia_std::hash::Seed, __S1: nik
     }
 }
 
-pub(crate) fn peel(p: &ModelPattern) -> ModelPattern {
+pub(crate) fn peel(p: &ModelPattern) -> &ModelPattern {
     let mut p = p;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &ModelPattern = '__nikaia_again: { return {
     match p {
         ModelPattern::SpanBinding(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
-        _ => p.clone(),
+        _ => p,
     }
 } };
         #[allow(unused_assignments)]
@@ -1161,24 +1161,29 @@ pub(crate) fn same_limit(l1: Option<&UntilLimit>, l2: Option<&UntilLimit>) -> bo
 }
 
 pub(crate) fn pattern_structure_eq(q1: &ModelPattern, q2: &ModelPattern) -> bool {
+    let mut q1 = q1;
+    let mut q2 = q2;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&ModelPattern, &ModelPattern) = '__nikaia_again: { return {
     let p1 = peel(q1);
     let p2 = peel(q2);
     match p1 {
         ModelPattern::Cut => matches!(p2, ModelPattern::Cut),
-        ModelPattern::Guard(ref c1, _) => match p2 {
-            ModelPattern::Guard(ref c2, _) => toks_eq(c1, c2),
+        ModelPattern::Guard(c1, _) => match p2 {
+            ModelPattern::Guard(c2, _) => toks_eq(c1, c2),
             _ => false,
         },
-        ModelPattern::Lit(_, ref l1) => match p2 {
-            ModelPattern::Lit(_, ref l2) => tok_eq(l1, l2),
+        ModelPattern::Lit(_, l1) => match p2 {
+            ModelPattern::Lit(_, l2) => tok_eq(l1, l2),
             _ => false,
         },
-        ModelPattern::RuleCall(_, ref r1, _, ref a1) => match p2 {
-            ModelPattern::RuleCall(_, ref r2, _, ref a2) => toks_eq(r1, r2) && arguments_structure_eq(a1, a2),
+        ModelPattern::RuleCall(_, r1, _, a1) => match p2 {
+            ModelPattern::RuleCall(_, r2, _, a2) => toks_eq(r1, r2) && arguments_structure_eq(a1, a2),
             _ => false,
         },
-        ModelPattern::Group(_, ref g1) => match p2 {
-            ModelPattern::Group(_, ref g2) => {
+        ModelPattern::Group(_, g1) => match p2 {
+            ModelPattern::Group(_, g2) => {
                 if (g1.len() as i64) != g2.len() as i64 { return false; }
                 let mut i: i64 = 0;
                 while ((i) as usize) < g1.len() {
@@ -1189,69 +1194,69 @@ pub(crate) fn pattern_structure_eq(q1: &ModelPattern, q2: &ModelPattern) -> bool
             },
             _ => false,
         },
-        ModelPattern::Bracketed(ref s1) => match p2 {
-            ModelPattern::Bracketed(ref s2) => sequence_structure_eq(s1, s2),
+        ModelPattern::Bracketed(s1) => match p2 {
+            ModelPattern::Bracketed(s2) => sequence_structure_eq(s1, s2),
             _ => false,
         },
-        ModelPattern::Braced(ref s1) => match p2 {
-            ModelPattern::Braced(ref s2) => sequence_structure_eq(s1, s2),
+        ModelPattern::Braced(s1) => match p2 {
+            ModelPattern::Braced(s2) => sequence_structure_eq(s1, s2),
             _ => false,
         },
-        ModelPattern::Parenthesized(ref s1) => match p2 {
-            ModelPattern::Parenthesized(ref s2) => sequence_structure_eq(s1, s2),
+        ModelPattern::Parenthesized(s1) => match p2 {
+            ModelPattern::Parenthesized(s2) => sequence_structure_eq(s1, s2),
             _ => false,
         },
-        ModelPattern::Optional(ref i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::Optional(ref i2) => { let i2 = nikaia_std::boxed::open(i2); pattern_structure_eq(i1, i2) },
+        ModelPattern::Optional(i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::Optional(i2) => { let i2 = nikaia_std::boxed::open(i2); break '__nikaia_again (i1, i2) },
             _ => false,
         } },
-        ModelPattern::Repeat(ref i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::Repeat(ref i2) => { let i2 = nikaia_std::boxed::open(i2); pattern_structure_eq(i1, i2) },
+        ModelPattern::Repeat(i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::Repeat(i2) => { let i2 = nikaia_std::boxed::open(i2); break '__nikaia_again (i1, i2) },
             _ => false,
         } },
-        ModelPattern::Plus(ref i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::Plus(ref i2) => { let i2 = nikaia_std::boxed::open(i2); pattern_structure_eq(i1, i2) },
+        ModelPattern::Plus(i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::Plus(i2) => { let i2 = nikaia_std::boxed::open(i2); break '__nikaia_again (i1, i2) },
             _ => false,
         } },
-        ModelPattern::Peek(ref i1, _) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::Peek(ref i2, _) => { let i2 = nikaia_std::boxed::open(i2); pattern_structure_eq(i1, i2) },
+        ModelPattern::Peek(i1, _) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::Peek(i2, _) => { let i2 = nikaia_std::boxed::open(i2); break '__nikaia_again (i1, i2) },
             _ => false,
         } },
-        ModelPattern::Not(ref i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::Not(ref i2) => { let i2 = nikaia_std::boxed::open(i2); pattern_structure_eq(i1, i2) },
+        ModelPattern::Not(i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::Not(i2) => { let i2 = nikaia_std::boxed::open(i2); break '__nikaia_again (i1, i2) },
             _ => false,
         } },
-        ModelPattern::Count(_, ref i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::Count(_, ref i2) => { let i2 = nikaia_std::boxed::open(i2); pattern_structure_eq(i1, i2) },
+        ModelPattern::Count(_, i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::Count(_, i2) => { let i2 = nikaia_std::boxed::open(i2); break '__nikaia_again (i1, i2) },
             _ => false,
         } },
-        ModelPattern::Bounded(ref i1, min1, max1, ref d1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::Bounded(ref i2, min2, max2, ref d2) => { let i2 = nikaia_std::boxed::open(i2); min1 == min2 && max1 == max2 && same_dyn_bounds((d1).as_ref(), (d2).as_ref()) && pattern_structure_eq(i1, i2) },
+        ModelPattern::Bounded(i1, min1, max1, d1) => { let i1 = nikaia_std::boxed::open(i1); let max1 = *max1; let min1 = *min1; match p2 {
+            ModelPattern::Bounded(i2, min2, max2, d2) => { let i2 = nikaia_std::boxed::open(i2); let max2 = *max2; let min2 = *min2; min1 == min2 && max1 == max2 && same_dyn_bounds((d1).as_ref(), (d2).as_ref()) && pattern_structure_eq(i1, i2) },
             _ => false,
         } },
-        ModelPattern::Recover(_, ref b1, ref s1, ref m1) => { let b1 = nikaia_std::boxed::open(b1); let s1 = nikaia_std::boxed::open(s1); match p2 {
-            ModelPattern::Recover(_, ref b2, ref s2, ref m2) => { let b2 = nikaia_std::boxed::open(b2); let s2 = nikaia_std::boxed::open(s2); same_make((m1).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (m2).as_ref().map(|__nikaia_run| &__nikaia_run[..])) && pattern_structure_eq(b1, b2) && pattern_structure_eq(s1, s2) },
+        ModelPattern::Recover(_, b1, s1, m1) => { let b1 = nikaia_std::boxed::open(b1); let s1 = nikaia_std::boxed::open(s1); match p2 {
+            ModelPattern::Recover(_, b2, s2, m2) => { let b2 = nikaia_std::boxed::open(b2); let s2 = nikaia_std::boxed::open(s2); same_make((m1).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (m2).as_ref().map(|__nikaia_run| &__nikaia_run[..])) && pattern_structure_eq(b1, b2) && pattern_structure_eq(s1, s2) },
             _ => false,
         } },
-        ModelPattern::Until(_, ref i1, ref l1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::Until(_, ref i2, ref l2) => { let i2 = nikaia_std::boxed::open(i2); same_limit((l1).as_ref(), (l2).as_ref()) && pattern_structure_eq(i1, i2) },
+        ModelPattern::Until(_, i1, l1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::Until(_, i2, l2) => { let i2 = nikaia_std::boxed::open(i2); same_limit((l1).as_ref(), (l2).as_ref()) && pattern_structure_eq(i1, i2) },
             _ => false,
         } },
-        ModelPattern::LexicalScope(ref i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::LexicalScope(ref i2) => { let i2 = nikaia_std::boxed::open(i2); pattern_structure_eq(i1, i2) },
+        ModelPattern::LexicalScope(i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::LexicalScope(i2) => { let i2 = nikaia_std::boxed::open(i2); break '__nikaia_again (i1, i2) },
             _ => false,
         } },
-        ModelPattern::SpacedScope(ref i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
-            ModelPattern::SpacedScope(ref i2) => { let i2 = nikaia_std::boxed::open(i2); pattern_structure_eq(i1, i2) },
+        ModelPattern::SpacedScope(i1) => { let i1 = nikaia_std::boxed::open(i1); match p2 {
+            ModelPattern::SpacedScope(i2) => { let i2 = nikaia_std::boxed::open(i2); break '__nikaia_again (i1, i2) },
             _ => false,
         } },
-        ModelPattern::Fail(ref m1) => match p2 {
-            ModelPattern::Fail(ref m2) => match *m1 {
-                Some(ref x) => match *m2 {
-                    Some(ref y) => {
+        ModelPattern::Fail(m1) => match p2 {
+            ModelPattern::Fail(m2) => match m1 {
+                Some(x) => match m2 {
+                    Some(y) => {
                         let s1 = lit_str_value(x);
                         let s2 = lit_str_value(y);
-                        s1.is_some() && s2.is_some() && s1.as_deref().unwrap() == s2.as_deref().unwrap()
+                        s1.is_some() && s2.is_some() && ::core::convert::AsRef::<str>::as_ref(&(s1.as_deref().unwrap())) == ::core::convert::AsRef::<str>::as_ref(&(s2.as_deref().unwrap()))
                     },
                     None => false,
                 },
@@ -1260,6 +1265,13 @@ pub(crate) fn pattern_structure_eq(q1: &ModelPattern, q2: &ModelPattern) -> bool
             _ => false,
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            q1 = __nikaia_next.0;
+            q2 = __nikaia_next.1;
+        }
     }
 }
 

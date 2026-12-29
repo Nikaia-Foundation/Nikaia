@@ -367,7 +367,7 @@ pub(crate) fn open_scope(walk: &mut BufferWalk) { walk.frames.push(vec![]); }
 
 pub(crate) fn close_scope(walk: &mut BufferWalk) {
     if walk.frames.is_empty() { return; }
-    let names = (*unsafe { nikaia_std::proven::read(&walk.frames, (nikaia_std::proven::sub::<i64>(walk.frames.len() as i64, 1)) as usize) }).copy_owned();
+    let names = unsafe { nikaia_std::proven::read(&walk.frames, (nikaia_std::proven::sub::<i64>(walk.frames.len() as i64, 1)) as usize) };
     for name in names.iter() {
         let mut stack = match match *nikaia_std::index::get(&walk.locals, name) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -375,7 +375,7 @@ pub(crate) fn close_scope(walk: &mut BufferWalk) {
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !stack.is_empty() { stack.pop(); }
         walk.locals.insert(nikaia_std::block::Text::from(name.to_string()), stack);
-    } ::core::mem::drop(names);
+    }
     walk.frames.pop();
 }
 
@@ -2037,7 +2037,7 @@ pub(crate) fn buffer_block(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
         match &last.node {
             Stmt::Expr(value) => {
                 walk.statement = last.span.start as i64;
-                let origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+                let origins = moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
                 if !note_moved_tail(value, ask, walk) { walk.tails.insert(last.span.start as i64, origins); }
             },
             _ => { },
@@ -2101,7 +2101,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             nested_blocks(value, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             let whole = op.is_none() && matches!(target, Expr::Variable(_, _));
             walk.held_bases = held_receivers(value, ask);
-            let arms = whole && (a_text_name(target, ask, &walk) || a_copied_name(target, ask, &walk)) && !is_the_buffer(value, ask, &walk);
+            let arms = op.is_none() && (!whole || a_text_name(target, ask, &walk) || a_copied_name(target, ask, &walk)) && !is_the_buffer(value, ask, &walk);
             let mut origins = if arms { moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) } else { origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) };
             walk.held_bases.clear();
             let field_ty = if op.is_none() { assigned_field_type(target, ask, &walk) } else { None };
@@ -2579,8 +2579,8 @@ pub(crate) fn a_bare_field(ty: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, 
 pub(crate) fn lent_out_of_an_arm(name: &str, origins: &collections::BTreeSet<(i64, String)>, walk: &mut BufferWalk) {
     for origin in origins.iter() {
         let found = match *nikaia_std::index::get(&walk.sources, origin) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let path = found.path.copy_owned();
-        if (path.len() as i64) > walk.path.len() as i64 && a_prefix(&walk.path, &path) { escape(origin.clone(), Escape::Outer(nikaia_std::block::Text::from(name.to_string())), walk); }
+        let path = &found.path;
+        if (path.len() as i64) > walk.path.len() as i64 && a_prefix(&walk.path, path) { escape(origin.clone(), Escape::Outer(nikaia_std::block::Text::from(name.to_string())), walk); }
     }
 }
 
@@ -2988,7 +2988,7 @@ pub(crate) fn made_ty(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, 
         Expr::With { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::ListLit { items, .. } => {
             let first = match items.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let item = match made_ty(&first, ask, &mut &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let item = match made_ty(first, ask, &mut &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(Ty::Named { name: String::from("Vec"), args: vec![item], view: false })
         },
         Expr::Call { func, .. } => {
@@ -3331,7 +3331,7 @@ pub(crate) fn tails_made_here(value: &Expr, at: i64, ask: &BufferAsk<'_, '_, '_,
             },
         });
         let ty = match inner { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if made.is_some() && made.as_deref().unwrap() != ty { return None; }
+        if made.is_some() && ::core::convert::AsRef::<str>::as_ref(&(made.as_deref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(ty)) { return None; }
         made = Some(ty);
     }
     let whole = match made { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -3726,7 +3726,10 @@ pub(crate) fn text_field_of_a_call(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_,
     for one in found.fields.iter() {
         if ::core::convert::AsRef::<str>::as_ref(&(one.name)) == ::core::convert::AsRef::<str>::as_ref(&(field)) {
             return match &one.ty {
-                Ty::Named { .. } => text_of_a_field(&one.ty),
+                Ty::Named { .. } => match text_of_a_field(&one.ty) {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                },
                 _ => None,
             };
         }
@@ -3758,7 +3761,10 @@ pub(crate) fn text_moved_out_of_a_holder(value: &Expr, mutable: bool, ask: &Buff
         if ::core::convert::AsRef::<str>::as_ref(&(one.name)) == ::core::convert::AsRef::<str>::as_ref(&(name)) {
             let optional = matches!(one.ty, Ty::Nullable(_));
             if whole && optional { return None; }
-            return text_of_a_field(&one.ty);
+            return match text_of_a_field(&one.ty) {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            };
         }
     }
     None
@@ -3773,7 +3779,10 @@ pub(crate) fn held_text_field(base: &Expr, field: &str, ask: &BufferAsk<'_, '_, 
     let found = match *nikaia_std::index::get(&ask.own.types, held) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, held) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     for one in found.fields.iter() {
         if one.name == field {
-            return match text_of_a_field(&one.ty) {
+            return match match text_of_a_field(&one.ty) {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            } {
                 None => None,
                 _ => Some(local.at),
             };
@@ -3782,14 +3791,14 @@ pub(crate) fn held_text_field(base: &Expr, field: &str, ask: &BufferAsk<'_, '_, 
     None
 }
 
-pub(crate) fn text_of_a_field(ty: &Ty) -> Option<String> {
+pub(crate) fn text_of_a_field(ty: &Ty) -> Option<&str> {
     let mut ty = ty;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, .. } => match a_viewed_buffer(name) {
-            true => Some(nikaia_std::block::Text::from(name.to_string())),
+            true => Some(name),
             false => None,
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
@@ -4172,8 +4181,8 @@ pub(crate) fn flow_into(root: &str, origins: &collections::BTreeSet<(i64, String
     }
     for origin in origins.iter() {
         let found = match *nikaia_std::index::get(&walk.sources, origin) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let path = found.path.copy_owned();
-        let around = (local.path.len() as i64) <= path.len() as i64 && a_prefix(&local.path, &path);
+        let path = &found.path;
+        let around = (local.path.len() as i64) <= path.len() as i64 && a_prefix(&local.path, path);
         let beside = (local.path.len() as i64) == path.len() as i64 && a_struct_source(&found.source) && walk.bare_structs.contains(&local.at);
         if around && !beside && local.at < origin.0 { escape(origin.clone(), Escape::Outer(nikaia_std::block::Text::from(root.to_string())), walk); }
     }
@@ -4467,6 +4476,7 @@ pub(crate) fn put_by_method(root: &str, method: &str, args: &[Expr], ask: &Buffe
 }
 
 pub(crate) fn moved_origins(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
+    if ask.viewed.contains(&node_key(expr)) { return origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
     if is_the_buffer(expr, ask, &walk) { return lent_by_the_buffer(expr, ask, &walk); }
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
@@ -4497,8 +4507,9 @@ pub(crate) fn moved_tail_origins(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, 
         Stmt::Expr(value) => {
             let outer = walk.statement;
             walk.statement = last.span.start as i64;
-            let origins = moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            let mut origins = moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             walk.statement = outer;
+            for each in nikaia_std::index::or(walk.tails.get(&(last.span.start as i64)), || &none) { origins.insert(each.clone()); }
             origins
         },
         _ => none,
@@ -7030,7 +7041,7 @@ pub(crate) fn untethered_anchor(place: &str, at: i64, ask: &BufferAsk<'_, '_, '_
 pub(crate) fn part_puts(at: i64, held: &PartedLocal, taken: &[(i64, String, i64)], changed: &collections::BTreeSet<(String, i64)>, body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, plan: &mut BufferPlan) -> bool {
     let mut parts: collections::BTreeSet<String> = collections::BTreeSet::new();
     for place in held.places.iter() { parts.insert(match owned_part(place, &held.ty, ask) { Some(__nikaia_value) => __nikaia_value, None => return false }); }
-    let local = nikaia_std::block::Text::from(held.name.to_string());
+    let local = &held.name;
     let mut after: i64 = -1;
     let mut late = false;
     for block in check_visit_blocks_within(body) {
@@ -7038,7 +7049,7 @@ pub(crate) fn part_puts(at: i64, held: &PartedLocal, taken: &[(i64, String, i64)
         for stmt in block.stmts.iter() {
             let start = stmt.span.start as i64;
             if !inside {
-                if start == at && binds_name(&stmt.node, &local, ask) {
+                if start == at && binds_name(&stmt.node, local, ask) {
                     inside = true;
                     after = at;
                 }
@@ -7047,7 +7058,7 @@ pub(crate) fn part_puts(at: i64, held: &PartedLocal, taken: &[(i64, String, i64)
             let end = stmt.span.end as i64;
             late = late || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match taken.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 == at && one.2 >= start && one.2 < end && touches_a_part(&one.1, &parts) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             let changes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.1 == start && touches_a_part(&one.0, &parts) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-            if changes || uses_whole(&stmt.node, &local, &parts, ask, &mut *holes_of) {
+            if changes || uses_whole(&stmt.node, local, &parts, ask, &mut *holes_of) {
                 if late { return false; }
                 after = start;
             }

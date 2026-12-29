@@ -21,17 +21,16 @@ error[NK2305]: `t` is changed here, but `id` may point into its data and is used
     |          -- `id` is used here, after the change
     |
     = help: Use what the entry holds first, or read it afterwards with `t[1]`. Where it has to live on, take a copy with `.clone()`.
-error[NK2305]: `t` is read here, but `cut` holds one of its entries and is used later.
+error[NK2305]: `t` is changed here, but `cut` may point into its data and is used later.
    --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:37:2
     |
  36 | 	let cut = trimmed(other)
     |      --- `cut` is made here by `trimmed`
  37 | 	t.remove(1)
-    |  ^ `t` is read here
+    |  ^ `t` changes here
  38 | 	println(cut)
-    |          --- `cut` is used here, after the read
+    |          --- `cut` is used here, after the change
     |
-    = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
     = help: Use what the entry holds first, or read it afterwards with `t[1]`. Where it has to live on, take a copy with `.clone()`.
 error[NK2305]: `t` is read here, but `last` holds one of its entries and is used in the same statement.
    --> tests/a_map_read_beside_its_entry_in_use_is_refused.nika:40:20

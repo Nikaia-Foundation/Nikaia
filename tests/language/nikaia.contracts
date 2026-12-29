@@ -522,7 +522,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["e: borrowed"]
-signature = "(e: ref compiler::DefectsTerm) -> String?"
+signature = "(e: ref compiler::DefectsTerm) -> ref String?"
 
 [fn."compiler::defects_kind_named"]
 sync = "inferred"

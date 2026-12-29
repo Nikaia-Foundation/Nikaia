@@ -302,7 +302,7 @@ fn the_list_of_an_element(path: String) -> String? sync {
 		return null
 	}
 	let from = path.find("[") ?? return null
-	return path.before(from.start).clone()
+	return path.before(from.start)
 }
 
 /// What stands in the brackets of an element's path: `0`, `i`; `""` where
@@ -969,7 +969,9 @@ pub struct CheckEditPart {
 	/// than the line the edit's `span` starts on, where something other than
 	/// blanks stands before it on its line: `nikaia fix`, which holds the
 	/// text, puts the line break and the indent in front of `text` and drops
-	/// the blanks before it. -1 for a part made as written.
+	/// the blanks before it. -1 for a part made as written. -2 for one that
+	/// deletes the `ref ` before the type of the parameter `text` names,
+	/// written within `span` (#4980).
 	pub line: i64,
 }
 
@@ -1083,9 +1085,9 @@ pub struct CheckPackage {
 }
 
 /// **The names the files of a package read** (#2685): how many files read
-/// each, in a body, a constant, a field's default or a rule, and how many
-/// hold a grammar; `with_here` says whether the file being checked is among
-/// those counted.
+/// each, in a body, a constant, a field's default, a rule or a grammar,
+/// and how many hold a grammar; `with_here` says whether the file being
+/// checked is among those counted.
 pub struct CheckNamesRead {
 	pub named: collections::BTreeMap[String, i64],
 	pub grammars: i64,

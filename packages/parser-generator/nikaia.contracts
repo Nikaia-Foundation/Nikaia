@@ -2221,8 +2221,8 @@ signature = "() -> ref String"
 sync = "inferred"
 panics = false
 touches = []
-views = ["path: borrowed", "args: borrowed", "rules: borrowed", "seen: borrowed"]
-signature = "(path: ref Vec[Tok], args: ref Vec[Argument], rules: ref Vec[Rule], seen: ref Vec[String]) -> Rule?"
+views = ["path: borrowed", "args: borrowed", "rules: borrowed", "seen: borrowed", "<result>: borrowed"]
+signature = "(path: ref Vec[Tok], args: ref Vec[Argument], rules: ref Vec[Rule], seen: ref Vec[String]) -> Rule? from rules"
 
 [fn."calls_macro"]
 sync = "inferred"
@@ -4195,8 +4195,8 @@ signature = "(mut s: Stream) -> bool"
 sync = "inferred"
 panics = false
 touches = []
-views = ["p: borrowed"]
-signature = "(p: ref ModelPattern) -> ModelPattern"
+views = ["p: borrowed", "<result>: borrowed"]
+signature = "(p: ref ModelPattern) -> ModelPattern from p"
 
 [fn."punct_tok"]
 sync = "inferred"

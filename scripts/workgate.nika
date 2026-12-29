@@ -125,7 +125,7 @@ fn main() throws {
 	}
 	let mut i = 1
 	while i < args.len() {
-		let a = args[i].clone()
+		let a = args[i]
 		if a == "--bless" {
 			bless = true
 		} else if (a == "--log" || a == "--baseline") && i + 1 < args.len() {

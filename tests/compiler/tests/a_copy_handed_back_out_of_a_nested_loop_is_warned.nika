@@ -1,0 +1,59 @@
+// `NK1350` where the function finds what it copies in a loop, or in a loop
+// within one: the element of a parameter's list is a part of the parameter,
+// however deep, and a view of it can go back (#4980, ADR-views-v5 D8, D12).
+
+struct Cell {
+	text: String,
+	kind: i64,
+}
+
+struct Row {
+	cells: Vec[Cell],
+}
+
+struct Table {
+	rows: Vec[Row],
+	names: Vec[Cell],
+}
+
+fn named_in_a_list(t: ref Table, kind: i64) -> String? {
+	for c in t.names {
+		if c.kind == kind {
+			return c.text.clone()
+		}
+	}
+	return null
+}
+
+fn nested(t: Table, kind: i64) -> String? {
+	for row in t.rows {
+		for c in row.cells {
+			if c.kind == kind {
+				return c.text.clone()
+			}
+		}
+	}
+	return null
+}
+
+fn over_a_change(t: Table, kind: i64) -> String? {
+	for row in t.rows {
+		for c in row.cells {
+			if c.kind == kind {
+				return c.text.clone()
+			}
+		}
+	}
+	return null
+}
+
+fn main() throws {
+	let row = Row { cells: [Cell { text: f"c{1}", kind: 1 }] }
+	let mut t = Table { rows: [row], names: [Cell { text: f"n{2}", kind: 2 }] }
+	println(named_in_a_list(t, 2) ?? "none")
+	println(nested(t, 1) ?? "none")
+	println(nested(t, 3) ?? "none")
+	let kept = over_a_change(t, 1)
+	t.rows.clear()
+	println(kept ?? "none")
+}

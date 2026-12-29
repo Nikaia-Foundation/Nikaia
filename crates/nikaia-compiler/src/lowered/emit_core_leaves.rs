@@ -6,7 +6,7 @@
 pub(crate) fn emit_leaf_wrapped(sites: &collections::BTreeMap<i64, FactWrap>, at: i64) -> Result<(String, String), nikaia_std::error::Thrown<EmitRefused>> {
     if !sites.contains_key(&at) { return Ok(emit_two("", "")); }
     let held = match sites.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(emit_two("", "")) };
-    Ok(emit_around_held(&held)?)
+    Ok(emit_around_held(held)?)
 }
 
 pub(crate) fn emit_leaf_bare_key(index: &Expr) -> bool { matches!(index, Expr::Variable(_, _) | Expr::Field { .. } | Expr::LitInt { .. } | Expr::LitChar(_, _) | Expr::LitBool(_, _)) }
@@ -788,7 +788,7 @@ impl EmitState {
                     }
                     let parsed = match self.template_holes.get(&(site, nikaia_std::block::Text::from(expr.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 1 + nikaia_std::block::room(__nikaia_f0), "{}(", __nikaia_f0));
-                    self.emit_expr(world, walk, out, host, &parsed, depth, flow, scope)?;
+                    self.emit_expr(world, walk, out, host, parsed, depth, flow, scope)?;
                     out.push(").render_into(&mut __html);\n");
                 },
                 Segment::For { binding, collection, body } => {
@@ -910,7 +910,7 @@ impl EmitState {
         out.push("if ");
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)?;
         out.push(" ");
-        let then_tail = if else_block.is_none() { EmitTail::Statement } else { tail.clone() };
+        let then_tail = if else_block.is_none() { EmitTail::Statement } else { *tail };
         self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, &then_tail)?;
         if else_block.is_none() {
             let ended = view_ends_else_key(condition);

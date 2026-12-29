@@ -585,7 +585,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     if through.is_some() { state.a_change_through_a_reading_pointer(world, receiver, span); } else {
         state.a_clone_to_change(world, receiver);
         let root: String = nikaia_std::block::Text::from(match rooted { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
-        state.a_changed_binding_says_mut(&root, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 19 + nikaia_std::block::room(__nikaia_f0), "changed here, by `{}`", __nikaia_f0), span.clone());
+        state.a_changed_binding_says_mut(&root, &state.changed_place(world, &root, receiver), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 19 + nikaia_std::block::room(__nikaia_f0), "changed here, by `{}`", __nikaia_f0), span.clone());
         state.a_shared_name_changed_in_parallel(&root, span);
     }
     if an_element_beneath(receiver) || check_core_method_a_part(receiver) { state.facts.changed_elements.insert(id_of(receiver) as i64); }
@@ -1524,7 +1524,7 @@ pub(crate) fn check_core_method_changes_a_choice(state: &mut CheckState, world: 
         let leaf = *leaf;
         let root = match state.rooted_at(world, leaf) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let at = check_span_at(world, leaf, span);
-        state.a_changed_binding_says_mut(&root, "changed here", at);
+        state.a_changed_binding_says_mut(&root, &state.changed_place(world, &root, leaf), "changed here", at);
     }
 }
 

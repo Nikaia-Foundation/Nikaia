@@ -1,0 +1,42 @@
+// Handing on a `ref` parameter hands on the reference: the value stays its
+// owner's, so a view of it is read afterwards.
+
+struct Node {
+	name: String,
+	next: Vec[Node],
+}
+
+fn tail(node: ref Node) -> ref Node? from node {
+	return node.next.iter().last()
+}
+
+fn first(node: ref Node) -> ref Node from node {
+	return node
+}
+
+fn plain(node: ref Node, mut out: Vec[ref Node]) -> i64 {
+	let t = tail(node)
+	out.push(node)
+	return t?.name?.bytes?.len() ?? 0
+}
+
+fn whole(node: ref Node, mut out: Vec[ref Node]) -> i64 {
+	let t = first(node)
+	out.push(node)
+	return t.name.bytes.len()
+}
+
+fn past(node: ref Node, mut out: Vec[ref Node]) -> i64 {
+	let t = tail(node) ?? return 0
+	out.push(node)
+	return t.name.bytes.len()
+}
+
+fn main() throws {
+	let n = Node { name: f"a{1}", next: [Node { name: f"bc{1}", next: [] }] }
+	let mut out: Vec[ref Node] = []
+	println(plain(n, out))
+	println(whole(n, out))
+	println(past(n, out))
+	println(out.len())
+}

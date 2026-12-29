@@ -1,0 +1,95 @@
+// No `NK1350` at a copy a function hands back where a caller keeps a part of
+// the result, or reads it after the argument changed (#4980): each function
+// is one way a caller does so.
+
+use std::collections
+
+struct Node {
+	name: String,
+	items: Vec[String],
+	size: i64,
+}
+
+enum Shape {
+	Named(String),
+	Empty,
+}
+
+struct Table {
+	nodes: collections::BTreeMap[String, Node],
+}
+
+// The whole result is bound, and a list keeps it under a second name.
+fn whole_kept(node: Node) -> Node {
+	return node.clone()
+}
+
+// An arm binds the payload, and the list keeps it.
+fn payload_kept(shape: Shape) -> Shape {
+	return shape.clone()
+}
+
+// A part of it is given to a list.
+fn part_kept(node: Node) -> Node {
+	return node.clone()
+}
+
+// The caller hands back a field of it.
+fn field_returned(node: Node) -> Node {
+	return node.clone()
+}
+
+fn name_of(node: Node) -> String {
+	let seen = field_returned(node)
+	return seen.name
+}
+
+// A view of the result is read after the argument changed.
+fn seen_later(node: Node) -> Node {
+	return node.clone()
+}
+
+fn size_of(node: Node) -> Node {
+	return node
+}
+
+// A closure keeps it.
+fn in_a_closure(node: Node) -> Node {
+	return node.clone()
+}
+
+// A map entry (#4177).
+fn entry(table: Table, name: String) -> Node? {
+	return table.nodes[name]?.clone()
+}
+
+fn main() throws {
+	let mut out: Vec[String] = []
+	let mut node = Node { name: "n", items: ["a", "b"], size: 2 }
+	let one = whole_kept(node)
+	let named = one
+	let mut kept: Vec[Node] = []
+	kept.push(named)
+	println(kept.len())
+	let shape = Shape::Named("p")
+	match payload_kept(shape) {
+		Shape::Named(text) => out.push(text),
+		Shape::Empty => {},
+	}
+	match payload_kept(Shape::Empty) {
+		Shape::Named(text) => out.push(text),
+		Shape::Empty => println("empty"),
+	}
+	out.push(part_kept(node).name)
+	out.push(name_of(node))
+	let three = seen_later(node)
+	let view = size_of(three)
+	node.size = 5
+	println(view.size)
+	let sizes = [1, 2].iter().map(fn(_) { in_a_closure(node) }).collect()
+	println(sizes.len())
+	let mut table = Table { nodes: collections::BTreeMap() }
+	table.nodes.insert("n", node)
+	println(entry(table, "n")?.size ?? 0)
+	println(out.join(","))
+}

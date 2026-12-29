@@ -22,3 +22,11 @@ main.nika:173: A `main`: not recursive
 stack: A 4 B 0 C 0 D 9 E 8 of 21 functions
 stack: of E, 8 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
 Checked main.nika
+warning[NK1350]: `inner` hands back a copy of `term`, and every caller only reads it.
+   --> main.nika:21:25
+    |
+ 21 | 		Term::Many(one) => one.clone(),
+    |                         ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `term`.

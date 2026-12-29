@@ -708,7 +708,7 @@ fn wait_order_method(
 	method: String,
 ) sync {
 	let site = walk.ends[id].site.clone()
-	let name = walk.ends[id].name.clone()
+	let name = walk.ends[id].name
 	match walk.ends[id].kind {
 		WaitOrderKind::Receiver => {
 			if method == "recv" {
@@ -881,7 +881,7 @@ fn wait_order_edges(walk: ref WaitOrderWalk) -> Vec[WaitOrderEdge] sync {
 	let mut edges: Vec[WaitOrderEdge] = []
 	let mut at = 0
 	while at < walk.events.len() {
-		let wait = walk.events[at].clone()
+		let wait = walk.events[at]
 		at += 1
 		match wait.step {
 			WaitOrderStep::Wait => {},

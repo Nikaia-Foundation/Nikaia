@@ -1,0 +1,54 @@
+// The copy a `pub` function of a package hands back is not said (`NK1350`,
+// #4980, ADR-views-v5 D10): a caller outside may keep the result. The copy of
+// a private function beside it, whose one caller only reads it, is.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn lib_source() -> String {
+	let lines = ["pub struct Node {",
+		"\tpub name: String,",
+		"\tpub size: i64,",
+		"}",
+		"",
+		"pub fn open(node: Node) -> Node {",
+		"\treturn node.clone()",
+		"}",
+		"",
+		"fn closed(node: Node) -> Node {",
+		"\treturn node.clone()",
+		"}",
+		"",
+		"pub fn sum(node: Node) -> i64 {",
+		"\tif closed(node).size > 1 { return 1 }",
+		"\tif open(node).size > 0 { return 2 }",
+		"\treturn 0",
+		"}",]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/lib.nika", tmp, lib_source())
+	let ran = process::command(
+		toolchain(),
+		["check", "src/lib.nika"],
+	).dir(tmp.join("lib").path().to_text()).run()
+	println(f"exit {ran.code}")
+	for line in ran.stderr.lines() {
+		if line.contains("NK1350") {
+			println(line.trim())
+		}
+	}
+}

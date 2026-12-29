@@ -283,7 +283,7 @@ impl CheckState {
 		if self.borrowing_self
 			&& check_references_is_self(world, given_expr)
 			&& check_steps_fits(self, unviewed_type(found), want) {
-			self.a_change_noted("self")
+			self.a_change_noted("self", "self")
 			self.facts.mut_args.insert(id_of(given_expr) as i64)
 			self.facts.reborrowed_args.insert(id_of(given_expr) as i64)
 			return true
@@ -317,7 +317,10 @@ impl CheckState {
 			// which a task may not do (ADR-async-v7 D7).
 			let handed_on: String? = self.rooted_at(world, given_expr)
 			if handed_on != null {
-				self.a_change_noted(handed_on ?? "")
+				self.a_change_noted(
+					handed_on ?? "",
+					self.changed_place(world, handed_on ?? "", given_expr),
+				)
 			}
 			check_narrow_lent_on(self, given_expr)
 			self.facts.relent_args.insert(id_of(given_expr) as i64)
@@ -331,6 +334,7 @@ impl CheckState {
 			let changed: String = root ?? ""
 			self.a_changed_binding_says_mut(
 				changed,
+				self.changed_place(world, changed, given_expr),
 				"handed to a `mut` parameter here",
 				check_span_at(world, given_expr, span),
 			)
@@ -386,6 +390,7 @@ impl CheckState {
 	) -> bool sync {
 		let name = self.a_lent_text_parameter(world, given, found, want) ?? return false
 		self.a_changed_binding_says_mut(
+			name,
 			name,
 			"handed to a `mut` parameter here",
 			check_span_at(world, given, span),

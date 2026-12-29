@@ -159,7 +159,7 @@ pub(crate) fn check_core_args_let_lambda(state: &CheckState, world: &CheckWorld<
             let name = *name;
             let local = match state.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let closure = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(node_key(&closure))
+            Some(node_key(closure))
         },
         _ => None,
     }
@@ -538,7 +538,7 @@ pub(crate) fn check_core_args_lambda_untold(state: &mut CheckState, world: &Chec
     let declared: Vec<Ty> = expected_arguments(match callee { Some(__nikaia_value) => __nikaia_value, None => return });
     let written = match declared.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let want = substitute(wanted, bound);
-    if a_function_type(&written) || !a_function_type(&want) { return; }
+    if a_function_type(written) || !a_function_type(&want) { return; }
     let name: String = match arg {
         Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(n).to_string()) },
         _ => return,
@@ -1300,9 +1300,9 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || Ty::Unknown);
-            if check_core_is_code(&first) && check_steps_fits(state, &first, &wanted) { as_declared = Some(wanted); }
+            if check_core_is_code(first) && check_steps_fits(state, first, &wanted) { as_declared = Some(wanted); }
         }
-        let mut found: Ty = if as_declared.is_some() { as_declared.unwrap() } else if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, &first, (declared).as_ref()) };
+        let mut found: Ty = if as_declared.is_some() { as_declared.unwrap() } else if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, first, (declared).as_ref()) };
         found = check_core_code_as_kept(&state, world, item, found);
         if check_core_args_code_made_as(&state, world, item, &found, (code).as_ref()) {
             found = nikaia_std::index::or(match code.as_ref() {

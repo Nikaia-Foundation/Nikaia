@@ -46,7 +46,7 @@ fn emit_match_else_unreachable(world: ref EmitWorld, arms: ref Vec[MatchArm]) ->
 		}
 		let first = emit_text(world, path[0])
 		if owner == "" {
-			owner = first.clone()
+			owner = first
 		} else if owner != first {
 			return false
 		}
@@ -79,16 +79,16 @@ fn emit_match_else_unreachable(world: ref EmitWorld, arms: ref Vec[MatchArm]) ->
 /// The path of a pattern that matches a variant whatever its values are:
 /// `Bad::Neg`, `Msg::Write(text)` with only bindings and `_` inside, and
 /// `Msg::Move { x, .. }` with only bindings.
-fn emit_match_whole_variant(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
+fn emit_match_whole_variant(pattern: MatchPattern) -> Vec[winnow_grammar::Symbol]? {
 	return match pattern {
-		MatchPattern::Path(path) => path.clone(),
+		MatchPattern::Path(path) => path,
 		MatchPattern::Tuple { path, parts } => {
 			for part in parts {
 				if !emit_match_binds_whole(part) {
 					return null
 				}
 			}
-			path.clone()
+			path
 		},
 		MatchPattern::Named { path, fields, .. } => {
 			for field in fields {
@@ -96,7 +96,7 @@ fn emit_match_whole_variant(pattern: ref MatchPattern) -> Vec[winnow_grammar::Sy
 					return null
 				}
 			}
-			path.clone()
+			path
 		},
 		else => null,
 	}
@@ -718,7 +718,7 @@ impl EmitState {
 						if i > 0 {
 							out.push(" | ")
 						}
-						let own = sets[i].clone()
+						let own = sets[i]
 						i += 1
 						if own.len() > 0 {
 							let written: i64? = self.emit_core_set_pattern_written(
@@ -1954,7 +1954,7 @@ impl EmitState {
 					bare = (opened.strip_suffix(">") ?? "").clone()
 				}
 				inside = flow with { caught_named: own }
-				let named_member: String? = member.clone()
+				let named_member: String? = member
 				inside_scope = scope.clone() with {
 					caught_member: named_member,
 					caught_boxed: [],
@@ -2707,7 +2707,7 @@ impl EmitState {
 }
 
 /// A pattern that binds one of its own parts and nothing else (#4875).
-fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: ref String) -> String {
+fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: String) -> String {
 	let mut out: String = ""
 	match pattern {
 		MatchPattern::Tuple { path, parts } => {
@@ -2807,8 +2807,8 @@ fn emit_kind_narrowed(read: String) -> (String, String) {
 	if parts.len() != 2 {
 		return ("", "")
 	}
-	let parameter = parts[0].clone()
-	let case = parts[1].clone()
+	let parameter = parts[0]
+	let case = parts[1]
 	let close: String = ").unwrap()"
 	if case == "Text" {
 		return (f"nikaia_std::kind::text::<{parameter}>(&", close)

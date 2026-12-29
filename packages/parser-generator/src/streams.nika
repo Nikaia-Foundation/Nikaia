@@ -208,7 +208,7 @@ fn stream_step(
 	rules: ref collections::HashMap[String, Rule],
 	stream: String,
 ) -> StreamStep throws {
-	let name = rule.name.clone()
+	let name = rule.name
 	if rule.variants.len() != 1 {
 		throw stream_err(
 			stream,
@@ -226,7 +226,7 @@ fn stream_step(
 			)
 		}
 	}
-	let v = rule.variants[0].clone()
+	let v = rule.variants[0]
 	if v.with_span || rule.label != null || v.label != null {
 		throw stream_err(
 			stream,
@@ -382,7 +382,7 @@ fn stream_crossings(
 	g: ref GrammarDefinition,
 	stream: String,
 ) -> Crossings throws {
-	let v = rule.variants[0].clone()
+	let v = rule.variants[0]
 	let mut action: collections::HashSet[String] = collections::HashSet()
 	idents_of_tokens(v.action, action)
 	// What is used after the prefix: by the path element (a fold's item

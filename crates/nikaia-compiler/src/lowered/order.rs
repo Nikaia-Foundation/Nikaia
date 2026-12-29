@@ -792,9 +792,9 @@ pub fn par_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerConte
     let sites = par_sites(items, names, &mut *fanned, &mut *pauses);
     let mut at: i64 = 0;
     while at < sites.len() as i64 {
-        let key = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&sites, (at) as usize) }.function.to_string());
+        let key = &unsafe { nikaia_std::proven::read(&sites, (at) as usize) }.function;
         let mut count: i64 = 0;
-        while unsafe { nikaia_std::proven::add::<i64>(at, count) } < sites.len() as i64 && unsafe { nikaia_std::proven::read(&sites, (nikaia_std::proven::add::<i64>(at, count)) as usize) }.function == key { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
+        while unsafe { nikaia_std::proven::add::<i64>(at, count) } < sites.len() as i64 && unsafe { nikaia_std::proven::read(&sites, (nikaia_std::proven::add::<i64>(at, count)) as usize) }.function == *key { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
         let noun = if count == 1 { "call" } else { "calls" };
         out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = count, __nikaia_f2 = noun] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}: {} `par_iter` {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         for k in 0..count {

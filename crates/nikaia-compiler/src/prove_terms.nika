@@ -779,14 +779,14 @@ fn claim_parts_into(
 /// enum without data named `s`. The solver's variable is `s` itself, so
 /// what drops the facts of `s` drops these too; `lin_term` never reads the
 /// marked name, so a value name is never summed or ordered.
-fn value_key(name: ref String) -> String {
+fn value_key(name: String) -> String {
 	return f"{name} ="
 }
 
 /// **The name of a value constant among the pinned names**
 /// (ADR-prover-opaque-values-v1 D2): an enum's case, `=case Kind::A`, its
 /// place among its type's cases, which the walk pins.
-fn case_key(path: ref String) -> String {
+fn case_key(path: String) -> String {
 	return f"=case {path}"
 }
 
@@ -865,7 +865,7 @@ fn value_operand(
 /// its bytes as a number, and their count in the lowest three bits, so two
 /// different texts are two different numbers. A text of more than seven
 /// bytes has no number here and is not read.
-fn text_constant(text: ref String) -> i64? {
+fn text_constant(text: String) -> i64? {
 	if text.bytes.len() > 7 {
 		return null
 	}

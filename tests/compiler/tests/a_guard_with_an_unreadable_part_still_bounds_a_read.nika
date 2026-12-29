@@ -5,11 +5,11 @@
 // precondition holds at the call; the same after `if xs.is_empty() ...`.
 // Before, both guards gave no fact and both calls were refused (NK1300).
 
-fn wanted(key: ref str) -> bool {
+fn wanted(key: String) -> bool {
 	return key.starts_with("x")
 }
 
-fn g(key: ref str, xs: ref Vec[i64]) -> i64 {
+fn g(key: String, xs: ref Vec[i64]) -> i64 {
 	if !wanted(key) || xs.len() == 0 || xs.len() > 100 {
 		return -1
 	}

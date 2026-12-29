@@ -2055,12 +2055,12 @@ impl EmitState {
 				world,
 				name,
 			)) { emit_text(world, name) } else {
-				self.emit_call_required(emit_text(world, name))
+				self.emit_call_required(emit_text(world, name))?.clone()
 			},
 			Expr::Path(segments, _) => self.emit_call_required(unaliased_in(
 				world.aliases,
 				emit_arg_joined(world, segments),
-			)),
+			))?.clone(),
 			else => null,
 		}
 	}
@@ -2070,7 +2070,7 @@ impl EmitState {
 		if contract.requires.len() == 0 {
 			return null
 		}
-		return qualified.clone()
+		return qualified
 	}
 
 	/// An `assert`: a claim checked here unless it was proved (ADR-269 D2, D4).
@@ -5645,7 +5645,7 @@ impl EmitState {
 					written = emit_copy_own_name(copy ?? "")
 				}
 			}
-			out.push(f".{written}")
+			out.push(f".{escaped_name(written)}")
 			// **The copy for a build-time receiver** (ADR-specialization-1
 			// D1, #4115): inside a copy, the one for that copy's values.
 			let value_copy: String? = self.emit_call_method_copy(walk, on_node)
@@ -9049,7 +9049,7 @@ impl EmitState {
 		// before it reads the lambda's body, as a list's loop does.
 		let applied = !line
 		if applied && steps.len() > 0 {
-			lets.push("fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } ")
+			lets.push(f"fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R {{ f(item) }} ")
 		}
 		let mut k = 0
 		for step in steps {

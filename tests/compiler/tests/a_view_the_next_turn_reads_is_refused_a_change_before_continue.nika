@@ -1,0 +1,23 @@
+// **A view made before the loop is read by the next turn, which `continue`
+// goes on with** (Part of #4980).
+
+struct WalkCjc {
+	rules: Vec[String],
+	failed: Vec[i64],
+}
+
+fn lost_cjc(mut walk: WalkCjc, at: i64) {
+	walk.rules.push(f"r{at}")
+}
+
+fn main() throws {
+	let mut walk = WalkCjc { rules: [f"a{1}", f"b{2}"], failed: [1] }
+	let first = walk.rules[0]
+	for k in 0..<3 {
+		println(f"{first} {k}")
+		if k == 1 {
+			lost_cjc(walk, k)
+			continue
+		}
+	}
+}

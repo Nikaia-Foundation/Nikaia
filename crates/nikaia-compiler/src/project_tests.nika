@@ -293,7 +293,7 @@ pub fn project_tests_tested_var() -> String {
 /// package's `contracts/` (`project_tests_contracts_copied`).
 pub fn project_tests_program_manifest(
 	root: ref fs::Path,
-	file: ref ManifestFile,
+	keep file: ref ManifestFile,
 ) -> ProjectMembersManifest {
 	let mut keys: Vec[String] = []
 	let mut paths: Vec[(String, fs::Path)] = []
@@ -369,7 +369,7 @@ fn project_tests_program_reaches(file: ref ManifestFile, text: String) -> bool {
 /// the name its manifest `file` gives, and each package and Rust crate
 /// `file` declares, one by path at its canonical directory, since the program
 /// is built elsewhere, one by version or by `git` as written.
-fn project_tests_program_toml(root: ref fs::Path, file: ref ManifestFile) -> String {
+fn project_tests_program_toml(root: ref fs::Path, keep file: ref ManifestFile) -> String {
 	let mut table = String()
 	match file.name {
 		null => {},
@@ -1039,8 +1039,8 @@ pub fn project_tests_output_outcome(
 	output: ref OutputTest,
 	own: ref fs::Path,
 	code: i64,
-	stdout: Bytes,
-	stderr: String,
+	keep stdout: Bytes,
+	keep stderr: String,
 ) -> ProjectTestsOutcome {
 	let ended_well = code == 0
 	let stopped = project_tests_stopped(code)
@@ -1085,8 +1085,8 @@ fn project_tests_stopped(code: i64) -> bool {
 /// with exit `code`, ended successfully.
 pub fn project_tests_block_outcome(
 	code: i64,
-	stdout: Bytes,
-	stderr: String,
+	keep stdout: Bytes,
+	keep stderr: String,
 ) -> ProjectTestsOutcome {
 	let ended_well = code == 0
 	return ProjectTestsOutcome {
@@ -1136,8 +1136,8 @@ fn project_tests_refused_outcome(program: ref ProgramTest, stderr: String) -> Pr
 fn project_tests_ran_outcome(
 	program: ref ProgramTest,
 	code: i64,
-	stdout: Bytes,
-	said: String,
+	keep stdout: Bytes,
+	keep said: String,
 ) -> ProjectTestsOutcome {
 	let ended_well = code == 0
 	let stopped = project_tests_stopped(code)
@@ -1199,7 +1199,7 @@ fn project_tests_line_difference(
 /// **What a stream written in any order got wrong**, in words: the lines it
 /// lacks and those it holds beyond its expectation (ADR-races-v1 D8).
 fn project_tests_unordered_said(
-	stream: ref str,
+	stream: String,
 	missing: ref Vec[String],
 	extra: ref Vec[String],
 ) -> String {
@@ -1227,8 +1227,8 @@ fn project_tests_lines_outcome[H: ProjectTestsProgramHost](
 	own: ref fs::Path,
 	main: ref fs::Path,
 	code: i64,
-	stdout: Bytes,
-	said: String,
+	keep stdout: Bytes,
+	keep said: String,
 ) -> ProjectTestsOutcome throws {
 	let outcome = project_tests_ran_outcome(program, code, stdout.clone(), said.clone())
 	if outcome.passed {
@@ -1370,7 +1370,7 @@ fn project_tests_process_limit() -> i64 {
 /// **A test program that ran into its cap on processes** (#1919): it
 /// failed, whatever it printed, and says so first on standard error, with
 /// the switch that sets the cap.
-fn project_tests_capped_outcome(cap: i64, stdout: Bytes, said: String) -> ProjectTestsOutcome {
+fn project_tests_capped_outcome(cap: i64, keep stdout: Bytes, said: String) -> ProjectTestsOutcome {
 	let shown = f"ran into its cap of {cap} processes and threads (NIKAIA_TEST_PROCESS_LIMIT): a fork or a thread past it was refused, and every process it started was ended\n{said}"
 	return ProjectTestsOutcome {
 		ended_well: false,
@@ -1408,7 +1408,7 @@ fn project_tests_build_time_limit() -> i64 {
 
 /// **A test program that ran past its time limit** (#1672): it failed,
 /// whatever it printed, and says so first on standard error.
-fn project_tests_timed_out_outcome(limit: i64, stdout: Bytes, said: String) -> ProjectTestsOutcome {
+fn project_tests_timed_out_outcome(limit: i64, keep stdout: Bytes, said: String) -> ProjectTestsOutcome {
 	let shown = f"timed out after {limit} s\n{said}"
 	return ProjectTestsOutcome {
 		ended_well: false,
@@ -1675,7 +1675,7 @@ fn project_tests_listed(
 	programs: ref Vec[ProgramTest],
 	root: ref fs::Path,
 	shared: ref fs::Path,
-	file: ref ManifestFile,
+	keep file: ref ManifestFile,
 	manifest: String,
 ) -> String throws {
 	let mut lines: Vec[String] = []
@@ -2193,7 +2193,7 @@ fn project_tests_prepared[H: ProjectTestsProgramHost](
 /// package `file` describes, and that package's name and version, a comment
 /// line each (`modules_stands`). The copy is `src/main.nika` of a package no
 /// reader has.
-fn project_tests_stands(file: ref ManifestFile, name: String) -> String {
+fn project_tests_stands(keep file: ref ManifestFile, name: String) -> String {
 	return f"{MODULES_STANDS}\n# tests/{name}.nika\n# {file.name ?? ""}\n# {file.version}\n"
 }
 
@@ -2778,7 +2778,7 @@ pub trait ProjectTestsHost {
 /// `NAME.stderr` made where `stderr` does): the failure, where it failed.
 pub fn project_tests_program_done(
 	program: ref ProgramTest,
-	outcomes: Vec[(String, ProjectTestsOutcome)],
+	keep outcomes: Vec[(String, ProjectTestsOutcome)],
 	bless: bool,
 	stderr: bool,
 ) -> ProjectTestsFailed? throws {
@@ -3085,7 +3085,7 @@ fn project_tests_last_kept(at: ref ProjectTestsLastAt?) -> ProjectTestRun? {
 }
 
 // `outcome` where it passed: a kept run that no longer does is run again.
-fn project_tests_stood(outcome: ProjectTestsOutcome) -> ProjectTestsOutcome? {
+fn project_tests_stood(keep outcome: ProjectTestsOutcome) -> ProjectTestsOutcome? {
 	if outcome.passed {
 		return outcome
 	}

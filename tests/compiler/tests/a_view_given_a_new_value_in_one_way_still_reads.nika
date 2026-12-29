@@ -1,0 +1,29 @@
+// **A new value in one way of an `if` only leaves the other way reading the
+// old one** (Part of #4980): the list may not take the row while `v` may still
+// view it afterwards.
+
+struct RowNvo {
+	name: String,
+	n: i64,
+}
+
+struct ViewNvo {
+	row: ref RowNvo,
+}
+
+fn main() throws {
+	let first = RowNvo { name: f"a{1}", n: 1 }
+	let second = RowNvo { name: f"b{1}", n: 2 }
+	let mut v = ViewNvo { row: first }
+	let mut kept: Vec[RowNvo] = []
+	if v.row.n == 1 {
+		let own = RowNvo { name: f"c{1}", n: 3 }
+		v = ViewNvo { row: own }
+		println(v.row.name)
+		kept.push(own)
+	}
+	if kept.len() == 1 {
+		v = ViewNvo { row: second }
+	}
+	println(f"{v.row.name} {kept[0].name}")
+}

@@ -1,0 +1,49 @@
+// **A choice handed back into a `ref String?` whose arms are a place's text
+// and a call that answers a view**: each arm is the option of a text view.
+// The first texts are made at run time, so none of them is a literal's.
+enum Shelf {
+	Named { title: String },
+	Within(Shelf),
+	Off,
+}
+
+struct Labels {
+	note: String?,
+}
+
+fn shelf_title(shelf: ref Shelf) -> ref String? {
+	return match shelf {
+		Shelf::Named { title } => title,
+		else => null,
+	}
+}
+
+fn shelf_title_within(shelf: ref Shelf) -> ref String? {
+	return match shelf {
+		Shelf::Named { title } => title,
+		Shelf::Within(inner) => shelf_title(inner),
+		else => null,
+	}
+}
+
+fn label_or_title(labels: ref Labels, shelf: ref Shelf, name: String) -> ref String? {
+	return match name {
+		"note" => labels.note,
+		"shelf" => shelf_title(shelf),
+		else => null,
+	}
+}
+
+fn main() throws {
+	let floor = 2
+	let inner = Shelf::Named { title: f"shelf {floor}" }
+	let shelf = Shelf::Within(inner)
+	let flat = Shelf::Named { title: f"flat {floor}" }
+	let labels = Labels { note: f"note {floor}" }
+	println(shelf_title_within(shelf) ?? "none")
+	println(shelf_title_within(flat) ?? "none")
+	println(shelf_title_within(Shelf::Off) ?? "none")
+	println(label_or_title(labels, flat, "note") ?? "none")
+	println(label_or_title(labels, flat, "shelf") ?? "none")
+	println(label_or_title(labels, flat, "b") ?? "none")
+}

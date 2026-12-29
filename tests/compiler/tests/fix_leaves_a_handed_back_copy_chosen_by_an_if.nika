@@ -1,0 +1,37 @@
+// A copy handed back that an `if` or a `match` picks for a reader,
+// `long_name(if c { f(n) } else { "" })`, is only read there: `nikaia fix`
+// deletes it and writes no `.clone()` into the arm. An arm whose call is given
+// a value made for it, or arms that call two functions, keep their copies
+// (ADR-views-v5 D12, NK1245).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Node {\n    name: String,\n}\n\nstruct Pair {\n    left: Node,\n    right: Node,\n}\n\nfn made(name: String) -> Node {\n    return Node { name: f\"{name}!\" }\n}\n\nfn name_of_one(node: Node) -> String {\n    return node.name.clone()\n}\n\nfn name_of_made(node: Node) -> String {\n    return node.name.clone()\n}\n\nfn first_name(pair: Pair) -> String {\n    return pair.left.name.clone()\n}\n\nfn second_name(pair: Pair) -> String {\n    return pair.right.name.clone()\n}\n\nfn long_name(text: String) -> bool {\n    return text.bytes.len() > 3\n}\n\nfn main() throws {\n    let several = f\"{1}\" == \"1\"\n    let node = Node { name: f\"n{1}\" }\n    let other = Node { name: f\"o{1}\" }\n    println(long_name(if several { name_of_one(node) } else { \"\" }))\n    println(long_name(if several { name_of_one(node) } else { name_of_one(other) }))\n    println(if several { name_of_one(node) } else { \"none\" })\n    println(f\"<{if several { name_of_one(node) } else { name_of_one(other) }}>\")\n    println(long_name(match several {\n        true => name_of_one(node),\n        false => \"none\",\n    }))\n    println((if several { name_of_one(node) } else { \"none\" }) == \"n1\")\n    let pair = Pair { left: Node { name: f\"l{1}\" }, right: Node { name: f\"r{1}\" } }\n    println(long_name(if several { name_of_made(made(node.name)) } else { \"\" }))\n    println(if several { first_name(pair) } else { second_name(pair) })\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

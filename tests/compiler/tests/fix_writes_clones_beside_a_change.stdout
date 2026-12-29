@@ -1,0 +1,24 @@
+fix: TMP/main.nika:4: NK1350: deleted `.clone()`
+TMP/main.nika:7: NK1350: deleted `.clone()`
+struct Walk { name: String, rules: Vec[String], seen: i64 }
+
+fn run(mut walk: Walk) {
+    let name = walk.name
+    walk.seen += name.bytes.len()
+    walk.seen += 1
+    for rule in walk.rules {
+        walk.seen += rule.bytes.len()
+    }
+    let kept = walk.name.clone()
+    walk.name.push('x')
+    walk.seen += kept.bytes.len()
+}
+
+fn main() throws {
+    let mut walk = Walk { name: f"a{1}", rules: ["ab", "cd"], seen: 0 }
+    run(walk)
+    println(f"{walk.seen} {walk.name}")
+}
+check: Checked TMP/main.nika
+same output: true
+9 a1x

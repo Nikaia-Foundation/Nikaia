@@ -1,0 +1,41 @@
+// ADR-279 D12, #4956: `d.held ?? "literal"` over a field of a `mut` parameter
+// reads the caller's text in place, as `d.held ?? return` does. It was taken
+// out of the parameter: an internal compiler error (NK1343), or a refusal
+// (NK2105) where the parameter is used again.
+struct Desk { held: String?, inner: Inner, seen: i64 }
+
+struct Inner { word: String? }
+
+fn poke(mut desk: Desk) { desk.seen += 1 }
+
+// Another field changes while the text is read.
+fn beside(mut desk: Desk) {
+	let held = desk.held ?? "none"
+	desk.seen += held.bytes.len()
+}
+
+// The parameter is handed on after the last read, on each turn of a loop.
+fn handed_on(mut desk: Desk) {
+	for _ in 0..<2 {
+		let held = desk.held ?? ""
+		desk.seen += held.bytes.len()
+		poke(desk)
+	}
+}
+
+// A field of a field, and one changed after the last read.
+fn deeper(mut desk: Desk) -> i64 {
+	let word = desk.inner.word ?? "no word"
+	let long = word.bytes.len() as i64
+	desk.inner.word = "changed"
+	return long
+}
+
+fn main() throws {
+	let mut desk = Desk { held: f"ab{1}", inner: Inner { word: null }, seen: 0 }
+	beside(desk)
+	handed_on(desk)
+	let long = deeper(desk)
+	println(f"{desk.seen} {long}")
+	println(f"{desk.held ?? "none"} {desk.inner.word ?? "none"}")
+}

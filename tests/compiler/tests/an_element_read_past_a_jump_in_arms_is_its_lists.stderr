@@ -23,6 +23,15 @@ error[NK1131]: You can't give away `v` here: it is an element of `all`, which ke
     |
     = note: `all.first()` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
     = help: Write `v.clone()` for a copy.
+error[NK1102]: `Vec::push` expects `value` to be an `E` of its own here, but you're passing a view of an `E`.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:24:2
+    |
+ 24 | 	q.push(v)
+    |  ^^^^^^^^^
+    |
+    = note: This is a view: it points into an `E` that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs an `E` of its own.
+    = help: Write `.clone()` to copy it here.
 error[NK1131]: You can't give away `v` here: it is an element of `all`, which keeps it.
    --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:34:2
     |
@@ -113,4 +122,4 @@ error[NK1102]: This keeps an `S` of its own, and a list's `first` or `last` is a
     |
     = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
     = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
-13 type errors
+14 type errors

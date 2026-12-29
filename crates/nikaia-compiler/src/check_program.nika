@@ -116,7 +116,9 @@ fn check_program_impl[H: CheckHost](
 	for method in methods {
 		state.enclosing = outer.clone()
 		state.subject_arguments = arguments.clone()
+		if inherent { state.a_hand_back_entered(world, method.node) }
 		check_function_function(state, world, host, method.node, method.span, named, inherent)
+		state.flow.hand_backs.inside = ""
 	}
 	state.enclosing.clear()
 	state.subject_arguments = []
@@ -142,6 +144,7 @@ fn check_program_program[H: CheckHost](
 	// declaration says, so with the declarations too.
 	check_literals_parameter_words(state, world)
 	check_handed_c_owned(state, world)
+	state.copies_handed_back_found(world)
 	for item in world.here.items {
 		match item.node {
 			// Walked by `item_constants` above, in a frame that stays.
@@ -156,7 +159,9 @@ fn check_program_program[H: CheckHost](
 				state.an_entry_point(world, item.node, item.span, false)
 				// **`main`'s parameters are the command line** (ADR-cli-v1 D2).
 				state.main_parameters(world, item.node, item.span)
+				state.a_hand_back_entered(world, item.node)
 				check_function_function(state, world, host, item.node, item.span, null, false)
+				state.flow.hand_backs.inside = ""
 			},
 			Item::Struct { fields, .. } => {
 				for field in fields {
@@ -235,6 +240,7 @@ fn check_program_program[H: CheckHost](
 	state.code_parameters_that_change(check_program_trait_methods(world))
 	// **Tasks may not wait on each other in a circle** (ADR-wait-order-v1).
 	wait_order_check(state, world)
+	state.copies_handed_back_said(world)
 }
 
 /// **Each trait method an `impl` of this file writes, by the trait method it
@@ -478,7 +484,7 @@ fn check_program_slot_calls_said(mut state: CheckState, world: ref CheckWorld) s
 				}
 				let said = check_program_slot_calls(state, world, written)
 				if said.len() > 0 {
-					state.facts.slot_calls.insert(written.clone(), said)
+					state.facts.slot_calls.insert(written, said)
 				}
 			},
 			else => {},
@@ -538,8 +544,8 @@ fn check_program_turns[H: CheckHost](
 	home: ref CheckWalkHome,
 	item: ref Item,
 	span: ref Span,
-	name: ref String,
-	on: ref String,
+	name: String,
+	on: String,
 	fields: ref Vec[FieldContract],
 ) sync {
 	// **A copy made for a function handed in** (ADR-function-reflection-v1 D1):

@@ -387,7 +387,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn a_pattern_names_its_fields(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &PatternTarget, fields: &[PatternField], rest: bool, span: &Span) {
-        let shown = nikaia_std::block::Text::from(target.key.to_string());
+        let shown = &target.key;
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut unknown = false;
         for each in fields.iter() {
@@ -401,24 +401,24 @@ impl CheckState {
             for field in target.fields.iter() {
                 if field.name == name {
                     known = true;
-                    self.field_is_reachable(&shown, field, span);
+                    self.field_is_reachable(shown, field, span);
                 }
             }
             if known { continue; }
             unknown = true;
             if !target.fields.is_empty() {
-                self.no_such_field(&shown, &name, &target.fields, span);
+                self.no_such_field(shown, &name, &target.fields, span);
                 continue;
             }
             let help = if target.variant { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 9 + nikaia_std::block::room(__nikaia_f0), "Write `{}`.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 56 + nikaia_std::block::room(__nikaia_f0), "Write `{} {{ .. }}`, and read the value through its methods.", __nikaia_f0) };
-            self.no_field_at_all(&shown, &name, help, span);
+            self.no_field_at_all(shown, &name, help, span);
         }
         if rest || unknown { return; }
         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut hidden = false;
         for field in target.fields.iter() {
             if named.contains(nikaia_std::index::as_text(&field.name)) { continue; }
-            if self.package_hiding(&shown, field).is_none() { missing.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field.name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); } else { hidden = true; }
+            if self.package_hiding(shown, field).is_none() { missing.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field.name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); } else { hidden = true; }
         }
         if missing.is_empty() && !hidden { return; }
         let left_out = if missing.is_empty() { String::from("fields that are private") } else if missing.len() == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&missing, (0) as usize) }] 10 + nikaia_std::block::room(__nikaia_f0), "the field {}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(missing.join(", "))] 11 + nikaia_std::block::room(__nikaia_f0), "the fields {}", __nikaia_f0) };

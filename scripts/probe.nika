@@ -79,7 +79,7 @@ fn probe_stale_note() -> String throws {
 	).run()
 	let newer: Vec[String] = found.stdout.trim().split("\n").filter(fn(l) { !l.is_empty() }).collect()
 	if newer.len() == 0 { return "" }
-	let first = newer[0].clone()
+	let first = newer[0]
 	return f"note: {exe} is older than {newer.len()} compiler source file(s) in the tree (e.g. {first}): it may predate HEAD, so build it (cargo build --profile fast -p nikaia) before reading a refusal as a defect"
 }
 

@@ -1934,10 +1934,10 @@ impl CheckState {
 	}
 
 	/// The type of the parameter `name` as its body reads it.
-	fn tail_param(ref self, scope: ref Vec[CheckLocal], name: String) -> Ty? sync {
+	fn tail_param(ref self, scope: Vec[CheckLocal], name: String) -> Ty? sync {
 		for local in scope {
 			if local.name == name {
-				return local.ty.clone()
+				return local.ty
 			}
 		}
 		return null

@@ -253,6 +253,11 @@ impl CheckState {
                 (a_get || an_end) && self.a_lent_container(world, receiver, a_get, true)
             },
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.a_lent_container(world, base, true, false) },
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let found = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                self.flow.got_off_a_loan.contains(&found.id)
+            },
             _ => false,
         }
     }
@@ -338,7 +343,7 @@ impl CheckState {
         if root == "self" { return self.borrowing_self; }
         let found = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let held = match found.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if held.kind == CheckKind::Loop { return self.flow.lent_elements.contains(&found.id); }
+        if held.kind == CheckKind::Loop { return self.flow.lent_elements.contains(&found.id) || self.a_lent_list_parameter(&held.over); }
         held.kind == CheckKind::Parameter && found.ty.is_a_view()
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

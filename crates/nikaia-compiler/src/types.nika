@@ -140,6 +140,8 @@ fn inherent_at_home(
 		else => return,
 	}
 	if declared.contains(target) || target == "Self" { return }
+	// No type to write at all: `item_types` refuses the target with `NK1135`.
+	if target == TEXT_VIEW || UNOFFERED_WIDTHS.contains(target) { return }
 	let foreign = target.contains("::")
 		|| BUILT_IN.contains(target)
 		|| library.types.contains_key(target)
@@ -340,7 +342,7 @@ fn trait_arguments_written(
 		Item::Trait { generics, .. } => bound_arguments_written(names, generics, known, span, out),
 		Item::Impl { trait_args, methods, .. } => {
 			for a in trait_args {
-				written_at(names, a, known, false, span, out)
+				argument_written(names, a, known, false, span, out)
 			}
 			for method in methods {
 				let mut here = known.clone()
@@ -362,10 +364,23 @@ fn bound_arguments_written(
 	for parameter in generics {
 		for written in parameter.bound_args {
 			for a in written {
-				written_at(names, a, known, false, span, out)
+				argument_written(names, a, known, false, span, out)
 			}
 		}
 	}
+}
+
+// A type written where no C type can stand, asked everything a declaration's is.
+fn argument_written(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	known: ref collections::BTreeSet[String],
+	a_parameter: bool,
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	written_at(names, ty, known, a_parameter, span, out)
+	widths_written(names, ty, false, span, out)
 }
 
 // **A name means one thing** (`NK1148`): a `fn`, a `struct`, an `enum`, a
@@ -679,6 +694,7 @@ fn item_types(
 			}
 		}
 		Item::Impl { target, methods, .. } => {
+			argument_written(names, target, known, true, span, out)
 			let prefix = f"{names.resolve(target.name)}::"
 			for method in methods {
 				let mut here = known.clone()
@@ -691,7 +707,17 @@ fn item_types(
 		// text says what plain text says.
 		Item::Grammar(def) => {
 			for rule in def.rules {
+				let mut here = known.clone()
+				for parameter in rule.generics {
+					here.insert(names.resolve(parameter.name).clone())
+				}
+				result_written(names, rule.ret_type, here, rule.span, out)
+				widths_written_maybe(names, rule.ret_type, false, rule.span, out)
+				for option in rule.config {
+					argument_written(names, option.ty, here, true, rule.span, out)
+				}
 				for arg in rule.args {
+					argument_written(names, arg.ty, here, true, arg.span, out)
 					types_word_by_ref(
 						names,
 						arg.ty,
@@ -715,6 +741,11 @@ fn item_types(
 					)
 				}
 			}
+		}
+		Item::Comptime { ty, value, .. } => {
+			comptime_written(names, ty, known, span, out)
+			widths_written_maybe(names, ty, false, span, out)
+			value_types(names, value, known, views, plain, span, out)
 		}
 		else => {}
 	}
@@ -1193,7 +1224,9 @@ fn types_plain_enums(
 
 // **An integer's width where it is written** (Part I 2.2, ADR-285 D38): Rust's
 // other widths only at the C boundary (`NK1135` elsewhere), and `int`, whose
-// representation is the compiler's choice, never there (`NK1262`).
+// representation is the compiler's choice, never there (`NK1262`). **And
+// `str`**, the compiler's own noun for a view of text (ADR-184 D2), by the
+// same rule; `written_ty` reads it as `String`, so nothing follows from it.
 fn widths_written(
 	names: ref winnow_grammar::InternerContext,
 	ty: ref Type,
@@ -1222,6 +1255,16 @@ fn widths_written(
 		))
 		return
 	}
+	if !at_c && name == TEXT_VIEW {
+		out.push(refusal(
+			"NK1135",
+			span.clone(),
+			"There's no type called `str`.",
+			["Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2)."],
+			"Write `String`.",
+		))
+		return
+	}
 	// **A vector's lanes may be 8 and 16 bits wide** (ADR-377 D1): `i8`,
 	// `u16` and `i16` are lane types there, and only there.
 	let lanes = name == "simd::Fixed" || name == "simd::Lanes" || name == "simd::Mask"
@@ -1243,6 +1286,19 @@ fn widths_written_maybe(
 	mut out: Vec[Finding],
 ) {
 	widths_written(names, ty ?? return, at_c, span, out)
+}
+
+// The type of a `comptime`: a run in it is a view of what the build fixed,
+// wherever it stands in the type, so it needs no length (ADR-views-v5 D11,
+// D15).
+fn comptime_written(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type?,
+	known: ref collections::BTreeSet[String],
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	written_at_the_boundary(names, ty ?? return, known, false, false, true, span, out)
 }
 
 fn maybe_written(
@@ -1303,9 +1359,10 @@ fn block_types(
 	plain: ref collections::BTreeSet[String],
 	mut out: Vec[Finding],
 ) {
+	let mut nodes: Vec[ref Expr] = []
 	for stmt in block.stmts {
 		match stmt.node {
-			Stmt::Let { ty, value, .. } => {
+			Stmt::Let { ty, .. } => {
 				maybe_written(names, ty, known, stmt.span, out)
 				types_text_by_ref_maybe(
 					names,
@@ -1336,82 +1393,66 @@ fn block_types(
 						)
 					}
 				}
-				blocks_types(names, value, known, views, plain, out)
 			}
-			Stmt::Comptime { value, .. } => blocks_types(names, value, known, views, plain, out),
-			Stmt::Expr(value) => blocks_types(names, value, known, views, plain, out),
-			Stmt::Return(value) => blocks_types(names, value ?? continue, known, views, plain, out),
-			Stmt::Assign { target, value, .. } => {
-				blocks_types(names, target, known, views, plain, out)
-				blocks_types(names, value, known, views, plain, out)
+			Stmt::Comptime { ty, .. } => {
+				comptime_written(names, ty, known, stmt.span, out)
+				widths_written_maybe(names, ty, false, stmt.span, out)
 			}
-			Stmt::For { body, .. } => block_types(names, body, known, views, plain, out),
+			Stmt::For { body, handler, .. } => {
+				block_types(names, body, known, views, plain, out)
+				match handler {
+					null => {}
+					caught => block_types(names, caught, known, views, plain, out),
+				}
+			}
 			Stmt::While { body, .. } => block_types(names, body, known, views, plain, out),
 			else => {},
 		}
+		nodes.clear()
+		check_visit_stmt_into(stmt.node, nodes)
+		nodes_types(names, nodes, known, views, plain, stmt.span, out)
 	}
 }
 
-// The blocks an expression holds, a lambda passed as an argument included.
-fn blocks_types(
+// Every type written inside a value.
+fn value_types(
 	names: ref winnow_grammar::InternerContext,
-	expr: ref Expr,
+	value: ref Expr,
 	known: ref collections::BTreeSet[String],
 	views: ref collections::BTreeSet[String],
 	plain: ref collections::BTreeSet[String],
+	span: ref Span,
 	mut out: Vec[Finding],
 ) {
-	match expr {
-		Expr::Block(block, _) => block_types(names, block, known, views, plain, out),
-		Expr::AsyncGroup(block, _, _, _, _) => block_types(names, block, known, views, plain, out),
-		Expr::Unsafe(block, _) => block_types(names, block, known, views, plain, out),
-		Expr::Closure { body, .. } => block_types(names, body, known, views, plain, out),
-		Expr::Call { func, args, config, .. } => {
-			blocks_types(names, func, known, views, plain, out)
-			for arg in args {
-				blocks_types(names, arg, known, views, plain, out)
+	nodes_types(names, check_visit_preorder(value), known, views, plain, span, out)
+}
+
+// The types a statement's expressions write: a lambda's parameters (Part I
+// 5.3), and what the blocks they hold declare, a task's lambda included.
+fn nodes_types(
+	names: ref winnow_grammar::InternerContext,
+	nodes: ref Vec[ref Expr],
+	known: ref collections::BTreeSet[String],
+	views: ref collections::BTreeSet[String],
+	plain: ref collections::BTreeSet[String],
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	let mut held: Vec[ref Block] = []
+	for node in nodes {
+		match node {
+			Expr::Closure { types, .. } => {
+				for ty in types {
+					argument_written(names, ty ?? continue, known, true, span, out)
+				}
 			}
-			for setting in config {
-				blocks_types(names, setting.value, known, views, plain, out)
-			}
+			Expr::Spawn { body, .. } => value_types(names, body, known, views, plain, span, out),
+			else => {},
 		}
-		Expr::MethodCall { receiver, args, config, .. } => {
-			blocks_types(names, receiver, known, views, plain, out)
-			for arg in args {
-				blocks_types(names, arg, known, views, plain, out)
-			}
-			for setting in config {
-				blocks_types(names, setting.value, known, views, plain, out)
-			}
-		}
-		Expr::SafeMethod { receiver, args, config, .. } => {
-			blocks_types(names, receiver, known, views, plain, out)
-			for arg in args {
-				blocks_types(names, arg, known, views, plain, out)
-			}
-			for setting in config {
-				blocks_types(names, setting.value, known, views, plain, out)
-			}
-		}
-		Expr::If { then_branch, else_branch, .. } => {
-			block_types(names, then_branch, known, views, plain, out)
-			block_types(names, else_branch ?? return, known, views, plain, out)
-		}
-		Expr::TryCatch { expr, handler, .. } => {
-			blocks_types(names, expr, known, views, plain, out)
-			block_types(names, handler, known, views, plain, out)
-		}
-		Expr::Match { arms, .. } => {
-			for arm in arms {
-				blocks_types(names, arm.body, known, views, plain, out)
-			}
-		}
-		Expr::Select(arms, _, _, _, _, _) => {
-			for arm in arms {
-				block_types(names, arm.body, known, views, plain, out)
-			}
-		}
-		else => {},
+		check_visit_own_blocks_into(node, held)
+	}
+	for block in held {
+		block_types(names, block, known, views, plain, out)
 	}
 }
 
@@ -1429,7 +1470,7 @@ fn written_foreign(
 		written_at(names, ty.generics[0], known, false, span, out)
 		return
 	}
-	written_at_the_boundary(names, ty, known, a_parameter, true, span, out)
+	written_at_the_boundary(names, ty, known, a_parameter, true, false, span, out)
 }
 
 // One written type, and the types inside it. A parameter is the one place an
@@ -1442,17 +1483,19 @@ fn written_at(
 	span: ref Span,
 	mut out: Vec[Finding],
 ) {
-	written_at_the_boundary(names, ty, known, a_parameter, false, span, out)
+	written_at_the_boundary(names, ty, known, a_parameter, false, false, span, out)
 }
 
 // The same, where `at_c` says the type stands at the C boundary: a `ref mut`
 // there is the boundary's own, and checked as the type it points at.
+// `a_comptime` says it stands in the type of a `comptime`.
 fn written_at_the_boundary(
 	names: ref winnow_grammar::InternerContext,
 	ty: ref Type,
 	known: ref collections::BTreeSet[String],
 	a_parameter: bool,
 	at_c: bool,
+	a_comptime: bool,
 	span: ref Span,
 	mut out: Vec[Finding],
 ) {
@@ -1497,6 +1540,7 @@ fn written_at_the_boundary(
 	// **A vector's lane type and count** (ADR-377 D1, D2, `NK1297`).
 	simd_written(names, name, ty, span, out)
 	if !a_parameter
+		&& !a_comptime
 		&& !ty.is_view
 		&& !ty.is_slice
 		&& ty.count == null
@@ -1517,7 +1561,7 @@ fn written_at_the_boundary(
 	}
 	if ty.is_slice {
 		for argument in ty.generics {
-			written_at(names, argument, known, false, span, out)
+			written_at_the_boundary(names, argument, known, false, false, a_comptime, span, out)
 		}
 		return
 	}
@@ -1536,7 +1580,7 @@ fn written_at_the_boundary(
 		}
 	}
 	for argument in ty.generics {
-		written_at(names, argument, known, false, span, out)
+		written_at_the_boundary(names, argument, known, false, false, a_comptime, span, out)
 	}
 	result_written(names, ty.code?.result, known, span, out)
 }

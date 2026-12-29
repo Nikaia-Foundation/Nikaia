@@ -1,0 +1,60 @@
+fix: TMP/main.nika:18: NK1350: deleted `.clone()`
+TMP/main.nika:22: NK1350: deleted `.clone()`
+TMP/main.nika:26: NK1350: deleted `.clone()`
+TMP/main.nika:43: NK1350: inserted `.clone()`
+struct Leaf {
+    name: String,
+}
+
+struct Node {
+    name: String,
+    leaf: Leaf,
+    list: Vec[i64],
+}
+
+impl Node {
+    fn titled(self) -> String {
+        return self.name.clone()
+    }
+}
+
+fn name_beside(node: Node) -> String {
+    return node.name
+}
+
+fn leaf_beside(node: Node) -> Leaf {
+    return node.leaf
+}
+
+fn list_beside(node: Node) -> Vec[i64] {
+    return node.list
+}
+
+fn main() throws {
+    let node = Node { name: f"n{1}", leaf: Leaf { name: f"l{1}" }, list: [1, 2] }
+    let other = Leaf { name: f"l{1}" }
+    let shown = name_beside(node)
+    println(shown)
+    if name_beside(node) == "n1" {
+        println("a literal")
+    }
+    println("n2" > name_beside(node))
+    println(node.titled() != other.name)
+    println(leaf_beside(node) == other)
+    println(list_beside(node) == [1, 2])
+    println(name_beside(node) == name_beside(node))
+    let mut names: Vec[String] = []
+    let kept = name_beside(node).clone()
+    names.push(kept)
+    println(names.len())
+}
+check: Checked TMP/main.nika
+same output: true
+n1
+a literal
+true
+true
+true
+true
+true
+1

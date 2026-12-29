@@ -192,9 +192,9 @@ fn a_written_absence(literal: String) -> bool {
 /// The value a recorded default of a `T?` holds: a computed one says
 /// `Option::Some(4)`, a written one `4`.
 fn a_written_present(literal: String) -> String {
-	let held = literal.strip_prefix("Option::Some(") ?? return literal.clone()
-	let present = held.strip_suffix(")") ?? return literal.clone()
-	return present.clone()
+	let held = literal.strip_prefix("Option::Some(") ?? return literal
+	let present = held.strip_suffix(")") ?? return literal
+	return present
 }
 
 /// Text written out where a type `name` is asked, a view or not: text of its
