@@ -322,6 +322,41 @@ pub fn either_maybe<T: IntoEitherMaybe>(value: T) -> Option<T::Either> {
     value.into_either_maybe()
 }
 
+/// **Held as its kind says** (ADR-tether-v1): a view is found again in the
+/// keep that holds its buffer, as a `&str` is, and text of its own is carried
+/// in as it is. A struct with such a field, read in a loop and used after it,
+/// is held through this.
+impl<'a> crate::tether::Rebase<'a> for EitherText<'_> {
+    type At = EitherText<'a>;
+    fn rebase<const N: usize>(self, keeps: &crate::tether::Keeps<'a, N>) -> EitherText<'a> {
+        match self.0 {
+            Cow::Borrowed(view) => EitherText(Cow::Borrowed(view.rebase(keeps))),
+            Cow::Owned(own) => EitherText(Cow::Owned(own)),
+        }
+    }
+    fn rebase_near<const N: usize>(
+        self,
+        keeps: &crate::tether::Keeps<'a, N>,
+        at: crate::tether::Place,
+    ) -> EitherText<'a> {
+        match self.0 {
+            Cow::Borrowed(view) => EitherText(Cow::Borrowed(view.rebase_near(keeps, at))),
+            Cow::Owned(own) => EitherText(Cow::Owned(own)),
+        }
+    }
+    #[track_caller]
+    fn rebase_at<const N: usize>(
+        self,
+        keeps: &crate::tether::Keeps<'a, N>,
+        at: crate::tether::At,
+    ) -> EitherText<'a> {
+        match self.0 {
+            Cow::Borrowed(view) => EitherText(Cow::Borrowed(view.rebase_at(keeps, at))),
+            Cow::Owned(own) => EitherText(Cow::Owned(own)),
+        }
+    }
+}
+
 impl PartialEq<str> for EitherText<'_> {
     fn eq(&self, other: &str) -> bool {
         *self.0 == *other

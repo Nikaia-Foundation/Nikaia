@@ -1,0 +1,27 @@
+// A record whose text is of its own on one path and part of a longer text on
+// another, made anew in every round and kept after it (ADR-tether-v1).
+use std::collections
+
+struct Page {
+	name: String,
+	line: i64,
+}
+
+fn page(n: i64, text: String) -> Page {
+	if n == 1 { return Page { name: f"own {n}", line: n } }
+	return Page { name: text.split(" ").next() ?? "", line: n }
+}
+
+fn main() throws {
+	let mut kept: Vec[Page] = []
+	let mut named: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for n in 0..<4 {
+		let text = f"a{n} b{n}"
+		let read = page(n, text)
+		if n == 1 { kept.clear() }
+		named.insert(read.name.clone(), n)
+		kept.push(read)
+	}
+	for each in kept { println(f"{each.name} of {each.line}") }
+	for (name, at) in named { println(f"{name} {at}") }
+}
