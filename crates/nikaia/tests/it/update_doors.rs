@@ -19,7 +19,7 @@
 //! more than once is a licence, not a requirement — and what is left is speed.
 //!
 //! What a lock holds after its doors ran is
-//! `tests/language/src/update_doors.nika`, the lambda kept in a field
+//! `tests/language/src/shared/update_doors.nika`, the lambda kept in a field
 //! included; this file keeps the lowering and the refusals.
 
 use nikaia::testing::emit::{Build, emit_program};

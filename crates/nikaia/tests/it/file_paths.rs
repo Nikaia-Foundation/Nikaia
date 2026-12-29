@@ -5,7 +5,7 @@
 //! made from the text, and a view of one borrows it without a copy.
 //!
 //! What programs that make, compare and join names compute is
-//! `tests/language/src/file_paths.nika`; here are the lowering, the refusals
+//! `tests/language/src/files/paths.nika`; here are the lowering, the refusals
 //! and a name printed to both streams.
 
 use crate::common;

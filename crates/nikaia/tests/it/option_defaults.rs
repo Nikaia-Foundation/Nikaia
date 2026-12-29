@@ -2,7 +2,7 @@
 //! expression a `comptime` may hold, evaluated once where the function is
 //! declared, with the ledger recording its value; refused with a `comptime`'s
 //! codes where it cannot be computed. What a call receives is
-//! `tests/build-time/src/option_defaults.nika`; here stay the ledger, the
+//! `tests/language/src/build_time/option_defaults.nika`; here stay the ledger, the
 //! refusals, defaults across packages, and the Rust a computed value is
 //! written as.
 
@@ -26,7 +26,7 @@ fn codes(source: &str) -> Vec<String> {
 
 /// D1: arithmetic, a call to a function of the program reading an item-level
 /// `comptime`, and text joined - each computed once and recorded in the
-/// ledger; what a call receives is `tests/build-time/src/option_defaults.nika`.
+/// ledger; what a call receives is `tests/language/src/build_time/option_defaults.nika`.
 #[test]
 fn a_computed_default_is_evaluated_once_and_recorded() {
     let source = "comptime BASE = 7\n\
@@ -345,7 +345,7 @@ fn a_refused_default_offers_an_optional_not_a_let() {
 /// **A span of time computed while the program is built is its constructor
 /// over its parts** (ADR-option-default-v1 D5, ADR-321 D1): `30.seconds()` runs from
 /// `std`'s Rust half, and the `const` is `time::Duration::new(30, 0)`. What
-/// the program reads is `tests/build-time/src/option_defaults.nika`.
+/// the program reads is `tests/language/src/build_time/option_defaults.nika`.
 #[test]
 fn a_duration_comptime_is_written_as_its_constructor() {
     let source = "use std::time\n\
@@ -367,7 +367,7 @@ fn a_duration_comptime_is_written_as_its_constructor() {
 
 /// **And an option's default of the type** (ADR-option-default-v1 D3, D5): the ledger
 /// records the constructor; what a call that leaves the option out gets is
-/// `tests/build-time/src/option_defaults.nika`.
+/// `tests/language/src/build_time/option_defaults.nika`.
 #[test]
 fn a_duration_default_is_recorded() {
     let source = "use std::time\n\

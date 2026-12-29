@@ -12,7 +12,7 @@
 //! reaches one step further into: where the destination already names the buffer,
 //! the program is *lowered* with that buffer written out: here is the signature
 //! it is written with, and what those programs compute when they run is
-//! `tests/language/src/stored_views.nika`.
+//! `tests/language/src/views/stored_views.nika`.
 
 use crate::common;
 #[allow(unused_imports)]

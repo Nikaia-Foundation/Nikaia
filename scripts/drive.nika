@@ -1717,7 +1717,7 @@ fn drive_queue_finishes(range: Vec[String]) -> i64 throws {
 		"log",
 		"--no-merges",
 		"-E",
-		"--grep=^(Fixes|Reopens) ",
+		"--grep=^(Fixes|Reopens) |[(](Fixes|Reopens) #[^()]*[)]$",
 		"--format=%B",
 		"^origin/develop",
 	]
@@ -1725,9 +1725,10 @@ fn drive_queue_finishes(range: Vec[String]) -> i64 throws {
 	let mut decided: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut n: i64 = 0
 	for l in process::command("git", args).run().stdout.split("\n") {
-		let fixes = l.starts_with("Fixes ")
-		if !fixes && !l.starts_with("Reopens ") { continue }
-		for issue in drive_hash_numbers(l) {
+		let line = drive_finish_words(l)
+		let fixes = line.starts_with("Fixes ")
+		if !fixes && !line.starts_with("Reopens ") { continue }
+		for issue in drive_hash_numbers(line) {
 			if decided.insert(issue) && fixes { n += 1 }
 		}
 	}
@@ -2275,7 +2276,7 @@ fn drive_close_pushed(before: String, pushed: String) throws {
 	if before == "" { return }
 	let got = process::command(
 		"git",
-		["log", "--format=%B", "--grep=^Fixes ", "--grep=^Reopens ", f"{before}..{pushed}"],
+		["log", "--format=%B", "--grep=^Fixes ", "--grep=^Reopens ", "--grep=(Fixes #", "--grep=(Reopens #", f"{before}..{pushed}"],
 	).run()
 	if !got.ok { return }
 	let repo = drive_repo()
@@ -2332,13 +2333,14 @@ fn drive_close_pushed(before: String, pushed: String) throws {
 }
 
 // What the commit messages LOG (newest first) do to the issues they name on a
-// `Fixes #N[, #M]` or `Reopens #N[, #M]` line: `close N` where the newest of
+// `Fixes #N[, #M]` or `Reopens #N[, #M]` line, or in brackets at a line's end
+// (drive_finish_words): `close N` where the newest of
 // the two lines is `Fixes`, `reopen N` where it is `Reopens` (drive_fixed_in).
 fn drive_closes_in(log: String) -> Vec[String] {
 	let mut named: Vec[String] = []
 	let mut reopens: Vec[String] = []
 	for l in log.split("\n") {
-		let line = l.trim().clone()
+		let line = drive_finish_words(l)
 		let fixes = line.starts_with("Fixes ")
 		if !fixes && !line.starts_with("Reopens ") { continue }
 		for n in drive_hash_numbers(line) {
@@ -3533,7 +3535,7 @@ fn drive_work_touched(paths: ref Vec[String]) -> bool {
 		if p.starts_with("crates/") || p.starts_with("packages/") || p.starts_with("examples/") {
 			return true
 		}
-		if p.starts_with("tests/language/") || p.starts_with("tests/build-time/") { return true }
+		if p.starts_with("tests/language/") { return true }
 		if p.starts_with("tests/compiler/src/") || p.starts_with("tests/page-examples/") {
 			return true
 		}
@@ -6289,7 +6291,6 @@ fn drive_ledgers_inputs(name: String) -> String throws {
 		"benches/lowering",
 		"tests/page-examples",
 		"tests/language",
-		"tests/build-time",
 		"tests/compiler/nikaia.toml",
 		"tests/compiler/nikaia.lock",
 		"tests/compiler/nikaia.contracts",
@@ -11931,6 +11932,8 @@ fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)
 		"--format=commit-on-lane %H%n%B",
 		"--grep=^Fixes ",
 		"--grep=^Reopens ",
+		"--grep=(Fixes #",
+		"--grep=(Reopens #",
 	]
 	let queue = f"origin/queue/{drive_queue_lane(dir)}"
 	let mut tips = 0
@@ -11954,9 +11957,10 @@ fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)
 			sha = drive_short((line.strip_prefix("commit-on-lane ") ?? "").clone())
 			continue
 		}
-		let fixes = line.starts_with("Fixes ")
-		if !fixes && !line.starts_with("Reopens ") { continue }
-		for w in line.replace(",", " ").split(" ") {
+		let words = drive_finish_words(line)
+		let fixes = words.starts_with("Fixes ")
+		if !fixes && !words.starts_with("Reopens ") { continue }
+		for w in words.replace(",", " ").split(" ") {
 			let n = (w.trim().strip_prefix("#") ?? "").clone()
 			if n == "" || decided.contains(n.clone()) { continue }
 			decided.push(n.clone())
@@ -12012,7 +12016,7 @@ fn drive_fixed_in(log: String, numbers: Vec[String]) -> Vec[String] {
 	let mut fixed: Vec[String] = []
 	let mut decided: Vec[String] = []
 	for l in log.split("\n") {
-		let line = l.trim().clone()
+		let line = drive_finish_words(l)
 		let fixes = line.starts_with("Fixes ")
 		if !fixes && !line.starts_with("Reopens ") { continue }
 		for w in line.replace(",", " ").split(" ") {
@@ -12035,10 +12039,32 @@ fn drive_fixed_on_develop(numbers: Vec[String]) -> Vec[String] throws {
 	if numbers.len() == 0 { return [] }
 	let got = process::command(
 		"git",
-		["log", "-400", "--format=%B", "--grep=^Fixes ", "--grep=^Reopens "],
+		["log", "-400", "--format=%B", "--grep=^Fixes ", "--grep=^Reopens ", "--grep=(Fixes #", "--grep=(Reopens #"],
 	).run()
 	if !got.ok { return [] }
 	return drive_fixed_in(got.stdout, numbers)
+}
+
+// What LINE of a commit message finishes or reopens: the line itself, trimmed,
+// or, where it ends in `(Fixes #N[, #M])` or `(Reopens #N[, #M])`, those words
+// without the brackets. That is the subject of a builder's commit
+// (.claude/agents/builder.md), and #6136's fix, which had no other line, was
+// read as no fix. Brackets that hold anything but numbers, or stand inside the
+// line (prose, `Revert "one (Fixes #N)"`), stay as they are.
+fn drive_finish_words(line: String) -> String {
+	let text = line.trim().clone()
+	let head = (text.strip_suffix(")") ?? "").clone()
+	if head == "" { return text }
+	let pieces: Vec[String] = head.split("(").collect()
+	let last = pieces[pieces.len() - 1].clone()
+	let list = (last.strip_prefix("Fixes ") ?? (last.strip_prefix("Reopens ") ?? "")).clone()
+	if list == "" { return text }
+	for w in list.replace(",", " ").split(" ") {
+		if w == "" { continue }
+		let n = (w.strip_prefix("#") ?? "").clone()
+		if n == "" || drive_hash_numbers(w) != [n] { return text }
+	}
+	return last
 }
 
 // The issue numbers a text names as `#N` (digits right after the `#`).

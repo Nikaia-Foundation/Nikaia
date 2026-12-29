@@ -20,7 +20,7 @@
 //! value and the stamped condition.
 //!
 //! What the door stores, and leaves alone, is
-//! `tests/language/src/witness_door.nika`; this file keeps what is refused and
+//! `tests/language/src/shared/witness_door.nika`; this file keeps what is refused and
 //! how it lowers.
 
 use nikaia::testing::contracts::STD;

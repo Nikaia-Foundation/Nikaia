@@ -14,7 +14,7 @@
 //! allocation at all (D3). And a **view** of text the program has is still
 //! refused - that is a copy, and a copy is written (ADR-text-representation-v2 D7).
 //!
-//! What the programs compute is `tests/language/src/text_literals.nika`; here
+//! What the programs compute is `tests/language/src/text/literals.nika`; here
 //! stay what the literal is lowered to, the refusals, and the callees that
 //! print what they read.
 

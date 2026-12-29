@@ -327,6 +327,16 @@ fn features_modifier(word: String, next: String) -> bool {
 		&& (next == "fn" || next == "unsafe" || next == "async" || next == "extern")
 }
 
+/// The functions that register the package's errors (`emit_needs_errors`).
+comptime FEATURES_REGISTERING: Array[ref String, 2] = ["__nikaia_registers", "__nikaia_errors"]
+
+/// Whether `line` names the item `name`.
+fn features_line_names(line: String, name: String) -> bool {
+	if name.is_empty() { return false }
+	let mut lexer = FeatureLexer { depth: 0, comment: 0, string: false, hashes: -1 }
+	return features_scan_line(line, lexer).words.contains(name)
+}
+
 /// **The items of the lowered Rust**, at depth 0, each from its first
 /// attribute to the `}` or `;` that ends it.
 fn features_items(lines: ref Vec[String]) -> Vec[FeatureItem] {
@@ -376,6 +386,9 @@ fn features_items(lines: ref Vec[String]) -> Vec[FeatureItem] {
 		if lexer.depth == 0 && (line.last == '}' || line.last == ';') {
 			let first = if pending >= 0 { pending } else { current }
 			let mut item = features_item(first, words, header)
+			// What registers the package's errors uses none of them: a line
+			// goes with the type it names (`features_applied`).
+			if FEATURES_REGISTERING.contains(item.name) { item.words = [] }
 			item.last = i
 			items.push(item)
 			current = -1
@@ -662,6 +675,15 @@ fn features_applied(
 		}
 		let first = items[at].first
 		lines[first] = f"#[cfg({condition})] {lines[first]}"
+		for item in items {
+			if !FEATURES_REGISTERING.contains(item.name) { continue }
+			for i in item.first..<item.last {
+				let line = reach.lines.get(i) ?? continue
+				if i >= 0 && i < lines.len() && features_line_names(line, items[at].name) {
+					lines[i] = f"#[cfg({condition})] {lines[i]}"
+				}
+			}
+		}
 		// The module under the grammar's name takes it in under its own
 		// name (`emit_grammar` in `emit_grammar.nika`).
 		if features_reader_path(items[at].name) != null {
@@ -703,6 +725,9 @@ fn features_applied(
 					f"&::{word}::__NIKAIA_PLACES",
 					f"#[cfg({condition})] &::{word}::__NIKAIA_PLACES",
 				)
+			}
+			if lines[i].trim() == f"::{word}::__nikaia_errors(met);" {
+				lines[i] = f"#[cfg({condition})] {lines[i]}"
 			}
 		}
 	}

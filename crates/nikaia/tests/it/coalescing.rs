@@ -6,7 +6,7 @@
 //! that defines `??` as `a ?? b` and nothing else. The question — *does the
 //! language have a postfix unwrap?* — is answered **no**, and the argument is
 //! the table below: every one of the three is written, compiled and run in
-//! `tests/language/src/coalescing.nika`; here stays the refusal.
+//! `tests/language/src/nullable/coalescing.nika`; here stays the refusal.
 
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]

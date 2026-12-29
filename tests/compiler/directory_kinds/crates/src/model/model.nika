@@ -1,0 +1,5 @@
+use shapes
+
+pub fn name() -> String {
+	return shapes::Shape { sides: 3 }.said()
+}

@@ -1805,6 +1805,8 @@ fn check_core_method_called[H: CheckHost](
 		let lent = state.flow.lent_walks.insert(id_of(expr) as i64)
 	}
 	state.flow.walk_lent = false
+	let handed = state.flow.walk_handed
+	state.flow.walk_handed = false
 	state.flow.receiver_from_text = false
 	// **What `std` resolved is this call's own**: a method called in an
 	// argument (`m.get(parts.join("::"))`) is checked after it and took
@@ -1980,6 +1982,8 @@ fn check_core_method_called[H: CheckHost](
 		check_core_method_or_default(state, world, expr, unviewed_type(value), span)
 	}
 	if key == "Seq::cloned" {
+		// **Its items are its own**, whatever the walk below it lends.
+		state.flow.lent_walks.remove(id_of(expr) as i64)
 		let lent_walk = state.flow.lent_walks.contains(id_of(receiver) as i64)
 		walked = check_core_method_cloned(state, expr, on, walked, lent_walk)
 	}
@@ -2005,6 +2009,15 @@ fn check_core_method_called[H: CheckHost](
 			// `get`'s is, and lent to a nullable view it opens nothing.
 			let ended = state.flow.list_ends.insert(id_of(expr) as i64)
 			let lent = state.facts.map_gets.insert(id_of(expr) as i64)
+		}
+	} else if handed && check_core_method_a_tuple_inside(value) {
+		// **A tuple a lending walk hands on is a view of the element too**:
+		// its type says no view, the walk does (`lent_walks`).
+		match value {
+			Ty::Nullable(inner) if state.a_tuple_of_copies(world, inner) => {},
+			else => {
+				let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64)
+			},
 		}
 	} else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" || a_sets_end {
 		match value {
@@ -3609,6 +3622,14 @@ fn check_core_method_char_literal(c: scalar) -> String {
 fn check_core_method_a_tuple(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Tuple(_) => true,
+		else => false,
+	}
+}
+
+/// Whether a type is a `(A, B)?`.
+fn check_core_method_a_tuple_inside(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Nullable(inner) => check_core_method_a_tuple(inner),
 		else => false,
 	}
 }

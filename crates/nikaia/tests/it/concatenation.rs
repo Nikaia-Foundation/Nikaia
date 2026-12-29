@@ -20,7 +20,7 @@
 //! Run rather than read wherever the question is about behaviour: whether a
 //! shape works is the language below's answer, and comparing emitted text would
 //! only say this compiler agrees with itself. The four shapes run in
-//! `tests/language/src/concatenation.nika`.
+//! `tests/language/src/text/concatenation.nika`.
 
 use nikaia::testing::check;
 use nikaia::testing::contracts::STD;

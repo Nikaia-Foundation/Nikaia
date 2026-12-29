@@ -13,7 +13,7 @@
 //! something, and is simply a different program from the one that was written.
 //! A test that compared emitted text would have been asserting the emitter
 //! agrees with itself. So the shapes are run, in
-//! `tests/language/src/returns.nika`; the one here that reads a file is run
+//! `tests/language/src/flow/returns.nika`; the one here that reads a file is run
 //! here, and the rest are read, each saying why.
 
 use crate::common;

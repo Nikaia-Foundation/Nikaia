@@ -16,7 +16,7 @@ impl EmitState {
 	/// anything else. A `main` this does not recognise is emitted as
 	/// written and keeps its name.
 	fn user_main(ref self, world: ref EmitWorld) -> bool? {
-		if !self.entry {
+		if !self.entry || self.in_directory {
 			return null
 		}
 		for item in world.items {
@@ -81,13 +81,14 @@ impl EmitState {
 	/// `passing` how each is handed to the body, `{}` standing for the local.
 	/// `task_view`: the program keeps a view of its tasks (ADR-tasks-view-v1),
 	/// `main` its first. `plain`: its allocator counts nothing (ADR-327 D9
-	/// as amended).
+	/// as amended). `whole`: the file is the whole program.
 	fn entry_point(
 		ref self,
 		world: ref EmitWorld,
 		concurrent: bool,
 		task_view: bool,
 		plain: bool,
+		whole: bool,
 		channel: String,
 		types: ref Vec[String],
 		passing: ref Vec[String],
@@ -128,13 +129,13 @@ impl EmitState {
 			}
 		} else if self.own_contracts.functions.get("main")?.reaches?.contains(RECURSION_AGAIN)
 			?? false {
-				// The first thread's is raised where a loop starts again
-				// (`emit_tail_adds.nika`); a thread's is set when it starts.
-				let (_, tasks) = main_reaches(self.own_contracts)
-				if tasks {
-					text = f"{text}    nikaia_std::rt::stack::install_threads();\n"
-				}
+			// The first thread's is raised where a loop starts again
+			// (`emit_tail_adds.nika`); a thread's is set when it starts.
+			let (_, tasks) = main_reaches(self.own_contracts)
+			if tasks {
+				text = f"{text}    nikaia_std::rt::stack::install_threads();\n"
 			}
+		}
 		// ADR-cli-v1 D4: the words are read and `main`'s preconditions checked
 		// before anything starts; a wrong word ends the program here.
 		text = f"{text}{reads}"
@@ -151,7 +152,12 @@ impl EmitState {
 			".absurd()"
 		}
 		let returns: String = if never && !fails { " -> ()" } else { "" }
-		text = f"{text}{self.fatal_registrations(world)}{self.crossing_registrations(world)}"
+		// A file emitted alone has no packages beside it to ask.
+		text = if whole {
+			f"{text}{self.error_registrations(world)}"
+		} else {
+			f"{text}    __nikaia_errors(&mut ::std::vec::Vec::new());\n"
+		}
 		// ADR-327 D9 as amended (#4245): a program on the plain allocator
 		// counts nothing outside its blocks, before `main`'s is in place.
 		if plain {
@@ -355,35 +361,35 @@ impl EmitState {
 			}
 		}
 		let fatal = self.own_contracts.implementations.get("Fatal") ?? return text
-		for item in world.items {
-			match item.node {
-				Item::Struct { name, generics, .. } => {
-					let bare = world.words.resolve(name)
-					if fatal.contains(bare)
-						&& generics.len() == 0
-						&& !self.borrowing.contains(bare) {
-						text = f"{text}    nikaia_std::process::fatal::<{escaped_name(bare)}>();\n"
-					}
-				},
-				Item::Enum { name, generics, .. } => {
-					let bare = world.words.resolve(name)
-					if fatal.contains(bare)
-						&& generics.len() == 0
-						&& !self.borrowing.contains(bare) {
-						text = f"{text}    nikaia_std::process::fatal::<{escaped_name(bare)}>();\n"
-					}
-				},
-				else => {},
+		for bare in self.crossing_candidates {
+			if fatal.contains(bare) && !self.borrowing.contains(bare) {
+				text = f"{text}    nikaia_std::process::fatal::<{escaped_name(bare)}>();\n"
 			}
 		}
 		return text
+	}
+
+	/// What `main` registers of this package's errors before its first
+	/// statement, as the lines of generated code.
+	fn error_registrations(ref self, world: ref EmitWorld) -> String {
+		return f"{self.fatal_registrations(world)}{self.crossing_registrations()}"
+	}
+
+	/// **The same as a function of the package**, which its first file writes:
+	/// a directory's types and a dependency's are registered by their own
+	/// package, and `main` asks every one (`emit_needs_errors`).
+	pub fn error_registrations_item(ref self, world: ref EmitWorld) -> String {
+		if !self.entry || self.is_std {
+			return ""
+		}
+		return f"#[doc(hidden)]\n#[allow(dead_code)]\npub fn __nikaia_registers() {{\n{self.error_registrations(world)}}}\n\n"
 	}
 
 	/// **The program's own error types** (ADR-346 D5), registered so that a
 	/// task on the pool hands one to its joiner as itself, where a typed
 	/// `catch` takes it. One that cannot cross threads passes over and crosses
 	/// as its message.
-	fn crossing_registrations(ref self, world: ref EmitWorld) -> String {
+	fn crossing_registrations(ref self) -> String {
 		let errors = self.own_contracts.implementations.get("Error") ?? return ""
 		let mut text: String = ""
 		for bare in self.crossing_candidates {

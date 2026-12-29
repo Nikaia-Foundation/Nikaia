@@ -11,7 +11,7 @@
 //! (`text::parse_i64`, 0.0.237).
 //!
 //! **What this is for is the next gap.** The program, now in
-//! `tests/language/src/self_hosting.nika` with the other behaviour tests, is
+//! `tests/language/src/compiler/self_hosting.nika` with the other behaviour tests, is
 //! written the way a compiler would be, without a workaround in it; a change
 //! that makes it stop building or compute something else is a step back on
 //! that road, and a new construct a compiler needs goes in there first. Here

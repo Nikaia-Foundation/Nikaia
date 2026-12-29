@@ -17,7 +17,7 @@
 //! self.bodies[i].mass` over an `f64` is a copy, and a `&` there is a borrow
 //! held across the loop that writes the same field.
 //!
-//! What the programs that lend compute is in `tests/build-time/src/lending.nika`.
+//! What the programs that lend compute is in `tests/language/src/views/lending.nika`.
 //! Two stay here as runs: `total(ref xs)` is a program the checker now refuses
 //! (`NK1137`), and the shadowed binding is a program `rustc` warns about.
 
@@ -139,7 +139,7 @@ fn a_for_over_a_parameter_that_is_already_a_view_still_iterates() {
 /// It is what a body that hands an element to a callee which **keeps** it has
 /// to say — `all.push(v)` in `examples/json/src/main.nika`, and `or_insert(counts)` in
 /// `access-log.nika`, both of which this step rewrote. What it computes is in
-/// `tests/build-time/src/lending.nika`.
+/// `tests/language/src/views/lending.nika`.
 #[test]
 fn a_drain_is_into_iter_below() {
     let rust = lowered(

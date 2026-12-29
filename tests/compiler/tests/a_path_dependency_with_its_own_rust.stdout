@@ -1,0 +1,7 @@
+== check
+ok: true
+Checked the package and 0 test programs
+== run
+ok: true
+built as version 0.1.0
+the crate is version 0.3.0

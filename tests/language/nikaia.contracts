@@ -9,568 +9,105 @@
 # something this compiler cannot name.
 version = 4
 
-[fn."BorrowedSubjectCloneRow::m"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."BorrowedSubjectCountRow::m"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> i64"
-
-[fn."BorrowedSubjectOwnedRow::into_name"]
-sync = "inferred"
-keeps = ["self"]
-panics = false
-touches = []
-signature = "(keep self) -> ref String"
-
-[fn."BorrowedSubjectReadRow::label"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."BorrowedSubjectReadRow::shout"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."BorrowedSubjectReadRow::size"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> i64"
-
-[fn."BorrowedSubjectTailRow::name"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self) -> String from self"
-
-[fn."BorrowedSubjectTailRow::tags"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self) -> Vec[i64] from self"
-
-[fn."BorrowedSubjectViewRow::name"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self) -> String from self"
-
-[fn."BorrowedSubjectViewRow::tags"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self) -> Vec[i64] from self"
-
-[fn."BoundsPoint::compare"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self, other: BoundsPoint) -> Ordering"
-
-[fn."BoundsTagged::eq"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self, other: BoundsTagged) -> bool"
-
-[fn."CountsTally::count"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."DefectsCsv::numbers"]
+[fn."build_time::BuildTimeBag::total"]
 sync = true
-throws = ["ParseError"]
+panics = true
 touches = []
-signature = "(input: ?) -> Vec[i64]"
+views = ["self: borrowed"]
+signature = "(ref self) -> i64"
 
-[fn."DefectsCsv::row"]
+[fn."build_time::GrammarCfg::file"]
 sync = true
 throws = ["ParseError"]
 keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ?) -> Vec[ref String]"
+signature = "(keep input: ?) -> Vec[build_time::GrammarSetting]"
 
-[fn."DefectsDescent::down"]
-sync = "inferred"
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers", "stack"]
-signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
-
-[fn."DefectsGraph::add"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref mut self, a: i64, b: i64)"
-
-[fn."DefectsGraph::reachable"]
-sync = "inferred"
-panics = false
-places = true
-touches = []
-signature = "(ref self, start: i64) -> Vec[i64]"
-
-[fn."DefectsIds::id"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["key: borrowed"]
-signature = "(ref mut self, key: String) -> i64"
-
-[fn."DefectsIds::of"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["a: borrowed", "b: borrowed"]
-signature = "(ref mut self, a: String, b: String) -> i64"
-
-[fn."DefectsNames::add"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["name: borrowed"]
-signature = "(ref mut self, name: String) -> i64"
-
-[fn."DefectsStack::pop"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "[T](mut self: ref DefectsStack[T]) -> T?"
-
-[fn."DefectsStack::push"]
-sync = "inferred"
-keeps = ["x"]
-panics = false
-touches = []
-signature = "[T](mut self: ref DefectsStack[T], keep x: T)"
-
-[fn."DefectsTally::all"]
-sync = "inferred"
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers"]
-signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
-
-[fn."DefectsTally::one"]
-sync = "inferred"
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers"]
-signature = "(ref mut self, k: i64, ask: fn(i64) -> bool sync)"
-
-[fn."DefectsWalk::both"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["at: borrowed"]
-signature = "(ref self, at: ref DefectsWhere) -> String"
-
-[fn."DefectsWalk::named"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self, function: String?) -> String"
-
-[fn."DslParametersDb::prepare"]
-sync = "inferred"
-throws = ["io::IoError"]
-locks = true
-panics = false
-touches = ["stdout line"]
-views = ["statement: borrowed"]
-signature = "(ref self, statement: String) -> Self::dsl"
-
-[fn."DslParametersPage::run"]
-sync = "inferred"
-throws = ["io::IoError"]
-locks = true
-panics = false
-touches = ["stdout line"]
-views = ["statement: borrowed"]
-signature = "(ref self, statement: String) -> Self::dsl"
-
-[fn."ErrorSumsConfig::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."ErrorTypesConfigError::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."ErrorsLoweringConfigError::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."ErrorsLoweringStats::add"]
-sync = "inferred"
-throws = ["ErrorsLoweringZuVoll"]
-panics = true
-touches = []
-signature = "(ref self, v: i64) -> i64"
-
-[fn."ErrorsLoweringStats::new"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> ErrorsLoweringStats"
-
-[fn."ErrorsLoweringZuVoll::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."FunctionTypesE::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."HandedOverU::copy"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String?"
-
-[fn."HandedOverU::rest"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self) -> String? from self"
-
-[fn."JoiningLoadError::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."JumpGuardsSpeedError::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."MatchViewsConfigError::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."MutBindingsStats::add"]
-sync = true
-panics = true
-touches = []
-signature = "(ref mut self, by: i64)"
-
-[fn."NullableGreeter::greet"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["greeting: borrowed"]
-signature = "(ref self, greeting: String) -> String"
-
-[fn."NullableHeld::first"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self) -> String from self"
-
-[fn."NullableHeld::label"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self) -> String from self"
-
-[fn."NullableHi::greet"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."NullableNicked::nickname"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String?"
-
-[fn."NullableTag::shown"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."NullableTouch::read"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."NullableU::copy"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String?"
-
-[fn."NullableU::rest"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["<result>: borrowed"]
-signature = "(ref self) -> String? from self"
-
-[fn."NullableWordUser::greet"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["word: borrowed"]
-signature = "(ref self, word: String) -> String"
-
-[fn."RacingTimeout::message"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."ReaderShapesRow::doubled"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(ref self) -> i64"
-
-[fn."SelfHostingMini::program"]
+[fn."build_time::GrammarNum::one"]
 sync = true
 throws = ["ParseError"]
+touches = []
+signature = "(input: ?) -> f64"
+
+[fn."build_time::GrammarPick::many"]
+sync = true
+throws = ["ParseError"]
+keeps = ["input"]
+touches = []
+views = ["input: borrowed", "<result>: borrowed"]
+signature = "(keep input: ?) -> Vec[build_time::GrammarShade]"
+
+[fn."build_time::build_time_below"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: i64, b: i64) -> bool"
+
+[fn."build_time::build_time_half"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: f64) -> f64"
+
+[fn."build_time::build_time_halve"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: i64) -> i64"
+
+[fn."build_time::build_time_left"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(a: i64, b: i64) -> i64"
+
+[fn."build_time::build_time_lowest"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 0 - 9223372036854775807 - 1"]
+inferred = ["result == 0 - 9223372036854775807 - 1"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."build_time::build_time_make"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> build_time::BuildTimeSpot"
+
+[fn."build_time::build_time_mask"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: i64, b: i64) -> i64"
+
+[fn."build_time::comptime_big"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == n * 1000000000"]
+inferred = ["result == n * 1000000000"]
+from = ["return"]
+signature = "(n: i64) -> i64"
+
+[fn."build_time::comptime_fib"]
+sync = "inferred"
+panics = true
 reaches = ["stack"]
 touches = []
-signature = "(input: ?) -> Vec[SelfHostingLet]"
+inferred = ["!(n < 2) || result == n"]
+signature = "(n: i64) -> i64"
 
-[fn."SequenceShapesStock::take"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(ref self, k: i64) -> i64"
-
-[fn."StoredViewsCarried::count"]
-sync = true
-panics = false
-touches = []
-signature = "(ref self) -> i64"
-
-[fn."StoredViewsCarried::new"]
-pub = true
-sync = true
-panics = false
-touches = []
-signature = "() -> StoredViewsCarried"
-
-[fn."StoredViewsCarried::record"]
-sync = true
-keeps = ["name"]
-panics = false
-touches = []
-signature = "(ref mut self, keep name: String)"
-
-[fn."StoredViewsLabel::new"]
-pub = true
-sync = true
-panics = false
-touches = []
-signature = "() -> StoredViewsLabel"
-
-[fn."StoredViewsLabel::record"]
-sync = true
-keeps = ["name"]
-panics = false
-touches = []
-signature = "(ref mut self, keep name: String)"
-
-[fn."StoredViewsLookup::has"]
-sync = true
-panics = false
-touches = []
-views = ["name: borrowed"]
-signature = "(ref self, name: String) -> bool"
-
-[fn."StoredViewsLookup::new"]
-pub = true
-sync = true
-panics = false
-touches = []
-signature = "() -> StoredViewsLookup"
-
-[fn."StoredViewsStations::count"]
-sync = true
-panics = false
-touches = []
-signature = "(ref self) -> i64"
-
-[fn."StoredViewsStations::new"]
-pub = true
-sync = true
-panics = false
-touches = []
-signature = "() -> StoredViewsStations"
-
-[fn."StoredViewsStations::record"]
-sync = true
-keeps = ["name"]
-panics = false
-touches = []
-signature = "(ref mut self, keep name: String, temp: i32)"
-
-[fn."SupervisionLater::decide"]
-sync = true
-keeps = ["history"]
-panics = false
-touches = []
-signature = "(ref mut self, keep history: supervisor::Failures) -> supervisor::Next"
-
-[fn."SupervisionNever::decide"]
-sync = true
-keeps = ["history"]
-locks = true
-panics = true
-touches = ["lock write"]
-signature = "(ref mut self, keep history: supervisor::Failures) -> supervisor::Next"
-
-[fn."SyncOfALambdaHolder::name_copy"]
+[fn."build_time::comptime_item_before"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(ref self) -> String"
+inferred = ["result == 4096"]
+signature = "() -> i64"
 
-[fn."SyncOfALambdaHolder::plain"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["r: borrowed", "<result>: borrowed"]
-signature = "(ref self, r: ref SyncOfALambdaRow) -> SyncOfALambdaRow from r"
-
-[fn."SyncOfALambdaHolder::row_copy"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self) -> SyncOfALambdaRow"
-
-[fn."TraitsDog::say"]
-sync = true
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."TraitsFixed::load"]
-throws = ["?"]
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."TraitsFixed::name"]
-sync = true
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."TraitsNamed::name"]
-signature = "(ref self) -> String"
-
-[fn."TraitsP::name"]
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."TraitsSource::load"]
-throws = ["?"]
-signature = "(ref self) -> String"
-
-[fn."TraitsSource::name"]
-sync = true
-signature = "(ref self) -> String"
-
-[fn."TraitsSpeaks::say"]
-sync = true
-signature = "(ref self) -> String"
-
-[fn."TraitsSummarize::summary"]
-signature = "(ref self) -> String"
-
-[fn."TraitsUser::summary"]
-panics = false
-touches = []
-signature = "(ref self) -> String"
-
-[fn."ViewsKeptShape::meets"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self, wanted: ViewsKeptShape) -> bool"
-
-[fn."ViewsKeptShape::missing"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref self, wanted: ViewsKeptShape) -> Vec[ref String]"
-
-[fn."async_groups_asleep"]
-panics = false
-reaches = ["timers"]
-touches = []
-signature = "() -> ref String"
-
-[fn."async_groups_boom"]
-sync = "inferred"
-locks = "?"
-panics = true
-touches = []
-signature = "() -> String"
-
-[fn."async_groups_late_boom"]
-locks = "?"
-panics = true
-reaches = ["timers"]
-touches = []
-signature = "() -> String"
-
-[fn."async_groups_paused_len"]
-panics = false
-reaches = ["timers"]
-touches = []
-views = ["config: borrowed"]
-inferred = ["result == config.len()"]
-signature = "(config: String) -> i64"
-
-[fn."bits_fnv"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["key: borrowed"]
-signature = "(key: String, seed: u64) -> u64"
-
-[fn."bits_low"]
+[fn."build_time::comptime_take_i32"]
 sync = "inferred"
 panics = false
 touches = []
@@ -579,151 +116,294 @@ inferred = ["result == x"]
 from = ["return"]
 signature = "(x: i32) -> i32"
 
-[fn."borrowed_subject_of"]
+[fn."build_time::comptime_take_i64"]
 sync = "inferred"
 panics = false
 touches = []
-views = ["row: borrowed"]
-signature = "(row: ref BorrowedSubjectNamed) -> ref String"
+ensures = ["result == x"]
+inferred = ["result == x"]
+from = ["return"]
+signature = "(x: i64) -> i64"
 
-[fn."borrowed_subject_store"]
+[fn."build_time::grammar_joined"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(mut out: Vec[String]) -> BorrowedSubjectKeep"
+views = ["settings: borrowed"]
+signature = "(settings: ref Array[build_time::GrammarSetting]) -> String"
 
-[fn."bounds_biggest"]
-sync = "inferred"
-keeps = ["a", "b"]
-panics = false
-touches = []
-signature = "[T: Ord](keep a: T, keep b: T) -> T"
-
-[fn."bounds_rank"]
+[fn."build_time::grammar_tenth"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "[T: Ord](a: T, b: T) -> i64"
+signature = "() -> f64"
 
-[fn."bounds_same"]
+[fn."build_time::option_defaults_base"]
+sync = "inferred"
+panics = true
+touches = []
+inferred = ["result == scale * 3"]
+signature = "(; scale: i64 = 10) -> i64"
+
+[fn."build_time::option_defaults_exclaim"]
+sync = true
+panics = true
+touches = []
+views = ["word: borrowed"]
+signature = "(word: String; mark: String = \"!!!\") -> String"
+
+[fn."build_time::option_defaults_exclaim_owned"]
+sync = true
+panics = true
+touches = []
+views = ["word: borrowed"]
+signature = "(word: String; mark: String = \"!!!\") -> String"
+
+[fn."build_time::option_defaults_exclaim_twice"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "() -> String"
+
+[fn."build_time::option_defaults_lit"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "[T: Eq](a: T, b: T) -> bool"
+views = ["label: borrowed"]
+signature = "(label: String; xs: ref Vec[i64] = [4, 5]) -> String"
 
-[fn."byte_literals_semicolon"]
+[fn."build_time::option_defaults_literal"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(b: u8) -> bool"
+signature = "(; t: i64 = -3, s: String = \"x\") -> String"
 
-[fn."catch_handler_read"]
+[fn."build_time::option_defaults_origin"]
+sync = "inferred"
 panics = false
-provenance = "untrusted"
-views = ["path: borrowed"]
-signature = "(path: String, mut said: Vec[String]) -> i64"
+touches = []
+signature = "() -> build_time::OptionDefaultsPoint"
 
-[fn."coalescing_compared"]
+[fn."build_time::option_defaults_patience"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["label: borrowed"]
+signature = "(label: String; timeout: time::Duration = time::Duration::new(0, 250000000)) -> String"
+
+[fn."build_time::option_defaults_plus"]
+sync = "inferred"
+panics = true
+touches = []
+inferred = ["result == x + t"]
+signature = "(x: i64; t: i64 = 30) -> i64"
+
+[fn."build_time::option_defaults_shout"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["word: borrowed"]
+signature = "(word: String; mark: String = \"!!!\") -> String"
+
+[fn."build_time::option_defaults_show"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["label: borrowed"]
+signature = "(label: String; at: build_time::OptionDefaultsPoint = build_time::OptionDefaultsPoint { x: 1, y: 2 }) -> String"
+
+[fn."build_time::option_defaults_three"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> Vec[i64]"
+
+[fn."build_time::option_defaults_total"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["label: borrowed"]
+signature = "(label: String; xs: ref Vec[i64] = [1, 2, 3]) -> String"
+
+[fn."build_time::option_defaults_twice"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == n * 2"]
+inferred = ["result == n * 2"]
+from = ["return"]
+signature = "(n: i64) -> i64"
+
+[fn."build_time::option_defaults_wait"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["label: borrowed"]
+signature = "(label: String; timeout: i64 = 30000, tries: i64 = 14, name: String = \"ab\") -> String"
+
+[fn."compiler::DefectsCsv::numbers"]
+sync = true
+throws = ["ParseError"]
+touches = []
+signature = "(input: ?) -> Vec[i64]"
+
+[fn."compiler::DefectsCsv::row"]
+sync = true
+throws = ["ParseError"]
+keeps = ["input"]
+touches = []
+views = ["input: borrowed", "<result>: borrowed"]
+signature = "(keep input: ?) -> Vec[ref String]"
+
+[fn."compiler::DefectsDescent::down"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers", "stack"]
+signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
+
+[fn."compiler::DefectsGraph::add"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref mut self, a: i64, b: i64)"
+
+[fn."compiler::DefectsGraph::reachable"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+signature = "(ref self, start: i64) -> Vec[i64]"
+
+[fn."compiler::DefectsIds::id"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["key: borrowed"]
-signature = "(key: String) -> bool"
+signature = "(ref mut self, key: String) -> i64"
 
-[fn."coalescing_pick"]
-sync = "inferred"
-keeps = ["q"]
-panics = false
-touches = []
-signature = "(keep q: String?) -> String"
-
-[fn."comparison_both"]
+[fn."compiler::DefectsIds::of"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(a: ComparisonOp, b: ComparisonOp) -> bool"
+views = ["a: borrowed", "b: borrowed"]
+signature = "(ref mut self, a: String, b: String) -> i64"
 
-[fn."comparison_has"]
+[fn."compiler::DefectsNames::add"]
 sync = "inferred"
 panics = false
 touches = []
-views = ["wanted: borrowed"]
-signature = "(words: Vec[ref String], wanted: String) -> bool"
+views = ["name: borrowed"]
+signature = "(ref mut self, name: String) -> i64"
 
-[fn."comparison_is_neg"]
+[fn."compiler::DefectsStack::pop"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(op: ComparisonOp) -> bool"
+signature = "[T](mut self: ref compiler::DefectsStack[T]) -> T?"
 
-[fn."comparison_literal"]
+[fn."compiler::DefectsStack::push"]
+sync = "inferred"
+keeps = ["x"]
+panics = false
+touches = []
+signature = "[T](mut self: ref compiler::DefectsStack[T], keep x: T)"
+
+[fn."compiler::DefectsTally::all"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
+
+[fn."compiler::DefectsTally::one"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(ref mut self, k: i64, ask: fn(i64) -> bool sync)"
+
+[fn."compiler::DefectsWalk::both"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["at: borrowed"]
+signature = "(ref self, at: ref compiler::DefectsWhere) -> String"
+
+[fn."compiler::DefectsWalk::named"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, function: ref String?) -> String"
+
+[fn."compiler::ReaderShapesRow::doubled"]
 sync = "inferred"
 panics = true
 touches = []
-signature = "(words: Vec[ref String]) -> bool"
+signature = "(ref self) -> i64"
 
-[fn."counts_words"]
-sync = "inferred"
-panics = false
+[fn."compiler::SelfHostingMini::program"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
 touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> i64"
+signature = "(input: ?) -> Vec[compiler::SelfHostingLet]"
 
-[fn."defects_apply"]
+[fn."compiler::defects_apply"]
 pub = true
 sync = true
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64 sync, x: i64) -> i64"
 
-[fn."defects_apply_all"]
+[fn."compiler::defects_apply_all"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["fs: borrowed"]
 signature = "(fs: ref Vec[fn(i64) -> i64], x: i64) -> i64"
 
-[fn."defects_called"]
+[fn."compiler::defects_called"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(n: i64) -> String"
 
-[fn."defects_chain"]
+[fn."compiler::defects_chain"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["a: borrowed"]
-signature = "(a: ref DefectsA) -> i64"
+signature = "(a: ref compiler::DefectsA) -> i64"
 
-[fn."defects_count"]
+[fn."compiler::defects_count"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["names: borrowed", "known: borrowed"]
-signature = "(names: ref Vec[String], known: ref collections::BTreeSet[String], mut into: DefectsNames) -> i64"
+signature = "(names: ref Vec[String], known: ref collections::BTreeSet[String], mut into: compiler::DefectsNames) -> i64"
 
-[fn."defects_counted"]
+[fn."compiler::defects_counted"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["counts: borrowed", "name: borrowed"]
 signature = "(counts: ref collections::BTreeMap[String, i64], name: String, n: i64) -> bool"
 
-[fn."defects_describe"]
+[fn."compiler::defects_describe"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["item: borrowed"]
-signature = "(item: ref DefectsItem) -> String"
+signature = "(item: ref compiler::DefectsItem) -> String"
 
-[fn."defects_differs"]
+[fn."compiler::defects_differs"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["xs: borrowed"]
 signature = "(xs: ref Vec[String], at: i64) -> bool"
 
-[fn."defects_double"]
+[fn."compiler::defects_double"]
 sync = "inferred"
 panics = true
 touches = []
@@ -732,14 +412,14 @@ inferred = ["result == x * 2"]
 from = ["return"]
 signature = "(x: u32) -> u32"
 
-[fn."defects_doubled"]
+[fn."compiler::defects_doubled"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["values: borrowed", "names: borrowed"]
 signature = "(values: ref collections::BTreeMap[String, i64], names: ref Vec[String]) -> collections::BTreeMap[String, i64]?"
 
-[fn."defects_eight"]
+[fn."compiler::defects_eight"]
 sync = "inferred"
 panics = true
 touches = []
@@ -748,66 +428,66 @@ inferred = ["result == a + b + c + d + e + f + g + h"]
 from = ["return"]
 signature = "(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) -> i64"
 
-[fn."defects_either"]
+[fn."compiler::defects_either"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(a: ref Vec[String], b: ref Vec[String]) -> String?"
 
-[fn."defects_either_value"]
+[fn."compiler::defects_either_value"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["m: borrowed"]
 signature = "(m: ref collections::BTreeMap[i64, i64], at: i64, maybe: i64?) -> i64?"
 
-[fn."defects_fallback_block"]
+[fn."compiler::defects_fallback_block"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(known: i64?, mut s: collections::BTreeSet[ref String]) -> i64"
 
-[fn."defects_fill"]
+[fn."compiler::defects_fill"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(mut out: Vec[u32], n: i64)"
 
-[fn."defects_first"]
+[fn."compiler::defects_first"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["xs: borrowed"]
 signature = "(xs: ref Vec[String]) -> String?"
 
-[fn."defects_half"]
+[fn."compiler::defects_half"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(k: i64) -> i64?"
 
-[fn."defects_halved"]
+[fn."compiler::defects_halved"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(n: i64) -> i64?"
 
-[fn."defects_head"]
+[fn."compiler::defects_head"]
 sync = true
 panics = true
 touches = []
 views = ["name: borrowed"]
 signature = "(name: String, n: i64) -> String"
 
-[fn."defects_holds"]
+[fn."compiler::defects_holds"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["xs: borrowed", "name: borrowed"]
 signature = "(xs: ref Vec[String], name: String) -> bool"
 
-[fn."defects_joined"]
+[fn."compiler::defects_joined"]
 sync = true
 panics = false
 places = true
@@ -815,21 +495,21 @@ touches = []
 views = ["parts: borrowed"]
 signature = "(parts: ref Vec[i64]) -> String"
 
-[fn."defects_keep"]
+[fn."compiler::defects_keep"]
 sync = "inferred"
 keeps = ["given"]
 panics = false
 touches = []
 signature = "(keep given: ref String?, mut into: Vec[ref String])"
 
-[fn."defects_keep_kinds"]
+[fn."compiler::defects_keep_kinds"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["pairs: borrowed"]
-signature = "(mut m: collections::BTreeMap[i64, DefectsKind?], pairs: ref Vec[DefectsKindPair])"
+signature = "(mut m: collections::BTreeMap[i64, compiler::DefectsKind?], pairs: ref Vec[compiler::DefectsKindPair])"
 
-[fn."defects_keep_long"]
+[fn."compiler::defects_keep_long"]
 sync = "inferred"
 panics = false
 places = true
@@ -837,125 +517,125 @@ touches = []
 views = ["names: borrowed"]
 signature = "(names: ref Vec[String], mut short: Vec[String]) -> i64"
 
-[fn."defects_kind"]
+[fn."compiler::defects_kind"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["e: borrowed"]
-signature = "(e: ref DefectsTerm) -> ref String?"
+signature = "(e: ref compiler::DefectsTerm) -> ref String?"
 
-[fn."defects_kind_named"]
+[fn."compiler::defects_kind_named"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(k: DefectsKind, other: bool) -> ref String?"
+signature = "(k: compiler::DefectsKind, other: bool) -> ref String?"
 
-[fn."defects_kind_of"]
+[fn."compiler::defects_kind_of"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["line: borrowed"]
-signature = "(line: ref DefectsLine) -> String"
+signature = "(line: ref compiler::DefectsLine) -> String"
 
-[fn."defects_length_named"]
+[fn."compiler::defects_length_named"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
 signature = "(name: String) -> String"
 
-[fn."defects_letter"]
+[fn."compiler::defects_letter"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(c: scalar) -> bool"
 
-[fn."defects_look"]
+[fn."compiler::defects_look"]
 sync = "inferred"
 keeps = ["key"]
 panics = false
 touches = []
-signature = "(n: i64, keep key: ref String) -> DefectsAnswer"
+signature = "(n: i64, keep key: ref String) -> compiler::DefectsAnswer"
 
-[fn."defects_lookup"]
+[fn."compiler::defects_lookup"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["nodes: borrowed", "given: borrowed"]
-signature = "(nodes: ref Vec[DefectsNode], at: i64, given: ref collections::BTreeMap[String, i64]) -> i64"
+signature = "(nodes: ref Vec[compiler::DefectsNode], at: i64, given: ref collections::BTreeMap[String, i64]) -> i64"
 
-[fn."defects_make_adder"]
+[fn."compiler::defects_make_adder"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(n: i64) -> fn(i64) -> i64"
 
-[fn."defects_middle"]
+[fn."compiler::defects_middle"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(k: i64) -> i64?"
 
-[fn."defects_named"]
+[fn."compiler::defects_named"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(n: i64) -> String"
 
-[fn."defects_not_small"]
+[fn."compiler::defects_not_small"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(n: i64) -> bool"
 
-[fn."defects_number_name"]
+[fn."compiler::defects_number_name"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(x: i64) -> String?"
 
-[fn."defects_ordered"]
+[fn."compiler::defects_ordered"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["found: borrowed"]
 signature = "(found: ref Vec[i64]) -> Vec[i64]"
 
-[fn."defects_position"]
+[fn."compiler::defects_position"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["borrows: borrowed", "params: borrowed"]
 signature = "(borrows: ref Vec[String], params: ref Vec[(String, i64)]) -> i64"
 
-[fn."defects_quarter"]
+[fn."compiler::defects_quarter"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(k: i64) -> i64?"
 
-[fn."defects_said"]
+[fn."compiler::defects_said"]
 sync = "inferred"
 keeps = ["answer"]
 panics = false
 touches = []
-signature = "(keep answer: DefectsAnswer) -> String"
+signature = "(keep answer: compiler::DefectsAnswer) -> String"
 
-[fn."defects_same"]
+[fn."compiler::defects_same"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["seen: borrowed", "name: borrowed"]
 signature = "(seen: ref collections::BTreeMap[String, String], name: String) -> bool"
 
-[fn."defects_same_ends"]
+[fn."compiler::defects_same_ends"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["xs: borrowed"]
 signature = "(xs: ref Vec[String]) -> bool"
 
-[fn."defects_seven"]
+[fn."compiler::defects_seven"]
 sync = "inferred"
 panics = true
 touches = []
@@ -964,41 +644,41 @@ inferred = ["result == a + b + c + d + e + f + g"]
 from = ["return"]
 signature = "(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64) -> i64"
 
-[fn."defects_show"]
+[fn."compiler::defects_show"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["c: borrowed"]
-signature = "(c: ref DefectsCall) -> String"
+signature = "(c: ref compiler::DefectsCall) -> String"
 
-[fn."defects_small"]
+[fn."compiler::defects_small"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(k: i64) -> i64?"
 
-[fn."defects_sum_of"]
+[fn."compiler::defects_sum_of"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["xs: borrowed"]
 signature = "(xs: ref Vec[i64]) -> i64"
 
-[fn."defects_through"]
+[fn."compiler::defects_through"]
 sync = "inferred"
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["xs: borrowed", "read: borrowed"]
 signature = "(xs: ref Vec[i64], read: fn(ref Vec[i64]) -> i64 sync) -> i64"
 
-[fn."defects_total"]
+[fn."compiler::defects_total"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["stmts: borrowed"]
-signature = "(stmts: ref Vec[DefectsStmt]) -> i64"
+signature = "(stmts: ref Vec[compiler::DefectsStmt]) -> i64"
 
-[fn."defects_twice"]
+[fn."compiler::defects_twice"]
 sync = "inferred"
 panics = true
 touches = []
@@ -1007,70 +687,158 @@ inferred = ["result == n * 2"]
 from = ["return"]
 signature = "(n: i64) -> i64"
 
-[fn."defects_visit"]
+[fn."compiler::defects_visit"]
 sync = true
 panics = false
 touches = []
 views = ["name: borrowed"]
 signature = "(mut seen: collections::BTreeSet[String], name: String) -> bool"
 
-[fn."else_if_grade"]
+[fn."compiler::lowering_costs_sum"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(xs: Vec[i64], mut out: Vec[i64]) -> i64"
+
+[fn."compiler::reader_shapes_applied"]
+keeps = ["step"]
+reaches = ["readiness", "tasks", "timers"]
+touches = []
+signature = "(keep step: compiler::ReaderShapesStep?, x: i64) -> i64"
+
+[fn."compiler::reader_shapes_first"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(rows: Array[compiler::ReaderShapesRow]) -> i64"
+
+[fn."compiler::reader_shapes_found"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> compiler::ReaderShapesStep?"
+
+[fn."compiler::reader_shapes_shout"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(score: i64) -> ref String"
+views = ["text: borrowed"]
+signature = "(text: String) -> String"
 
-[fn."error_sums_again"]
-throws = ["ErrorSumsConfig", "io::IoError"]
+[fn."compiler::self_hosting_count"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(long: Vec[scalar], short: Vec[scalar]) -> i64"
+
+[fn."compiler::self_hosting_emit"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+signature = "(e: compiler::SelfHostingExpr) -> String"
+
+[fn."compiler::self_hosting_unknown"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+signature = "(e: compiler::SelfHostingExpr, known: collections::HashSet[String]) -> Vec[String]"
+
+[fn."errors::ErrorSumsConfig::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."errors::ErrorTypesConfigError::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."errors::ErrorsLoweringConfigError::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."errors::ErrorsLoweringStats::add"]
+sync = "inferred"
+throws = ["errors::ErrorsLoweringZuVoll"]
+panics = true
+touches = []
+signature = "(ref self, v: i64) -> i64"
+
+[fn."errors::ErrorsLoweringStats::new"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> errors::ErrorsLoweringStats"
+
+[fn."errors::ErrorsLoweringZuVoll::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."errors::catch_handler_read"]
+panics = false
+provenance = "untrusted"
+views = ["path: borrowed"]
+signature = "(path: String, mut said: Vec[String]) -> i64"
+
+[fn."errors::error_sums_again"]
+throws = ["errors::ErrorSumsConfig", "io::IoError"]
 keeps = ["path"]
 panics = false
 provenance = "untrusted"
 signature = "(keep path: String) -> String"
 
-[fn."error_sums_load"]
-throws = ["ErrorSumsConfig", "io::IoError"]
+[fn."errors::error_sums_load"]
+throws = ["errors::ErrorSumsConfig", "io::IoError"]
 keeps = ["path"]
 panics = false
 provenance = "untrusted"
 signature = "(keep path: String) -> String"
 
-[fn."error_types_again"]
+[fn."errors::error_types_again"]
 sync = "inferred"
-throws = ["ErrorTypesConfigError"]
+throws = ["errors::ErrorTypesConfigError"]
 panics = false
 touches = []
 signature = "() -> i64"
 
-[fn."error_types_load"]
+[fn."errors::error_types_load"]
 sync = "inferred"
-throws = ["ErrorTypesConfigError"]
+throws = ["errors::ErrorTypesConfigError"]
 panics = false
 touches = []
 signature = "() -> i64"
 
-[fn."error_types_load_at"]
+[fn."errors::error_types_load_at"]
 sync = "inferred"
-throws = ["ErrorTypesConfigError"]
+throws = ["errors::ErrorTypesConfigError"]
 keeps = ["path"]
 panics = false
 touches = []
 signature = "(keep path: String) -> i64"
 
-[fn."error_types_load_bad"]
+[fn."errors::error_types_load_bad"]
 sync = "inferred"
-throws = ["ErrorTypesConfigError"]
+throws = ["errors::ErrorTypesConfigError"]
 panics = false
 touches = []
 signature = "() -> i64"
 
-[fn."error_types_outer"]
+[fn."errors::error_types_outer"]
 sync = "inferred"
-throws = ["ErrorTypesConfigError"]
+throws = ["errors::ErrorTypesConfigError"]
 panics = false
 touches = []
 signature = "() -> i64"
 
-[fn."error_types_pair"]
+[fn."errors::error_types_pair"]
 throws = ["io::IoError"]
 panics = false
 reaches = ["readiness", "tasks", "timers"]
@@ -1078,14 +846,14 @@ touches = ["file('missing-one.txt') read", "file('missing-two.txt') read"]
 provenance = "untrusted"
 signature = "() -> String"
 
-[fn."error_types_read"]
+[fn."errors::error_types_read"]
 throws = ["io::IoError"]
 panics = false
 provenance = "untrusted"
 views = ["path: borrowed"]
 signature = "(path: String) -> String"
 
-[fn."error_types_relay"]
+[fn."errors::error_types_relay"]
 throws = ["io::IoError"]
 panics = false
 reaches = ["readiness", "tasks", "timers"]
@@ -1093,413 +861,269 @@ touches = ["file('missing-one.txt') read", "file('missing-two.txt') read"]
 provenance = "untrusted"
 signature = "() -> String"
 
-[fn."errors_lowering_both"]
+[fn."errors::errors_lowering_both"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(mut said: Vec[String])"
 
-[fn."errors_lowering_caught"]
+[fn."errors::errors_lowering_caught"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> String"
 
-[fn."errors_lowering_load"]
+[fn."errors::errors_lowering_load"]
 sync = "inferred"
-throws = ["ErrorsLoweringConfigError"]
+throws = ["errors::ErrorsLoweringConfigError"]
 keeps = ["path"]
 panics = false
 touches = []
 signature = "(keep path: String) -> String"
 
-[fn."errors_lowering_record"]
+[fn."errors::errors_lowering_record"]
 sync = "inferred"
-throws = ["ErrorsLoweringZuVoll"]
+throws = ["errors::ErrorsLoweringZuVoll"]
 panics = true
 touches = []
-signature = "(s: ErrorsLoweringStats) -> i64"
+signature = "(s: errors::ErrorsLoweringStats) -> i64"
 
-[fn."errors_lowering_ruft"]
+[fn."errors::errors_lowering_ruft"]
 sync = "inferred"
-throws = ["ErrorsLoweringConfigError"]
+throws = ["errors::ErrorsLoweringConfigError"]
 keeps = ["path"]
 panics = false
 touches = []
 signature = "(keep path: String) -> String"
 
-[fn."errors_lowering_through"]
+[fn."errors::errors_lowering_through"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> String"
 
-[fn."file_paths_missing"]
+[fn."files::file_paths_missing"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(e: FilePathsConfigError) -> String"
+signature = "(e: files::FilePathsConfigError) -> String"
 
-[fn."file_paths_owned"]
+[fn."files::file_paths_owned"]
 sync = "inferred"
 keeps = ["p"]
 panics = false
 touches = []
 signature = "(keep p: fs::Path) -> fs::Path"
 
-[fn."file_paths_viewed"]
+[fn."files::file_paths_viewed"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(_p: fs::Path) -> bool"
 
-[fn."first_line"]
+[fn."files::opens"]
 sync = "inferred"
-panics = false
-touches = []
-views = ["code: borrowed"]
-signature = "(code: String) -> String?"
-
-[fn."fixed_size_array_scaled"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(v: FixedSizeArrayVector3, by: f64) -> Array[f64, 3]"
-
-[fn."from_is_a_name_step"]
-sync = "inferred"
-panics = true
-touches = []
-ensures = ["result == to - from"]
-inferred = ["result == to - from"]
-from = ["return"]
-signature = "(from: i64, to: i64) -> i64"
-
-[fn."function_types_add_twice"]
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers"]
-signature = "(f: fn() -> i64) -> i64"
-
-[fn."function_types_all"]
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers"]
-signature = "(f: fn(i64) -> i64) -> i64"
-
-[fn."function_types_ask"]
-sync = "inferred"
-locks = "?"
-reaches = ["readiness", "tasks", "timers"]
-signature = "(f: fn(ref String) -> i64 sync) -> i64"
-
-[fn."function_types_bump"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(mut xs: Vec[i64])"
-
-[fn."function_types_bump_twice"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(mut xs: Vec[i64])"
-
-[fn."function_types_has"]
-sync = "inferred"
-locks = "?"
-reaches = ["readiness", "tasks", "timers"]
-views = ["s: borrowed"]
-signature = "(f: fn(ref String) -> String sync, s: String) -> bool"
-
-[fn."function_types_risky"]
-sync = "inferred"
-throws = ["FunctionTypesE"]
-panics = true
-touches = []
-signature = "(x: i64) -> i64"
-
-[fn."function_types_sum"]
-sync = "inferred"
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers"]
-touches = []
-signature = "(ask: FunctionTypesAsk, words: Vec[ref String]) -> i64"
-
-[fn."function_types_sum_twice"]
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers"]
-signature = "(n: i64, f: fn(i64) -> i64) -> i64"
-
-[fn."function_types_twice"]
-locks = "?"
-reaches = ["readiness", "tasks", "timers"]
-signature = "(x: i64, f: fn(i64) -> i64) -> i64"
-
-[fn."getpid"]
-sync = true
-locks = "?"
-signature = "() -> i32"
-
-[fn."handed_over_copy"]
-sync = "inferred"
-panics = false
-touches = []
+throws = ["cleanup::Failure"]
 views = ["name: borrowed"]
-signature = "(name: String) -> String"
+signature = "(name: String, root: fs::Root) -> bool"
 
-[fn."handed_over_count"]
+[fn."files::seeks_to"]
 sync = "inferred"
-panics = true
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> i64"
+throws = ["cleanup::Failure"]
+touches = ["file read", "file('made.txt') read"]
+signature = "(to: i64, root: fs::Root) -> bool"
 
-[fn."handed_over_first"]
+[fn."files::written"]
+sync = "inferred"
+throws = ["cleanup::Failure", "io::IoError"]
+touches = ["file read", "file write", "file('data.bin') read"]
+signature = "(root: fs::Root)"
+
+[fn."flow::JumpGuardsSpeedError::message"]
 sync = "inferred"
 panics = false
 touches = []
-views = ["xs: borrowed"]
-signature = "(xs: ref Array[i64]) -> Vec[i64]"
+signature = "(ref self) -> String"
 
-[fn."handed_over_grade"]
+[fn."flow::else_if_grade"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(score: i64) -> ref String"
 
-[fn."handed_over_names"]
+[fn."flow::jump_guards_check"]
 sync = "inferred"
-panics = true
-touches = []
-signature = "(p: HandedOverP) -> i64"
-
-[fn."handed_over_next"]
-sync = "inferred"
-throws = ["?"]
-panics = false
-touches = []
-signature = "() -> Vec[i64]"
-
-[fn."handed_over_pair"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "() -> (i64, ref String)"
-
-[fn."handed_over_serve"]
-sync = "inferred"
-keeps = ["connection"]
-panics = false
-touches = []
-signature = "(keep connection: ref String, a: i64) -> i64"
-
-[fn."handed_over_shout"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["name: borrowed"]
-signature = "(name: String) -> String"
-
-[fn."handed_over_stop"]
-sync = "inferred"
-keeps = ["s"]
-panics = false
-touches = []
-signature = "(keep s: ref String) -> i64"
-
-[fn."handed_over_two_loops"]
-sync = "inferred"
-panics = false
-places = true
-touches = []
-signature = "() -> i64"
-
-[fn."handed_over_width"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["s: borrowed"]
-inferred = ["result == s.len()"]
-signature = "(s: String) -> i64"
-
-[fn."integer_widening_area"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(x: i32, y: i32) -> i64"
-
-[fn."integer_widening_count"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(xs: Vec[i64]) -> u64"
-
-[fn."integer_widening_give"]
-sync = "inferred"
-panics = false
-touches = []
-ensures = ["result == a"]
-inferred = ["result == a"]
-from = ["return"]
-signature = "(a: u32) -> i64"
-
-[fn."integer_widening_give_last"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(a: u32) -> i64"
-
-[fn."integer_widening_half"]
-sync = "inferred"
-panics = false
-touches = []
-inferred = ["!(k >= 0) || result == k / 2", "!!(k >= 0) || result == 0"]
-signature = "(k: i64) -> u64"
-
-[fn."integer_widening_pick"]
-sync = "inferred"
-keeps = ["a"]
-panics = false
-touches = []
-signature = "[T](keep a: T, _b: T) -> T"
-
-[fn."integer_widening_scaled"]
-sync = "inferred"
-panics = true
-touches = []
-ensures = ["result == -(x * 3) + 1"]
-inferred = ["result == -(x * 3) + 1"]
-from = ["return"]
-signature = "(x: i32) -> i64"
-
-[fn."integer_widening_take"]
-sync = "inferred"
-panics = false
-touches = []
-ensures = ["result == x"]
-inferred = ["result == x"]
-from = ["return"]
-signature = "(x: i64) -> i64"
-
-[fn."joining_a"]
-sync = "inferred"
-panics = false
-touches = []
-ensures = ["result == 1"]
-inferred = ["result == 1"]
-from = ["return"]
-signature = "() -> i64"
-
-[fn."joining_b"]
-sync = "inferred"
-panics = false
-touches = []
-ensures = ["result == 2"]
-inferred = ["result == 2"]
-from = ["return"]
-signature = "() -> i64"
-
-[fn."joining_catch_on_a_race"]
-panics = false
-reaches = ["readiness", "tasks", "timers"]
-touches = []
-signature = "() -> String"
-
-[fn."joining_catch_on_the_block"]
-panics = false
-reaches = ["readiness", "tasks", "timers"]
-touches = []
-signature = "() -> String"
-
-[fn."joining_load"]
-sync = "inferred"
-throws = ["JoiningLoadError"]
-keeps = ["which"]
-panics = false
-touches = []
-signature = "(keep which: String) -> String"
-
-[fn."joining_match_on_the_block"]
-panics = false
-reaches = ["readiness", "tasks", "timers"]
-touches = []
-signature = "() -> String"
-
-[fn."joining_own_channel"]
-throws = ["JoiningLoadError"]
-panics = false
-reaches = ["readiness", "tasks", "timers"]
-touches = []
-signature = "() -> String"
-
-[fn."joining_twice"]
-sync = "inferred"
-panics = true
-touches = []
-ensures = ["result == n * 2"]
-inferred = ["result == n * 2"]
-from = ["return"]
-signature = "(n: i64) -> i64"
-
-[fn."jump_guards_check"]
-sync = "inferred"
-throws = ["JumpGuardsSpeedError"]
+throws = ["flow::JumpGuardsSpeedError"]
 panics = false
 touches = []
 signature = "(speed: i64) -> i64"
 
-[fn."jump_guards_greet"]
+[fn."flow::jump_guards_greet"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(quiet: bool, mut said: Vec[String])"
 
-[fn."jump_guards_limit"]
+[fn."flow::jump_guards_limit"]
 sync = "inferred"
 panics = false
 touches = []
 inferred = ["!(speed > 250) || result == 250", "!!(speed > 250) || result == speed"]
 signature = "(speed: i64) -> i64"
 
-[fn."jump_guards_sign"]
+[fn."flow::jump_guards_sign"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(n: i64) -> i64"
 
-[fn."jumps_and_or"]
+[fn."flow::jumps_and_or"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(a: bool, b: bool, c: bool) -> i64"
 
-[fn."jumps_heads"]
+[fn."flow::jumps_heads"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(a: i64?, b: i32) -> i64"
 
-[fn."jumps_read_them"]
+[fn."flow::jumps_read_them"]
 panics = true
 provenance = "untrusted"
 signature = "(paths: Vec[ref String]) -> i64"
 
-[fn."kept_functions_adder"]
+[fn."flow::returns_announce"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64, mut log: Vec[String])"
+
+[fn."flow::returns_note"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64, mut log: Vec[String])"
+
+[fn."flow::returns_pick_if"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(c: bool) -> i64"
+
+[fn."flow::returns_pick_match"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> i64"
+
+[fn."functions::FunctionTypesE::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."functions::SyncOfALambdaHolder::name_copy"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."functions::SyncOfALambdaHolder::plain"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["r: borrowed", "<result>: borrowed"]
+signature = "(ref self, r: ref functions::SyncOfALambdaRow) -> functions::SyncOfALambdaRow from r"
+
+[fn."functions::SyncOfALambdaHolder::row_copy"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> functions::SyncOfALambdaRow"
+
+[fn."functions::function_types_add_twice"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(f: fn() -> i64) -> i64"
+
+[fn."functions::function_types_all"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(f: fn(i64) -> i64) -> i64"
+
+[fn."functions::function_types_ask"]
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "(f: fn(ref String) -> i64 sync) -> i64"
+
+[fn."functions::function_types_bump"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut xs: Vec[i64])"
+
+[fn."functions::function_types_bump_twice"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut xs: Vec[i64])"
+
+[fn."functions::function_types_has"]
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+views = ["s: borrowed"]
+signature = "(f: fn(ref String) -> String sync, s: String) -> bool"
+
+[fn."functions::function_types_risky"]
+sync = "inferred"
+throws = ["functions::FunctionTypesE"]
+panics = true
+touches = []
+signature = "(x: i64) -> i64"
+
+[fn."functions::function_types_sum"]
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+touches = []
+signature = "(ask: functions::FunctionTypesAsk, words: Vec[ref String]) -> i64"
+
+[fn."functions::function_types_sum_twice"]
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(n: i64, f: fn(i64) -> i64) -> i64"
+
+[fn."functions::function_types_twice"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "(x: i64, f: fn(i64) -> i64) -> i64"
+
+[fn."functions::getpid"]
+sync = true
+locks = "?"
+signature = "() -> i32"
+
+[fn."functions::kept_functions_adder"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(n: i64) -> fn(i64) -> i64 sync"
 
-[fn."kept_functions_apply"]
+[fn."functions::kept_functions_apply"]
 sync = "inferred"
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64 sync, x: i64) -> i64"
 
-[fn."kept_functions_double"]
+[fn."functions::kept_functions_double"]
 sync = "inferred"
 panics = true
 touches = []
@@ -1508,13 +1132,13 @@ inferred = ["result == x * 2"]
 from = ["return"]
 signature = "(x: i64) -> i64"
 
-[fn."kept_functions_holds"]
+[fn."functions::kept_functions_holds"]
 throws = ["?", "task::Crashed"]
 keeps = ["f"]
 reaches = ["readiness", "tasks", "timers"]
 signature = "(keep f: fn() -> String) -> String"
 
-[fn."kept_functions_measure"]
+[fn."functions::kept_functions_measure"]
 sync = "inferred"
 panics = false
 touches = []
@@ -1522,656 +1146,23 @@ views = ["text: borrowed"]
 inferred = ["result == text.len()"]
 signature = "(text: String) -> i64"
 
-[fn."kept_functions_route"]
+[fn."functions::kept_functions_route"]
 sync = "inferred"
 keeps = ["handler"]
 panics = false
 touches = []
-signature = "(keep handler: fn(i64) -> i64 sync) -> KeptFunctionsRouter"
+signature = "(keep handler: fn(i64) -> i64 sync) -> functions::KeptFunctionsRouter"
 
-[fn."kept_functions_run"]
+[fn."functions::kept_functions_run"]
 sync = "inferred"
 throws = ["?"]
 locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
 touches = []
-signature = "(p: KeptFunctionsParser) -> i64"
+signature = "(p: functions::KeptFunctionsParser) -> i64"
 
-[fn."lent_arguments_add"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(given: Vec[i64], mut r: LentArgumentsR)"
-
-[fn."lent_arguments_count"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["dna: borrowed"]
-inferred = ["result == dna.len()"]
-signature = "(dna: String) -> i64"
-
-[fn."lent_arguments_entries_total"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(entries: Vec[LentArgumentsEntry]) -> i64"
-
-[fn."lent_arguments_fill"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(mut out: Vec[i64]) -> i64"
-
-[fn."lent_arguments_hand"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(xs: Vec[i64]) -> i64"
-
-[fn."lent_arguments_has"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(xs: Vec[i64], x: i64) -> bool"
-
-[fn."lent_arguments_measure"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["text: borrowed"]
-inferred = ["result == text.len() + 1"]
-signature = "(text: String) -> i64"
-
-[fn."lent_arguments_read"]
-sync = "inferred"
-throws = ["?"]
-panics = false
-touches = []
-views = ["data: borrowed"]
-signature = "(data: String) -> Vec[LentArgumentsEntry]"
-
-[fn."lent_arguments_total"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(xs: Vec[i64]) -> i64"
-
-[fn."lent_arguments_width"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["text: borrowed"]
-inferred = ["result == text.len()"]
-signature = "(text: String) -> i64"
-
-[fn."list_patterns_big"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(xs: Vec[i64]) -> i64"
-
-[fn."list_patterns_firsts"]
-sync = "inferred"
-keeps = ["xs"]
-panics = false
-touches = []
-signature = "(keep xs: Vec[String]) -> Vec[String]"
-
-[fn."list_patterns_ops"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(xs: Vec[ListPatternsOp]) -> i64"
-
-[fn."list_patterns_shape"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(xs: Vec[i64]) -> String"
-
-[fn."list_patterns_sum"]
-sync = "inferred"
-panics = true
-reaches = ["stack-again"]
-touches = []
-signature = "(xs: Array[i64]) -> i64"
-
-[fn."lowering_costs_sum"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(xs: Vec[i64], mut out: Vec[i64]) -> i64"
-
-[fn."main"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "()"
-
-[fn."map_reads_count"]
-sync = "inferred"
-panics = false
-touches = []
-inferred = ["result == items.len()"]
-signature = "(items: Vec[String]) -> i64"
-
-[fn."map_reads_label"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(k: MapReadsKind?) -> ref String"
-
-[fn."map_reads_lookup"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["key: borrowed"]
-signature = "(m: collections::BTreeMap[ref String, MapReadsEntry], key: String) -> i64"
-
-[fn."map_reads_pick"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["name: borrowed"]
-signature = "(spans: collections::BTreeMap[ref String, MapReadsSpan], name: String) -> i64"
-
-[fn."map_reads_shout"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> String"
-
-[fn."map_reads_size_of"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(entry: MapReadsEntry?) -> i64"
-
-[fn."map_reads_width"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(place: (i64, String), widths: collections::BTreeMap[(i64, String), i64]) -> i64"
-
-[fn."match_views_label"]
-sync = "inferred"
-keeps = ["s"]
-panics = false
-touches = []
-signature = "(keep s: MatchViewsShape) -> String"
-
-[fn."match_views_load"]
-sync = "inferred"
-throws = ["MatchViewsConfigError"]
-panics = false
-touches = []
-signature = "() -> i64"
-
-[fn."maybe_tail"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["line: borrowed"]
-signature = "(line: String) -> String?"
-
-[fn."mixed_arms_block_null"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(n: i64) -> i64?"
-
-[fn."mixed_arms_maybe"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(n: i64) -> i64?"
-
-[fn."mixed_arms_mixed"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(n: i64) -> i64?"
-
-[fn."mixed_arms_none"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(m: collections::BTreeMap[String, i64], s: collections::HashSet[i64]) -> bool"
-
-[fn."mut_bindings_fill"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(mut out: Vec[i64])"
-
-[fn."nullable_a"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "() -> String?"
-
-[fn."nullable_b"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "() -> String?"
-
-[fn."nullable_both"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(n: i64) -> NullableR"
-
-[fn."nullable_bracketed"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> String"
-
-[fn."nullable_c"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "() -> String?"
-
-[fn."nullable_count_calls"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["key: borrowed", "calls: borrowed"]
-signature = "(key: String, calls: ref collections::BTreeMap[String, Vec[String]]) -> i64"
-
-[fn."nullable_describe"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["s: borrowed"]
-signature = "(s: ref NullableShape) -> String"
-
-[fn."nullable_either"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(a: String?, b: ref String?) -> String?"
-
-[fn."nullable_f"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(b: bool) -> i64?"
-
-[fn."nullable_find_found"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> ref String?"
-
-[fn."nullable_find_greeter"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(id: i64) -> NullableGreeter?"
-
-[fn."nullable_find_held"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(id: i64) -> NullableHeld?"
-
-[fn."nullable_find_hi"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(id: i64) -> NullableHi?"
-
-[fn."nullable_find_nicked"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["name: borrowed"]
-signature = "(name: String) -> NullableNicked?"
-
-[fn."nullable_find_outer"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(id: i64) -> NullableOuter?"
-
-[fn."nullable_find_text"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> String?"
-
-[fn."nullable_first_arg"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["shape: borrowed"]
-signature = "(shape: ref NullableArgShape) -> String?"
-
-[fn."nullable_g"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> NullableW?"
-
-[fn."nullable_g_if"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> NullableW?"
-
-[fn."nullable_grid_of"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> NullableGrid?"
-
-[fn."nullable_grid_total"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["g: borrowed"]
-signature = "(g: ref NullableGrid) -> f64"
-
-[fn."nullable_hold"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(p: NullableP) -> i64"
-
-[fn."nullable_id_of"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["row: borrowed"]
-signature = "(row: ref NullableRow?) -> i64"
-
-[fn."nullable_kept"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> String"
-
-[fn."nullable_kind_named"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(k: NullableKind) -> ref String"
-
-[fn."nullable_kind_of"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> NullableKind?"
-
-[fn."nullable_label_of"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["b: borrowed"]
-signature = "(b: ref NullableLabelled?) -> String"
-
-[fn."nullable_labels"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["cs: borrowed"]
-signature = "(cs: ref Vec[NullableContract]) -> i64"
-
-[fn."nullable_long_enough"]
-sync = "inferred"
-keeps = ["name"]
-panics = false
-touches = []
-signature = "(keep name: String) -> String?"
-
-[fn."nullable_make"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> NullableR"
-
-[fn."nullable_name_of"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["k: borrowed"]
-signature = "(k: ref NullableLabelKind?) -> ref String"
-
-[fn."nullable_pick"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(a: i64?) -> i64"
-
-[fn."nullable_pick_name"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["user: borrowed", "who: borrowed"]
-signature = "(user: ref NullablePerson?, who: String) -> i64"
-
-[fn."nullable_pick_words"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> Vec[ref String]?"
-
-[fn."nullable_resolve"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["call: borrowed", "imports: borrowed"]
-signature = "(call: String, imports: ref collections::BTreeMap[String, String]) -> String"
-
-[fn."nullable_row"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> NullableRow?"
-
-[fn."nullable_row_id"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["r: borrowed"]
-inferred = ["result == r.id"]
-signature = "(r: ref NullableRow) -> i64"
-
-[fn."nullable_said"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> String"
-
-[fn."nullable_shown_name"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["name: borrowed", "<result>: borrowed"]
-signature = "(name: ref String?) -> String from name"
-
-[fn."nullable_signature_count"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["c: borrowed"]
-signature = "(c: ref NullableContract) -> i64"
-
-[fn."nullable_square"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> NullableSquare?"
-
-[fn."nullable_square_named"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(s: NullableSquare) -> ref String"
-
-[fn."nullable_tag"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> NullableTag?"
-
-[fn."nullable_text_of"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(t: ref String?) -> String"
-
-[fn."number_methods_calc"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-signature = "(a: i64, c: i32, d: i32, u: u64, f: f64, g: f64) -> String"
-
-[fn."number_methods_floor_half"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(a: i64) -> i64"
-
-[fn."number_methods_hi"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(a: i64, b: i64) -> i64"
-
-[fn."number_methods_lo"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(a: i64, b: i64) -> i64"
-
-[fn."number_methods_size"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(a: i64) -> i64"
-
-[fn."numbers_by_use_total"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(xs: Vec[u8]) -> u8"
-
-[fn."numbers_by_use_wide_i64"]
-sync = "inferred"
-panics = false
-touches = []
-ensures = ["result == n"]
-inferred = ["result == n"]
-from = ["return"]
-signature = "(n: i64) -> i64"
-
-[fn."numbers_by_use_wide_u64"]
-sync = "inferred"
-panics = true
-touches = []
-ensures = ["result == n * 2"]
-inferred = ["result == n * 2"]
-from = ["return"]
-signature = "(n: u64) -> u64"
-
-[fn."opens"]
-sync = "inferred"
-throws = ["cleanup::Failure"]
-views = ["name: borrowed"]
-signature = "(name: String, root: fs::Root) -> bool"
-
-[fn."overflow_clamp"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(level: i32, rise: i32) -> i32"
-
-[fn."overflow_digit"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(c: u8) -> u8"
-
-[fn."overflow_f"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "() -> i32"
-
-[fn."overflow_floored"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(x: f64) -> u32"
-
-[fn."overflow_floored_wide"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(x: f64) -> u64"
-
-[fn."overflow_g"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "() -> i64"
-
-[fn."overflow_h"]
-sync = "inferred"
-panics = true
-touches = []
-ensures = ["result == n + 1"]
-inferred = ["result == n + 1"]
-from = ["return"]
-signature = "(n: u64) -> u64"
-
-[fn."overflow_hash"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(seed: i32, c: i32) -> i32"
-
-[fn."overflow_key"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(x: i64) -> u64"
-
-[fn."overflow_low"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(x: u64) -> i32"
-
-[fn."overflow_shifted"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> i64"
-
-[fn."overflow_word"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(x: u32) -> i32"
-
-[fn."parallel_walks_weight"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(x: i64) -> i64"
-
-[fn."pausing_lambdas_own_len"]
+[fn."functions::pausing_lambdas_own_len"]
 sync = "inferred"
 panics = false
 touches = []
@@ -2179,7 +1170,7 @@ views = ["w: borrowed"]
 inferred = ["result == w.len()"]
 signature = "(w: String) -> i64"
 
-[fn."pausing_lambdas_quick"]
+[fn."functions::pausing_lambdas_quick"]
 sync = "inferred"
 panics = false
 touches = []
@@ -2188,7 +1179,7 @@ inferred = ["result == x"]
 from = ["return"]
 signature = "(x: i64) -> i64"
 
-[fn."pausing_lambdas_quick_len"]
+[fn."functions::pausing_lambdas_quick_len"]
 sync = "inferred"
 panics = false
 touches = []
@@ -2196,14 +1187,14 @@ views = ["w: borrowed"]
 inferred = ["result == w.len()"]
 signature = "(w: String) -> i64"
 
-[fn."pausing_lambdas_slow"]
+[fn."functions::pausing_lambdas_slow"]
 panics = true
 reaches = ["timers"]
 touches = []
 inferred = ["result == x * 2"]
 signature = "(x: i64) -> i64"
 
-[fn."pausing_lambdas_slow_len"]
+[fn."functions::pausing_lambdas_slow_len"]
 panics = false
 reaches = ["timers"]
 touches = []
@@ -2211,7 +1202,1003 @@ views = ["w: borrowed"]
 inferred = ["result == w.len()"]
 signature = "(w: String) -> i64"
 
-[fn."racing_heavy_math"]
+[fn."functions::shadowed_callee_apply"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(shadowed_callee_twice: fn(i64) -> i64 sync) -> i64"
+
+[fn."functions::shadowed_callee_twice"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == a + b + c"]
+inferred = ["result == a + b + c"]
+from = ["return"]
+signature = "(a: i64, b: i64, c: i64) -> i64"
+
+[fn."functions::sync_of_a_lambda_apply"]
+sync = "sync(f)"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "(f: fn(i64) -> i64, x: i64) -> i64"
+
+[fn."functions::sync_of_a_lambda_first"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(pair: (i64, String)) -> i64"
+
+[fn."functions::sync_of_a_lambda_firsts"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(links: collections::BTreeSet[(String, String)]) -> i64"
+
+[fn."functions::sync_of_a_lambda_twice"]
+sync = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(x: i64) -> i64"
+
+[fn."lists::CountsTally::count"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."lists::SequenceShapesStock::take"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, k: i64) -> i64"
+
+[fn."lists::counts_words"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> i64"
+
+[fn."lists::fixed_size_array_scaled"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(v: lists::FixedSizeArrayVector3, by: f64) -> Array[f64, 3]"
+
+[fn."lists::map_reads_count"]
+sync = "inferred"
+panics = false
+touches = []
+inferred = ["result == items.len()"]
+signature = "(items: Vec[String]) -> i64"
+
+[fn."lists::map_reads_label"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(k: lists::MapReadsKind?) -> ref String"
+
+[fn."lists::map_reads_lookup"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["key: borrowed"]
+signature = "(m: collections::BTreeMap[ref String, lists::MapReadsEntry], key: String) -> i64"
+
+[fn."lists::map_reads_pick"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["name: borrowed"]
+signature = "(spans: collections::BTreeMap[ref String, lists::MapReadsSpan], name: String) -> i64"
+
+[fn."lists::map_reads_shout"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> String"
+
+[fn."lists::map_reads_size_of"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(entry: lists::MapReadsEntry?) -> i64"
+
+[fn."lists::map_reads_width"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(place: (i64, String), widths: collections::BTreeMap[(i64, String), i64]) -> i64"
+
+[fn."lists::sequence_shapes_total"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(xs: Array[i64]) -> i64"
+
+[fn."main"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "()"
+
+[fn."names::from_is_a_name_step"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == to - from"]
+inferred = ["result == to - from"]
+from = ["return"]
+signature = "(from: i64, to: i64) -> i64"
+
+[fn."nullable::NullableGreeter::greet"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["greeting: borrowed"]
+signature = "(ref self, greeting: String) -> String"
+
+[fn."nullable::NullableHeld::first"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
+[fn."nullable::NullableHeld::label"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
+[fn."nullable::NullableHi::greet"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."nullable::NullableNicked::nickname"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String?"
+
+[fn."nullable::NullableTag::shown"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."nullable::NullableTouch::read"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."nullable::NullableU::copy"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String?"
+
+[fn."nullable::NullableU::rest"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String? from self"
+
+[fn."nullable::NullableWordUser::greet"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["word: borrowed"]
+signature = "(ref self, word: String) -> String"
+
+[fn."nullable::coalescing_compared"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["key: borrowed"]
+signature = "(key: String) -> bool"
+
+[fn."nullable::coalescing_pick"]
+sync = "inferred"
+keeps = ["q"]
+panics = false
+touches = []
+signature = "(keep q: String?) -> String"
+
+[fn."nullable::mixed_arms_block_null"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> i64?"
+
+[fn."nullable::mixed_arms_maybe"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> i64?"
+
+[fn."nullable::mixed_arms_mixed"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> i64?"
+
+[fn."nullable::mixed_arms_none"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(m: collections::BTreeMap[String, i64], s: collections::HashSet[i64]) -> bool"
+
+[fn."nullable::nullable_a"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String?"
+
+[fn."nullable::nullable_b"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String?"
+
+[fn."nullable::nullable_both"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> nullable::NullableR"
+
+[fn."nullable::nullable_bracketed"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> String"
+
+[fn."nullable::nullable_c"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String?"
+
+[fn."nullable::nullable_count_calls"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["key: borrowed", "calls: borrowed"]
+signature = "(key: String, calls: ref collections::BTreeMap[String, Vec[String]]) -> i64"
+
+[fn."nullable::nullable_describe"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["s: borrowed"]
+signature = "(s: ref nullable::NullableShape) -> String"
+
+[fn."nullable::nullable_either"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: String?, b: ref String?) -> String?"
+
+[fn."nullable::nullable_f"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(b: bool) -> i64?"
+
+[fn."nullable::nullable_find_found"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> ref String?"
+
+[fn."nullable::nullable_find_greeter"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(id: i64) -> nullable::NullableGreeter?"
+
+[fn."nullable::nullable_find_held"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(id: i64) -> nullable::NullableHeld?"
+
+[fn."nullable::nullable_find_hi"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(id: i64) -> nullable::NullableHi?"
+
+[fn."nullable::nullable_find_nicked"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> nullable::NullableNicked?"
+
+[fn."nullable::nullable_find_outer"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(id: i64) -> nullable::NullableOuter?"
+
+[fn."nullable::nullable_find_text"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> String?"
+
+[fn."nullable::nullable_first_arg"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["shape: borrowed"]
+signature = "(shape: ref nullable::NullableArgShape) -> String?"
+
+[fn."nullable::nullable_g"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> nullable::NullableW?"
+
+[fn."nullable::nullable_g_if"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> nullable::NullableW?"
+
+[fn."nullable::nullable_grid_of"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> nullable::NullableGrid?"
+
+[fn."nullable::nullable_grid_total"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["g: borrowed"]
+signature = "(g: ref nullable::NullableGrid) -> f64"
+
+[fn."nullable::nullable_hold"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(p: nullable::NullableP) -> i64"
+
+[fn."nullable::nullable_id_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["row: borrowed"]
+signature = "(row: ref nullable::NullableRow?) -> i64"
+
+[fn."nullable::nullable_kept"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> String"
+
+[fn."nullable::nullable_kind_named"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(k: nullable::NullableKind) -> ref String"
+
+[fn."nullable::nullable_kind_of"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> nullable::NullableKind?"
+
+[fn."nullable::nullable_label_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["b: borrowed"]
+signature = "(b: ref nullable::NullableLabelled?) -> String"
+
+[fn."nullable::nullable_labels"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["cs: borrowed"]
+signature = "(cs: ref Vec[nullable::NullableContract]) -> i64"
+
+[fn."nullable::nullable_long_enough"]
+sync = "inferred"
+keeps = ["name"]
+panics = false
+touches = []
+signature = "(keep name: String) -> String?"
+
+[fn."nullable::nullable_make"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> nullable::NullableR"
+
+[fn."nullable::nullable_name_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["k: borrowed"]
+signature = "(k: ref nullable::NullableLabelKind?) -> ref String"
+
+[fn."nullable::nullable_pick"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: i64?) -> i64"
+
+[fn."nullable::nullable_pick_name"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["user: borrowed", "who: borrowed"]
+signature = "(user: ref nullable::NullablePerson?, who: String) -> i64"
+
+[fn."nullable::nullable_pick_words"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> Vec[ref String]?"
+
+[fn."nullable::nullable_resolve"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["call: borrowed", "imports: borrowed"]
+signature = "(call: String, imports: ref collections::BTreeMap[String, String]) -> String"
+
+[fn."nullable::nullable_row"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> nullable::NullableRow?"
+
+[fn."nullable::nullable_row_id"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["r: borrowed"]
+inferred = ["result == r.id"]
+signature = "(r: ref nullable::NullableRow) -> i64"
+
+[fn."nullable::nullable_said"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> String"
+
+[fn."nullable::nullable_shown_name"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed", "<result>: borrowed"]
+signature = "(name: ref String?) -> String from name"
+
+[fn."nullable::nullable_signature_count"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["c: borrowed"]
+signature = "(c: ref nullable::NullableContract) -> i64"
+
+[fn."nullable::nullable_square"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> nullable::NullableSquare?"
+
+[fn."nullable::nullable_square_named"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(s: nullable::NullableSquare) -> ref String"
+
+[fn."nullable::nullable_tag"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> nullable::NullableTag?"
+
+[fn."nullable::nullable_text_of"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(t: ref String?) -> String"
+
+[fn."numbers::bits_fnv"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["key: borrowed"]
+signature = "(key: String, seed: u64) -> u64"
+
+[fn."numbers::bits_low"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == x"]
+inferred = ["result == x"]
+from = ["return"]
+signature = "(x: i32) -> i32"
+
+[fn."numbers::integer_widening_area"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(x: i32, y: i32) -> i64"
+
+[fn."numbers::integer_widening_count"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(xs: Vec[i64]) -> u64"
+
+[fn."numbers::integer_widening_give"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == a"]
+inferred = ["result == a"]
+from = ["return"]
+signature = "(a: u32) -> i64"
+
+[fn."numbers::integer_widening_give_last"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: u32) -> i64"
+
+[fn."numbers::integer_widening_half"]
+sync = "inferred"
+panics = false
+touches = []
+inferred = ["!(k >= 0) || result == k / 2", "!!(k >= 0) || result == 0"]
+signature = "(k: i64) -> u64"
+
+[fn."numbers::integer_widening_pick"]
+sync = "inferred"
+keeps = ["a"]
+panics = false
+touches = []
+signature = "[T](keep a: T, _b: T) -> T"
+
+[fn."numbers::integer_widening_scaled"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == -(x * 3) + 1"]
+inferred = ["result == -(x * 3) + 1"]
+from = ["return"]
+signature = "(x: i32) -> i64"
+
+[fn."numbers::integer_widening_take"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == x"]
+inferred = ["result == x"]
+from = ["return"]
+signature = "(x: i64) -> i64"
+
+[fn."numbers::number_methods_calc"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(a: i64, c: i32, d: i32, u: u64, f: f64, g: f64) -> String"
+
+[fn."numbers::number_methods_floor_half"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(a: i64) -> i64"
+
+[fn."numbers::number_methods_hi"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: i64, b: i64) -> i64"
+
+[fn."numbers::number_methods_lo"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: i64, b: i64) -> i64"
+
+[fn."numbers::number_methods_size"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(a: i64) -> i64"
+
+[fn."numbers::numbers_by_use_total"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(xs: Vec[u8]) -> u8"
+
+[fn."numbers::numbers_by_use_wide_i64"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == n"]
+inferred = ["result == n"]
+from = ["return"]
+signature = "(n: i64) -> i64"
+
+[fn."numbers::numbers_by_use_wide_u64"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == n * 2"]
+inferred = ["result == n * 2"]
+from = ["return"]
+signature = "(n: u64) -> u64"
+
+[fn."numbers::overflow_clamp"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(level: i32, rise: i32) -> i32"
+
+[fn."numbers::overflow_digit"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(c: u8) -> u8"
+
+[fn."numbers::overflow_f"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> i32"
+
+[fn."numbers::overflow_floored"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(x: f64) -> u32"
+
+[fn."numbers::overflow_floored_wide"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(x: f64) -> u64"
+
+[fn."numbers::overflow_g"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> i64"
+
+[fn."numbers::overflow_h"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == n + 1"]
+inferred = ["result == n + 1"]
+from = ["return"]
+signature = "(n: u64) -> u64"
+
+[fn."numbers::overflow_hash"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(seed: i32, c: i32) -> i32"
+
+[fn."numbers::overflow_key"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(x: i64) -> u64"
+
+[fn."numbers::overflow_low"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(x: u64) -> i32"
+
+[fn."numbers::overflow_shifted"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> i64"
+
+[fn."numbers::overflow_word"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(x: u32) -> i32"
+
+[fn."patterns::MatchViewsConfigError::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."patterns::list_patterns_big"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(xs: Vec[i64]) -> i64"
+
+[fn."patterns::list_patterns_firsts"]
+sync = "inferred"
+keeps = ["xs"]
+panics = false
+touches = []
+signature = "(keep xs: Vec[String]) -> Vec[String]"
+
+[fn."patterns::list_patterns_ops"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(xs: Vec[patterns::ListPatternsOp]) -> i64"
+
+[fn."patterns::list_patterns_shape"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(xs: Vec[i64]) -> String"
+
+[fn."patterns::list_patterns_sum"]
+sync = "inferred"
+panics = true
+reaches = ["stack-again"]
+touches = []
+signature = "(xs: Array[i64]) -> i64"
+
+[fn."patterns::match_views_label"]
+sync = "inferred"
+keeps = ["s"]
+panics = false
+touches = []
+signature = "(keep s: patterns::MatchViewsShape) -> String"
+
+[fn."patterns::match_views_load"]
+sync = "inferred"
+throws = ["patterns::MatchViewsConfigError"]
+panics = false
+touches = []
+signature = "() -> i64"
+
+[fn."patterns::tuple_let_pair"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> (i64, ref String)"
+
+[fn."shared::shared_bump"]
+sync = "inferred"
+locks = true
+panics = true
+touches = ["lock(counter) add"]
+sharing = ["counter: plain"]
+signature = "(counter: SharedMut[i64], times: i64)"
+
+[fn."shared::shared_connect"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(host: ref String) -> shared::SharedConnection"
+
+[fn."shared::shared_connect_conn"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(host: ref String) -> shared::SharedConn"
+
+[fn."shared::shared_connect_returned"]
+sync = "inferred"
+locks = "?"
+panics = false
+touches = []
+sharing = ["<result>: plain"]
+signature = "(host: ref String) -> Shared[shared::SharedConnection]"
+
+[fn."shared::shared_keep"]
+sync = "inferred"
+keeps = ["db"]
+panics = false
+touches = []
+sharing = ["db: plain"]
+signature = "(keep db: Shared[shared::SharedConn]) -> shared::SharedConnPool"
+
+[fn."shared::shared_peek"]
+sync = "inferred"
+panics = false
+touches = []
+sharing = ["db: plain"]
+signature = "(db: Shared[shared::SharedConn]) -> String"
+
+[fn."shared::shared_serve"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(db: shared::SharedConnection) -> String"
+
+[fn."shared::shared_serve_conn"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(db: shared::SharedConn) -> String"
+
+[fn."shared::shared_serve_public"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+sharing = ["db: atomic"]
+signature = "(db: Shared[shared::SharedConnection]) -> String"
+
+[fn."shared::shared_zaehle"]
+sync = "inferred"
+locks = true
+panics = true
+touches = ["lock(counter) add"]
+sharing = ["counter: plain"]
+signature = "(counter: SharedMut[i64])"
+
+[fn."shared::update_doors_button_of"]
+sync = "inferred"
+keeps = ["on_click"]
+panics = false
+touches = []
+signature = "(keep on_click: fn() sync) -> shared::UpdateDoorsButton"
+
+[fn."shared::word_locks_bump"]
+sync = "inferred"
+locks = true
+panics = true
+touches = ["lock(c) add"]
+sharing = ["c: plain"]
+signature = "(c: SharedMut[i64], by: i64)"
+
+[fn."shared::word_locks_published"]
+pub = true
+sync = "inferred"
+locks = true
+panics = true
+touches = ["lock(c) add"]
+sharing = ["c: atomic"]
+signature = "(c: SharedMut[i64])"
+
+[fn."tasks::JoiningLoadError::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."tasks::RacingTimeout::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."tasks::SupervisionLater::decide"]
+sync = true
+keeps = ["history"]
+panics = false
+touches = []
+signature = "(ref mut self, keep history: supervisor::Failures) -> supervisor::Next"
+
+[fn."tasks::SupervisionNever::decide"]
+sync = true
+keeps = ["history"]
+locks = true
+panics = true
+touches = ["lock write"]
+signature = "(ref mut self, keep history: supervisor::Failures) -> supervisor::Next"
+
+[fn."tasks::async_groups_asleep"]
+panics = false
+reaches = ["timers"]
+touches = []
+signature = "() -> ref String"
+
+[fn."tasks::async_groups_boom"]
+sync = "inferred"
+locks = "?"
+panics = true
+touches = []
+signature = "() -> String"
+
+[fn."tasks::async_groups_late_boom"]
+locks = "?"
+panics = true
+reaches = ["timers"]
+touches = []
+signature = "() -> String"
+
+[fn."tasks::async_groups_paused_len"]
+panics = false
+reaches = ["timers"]
+touches = []
+views = ["config: borrowed"]
+inferred = ["result == config.len()"]
+signature = "(config: String) -> i64"
+
+[fn."tasks::joining_a"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 1"]
+inferred = ["result == 1"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."tasks::joining_b"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 2"]
+inferred = ["result == 2"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."tasks::joining_catch_on_a_race"]
+panics = false
+reaches = ["readiness", "tasks", "timers"]
+touches = []
+signature = "() -> String"
+
+[fn."tasks::joining_catch_on_the_block"]
+panics = false
+reaches = ["readiness", "tasks", "timers"]
+touches = []
+signature = "() -> String"
+
+[fn."tasks::joining_load"]
+sync = "inferred"
+throws = ["tasks::JoiningLoadError"]
+keeps = ["which"]
+panics = false
+touches = []
+signature = "(keep which: String) -> String"
+
+[fn."tasks::joining_match_on_the_block"]
+panics = false
+reaches = ["readiness", "tasks", "timers"]
+touches = []
+signature = "() -> String"
+
+[fn."tasks::joining_own_channel"]
+throws = ["tasks::JoiningLoadError"]
+panics = false
+reaches = ["readiness", "tasks", "timers"]
+touches = []
+signature = "() -> String"
+
+[fn."tasks::joining_twice"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == n * 2"]
+inferred = ["result == n * 2"]
+from = ["return"]
+signature = "(n: i64) -> i64"
+
+[fn."tasks::parallel_walks_weight"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(x: i64) -> i64"
+
+[fn."tasks::racing_heavy_math"]
 sync = "inferred"
 panics = false
 touches = []
@@ -2220,7 +2207,7 @@ inferred = ["result == 6 * 7"]
 from = ["return"]
 signature = "() -> i64"
 
-[fn."racing_quick"]
+[fn."tasks::racing_quick"]
 sync = "inferred"
 panics = false
 touches = []
@@ -2229,7 +2216,7 @@ inferred = ["result == 42"]
 from = ["return"]
 signature = "() -> i64"
 
-[fn."racing_risky"]
+[fn."tasks::racing_risky"]
 sync = "inferred"
 throws = ["?"]
 panics = false
@@ -2239,276 +2226,7 @@ inferred = ["result == 3"]
 from = ["return"]
 signature = "() -> i64"
 
-[fn."reader_shapes_applied"]
-keeps = ["step"]
-reaches = ["readiness", "tasks", "timers"]
-touches = []
-signature = "(keep step: ReaderShapesStep?, x: i64) -> i64"
-
-[fn."reader_shapes_first"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(rows: Array[ReaderShapesRow]) -> i64"
-
-[fn."reader_shapes_found"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(n: i64) -> ReaderShapesStep?"
-
-[fn."reader_shapes_shout"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> String"
-
-[fn."recursive_types_count"]
-sync = "inferred"
-panics = false
-reaches = ["stack"]
-touches = []
-signature = "(b: RecursiveTypesBlock) -> i64"
-
-[fn."recursive_types_depth"]
-sync = "inferred"
-panics = true
-reaches = ["stack-again"]
-touches = []
-signature = "(e: RecursiveTypesRingExpr) -> i64"
-
-[fn."recursive_types_eval"]
-sync = "inferred"
-panics = true
-reaches = ["stack"]
-touches = []
-signature = "(e: RecursiveTypesExpr) -> i64"
-
-[fn."recursive_types_first"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(e: RecursiveTypesNestedExpr) -> i64"
-
-[fn."recursive_types_is_zero"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(e: RecursiveTypesPartExpr) -> bool"
-
-[fn."recursive_types_left"]
-sync = "inferred"
-keeps = ["e"]
-panics = false
-touches = []
-signature = "(keep e: RecursiveTypesExpr) -> RecursiveTypesExpr"
-
-[fn."recursive_types_lent"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(e: RecursiveTypesGuardExpr) -> i64"
-
-[fn."recursive_types_owned"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(e: RecursiveTypesGuardExpr) -> String"
-
-[fn."recursive_types_show"]
-sync = "inferred"
-panics = false
-reaches = ["stack"]
-touches = []
-signature = "(e: RecursiveTypesExpr) -> String"
-
-[fn."recursive_types_simplify"]
-sync = "inferred"
-panics = true
-reaches = ["stack"]
-touches = []
-signature = "(e: RecursiveTypesNestedExpr) -> i64"
-
-[fn."recursive_types_simplify_part"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(e: RecursiveTypesPartExpr) -> String"
-
-[fn."recursive_types_two"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(n: RecursiveTypesNode) -> i64"
-
-[fn."recursive_types_weight"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(t: RecursiveTypesToken) -> i64"
-
-[fn."reflection_describe"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "[T: Struct](value: T) -> String"
-
-[fn."returns_announce"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64, mut log: Vec[String])"
-
-[fn."returns_note"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64, mut log: Vec[String])"
-
-[fn."returns_pick_if"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(c: bool) -> i64"
-
-[fn."returns_pick_match"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(n: i64) -> i64"
-
-[fn."seeks_to"]
-sync = "inferred"
-throws = ["cleanup::Failure"]
-touches = ["file read", "file('made.txt') read"]
-signature = "(to: i64, root: fs::Root) -> bool"
-
-[fn."self_hosting_count"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(long: Vec[scalar], short: Vec[scalar]) -> i64"
-
-[fn."self_hosting_emit"]
-sync = "inferred"
-panics = false
-reaches = ["stack"]
-touches = []
-signature = "(e: SelfHostingExpr) -> String"
-
-[fn."self_hosting_unknown"]
-sync = "inferred"
-panics = false
-reaches = ["stack"]
-touches = []
-signature = "(e: SelfHostingExpr, known: collections::HashSet[String]) -> Vec[String]"
-
-[fn."sequence_shapes_total"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(xs: Array[i64]) -> i64"
-
-[fn."shadowed_callee_apply"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(shadowed_callee_twice: fn(i64) -> i64 sync) -> i64"
-
-[fn."shadowed_callee_twice"]
-sync = "inferred"
-panics = true
-touches = []
-ensures = ["result == a + b + c"]
-inferred = ["result == a + b + c"]
-from = ["return"]
-signature = "(a: i64, b: i64, c: i64) -> i64"
-
-[fn."shape_bounds_describe"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "[T: Struct](_value: T) -> ref String"
-
-[fn."shape_bounds_name_it"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "[T: Enum](_value: T) -> ref String"
-
-[fn."shared_bump"]
-sync = "inferred"
-locks = true
-panics = true
-touches = ["lock(counter) add"]
-sharing = ["counter: plain"]
-signature = "(counter: SharedMut[i64], times: i64)"
-
-[fn."shared_connect"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(host: ref String) -> SharedConnection"
-
-[fn."shared_connect_conn"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(host: ref String) -> SharedConn"
-
-[fn."shared_connect_returned"]
-sync = "inferred"
-locks = "?"
-panics = false
-touches = []
-sharing = ["<result>: plain"]
-signature = "(host: ref String) -> Shared[SharedConnection]"
-
-[fn."shared_keep"]
-sync = "inferred"
-keeps = ["db"]
-panics = false
-touches = []
-sharing = ["db: plain"]
-signature = "(keep db: Shared[SharedConn]) -> SharedConnPool"
-
-[fn."shared_peek"]
-sync = "inferred"
-panics = false
-touches = []
-sharing = ["db: plain"]
-signature = "(db: Shared[SharedConn]) -> String"
-
-[fn."shared_serve"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(db: SharedConnection) -> String"
-
-[fn."shared_serve_conn"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(db: SharedConn) -> String"
-
-[fn."shared_serve_public"]
-pub = true
-sync = "inferred"
-panics = false
-touches = []
-sharing = ["db: atomic"]
-signature = "(db: Shared[SharedConnection]) -> String"
-
-[fn."shared_zaehle"]
-sync = "inferred"
-locks = true
-panics = true
-touches = ["lock(counter) add"]
-sharing = ["counter: plain"]
-signature = "(counter: SharedMut[i64])"
-
-[fn."supervision_counted"]
+[fn."tasks::supervision_counted"]
 sync = "inferred"
 throws = ["?"]
 locks = true
@@ -2517,7 +2235,7 @@ touches = ["lock(starts) add"]
 sharing = ["starts: plain"]
 signature = "(starts: SharedMut[i64])"
 
-[fn."supervision_escalated"]
+[fn."tasks::supervision_escalated"]
 throws = ["?"]
 keeps = ["asked", "attempts"]
 locks = true
@@ -2526,7 +2244,7 @@ reaches = ["tasks", "timers"]
 sharing = ["asked: atomic", "attempts: word"]
 signature = "(keep attempts: SharedMut[i64], keep asked: SharedMut[i64]) -> String"
 
-[fn."supervision_flaky"]
+[fn."tasks::supervision_flaky"]
 sync = "inferred"
 throws = ["?"]
 locks = true
@@ -2535,7 +2253,7 @@ touches = ["lock(attempts) read", "lock(attempts) add"]
 sharing = ["attempts: word"]
 signature = "(attempts: SharedMut[i64])"
 
-[fn."supervision_flaky_after"]
+[fn."tasks::supervision_flaky_after"]
 throws = ["?"]
 locks = true
 panics = true
@@ -2544,7 +2262,7 @@ touches = ["lock(attempts) read", "lock(attempts) add", "lock(starts) read"]
 sharing = ["attempts: word", "starts: plain"]
 signature = "(attempts: SharedMut[i64], starts: SharedMut[i64])"
 
-[fn."supervision_greets"]
+[fn."tasks::supervision_greets"]
 sync = "inferred"
 throws = ["?"]
 locks = true
@@ -2554,39 +2272,7 @@ views = ["name: borrowed"]
 sharing = ["greeted: plain"]
 signature = "(name: String, greeted: SharedMut[i64])"
 
-[fn."sync_of_a_lambda_apply"]
-sync = "sync(f)"
-locks = "?"
-reaches = ["readiness", "tasks", "timers"]
-signature = "(f: fn(i64) -> i64, x: i64) -> i64"
-
-[fn."sync_of_a_lambda_first"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(pair: (i64, String)) -> i64"
-
-[fn."sync_of_a_lambda_firsts"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(links: collections::BTreeSet[(String, String)]) -> i64"
-
-[fn."sync_of_a_lambda_twice"]
-sync = true
-locks = "?"
-panics = true
-reaches = ["readiness", "tasks", "timers"]
-signature = "(x: i64) -> i64"
-
-[fn."tail"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["line: borrowed"]
-signature = "(line: String) -> String"
-
-[fn."task_panics_checked"]
+[fn."tasks::task_panics_checked"]
 sync = true
 locks = "?"
 panics = true
@@ -2594,7 +2280,7 @@ touches = []
 inferred = ["!!(n < 0) || result == n"]
 signature = "(n: i64) -> i64"
 
-[fn."tasks_work"]
+[fn."tasks::tasks_work"]
 sync = "inferred"
 panics = true
 touches = []
@@ -2603,54 +2289,32 @@ inferred = ["result == n * 2"]
 from = ["return"]
 signature = "(n: i64) -> i64"
 
-[fn."tether_keep_cut"]
+[fn."text_::byte_literals_semicolon"]
 sync = "inferred"
 panics = false
 touches = []
-views = ["written: borrowed"]
-signature = "(written: String, front: i64) -> String"
+signature = "(b: u8) -> bool"
 
-[fn."tether_keep_first_then"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> String"
-
-[fn."tether_keep_pick"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["rest: borrowed"]
-signature = "(rest: String) -> String"
-
-[fn."tether_keep_pieces"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["text: borrowed"]
-signature = "(text: String) -> Vec[String]"
-
-[fn."text_literals_branches"]
+[fn."text_::text_literals_branches"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> String"
 
-[fn."text_literals_keep"]
+[fn."text_::text_literals_keep"]
 sync = "inferred"
 keeps = ["s"]
 panics = false
 touches = []
 signature = "(keep s: String) -> String"
 
-[fn."text_literals_label"]
+[fn."text_::text_literals_label"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> ref String"
 
-[fn."text_literals_look"]
+[fn."text_::text_literals_look"]
 sync = "inferred"
 panics = false
 touches = []
@@ -2658,78 +2322,689 @@ views = ["s: borrowed"]
 inferred = ["result == s.len()"]
 signature = "(s: String) -> i64"
 
-[fn."text_literals_name_or"]
+[fn."text_::text_literals_name_or"]
 sync = "inferred"
 keeps = ["name"]
 panics = false
 touches = []
 signature = "(c: bool, keep name: String) -> String"
 
-[fn."text_literals_names"]
+[fn."text_::text_literals_names"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(n: ref String) -> Vec[ref String]"
 
-[fn."text_literals_pick"]
+[fn."text_::text_literals_pick"]
 sync = "inferred"
 keeps = ["name"]
 panics = false
 touches = []
 signature = "(n: i64, keep name: String) -> String"
 
-[fn."traits_shout"]
+[fn."types::BoundsPoint::compare"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, other: types::BoundsPoint) -> Ordering"
+
+[fn."types::BoundsTagged::eq"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, other: types::BoundsTagged) -> bool"
+
+[fn."types::DslParametersDb::prepare"]
+sync = "inferred"
+throws = ["io::IoError"]
+locks = true
+panics = false
+touches = ["stdout line"]
+views = ["statement: borrowed"]
+signature = "(ref self, statement: String) -> Self::dsl"
+
+[fn."types::DslParametersPage::run"]
+sync = "inferred"
+throws = ["io::IoError"]
+locks = true
+panics = false
+touches = ["stdout line"]
+views = ["statement: borrowed"]
+signature = "(ref self, statement: String) -> Self::dsl"
+
+[fn."types::TraitsDog::say"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."types::TraitsFixed::load"]
+throws = ["?"]
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."types::TraitsFixed::name"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."types::TraitsNamed::name"]
+signature = "(ref self) -> String"
+
+[fn."types::TraitsP::name"]
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."types::TraitsSource::load"]
+throws = ["?"]
+signature = "(ref self) -> String"
+
+[fn."types::TraitsSource::name"]
+sync = true
+signature = "(ref self) -> String"
+
+[fn."types::TraitsSpeaks::say"]
+sync = true
+signature = "(ref self) -> String"
+
+[fn."types::TraitsSummarize::summary"]
+signature = "(ref self) -> String"
+
+[fn."types::TraitsUser::summary"]
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."types::bounds_biggest"]
+sync = "inferred"
+keeps = ["a", "b"]
+panics = false
+touches = []
+signature = "[T: Ord](keep a: T, keep b: T) -> T"
+
+[fn."types::bounds_rank"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[T: Ord](a: T, b: T) -> i64"
+
+[fn."types::bounds_same"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[T: Eq](a: T, b: T) -> bool"
+
+[fn."types::comparison_both"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(a: types::ComparisonOp, b: types::ComparisonOp) -> bool"
+
+[fn."types::comparison_has"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["wanted: borrowed"]
+signature = "(words: Vec[ref String], wanted: String) -> bool"
+
+[fn."types::comparison_is_neg"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(op: types::ComparisonOp) -> bool"
+
+[fn."types::comparison_literal"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(words: Vec[ref String]) -> bool"
+
+[fn."types::own_methods_known"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(x: i64) -> bool"
+
+[fn."types::recursive_types_count"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+signature = "(b: types::RecursiveTypesBlock) -> i64"
+
+[fn."types::recursive_types_depth"]
+sync = "inferred"
+panics = true
+reaches = ["stack-again"]
+touches = []
+signature = "(e: types::RecursiveTypesRingExpr) -> i64"
+
+[fn."types::recursive_types_eval"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+signature = "(e: types::RecursiveTypesExpr) -> i64"
+
+[fn."types::recursive_types_first"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(e: types::RecursiveTypesNestedExpr) -> i64"
+
+[fn."types::recursive_types_is_zero"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(e: types::RecursiveTypesPartExpr) -> bool"
+
+[fn."types::recursive_types_left"]
+sync = "inferred"
+keeps = ["e"]
+panics = false
+touches = []
+signature = "(keep e: types::RecursiveTypesExpr) -> types::RecursiveTypesExpr"
+
+[fn."types::recursive_types_lent"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(e: types::RecursiveTypesGuardExpr) -> i64"
+
+[fn."types::recursive_types_owned"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(e: types::RecursiveTypesGuardExpr) -> String"
+
+[fn."types::recursive_types_show"]
+sync = "inferred"
+panics = false
+reaches = ["stack"]
+touches = []
+signature = "(e: types::RecursiveTypesExpr) -> String"
+
+[fn."types::recursive_types_simplify"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+signature = "(e: types::RecursiveTypesNestedExpr) -> i64"
+
+[fn."types::recursive_types_simplify_part"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(e: types::RecursiveTypesPartExpr) -> String"
+
+[fn."types::recursive_types_two"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: types::RecursiveTypesNode) -> i64"
+
+[fn."types::recursive_types_weight"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(t: types::RecursiveTypesToken) -> i64"
+
+[fn."types::reflection_describe"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[T: Struct](value: T) -> String"
+
+[fn."types::shape_bounds_describe"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[T: Struct](_value: T) -> ref String"
+
+[fn."types::shape_bounds_name_it"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[T: Enum](_value: T) -> ref String"
+
+[fn."types::traits_shout"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
-signature = "[T: TraitsSummarize](x: T) -> String"
+signature = "[T: types::TraitsSummarize](x: T) -> String"
 
-[fn."traits_tell"]
+[fn."types::traits_tell"]
 sync = true
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
-signature = "[T: TraitsSpeaks](x: T) -> String"
+signature = "[T: types::TraitsSpeaks](x: T) -> String"
 
-[fn."tuple_let_pair"]
+[fn."views::BorrowedSubjectCloneRow::m"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."views::BorrowedSubjectCountRow::m"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."views::BorrowedSubjectOwnedRow::into_name"]
+sync = "inferred"
+keeps = ["self"]
+panics = false
+touches = []
+signature = "(keep self) -> ref String"
+
+[fn."views::BorrowedSubjectReadRow::label"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."views::BorrowedSubjectReadRow::shout"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."views::BorrowedSubjectReadRow::size"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."views::BorrowedSubjectTailRow::name"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
+[fn."views::BorrowedSubjectTailRow::tags"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> Vec[i64] from self"
+
+[fn."views::BorrowedSubjectViewRow::name"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
+[fn."views::BorrowedSubjectViewRow::tags"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> Vec[i64] from self"
+
+[fn."views::HandedOverU::copy"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String?"
+
+[fn."views::HandedOverU::rest"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String? from self"
+
+[fn."views::MutBindingsStats::add"]
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self, by: i64)"
+
+[fn."views::StoredViewsCarried::count"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."views::StoredViewsCarried::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> views::StoredViewsCarried"
+
+[fn."views::StoredViewsCarried::record"]
+sync = true
+keeps = ["name"]
+panics = false
+touches = []
+signature = "(ref mut self, keep name: String)"
+
+[fn."views::StoredViewsLabel::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> views::StoredViewsLabel"
+
+[fn."views::StoredViewsLabel::record"]
+sync = true
+keeps = ["name"]
+panics = false
+touches = []
+signature = "(ref mut self, keep name: String)"
+
+[fn."views::StoredViewsLookup::has"]
+sync = true
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(ref self, name: String) -> bool"
+
+[fn."views::StoredViewsLookup::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> views::StoredViewsLookup"
+
+[fn."views::StoredViewsStations::count"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."views::StoredViewsStations::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> views::StoredViewsStations"
+
+[fn."views::StoredViewsStations::record"]
+sync = true
+keeps = ["name"]
+panics = false
+touches = []
+signature = "(ref mut self, keep name: String, temp: i32)"
+
+[fn."views::ViewsKeptShape::meets"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, wanted: views::ViewsKeptShape) -> bool"
+
+[fn."views::ViewsKeptShape::missing"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, wanted: views::ViewsKeptShape) -> Vec[ref String]"
+
+[fn."views::borrowed_subject_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["row: borrowed"]
+signature = "(row: ref views::BorrowedSubjectNamed) -> ref String"
+
+[fn."views::borrowed_subject_store"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut out: Vec[String]) -> views::BorrowedSubjectKeep"
+
+[fn."views::first_line"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["code: borrowed"]
+signature = "(code: String) -> String?"
+
+[fn."views::handed_over_copy"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> String"
+
+[fn."views::handed_over_count"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> i64"
+
+[fn."views::handed_over_first"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["xs: borrowed"]
+signature = "(xs: ref Array[i64]) -> Vec[i64]"
+
+[fn."views::handed_over_grade"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(score: i64) -> ref String"
+
+[fn."views::handed_over_names"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(p: views::HandedOverP) -> i64"
+
+[fn."views::handed_over_next"]
+sync = "inferred"
+throws = ["?"]
+panics = false
+touches = []
+signature = "() -> Vec[i64]"
+
+[fn."views::handed_over_pair"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> (i64, ref String)"
 
-[fn."update_doors_button_of"]
+[fn."views::handed_over_serve"]
 sync = "inferred"
-keeps = ["on_click"]
+keeps = ["connection"]
 panics = false
 touches = []
-signature = "(keep on_click: fn() sync) -> UpdateDoorsButton"
+signature = "(keep connection: ref String, a: i64) -> i64"
 
-[fn."views_across_first"]
+[fn."views::handed_over_shout"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> String"
+
+[fn."views::handed_over_stop"]
+sync = "inferred"
+keeps = ["s"]
+panics = false
+touches = []
+signature = "(keep s: ref String) -> i64"
+
+[fn."views::handed_over_two_loops"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+signature = "() -> i64"
+
+[fn."views::handed_over_width"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["s: borrowed"]
+inferred = ["result == s.len()"]
+signature = "(s: String) -> i64"
+
+[fn."views::lent_arguments_add"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(given: Vec[i64], mut r: views::LentArgumentsR)"
+
+[fn."views::lent_arguments_count"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["dna: borrowed"]
+inferred = ["result == dna.len()"]
+signature = "(dna: String) -> i64"
+
+[fn."views::lent_arguments_entries_total"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(entries: Vec[views::LentArgumentsEntry]) -> i64"
+
+[fn."views::lent_arguments_fill"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut out: Vec[i64]) -> i64"
+
+[fn."views::lent_arguments_hand"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(xs: Vec[i64]) -> i64"
+
+[fn."views::lent_arguments_has"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(xs: Vec[i64], x: i64) -> bool"
+
+[fn."views::lent_arguments_measure"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+inferred = ["result == text.len() + 1"]
+signature = "(text: String) -> i64"
+
+[fn."views::lent_arguments_read"]
+sync = "inferred"
+throws = ["?"]
+panics = false
+touches = []
+views = ["data: borrowed"]
+signature = "(data: String) -> Vec[views::LentArgumentsEntry]"
+
+[fn."views::lent_arguments_total"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(xs: Vec[i64]) -> i64"
+
+[fn."views::lent_arguments_width"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+inferred = ["result == text.len()"]
+signature = "(text: String) -> i64"
+
+[fn."views::maybe_tail"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["line: borrowed"]
+signature = "(line: String) -> String?"
+
+[fn."views::mut_bindings_fill"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut out: Vec[i64])"
+
+[fn."views::slices_cuts"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "() -> String"
+
+[fn."views::slices_total"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["xs: borrowed"]
+signature = "(xs: ref Array[i64]) -> i64"
+
+[fn."views::tail"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["line: borrowed"]
+signature = "(line: String) -> String"
+
+[fn."views::tether_keep_cut"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["written: borrowed"]
+signature = "(written: String, front: i64) -> String"
+
+[fn."views::tether_keep_first_then"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> String"
+
+[fn."views::tether_keep_pick"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["rest: borrowed"]
+signature = "(rest: String) -> String"
+
+[fn."views::tether_keep_pieces"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[String]"
+
+[fn."views::views_across_first"]
 sync = "inferred"
 keeps = ["text"]
 panics = false
 touches = []
-signature = "(keep text: String) -> ViewsAcrossLine"
+signature = "(keep text: String) -> views::ViewsAcrossLine"
 
-[fn."views_handed_back_c"]
+[fn."views::views_handed_back_c"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["row: borrowed"]
-signature = "(row: ref ViewsHandedBackRow) -> ref String"
+signature = "(row: ref views::ViewsHandedBackRow) -> ref String"
 
-[fn."views_handed_back_d"]
+[fn."views::views_handed_back_d"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> ref String"
 
-[fn."views_handed_back_e"]
+[fn."views::views_handed_back_e"]
 sync = "inferred"
 keeps = ["t"]
 panics = false
 touches = []
 signature = "(keep t: String) -> String"
 
-[fn."views_handed_back_first"]
+[fn."views::views_handed_back_first"]
 sync = "inferred"
 keeps = ["a"]
 panics = false
@@ -2737,99 +3012,78 @@ touches = []
 views = ["b: borrowed"]
 signature = "(keep a: String, b: String) -> String"
 
-[fn."views_handed_back_g"]
+[fn."views::views_handed_back_g"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> String"
 
-[fn."views_handed_back_label"]
+[fn."views::views_handed_back_label"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(a: String, b: String) -> ref String"
 
-[fn."views_kept_character"]
+[fn."views::views_kept_character"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["line: borrowed", "_w: borrowed"]
 signature = "(line: String, _w: String) -> bool"
 
-[fn."views_kept_formatted"]
+[fn."views::views_kept_formatted"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["line: borrowed", "w: borrowed"]
 signature = "(line: String, w: String) -> bool"
 
-[fn."views_kept_lent"]
+[fn."views::views_kept_lent"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["line: borrowed", "w: borrowed"]
 signature = "(line: String, w: String) -> bool"
 
-[fn."views_kept_literal"]
+[fn."views::views_kept_literal"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["line: borrowed", "_w: borrowed"]
 signature = "(line: String, _w: String) -> bool"
 
-[fn."views_kept_make"]
+[fn."views::views_kept_make"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "(name: ref String, temp: i64) -> ViewsKeptReading"
+signature = "(name: ref String, temp: i64) -> views::ViewsKeptReading"
 
-[fn."views_kept_relabel"]
+[fn."views::views_kept_relabel"]
 sync = "inferred"
 keeps = ["name"]
 panics = false
 touches = []
-signature = "(mut s: ViewsKeptSummary, keep name: ref String)"
+signature = "(mut s: views::ViewsKeptSummary, keep name: ref String)"
 
-[fn."without"]
+[fn."views::without"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["line: borrowed"]
 signature = "(line: String) -> String"
 
-[fn."word_locks_bump"]
-sync = "inferred"
-locks = true
-panics = true
-touches = ["lock(c) add"]
-sharing = ["c: plain"]
-signature = "(c: SharedMut[i64], by: i64)"
+[trait."types::TraitsNamed"]
 
-[fn."word_locks_published"]
-pub = true
-sync = "inferred"
-locks = true
-panics = true
-touches = ["lock(c) add"]
-sharing = ["c: atomic"]
-signature = "(c: SharedMut[i64])"
+[trait."types::TraitsSource"]
 
-[fn."written"]
-sync = "inferred"
-throws = ["cleanup::Failure", "io::IoError"]
-touches = ["file read", "file write", "file('data.bin') read"]
-signature = "(root: fs::Root)"
+[trait."types::TraitsSpeaks"]
 
-[trait."TraitsNamed"]
-
-[trait."TraitsSource"]
-
-[trait."TraitsSpeaks"]
-
-[trait."TraitsSummarize"]
+[trait."types::TraitsSummarize"]
 
 [impl."Eq for BoundsTagged"]
+
+[impl."Eq for types::BoundsTagged"]
 
 [impl."Error for ErrorSumsConfig"]
 
@@ -2849,651 +3103,474 @@ signature = "(root: fs::Root)"
 
 [impl."Error for RacingTimeout"]
 
+[impl."Error for errors::ErrorSumsConfig"]
+
+[impl."Error for errors::ErrorTypesConfigError"]
+
+[impl."Error for errors::ErrorsLoweringConfigError"]
+
+[impl."Error for errors::ErrorsLoweringZuVoll"]
+
+[impl."Error for flow::JumpGuardsSpeedError"]
+
+[impl."Error for functions::FunctionTypesE"]
+
+[impl."Error for patterns::MatchViewsConfigError"]
+
+[impl."Error for tasks::JoiningLoadError"]
+
+[impl."Error for tasks::RacingTimeout"]
+
 [impl."Ord for BoundsPoint"]
+
+[impl."Ord for types::BoundsPoint"]
 
 [impl."TraitsNamed for TraitsP"]
 
+[impl."TraitsNamed for types::TraitsP"]
+
 [impl."TraitsSource for TraitsFixed"]
+
+[impl."TraitsSource for types::TraitsFixed"]
 
 [impl."TraitsSpeaks for TraitsDog"]
 
+[impl."TraitsSpeaks for types::TraitsDog"]
+
 [impl."TraitsSummarize for TraitsUser"]
+
+[impl."TraitsSummarize for types::TraitsUser"]
+
+[impl."errors::Error for ErrorSumsConfig"]
+
+[impl."errors::Error for ErrorTypesConfigError"]
+
+[impl."errors::Error for ErrorsLoweringConfigError"]
+
+[impl."errors::Error for ErrorsLoweringZuVoll"]
+
+[impl."errors::Error for errors::ErrorSumsConfig"]
+
+[impl."errors::Error for errors::ErrorTypesConfigError"]
+
+[impl."errors::Error for errors::ErrorsLoweringConfigError"]
+
+[impl."errors::Error for errors::ErrorsLoweringZuVoll"]
+
+[impl."flow::Error for JumpGuardsSpeedError"]
+
+[impl."flow::Error for flow::JumpGuardsSpeedError"]
+
+[impl."functions::Error for FunctionTypesE"]
+
+[impl."functions::Error for functions::FunctionTypesE"]
+
+[impl."patterns::Error for MatchViewsConfigError"]
+
+[impl."patterns::Error for patterns::MatchViewsConfigError"]
 
 [impl."supervisor::Restart for SupervisionLater"]
 
 [impl."supervisor::Restart for SupervisionNever"]
 
-[type."BitsLow"]
-fields = ["x: i32"]
+[impl."supervisor::Restart for tasks::SupervisionLater"]
+
+[impl."supervisor::Restart for tasks::SupervisionNever"]
+
+[impl."tasks::Error for JoiningLoadError"]
+
+[impl."tasks::Error for RacingTimeout"]
+
+[impl."tasks::Error for tasks::JoiningLoadError"]
+
+[impl."tasks::Error for tasks::RacingTimeout"]
+
+[impl."tasks::supervisor::Restart for SupervisionLater"]
+
+[impl."tasks::supervisor::Restart for SupervisionNever"]
+
+[impl."tasks::supervisor::Restart for tasks::SupervisionLater"]
+
+[impl."tasks::supervisor::Restart for tasks::SupervisionNever"]
+
+[impl."types::Eq for BoundsTagged"]
+
+[impl."types::Eq for types::BoundsTagged"]
+
+[impl."types::Ord for BoundsPoint"]
+
+[impl."types::Ord for types::BoundsPoint"]
+
+[impl."types::TraitsNamed for TraitsP"]
+
+[impl."types::TraitsNamed for types::TraitsP"]
+
+[impl."types::TraitsSource for TraitsFixed"]
+
+[impl."types::TraitsSource for types::TraitsFixed"]
+
+[impl."types::TraitsSpeaks for TraitsDog"]
+
+[impl."types::TraitsSpeaks for types::TraitsDog"]
+
+[impl."types::TraitsSummarize for TraitsUser"]
+
+[impl."types::TraitsSummarize for types::TraitsUser"]
+
+[type."build_time::BuildTimeBag"]
+fields = ["items: Array[i64, 3]", "label: ref String"]
+compares = true
+equates = true
+hashes = true
+tethered = ["label"]
+
+[type."build_time::BuildTimeHolder"]
+fields = ["rows: Array[build_time::BuildTimeRow, 2]"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."BorrowedSubjectCloneRow"]
-fields = ["name: ref String", "count: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."BorrowedSubjectCountRow"]
-fields = ["name: ref String", "count: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."BorrowedSubjectKeep"]
-fields = ["items: Vec[String]"]
-compares = true
-equates = true
-hashes = true
-
-[type."BorrowedSubjectNamed"]
-fields = ["name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."BorrowedSubjectOwnedRow"]
-fields = ["name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."BorrowedSubjectReadRow"]
-fields = ["name: ref String", "count: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."BorrowedSubjectTailRow"]
-fields = ["name: String", "tags: Vec[i64]"]
-compares = true
-equates = true
-hashes = true
-
-[type."BorrowedSubjectViewRow"]
-fields = ["name: String", "tags: Vec[i64]"]
-compares = true
-equates = true
-hashes = true
-
-[type."BoundsPoint"]
-fields = ["x: i64", "y: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."BoundsTagged"]
-fields = ["id: i64", "note: ref String"]
-
-[type."ComparisonKind"]
-variants = ["Get", "Post"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."ComparisonOp"]
-variants = ["Add", "Neg"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."ComparisonP"]
-fields = ["x: i64", "name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."ComparisonReading"]
-fields = ["temp: f64"]
-compares = true
-copies = true
-
-[type."CountsTally"]
-fields = ["seen: String"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsA"]
-fields = ["b: DefectsB?"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsAnswer"]
-variants = ["Found(String)", "Missing(ref String)"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsB"]
-fields = ["c: DefectsC?"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsC"]
-fields = ["v: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsCall"]
-variants = ["Op(ref String?)", "Two(i64, i64?)"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsDescent"]
-fields = ["pub total: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsE"]
-variants = ["Leaf(i64)", "Add(Shared[DefectsE], Shared[DefectsE])"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsExpr"]
-variants = ["Name(i64)", "Nothing"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsGraph"]
-fields = ["edges: collections::HashMap[i64, Vec[i64]]"]
-compares = true
-equates = true
-
-[type."DefectsIds"]
-fields = ["index: collections::BTreeMap[String, i64]"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsItem"]
-fields = ["shape: DefectsNamedShape"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsKind"]
-variants = ["A", "B"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsKindPair"]
-fields = ["kind: DefectsKind?", "n: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsLine"]
-variants = ["Table { kind: ref String }", "Blank"]
-compares = true
-equates = true
-hashes = true
-tethered = ["Table"]
-
-[type."DefectsNamedShape"]
-variants = ["Named { name: ref String, sides: i64 }", "Round"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsNames"]
-fields = ["pub all: Vec[String]"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsNode"]
-variants = ["Var(ref String)", "Int(i64)", "Pair(ref String, ref String)"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsP"]
-fields = ["x: i64", "y: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsPoint"]
-fields = ["x: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsShape"]
-variants = ["Circle(f64)", "Square(f64)"]
-compares = true
-copies = true
-
-[type."DefectsStack"]
-fields = ["items: Vec[$T]"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsStmt"]
-variants = ["Set { target: DefectsExpr, value: i64 }", "Skip"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsTally"]
-fields = ["pub total: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsTerm"]
-variants = ["Text(ref String)", "Neg(DefectsTerm)", "Other"]
-compares = true
-equates = true
-hashes = true
-
-[type."DefectsW"]
-fields = ["count: i64", "first: bool"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsWalk"]
-fields = ["pub seen: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."DefectsWhere"]
-fields = ["pub function: String?"]
-compares = true
-equates = true
-hashes = true
-
-[type."DslParametersDb"]
-fields = ["name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."DslParametersPage"]
-fields = ["name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."ErrorSumsConfig"]
-variants = ["Empty(String)", "Unnamed"]
-compares = true
-equates = true
-hashes = true
-
-[type."ErrorTypesConfigError"]
-variants = ["NotFound(String)", "BadSyntax { line: i64, expected: String }"]
-compares = true
-equates = true
-hashes = true
-
-[type."ErrorsLoweringConfigError"]
-variants = ["NotFound(String)"]
-compares = true
-equates = true
-hashes = true
-
-[type."ErrorsLoweringStats"]
-fields = ["n: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."ErrorsLoweringZuVoll"]
-variants = ["Voll"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."FieldDefaultsPage"]
-pub = true
-fields = ["pub size: i64 = 50", "pub cursor: String?", "pub label: String = \"all = \\\"x\\\"\"", "pub limit: i64? = 7", "pub step: i64 = 12"]
-compares = true
-equates = true
-hashes = true
-
-[type."FilePathsConfigError"]
-variants = ["NotFound(fs::Path)", "Invalid(ref String)"]
-compares = true
-equates = true
-hashes = true
-
-[type."FilePathsJob"]
-fields = ["at: fs::Path"]
-compares = true
-equates = true
-hashes = true
-
-[type."FixedSizeArrayVector3"]
-fields = ["parts: Array[f64, 3]"]
-compares = true
-copies = true
-
-[type."FromIsANameMove"]
-fields = ["from: i64", "to: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."FunctionTypesAsk"]
-fields = ["name: ref String", "size_of: fn(ref String) -> i64 sync"]
-
-[type."FunctionTypesE"]
-variants = ["Bad"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."HandedOverP"]
-fields = ["name: ref String", "x: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."HandedOverU"]
-fields = ["name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."IndexingNamedRow"]
-fields = ["a: i64", "name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."IndexingRow"]
+[type."build_time::BuildTimeRow"]
 fields = ["a: i64", "b: i64"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."IntegerWideningOne"]
-variants = ["It"]
+[type."build_time::BuildTimeShape"]
+variants = ["Empty", "Num(f64)", "Pair(i64, ref String)"]
+compares = true
+tethered = ["Pair"]
+
+[type."build_time::BuildTimeSpot"]
+variants = ["Dot", "Spot { x: i64 }"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."IntegerWideningSlot"]
+[type."build_time::FixedMapRow"]
+fields = ["a: i64", "tags: ref Array[ref String]"]
+compares = true
+equates = true
+hashes = true
+copies = true
+tethered = ["tags"]
+
+[type."build_time::FixedMapShade"]
+variants = ["Odd", "Even"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."build_time::GrammarSetting"]
+pub = true
+fields = ["key: ref String", "value: ref String"]
+compares = true
+equates = true
+hashes = true
+tethered = ["key", "value"]
+
+[type."build_time::GrammarShade"]
+variants = ["Odd", "Even", "Named(ref String)", "Weight(f64)"]
+compares = true
+tethered = ["Named"]
+
+[type."build_time::OptionDefaultsPoint"]
+fields = ["x: i64", "y: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::DefectsA"]
+fields = ["b: compiler::DefectsB?"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::DefectsAnswer"]
+variants = ["Found(String)", "Missing(ref String)"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::DefectsB"]
+fields = ["c: compiler::DefectsC?"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::DefectsC"]
 fields = ["v: i64"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."JoiningLoadError"]
-variants = ["Missing(String)", "Broken(String)"]
+[type."compiler::DefectsCall"]
+variants = ["Op(ref String?)", "Two(i64, i64?)"]
 compares = true
 equates = true
 hashes = true
 
-[type."JumpGuardsSpeedError"]
-variants = ["TooFast(i64)"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."Kept"]
-fields = ["text: String"]
-compares = true
-equates = true
-hashes = true
-
-[type."KeptFunctionsButton"]
-fields = ["label: ref String", "on_click: fn(i64) -> i64 sync"]
-
-[type."KeptFunctionsJob"]
-fields = ["name: ref String", "step: fn(i64) -> i64"]
-
-[type."KeptFunctionsParser"]
-fields = ["parse: fn(ref String) -> i64 sync throws"]
-
-[type."KeptFunctionsRouter"]
-fields = ["handler: fn(i64) -> i64 sync"]
-
-[type."KeptFunctionsTools"]
-fields = ["double: fn(i64) -> i64 sync", "measure: fn(ref String) -> i64 sync"]
-
-[type."LentArgumentsEntry"]
-fields = ["count: i64"]
+[type."compiler::DefectsDescent"]
+fields = ["pub total: i64"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."LentArgumentsR"]
-fields = ["items: Vec[i64]", "unknown: bool"]
+[type."compiler::DefectsE"]
+variants = ["Leaf(i64)", "Add(Shared[compiler::DefectsE], Shared[compiler::DefectsE])"]
 compares = true
 equates = true
 hashes = true
 
-[type."ListOperatorsAccount"]
-fields = ["balance: i32", "owner: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."ListPatternsHeld"]
-variants = ["Three(i64, i64, ref String)"]
-compares = true
-equates = true
-hashes = true
-
-[type."ListPatternsOp"]
-variants = ["Plus", "Times"]
+[type."compiler::DefectsExpr"]
+variants = ["Name(i64)", "Nothing"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."MapReadsEntry"]
-fields = ["size: i64"]
+[type."compiler::DefectsGraph"]
+fields = ["edges: collections::HashMap[i64, Vec[i64]]"]
+compares = true
+equates = true
+
+[type."compiler::DefectsIds"]
+fields = ["index: collections::BTreeMap[String, i64]"]
 compares = true
 equates = true
 hashes = true
-copies = true
 
-[type."MapReadsKind"]
+[type."compiler::DefectsItem"]
+fields = ["shape: compiler::DefectsNamedShape"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::DefectsKind"]
 variants = ["A", "B"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."MapReadsSpan"]
-fields = ["lo: i64", "hi: i64"]
+[type."compiler::DefectsKindPair"]
+fields = ["kind: compiler::DefectsKind?", "n: i64"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."MapReadsStats"]
-fields = ["min: i64", "max: i64"]
+[type."compiler::DefectsLine"]
+variants = ["Table { kind: ref String }", "Blank"]
+compares = true
+equates = true
+hashes = true
+tethered = ["Table"]
+
+[type."compiler::DefectsNamedShape"]
+variants = ["Named { name: ref String, sides: i64 }", "Round"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::DefectsNames"]
+fields = ["pub all: Vec[String]"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::DefectsNode"]
+variants = ["Var(ref String)", "Int(i64)", "Pair(ref String, ref String)"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::DefectsP"]
+fields = ["x: i64", "y: i64"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."MapReadsUser"]
-fields = ["name: ref String"]
+[type."compiler::DefectsPoint"]
+fields = ["x: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::DefectsShape"]
+variants = ["Circle(f64)", "Square(f64)"]
+compares = true
+copies = true
+
+[type."compiler::DefectsStack"]
+fields = ["items: Vec[$T]"]
 compares = true
 equates = true
 hashes = true
 
-[type."MatchViewsConfigError"]
+[type."compiler::DefectsStmt"]
+variants = ["Set { target: compiler::DefectsExpr, value: i64 }", "Skip"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::DefectsTally"]
+fields = ["pub total: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::DefectsTerm"]
+variants = ["Text(ref String)", "Neg(compiler::DefectsTerm)", "Other"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::DefectsW"]
+fields = ["count: i64", "first: bool"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::DefectsWalk"]
+fields = ["pub seen: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::DefectsWhere"]
+fields = ["pub function: ref String?"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::ReaderShapesLine"]
+variants = ["Pair { key: ref String, value: ref String }", "Skip"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::ReaderShapesRow"]
+fields = ["value: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."compiler::ReaderShapesStep"]
+fields = ["apply: fn(i64) -> i64"]
+
+[type."compiler::SelfHostingExpr"]
+variants = ["Num(i64)", "Name(String)", "Add(compiler::SelfHostingExpr, compiler::SelfHostingExpr)", "Mul(compiler::SelfHostingExpr, compiler::SelfHostingExpr)"]
+compares = true
+equates = true
+hashes = true
+
+[type."compiler::SelfHostingLet"]
+fields = ["name: String", "value: compiler::SelfHostingExpr"]
+compares = true
+equates = true
+hashes = true
+
+[type."errors::ErrorSumsConfig"]
+variants = ["Empty(String)", "Unnamed"]
+compares = true
+equates = true
+hashes = true
+
+[type."errors::ErrorTypesConfigError"]
+variants = ["NotFound(String)", "BadSyntax { line: i64, expected: String }"]
+compares = true
+equates = true
+hashes = true
+
+[type."errors::ErrorsLoweringConfigError"]
 variants = ["NotFound(String)"]
 compares = true
 equates = true
 hashes = true
 
-[type."MatchViewsHolder"]
-fields = ["shape: MatchViewsShape", "id: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."MatchViewsShape"]
-variants = ["Named(String)", "Round { label: String, r: i64 }", "Empty"]
-compares = true
-equates = true
-hashes = true
-
-[type."MutBindingsStats"]
+[type."errors::ErrorsLoweringStats"]
 fields = ["n: i64"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."NullableArgShape"]
-variants = ["Named(ref String, Vec[ref String])", "Other"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableC"]
-fields = ["name: String?", "n: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableContract"]
-fields = ["signature: NullableSig?", "label: ref String?"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableGreeter"]
-fields = ["name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableGrid"]
-fields = ["cells: Array[f64, 8]"]
-compares = true
-copies = true
-
-[type."NullableHeld"]
-fields = ["name: String", "tags: Vec[String]"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableHi"]
-fields = ["name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableHolder"]
-fields = ["name: String?"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableIdUser"]
-fields = ["name: ref String", "id: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableInner"]
-fields = ["c: i64"]
+[type."errors::ErrorsLoweringZuVoll"]
+variants = ["Voll"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."NullableKind"]
-variants = ["A", "B"]
+[type."files::FilePathsConfigError"]
+variants = ["NotFound(fs::Path)", "Invalid(ref String)"]
+compares = true
+equates = true
+hashes = true
+
+[type."files::FilePathsJob"]
+fields = ["at: fs::Path"]
+compares = true
+equates = true
+hashes = true
+
+[type."flow::JumpGuardsSpeedError"]
+variants = ["TooFast(i64)"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."NullableLabelKind"]
-variants = ["A(String?)", "B"]
-compares = true
-equates = true
-hashes = true
+[type."functions::FunctionTypesAsk"]
+fields = ["name: ref String", "size_of: fn(ref String) -> i64 sync"]
 
-[type."NullableLabelled"]
-fields = ["label: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableNicked"]
-fields = ["name: String"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableOuter"]
-fields = ["b: NullableInner"]
+[type."functions::FunctionTypesE"]
+variants = ["Bad"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."NullableP"]
-fields = ["x: i64?"]
+[type."functions::KeptFunctionsButton"]
+fields = ["label: ref String", "on_click: fn(i64) -> i64 sync"]
+
+[type."functions::KeptFunctionsJob"]
+fields = ["name: ref String", "step: fn(i64) -> i64"]
+
+[type."functions::KeptFunctionsParser"]
+fields = ["parse: fn(ref String) -> i64 sync throws"]
+
+[type."functions::KeptFunctionsRouter"]
+fields = ["handler: fn(i64) -> i64 sync"]
+
+[type."functions::KeptFunctionsTools"]
+fields = ["double: fn(i64) -> i64 sync", "measure: fn(ref String) -> i64 sync"]
+
+[type."functions::SyncOfALambdaHolder"]
+pub = true
+fields = ["pub row: functions::SyncOfALambdaRow?", "pub name: String?"]
 compares = true
 equates = true
 hashes = true
-copies = true
 
-[type."NullablePerson"]
-fields = ["name: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableR"]
-variants = ["Value(NullableC)", "Nothing"]
-compares = true
-equates = true
-hashes = true
-
-[type."NullableRow"]
+[type."functions::SyncOfALambdaRow"]
 pub = true
 fields = ["pub id: i64"]
 compares = true
@@ -3501,20 +3578,223 @@ equates = true
 hashes = true
 copies = true
 
-[type."NullableShape"]
-pub = true
-variants = ["Named { name: String?, count: i64 }", "Held { row: NullableRow? }", "Nothing"]
+[type."lists::CountsTally"]
+fields = ["seen: String"]
 compares = true
 equates = true
 hashes = true
 
-[type."NullableSig"]
+[type."lists::FixedSizeArrayVector3"]
+fields = ["parts: Array[f64, 3]"]
+compares = true
+copies = true
+
+[type."lists::IndexingNamedRow"]
+fields = ["a: i64", "name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."lists::IndexingRow"]
+fields = ["a: i64", "b: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."lists::ListOperatorsAccount"]
+fields = ["balance: i32", "owner: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."lists::MapReadsEntry"]
+fields = ["size: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."lists::MapReadsKind"]
+variants = ["A", "B"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."lists::MapReadsSpan"]
+fields = ["lo: i64", "hi: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."lists::MapReadsStats"]
+fields = ["min: i64", "max: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."lists::MapReadsUser"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."lists::SequenceShapesStock"]
+fields = ["n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."names::FromIsANameMove"]
+fields = ["from: i64", "to: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."names::ReservedBelowEvent"]
+fields = ["type: ref String", "at: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableArgShape"]
+variants = ["Named(ref String, Vec[ref String])", "Other"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableC"]
+fields = ["name: String?", "n: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableContract"]
+fields = ["signature: nullable::NullableSig?", "label: ref String?"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableGreeter"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableGrid"]
+fields = ["cells: Array[f64, 8]"]
+compares = true
+copies = true
+
+[type."nullable::NullableHeld"]
+fields = ["name: String", "tags: Vec[String]"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableHi"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableHolder"]
+fields = ["name: String?"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableIdUser"]
+fields = ["name: ref String", "id: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableInner"]
+fields = ["c: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."nullable::NullableKind"]
+variants = ["A", "B"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."nullable::NullableLabelKind"]
+variants = ["A(String?)", "B"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableLabelled"]
+fields = ["label: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableNicked"]
+fields = ["name: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableOuter"]
+fields = ["b: nullable::NullableInner"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."nullable::NullableP"]
+fields = ["x: i64?"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."nullable::NullablePerson"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableR"]
+variants = ["Value(nullable::NullableC)", "Nothing"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableRow"]
+pub = true
+fields = ["pub id: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."nullable::NullableShape"]
+pub = true
+variants = ["Named { name: String?, count: i64 }", "Held { row: nullable::NullableRow? }", "Nothing"]
+compares = true
+equates = true
+hashes = true
+
+[type."nullable::NullableSig"]
 fields = ["names: Vec[ref String]"]
 compares = true
 equates = true
 hashes = true
 
-[type."NullableSquare"]
+[type."nullable::NullableSquare"]
 pub = true
 variants = ["Square", "Nothing"]
 compares = true
@@ -3522,314 +3802,511 @@ equates = true
 hashes = true
 copies = true
 
-[type."NullableTag"]
+[type."nullable::NullableTag"]
 fields = ["word: ref String"]
 compares = true
 equates = true
 hashes = true
 
-[type."NullableTagged"]
+[type."nullable::NullableTagged"]
 fields = ["name: ref String", "tags: Vec[i64]"]
 compares = true
 equates = true
 hashes = true
 
-[type."NullableTouch"]
+[type."nullable::NullableTouch"]
 pub = true
 fields = ["pub kind: String", "pub parameter: String?"]
 compares = true
 equates = true
 hashes = true
 
-[type."NullableU"]
+[type."nullable::NullableU"]
 fields = ["name: ref String"]
 compares = true
 equates = true
 hashes = true
 
-[type."NullableW"]
+[type."nullable::NullableW"]
 variants = ["A", "B"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."NullableWordUser"]
+[type."nullable::NullableWordUser"]
 fields = ["name: ref String"]
 compares = true
 equates = true
 hashes = true
 
-[type."RacingTimeout"]
+[type."numbers::BitsLow"]
+fields = ["x: i32"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."numbers::IntegerWideningOne"]
+variants = ["It"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."numbers::IntegerWideningSlot"]
+fields = ["v: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."patterns::ListPatternsHeld"]
+variants = ["Three(i64, i64, ref String)"]
+compares = true
+equates = true
+hashes = true
+
+[type."patterns::ListPatternsOp"]
+variants = ["Plus", "Times"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."patterns::MatchViewsConfigError"]
+variants = ["NotFound(String)"]
+compares = true
+equates = true
+hashes = true
+
+[type."patterns::MatchViewsHolder"]
+fields = ["shape: patterns::MatchViewsShape", "id: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."patterns::MatchViewsShape"]
+variants = ["Named(String)", "Round { label: String, r: i64 }", "Empty"]
+compares = true
+equates = true
+hashes = true
+
+[type."shared::SharedConn"]
+fields = ["host: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."shared::SharedConnPool"]
+fields = ["db: Shared[shared::SharedConn]"]
+compares = true
+equates = true
+hashes = true
+
+[type."shared::SharedConnection"]
+pub = true
+fields = ["host: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."shared::SharedPool"]
+fields = ["db: Shared[shared::SharedConnection]", "size: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."shared::UpdateDoorsButton"]
+fields = ["on_click: fn() sync"]
+
+[type."tasks::JoiningLoadError"]
+variants = ["Missing(String)", "Broken(String)"]
+compares = true
+equates = true
+hashes = true
+
+[type."tasks::RacingTimeout"]
 variants = ["TooSlow"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."ReaderShapesLine"]
-variants = ["Pair { key: ref String, value: ref String }", "Skip"]
-compares = true
-equates = true
-hashes = true
-
-[type."ReaderShapesRow"]
-fields = ["value: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."ReaderShapesStep"]
-fields = ["apply: fn(i64) -> i64"]
-
-[type."RecursiveTypesBlock"]
-fields = ["stmts: Vec[RecursiveTypesStmt]"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesCall"]
-fields = ["name: ref String", "arg: RecursiveTypesRingExpr"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesExpr"]
-variants = ["Num(i64)", "Add(RecursiveTypesExpr, RecursiveTypesExpr)", "Mul(RecursiveTypesExpr, RecursiveTypesExpr)", "Neg { inner: RecursiveTypesExpr }"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesGuardExpr"]
-variants = ["Num(i64)", "Name(ref String)", "Add(RecursiveTypesGuardExpr, RecursiveTypesGuardExpr)"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesNestedExpr"]
-variants = ["Num(i64)", "Add(RecursiveTypesNestedExpr, RecursiveTypesNestedExpr)", "Neg { inner: RecursiveTypesNestedExpr }"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesNode"]
-fields = ["value: i64", "next: RecursiveTypesNode?"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesPartExpr"]
-variants = ["Num(i64)", "Add(RecursiveTypesPartExpr, RecursiveTypesPartExpr)"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesRingExpr"]
-variants = ["Lit(i64)", "Apply(RecursiveTypesCall)"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesStmt"]
-variants = ["Say(ref String)", "Nested(RecursiveTypesBlock)"]
-compares = true
-equates = true
-hashes = true
-
-[type."RecursiveTypesToken"]
-variants = ["Word(ref String)", "Count(i64)", "End"]
-compares = true
-equates = true
-hashes = true
-
-[type."ReflectionPoint"]
-fields = ["x: i64", "y: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."ReflectionUser"]
-fields = ["name: ref String", "age: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."ReservedBelowEvent"]
-fields = ["type: ref String", "at: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."SelfHostingExpr"]
-variants = ["Num(i64)", "Name(String)", "Add(SelfHostingExpr, SelfHostingExpr)", "Mul(SelfHostingExpr, SelfHostingExpr)"]
-compares = true
-equates = true
-hashes = true
-
-[type."SelfHostingLet"]
-fields = ["name: String", "value: SelfHostingExpr"]
-compares = true
-equates = true
-hashes = true
-
-[type."SequenceShapesStock"]
-fields = ["n: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."ShapeBoundsOp"]
-variants = ["Add", "Sub"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."ShapeBoundsPoint"]
-fields = ["x: i64", "y: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."SharedConn"]
-fields = ["host: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."SharedConnPool"]
-fields = ["db: Shared[SharedConn]"]
-compares = true
-equates = true
-hashes = true
-
-[type."SharedConnection"]
-pub = true
-fields = ["host: ref String"]
-compares = true
-equates = true
-hashes = true
-
-[type."SharedPool"]
-fields = ["db: Shared[SharedConnection]", "size: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."StoredViewsCarried"]
-fields = ["stations: collections::HashMap[String, i32]"]
-compares = true
-equates = true
-
-[type."StoredViewsLabel"]
-fields = ["label: String"]
-compares = true
-equates = true
-hashes = true
-
-[type."StoredViewsLookup"]
-fields = ["stations: collections::HashMap[String, i32]"]
-compares = true
-equates = true
-
-[type."StoredViewsStations"]
-fields = ["stations: collections::HashMap[String, i32]"]
-compares = true
-equates = true
-
-[type."SupervisionLater"]
+[type."tasks::SupervisionLater"]
 fields = ["limit: i64"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
-[type."SupervisionNever"]
+[type."tasks::SupervisionNever"]
 fields = ["asked: SharedMut[i64]"]
 
-[type."SyncOfALambdaHolder"]
-pub = true
-fields = ["pub row: SyncOfALambdaRow?", "pub name: String?"]
-compares = true
-equates = true
-hashes = true
-
-[type."SyncOfALambdaRow"]
-pub = true
-fields = ["pub id: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."TextLiteralsPerson"]
+[type."text_::TextLiteralsPerson"]
 fields = ["name: ref String", "nick: ref String?"]
 compares = true
 equates = true
 hashes = true
 
-[type."TextTiersGreeting"]
+[type."text_::TextTiersGreeting"]
 fields = ["text: String"]
 compares = true
 equates = true
 hashes = true
 
-[type."TraitsDog"]
+[type."types::BoundsPoint"]
+fields = ["x: i64", "y: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."types::BoundsTagged"]
+fields = ["id: i64", "note: ref String"]
+
+[type."types::ComparisonKind"]
+variants = ["Get", "Post"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."types::ComparisonOp"]
+variants = ["Add", "Neg"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."types::ComparisonP"]
+fields = ["x: i64", "name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::ComparisonReading"]
+fields = ["temp: f64"]
+compares = true
+copies = true
+
+[type."types::DslParametersDb"]
 fields = ["name: ref String"]
 compares = true
 equates = true
 hashes = true
 
-[type."TraitsFixed"]
+[type."types::DslParametersPage"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::FieldDefaultsPage"]
+pub = true
+fields = ["pub size: i64 = 50", "pub cursor: String?", "pub label: String = \"all = \\\"x\\\"\"", "pub limit: i64? = 7", "pub step: i64 = 12"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesBlock"]
+fields = ["stmts: Vec[types::RecursiveTypesStmt]"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesCall"]
+fields = ["name: ref String", "arg: types::RecursiveTypesRingExpr"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesExpr"]
+variants = ["Num(i64)", "Add(types::RecursiveTypesExpr, types::RecursiveTypesExpr)", "Mul(types::RecursiveTypesExpr, types::RecursiveTypesExpr)", "Neg { inner: types::RecursiveTypesExpr }"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesGuardExpr"]
+variants = ["Num(i64)", "Name(ref String)", "Add(types::RecursiveTypesGuardExpr, types::RecursiveTypesGuardExpr)"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesNestedExpr"]
+variants = ["Num(i64)", "Add(types::RecursiveTypesNestedExpr, types::RecursiveTypesNestedExpr)", "Neg { inner: types::RecursiveTypesNestedExpr }"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesNode"]
+fields = ["value: i64", "next: types::RecursiveTypesNode?"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesPartExpr"]
+variants = ["Num(i64)", "Add(types::RecursiveTypesPartExpr, types::RecursiveTypesPartExpr)"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesRingExpr"]
+variants = ["Lit(i64)", "Apply(types::RecursiveTypesCall)"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesStmt"]
+variants = ["Say(ref String)", "Nested(types::RecursiveTypesBlock)"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::RecursiveTypesToken"]
+variants = ["Word(ref String)", "Count(i64)", "End"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::ReflectionPoint"]
+fields = ["x: i64", "y: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."types::ReflectionUser"]
+fields = ["name: ref String", "age: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::ShapeBoundsOp"]
+variants = ["Add", "Sub"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."types::ShapeBoundsPoint"]
+fields = ["x: i64", "y: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."types::TraitsDog"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."types::TraitsFixed"]
 fields = ["text: ref String"]
 compares = true
 equates = true
 hashes = true
 
-[type."TraitsP"]
+[type."types::TraitsP"]
 fields = ["n: ref String"]
 compares = true
 equates = true
 hashes = true
 
-[type."TraitsUser"]
+[type."types::TraitsUser"]
 fields = ["name: ref String"]
 compares = true
 equates = true
 hashes = true
 
-[type."UpdateDoorsButton"]
-fields = ["on_click: fn() sync"]
+[type."types::WithCopyFlat"]
+fields = ["x: i64", "y: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
-[type."ViewsAcrossLine"]
-fields = ["first: ViewsAcrossToken", "count: i64"]
+[type."types::WithCopyNamed"]
+fields = ["name: ref String", "n: i64"]
 compares = true
 equates = true
 hashes = true
 
-[type."ViewsAcrossToken"]
+[type."types::WithCopyNested"]
+fields = ["pos: types::WithCopyFlat", "tag: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."types::WithCopyPoint"]
+fields = ["x: i64", "y: i64", "z: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."views::BorrowedSubjectCloneRow"]
+fields = ["name: ref String", "count: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::BorrowedSubjectCountRow"]
+fields = ["name: ref String", "count: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::BorrowedSubjectKeep"]
+fields = ["items: Vec[String]"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::BorrowedSubjectNamed"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::BorrowedSubjectOwnedRow"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::BorrowedSubjectReadRow"]
+fields = ["name: ref String", "count: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::BorrowedSubjectTailRow"]
+fields = ["name: String", "tags: Vec[i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::BorrowedSubjectViewRow"]
+fields = ["name: String", "tags: Vec[i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::HandedOverP"]
+fields = ["name: ref String", "x: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::HandedOverU"]
+fields = ["name: ref String"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::Kept"]
+fields = ["text: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::LendingRow"]
+fields = ["a: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."views::LentArgumentsEntry"]
+fields = ["count: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."views::LentArgumentsR"]
+fields = ["items: Vec[i64]", "unknown: bool"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::MutBindingsStats"]
+fields = ["n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."views::SlicesRow"]
+fields = ["a: i64", "name: ref String"]
+compares = true
+equates = true
+hashes = true
+tethered = ["name"]
+
+[type."views::SlicesSection"]
+fields = ["name: ref String", "settings: ref Array[views::SlicesSetting]"]
+compares = true
+equates = true
+hashes = true
+tethered = ["name", "settings"]
+
+[type."views::SlicesSetting"]
+fields = ["key: ref String", "value: ref String"]
+compares = true
+equates = true
+hashes = true
+tethered = ["key", "value"]
+
+[type."views::StoredViewsCarried"]
+fields = ["stations: collections::HashMap[String, i32]"]
+compares = true
+equates = true
+
+[type."views::StoredViewsLabel"]
+fields = ["label: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::StoredViewsLookup"]
+fields = ["stations: collections::HashMap[String, i32]"]
+compares = true
+equates = true
+
+[type."views::StoredViewsStations"]
+fields = ["stations: collections::HashMap[String, i32]"]
+compares = true
+equates = true
+
+[type."views::ViewsAcrossLine"]
+fields = ["first: views::ViewsAcrossToken", "count: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."views::ViewsAcrossToken"]
 variants = ["Word(String)", "Gap"]
 compares = true
 equates = true
 hashes = true
 
-[type."ViewsHandedBackRow"]
+[type."views::ViewsHandedBackRow"]
 fields = ["name: ref String"]
 compares = true
 equates = true
 hashes = true
 
-[type."ViewsKeptReading"]
+[type."views::ViewsKeptReading"]
 fields = ["name: ref String", "temp: i64"]
 compares = true
 equates = true
 hashes = true
 
-[type."ViewsKeptShape"]
+[type."views::ViewsKeptShape"]
 pub = true
 fields = ["pub ends: bool", "pub sized: bool"]
 compares = true
@@ -3837,35 +4314,11 @@ equates = true
 hashes = true
 copies = true
 
-[type."ViewsKeptSummary"]
+[type."views::ViewsKeptSummary"]
 fields = ["label: ref String", "count: i64"]
 compares = true
 equates = true
 hashes = true
 
-[type."WithCopyFlat"]
-fields = ["x: i64", "y: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."WithCopyNamed"]
-fields = ["name: ref String", "n: i64"]
-compares = true
-equates = true
-hashes = true
-
-[type."WithCopyNested"]
-fields = ["pos: WithCopyFlat", "tag: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
-
-[type."WithCopyPoint"]
-fields = ["x: i64", "y: i64", "z: i64"]
-compares = true
-equates = true
-hashes = true
-copies = true
+[const."build_time::COMPTIME_ITEM_LIMIT"]
+type = "i64"

@@ -21,7 +21,7 @@
 //! The programs are run rather than read: whether the key type is pinned is a
 //! question only the language below can answer, and comparing the emitted
 //! string would say no more than that this compiler agrees with itself. They
-//! are `tests/language/src/indexing.nika`; this file keeps what the brackets
+//! are `tests/language/src/lists/indexing.nika`; this file keeps what the brackets
 //! lower to and the range that aborts.
 
 use crate::common;

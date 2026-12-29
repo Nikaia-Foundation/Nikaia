@@ -15,7 +15,7 @@
 //! the lowering takes the match apart by member.
 //!
 //! What a handler sees when the program runs is tested in the language:
-//! `tests/language/src/error_sums.nika`. What stays here is the type the
+//! `tests/language/src/errors/sums.nika`. What stays here is the type the
 //! lowering writes and the refusal.
 
 use crate::common;

@@ -14,6 +14,7 @@ impl EmitState {
         if whole { self.emit_program_preamble(world, out); }
         self.emit_program_shadow_types(world, out);
         self.write_error_sums(world, out);
+        if !whole && !host.counts_steps() { out.push(&self.error_registrations_item(world)); }
         self.emit_program_private_traits(world, out);
         for item in world.items.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -83,7 +84,7 @@ impl EmitState {
         }
         if self.kani.is_some() { out.kani_stubs(&walk.kani_contracted); }
         self.emit_program_tether_wrappers(world, &walk, out);
-        self.emit_program_entry_point(world, out, host);
+        self.emit_program_entry_point(world, out, host, whole);
         if whole && self.user_main(world).is_some() { out.push("\n// ADR-300 D9: no table - this program was emitted without its file name.\nconst __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[];\n"); }
         Ok(())
     }
@@ -215,7 +216,7 @@ impl EmitState {
         }
         out.push(&self.held_structs(world));
     }
-    pub(crate) fn emit_program_entry_point<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut, host: &H) {
+    pub(crate) fn emit_program_entry_point<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut, host: &H, whole: bool) {
         let channel = self.error_channel(world, "main", true, &EmitLifetimes::Elided.params(), &EmitLifetimes::Static.params(), false);
         #[allow(unused_mut)] let mut types: Vec<String> = vec![];
         let mut passing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;
@@ -242,7 +243,7 @@ impl EmitState {
             }
         }
         let plain = !self.as_a_module() && !host.skip_free_at_exit() && host.counts_heap() && !emit_entry_counts_outside(&self.own_contracts);
-        let entry = self.entry_point(world, host.overlaps_user_code(), host.task_view(), plain, &channel, &types, &passing);
+        let entry = self.entry_point(world, host.overlaps_user_code(), host.task_view(), plain, whole, &channel, &types, &passing);
         if entry.is_empty() { return; }
         out.push(&entry);
         if self.as_a_module() { return; }

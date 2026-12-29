@@ -1,0 +1,7 @@
+extern {
+	fn getpid() -> i32
+}
+
+pub fn runs() -> bool {
+	return unsafe { getpid() } > 0
+}

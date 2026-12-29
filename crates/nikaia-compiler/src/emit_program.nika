@@ -37,6 +37,10 @@ impl EmitState {
 		}
 		self.emit_program_shadow_types(world, out)
 		self.write_error_sums(world, out)
+		// A build-time program has a `main` of its own, which asks none.
+		if !whole && !host.counts_steps() {
+			out.push(self.error_registrations_item(world))
+		}
 		self.emit_program_private_traits(world, out)
 		for item in world.items {
 			// **One copy per type it was used with, and no generic original**
@@ -139,7 +143,7 @@ impl EmitState {
 			out.kani_stubs(walk.kani_contracted)
 		}
 		self.emit_program_tether_wrappers(world, walk, out)
-		self.emit_program_entry_point(world, out, host)
+		self.emit_program_entry_point(world, out, host, whole)
 		if whole && self.user_main(world) != null {
 			// **An empty table, and the reason it is empty.** `fn main` installs
 			// the hook that reads it (ADR-300 D10), so the name has to be defined
@@ -357,6 +361,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		mut out: EmitOut,
 		host: ref H,
+		whole: bool,
 	) {
 		let channel = self.error_channel(
 			world,
@@ -414,6 +419,7 @@ impl EmitState {
 			host.overlaps_user_code(),
 			host.task_view(),
 			plain,
+			whole,
 			channel,
 			types,
 			passing,

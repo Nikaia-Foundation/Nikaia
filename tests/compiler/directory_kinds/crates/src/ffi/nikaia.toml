@@ -1,0 +1,9 @@
+[package]
+name = "ffi"
+version = "0.2.0"
+
+[build]
+artifact = "rust-library"
+
+[rust-library]
+root = "rust/lib.rs"

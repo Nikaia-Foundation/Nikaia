@@ -9,7 +9,7 @@
 //! nothing else, which `NK1126` said to the user in so many words.
 //!
 //! What a call through a trait or a bound computes is
-//! `tests/language/src/traits.nika`, run by `nikaia test`; here stay what the
+//! `tests/language/src/types/traits.nika`, run by `nikaia test`; here stay what the
 //! lowering writes and what is refused.
 
 use nikaia::testing::check;
@@ -921,7 +921,7 @@ fn an_impl_of_a_declared_trait_is_silent() {
 /// `fn name(self)` under a trait of this file that wrote `ref self`, lowered
 /// as written and `rustc` said *cannot move out of `*self`* about a file
 /// nobody wrote. The right receiver is a program that runs
-/// (`tests/language/src/traits.nika`).
+/// (`tests/language/src/types/traits.nika`).
 #[test]
 fn a_method_takes_self_the_way_its_trait_declares() {
     let mine = "trait Named {\n\

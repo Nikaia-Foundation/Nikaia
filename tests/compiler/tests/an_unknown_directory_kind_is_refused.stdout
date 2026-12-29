@@ -1,0 +1,50 @@
+== "src/extra" = "nonsense"
+ok: false
+error[NK1443]: `src/extra` in `[directories]` is called `nonsense`, and there is no such kind of directory.
+  --> DIR/nikaia.toml:6:1
+   |
+ 6 | "src/extra" = "nonsense"
+   | ^^^^^^^^^^^
+   |
+   = help: Write one of the four kinds: `"ignore"` for a directory that is not read, `"resources"` for files `asset(…)` reads, `"tests"` for packages only `nikaia test` builds, or `"crate"` for a package built as a crate of its own.
+
+== "src/extra" = true
+ok: false
+error[NK1443]: `src/extra` in `[directories]` is called `true`, and there is no such kind of directory.
+  --> DIR/nikaia.toml:6:1
+   |
+ 6 | "src/extra" = true
+   | ^^^^^^^^^^^
+   |
+   = help: Write one of the four kinds: `"ignore"` for a directory that is not read, `"resources"` for files `asset(…)` reads, `"tests"` for packages only `nikaia test` builds, or `"crate"` for a package built as a crate of its own.
+
+== "src/gone" = "ignore"
+ok: false
+error[NK1443]: `src/gone` in `[directories]` names no directory of the project.
+  --> DIR/nikaia.toml:6:1
+   |
+ 6 | "src/gone" = "ignore"
+   | ^^^^^^^^^^
+   |
+   = help: Name a directory by its path from `nikaia.toml`, as `"src/fixtures" = "ignore"`, or remove the row.
+
+== "src/main.nika" = "resources"
+ok: false
+error[NK1443]: `src/main.nika` in `[directories]` names no directory of the project.
+  --> DIR/nikaia.toml:6:1
+   |
+ 6 | "src/main.nika" = "resources"
+   | ^^^^^^^^^^^^^^^
+   |
+   = help: Name a directory by its path from `nikaia.toml`, as `"src/fixtures" = "resources"`, or remove the row.
+
+== "docs" = "tests"
+ok: false
+error[NK1443]: `docs` in `[directories]` is called `tests`, and it is no package of the project: those are the directories under `src/`.
+  --> DIR/nikaia.toml:6:1
+   |
+ 6 | "docs" = "tests"
+   | ^^^^^^
+   |
+   = help: Move the directory under `src/`, or remove the row.
+

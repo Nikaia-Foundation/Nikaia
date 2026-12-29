@@ -3621,6 +3621,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.lent_params = outer_lent
 	state.open_walk_result(world, contract, on, args, found, number_items, pairs, span)
 	state.flow.walk_lent = state.a_walk_that_lends(world, contract, receiver)
+	state.flow.walk_handed = state.a_lent_walk_that_hands(world, contract, receiver)
 	state.in_parallel = outer_parallel
 	state.pausing_walk = outer_pausing
 	// **A key looked up is a use of a map's open keys** (ADR-285 D43).

@@ -29,7 +29,7 @@
 //! there too.
 //!
 //! What the named operations and counted lengths compute is
-//! `tests/language/src/overflow.nika`; this file keeps what aborts, what the
+//! `tests/language/src/numbers/overflow.nika`; this file keeps what aborts, what the
 //! lowering and the manifest say, and the shipping build.
 
 use crate::common;
@@ -247,7 +247,7 @@ fn a_built_program_that_overflows_aborts() {
 
 /// The same multiplication with `*` aborts, which is what makes the names
 /// `wrapping_mul` and `saturating_add` worth having rather than decoration
-/// (what they answer is `tests/language/src/overflow.nika`).
+/// (what they answer is `tests/language/src/numbers/overflow.nika`).
 #[test]
 fn the_same_arithmetic_with_an_operator_aborts() {
     let dir = common::scratch_dir("overflow-contrast");

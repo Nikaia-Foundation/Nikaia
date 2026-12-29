@@ -25,6 +25,7 @@ src/lib.rs:
   #[cfg(feature = "stream")] pub fn event(at: i64) -> Event
   #[cfg(feature = "extra")] pub fn doubled(v: i64) -> i64
   beside: &[#[cfg(feature = "extra")] &::util::__NIKAIA_PLACES, ],
+  #[cfg(feature = "extra")]     ::util::__nikaia_errors(met);
 core_add: 5, event at 5
 with `whole = ["demo"]`:
   [features]

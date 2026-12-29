@@ -1,0 +1,6 @@
+run ok: false
+error[NK1442]: `model` is a dependency in `nikaia.toml` and a directory of the project, `src/model/`.
+  = note: `use model` can only mean one of them.
+  = help: Rename the directory, or give the dependency another name in `[dependencies]`.
+the directory
+the dependency

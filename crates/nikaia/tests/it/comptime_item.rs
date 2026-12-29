@@ -14,7 +14,7 @@
 //! function declared *above* the constant included.
 //!
 //! What the constants hold when the program runs is
-//! `tests/build-time/src/comptime_item.nika`.
+//! `tests/language/src/build_time/comptime_item.nika`.
 use crate::common;
 use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
@@ -43,7 +43,7 @@ fn lowered(source: &str) -> String {
 
 /// **The whole shape, lowered**: the four kinds of initialiser the body form
 /// takes, `pub`, and a function that reads a constant declared **below** it.
-/// What it prints is `tests/build-time/src/comptime_item.nika`.
+/// What it prints is `tests/language/src/build_time/comptime_item.nika`.
 #[test]
 fn an_item_constant_is_written_folded_and_read_from_anywhere() {
     let source = r#"
