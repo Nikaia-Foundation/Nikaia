@@ -133,6 +133,18 @@ rows. Each kind of cell is one column, indexed by the row's number.
 * In a pattern the tests of an alternative come first, then its `set` rows,
   then the guard. If the guard says no, the next alternative that fits is
   tried. A guard only looks at the names; a value moves when the arm is taken.
+* **A call that can fail is also a way out.** A value can end on that way and
+  live on, or have moved, on the other, so *ends here* has two lists: for the
+  way that goes on, and for the way out. A `wait` has the second list too, for
+  a task that is given up.
+* **A value moved on some ways only** is *perhaps moved* where the ways meet.
+  From there on it cannot be used. *Ends here* names it at the end of its
+  block with the word *perhaps*, and it ends there on the ways that still own
+  it.
+* **What a call changes, it changes at the call.** A `use` that says *change*
+  for an argument reserves the place: until the row of the call it may be
+  read, as in `v.push(v.len())`, but not changed, moved or ended. A *move*
+  happens at its own row; when a later argument fails, the value ends there.
 
 An eleventh kind is a change of this list: each kind costs a case in every
 reader and in the proof of D11.
@@ -195,6 +207,21 @@ disagree in the type are refused where they stand, and origins that disagree
 in the form only are brought to one. What the place may look into is what any
 of its origins looks into. What ends is decided in each origin on its own.
 
+**What it found for the start of a loop is a cell of the loop**: which places
+are set, moved or perhaps moved, what each looks into, and what is still read
+in this turn or a later one. Without it nobody can confirm a loop in one pass:
+
+```nika
+let head = text.trim()
+for i in 0..<2 {
+    println(head)
+    text.push_str("c")
+}
+```
+
+In the order of the rows `head` is not read after the `push_str`. It is read in
+the next turn, and only the cell at the loop says so.
+
 Between functions only the ledger line counts. Callees go first; functions
 that call each other in a circle are worked out together. Functions that do
 not depend on each other can run side by side, and a function whose rows and
@@ -211,6 +238,14 @@ changed under a view that is still read. It confirms that on every way to a
 use its place was set, and by a pattern exactly once. It shares no code with
 D7. Its refusal is an error of the compiler, names the row, and comes before
 Rust is asked.
+
+At a loop it starts from the cell of D7 and does not trust it: it confirms
+that what holds before the loop fits the cell, and that what holds at the end
+of the block, and at each `continue`, fits it again. That is an induction over
+the turns, in one pass. Where ways meet, behind a `branch`, a loop or a
+`catch`, it joins what holds on each; a `leave`, and the way out of a call
+that can fail, hand what holds there to the block they leave to. No join
+needs a search, because blocks are nested.
 
 Its rules are at least as strict as Rust's for the form the emitter writes.
 Rust's own check stays on; where it refuses what the checker accepted, an
@@ -260,6 +295,23 @@ The rows lose nothing, so this is possible, and it is how that is tested: over
 every file of the repository, the tree made from the rows is the tree the old
 grammar gives. With the last such reader the tree is deleted.
 
+### D13 - A body that does not parse has no rows, and the rest is checked.
+
+An editor asks about a text that is seldom complete. Today the first syntax
+error of a file is the only message, and nothing else in it is checked.
+
+* A syntax error in a body is reported once. The body's rows are cut (D4), and
+  its declaration is marked *broken*. That is a mark of the declaration, not
+  an eleventh kind of row: no reader of rows meets it.
+* The parser goes on behind the body: at the brace that closes it, or, where
+  none does, at the next line that begins a declaration of the same level.
+* The signature stands, so calls of the function are checked as always. What
+  would have to be read from its body is not known, and a message that follows
+  only from that is not shown.
+* A program with a broken body is never written as Rust.
+* A syntax error outside a body, a signature's included, ends the parse, as
+  today.
+
 ## 4. Consequences
 
 * A body is written once and never copied into another form.
@@ -290,6 +342,11 @@ grammar gives. With the last such reader the tree is deleted.
   ([#1235](https://github.com/Nikaia-Foundation/Nikaia/issues/1235)). It
   would read the rows.
 * In which proof assistant the theorem of D11 is proved.
+* In which order the parts of an assignment run. Today `v[f(0)] = f(5)` runs
+  `f(5)` first, because Rust does, and Part I states no order for operands. A
+  row's number says when it runs, so this is settled before the entry of an
+  assignment is written (step 8 of the roadmap).
+* What an editor shows inside a broken body, completion for example.
 
 ## 6. Rejected
 
@@ -302,3 +359,9 @@ grammar gives. With the last such reader the tree is deleted.
 * **Rows that each pass rewrites into better rows.** The number of a row then
   means something else after each pass, a fact about it is lost or has to be
   carried over, and what was checked is not what is written.
+* **A checker that goes over a loop until nothing changes.** It would search,
+  and be a second D7. Java's class files carry the types at the target of a
+  jump for the same reason (`StackMapTable`), and their verifier confirms them
+  in one pass.
+* **A row for a syntax error.** Every reader and the proof would have a case
+  for something no program that runs contains.
