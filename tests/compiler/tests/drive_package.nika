@@ -81,13 +81,17 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 	).env(
 		"CARGO",
 		bench.cargo,
-	).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_COLLECT_WAIT", "0").run()
+	).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_COLLECT_WAIT", "0").env(
+		"NIKAIA_DRIVE_LOWER_SECONDS",
+		"3",
+	).run()
 	for line in out.stdout.split("\n") {
 		if line.starts_with("PACKAGE")
 			|| line.starts_with("QUEUE-")
 			|| line.starts_with("QUEUE regenerated")
 			|| line.starts_with("LOCAL RED ")
-			|| line.starts_with("LOCAL first ") {
+			|| line.starts_with("LOCAL first ")
+			|| line.starts_with("timed out in the batch") {
 			println(named(work, line))
 		}
 	}
@@ -113,7 +117,7 @@ fn main() throws {
 	}
 	// The check of the whole project (`nikaia check` and nothing more) gets a
 	// name, so a step can be counted and turned red by it.
-	let stub = "#!/bin/sh\n[ \"$(basename \"$0\") $*\" != \"nikaia check\" ] || set -- check-of-the-project\necho \"$(basename \"$0\") $*\" >> WORK/bin/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo work > \"$NIKAIA_WORK_LOG\"\ncase \"$*\" in *--std*) . WORK/bin/during ;; esac\n[ \"$*\" != build ] || . WORK/bin/built\nfor w in $(cat WORK/bin/killed); do case \"$*\" in *$w*) kill -KILL $$ ;; esac; done\nfor w in $(cat WORK/bin/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
+	let stub = "#!/bin/sh\n[ \"$(basename \"$0\") $*\" != \"nikaia check\" ] || set -- check-of-the-project\necho \"$(basename \"$0\") $*\" >> WORK/bin/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo work > \"$NIKAIA_WORK_LOG\"\ncase \"$*\" in *--std*) . WORK/bin/during ;; esac\n[ \"$1\" != lower ] || . WORK/bin/hang\n[ \"$*\" != build ] || . WORK/bin/built\nfor w in $(cat WORK/bin/killed); do case \"$*\" in *$w*) kill -KILL $$ ;; esac; done\nfor w in $(cat WORK/bin/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
 	fs::write("work/bin/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
 	fs::write(
 		"work/bin/cargo",
@@ -137,7 +141,7 @@ fn main() throws {
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
 	sh(
 		work,
-		f"touch bin/red bin/killed bin/during bin/built; echo true > bin/build; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
+		f"touch bin/red bin/killed bin/hang bin/during bin/built; echo true > bin/build; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
 	)
 	sh(
 		work,
@@ -300,4 +304,18 @@ fn main() throws {
 	fs::write("work/bin/during", tmp, "")
 	sh(work, "echo else >> docs/stop; git commit -q -am 'another commit'")
 	package(bench, "another commit: every step", ["--no-push", "24.12-5"])
+
+	// `nikaia lower` of a program that hangs in the batch and not alone, then of
+	// one that hangs both times.
+	sh(work, "echo slow > docs/stop; git commit -q -am slow")
+	fs::write(
+		"work/bin/hang",
+		tmp,
+		f"[ $2 != kept.nika ] || [ -e {work}/bin/hung ] || {{ touch {work}/bin/hung; exec tail -f /dev/null; }}\n",
+	)
+	package(bench, "a program too slow in the batch", ["--no-push", "24.12-6"])
+	println(f"lowered first: {sh(work, "grep '^nikaia lower' bin/ran | head -n 1")}")
+	sh(work, "echo hangs > docs/stop; git commit -q -am hangs")
+	fs::write("work/bin/hang", tmp, "[ $2 != kept.nika ] || exec tail -f /dev/null\n")
+	package(bench, "a program that hangs alone too", ["--no-push", "24.12-6"])
 }

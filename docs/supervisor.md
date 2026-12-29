@@ -239,7 +239,9 @@ reports under *Briefs and reports*.
     `an_unchanged_build_starts_no_cargo` with an empty cache (kept results hid
     both in 0.0.1860), `range_spelling`, the areas `deny_warnings_contract`,
     `ran_vars`, `corpus_`, `drive_`, `trmc_`, `pre_push` and `check_tree`,
-    `nikaia lower` of every test program (a crash or a hang is red) and no
+    `nikaia lower` of every test program (a crash or a hang is red; one over
+    its 120 s in the batch, where the build-time bundle is already built, runs
+    once more alone) and no
     conflict marker left. `accepted_sweep` needs the dump of the whole suite,
     so only CI shows it. If `an_unchanged_build_starts_no_cargo` is red, look
     first for a file `std` includes from outside `crates/`: it must be a root

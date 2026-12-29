@@ -8041,12 +8041,35 @@ fn drive_package_more(mut reds: ref Vec[(String, String)], exe: String) throws {
 		"cargo test range_spelling",
 		"cargo test -q --profile fast -p nikaia --test it range_spelling",
 	)
-	let one = "mkdir \"$1/$2\" && cp \"$2\" \"$1/$2/\" && cd \"$1/$2\" || { echo \"error: no copy of $2\"; exit 0; }; timeout 120 \"$0\" lower \"$2\" >o 2>e; r=$?; if [ $r -ge 101 ] || grep -q \"overflowed its stack\\|panicked at\" e; then echo \"error: nikaia lower of $2 ended $r: $(head -n 1 e)\"; fi"
-	drive_plain(
-		reds,
-		"nikaia lower of every test program",
-		f"export NIKAIA_SYSROOT=\"$PWD/crates\" NIKAIA_CACHE_LIMIT={drive_cache_limit()}; d=$(mktemp -d) && said=$(cd tests/compiler/tests && ls *.nika | xargs -P4 -I@@ sh -c '{one}' '{abs}' \"$d\" @@); rm -rf \"$d\"; echo \"$said\"; [ -z \"$said\" ]",
-	)
+	drive_package_lower(reds, abs)
+}
+
+// `nikaia lower` of every test program, four at a time, where only a crash or
+// a hang counts. One that ran into its 120 s (NIKAIA_DRIVE_LOWER_SECONDS, for a
+// test) in the batch runs once more after it, alone, as drive_tests_run does;
+// only a second time is red (package 29.12-2: four red under load, each done in
+// 4 s alone). Those four waited for one another: a program with code in a
+// `comptime` needs the build-time bundle (`std`, built once by Cargo for a new
+// compiler: 51 s in an idle machine's empty cache, 0.02 s after), so one
+// is lowered before the batch, outside the 120 s.
+fn drive_package_lower(mut reds: ref Vec[(String, String)], exe: String) throws {
+	let title = "nikaia lower of every test program"
+	if drive_step_known(title) { return }
+	let limit = drive_check_number("NIKAIA_DRIVE_LOWER_SECONDS", 120)
+	let one = f"rm -rf \"$1/$2\"; mkdir \"$1/$2\" && cp \"$2\" \"$1/$2/\" && cd \"$1/$2\" || {{ echo \"error: no copy of $2\"; exit 0; }}; timeout {limit} \"$0\" lower \"$2\" >o 2>e; r=$?; if [ $r -ge 101 ] || grep -q \"overflowed its stack\\|panicked at\" e; then echo \"error: nikaia lower of $2 ended $r: $(head -n 1 e)\"; fi"
+	let bundle = f"mkdir \"$d/bundle\" && printf '%s\\n' 'fn one() -> i64 {{ return 1 }}' 'comptime ONE = one()' 'fn main() throws {{ println(ONE) }}' > \"$d/bundle/bundle.nika\" && (cd \"$d/bundle\" && timeout 1800 '{exe}' lower bundle.nika) || {{ echo \"error: no build-time bundle\"; rm -rf \"$d\"; exit 1; }}"
+	let batch = f"said=$(ls *.nika | xargs -P4 -I@@ sh -c \"$one\" '{exe}' \"$d\" @@)"
+	let slow = "slow=$(echo \"$said\" | sed -n \"s/^error: nikaia lower of \\([^ ]*\\) ended 124:.*/\\1/p\")"
+	let again = f"said=$(echo \"$said\" | grep -v \"^error: nikaia lower of [^ ]* ended 124:\"; for p in $slow; do sh -c \"$one\" '{exe}' \"$d\" \"$p\"; done)"
+	let command = f"export NIKAIA_SYSROOT=\"$PWD/crates\" NIKAIA_CACHE_LIMIT={drive_cache_limit()}; one='{one}'; d=$(mktemp -d) && {bundle}; cd tests/compiler/tests && {batch}; {slow}; [ -z \"$slow\" ] || {{ echo timed out in the batch, once more alone: $slow; {again}; }}; rm -rf \"$d\"; echo \"$said\"; [ -z \"$said\" ]"
+	let began = drive_now()
+	drive_log(f"LOCAL {title}")
+	let out = process::command("sh", ["-c", f"{{ {command}; }} 2>&1"]).run()
+	for line in out.stdout.split("\n") {
+		if line.starts_with("timed out in the batch") { drive_log(line) }
+	}
+	if !out.ok { drive_red_noted(title, command) }
+	drive_judged(reds, title, out.ok, out.stdout, drive_tail(out.stdout, 60), began)
 }
 
 // No line of a merge left unsolved. The files that hold such a line on purpose
