@@ -312,6 +312,27 @@ error of a file is the only message, and nothing else in it is checked.
 * A syntax error outside a body, a signature's included, ends the parse, as
   today.
 
+### D14 - An assignment runs its parts as written and reaches its target last.
+
+(Owner, 2026-12-29.) In `v[f(0)] = f(5)` the rows of `f(0)` come first, then
+those of `f(5)`, then the `set`. The parser writes them in the order it reads
+them, and the number of a row says when it runs.
+
+* What stands inside the target (an index, a key, a call) is worked out in its
+  turn and its value kept. The place itself is reached at the `set`: the check
+  of the bounds, the read of the old value for `+=`, and the write are one step
+  there. So nothing is borrowed while the right side runs, and a right side
+  that fails leaves the target as it was.
+* Rust runs the right side first. The emitter writes a name for the value of an
+  index only where the order can be noticed: where one side can change what the
+  other reads, or both do something that is seen from outside. `v[i] = x + 1`
+  is written as before.
+* A tuple on the left keeps its rule (ADR-tuple-assignment-v1 D1): it means a
+  `let` of the right side and then one assignment per position, and each of
+  these follows this decision.
+
+The compiler runs the right side first until this is built.
+
 ## 4. Consequences
 
 * A body is written once and never copied into another form.
@@ -342,10 +363,6 @@ error of a file is the only message, and nothing else in it is checked.
   ([#1235](https://github.com/Nikaia-Foundation/Nikaia/issues/1235)). It
   would read the rows.
 * In which proof assistant the theorem of D11 is proved.
-* In which order the parts of an assignment run. Today `v[f(0)] = f(5)` runs
-  `f(5)` first, because Rust does, and Part I states no order for operands. A
-  row's number says when it runs, so this is settled before the entry of an
-  assignment is written (step 8 of the roadmap).
 * What an editor shows inside a broken body, completion for example.
 
 ## 6. Rejected
@@ -363,5 +380,9 @@ error of a file is the only message, and nothing else in it is checked.
   and be a second D7. Java's class files carry the types at the target of a
   jump for the same reason (`StackMapTable`), and their verifier confirms them
   in one pass.
+* **The right side of an assignment first, as Rust, C++17 and Python's `=`.**
+  The row of an index would then stand before rows that run earlier, an
+  exception every pass has to know. What speaks for that order, that the
+  target is not held while the right side runs, D14 gives too.
 * **A row for a syntax error.** Every reader and the proof would have a case
   for something no program that runs contains.
