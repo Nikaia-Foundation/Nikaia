@@ -3829,7 +3829,16 @@ pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Her
     let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = subject, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
     rsrc_method_stores(unit, asked, here, &key, name, args, &positional, flow);
     if owned && !known.contains_key(nikaia_std::index::as_text(&key)) && !asked.own.functions.contains_key(nikaia_std::index::as_text(&key)) && !asked.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return rsrc_none(); }
-    rsrc_callee(asked, known, &key, &positional, &everything)
+    rsrc_callee(asked, known, &nikaia_std::index::or(rsrc_method_of_a_bound(asked, known, &flow, subject, name), || key.into()), &positional, &everything)
+}
+
+pub(crate) fn rsrc_method_of_a_bound(asked: &Asked<'_, '_, '_>, known: &collections::BTreeMap<String, ResultSrcKnown>, flow: &ResultSrcFlow, subject: &str, name: &str) -> Option<String> {
+    let owners = match *nikaia_std::index::get(&flow.bounds, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for owner in owners.iter() {
+        let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        if known.contains_key(nikaia_std::index::as_text(&named)) || asked.own.functions.contains_key(nikaia_std::index::as_text(&named)) || asked.library.functions.contains_key(nikaia_std::index::as_text(&named)) { return Some(named); }
+    }
+    None
 }
 
 pub(crate) fn rsrc_lock_kept(asked: &Asked<'_, '_, '_>, subject: &Type, name: &str, receiver: &Expr, positional: &[collections::BTreeSet<String>], flow: &mut ResultSrcFlow) {
@@ -4377,9 +4386,9 @@ pub(crate) fn rsrc_seed(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Opt
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, trait_name: Option<&winnow_grammar::Symbol>, declared_result: &RsrcTraitResult, at: &Span, item: &Item, own_buffer: &mut impl ::core::ops::FnMut(&Expr) -> bool, known: &mut collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<Finding>, report: bool) -> bool {
+pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, trait_name: Option<&winnow_grammar::Symbol>, declared_result: &RsrcTraitResult, at: &Span, item: &Item, head: &collections::BTreeMap<String, Vec<String>>, own_buffer: &mut impl ::core::ops::FnMut(&Expr) -> bool, known: &mut collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<Finding>, report: bool) -> bool {
     match item {
-        Item::Fn { name, receiver, args, config, ret_type, body, ret_from, .. } => {
+        Item::Fn { name, generics, receiver, args, config, ret_type, body, ret_from, .. } => {
             let name = *name;
             if !buffered(unit, asked, (ret_type).as_ref()) { return false; }
             let function = function_name(asked.names, name);
@@ -4421,6 +4430,8 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
                 None => None,
             }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), rebound: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], handed_from: None, found: vec![] };
             let mut flow = rsrc_flow(at);
+            flow.bounds = head.copy_owned();
+            rsrc_bounds_of(asked.names, generics, &mut flow.bounds);
             flow.held = held;
             for source in sources.iter() {
                 let mut own = rsrc_none();
@@ -4968,6 +4979,7 @@ pub(crate) fn rsrc_findings(asked: &Asked<'_, '_, '_>, package: &ResultPackage, 
 
 pub(crate) fn rsrc_solve(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], own_buffer: &mut impl ::core::ops::FnMut(&Expr) -> bool, known: &mut collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<Finding>) {
     let nothing: Option<Type> = None;
+    let none_bound: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let no_trait: Option<winnow_grammar::Symbol> = None;
     let no_result = RsrcTraitResult { found: false, view: false, from: vec![] };
     for item in items.iter() {
@@ -4986,10 +4998,13 @@ pub(crate) fn rsrc_solve(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, items: &[Sp
         let mut grew = false;
         for item in items.iter() {
             match &item.node {
-                Item::Fn { .. } => { if rsrc_function(unit, asked, (nothing).as_ref(), (no_trait).as_ref(), &no_result, &item.span, &item.node, &mut *own_buffer, known, out, false) { grew = true; } },
-                Item::Impl { target, methods, .. } => {
+                Item::Fn { .. } => { if rsrc_function(unit, asked, (nothing).as_ref(), (no_trait).as_ref(), &no_result, &item.span, &item.node, &none_bound, &mut *own_buffer, known, out, false) { grew = true; } },
+                Item::Impl { target, methods, bounds, generics, .. } => {
                     let subject: Option<Type> = Some(target.clone());
-                    for method in methods.iter() { if rsrc_function(unit, asked, (subject).as_ref(), (no_trait).as_ref(), &no_result, &method.span, &method.node, &mut *own_buffer, known, out, false) { grew = true; } }
+                    let mut head: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+                    rsrc_bounds_of(asked.names, generics, &mut head);
+                    rsrc_bounds_of(asked.names, bounds, &mut head);
+                    for method in methods.iter() { if rsrc_function(unit, asked, (subject).as_ref(), (no_trait).as_ref(), &no_result, &method.span, &method.node, &head, &mut *own_buffer, known, out, false) { grew = true; } }
                 },
                 _ => { },
             }
@@ -5008,15 +5023,18 @@ pub(crate) fn rsrc_solve(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, items: &[Sp
     for item in items.iter() {
         match &item.node {
             Item::Fn { args, ret_type, .. } => {
-                let grew = rsrc_function(unit, asked, (nothing).as_ref(), (no_trait).as_ref(), &no_result, &item.span, &item.node, &mut *own_buffer, known, out, true);
+                let grew = rsrc_function(unit, asked, (nothing).as_ref(), (no_trait).as_ref(), &no_result, &item.span, &item.node, &none_bound, &mut *own_buffer, known, out, true);
                 rsrc_function_types(unit, asked, args, (ret_type).as_ref(), &item.span, out);
             },
-            Item::Impl { trait_name, target, methods, .. } => {
+            Item::Impl { trait_name, target, methods, bounds, generics, .. } => {
                 let trait_name = *trait_name;
                 let subject: Option<Type> = Some(target.clone());
+                let mut head: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+                rsrc_bounds_of(asked.names, generics, &mut head);
+                rsrc_bounds_of(asked.names, bounds, &mut head);
                 for method in methods.iter() {
                     let declared_result = rsrc_trait_result(asked, items, (trait_name).as_ref(), &method.node);
-                    let grew = rsrc_function(unit, asked, (subject).as_ref(), (trait_name).as_ref(), &declared_result, &method.span, &method.node, &mut *own_buffer, known, out, true);
+                    let grew = rsrc_function(unit, asked, (subject).as_ref(), (trait_name).as_ref(), &declared_result, &method.span, &method.node, &head, &mut *own_buffer, known, out, true);
                     match &method.node {
                         Item::Fn { args, ret_type, .. } => { rsrc_function_types(unit, asked, args, (ret_type).as_ref(), &method.span, out); },
                         _ => { },

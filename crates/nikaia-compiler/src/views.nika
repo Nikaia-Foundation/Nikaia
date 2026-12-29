@@ -6358,7 +6358,35 @@ fn rsrc_method(
 		&& !asked.library.functions.contains_key(key) {
 		return rsrc_none()
 	}
-	return rsrc_callee(asked, known, key, positional, everything)
+	return rsrc_callee(
+		asked,
+		known,
+		rsrc_method_of_a_bound(asked, known, flow, subject, name) ?? key,
+		positional,
+		everything,
+	)
+}
+
+// **The trait's method a call on a type parameter names** (`self.shelf.put(t)`
+// on an `H: Keeps`): `Keeps::put`, whose `from` says what the result reaches
+// (ADR-views-v5 D14). `null` where no trait that bounds it has the method.
+fn rsrc_method_of_a_bound(
+	asked: ref Asked,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	subject: String,
+	name: String,
+) -> String? {
+	let owners = flow.bounds[subject] ?? return null
+	for owner in owners {
+		let named = f"{owner}::{name}"
+		if known.contains_key(named)
+			|| asked.own.functions.contains_key(named)
+			|| asked.library.functions.contains_key(named) {
+			return named
+		}
+	}
+	return null
 }
 
 // **What an own method keeps in the lock of its lent subject** (#5668), by the
@@ -7219,13 +7247,14 @@ fn rsrc_function(
 	declared_result: ref RsrcTraitResult,
 	at: ref Span,
 	item: ref Item,
+	head: ref collections::BTreeMap[String, Vec[String]],
 	own_buffer: fn(ref Expr) -> bool sync,
 	mut known: collections::BTreeMap[String, ResultSrcKnown],
 	mut out: Vec[Finding],
 	report: bool,
 ) -> bool {
 	match item {
-		Item::Fn { name, receiver, args, config, ret_type, body, ret_from, .. } => {
+		Item::Fn { name, generics, receiver, args, config, ret_type, body, ret_from, .. } => {
 			if !buffered(unit, asked, ret_type) {
 				return false
 			}
@@ -7291,6 +7320,8 @@ fn rsrc_function(
 				found: [],
 			}
 			let mut flow = rsrc_flow(at)
+			flow.bounds = head.clone()
+			rsrc_bounds_of(asked.names, generics, flow.bounds)
 			flow.held = held
 			for source in sources {
 				let mut own = rsrc_none()
@@ -8380,6 +8411,7 @@ fn rsrc_solve(
 	mut out: Vec[Finding],
 ) {
 	let nothing: Type? = null
+	let none_bound: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	let no_trait: winnow_grammar::Symbol? = null
 	let no_result = RsrcTraitResult { found: false, view: false, from: [] }
 	for item in items {
@@ -8409,6 +8441,7 @@ fn rsrc_solve(
 						no_result,
 						item.span,
 						item.node,
+						none_bound,
 						own_buffer,
 						known,
 						out,
@@ -8417,8 +8450,11 @@ fn rsrc_solve(
 						grew = true
 					}
 				}
-				Item::Impl { target, methods, .. } => {
+				Item::Impl { target, methods, bounds, generics, .. } => {
 					let subject: Type? = target.clone()
+					let mut head: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+					rsrc_bounds_of(asked.names, generics, head)
+					rsrc_bounds_of(asked.names, bounds, head)
 					for method in methods {
 						if rsrc_function(
 							unit,
@@ -8428,6 +8464,7 @@ fn rsrc_solve(
 							no_result,
 							method.span,
 							method.node,
+							head,
 							own_buffer,
 							known,
 							out,
@@ -8468,6 +8505,7 @@ fn rsrc_solve(
 					no_result,
 					item.span,
 					item.node,
+					none_bound,
 					own_buffer,
 					known,
 					out,
@@ -8475,8 +8513,11 @@ fn rsrc_solve(
 				)
 				rsrc_function_types(unit, asked, args, ret_type, item.span, out)
 			}
-			Item::Impl { trait_name, target, methods, .. } => {
+			Item::Impl { trait_name, target, methods, bounds, generics, .. } => {
 				let subject: Type? = target.clone()
+				let mut head: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+				rsrc_bounds_of(asked.names, generics, head)
+				rsrc_bounds_of(asked.names, bounds, head)
 				for method in methods {
 					let declared_result = rsrc_trait_result(asked, items, trait_name, method.node)
 					let grew = rsrc_function(
@@ -8487,6 +8528,7 @@ fn rsrc_solve(
 						declared_result,
 						method.span,
 						method.node,
+						head,
 						own_buffer,
 						known,
 						out,
