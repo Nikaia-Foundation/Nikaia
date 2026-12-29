@@ -293,6 +293,20 @@ impl CheckState {
 		))
 	}
 
+	/// The names one alternative of an or-pattern binds; none for a type named
+	/// whole over a caught `error`.
+	fn names_an_alternative_binds(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+		over_error: bool,
+	) -> Vec[String] sync {
+		if over_error && self.a_type_named_whole(world, pattern) != null {
+			return []
+		}
+		return pattern_names(world, pattern)
+	}
+
 	/// **`NK1155`: an or-pattern whose alternatives do not bind the same
 	/// names** ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D10).
 	///
@@ -307,10 +321,14 @@ impl CheckState {
 	///
 	/// Recursive, because a pattern nests: an or-pattern inside a tuple's part
 	/// is the same rule one level down.
+	///
+	/// **Over a caught `error` a type's bare name binds nothing** (ADR-357 D1,
+	/// #5910): `Two | Num => …` takes either error.
 	fn an_or_pattern_that_binds_unevenly(
 		ref mut self,
 		world: ref CheckWorld,
 		pattern: ref MatchPattern,
+		over_error: bool,
 		span: ref Span,
 	) sync {
 		match pattern {
@@ -319,11 +337,15 @@ impl CheckState {
 					return
 				}
 				let mut first: collections::BTreeSet[String] = collections::BTreeSet()
-				first.extend(pattern_names(world, alternatives[0]))
+				first.extend(self.names_an_alternative_binds(world, alternatives[0], over_error))
 				let mut at = 1
 				while at < alternatives.len() {
 					let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-					names.extend(pattern_names(world, alternatives[at]))
+					names.extend(self.names_an_alternative_binds(
+						world,
+						alternatives[at],
+						over_error,
+					))
 					if names != first {
 						let mut missing: Vec[String] = []
 						for name in first {
@@ -349,22 +371,22 @@ impl CheckState {
 					at = at + 1
 				}
 				for alternative in alternatives {
-					self.an_or_pattern_that_binds_unevenly(world, alternative, span)
+					self.an_or_pattern_that_binds_unevenly(world, alternative, over_error, span)
 				}
 			}
 			MatchPattern::Tuple { parts, .. } => {
 				for part in parts {
-					self.an_or_pattern_that_binds_unevenly(world, part, span)
+					self.an_or_pattern_that_binds_unevenly(world, part, false, span)
 				}
 			}
 			MatchPattern::List(parts) => {
 				for part in parts {
-					self.an_or_pattern_that_binds_unevenly(world, part, span)
+					self.an_or_pattern_that_binds_unevenly(world, part, false, span)
 				}
 			}
 			MatchPattern::Named { fields, .. } => {
 				for field in fields {
-					self.an_or_pattern_that_binds_unevenly(world, field.pat, span)
+					self.an_or_pattern_that_binds_unevenly(world, field.pat, false, span)
 				}
 			}
 			else => {}

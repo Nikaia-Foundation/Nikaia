@@ -1,0 +1,39 @@
+// What a loop's own handler calls was not counted for its function: one that
+// runs code handed in there drew NK1343, "`await` is only allowed inside
+// `async`" (ADR-loop-failure-v2 D8, ADR-288).
+struct Late {
+	n: i64,
+}
+
+impl Error for Late {
+	fn message(ref self) -> String {
+		return "late"
+	}
+}
+
+struct Steps {
+	at: i64,
+}
+
+impl Iterator for Steps {
+	fn next(mut self) -> i64? throws {
+		self.at += 1
+		if self.at == 2 {
+			throw Late { n: 1 }
+		}
+		return if self.at < 5 { self.at } else { null }
+	}
+}
+
+fn once(f: fn(i64) -> i64 throws) -> i64 throws {
+	let mut n = 0
+	let steps = Steps { at: 0 }
+	for step in steps {
+		n += step
+	} catch { n = f(2) }
+	return n
+}
+
+fn main() throws {
+	println(once(fn(x) { x + 1 }))
+}

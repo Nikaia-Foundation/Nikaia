@@ -796,6 +796,8 @@ Part I 5.3 (a lambda after `async`), 5.4, 7.1 (started and arrived sites), 8.1,
 
 ### D35 - A task's crash is a failure only where the task can panic (owner, 2026-11-07, #1355).
 
+*Changed by [ADR-exit-v1](adr-exit-v1.md) D7: the ledger has no `?`; every function has an answer, for `panics` and for `exits`. Not built yet.*
+
 Whether a function can panic is inferred, as its throw set is (Part I 7.1): a
 `panic`, a run-time check the build leaves in (an index, an overflow, a
 division, a claim checked while the program runs), a call to a function that

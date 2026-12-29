@@ -174,7 +174,7 @@ impl CheckState {
         };
         if !is_error { return; }
         let mut caught = false;
-        for arm in arms.iter() { if arm.guard.is_none() && catches_everything(&arm.pattern) { caught = true; } }
+        for arm in arms.iter() { if arm.guard.is_none() && self.an_arm_takes_everything(world, &arm.pattern, true) { caught = true; } }
         if !caught { self.a_case_is_missing("else", span); }
     }
 }

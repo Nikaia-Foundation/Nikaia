@@ -21,7 +21,7 @@ impl Item {
 
 pub fn sample_items(n: i64) -> Vec[Item] {
 	let mut items: Vec[Item] = []
-	for i in 0..n {
+	for i in 0..<n {
 		items.push(Item { name: f"item-{i}", count: i % 7 + 1, cents: 25 * (i % 9 + 1) })
 	}
 	return items

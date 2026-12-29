@@ -1,0 +1,86 @@
+// An error that passed a `catch` over `h.join()` lost where it was raised
+// (#5912), where the task fails in more than one way: the sum it crossed in
+// was taken for an error from below Nikaia. So was one an arm over the box
+// opened, and one `error.full()` was asked of.
+struct Bad {
+	n: i64,
+}
+
+impl Fatal for Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+struct Soft {
+	n: i64,
+}
+
+impl Error for Soft {
+	fn message(ref self) -> String {
+		return "soft"
+	}
+}
+
+fn work(n: i64) -> i64 throws {
+	if n == 0 {
+		throw Soft { n: 1 }
+	}
+	if n == 1 {
+		throw Bad { n: 1 }
+	}
+	println("work")
+	return n
+}
+
+fn joined(n: i64) -> i64 throws {
+	let h = async(handle) fn { work(n) }
+	return h.join() catch { 7 }
+}
+
+fn plainly(n: i64) -> i64 throws {
+	let h = async(handle) fn { work(n) }
+	return h.join()
+}
+
+fn first_line(text: String) -> String {
+	let lines: Vec[ref String] = text.lines().collect()
+	return f"{lines.get(0) ?? ""} | {(lines.get(1) ?? "").trim()}"
+}
+
+fn main() throws {
+	println(joined(2))
+	joined(1) catch {
+		Bad => println(first_line(error.full()))
+		else => println("wrong")
+	}
+	plainly(0) catch {
+		Bad => println("wrong")
+		else => println(first_line(error.full()))
+	}
+	let n = {
+		let k = work(0)
+		k + work(1)
+	} catch {
+		Bad => 0
+		Soft => {
+			println(first_line(error.full()))
+			4
+		}
+		else => 0
+	}
+	println(n)
+	let m = {
+		let k = work(0)
+		k + work(0)
+	} catch {
+		Bad => 0
+		else => {
+			println(first_line(error.full()))
+			5
+		}
+	}
+	println(m)
+}

@@ -1,0 +1,10 @@
+// Known defect: a stored function no failing code reaches is NK1343 "mismatched types" when called in a function without `throws` (#6001)
+// A field of code no failing code is stored in cannot fail (ADR-351 D3, Part I 7.1).
+
+struct Job { run: fn(i64) -> i64 throws }
+
+fn e(j: Job) -> i64 { return j.run(1) }
+
+fn main() throws {
+	println(e(Job { run: fn(x) { x + 1 } }))
+}

@@ -151,7 +151,7 @@ pub(crate) fn check_core_method_map_opened(state: &mut CheckState, name: &str) {
 pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str) -> i64 {
     let counts = method == "len" || method == "is_empty" || method == "clear";
     let reads = counts || method == "contains_key" || method == "get" || method == "keys" || method == "values" || method == "iter" || method == "remove";
-    let looks_up = method == "contains" || method == "remove";
+    let looks_up = method == "contains" || method == "remove" || method == "insert";
     if !reads && !looks_up { return -1; }
     let mut part: Option<String> = None;
     let name: String = match receiver {
@@ -167,7 +167,8 @@ pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &Ch
     if state.flow.empty_arguments.contains_key(&at) { return -1; }
     let of_a_map = reads && state.flow.empty_maps.contains(&at);
     let of_a_set = looks_up && a_set_type(nikaia_std::index::or(*nikaia_std::index::get(&state.flow.empty_types, &at), || ""));
-    if !counts && !of_a_map && !of_a_set { return -1; }
+    let of_a_list = method == "contains" && check_core_call_on_a_list_let(state, at);
+    if !counts && !of_a_map && !of_a_set && !of_a_list { return -1; }
     let held: String = match match (*nikaia_std::index::get(&state.flow.empty_lists, &at)).as_ref().map(|__nikaia_it| __nikaia_it.0.as_str()) {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
@@ -1134,7 +1135,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         state.flow.open_items.insert(id_of(expr) as i64, number);
         if args.is_empty() { let typed = state.open_number_typed(world, expr); }
         if name == "sum" && args.is_empty() { state.flow.open_sums.insert(id_of(receiver) as i64, number); }
-    } else if answer.len() == 1 { state.open_part_asked(nikaia_std::index::or(answer.first().copied(), || -1), &inside, span); } else if a_tuple(&inside) && answer.len() > 1 { state.flow.open_answers.insert(id_of(receiver) as i64, answer); }
+    } else if answer.len() == 1 { state.open_part_asked(nikaia_std::index::or(answer.first().copied(), || -1), &inside, span); } else if a_tuple(&inside) && answer.len() > 1 {
+        state.open_parts_met(&answer, &Ty::Unknown, &vec![], &inside, span);
+        state.flow.open_answers.insert(id_of(receiver) as i64, answer);
+    }
     if state.flow.walk_lent { let lent = state.flow.lent_walks.insert(id_of(expr) as i64); }
     state.flow.walk_lent = false;
     state.flow.receiver_from_text = false;

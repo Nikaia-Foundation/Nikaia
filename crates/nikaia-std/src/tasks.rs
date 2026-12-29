@@ -1369,6 +1369,7 @@ impl Carried {
         let message = error.to_string();
         let exit = error.exit_code();
         let fatal = error.fatal_code();
+        crate::error::enveloped(&mut error);
         let site = crate::error::raised_site(&mut *error);
         Carried {
             message,

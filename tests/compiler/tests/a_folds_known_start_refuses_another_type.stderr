@@ -1,0 +1,18 @@
+error[NK1102]: This lambda's `all` is written `u64`, but the place it is handed to gives it `i32`.
+  --> tests/a_folds_known_start_refuses_another_type.nika:7:2
+   |
+ 7 | 	println(shares.iter().fold(start, fn(all: u64, share) { all + 1 }))
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).
+   = help: Write `all: i32`, or leave the type out and let the place say it.
+error[NK1116]: `300` doesn't fit in a `u8`.
+  --> tests/a_folds_known_start_refuses_another_type.nika:8:2
+   |
+ 8 | 	println(shares.iter().fold(300, fn(all: u8, share) { all }))
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A `u8` holds 0 to 255.
+   = note: `300` is a `u8` because of how it is used.
+   = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+2 type errors

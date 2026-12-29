@@ -1548,7 +1548,8 @@ pub(crate) fn check_core_flow_retype_error(state: &mut CheckState, ty: &Ty) {
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, on: &Ty, arm: &MatchArm, typed: &Ty, lendable: bool, through_the_reference: bool, mut_subject: Option<&str>, choice: i64, taken: i64, span: &Span) -> Option<Ty> {
-    state.an_or_pattern_that_binds_unevenly(world, &arm.pattern, span);
+    let over_error = check_core_flow_variable(world, value) == "error";
+    state.an_or_pattern_that_binds_unevenly(world, &arm.pattern, over_error, span);
     a_pattern_range_without_a_value(state, world, host, &arm.pattern, span);
     state.a_pattern_naming_a_member_a_type_does_not_have(world, &arm.pattern, span);
     state.a_pattern_inside_a_box(world, &arm.pattern, span);
@@ -2149,11 +2150,11 @@ pub(crate) fn check_core_flow_hands_back_a_word(state: &CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_widened_by_null(state: &mut CheckState, value: &Ty, answers: &Ty) -> bool {
+pub(crate) fn check_core_flow_widened_by_null(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Ty, guarded_expr: &Expr, answers: &Ty) -> bool {
     let guarded = answers.unseen();
     let given = value.unseen();
     let already = matches!(guarded, Ty::Nullable(_));
-    if guarded.is_open() || already { return false; }
+    if already || guarded.is_open() && !state.number_shaped(world, guarded_expr) { return false; }
     match given {
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() || check_steps_fits(state, inner, &guarded) },
         _ => false,
@@ -2397,6 +2398,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     let grouped = check_core_flow_grouped(world, guarded_expr);
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(guarded_expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |each| { emit_a_listed_call(&state.facts, each) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.nothing_here_can_fail(&guarded, (task).as_deref(), (per_task).as_deref(), &grouped, span); }
     let id = state.a_new_binding();
+    state.flow.caught_names.insert(id);
     state.scope.push(vec![CheckLocal::free(String::from("error"), caught, id)]);
     let mut open = false;
     for thrown in guarded.thrown.iter() { if thrown == "?" || throws_given(thrown) { open = true; } }
@@ -2478,7 +2480,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         },
         _ => { },
     }
-    if !state.block_leaves(world, handler) && check_core_flow_widened_by_null(state, &value, &answers) {
+    if !state.block_leaves(world, handler) && check_core_flow_widened_by_null(state, world, &value, guarded_expr, &answers) {
         state.facts.nullable_catches.insert(node_key(guarded_expr));
         return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(answers.clone()));
     }

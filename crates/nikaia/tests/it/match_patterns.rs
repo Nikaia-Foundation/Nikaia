@@ -202,13 +202,12 @@ fn a_guarded_arm_does_not_cover() {
     assert_eq!(found.len(), 1, "{found:#?}");
 }
 
-/// **A range, inclusive at both ends** (D3), and `..=` below because that is
-/// how the language below spells the same set.
+/// **`a..=b` includes both ends** (D28), here and in the Rust below.
 #[test]
 fn a_range_pattern_includes_both_ends() {
     let source = "fn band(code: i64) -> ref String {\n\
                   \x20   return match code {\n\
-                  \x20       200..299 => \"ok\",\n\
+                  \x20       200..=299 => \"ok\",\n\
                   \x20       else => \"other\",\n\
                   \x20   }\n\
                   }\n\
@@ -219,24 +218,6 @@ fn a_range_pattern_includes_both_ends() {
         "{}",
         lowered(source)
     );
-}
-
-/// **`..<` is never written in a pattern** (D4): a pattern is one shape, and an
-/// exclusive range is written by moving the end.
-#[test]
-fn an_exclusive_range_is_refused_in_a_pattern() {
-    let source = "fn band(code: i64) -> ref String {\n\
-                  \x20   return match code {\n\
-                  \x20       200..<300 => \"ok\",\n\
-                  \x20       else => \"other\",\n\
-                  \x20   }\n\
-                  }\n";
-    let refused = parse_to_ast(source).expect_err("`..<` is not a pattern");
-    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
-        .expect("a parse error carries its finding");
-    let message = nikaia::testing::diagnostics::render_finding(finding, "band.nika", source);
-    assert!(message.contains("A pattern can't use `..<`."), "{message}");
-    assert!(message.contains("200..299"), "{message}");
 }
 
 /// **A pattern inside a pattern**, and `..` for the fields this one does not

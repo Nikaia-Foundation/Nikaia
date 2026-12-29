@@ -38,7 +38,7 @@ fn early(on: bool) -> V {
 fn inside(k: i64) -> Vec[V] {
 	let mut out: Vec[V] = []
 	let mut t = Tree { n: 1 }
-	for i in 0..k { // the end included
+	for i in 0..=k {
 		t = Tree { n: i }
 		out.push(V { t })
 	}
@@ -46,12 +46,12 @@ fn inside(k: i64) -> Vec[V] {
 }
 fn grown(k: i64) -> V {
 	let mut t = Tree { n: 1 }
-	for _ in 0..k { t = grow(t) } // the end included
+	for _ in 0..=k { t = grow(t) }
 	return V { t }
 }
 fn looked(k: i64) -> V {
 	let mut t = Tree { n: 1 }
-	for i in 0..k { t = Tree { n: look(t) + i } } // the end included
+	for i in 0..=k { t = Tree { n: look(t) + i } }
 	return V { t }
 }
 

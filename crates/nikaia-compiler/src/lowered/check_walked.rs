@@ -69,7 +69,7 @@ pub(crate) fn check_walked_copies_by_path(state: &mut CheckState, world: &CheckW
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_walked_copied_paths(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, paths: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn check_walked_copied_paths(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, paths: &mut collections::BTreeMap<String, String>) {
     let package = match match file.copied_from.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -284,7 +284,7 @@ pub(crate) fn check_walked_place_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     CheckPlace { at: -1, function }
 }
 
-pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
+pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {

@@ -3035,12 +3035,13 @@ pub(crate) fn prover_pattern_fact(arena: &mut logic::TermArena, pattern: &MatchP
             let l = match lin_term(lit, words, &mut |name| { false }, &mut |name| { None }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(arena.equal(v, l))
         },
-        MatchPattern::Range { start, end } => {
+        MatchPattern::Range { start, end, inclusive, .. } => {
+            let inclusive = *inclusive;
             let v = match number { Some(__nikaia_value) => __nikaia_value, None => return None };
             let low = match lin_term(start, words, &mut |name| { false }, &mut |name| { None }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let high = match lin_term(end, words, &mut |name| { false }, &mut |name| { None }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let above = arena.le(low, v);
-            let below = arena.le(v, high);
+            let below = if inclusive { arena.le(v, high) } else { arena.lt(v, high) };
             Some(arena.and(vec![above, below]))
         },
         MatchPattern::Or(alternatives) => {

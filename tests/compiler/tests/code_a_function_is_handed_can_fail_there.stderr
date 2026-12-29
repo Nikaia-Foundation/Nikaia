@@ -1,0 +1,19 @@
+error[NK2605]: This function can fail, because `e::f` can fail.
+  --> tests/code_a_function_is_handed_can_fail_there.nika:5:2
+   |
+ 5 | 	return f(1)
+   |  ^^^^^^^^^^^
+   |
+   = note: `e::f` can fail with `from(e::f)`.
+   = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+   = help: Add `throws` to `e`, or handle it at the call: `… catch { … }`.
+error[NK2605]: This function can fail, because `renamed::g` can fail.
+   --> tests/code_a_function_is_handed_can_fail_there.nika:10:2
+    |
+ 10 | 	return g(1)
+    |  ^^^^^^^^^^^
+    |
+    = note: `renamed::g` can fail with `from(renamed::f)`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `renamed`, or handle it at the call: `… catch { … }`.
+2 places that can fail without saying so

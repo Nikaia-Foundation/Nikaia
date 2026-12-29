@@ -355,9 +355,10 @@ impl EmitState {
                     n = self.emit_core_pattern_written(world, walk, out, host, alternative, wild, lent_key, collect, n, depth, flow, scope)?;
                 }
             },
-            MatchPattern::Range { start, end } => {
+            MatchPattern::Range { start, end, inclusive, .. } => {
+                let inclusive = *inclusive;
                 self.emit_expr(world, walk, out, host, start, depth, flow, scope)?;
-                out.push("..=");
+                out.push(&if inclusive { String::from("..=") } else { String::from("..") });
                 self.emit_expr(world, walk, out, host, end, depth, flow, scope)?;
             },
         }
@@ -984,14 +985,15 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 inside = EmitFlow { caught_named: own, ..flow };
                 let named_member: Option<String> = Some(nikaia_std::block::Text::from(member.to_string()));
                 inside_scope = EmitScope { caught_member: named_member, caught_boxed: vec![], caught_slot: 0, ..scope.clone() };
+                let opened = if own { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 60 + nikaia_std::block::room(__nikaia_f0), "let (error, __nikaia_site) = nikaia_std::error::reopened::<{}>", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 41 + nikaia_std::block::room(__nikaia_f0), "let error = nikaia_std::error::opened::<{}>", __nikaia_f0) };
+                let split = if own { ".split()" } else { "" };
                 if slotted {
                     let next = if m == 0 { "" } else { " else " };
-                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = next, __nikaia_f1 = bare, __nikaia_f2 = bare] 236 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{{ let (__nikaia_held, __nikaia_caught) = {{ let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<{}>(&*error); (__nikaia_held, error) }}; if __nikaia_held {{ let error = nikaia_std::error::opened::<{}>(__nikaia_caught); ", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = next, __nikaia_f1 = bare, __nikaia_f2 = opened, __nikaia_f3 = split] 195 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{{ let (__nikaia_held, __nikaia_caught) = {{ let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<{}>(&*error); (__nikaia_held, error) }}; if __nikaia_held {{ {}(__nikaia_caught){}; ", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
                 } else {
                     let ask = if m == 0 { "if" } else { " else if" };
-                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ask, __nikaia_f1 = bare, __nikaia_f2 = bare] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} nikaia_std::error::holds::<{}>(&*error) {{ let error = nikaia_std::error::opened::<{}>(error); ", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ask, __nikaia_f1 = bare, __nikaia_f2 = opened, __nikaia_f3 = split] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} nikaia_std::error::holds::<{}>(&*error) {{ {}(error){}; ", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
                 }
-                if own { out.push("let (error, __nikaia_site) = nikaia_std::error::Thrown::from(error).split(); "); }
                 out.push("match error {\n");
             } else if slotted { out.push("match error {\n"); } else if count == 0 { out.push("{ match error {\n"); } else { out.push(" else { match error {\n"); }
             for pass in 0..2 {

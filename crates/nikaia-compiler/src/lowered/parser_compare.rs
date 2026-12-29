@@ -145,7 +145,9 @@ pub(crate) fn parser_compare_one(rust: ParserCompareRust, source: &str, words: &
     let tree = parser_compare_text(&format!("{:?}", a.items), &format!("{:?}", b.items), source);
     if tree != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tree] 16 + nikaia_std::block::room(__nikaia_f0), "the trees differ{}", __nikaia_f0); }
     let spans = parser_compare_text(&format!("{:?}", a.spans), &format!("{:?}", b.spans), source);
-    if spans != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spans] 23 + nikaia_std::block::room(__nikaia_f0), "the nodes' spans differ{}", __nikaia_f0); } ::core::mem::drop(a); ::core::mem::drop(b);
+    if spans != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spans] 23 + nikaia_std::block::room(__nikaia_f0), "the nodes' spans differ{}", __nikaia_f0); }
+    let bare = parser_compare_text(&format!("{:?}", a.bare_ranges), &format!("{:?}", b.bare_ranges), source);
+    if bare != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 22 + nikaia_std::block::room(__nikaia_f0), "the bare ranges differ{}", __nikaia_f0); } ::core::mem::drop(a); ::core::mem::drop(b);
     let comments = match pg_comments(source) {
         Ok(value) => value,
         Err(error) => {

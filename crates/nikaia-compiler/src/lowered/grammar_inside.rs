@@ -37,7 +37,7 @@ impl InsideFile {
     }
 }
 
-pub fn grammar_inside_gone(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], home: Option<&str>, methods_of: &mut impl ::core::ops::FnMut(&str) -> collections::BTreeMap<String, CheckMethodCalls>) -> collections::BTreeMap<String, String> {
+pub fn grammar_inside_gone(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], home: Option<&str>, methods_of: &mut impl ::core::ops::FnMut(&str) -> collections::BTreeMap<String, CheckMethodCalls>) -> collections::BTreeMap<String, String> {
     let mut packages: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
         let package = inside_package(unit, home);
@@ -86,7 +86,7 @@ pub fn grammar_inside_without(items: &mut Vec<Spanned<Item>>, words: &winnow_gra
     comptime_keeping(items, words, &mut |key| { !gone.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = key] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)))) });
 }
 
-pub(crate) fn inside_package(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, home: Option<&str>) -> String {
+pub(crate) fn inside_package(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, home: Option<&str>) -> String {
     let package = nikaia_std::index::or(match unit.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -121,7 +121,7 @@ pub(crate) fn inside_run(body: &InsideBody, gone: &collections::BTreeMap<String,
     None
 }
 
-pub(crate) fn inside_methods(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], home: Option<&str>, packages: &collections::BTreeSet<String>, methods_of: &mut impl ::core::ops::FnMut(&str) -> collections::BTreeMap<String, CheckMethodCalls>, bodies: &mut Vec<InsideBody>) {
+pub(crate) fn inside_methods(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], home: Option<&str>, packages: &collections::BTreeSet<String>, methods_of: &mut impl ::core::ops::FnMut(&str) -> collections::BTreeMap<String, CheckMethodCalls>, bodies: &mut Vec<InsideBody>) {
     let mut found: collections::BTreeMap<String, CheckMethodCalls> = collections::BTreeMap::new();
     let mut asked: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
@@ -146,7 +146,7 @@ pub(crate) fn inside_methods(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
     }
 }
 
-pub(crate) fn inside_bodies(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &InsideFile, out: &mut Vec<InsideBody>) {
+pub(crate) fn inside_bodies(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &InsideFile, out: &mut Vec<InsideBody>) {
     for item in unit.items.iter() {
         match &item.node {
             Item::Fn { name, args, body, .. } => {
@@ -245,7 +245,7 @@ pub(crate) fn inside_actions_in<'a>(pattern: &'a Pattern, out: &mut Vec<&'a Bloc
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn inside_body(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &InsideFile, owner: &str, keys: Vec<String>, args: &[FnArg], block: &Block) -> InsideBody {
+pub(crate) fn inside_body(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &InsideFile, owner: &str, keys: Vec<String>, args: &[FnArg], block: &Block) -> InsideBody {
     #[allow(unused_mut)] let mut body = InsideBody { keys, reads: collections::BTreeSet::new(), methods: collections::BTreeSet::new(), words: vec![], runs: inside_local_run(units, at, unit, block) };
     let bound = comptime_names_bound(block, args, unit.words); #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
     for each in inside_visited(block) {
@@ -284,14 +284,14 @@ pub(crate) fn inside_body(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
     body
 }
 
-pub(crate) fn inside_path(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, written: &str) -> String {
+pub(crate) fn inside_path(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, written: &str) -> String {
     if owner.is_empty() { return unit.unaliased(written); }
     if written == "Self" { return nikaia_std::block::Text::from(owner.to_string()); }
     let method = match written.strip_prefix("Self::") { Some(__nikaia_value) => __nikaia_value, None => return unit.unaliased(written) };
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn inside_block_named(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>) -> String {
+pub(crate) fn inside_block_named(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>) -> String {
     let mut named = unit.text(target);
     if package.is_some() { named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a_symbols_text(unit.words, std::convert::identity(package)), __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
     if entry.is_some() { named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = a_symbols_text(unit.words, std::convert::identity(entry))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
@@ -319,7 +319,7 @@ pub(crate) fn inside_with_guards<'a>(each: &'a Expr, out: &mut Vec<&'a Expr>) {
 }
 
 #[inline(always)]
-pub(crate) fn inside_local_run(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) -> Option<String> {
+pub(crate) fn inside_local_run(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) -> Option<String> {
     for inner in check_visit_blocks_within(block) {
         for stmt in inner.stmts.iter() {
             match &stmt.node {
@@ -336,7 +336,7 @@ pub(crate) fn inside_local_run(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn inside_value_run(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, named: &str, value: &Expr) -> Option<String> {
+pub(crate) fn inside_value_run(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, named: &str, value: &Expr) -> Option<String> {
     for each in visited_in_expr(value) {
         match each {
             Expr::Call { func, .. } => {
@@ -367,7 +367,7 @@ pub(crate) fn inside_value_run(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '
     None
 }
 
-pub(crate) fn inside_variant(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, called: &str) -> bool {
+pub(crate) fn inside_variant(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, called: &str) -> bool {
     let found = match nikaia_std::text::find_first(&called, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
     bt_variant_of(units, at, { let __nikaia_at = (found.start).byte(); unsafe { nikaia_std::proven::text_cut(&called, 0, __nikaia_at) } }, { let __nikaia_at = (found.end).byte(); unsafe { nikaia_std::proven::text_from(&called, __nikaia_at) } })
 }

@@ -80,11 +80,12 @@ impl CheckLocal {
 pub struct CheckPromises {
     pub may_pause: bool,
     pub may_fail: bool,
+    pub met_at_call: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckPromises {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.may_pause) + nikaia_std::__nikaia_deep_size!(self.may_fail)
+        nikaia_std::__nikaia_deep_size!(self.may_pause) + nikaia_std::__nikaia_deep_size!(self.may_fail) + nikaia_std::__nikaia_deep_size!(self.met_at_call)
     }
 }
 
@@ -712,8 +713,8 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     pub library: &'a2 Ledger,
     pub own_methods: &'a3 MethodIndex,
     pub library_methods: &'a4 MethodIndex,
-    pub here: ParsedView<'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5>,
-    pub beside: Vec<ParsedView<'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6>>,
+    pub here: ParsedView<'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5>,
+    pub beside: Vec<ParsedView<'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6>>,
     pub here_at: i64,
     pub fields_by_base: &'a7 collections::BTreeMap<String, Vec<Ty>>,
     pub parts_beside: collections::BTreeMap<String, Vec<Ty>>,
@@ -724,7 +725,7 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     pub raw_sinks_warn: bool,
     pub races: Vec<String>,
     pub callees: collections::BTreeMap<String, CheckCallee>,
-    pub package_files: &'a9 [ParsedView<'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9>],
+    pub package_files: &'a9 [ParsedView<'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9>],
 }
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     #[allow(dead_code)]

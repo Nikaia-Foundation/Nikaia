@@ -4928,6 +4928,24 @@ sync = true
 touches = []
 signature = "[T](self: ref T, into: mut Hasher)"
 
+# **An error's `message` and long form, asked of an error whose type is not
+# known at the call** (Part I 7.1): one of several, or a caught one. The trait
+# promises that `message` never pauses (`NK1129`), so a function that asks a
+# caught error for it stays `sync`. Its body is the program's and may panic.
+[fn."Error::message"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "[T](self: ref T) -> String"
+
+[fn."Error::full"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "[T](self: ref T) -> String"
+
 # `Fixed` is keyed **with no module in front**, which is `Overtaken`'s and
 # `ParseError`'s shape: a program writes it in a declaration and never reaches
 # for a path to it.

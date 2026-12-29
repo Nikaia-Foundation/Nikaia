@@ -13,7 +13,7 @@ fn main() throws {
 	let a = (0..<n).map(fn(i) { i * 2 }).sum()
 	let b = (0..<n).filter(fn(i) { i % 3 == 0 }).count()
 	let c: Vec[i64] = (0..<n).map(fn(i) { i + 1 }).collect()
-	let d = (1..n).step_by(3).sum()
+	let d = (1..=n).step_by(3).sum()
 	let mut e = 0
 	for i in (0..<n).filter(fn(i) { i % 7 == 0 }) {
 		e += i

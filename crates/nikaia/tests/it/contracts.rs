@@ -1218,7 +1218,7 @@ fn the_join_is_conservative() {
 fn a_source_is_found_inside_a_nested_block() {
     let t = provenance(
         "use std::io\n\
-         fn main() { for i in 0..2 { let t = io::read_to_string() catch { return } } }",
+         fn main() { for i in 0..=2 { let t = io::read_to_string() catch { return } } }",
     );
     assert_eq!(t.reasons.len(), 1);
     assert_eq!(t.reasons[0].source, "io::read_to_string");

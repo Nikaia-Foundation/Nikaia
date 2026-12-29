@@ -634,6 +634,9 @@ pub struct CheckFlow {
 	/// (ADR-285 D43), by its `let`, which is that number's entry in
 	/// `open_numbers`: the text around the number in the type of the `let`.
 	pub set_numbers: collections::BTreeMap[i64, (String, String)],
+	/// Those of `set_numbers` first asked what they hold: no write says their
+	/// type to the language below, so it is written.
+	pub looked_up: collections::BTreeSet[i64],
 	/// Those of `empty_lists` that are a `null` no use has typed yet
 	/// (ADR-278 D4, #5237): asked with `NK1342` where a list is with `NK1153`.
 	pub empty_nulls: collections::BTreeSet[i64],
@@ -767,6 +770,13 @@ pub struct CheckFlow {
 	/// **A walk whose items are a `T?` of an open number** (#5391), as
 	/// `open_walks`: `map(fn(x) { s.checked_add(4) })`.
 	pub open_option_walks: collections::BTreeMap[i64, i64],
+	/// **A list of open numbers beside `null`** (#5390): the binding of `let v
+	/// = [a, null]` and the entry of `open_numbers` its `T?`s hold.
+	pub open_option_lists: collections::BTreeMap[i64, i64],
+	/// **A list a `comptime` holds, written in numbers** (ADR-285 D34, #5710),
+	/// by its entry of `open_numbers`: how many numbers, and the suffix its
+	/// value is kept under in a function's copy (`turn_comptime_values`).
+	pub open_comptime_lists: collections::BTreeMap[i64, (i64, String?)],
 	/// **An item a walk of an open number hands back** (#931): `sum` of
 	/// `xs.iter()` with `xs = [1, 2, 3]`, by the call, and the entry of
 	/// `open_numbers` it is one of.
@@ -971,6 +981,9 @@ pub struct CheckFlow {
 	/// over a `mut` place whose part stays in it): a `let` lends the values
 	/// made beside them (#4427, #5076).
 	pub lent_part_leaves: collections::BTreeSet[i64],
+	/// The choices a field is read off that are lent for it (#5977), until the
+	/// field is handed to something that keeps it.
+	pub lent_bases: collections::BTreeSet[i64],
 	/// **The reads of a lent parameter of a type the package declares that
 	/// copies**, by their nodes (#4393): `&T` below though their type here
 	/// is the value's, so an arm that hands one on beside a value of its
@@ -1004,6 +1017,15 @@ pub struct CheckFlow {
 	/// Whether the body of the lambda checked last was seen to fail, a
 	/// `catch` inside it taken into account (#2736).
 	pub last_lambda_fails: bool,
+	/// **The walk is in a lambda handed over as a value** (ADR-351 D2,
+	/// #5911): its failure is met where the code is called, so the function
+	/// it is written in neither says `throws` for it nor catches it.
+	pub fails_as_a_value: bool,
+	/// The lambdas a `std` step fails through, by their node (#2736): their
+	/// failure is the step's, where it stands.
+	pub through_lambdas: collections::BTreeSet[i64],
+	/// The bindings of `error` the handlers made (#5888).
+	pub caught_names: collections::BTreeSet[i64],
 	/// How many `NK1245`s this walk has said (or stood back for).
 	pub unknown_said: i64,
 	/// What such a list holds, where nothing can change it (D26).
@@ -1279,6 +1301,8 @@ impl CheckFlow {
 			lambda_tails: collections::BTreeMap(),
 			lambda_gives: collections::BTreeMap(),
 			open_option_walks: collections::BTreeMap(),
+			open_option_lists: collections::BTreeMap(),
+			open_comptime_lists: collections::BTreeMap(),
 			lambda_returns: Vec(),
 			last_lambda_returns: Vec(),
 			views_wanted: null,
@@ -1351,6 +1375,7 @@ impl CheckFlow {
 			apart_places: collections::BTreeMap(),
 			text_sets: collections::BTreeMap(),
 			set_numbers: collections::BTreeMap(),
+			looked_up: collections::BTreeSet(),
 			empty_nulls: collections::BTreeSet(),
 			empty_arguments: collections::BTreeMap(),
 			matched_null: null,
@@ -1448,6 +1473,7 @@ impl CheckFlow {
 			owned_place_reads: collections::BTreeSet(),
 			reference_names: collections::BTreeSet(),
 			lent_part_leaves: collections::BTreeSet(),
+			lent_bases: collections::BTreeSet(),
 			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),
 			untyped_lambdas: collections::BTreeSet(),
@@ -1458,6 +1484,9 @@ impl CheckFlow {
 			lambda_firsts: collections::BTreeMap(),
 			last_lambda_first: -1,
 			last_lambda_fails: false,
+			fails_as_a_value: false,
+			through_lambdas: collections::BTreeSet(),
+			caught_names: collections::BTreeSet(),
 			unknown_said: 0,
 			list_constants: collections::BTreeMap(),
 			overflowed: collections::BTreeSet(),

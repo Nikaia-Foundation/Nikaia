@@ -1,0 +1,28 @@
+// A set or a map whose elements, keys or values are a number no use has typed
+// yet takes no text there (ADR-285 D43, #5643), and a set of text no number.
+
+use std::collections
+
+fn main() throws {
+	let mut s = collections::HashSet()
+	s.insert(3)
+	s.insert("a")
+	let mut t = collections::BTreeSet()
+	t.insert("a")
+	t.insert(3)
+	let mut b = collections::HashSet()
+	b.insert(true)
+	b.insert(3)
+	let mut m = collections::HashMap()
+	m.insert(3, 1)
+	m.insert("a", 1)
+	let mut n = collections::HashMap()
+	n.insert(3, 1)
+	n.insert(4, "x")
+	let mut k = collections::HashMap()
+	k["a"] = 1
+	k["b"] = "x"
+	let mut i = collections::HashMap()
+	i[1] = 1
+	i["b"] = 2
+}

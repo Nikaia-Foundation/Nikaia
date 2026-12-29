@@ -1,0 +1,63 @@
+// A `mut` parameter, or one a test proved not `null`, in an arm of a choice
+// handed to a parameter that only reads it is lent, beside another one, a
+// literal, a value made there or a local (#5810).
+struct Pt { x: Vec[i64] }
+enum Small { One, Two }
+
+fn look(k: Pt) -> i64 { return k.x.len() }
+
+fn size(k: String) -> i64 { return k.bytes.len() }
+
+fn rank(s: Small) -> i64 { return match s { Small::One => 1, Small::Two => 2 } }
+
+fn made(w: bool, mut d: Pt) -> i64 { return look(if w { Pt { x: [] } } else { d }) }
+
+fn both(w: bool, mut d: Pt, mut e: Pt) -> i64 { return look(if w { d } else { e }) }
+
+fn text(w: bool, mut d: String) -> i64 { return size(if w { f"a{1}b" } else { d }) }
+
+fn literal(w: bool, mut d: String) -> i64 { return size(if w { "a" } else { d }) }
+
+fn local(w: bool, mut d: Pt) -> i64 {
+	let own = Pt { x: [1, 2, 3] }
+	return look(if w { own } else { d }) + own.x.len()
+}
+
+fn proved(mut d: Pt?) -> i64 { return look(if d != null { d } else { Pt { x: [] } }) }
+
+fn proved_lent(d: Pt?) -> i64 { return look(if d != null { d } else { Pt { x: [] } }) }
+
+fn proved_text(mut d: String?) -> i64 { return size(if d != null { d } else { f"a{1}" }) }
+
+fn small(w: bool, d: Small) -> i64 { return rank(if w { Small::One } else { d }) }
+
+fn main() throws {
+	let mut p = Pt { x: [1] }
+	let mut q = Pt { x: [1, 2] }
+	println(made(true, p))
+	println(made(false, p))
+	println(both(true, p, q))
+	println(both(false, p, q))
+	let mut s = f"abc{4}"
+	println(text(true, s))
+	println(text(false, s))
+	println(literal(true, s))
+	println(literal(false, s))
+	println(local(true, p))
+	println(local(false, p))
+	p.x.push(5)
+	q.x.push(5)
+	s.push_str("d")
+	let mut o: Pt? = p
+	println(proved(o))
+	println(proved_lent(o))
+	println(proved_lent(null))
+	o = null
+	println(proved(o))
+	let mut t: String? = s
+	println(proved_text(t))
+	t = null
+	println(proved_text(t))
+	println(small(true, Small::Two))
+	println(small(false, Small::Two))
+}

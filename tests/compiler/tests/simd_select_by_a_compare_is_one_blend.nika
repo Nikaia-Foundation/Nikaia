@@ -28,7 +28,7 @@ fn main() throws {
 	fs::write(
 		"src/main.nika",
 		tmp,
-		"use std::simd\n\n@inline(never)\nfn turned(k: simd::Fixed[u8, 16], ramp: simd::Fixed[u8, 16]) -> simd::Fixed[u8, 16] sync {\n\treturn k.wrapping_sub(ramp)\n}\n\n@inline(never)\nfn chosen(k: simd::Fixed[u8, 16], ramp: simd::Fixed[u8, 16]) -> simd::Fixed[u8, 16] sync {\n\tlet back = k.wrapping_sub(ramp)\n\tlet above: simd::Fixed[u8, 16] = simd::splat(128)\n\treturn simd::select(back.ge(above), ramp, back)\n}\n\nfn main() throws {\n\tlet ramp: simd::Fixed[u8, 16] = simd::Fixed::from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])\n\tfor n in 3..5 {\n\t\tlet k: simd::Fixed[u8, 16] = simd::splat(n as u8)\n\t\tprintln(f\"{turned(k, ramp).lane(1)} {chosen(k, ramp).lane(1)} {chosen(k, ramp).lane(9)}\")\n\t}\n}\n",
+		"use std::simd\n\n@inline(never)\nfn turned(k: simd::Fixed[u8, 16], ramp: simd::Fixed[u8, 16]) -> simd::Fixed[u8, 16] sync {\n\treturn k.wrapping_sub(ramp)\n}\n\n@inline(never)\nfn chosen(k: simd::Fixed[u8, 16], ramp: simd::Fixed[u8, 16]) -> simd::Fixed[u8, 16] sync {\n\tlet back = k.wrapping_sub(ramp)\n\tlet above: simd::Fixed[u8, 16] = simd::splat(128)\n\treturn simd::select(back.ge(above), ramp, back)\n}\n\nfn main() throws {\n\tlet ramp: simd::Fixed[u8, 16] = simd::Fixed::from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])\n\tfor n in 3..=5 {\n\t\tlet k: simd::Fixed[u8, 16] = simd::splat(n as u8)\n\t\tprintln(f\"{turned(k, ramp).lane(1)} {chosen(k, ramp).lane(1)} {chosen(k, ramp).lane(9)}\")\n\t}\n}\n",
 	)
 	let built = process::command("sh", [
 			"-c",

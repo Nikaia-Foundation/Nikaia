@@ -19,7 +19,7 @@ fn main() throws {
 		let tail: simd::Fixed[u8, 16] = simd::load(bytes[0..<48], 32)
 		println(tail.lt(simd::splat(0x80)).any())
 		let reading = bytes.reading()
-		let seen = reading[18..20]
+		let seen = reading[18..=20]
 		println(f"{seen.len()} {seen[0]} {seen[1]} {seen[2]}")
 		raw::free(bytes)
 	}

@@ -542,7 +542,7 @@ impl BigInt {
                 continue
             }
             let d: u64 = match c {
-                '0'..'9' => c as u64 - 48,
+                '0'..='9' => c as u64 - 48,
                 else => return null,
             }
             chunk = chunk * 10 + d

@@ -288,7 +288,8 @@ impl EmitState {
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("nikaia_std::tether::Holding<__Views_{}, {}>", escaped, width)); };
             return out;
         }
-        out.push_str(&self.written_name(world, crossings, walk.trusting, name, &count));
+        let path = self.written_name(world, crossings, walk.trusting, name, &count);
+        out.push_str(&*if overlaps && path == "supervisor::Child" { nikaia_std::either_text::either(String::from("supervisor::PoolChild")) } else { nikaia_std::either_text::either(&path) });
         let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if self.borrowing.contains(nikaia_std::index::as_text(&name)) || self.tethered.contains(nikaia_std::index::as_text(&name)) { params.push_in(self.lifetime_args(name, &lifetimes.params()), nikaia_std::block::place::Block); } else if emit_is_named(&lifetimes) && std_view_name(name) && !self.structs.contains(nikaia_std::index::as_text(&name)) { params.push_in(lifetimes.params(), nikaia_std::block::place::Block); }
         params.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() { params.push_in(self.emit_core_ty_counted(world, walk, crossings, overlaps, part, &lifetimes, &count), nikaia_std::block::place::Block); }

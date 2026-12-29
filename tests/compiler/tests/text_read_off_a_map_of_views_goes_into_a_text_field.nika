@@ -85,7 +85,7 @@ fn as_a_result() -> String {
 
 fn per_turn() -> Vec[Plain] {
 	let mut out: Vec[Plain] = []
-	for i in 4..5 { // the end included
+	for i in 4..=5 {
 		let t = made(i)
 		let mut m: collections::BTreeMap[i64, ref String] = collections::BTreeMap()
 		m.insert(0, t.trim())

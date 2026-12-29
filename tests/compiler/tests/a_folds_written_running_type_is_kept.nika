@@ -1,0 +1,27 @@
+// The type a lambda writes on the running value is the start value's and the
+// result's (ADR-285 D24, #6051), as `let all: u64 = …` around the call says.
+
+fn main() throws {
+	let shares = [1]
+	println(shares.iter().fold(0, fn(all: u64, share) { all | (1 << (share * 31)) }))
+	let wide: Vec[i64] = [1]
+	println(wide.iter().fold(0, fn(all: u64, share) { all | (1 << (share * 31)) }))
+	let words = ["a"]
+	println(words.iter().fold(0, fn(all: u64, word) { all + 2000000000 + 2000000000 }))
+	// A name of an open number takes the type too.
+	let start = 0
+	let sum = words.iter().fold(start, fn(all: u64, word) { all + 2000000000 + 2000000000 })
+	println(sum)
+	// Part by part in a tuple.
+	let both = words.iter().fold((0, 0), fn(all: (u64, u8), word) {
+		(all.0 + 2000000000 + 2000000000, all.1 + 1)
+	})
+	println(f"{both.0} {both.1}")
+	// A parallel fold's running value starts at what `init` makes.
+	println(words.par_iter().fold(fn() { 0 }, fn(all: u64, word) {
+		all + 2000000000 + 2000000000
+	}, fn(a, b) { a + b }))
+	// The type written around the call still says it.
+	let told: u64 = shares.iter().fold(0, fn(all, share) { all | (1 << (share * 31)) })
+	println(told)
+}

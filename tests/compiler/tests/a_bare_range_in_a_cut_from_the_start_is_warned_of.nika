@@ -1,0 +1,7 @@
+// `xs[..b]` includes its end, and is warned of for not saying so (`NK1434`,
+// ADR-patterns-v1 D29).
+fn main() throws {
+	let xs = [1, 2, 3, 4]
+	let cut = xs[..2]
+	println(f"{cut.len()}")
+}
