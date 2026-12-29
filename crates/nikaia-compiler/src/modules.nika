@@ -2283,7 +2283,7 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 		},
 		null => {},
 	}
-	let sources = modules_sources_of(own_paths, texts, host)
+	let mut sources = modules_sources_of(own_paths, texts, host)
 
 	let mut dependency = false
 	match outside {
@@ -2291,6 +2291,8 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 			match dependencies.iter().find(fn(d) { d.name == name }) {
 				found => {
 					dependency = true
+					// And those of its directories, which its ledger answers about.
+					sources.extend(found.directory_sources.clone())
 					// **A spread is only as wide as the checker finds it**
 					// (ADR-call-spread-v1 D1), so a file that waits for that is
 					// checked; read again with its calls written out, its
@@ -2546,6 +2548,25 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 			own_checked_from = from
 		}
 		absorb_own(contracts, renamed, own)
+	}
+	// **And the files of its directories** (ADR-286 D37), whose entries stand
+	// in this ledger too: a consumer believes it while all of them hash as
+	// recorded (ADR-100 D3). Not the ones only its tests read (D40).
+	for one in dependencies {
+		if !one.inside || one.for_tests {
+			continue
+		}
+		let mut paths: Vec[fs::Path] = []
+		let mut texts: Vec[String] = []
+		for (at, package) in packages.iter().enumerate() {
+			if (package ?? "") == one.name && !host.unit_is_copy(at) {
+				paths.push(host.unit_path(at))
+				texts.push(host.unit_source(at).clone())
+			}
+		}
+		for (file, digest) in modules_sources_of(paths, texts, host) {
+			contracts.sources.insert(project_members_source_name(one.written, file), digest)
+		}
 	}
 	if own_groups != 1 || over_std {
 		own_checked_from = null

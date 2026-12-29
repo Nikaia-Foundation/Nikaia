@@ -52,6 +52,7 @@ fn depends_on(root: &Path) -> Vec<Dependency> {
         inside: false,
         for_tests: false,
         cycle: Default::default(),
+        directory_sources: Default::default(),
     }]
 }
 

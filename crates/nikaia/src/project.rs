@@ -2139,9 +2139,10 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // **And what each file was read as** (ADR-source-place-v1): the
         // package's name and version stand in its manifest, not in a source.
         *self.choices.borrow_mut() = Some(choices.naming(format!(
-            "{}\n{}{for_tests}",
+            "{}\n{}{for_tests}{}",
             gathered.shown_paths(shown_as.as_deref()).join("\n"),
             gathered.packages_read(),
+            project_members::project_members_directories_key(packages),
         )));
         *self.gathered.borrow_mut() = Some(gathered);
         Ok(())
