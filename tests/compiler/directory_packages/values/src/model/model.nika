@@ -1,0 +1,24 @@
+use http
+
+pub enum Mode {
+	Slow,
+	Fast,
+}
+
+pub comptime BASE: i64 = 5
+pub comptime A: i64 = http::B + 1
+pub comptime MODE: Mode = Mode::Fast
+/// Its function calls back here, and reads a constant of its own package.
+pub comptime SUM: i64 = http::twice(BASE)
+/// `C` runs code, so what reads it runs too.
+pub comptime NEXT: i64 = http::C + 1
+pub comptime EVEN: bool = even(10)
+
+pub fn add(n: i64, m: i64) -> i64 sync {
+	return n + m
+}
+
+pub fn even(n: i64) -> bool sync {
+	if n == 0 { return true }
+	return http::odd(n - 1)
+}

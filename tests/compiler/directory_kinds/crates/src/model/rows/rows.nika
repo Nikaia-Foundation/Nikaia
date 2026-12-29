@@ -1,0 +1,5 @@
+use shapes
+
+pub fn count() -> i64 {
+	return shapes::Shape { sides: 7 }.sides
+}

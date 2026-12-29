@@ -4,7 +4,7 @@
 //! `return 250 if speed > 250` is `if speed > 250 { return 250 }`, and the
 //! same for `throw`, `break` and `continue`. What the form promises is where
 //! control goes, so the programs that show it are
-//! `tests/language/src/jump_guards.nika`; this file keeps what the parser
+//! `tests/language/src/flow/jump_guards.nika`; this file keeps what the parser
 //! builds.
 
 use nikaia::testing::ast::{Expr, Item, Stmt};

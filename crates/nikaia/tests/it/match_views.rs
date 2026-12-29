@@ -6,7 +6,7 @@
 //! the arm only reads is now bound as a view; one the arm keeps, returns or
 //! hands back as its value is taken as before, and a number is copied as
 //! before. What the programs compute, at both settings of `user-pool`,
-//! is `tests/language/src/match_views.nika`; here stays how a part is bound.
+//! is `tests/language/src/patterns/match_views.nika`; here stays how a part is bound.
 
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;

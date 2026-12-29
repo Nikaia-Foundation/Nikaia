@@ -516,7 +516,8 @@ fn emit_seeds_fill_makers(
 			Item::Fn { name, args, receiver, .. } if receiver == null => {
 				let handed = args.iter().any fn(a) { tables.count(unit.words, a.ty) > 0 }
 				if !handed {
-					let called = unit.text(name ?? continue)
+					// `fn() -> Type` has no name, and is `new` where it is called.
+					let called = if name == null { "new" } else { unit.text(name ?? continue) }
 					tables.makers.insert(f"{owner}::{called}", target.generics.len() as i64)
 				}
 			},

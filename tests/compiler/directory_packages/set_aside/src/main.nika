@@ -1,0 +1,6 @@
+use digits
+use other
+
+fn main() throws {
+	println(f"{digits::seven()} {digits::doubled()} {other::at([1, 2, 3], 1)}")
+}

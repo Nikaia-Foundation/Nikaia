@@ -16,7 +16,7 @@
 //! checked to still bind it — a hole, a nested block, a `let` that only passes
 //! it on — and the one shape that merely *looks* like it (`errors`) is checked
 //! not to. A handler that reads the error is run in
-//! `tests/language/src/catch_handler.nika`.
+//! `tests/language/src/errors/catch_handler.nika`.
 
 use crate::common;
 use nikaia::testing::contracts::STD;
@@ -224,7 +224,7 @@ fn main() throws {
 /// **The other half of the polarity**: a handler that does read the error
 /// still gets a binding it can read, under the name Kap 7.1 promises. A
 /// `_error` written here would not compile at all; the program runs in
-/// `tests/language/src/catch_handler.nika`.
+/// `tests/language/src/errors/catch_handler.nika`.
 #[test]
 fn a_handler_that_reads_the_error_still_can() {
     let rust = lowered(

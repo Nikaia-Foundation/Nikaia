@@ -12,7 +12,7 @@
 //!
 //! A lookup is only right if it comes back with the right number. So the tests
 //! that look a key up run the program, and they are
-//! `tests/build-time/src/fixed_map.nika`; this file keeps the shape of the table
+//! `tests/language/src/build_time/fixed_map.nika`; this file keeps the shape of the table
 //! in the generated file, the refusals, and the two hashes side by side.
 use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]

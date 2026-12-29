@@ -1,0 +1,42 @@
+== run
+ok: true
+a program
+== test
+ok: true
+running 2 tests
+test "the kit counts" (src/main.nika:7) ... ok
+test "a test of the kit itself" (src/testkit/kit.nika:5) ... ok
+
+test result: ok. 2 passed; 0 failed
+-- a broken file in the directory
+== build
+ok: true
+== test
+ok: false
+error: Didn't expect `this` here.
+  --> DIR/src/testkit/broken.nika:1:1
+   |
+ 1 | this is no code
+   | ^^^^
+   |
+-- code outside the tests uses it
+== build
+ok: false
+error[NK1341]: `testkit` is there for tests only, and this code is not in a test.
+  --> DIR/src/main.nika:4:10
+   |
+ 4 | 	println(testkit::three())
+   |          ^^^^^^^
+   |
+   = note: `src/testkit/` is called `tests` in `[directories]`, so only `nikaia test` builds it.
+   = help: Use it in a `test` block, or remove the row `"src/testkit" = "tests"` from `nikaia.toml`.
+== test
+ok: false
+error[NK1341]: `testkit` is there for tests only, and this code is not in a test.
+  --> DIR/src/main.nika:4:10
+   |
+ 4 | 	println(testkit::three())
+   |          ^^^^^^^
+   |
+   = note: `src/testkit/` is called `tests` in `[directories]`, so only `nikaia test` builds it.
+   = help: Use it in a `test` block, or remove the row `"src/testkit" = "tests"` from `nikaia.toml`.

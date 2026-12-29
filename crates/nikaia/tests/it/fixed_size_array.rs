@@ -14,7 +14,7 @@
 //! [`Ty::Count`] rather than `Array` gaining a shape of its own, which is what
 //! keeps every reader of a type that does not care about arrays unchanged.
 //!
-//! A program with one runs in `tests/language/src/fixed_size_array.nika`.
+//! A program with one runs in `tests/language/src/lists/fixed_size_array.nika`.
 
 use nikaia::testing::contracts::STD;
 use nikaia::testing::contracts::ty::Ty;

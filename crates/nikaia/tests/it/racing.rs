@@ -12,7 +12,7 @@
 //! other half of the pair (D4): it runs its branches at once and keeps
 //! **every** result, this one keeps the **first**.
 //!
-//! What a `select` computes is `tests/language/src/racing.nika`; here stay what
+//! What a `select` computes is `tests/language/src/tasks/racing.nika`; here stay what
 //! it lowers to, its refusals, and what depends on how long a task sleeps.
 
 use crate::common;

@@ -1,0 +1,50 @@
+// #6138: a build-time run compiles no `test` block (ADR-269 D1), so it proves
+// none. A build sets the blocks aside for its own walks, and the copies a run
+// made of the project's files took them along: each value proved the tests of
+// every directory again. The `WORK` lines name the file whose value is
+// computed, so `digits` had the walks of `other`'s tests beside its own.
+use std::collections
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// How many different walks of `file` in `log` had a `test` block as the
+/// most work.
+fn walks_of_tests(log: String, file: String) -> i64 {
+	let found: collections::BTreeSet[String] = log.lines().filter(fn(line) {
+		line.contains(f"/{file} walks ") && line.contains(" worst test ")
+	}).map(fn(line) { line.clone() }).collect()
+	return found.len()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/set_aside"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/set_aside", dir.clone()],
+	).run()
+	let ran = process::command(toolchain(), ["run"]).dir(dir).env(
+		"NIKAIA_CACHE_DIR",
+		f"{dir}/cache",
+	).env(
+		"NIKAIA_WORK_LOG",
+		f"{dir}/work.log",
+	).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+	let log = fs::read_to_string("set_aside/work.log", tmp)
+	for file in ["digits.nika", "other.nika"] {
+		println(f"{file}: {walks_of_tests(log, file)}")
+	}
+}

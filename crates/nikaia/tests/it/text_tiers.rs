@@ -10,7 +10,7 @@
 //!
 //! Not one of these programs writes `ref`, `.clone()` or anything about
 //! where text lives. What the one program that reads no file computes is
-//! `tests/language/src/text_tiers.nika`.
+//! `tests/language/src/text/tiers.nika`.
 
 use crate::common;
 #[allow(unused_imports)]

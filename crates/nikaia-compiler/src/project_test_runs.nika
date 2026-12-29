@@ -229,8 +229,8 @@ fn project_test_runs_path_outside(
 	match packages.get(first) {
 		null => {},
 		// Every program's table of places names the package's, which is only
-		// the lines its stops are at.
-		reaches => return reaches && second != "__NIKAIA_PLACES",
+		// the lines its stops are at, and `main` registers its errors.
+		reaches => return reaches && second != "__NIKAIA_PLACES" && second != "__nikaia_errors",
 	}
 	if first == "nikaia_std" {
 		if PROJECT_TEST_RUNS_PURE.contains(second) {

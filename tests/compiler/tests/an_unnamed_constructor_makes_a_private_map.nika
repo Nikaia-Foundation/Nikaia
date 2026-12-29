@@ -1,0 +1,18 @@
+// #6138: `pub fn() -> Lookup`, called from another function as `Lookup()`,
+// makes the private map of its type, so the call names the map's hasher as it
+// does for `Lookup::new()` (ADR-010 D9).
+use std::collections
+
+struct Lookup { stations: collections::HashMap[String, i32] }
+
+impl Lookup {
+	pub fn() -> Lookup sync { return Lookup { stations: collections::HashMap() } }
+	fn has(ref self, name: String) -> bool sync { return self.stations.contains_key(name) }
+}
+
+pub fn go() throws {
+	let s = Lookup()
+	println(s.has("x"))
+}
+
+fn main() throws { go() }

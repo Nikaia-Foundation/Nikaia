@@ -6,7 +6,7 @@
 //! *binary operation `<` cannot be applied to type `T`* (Part III C.1); and a
 //! program writes `impl Eq` and `impl Ord` for the types it declares
 //! (`NK1249` otherwise). What the programs do when they run is
-//! `tests/language/src/std_bounds.nika`; this file keeps the refusals and the
+//! `tests/language/src/types/std_bounds.nika`; this file keeps the refusals and the
 //! lowering.
 
 use nikaia::testing::contracts::STD;

@@ -3,7 +3,7 @@
 
 impl EmitState {
     pub(crate) fn user_main(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<bool> {
-        if !self.entry { return None; }
+        if !self.entry || self.in_directory { return None; }
         for item in world.items.iter() {
             match &item.node {
                 Item::Fn { name, receiver, spread, ret_type, can_throw, .. } => {
@@ -36,7 +36,7 @@ impl EmitState {
         nikaia_std::list::contains(&contract.fails_with, &name)
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn entry_point(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, concurrent: bool, task_view: bool, plain: bool, channel: &str, types: &[String], passing: &[String]) -> String {
+    pub(crate) fn entry_point(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, concurrent: bool, task_view: bool, plain: bool, whole: bool, channel: &str, types: &[String], passing: &[String]) -> String {
         let fails = match self.user_main(world) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let (reads, passed) = self.main_words(world, types, passing);
         let mut user_code: &'static str = "Sequential";
@@ -67,7 +67,7 @@ impl EmitState {
         let never = self.main_is_never(world);
         let closing: String = if !never { String::from("") } else if fails { nikaia_std::block::Text::from(".map(|never| -> () { never.absurd() })") } else { String::from(".absurd()") };
         let returns: &'static str = if never && !fails { " -> ()" } else { "" };
-        text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = self.fatal_registrations(world), __nikaia_f2 = self.crossing_registrations(world)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+        text = if whole { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = self.error_registrations(world)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 51 + nikaia_std::block::room(__nikaia_f0), "{}    __nikaia_errors(&mut ::std::vec::Vec::new());\n", __nikaia_f0) };
         if plain { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 49 + nikaia_std::block::room(__nikaia_f0), "{}    nikaia_std::block::count_nothing_outside();\n", __nikaia_f0); }
         text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = runtime_installs(&self.own_contracts, concurrent)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
         text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = user_code] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{});\n", __nikaia_f0, __nikaia_f1);
@@ -181,24 +181,15 @@ impl EmitState {
             if !borrows { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = self.sum_root(), __nikaia_f2 = name] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}    nikaia_std::error::sum::<{}{}>();\n", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
         }
         let fatal = match self.own_contracts.implementations.get("Fatal") { Some(__nikaia_value) => __nikaia_value, None => return text };
-        for item in world.items.iter() {
-            match &item.node {
-                Item::Struct { name, generics, .. } => {
-                    let name = *name;
-                    let bare = world.words.resolve(name);
-                    if fatal.contains(nikaia_std::index::as_text(&bare)) && generics.is_empty() && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = escaped_name(bare)] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}    nikaia_std::process::fatal::<{}>();\n", __nikaia_f0, __nikaia_f1); }
-                },
-                Item::Enum { name, .. } => {
-                    let name = *name;
-                    let bare = world.words.resolve(name);
-                    if fatal.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = escaped_name(bare)] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}    nikaia_std::process::fatal::<{}>();\n", __nikaia_f0, __nikaia_f1); }
-                },
-                _ => { },
-            }
-        }
+        for bare in self.crossing_candidates.iter() { if fatal.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = escaped_name(bare)] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}    nikaia_std::process::fatal::<{}>();\n", __nikaia_f0, __nikaia_f1); } }
         text
     }
-    pub(crate) fn crossing_registrations(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
+    pub(crate) fn error_registrations(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.fatal_registrations(world), __nikaia_f1 = self.crossing_registrations()] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) }
+    pub fn error_registrations_item(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
+        if !self.entry || self.is_std { return String::from(""); }
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.error_registrations(world)] 73 + nikaia_std::block::room(__nikaia_f0), "#[doc(hidden)]\n#[allow(dead_code)]\npub fn __nikaia_registers() {{\n{}}}\n\n", __nikaia_f0)
+    }
+    pub(crate) fn crossing_registrations(&self) -> String {
         let errors = match self.own_contracts.implementations.get("Error") { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut text: String = String::from("");
         for bare in self.crossing_candidates.iter() { if errors.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = escaped_name(bare)] 140 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}    {{ #[allow(unused_imports)] use nikaia_std::task::{{CrossNot as _, CrossSend as _}}; (&&nikaia_std::task::Cross::<{}>::new()).register(); }}\n", __nikaia_f0, __nikaia_f1); } }

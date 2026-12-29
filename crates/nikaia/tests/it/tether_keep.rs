@@ -15,7 +15,7 @@
 //! (#2860). Here is only what their lowering writes.
 //!
 //! The programs that need no files - a buffer moved, copied or assigned again -
-//! are run as behaviour tests in `tests/language/src/tether_keep.nika`; here
+//! are run as behaviour tests in `tests/language/src/views/tether_keep.nika`; here
 //! only what their lowering writes is checked.
 
 #[allow(unused_imports)]

@@ -1,0 +1,13 @@
+use model::rows as lines
+
+pub struct Row {
+	pub id: i64,
+}
+
+pub fn describe(row: ref Row) -> String {
+	return f"model row {row.id}"
+}
+
+pub fn first() -> String {
+	return lines::Row { text: "first" }.describe()
+}

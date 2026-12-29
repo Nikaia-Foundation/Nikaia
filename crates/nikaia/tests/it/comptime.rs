@@ -12,7 +12,7 @@
 //! reader as `NK1127`.
 //!
 //! What a program reads from its `comptime` bindings while it runs is
-//! `tests/build-time/src/comptime.nika`.
+//! `tests/language/src/build_time/comptime.nika`.
 
 use crate::common;
 use nikaia::testing::check::Finding;

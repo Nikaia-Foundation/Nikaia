@@ -6,7 +6,7 @@
 //! without a newline attached to every piece.
 //!
 //! What a hole prints when the program runs is
-//! `tests/language/src/literals.nika`.
+//! `tests/language/src/text/holes.nika`.
 
 use crate::common;
 use nikaia::testing::ast::{Expr, Item, MatchPattern, Stmt};

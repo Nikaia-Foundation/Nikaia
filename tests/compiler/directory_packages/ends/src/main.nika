@@ -1,0 +1,6 @@
+use a::rows
+use b::rows
+
+fn main() throws {
+	println(rows::name())
+}

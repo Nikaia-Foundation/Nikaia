@@ -1,6 +1,7 @@
 use std::collections
 use std::env
 use std::fs
+use std::hash
 use std::text
 use std::time
 use compiler
@@ -108,6 +109,29 @@ pub fn read_beside(path: ref fs::Path) -> compiler::Ledger? sync {
 /// directory and stem, `.derived` for `.contracts`.
 pub fn derived_path(path: ref fs::Path) -> fs::Path sync {
 	return path.with_extension("derived")
+}
+
+/// **What a build's cache key says of the ledgers its packages ship**
+/// (ADR-021, #6240): the digest of each one's contract and of the record
+/// beside it, a line each. The program's ledger is inferred from them
+/// (ADR-100 D1), and one changes with the packages beneath its own, whose
+/// files this build does not read. A directory of the project ships none.
+pub fn shipped_key(dependencies: ref Vec[compiler::ProjectMembersDependency]) -> String sync {
+	let mut out = ""
+	for one in dependencies {
+		if one.inside {
+			continue
+		}
+		let path = one.root.join("nikaia.contracts")
+		out.push_str(f"{one.name} {digest_at(path)} {digest_at(derived_path(path))}\n")
+	}
+	return out
+}
+
+/// The SHA-256 of the text at `path`; `none` where there is no such text.
+fn digest_at(path: ref fs::Path) -> String sync {
+	let text = text_at(path) catch { return "none" }
+	return hash::sha256_hex(text.bytes().collect())
 }
 
 /// The text of the file at `path`, read with no pause: `fs::read_to_string`
