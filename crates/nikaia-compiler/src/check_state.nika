@@ -151,6 +151,9 @@ impl CheckLocal {
 pub struct CheckPromises {
 	pub may_pause: bool,
 	pub may_fail: bool,
+	/// **What the code fails with is met where it is called** (ADR-351 D2):
+	/// the function its lambda is written in does not fail with it.
+	pub met_at_call: bool,
 }
 
 /// What a lambda's body was seen to do (ADR-277 D7), kept beside what the type
@@ -218,9 +221,20 @@ pub struct CheckTaken {
 	/// The name or the field that was read there, by its node; `-1` where it
 	/// is not known (#5075).
 	pub node: i64,
-	/// The binding of the name an element was taken by, `i` in `w[i]`
-	/// (#5552); `null` for a literal, and for what is no element.
-	pub index: i64?,
+	/// The name an element was taken by, `i` in `w[i]` (#5552); `null` for a
+	/// literal, and for what is no element.
+	pub index: CheckIndexed?,
+}
+
+/// **The name an index reads, where it reads it**: `w[i]` and `w[i + 1]` are
+/// what `w[i]` was only while `i` holds the same number (#5891, #5893).
+pub struct CheckIndexed {
+	/// The binding of the name.
+	pub name: i64,
+	/// Where in `flow.turns` it is read.
+	pub turn: i64,
+	/// All it stands under there, as `CheckTurnEvent.under`.
+	pub under: Vec[(i64, i64)],
 }
 
 /// Where what a branch takes begins in each list of takings
@@ -243,6 +257,8 @@ pub struct CheckRead {
 	/// element as a place, `w[0]`; `""` where no element is read, as by
 	/// `w.len()`; `null` where all of `path` may be.
 	pub element: String?,
+	/// The name `element` is found by: itself, or a number other than 0 away.
+	pub index: CheckIndexed?,
 	/// The place a plain `=` writes, which reads nothing of it.
 	pub target: bool,
 }
@@ -363,8 +379,16 @@ pub struct CheckGive {
 	pub binding: i64?,
 	pub at: i64,
 	pub choices: Vec[(i64, i64)],
-	/// The binding of the name in the brackets, `i` in `w[i] = …` (#5552).
-	pub index: i64?,
+	/// The name in the brackets, `i` in `w[i] = …` (#5552), read once the
+	/// value is made.
+	pub index: CheckIndexed?,
+	/// Where a plain `=` ends, once its value has been walked (#5728); -1
+	/// before that, and for a `+=`.
+	pub ends: i64,
+	/// The ways out inside its value that pass the write by, by their place
+	/// in `ways_out`, and whether each goes on to a turn that finds the same
+	/// local again: a `continue` of a loop it is bound outside of (#5728).
+	pub skips: Vec[(i64, bool)],
 }
 
 /// **A failing cleanup's `NK2605`, held until its block ends** (#934): the
@@ -414,6 +438,11 @@ pub struct CheckWayOut {
 	/// The lambda it stands in, by where its names begin in `scope`; -1
 	/// outside any.
 	pub lambda: i64,
+	/// **Where the run goes on after it** (#5728), as the last read before
+	/// that place: the end of the loop a jump leaves, or the handler of the
+	/// `catch` a failure reaches; -1 until that is seen, and where it leaves the
+	/// function.
+	pub lands: i64,
 }
 
 /// A `??` whose left side may be lent rather than taken.
@@ -574,6 +603,9 @@ pub struct CheckHeldTaking {
 pub enum CheckAgain {
 	/// `NK2105`: it is handed over again.
 	HandedOver,
+	/// `NK2108`: a part of a `mut` place is out as the turn ends
+	/// (ADR-views-v5 D23).
+	TakenOut,
 	/// `NK2702`: a sequence is used up again.
 	UsedUp,
 	/// A text beside a `+`, by its node, is lent, not taken (#1324).
@@ -596,16 +628,28 @@ pub enum CheckTurn {
 	/// A plain `=` gave `path` a value: the binding of its first name, and
 	/// that of the name in the brackets, `i` in `w[i] = …`.
 	Given(String, i64?, i64?),
-	/// `+=` changed the name of this binding, which gives nothing back.
-	Changed(i64?),
+	/// The name of this binding is changed, by `+=`, a `mut` parameter or a
+	/// `mut self` method too, which gives nothing back.
+	Changed(i64),
 	/// A `break` or a `continue` of the loop opened there.
 	Break(i64),
-	Continue(i64),
+	Continue(i64, Span),
 	/// A `return`, a `throw`, or a branch that never comes to its end.
 	Left,
 	/// A `while true` loop ended, which only a `break` of it leads out of:
 	/// where it opened, and where its body begins in `flow.turns`.
 	Endless(i64, i64),
+}
+
+impl CheckTurnEvent {
+	/// Whether it changes the name `index`, or gives it a new value.
+	fn changes(ref self, index: i64) -> bool sync {
+		return match self.how {
+			CheckTurn::Given(_, binding, _) => (binding ?? -1) == index,
+			CheckTurn::Changed(binding) => binding == index,
+			else => false,
+		}
+	}
 }
 
 impl CheckRepeats {

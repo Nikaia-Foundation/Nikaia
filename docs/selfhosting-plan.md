@@ -16,7 +16,7 @@ before moving a duplicate.
   `emit_state.nika`); `EmitFlow` and `EmitScope` declared in `emit_kinds.nika`;
   `grammars`, `keep_plans`, `methods` are tables of `EmitState` (E1-E6).
 * Check: C-1 (no address keys, `Integer` for `i128`, `enter_boundary` /
-  `leave_boundary`), ADR-291 D25 (struct pattern `field: pattern`).
+  `leave_boundary`), ADR-patterns-v1 D25 (struct pattern `field: pattern`).
 
 ## Facts that settle old questions
 
@@ -435,7 +435,7 @@ removes that), #807 (re-entrant crossing panics in `lower-std`).
 #807 not reproduced: on 64661b76 plus 2018cf10's `.nika` and Rust, the old binary
 lowers all 218 files without a panic; the nested crossing the builder met came from
 a binary and sources that disagreed on a host signature. Both batons (`Emitter::nikaia`,
-`Checker::nikaia`) now take through `baton::out_of`, whose panic names the place of
+`Checker::nikaia`) now panic with `emit_host_already_out`, which names the place of
 the second crossing and the rule (a host method Nikaia calls hands the walk back with
 `hosted`, or takes it as a parameter) and says to rebuild after `lower-std`. Still
 a panic, not a refusal: `nikaia` returns the closure's `R`, 24 callers.

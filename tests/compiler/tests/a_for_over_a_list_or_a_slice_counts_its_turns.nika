@@ -23,7 +23,7 @@ fn copied(b: ref Array[u8]) -> i64 {
 fn through(b: ref Array[u8], lo: i64, hi: i64) -> i64 {
     if lo > hi || hi >= b.len() { return 0 }
     let mut out: Vec[u8] = []
-    for c in b[lo..hi] { out.push(c) }
+    for c in b[lo..=hi] { out.push(c) }
     assert(out.len() == hi - lo + 1)
     out.len()
 }

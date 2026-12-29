@@ -154,7 +154,7 @@ test "a list of functions is run" {
     assert(line == "12")
 }
 
-// `_` is the ignore pattern inside a pattern (ADR-291 D17, 0.0.246): a part is
+// `_` is the ignore pattern inside a pattern (ADR-patterns-v1 D17, 0.0.246): a part is
 // a value that arrived, and `(0, _)` and `Shape::Circle(_)` were refused with
 // the catch-all arm's message - which itself says `_` stands in a tuple
 // position.
@@ -260,7 +260,7 @@ struct DefectsP { x: i64, y: i64 }
 
 fn defects_letter(c: scalar) -> bool {
     return match c {
-        'a'..'z' | 'A'..'Z' => true,
+        'a'..='z' | 'A'..='Z' => true,
         else => false,
     }
 }

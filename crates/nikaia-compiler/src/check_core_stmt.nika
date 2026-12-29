@@ -1523,6 +1523,17 @@ fn check_core_stmt_an_unknown_list(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// Whether a type is a list of `T?`s whose `T` nothing typed (#5390).
+fn check_core_stmt_open_options(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => name == "Vec"
+			&& args.len() == 1
+			&& check_core_ops_nullable(args[0])
+			&& number_option_inside(args[0]).is_open(),
+		else => false,
+	}
+}
+
 /// Whether a type is a hull (`Shared`, `SharedMut`, `Locked`) of a list,
 /// of lists, whose element nothing typed (#2689).
 fn check_core_stmt_a_hull_of_an_unknown_list(ty: ref Ty) -> bool sync {
@@ -2519,7 +2530,7 @@ fn check_core_stmt_a_lent_struct(state: ref CheckState, ty: ref Ty) -> bool sync
 	}
 }
 
-/// **`let _ = expr`** (ADR-291 D7): the one name is the ignore pattern.
+/// **`let _ = expr`** (ADR-patterns-v1 D7): the one name is the ignore pattern.
 fn check_core_stmt_ignores(
 	world: ref CheckWorld,
 	names: ref Vec[winnow_grammar::Symbol],
@@ -2529,7 +2540,7 @@ fn check_core_stmt_ignores(
 }
 
 /// A name, or a field or an element read off something: `let _ = place` reads
-/// it and moves nothing (ADR-291 D7).
+/// it and moves nothing (ADR-patterns-v1 D7).
 fn check_core_stmt_a_read_place(value: ref Expr) -> bool {
 	return match value {
 		Expr::Variable(_, _) => true,
@@ -2541,7 +2552,7 @@ fn check_core_stmt_a_read_place(value: ref Expr) -> bool {
 }
 
 /// Whether the statement makes the value it ignores, or one the value is read
-/// off: not where it reads a place that goes on (ADR-291 D7, `NK1144`).
+/// off: not where it reads a place that goes on (ADR-patterns-v1 D7, `NK1144`).
 fn check_core_stmt_made_here(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -2685,7 +2696,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !is_a_choice(value)
 		&& check_core_stmt_rooted_at_self(state, world, value)
 		&& state.a_place_of_a_lent_parameter(world, value)
-	// **`let _ = expr` ignores the value** (ADR-291 D7): a place is read and
+	// **`let _ = expr` ignores the value** (ADR-patterns-v1 D7): a place is read and
 	// nothing is given away; any other value dies where it is made, as one of
 	// an expression standing alone does.
 	let ignored = check_core_stmt_ignores(world, names, shape)
@@ -2717,6 +2728,10 @@ fn check_core_stmt_let[H: CheckHost](
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
 	state.flow.reaching = check_core_stmt_reaching(world, ty)
+	if ty != null && check_core_call_place_node(value) != null {
+		let t: ref Type = ty ?? return check_core_stmt_unit()
+		check_core_call_placed(state, value, written_ty(world.words, world.here.aliases, t))
+	}
 	if ty != null
 		&& (check_core_stmt_expects_a_lambda(value)
 			|| check_simd_a_call(world, value)
@@ -2966,7 +2981,7 @@ fn check_core_stmt_let[H: CheckHost](
 			bound_ty = written_ty(world.words, world.here.aliases, t)
 		}
 		if ignored {
-			// **What has something to end ends on this line** (ADR-291 D7).
+			// **What has something to end ends on this line** (ADR-patterns-v1 D7).
 			if check_core_stmt_made_here(state, world, value) && state.has_an_end(world, bound_ty) {
 				state.an_ignored_value_that_ends(bound_ty, span)
 			}
@@ -3123,9 +3138,18 @@ fn check_core_stmt_let[H: CheckHost](
 	if lent_choice || lent_by_arms {
 		check_core_stmt_lent_names(state, world, names)
 	}
+	// **Nor is it over a field read off a choice of places** (#5977), which is
+	// viewed where it is, and over parts beside values made there (#5352).
+	let a_field_viewed = !mutable
+		&& state.a_lent_base(value) != null
+		&& check_core_stmt_a_place(state, value)
+	let beside_made = choosing
+		&& !mutable
+		&& !lent_choice
+		&& state.parts_and_made_arms_bound(world, value)
 	if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part {
 		check_core_stmt_lent_let(state, world, names, span)
-	} else if lent_choice || lent_by_arms {
+	} else if lent_choice || lent_by_arms || a_field_viewed || beside_made {
 		// Lent arm by arm above, so nothing is handed over.
 	} else if over_part == 1 && state.takes_away(world, found) {
 		// **Only read, it is a view of the part** (ADR-views-v5 D23): lent
@@ -3229,7 +3253,7 @@ fn check_core_stmt_let[H: CheckHost](
 			state.view_places.insert((bound_names[0].clone(), depth), (place ?? "").clone())
 		}
 	}
-	// **A tuple of names takes the value apart** (ADR-291).
+	// **A tuple of names takes the value apart** (ADR-patterns-v1).
 	if names.len() >= 2 || shape.len() > 0 {
 		// **An empty list a name takes out of a tuple** is asked as one a
 		// name holds (ADR-135 D2, #3295): `let (a, b) = ([], 1)` with only
@@ -3402,6 +3426,11 @@ fn check_core_stmt_let[H: CheckHost](
 		if chosen_view != null || chosen_text != null {
 			bound = chosen_view ?? chosen_text ?? bound
 			state.facts.run_typed_lets.insert(span.start as i64)
+		} else if choosing && !mutable && state.parts_and_made_arms_bound(world, value) {
+			// **So is one over parts of a place and values made there** (#5349),
+			// as the same `let` without a type is.
+			bound = check_core_stmt_viewed(bound)
+			state.facts.run_typed_lets.insert(span.start as i64)
 		}
 	} else if chosen_view != null {
 		bound = chosen_view ?? found.clone()
@@ -3555,6 +3584,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !bytes_view
 		&& state.findings.len() as i64 == findings_before {
 		state.arms_left_in_place(world, value, span)
+		state.mut_parameters_an_arm_gives(world, value, !check_core_stmt_owns_whole(bound), span)
 	}
 	// **A proved name bound whole by a `let` that owns its value is given
 	// up** (ADR-382, #888), as one handed back by `return` is: the arm of
@@ -3564,6 +3594,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !seen_through
 		&& !bytes_view
 		&& !ignored_place
+		&& !changing_choice
 		&& check_core_stmt_owns_whole(bound) {
 		state.narrowed_reads_given_back(value)
 	}
@@ -3693,6 +3724,16 @@ fn check_core_stmt_let[H: CheckHost](
 					state.open_number_given(world, span.start as i64, item, span)
 					element_at = span.start as i64
 				}
+			},
+			else => {},
+		}
+	}
+	// **So has a list of them beside `null`** (#5390): `[a, null]`.
+	let mut option_at: i64? = null
+	if ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_open_options(bound) {
+		match value {
+			Expr::ListLit { items, .. } => {
+				option_at = state.open_options_listed(world, items, name, span)
 			},
 			else => {},
 		}
@@ -4000,7 +4041,14 @@ fn check_core_stmt_let[H: CheckHost](
 			)
 		}
 	}
-	if lent_cut {
+	// **So is a name bound to a field that views a `Bytes`, or to such a
+	// name** (#3932): the run the field views, with no owner to count.
+	let lent_run = !mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& state.a_lent_cut_name(world, value)
+	if lent_cut || lent_run {
 		state.facts.lent_cut_names.insert(id)
 	}
 	if bytes_view {
@@ -4071,6 +4119,9 @@ fn check_core_stmt_let[H: CheckHost](
 	let walk = state.walk_held(world, value)
 	if walk >= 0 {
 		state.flow.walk_lets.insert(id, walk)
+	}
+	if option_at != null {
+		state.flow.open_option_lists.insert(id, option_at ?? 0)
 	}
 	if element_at != null {
 		state.flow.open_elements.insert(id, element_at ?? 0)
@@ -4458,6 +4509,9 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& check_core_call_on_an_own_let(state, world, value, local) {
 		state.flow.own_names.insert(id)
+	}
+	if check_core_flow_a_reference_below(state, world, value) {
+		state.flow.reference_names.insert(id)
 	}
 	if !check_core_stmt_handed_out(state, world, value) {
 		state.a_name_kept_to_its_end(world, span.start as i64, local)
@@ -5374,6 +5428,8 @@ fn check_core_stmt_assign[H: CheckHost](
 			at: span.start as i64,
 			choices: choices,
 			index: null,
+			ends: -1,
+			skips: [],
 		})
 		state.written_at.push((written, span.start as i64, binding ?? -1))
 	}
@@ -5387,7 +5443,9 @@ fn check_core_stmt_assign[H: CheckHost](
 			binding: state.binding_id(a_root_segment(written)),
 			at: span.start as i64,
 			choices: state.branch.clone(),
-			index: state.binding_id(the_index_of_an_element(written)),
+			index: state.an_index_read(the_index_of_an_element(written)),
+			ends: -1,
+			skips: [],
 		})
 	}
 	// **D3**: an assignment into a parameter says `mut`.
@@ -5517,6 +5575,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		state.parts_a_view_keeps(world, into, value)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
+	if op == null {
+		check_core_call_placed(state, value, into)
+	}
 	if op == null && check_core_call_wanted(world, value, into) != null {
 		state.flow.lambda_expected = into.clone()
 	}
@@ -5727,6 +5788,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		let o: ref BinaryOp = op ?? return check_core_stmt_unit()
 		if check_core_ops_add(o.clone()) {
 			let added = state.facts.appended_texts.insert(span.start as i64)
+			state.a_format_only_read(value)
 		}
 	}
 	// **`x = x.replace(a, b)` replaces in `x`'s buffer** (ADR-text-representation-v2
@@ -6579,6 +6641,66 @@ fn check_core_stmt_a_list_type(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// **Whether a `for` walks a list's elements in their order** and nothing
+/// else (ADR-checked-sum-blocks-v1 D4): a place that holds the list, or its `iter()`.
+fn check_core_stmt_walks_a_list(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	iter: ref Expr,
+	over: ref Ty,
+) -> bool sync {
+	return match iter {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let callee = state.facts.method_callees[id_of(receiver) as i64] ?? ""
+			world.words.resolve(method) == "iter"
+				&& args.is_empty()
+				&& (callee == "Vec::iter" || callee == "Array::iter")
+		},
+		else => is_a_place(iter) && match over {
+			// `ref Array[i64]`, a view of a run.
+			Ty::Pointed { slice, .. } => slice,
+			else => check_core_stmt_a_list_type(over),
+		},
+	}
+}
+
+/// **Whether a `for`'s body is `sum += v` and no more** (ADR-checked-sum-blocks-v1
+/// D4): `v` the loop's binding, an `i64`, and `sum` a `let mut` around it.
+fn check_core_stmt_only_sums(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	binding: winnow_grammar::Symbol,
+	body: ref Block,
+	frame_at: i64,
+) -> bool sync {
+	if body.stmts.len() != 1 {
+		return false
+	}
+	let element = world.words.resolve(binding)
+	let item = state.scope.get(frame_at)?.first() ?? return false
+	let whole = match item.ty.unseen() {
+		Ty::Named { name, args, .. } => name == "i64" && args.is_empty(),
+		else => item.ty.is_open(),
+	}
+	if !whole {
+		return false
+	}
+	let only = body.stmts.first() ?? return false
+	return match only.node {
+		Stmt::Assign { target: Expr::Variable(sum, _), op: BinaryOp::Add, value: Expr::Variable(added, _) } => {
+			let name = world.words.resolve(sum)
+			let held = state.binding(name) ?? return false
+			name != element
+				&& world.words.resolve(added) == element
+				&& held.written_mut
+				&& !held.changing
+				&& !held.at_a_door
+				&& held.view_of == ""
+		},
+		else => false,
+	}
+}
+
 /// **A value whose type has an `impl Iterator` is a `Seq[T]`**
 /// (ADR-iterator-v2 D2): `T` is what its `next` hands back without the
 /// `null`, a step fails as `next` does, and the words after the `impl`'s type
@@ -6919,7 +7041,7 @@ fn check_core_stmt_for[H: CheckHost](
 			state.facts.sized_lengths.insert(id_of(iter) as i64)
 		}
 	}
-	// **A nested head walks its top-level width** (ADR-356).
+	// **A nested head walks its top-level width** (ADR-patterns-v1).
 	let mut width = bindings.len() as i64
 	if shape.len() > 0 && shape[0] > 0 {
 		width = shape[0]
@@ -7614,6 +7736,11 @@ fn check_core_stmt_for[H: CheckHost](
 		state.flow.passed_by.pop()
 	}
 	state.flow.loops -= 1
+	if !mutable && handler == null && bindings.len() == 1 && shape.is_empty()
+		&& check_core_stmt_walks_a_list(state, world, iter, over)
+		&& check_core_stmt_only_sums(state, world, bindings[0], body, frame_at) {
+		state.facts.block_sum_loops.insert(span.start as i64)
+	}
 	if later != null {
 		check_core_stmt_the_later_read_named(
 			state,
@@ -7653,6 +7780,7 @@ fn check_core_stmt_for[H: CheckHost](
 			word => f"{world.words.resolve(word)}",
 		}
 		let id = state.a_new_binding()
+		state.flow.caught_names.insert(id)
 		state.scope.push([CheckLocal::free(name, check_core_stmt_step_error(over), id)])
 		state.flow.loops += 1
 		check_core_stmt_resumes(state, world, over, block, armed, iter, span)
@@ -7978,9 +8106,14 @@ fn check_core_stmt[H: CheckHost](
 		),
 		Stmt::Assign { target, op, value, .. } => {
 			let changes_from = state.flow.changes_bound.len() as i64
+			let gave = state.gives.len() as i64
+			let ways_from = state.ways_out.len() as i64
 			let assigned = check_core_stmt_assign(state, world, host, target, op, value, span)
+			if op == null {
+				state.an_assignment_ends(gave, ways_from, span)
+			}
 			state.lanes_assigned(world, target, op, value, changes_from)
-			state.an_assignment_made(world, target, op == null)
+			state.an_assignment_made(world, target, op == null, gave)
 			assigned
 		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
@@ -7991,16 +8124,13 @@ fn check_core_stmt[H: CheckHost](
 			let before = state.flow.turn_bindings.clone()
 			let turns_before = state.flow.inner_turns.clone()
 			let open_before = state.flow.turns_open.clone()
-			let place_before: CheckInnerPlace? = state.flow.inner_loop?.clone()
+			let loops_before = state.flow.loop_turns.clone()
 			let names: Vec[String] = bindings.iter().map(fn(name) {
 				world.words.resolve(name).clone()
 			}).collect()
 			let turned = check_core_walked_turns(state, world, iter, headed)
-			match check_core_inner_walk(state, world, iter, turned) {
+			match check_core_inner_walk(state, world, iter, turned.clone()) {
 				null => {
-					if turned != "" {
-						state.flow.turns_open.insert(turned)
-					}
 					for name in names {
 						if headed == "" {
 							state.flow.turn_bindings.remove(name)
@@ -8008,11 +8138,16 @@ fn check_core_stmt[H: CheckHost](
 							state.flow.turn_bindings.insert(name.clone(), headed.clone())
 						}
 					}
-					if place_before != null && check_core_outer_walk(world, iter) {
-						state.flow.inner_loop = place_before.clone() with { left: true }
+					if check_core_outer_walk(world, iter) {
+						check_core_loop_enter(state, names.first()?.clone() ?? "")
 					}
 				},
-				on => check_core_inner_enter(state, names, iter, on.clone()),
+				(walks, on) => {
+					check_core_inner_enter(state, names, node_key(iter), walks.clone(), on.clone())
+				},
+			}
+			if turned != "" {
+				state.flow.turns_open.insert(turned)
 			}
 			let walked = check_core_stmt_for(
 				state,
@@ -8032,7 +8167,7 @@ fn check_core_stmt[H: CheckHost](
 			state.flow.turn_bindings = before
 			state.flow.inner_turns = turns_before
 			state.flow.turns_open = open_before
-			state.flow.inner_loop = place_before
+			state.flow.loop_turns = loops_before
 			walked
 		},
 		Stmt::Return(value) => check_core_stmt_return(state, world, host, value, span),
@@ -8045,6 +8180,7 @@ fn check_core_stmt[H: CheckHost](
 			let mut code: Ty? = null
 			if state.flow.tail_value == id_of(expr) as i64 {
 				let wanted: Ty = state.expected?.clone() ?? Ty::Unknown
+				check_core_call_placed(state, expr, wanted)
 				state.flow.lambda_expected = if check_core_is_code(wanted)
 					&& check_core_stmt_expects_a_lambda(expr) {
 					wanted.clone()

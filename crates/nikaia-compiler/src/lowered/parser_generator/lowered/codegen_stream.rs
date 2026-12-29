@@ -21,7 +21,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let view = self.stream_view();
         let k = usize_lit(self.edge_k);
         let reach = bool_lit(self.reach);
-        let reader_fn = ident(&format!("parse_{}_reader", rule.name));
+        let reader_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader", __nikaia_f0));
         let ret = ty_toks(&rule.return_type);
         let mut params: Vec<Vec<Tok>> = vec![];
         params.reserve(rule.params.iter().size_hint().0); for p in rule.params.iter() {
@@ -35,7 +35,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         names.reserve(rule.params.iter().size_hint().0); for p in rule.params.iter() { names.push(ident(&p.name)); }
         let rt_error = self.rt_error();
         let emits_bound = self.path_emits_bound(&path);
-        let end_fn = self.step_name(&format!("__stream_{}_end", rule.name));
+        let end_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_end", __nikaia_f0));
         let mut helpers = end_def(&end_fn, &self.end_skip(&ws), &state_bound, &emits_bound, &rt_error, &input_ty);
         let body = self.with_plain_calls(false, &mut |c| { (*c).stream_level(&path, 0, &view, &mut helpers, false) });
         let slice_body = self.with_plain_calls(true, &mut |c| {
@@ -45,7 +45,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         if self.dual {
             self.plain_steps = true;
             self.streaming = false;
-            let plain_end = self.step_name(&format!("__stream_{}_end", rule.name));
+            let plain_end = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_end", __nikaia_f0));
             append(&mut helpers, &end_def(&plain_end, &self.end_skip(&self.ws()), &state_bound, &emits_bound, &rt_error, &input_ty));
             self.stream_level(&path, 0, &view, &mut helpers, false);
             self.streaming = true;
@@ -98,8 +98,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let ret = ty_toks(&rule.return_type);
         let k = usize_lit(self.edge_k);
         let reach = bool_lit(self.reach);
-        let async_fn = ident(&format!("parse_{}_reader_async", rule.name));
-        let reader_doc = format!(" [`parse_{}_reader`], reading from `source` in a task: only its reads are\n              awaited, the steps between two of them parse what has arrived. The answer\n              and the errors are those of the blocking reader.", rule.name);
+        let async_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 19 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_async", __nikaia_f0));
+        let reader_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 224 + nikaia_std::block::room(__nikaia_f0), " [`parse_{}_reader`], reading from `source` in a task: only its reads are\n              awaited, the steps between two of them parse what has arrived. The answer\n              and the errors are those of the blocking reader.", __nikaia_f0);
         self.async_body = true;
         let body = self.with_plain_calls(false, &mut |c| {
             let mut scratch: Vec<Tok> = vec![];
@@ -110,8 +110,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let at_end = awaited(true, q("__stream.end_of_input()", &vec![]));
         let mut each: Vec<Tok> = vec![];
         if path.each {
-            let each_fn = ident(&format!("parse_{}_reader_each_async", rule.name));
-            let each_doc = format!(" [`parse_{}_reader_each`], reading from `source` in a task, as\n              [`parse_{}_reader_async`] does.", rule.name, rule.name);
+            let each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 24 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each_async", __nikaia_f0));
+            let each_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name, __nikaia_f1 = rule.name] 105 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), " [`parse_{}_reader_each`], reading from `source` in a task, as\n              [`parse_{}_reader_async`] does.", __nikaia_f0, __nikaia_f1);
             let (buf_ty, _) = self.each_buffer(path);
             self.each_body = true;
             self.async_body = true;
@@ -176,9 +176,9 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let kind = self.stream_kind();
         let k = usize_lit(self.edge_k);
         let reach = bool_lit(self.reach);
-        let slice_fn = ident(&format!("parse_{}_slice", rule.name));
-        let whole_fn = ident(&format!("__wg_{}_whole", rule.name));
-        let doc = slice_doc(&format!("parse_{}_reader", rule.name));
+        let slice_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 12 + nikaia_std::block::room(__nikaia_f0), "parse_{}_slice", __nikaia_f0));
+        let whole_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 11 + nikaia_std::block::room(__nikaia_f0), "__wg_{}_whole", __nikaia_f0));
+        let doc = slice_doc(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader", __nikaia_f0));
         let str_entry = self.str_entry(rule, &whole_fn, &q("::core::result::Result<#ret, ::winnow_grammar::ParseError>", &vec![(String::from("ret"), ret.copy_owned())]), params, names, &vec![]);
         let mut cloned: Vec<Vec<Tok>> = vec![];
         cloned.reserve(names.iter().size_hint().0); for n in names.iter() { cloned.push(q("::core::clone::Clone::clone(&#n)", &vec![(String::from("n"), n.copy_owned())])); }
@@ -222,15 +222,15 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         if self.is_bytes() { return vec![]; }
         let state_bound = self.state_bound();
         let vis = rule.vis.copy_owned();
-        let mut str_fn = ident(&format!("parse_{}_str", rule.name));
-        let mut slice_fn = format!("parse_{}_slice", rule.name);
+        let mut str_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 10 + nikaia_std::block::room(__nikaia_f0), "parse_{}_str", __nikaia_f0));
+        let mut slice_fn = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 12 + nikaia_std::block::room(__nikaia_f0), "parse_{}_slice", __nikaia_f0);
         let mut generics: Vec<Tok> = vec![];
         if !each.is_empty() {
-            str_fn = ident(&format!("parse_{}_str_each", rule.name));
-            slice_fn = format!("parse_{}_slice_each", rule.name);
+            str_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 15 + nikaia_std::block::room(__nikaia_f0), "parse_{}_str_each", __nikaia_f0));
+            slice_fn = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 17 + nikaia_std::block::room(__nikaia_f0), "parse_{}_slice_each", __nikaia_f0);
             generics = q(", __WgB", &vec![]);
         }
-        let doc = format!(" [`{}`] over a `&str`: the same parse, without checking the input as\n UTF-8 again.", slice_fn);
+        let doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slice_fn] 81 + nikaia_std::block::room(__nikaia_f0), " [`{}`] over a `&str`: the same parse, without checking the input as\n UTF-8 again.", __nikaia_f0);
         let each_arg: Vec<Tok> = if each.is_empty() { vec![] } else { q("__wgl_each", &vec![]) };
         q("
 			#[doc = #doc]
@@ -254,9 +254,9 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let ret = ty_toks(&rule.return_type);
         let k = usize_lit(self.edge_k);
         let reach = bool_lit(self.reach);
-        let each_fn = ident(&format!("parse_{}_reader_each", rule.name));
-        let slice_each_fn = ident(&format!("parse_{}_slice_each", rule.name));
-        let slice_doc = slice_doc(&format!("parse_{}_reader_each", rule.name));
+        let each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 18 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each", __nikaia_f0));
+        let slice_each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 17 + nikaia_std::block::room(__nikaia_f0), "parse_{}_slice_each", __nikaia_f0));
+        let slice_doc = slice_doc(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 18 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each", __nikaia_f0));
         let (buf_ty, whole_ty) = self.each_buffer(path);
         self.each_body = true;
         let body = self.with_plain_calls(false, &mut |c| {
@@ -277,7 +277,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         self.shelf_body = false;
         let item = ty_toks(&self.stream_item_type(path));
         let held = self.stream_held_fn(rule, path, &held_body, finish, params);
-        let whole_each_fn = ident(&format!("__wg_{}_whole_each", rule.name));
+        let whole_each_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 16 + nikaia_std::block::room(__nikaia_f0), "__wg_{}_whole_each", __nikaia_f0));
         let str_each = self.str_entry(rule, &whole_each_fn, &q("::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError>", &vec![(String::from("ret"), ret.copy_owned())]), params, names, &vec![q("mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,", &vec![(String::from("item"), item.copy_owned())])]);
         let spare = spare_for(&body);
         let spare_slice = spare_for(&slice_body);
@@ -385,12 +385,12 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let kind = self.stream_kind();
         let k = usize_lit(self.edge_k);
         let reach = bool_lit(self.reach);
-        let held_fn = ident(&format!("parse_{}_reader_each_held", rule.name));
-        let family = ident(&format!("{}_item", rule.name));
+        let held_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 23 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each_held", __nikaia_f0));
+        let family = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 5 + nikaia_std::block::room(__nikaia_f0), "{}_item", __nikaia_f0));
         let item = named_type(&ty_toks(&self.stream_item_type(path)));
         let n = &rule.name;
-        let family_doc = format!(" The items of [`parse_{}_reader_each_held`] as a family over the lifetime\n              of the input they view (`winnow_grammar::rt::HeldItem`): a kept item is a\n              `winnow_grammar::rt::Kept<{}_item>`.", n, n);
-        let held_doc = format!(" [`parse_{}_reader_each`], showing `each` beside every item a `Hold` on the\n              buffer it views: `hold.keep(item)` is a `Kept<{}_item>`, the item with one\n              count on that buffer, nothing copied, that outlives the turn on this thread;\n              `kept.send()` is a `Sent<{}_item>`, `Send` where the item is, for another. The stream does not read into what a kept item views: it\n              reads on past it, and goes on in another buffer of a pool when the one it\n              reads is full, copying there only the step it has not finished. The items\n              kept may hold at most `reading.buffers` buffers the stream has done with;\n              while they do, the parse waits for a `Sent` to be dropped - keep more on the\n              parse's own thread and it fails, rather than wait for good: stay under the bound by keeping there\n              only items that began within `(reading.buffers - 1) * reading.block / 2` bytes\n              before the item just shown. A value an action between two\n              steps emits comes with a hold on no buffer: it must not borrow (ADR 29).", n, n, n);
+        let family_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = n] 210 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), " The items of [`parse_{}_reader_each_held`] as a family over the lifetime\n              of the input they view (`winnow_grammar::rt::HeldItem`): a kept item is a\n              `winnow_grammar::rt::Kept<{}_item>`.", __nikaia_f0, __nikaia_f1);
+        let held_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = n, __nikaia_f2 = n] 1125 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), " [`parse_{}_reader_each`], showing `each` beside every item a `Hold` on the\n              buffer it views: `hold.keep(item)` is a `Kept<{}_item>`, the item with one\n              count on that buffer, nothing copied, that outlives the turn on this thread;\n              `kept.send()` is a `Sent<{}_item>`, `Send` where the item is, for another. The stream does not read into what a kept item views: it\n              reads on past it, and goes on in another buffer of a pool when the one it\n              reads is full, copying there only the step it has not finished. The items\n              kept may hold at most `reading.buffers` buffers the stream has done with;\n              while they do, the parse waits for a `Sent` to be dropped - keep more on the\n              parse's own thread and it fails, rather than wait for good: stay under the bound by keeping there\n              only items that began within `(reading.buffers - 1) * reading.block / 2` bytes\n              before the item just shown. A value an action between two\n              steps emits comes with a hold on no buffer: it must not borrow (ADR 29).", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         let spare_held = spare_for(body);
         q("
 			#[doc = #family_doc]
@@ -529,7 +529,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let input = ident(&self.input_ident);
         let skip: Vec<Tok> = if self.ws_empty { vec![] } else { q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", &vec![(String::from("ws"), ws), (String::from("input"), input.copy_owned())]) };
         let params = value_params(&rule);
-        let prefix_fn = self.step_name(&format!("__stream_{}_{}_prefix", unsafe { nikaia_std::proven::read(&path.levels, (0) as usize) }.rule, j));
+        let prefix_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&path.levels, (0) as usize) }.rule, __nikaia_f1 = j] 37 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_{}_prefix", __nikaia_f0, __nikaia_f1));
         let mut steps: Vec<Tok> = vec![];
         if j == 0 { append(&mut steps, &skip); }
         if !lexical { append(&mut steps, &skip); }
@@ -587,7 +587,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let at = level.at;
         let lexical = rule.is_lexical;
         let input = ident(&self.input_ident);
-        let suffix_fn = self.step_name(&format!("__stream_{}_{}_suffix", unsafe { nikaia_std::proven::read(&path.levels, (0) as usize) }.rule, j));
+        let suffix_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&path.levels, (0) as usize) }.rule, __nikaia_f1 = j] 37 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_{}_suffix", __nikaia_f0, __nikaia_f1));
         let suffix_pats = patterns_in(&v.pattern, at + 1, v.pattern.len() as i64);
         let cut = any_cut(&patterns_in(&v.pattern, 0, at + 1));
         let mut steps: Vec<Tok> = vec![];
@@ -645,8 +645,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         append(&mut emits_bound, &self.shelves_bound(stream_rule));
         let item_ret = ty_toks(&item_rule.return_type);
         let item_inner = self.inner_name(&item_rule.name, self.edge_copy());
-        let item_fn = self.step_name(&format!("__stream_{}_item", stream_rule));
-        let step_fn = self.step_name(&format!("__stream_{}_step", stream_rule));
+        let item_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream_rule] 14 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_item", __nikaia_f0));
+        let step_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream_rule] 14 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_step", __nikaia_f0));
         let mut a_typed: Vec<Vec<Tok>> = vec![];
         let mut a_cloned: Vec<Vec<Tok>> = vec![];
         let mut i = 0;
@@ -655,7 +655,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => panic("value parameter") };
-            let a = ident(&format!("__a{}", i));
+            let a = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 23, "__a{}", __nikaia_f0));
             a_typed.push(q("#a: #t", &vec![(String::from("a"), a.copy_owned()), (String::from("t"), ty_toks(&t))]));
             a_cloned.push(q("::core::clone::Clone::clone(&#a)", &vec![(String::from("a"), a)]));
             i += 1;
@@ -721,8 +721,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             ModelPattern::RuleCall(_, ref rule_path, _, ref args) => (last_segment(rule_path), args.copy_owned()),
             _ => panic("the model checked that a streamed fold's item is a rule call"),
         };
-        let item_fn = self.step_name(&format!("__stream_{}_item", stream_rule));
-        let step_fn = self.step_name(&format!("__stream_{}_step", stream_rule));
+        let item_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream_rule] 14 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_item", __nikaia_f0));
+        let step_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream_rule] 14 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_step", __nikaia_f0));
         let held_view = self.held_view();
         let in_place = self.stream_fold_fns(stream_rule, &item_rule, &(*fold.pattern), (*fold.sep).as_ref(), &fold.step, lexical, helpers);
         let sep_arg: Vec<Tok> = if (*fold.sep).is_some() { q("__item > 1,", &vec![]) } else { vec![] };
@@ -797,7 +797,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     pub(crate) fn plain_item_call(&self, item_fn: &[Tok], sep_arg: &[Tok], args: &[Vec<Tok>]) -> Vec<Tok> {
         if !self.plain_items { return vec![]; }
-        let fp = ident(&format!("{}_plain", display(item_fn)));
+        let fp = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = display(item_fn)] 6 + nikaia_std::block::room(__nikaia_f0), "{}_plain", __nikaia_f0));
         q("
 			if pass.last() {
 				if pass.diagnose() {
@@ -982,12 +982,12 @@ pub(crate) fn path_rules(path: &StreamPath, j: i64) -> Vec<Vec<Tok>> {
     out
 }
 
-pub(crate) fn slice_doc(reader: &str) -> String { format!(" [`{}`] over an input that is all in memory: every step knows it has the\n rest of the input and runs the plain parsers. Its passes are those of the parse\n in memory (ADR 17): a fast pass and, only if that fails, a diagnosing one.", reader) }
+pub(crate) fn slice_doc(reader: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reader] 229 + nikaia_std::block::room(__nikaia_f0), " [`{}`] over an input that is all in memory: every step knows it has the\n rest of the input and runs the plain parsers. Its passes are those of the parse\n in memory (ADR 17): a fast pass and, only if that fails, a diagnosing one.", __nikaia_f0) }
 
 pub(crate) fn step_call(view: &[Tok], f: &[Tok], args: &[Vec<Tok>], plain: bool, each: bool, held: bool, shelving: bool) -> Vec<Tok> {
     let mut plain_call: Vec<Tok> = vec![];
     if plain {
-        let fp = ident(&format!("{}_plain", display(f)));
+        let fp = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = display(f)] 6 + nikaia_std::block::room(__nikaia_f0), "{}_plain", __nikaia_f0));
         plain_call = q("
 			if pass.last() {
 				return if pass.diagnose() {
@@ -1047,7 +1047,7 @@ pub(crate) fn item_keep(kind: &[Tok], view: &[Tok], item_fn: &[Tok], sep_arg: &[
     let mut cloned: Vec<Vec<Tok>> = vec![];
     let mut i = 0;
     cloned.reserve(args.iter().size_hint().0); for a in args.iter() {
-        let n = ident(&format!("__wg_keep{}", i));
+        let n = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 29, "__wg_keep{}", __nikaia_f0));
         append(&mut lets, &q("let #n = #a;", &vec![(String::from("n"), n.copy_owned()), (String::from("a"), a.copy_owned())]));
         cloned.push(q("::core::clone::Clone::clone(&#n)", &vec![(String::from("n"), n)]));
         i += 1;
@@ -1075,7 +1075,7 @@ pub(crate) fn step_keep(kind: &[Tok], view: &[Tok], f: &[Tok], args: &[Vec<Tok>]
     let mut cloned: Vec<Vec<Tok>> = vec![];
     let mut i = 0;
     cloned.reserve(args.iter().size_hint().0); for a in args.iter() {
-        let n = ident(&format!("__wg_keep{}", i));
+        let n = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 29, "__wg_keep{}", __nikaia_f0));
         append(&mut lets, &q("let #n = #a;", &vec![(String::from("n"), n.copy_owned()), (String::from("a"), a.copy_owned())]));
         cloned.push(q("::core::clone::Clone::clone(&#n)", &vec![(String::from("n"), n)]));
         i += 1;

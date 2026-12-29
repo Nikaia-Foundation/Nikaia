@@ -32,7 +32,7 @@ of it allocating) is [ADR-chain-loop-v2](adr-chain-loop-v2.md) D8, with its lowe
 [ADR-278](adr-278.md) (`T?` is a type, `null` a word, `?.` reaches through one);
 [ADR-105](adr-105.md) D1, D2, D4 (`Seq[T]`, its words, the once-only rule
 `NK2702`, no `Seq` in a program's type grammar);
-[ADR-291](adr-291.md) D13 (a range is an ordinary expression and may be named);
+[ADR-patterns-v1](adr-patterns-v1.md) D28 (a range is an ordinary expression and may be named);
 [ADR-views-v5](adr-views-v5.md) D2, D5 (*keeps*; a `for` lends);
 [ADR-tether-v1](adr-tether-v1.md) D3 (the compiler inserts no copy);
 [ADR-grammar-lowering-v1](adr-grammar-lowering-v1.md) D2 (the emitter does not know types);
@@ -404,9 +404,9 @@ result has a back end only where every input's length is known - `take`,
 
 #### D29 — A range is a sequence that replays, and below it is a value.
 
-`a..<b` and `a..b` are `Seq[T] sync ends sized replays`, and `NK2702` never
+`a..<b` and `a..=b` are `Seq[T] sync ends sized replays`, and `NK2702` never
 applies to one. A range kept, handed on or called on is
-`nikaia_std::range::Span` (`..<`) or `Through` (`..`) below: `Copy`, its own
+`nikaia_std::range::Span` (`..<`) or `Through` (`..=`) below: `Copy`, its own
 iterator, a length for every integer type. A range written straight into a
 `for` or into brackets stays the language below's `a..b`.
 

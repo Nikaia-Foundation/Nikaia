@@ -990,9 +990,15 @@ impl EmitState {
 			walk.in_a_pausing_kept_lambda += 1
 		}
 		let views = copies.iter().map(fn(name) { f"let {name} = &{name};" }).collect().join(" ")
+		// **One that never comes to its end still has its type's value**
+		// (ADR-never-v1, #5909): an `async` block that only leaves is `!`, and
+		// no future of the type it is kept as.
+		let ends = !leaves || pauses
 		if fails {
 			out.push(f"{{ {views}")
-			out.push(if leaves { " " } else { " let __nikaia_done = " })
+			out.push(if !ends { " " } else if leaves { " let _ = " } else {
+				" let __nikaia_done = "
+			})
 			self.emit_core_block(
 				world,
 				walk,
@@ -1004,9 +1010,22 @@ impl EmitState {
 				inside_scope,
 				if valueless { EmitTail::Statement } else { EmitTail::Value },
 			)
-			out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
+			out.push(if !ends { " }" } else if leaves {
+				"; #[allow(unreachable_code)] Err::<_, std::boxed::Box<dyn std::error::Error>>(unreachable!()) }"
+			} else {
+				"; Ok(__nikaia_done) }"
+			})
 		} else {
-			let tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
+			// Where a value is appended, the body's own `return` stays one: as a
+			// tail value it would be dropped, and the appended one reached.
+			let tail = if valueless || leaves && ends {
+				EmitTail::Statement
+			} else {
+				EmitTail::Return
+			}
+			if leaves && ends {
+				out.push("{ let _ = ")
+			}
 			self.emit_flow_block_opened(
 				world,
 				walk,
@@ -1019,6 +1038,9 @@ impl EmitState {
 				tail,
 				views,
 			)
+			if leaves && ends {
+				out.push("; #[allow(unreachable_code)] Err::<_, ()>(unreachable!()).unwrap() }")
+			}
 		}
 		if pauses {
 			walk.in_a_pausing_kept_lambda -= 1
@@ -1357,8 +1379,12 @@ impl EmitState {
 		// **Text compared with a kept buffer** (#2014): the kept name is a
 		// `&String` below and the other side an owned text or a view, which do
 		// not compare, so both are read as `str` there too.
+		// **So is a `??` that lends what a map holds** (#5009): a `&String`
+		// below, whichever way it was answered.
 		let kept_side = self.emit_stmt_a_kept_name(world, walk, lhs)
 			|| self.emit_stmt_a_kept_name(world, walk, rhs)
+			|| self.emit_flow_lends_from_a_map(lhs)
+			|| self.emit_flow_lends_from_a_map(rhs)
 		if self.facts.ordered_texts.contains(site)
 			|| ((op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(site)) {
 			let symbol = binary_op(op)
@@ -1642,6 +1668,15 @@ impl EmitState {
 		return self.facts.lent_reads.contains(key)
 			|| self.facts.view_fallbacks.contains(key)
 			|| self.facts.lent_coalesces.contains_key(key)
+	}
+
+	/// Whether an expression is a `??` whose answer is a reference to what a
+	/// map holds or to the name beside it.
+	fn emit_flow_lends_from_a_map(ref self, node: ref Expr) -> bool {
+		return match node {
+			Expr::Coalesce { .. } => self.facts.lent_map_fallbacks.contains(node_key(node)),
+			else => false,
+		}
 	}
 
 	fn emit_flow_opened(ref self, node: ref Expr) -> String {
@@ -2548,7 +2583,8 @@ impl EmitState {
 		let supervised = (self.caught_callee(world, guarded_expr) ?? "") == SUPERVISED
 			&& self.fails_in_the_box(world, SUPERVISED)
 		if caught && (nested || supervised) && !fallback && !fell_here && hold == "" {
-			let single = self.facts.turn_errors.get(f"{at} {self.turn_named(walk)}")
+			let key = self.turn_key(walk, at, fn(key) { self.facts.turn_errors.contains_key(key) })
+			let single = self.facts.turn_errors.get(key)
 				?? self.facts.caught_errors.get(at)
 				?? ""
 			if single != "" && !self.borrows_named(world, single) {
@@ -3667,10 +3703,14 @@ impl EmitState {
 
 	fn emit_catch_is_a_field_call(ref self, guarded: ref Expr) -> bool {
 		return match guarded {
-			Expr::MethodCall { receiver, .. } => self.facts.field_calls.contains_key(node_key(receiver)),
+			// One that cannot fail (#6001) is opened where it is written, so the
+			// `catch` is over what its arguments throw.
+			Expr::MethodCall { receiver, .. } => self.facts.field_calls.contains_key(node_key(receiver))
+				&& !self.facts.sure_calls.contains(node_key(receiver)),
 			// And through a name that holds code (ADR-351 D3), or a parameter
 			// of code run in place (D4, #732).
 			Expr::Call { func, .. } => self.facts.kept_calls.contains_key(node_key(func))
+				&& !self.facts.sure_calls.contains(node_key(func))
 				|| self.facts.run_code_fails.contains(node_key(func)),
 			else => false,
 		}

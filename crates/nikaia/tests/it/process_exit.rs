@@ -441,7 +441,7 @@ fn main() throws {
 }
 "#;
 
-/// ADR-347 D1, D4: an enum of one variant is built and matched by its type's
+/// ADR-patterns-v1 D31, D34: an enum of one variant is built and matched by its type's
 /// name - positional, named fields and unit - and `process::Exit(c)` is
 /// thrown and caught.
 #[test]
@@ -456,7 +456,7 @@ fn one_variant_is_written_by_the_type_name() {
     assert_eq!(out, "5 3 7 12\n");
 }
 
-/// ADR-347 D4: `throw process::Exit(2)` leaving `main` ends with code 2.
+/// ADR-patterns-v1 D34: `throw process::Exit(2)` leaving `main` ends with code 2.
 #[test]
 fn a_short_exit_ends_main_with_its_code() {
     let source = "use std::process\n\nfn main() throws {\n    throw process::Exit(2)\n}\n";
@@ -464,7 +464,7 @@ fn a_short_exit_ends_main_with_its_code() {
     assert_eq!(code, Some(2), "{err}");
 }
 
-/// ADR-347 D3: the short form of an enum with two variants is `NK1252`, and
+/// ADR-patterns-v1 D33: the short form of an enum with two variants is `NK1252`, and
 /// the message offers the long form.
 #[test]
 fn several_variants_refuse_the_short_form() {
@@ -643,7 +643,7 @@ impl Cleanup for Noted {
 fn main() throws {
     let held = Noted { name: f"held" }
     let mut many: Vec[String] = []
-    for i in 0..1000 {
+    for i in 0..=1000 {
         many.push(f"row {i}")
     }
     println(f"rows {many.len()} {held.name}")
@@ -664,7 +664,7 @@ impl Cleanup for Noted {
 fn main() throws {
     let held = Noted { name: f"plain" }
     let mut many: Vec[String] = []
-    for i in 0..1000 {
+    for i in 0..=1000 {
         many.push(f"row {i}")
     }
     println(f"rows {many.len()} {held.name}")

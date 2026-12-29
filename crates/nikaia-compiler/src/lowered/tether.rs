@@ -90,7 +90,7 @@ pub(crate) fn function_views(item: &Item, target: Option<&str>, names: &winnow_g
     held
 }
 
-pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
+pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
     let mut solved: collections::BTreeMap<String, Vec<Held>> = collections::BTreeMap::new();
     let mut package = PackageTypes::empty();
     for view in units.iter() { declare_unit(view.words, view.items, &mut package); }
@@ -119,7 +119,7 @@ pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_,
                 },
                 Item::Grammar(def) => {
                     let named = nikaia_std::block::Text::from(view.words.resolve(def.name).to_string());
-                    for rule in def.rules.iter() { if rule.is_entry { solved_into(&mut solved, &format!("{}::{}", named, view.words.resolve(rule.name)), tether_of_entry_rule(view.words, (rule.ret_type).as_ref(), &package)); } }
+                    for rule in def.rules.iter() { if rule.is_entry { solved_into(&mut solved, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = view.words.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), tether_of_entry_rule(view.words, (rule.ret_type).as_ref(), &package)); } }
                 },
                 _ => { },
             }
@@ -151,7 +151,7 @@ pub(crate) fn tether_function_key(names: &winnow_grammar::InternerContext, name:
     };
     if symbol.is_some() { own = nikaia_std::block::Text::from(names.resolve(match symbol { Some(__nikaia_value) => __nikaia_value, None => return String::from("") }).to_string()); }
     let owner = match target { Some(__nikaia_value) => __nikaia_value, None => return own };
-    format!("{}::{}", owner, own)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn lent_text(held: Vec<Held>, item: &Item, key: &str, own: &Ledger, library: &Ledger, names: &winnow_grammar::InternerContext) -> Vec<Held> {
@@ -250,7 +250,7 @@ pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &
         Expr::Path(segments, _) => unaliased(&joined_segments(segments, asked.names)),
         _ => return Buffer::None,
     };
-    let constructor = format!("{}::new", name);
+    let constructor = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
     let contract = match an_entry(&name, asked) { Some(__nikaia_value) => __nikaia_value, None => match an_entry(&constructor, asked) { Some(__nikaia_value) => __nikaia_value, None => return Buffer::Unknown } };
     let mixed = nikaia_std::list::contains(&contract.mixed, &"<result>");
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return Buffer::None };
@@ -357,9 +357,9 @@ pub(crate) fn an_argument(key: &str) -> String {
     if key.starts_with("field@") { return String::from("the text made for a field that views it"); }
     if key.starts_with("held@") { return String::from("the value a call hands back, bound for the views cut from it"); }
     let parts: Vec<&str> = key.split('#').collect::<Vec<_>>();
-    if parts.len() < 2 { return format!("what `{}` reads", key); }
+    if parts.len() < 2 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 13 + nikaia_std::block::room(__nikaia_f0), "what `{}` reads", __nikaia_f0); }
     let place = nikaia_std::index::or(text::parse_i64(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), || 0) + 1;
-    format!("argument {} made in the call to `{}`", place, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) })
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }] 52 + nikaia_std::block::room(__nikaia_f1), "argument {} made in the call to `{}`", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn buffer_named(plan: &BufferPlan, wanted: i64) -> Option<String> {
@@ -367,7 +367,7 @@ pub(crate) fn buffer_named(plan: &BufferPlan, wanted: i64) -> Option<String> {
         match source {
             Source::Buffer { at, name, .. } => {
                 let at = *at;
-                if at == wanted { return Some(format!("`{}`", name)); }
+                if at == wanted { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0)); }
             },
             _ => { },
         }
@@ -407,27 +407,27 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
     #[allow(unused_mut)] let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if !texts.is_empty() {
         lines.push_in(String::from("text (declared `String`):\n"), nikaia_std::block::place::Block);
-        lines.reserve_in(texts.iter().size_hint().0, nikaia_std::block::place::Block); for line in texts.iter() { lines.push_in(format!("    {}\n", line), nikaia_std::block::place::Block); }
+        lines.reserve_in(texts.iter().size_hint().0, nikaia_std::block::place::Block); for line in texts.iter() { lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 6 + nikaia_std::block::room(__nikaia_f0), "    {}\n", __nikaia_f0), nikaia_std::block::place::Block); }
     }
     let copying: Vec<&Ledger> = vec![library];
     lines.reserve_in(ledger.functions.iter().size_hint().0, nikaia_std::block::place::Block); for (key, contract) in ledger.functions.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if contract.views.is_empty() || !here.contains(nikaia_std::index::as_text(&key)) { continue; }
-        lines.push_in(format!("{}:\n", key), nikaia_std::block::place::Block);
+        lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 3 + nikaia_std::block::room(__nikaia_f0), "{}:\n", __nikaia_f0), nikaia_std::block::place::Block);
         let mut lent: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if contract.signature.is_some() {
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut at: i64 = 0;
             for (name, ty) in signature.params.iter() {
-                if ty.is_a_view() || lends_in(contract, at, &copying) { lent.push_in(format!("`{}`", name), nikaia_std::block::place::Block); }
+                if ty.is_a_view() || lends_in(contract, at, &copying) { lent.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         }
         lines.reserve_in(contract.views.iter().size_hint().0, nikaia_std::block::place::Block); for held in contract.views.iter() {
             let state = held.state.as_str();
             let mut from = String::from("");
-            if state == "borrowed" && held.position == "<result>" && !lent.is_empty() { from = format!(" - from the caller's argument for {}", nikaia_std::block::Text::from(lent.join(", "))); }
-            lines.push_in(format!("    {} `{}`{}\n", padded(&state, 9), held.position, from), nikaia_std::block::place::Block);
+            if state == "borrowed" && held.position == "<result>" && !lent.is_empty() { from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(lent.join(", "))] 34 + nikaia_std::block::room(__nikaia_f0), " - from the caller's argument for {}", __nikaia_f0); }
+            lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = padded(&state, 9), __nikaia_f1 = held.position, __nikaia_f2 = from] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "    {} `{}`{}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
         }
     }
     let mut handed: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
@@ -453,13 +453,13 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         said.reserve_in(plan.puts.iter().size_hint().0, nikaia_std::block::place::Block); for (at, keep) in plan.puts.iter() {
             let at = *at;let keep = *keep;
             let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
-            said.push_in(format!("    {} lives {}\n", name, keep_words(&keep)), nikaia_std::block::place::Block);
+            said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = keep_words(&keep)] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    {} lives {}\n", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
         }
         for (id, keep) in plan.calls.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let keep = *keep;
             let (_, callee) = id;
             if a_value_made_here(callee) {
-                said.push_in(format!("    {} lives {}\n", an_argument(callee), keep_words(&keep)), nikaia_std::block::place::Block);
+                said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = an_argument(callee), __nikaia_f1 = keep_words(&keep)] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    {} lives {}\n", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
                 continue;
             }
             #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -468,37 +468,37 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
                 let list = match found { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
                 names.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Block); for one in list.iter() { names.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block); }
             }
-            if lives_in_a_local_keep(&keep) && !names.is_empty() { said.push_in(format!("    {} lives in `{}`'s keep: handed back by `{}`\n", nikaia_std::block::Text::from(names.join(", ")), plan.key, callee), nikaia_std::block::place::Block); } else { said.push_in(format!("    what `{}` reads lives {}\n", callee, keep_words(&keep)), nikaia_std::block::place::Block); }
+            if lives_in_a_local_keep(&keep) && !names.is_empty() { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join(", ")), __nikaia_f1 = plan.key, __nikaia_f2 = callee] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "    {} lives in `{}`'s keep: handed back by `{}`\n", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block); } else { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = keep_words(&keep)] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    what `{}` reads lives {}\n", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
         }
         for keeper in plan.element_keepers.iter() {
             if plan.struct_keepers.contains(nikaia_std::index::as_text(&keeper)) {
                 let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&keeper)), || 1);
                 let mut handles = String::from("a handle on the buffer it points into");
-                if width != 1 { handles = format!("a handle on each of the {} buffers it points into", width); }
-                said.push_in(format!("    `{}` holds each struct with {}\n", keeper, handles), nikaia_std::block::place::Block);
-            } else { said.push_in(format!("    `{}` holds each view with its own handle\n", keeper), nikaia_std::block::place::Block); }
+                if width != 1 { handles = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = width] 67, "a handle on each of the {} buffers it points into", __nikaia_f0); }
+                said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keeper, __nikaia_f1 = handles] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    `{}` holds each struct with {}\n", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+            } else { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keeper] 44 + nikaia_std::block::room(__nikaia_f0), "    `{}` holds each view with its own handle\n", __nikaia_f0), nikaia_std::block::place::Block); }
         }
         for at in counted_keeps(plan) {
             let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
             let mut pooled: Option<String> = None;
-            for stream in plan.streams.iter() { if stream.at == at { pooled = Some(format!("`{}` over `{}()` is held in `std`'s pool, whose keeps `std` counts atomically", stream.binding, stream.callee)); } }
-            if pooled.is_some() { said.push_in(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(pooled.as_deref(), || "")), nikaia_std::block::place::Block); } else if plan.count == Count::Plain { said.push_in(format!("    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", name), nikaia_std::block::place::Block); } else { said.push_in(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread")), nikaia_std::block::place::Block); }
+            for stream in plan.streams.iter() { if stream.at == at { pooled = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream.binding, __nikaia_f1 = stream.callee] 73 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` over `{}()` is held in `std`'s pool, whose keeps `std` counts atomically", __nikaia_f0, __nikaia_f1)); } }
+            if pooled.is_some() { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::index::or(pooled.as_deref(), || "")] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    the keep of {} counts atomically: {}\n", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } else if plan.count == Count::Plain { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 91 + nikaia_std::block::room(__nikaia_f0), "    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", __nikaia_f0), nikaia_std::block::place::Block); } else { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread")] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    the keep of {} counts atomically: {}\n", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
         }
         if said.is_empty() { continue; }
-        lines.push_in(format!("{} (keeps):\n", plan.key), nikaia_std::block::place::Block);
+        lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = plan.key] 11 + nikaia_std::block::room(__nikaia_f0), "{} (keeps):\n", __nikaia_f0), nikaia_std::block::place::Block);
         lines.reserve_in(said.iter().size_hint().0, nikaia_std::block::place::Block); for line in said.iter() { lines.push_in(nikaia_std::block::Text::from(line.to_string()), nikaia_std::block::place::Block); }
     }
     lines.reserve_in(plans.iter().size_hint().0, nikaia_std::block::place::Block); for plan in plans.iter() {
         if plan.streams.is_empty() { continue; }
-        lines.push_in(format!("{} (stream):\n", plan.key), nikaia_std::block::place::Block);
+        lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = plan.key] 12 + nikaia_std::block::room(__nikaia_f0), "{} (stream):\n", __nikaia_f0), nikaia_std::block::place::Block);
         lines.reserve_in(plan.streams.iter().size_hint().0, nikaia_std::block::place::Block); for one in plan.streams.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let mut counts: String = String::from("counts nothing");
             let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            named.reserve_in(one.counted.iter().size_hint().0, nikaia_std::block::place::Block); for place in one.counted.iter() { named.push_in(format!("`{}`", place), nikaia_std::block::place::Block); }
-            named.reserve_in(one.channels.iter().size_hint().0, nikaia_std::block::place::Block); for channel in one.channels.iter() { named.push_in(format!("the channel `{}` sends on, {} on it and {} its receiver holds", channel.sender, channel.capacity, channel.held), nikaia_std::block::place::Block); }
-            if !named.is_empty() { counts = format!("counts {}", nikaia_std::block::Text::from(named.join(", "))); }
-            lines.push_in(format!("    `{}` over `{}()` {}: a pool of {} buffers, {}\n", one.binding, one.callee, counts, one.pool, counting_words(&one.counting)), nikaia_std::block::place::Block);
+            named.reserve_in(one.counted.iter().size_hint().0, nikaia_std::block::place::Block); for place in one.counted.iter() { named.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
+            named.reserve_in(one.channels.iter().size_hint().0, nikaia_std::block::place::Block); for channel in one.channels.iter() { named.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = channel.sender, __nikaia_f1 = channel.capacity, __nikaia_f2 = channel.held] 95 + nikaia_std::block::room(__nikaia_f0), "the channel `{}` sends on, {} on it and {} its receiver holds", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block); }
+            if !named.is_empty() { counts = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(named.join(", "))] 7 + nikaia_std::block::room(__nikaia_f0), "counts {}", __nikaia_f0); }
+            lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.binding, __nikaia_f1 = one.callee, __nikaia_f2 = counts, __nikaia_f3 = one.pool, __nikaia_f4 = counting_words(&one.counting)] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f4), "    `{}` over `{}()` {}: a pool of {} buffers, {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4), nikaia_std::block::place::Block);
         }
     }
     if lines.is_empty() { return String::from("no view in a signature here, so there is no state to solve.\n"); }
@@ -552,7 +552,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let weights: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
     let origin = source_nowhere();
     let spreads: collections::BTreeMap<i64, SpreadCall> = collections::BTreeMap::new();
-    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, dropped_views: &dropped, weights: &weights, origin: &origin, spreads: &spreads, copied_from: None }];
+    let bare_ranges: Vec<u32> = vec![];
+    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, bare_ranges: &bare_ranges, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, dropped_views: &dropped, weights: &weights, origin: &origin, spreads: &spreads, copied_from: None }];
     let mut whole = own.clone();
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();

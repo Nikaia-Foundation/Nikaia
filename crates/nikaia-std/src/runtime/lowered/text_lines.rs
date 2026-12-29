@@ -64,7 +64,7 @@ pub(crate) fn joined(text: &str, back: bool) -> String {
     let mut lines = text_lines(text);
     let mut line = if back { lines.next_back() } else { lines.next() };
     while line.is_some() {
-        out = format!("{}|{}", out, nikaia_std::block::Text::from(nikaia_std::index::or(line, || "").replace("\r", "R")));
+        out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = nikaia_std::block::Text::from(nikaia_std::index::or(line, || "").replace("\r", "R"))] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}", __nikaia_f0, __nikaia_f1);
         line = if back { lines.next_back() } else { lines.next() };
     }
     out

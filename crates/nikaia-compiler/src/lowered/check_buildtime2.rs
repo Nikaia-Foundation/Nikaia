@@ -5,9 +5,9 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_body_that_may_not_run_at_build_time(&mut self, callee: &str, because: &str, span: &Span) {
-        let mut help: String = format!("Call it while the program runs, with `let` instead of `comptime`, or make `{}` `sync` so it touches nothing outside the program.", callee);
-        if self.computing_default { help = format!("Make `{}` `sync` so it touches nothing outside the program, or make the option a `T?` and call it in the body.", callee); }
-        self.findings.push(check_refusal("NK1152", span, format!("You can't call `{}` while the program is built.", callee), vec![nikaia_std::block::Text::from(because.to_string()), String::from("At build time only functions that never pause and touch nothing outside the program can run.")], Some(help)));
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 126 + nikaia_std::block::room(__nikaia_f0), "Call it while the program runs, with `let` instead of `comptime`, or make `{}` `sync` so it touches nothing outside the program.", __nikaia_f0);
+        if self.computing_default { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 108 + nikaia_std::block::room(__nikaia_f0), "Make `{}` `sync` so it touches nothing outside the program, or make the option a `T?` and call it in the body.", __nikaia_f0); }
+        self.findings.push(check_refusal("NK1152", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 45 + nikaia_std::block::room(__nikaia_f0), "You can't call `{}` while the program is built.", __nikaia_f0), vec![nikaia_std::block::Text::from(because.to_string()), String::from("At build time only functions that never pause and touch nothing outside the program can run.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -28,17 +28,17 @@ impl CheckState {
             kind = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&what, 0, __nikaia_at) } }.to_string());
             limit = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&what, __nikaia_at) } }.to_string());
         }
-        let mut message: String = format!("`{}` took more than {} steps while the program was built.", bound, limit);
+        let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = limit] 53 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` took more than {} steps while the program was built.", __nikaia_f0, __nikaia_f1);
         let mut note: String = String::from("Each turn of a loop and each call is a step, and the count is the same on every machine.");
         if kind == "memory" {
-            message = format!("`{}` held more than {} bytes at once while the program was built.", bound, limit);
+            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = limit] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` held more than {} bytes at once while the program was built.", __nikaia_f0, __nikaia_f1);
             note = String::from("What it holds is counted as it asks for it, the same on every machine.");
-        } else if kind == "depth" { message = format!("`{}` went more than {} calls deep while the program was built.", bound, limit); }
+        } else if kind == "depth" { message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = limit] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` went more than {} calls deep while the program was built.", __nikaia_f0, __nikaia_f1); }
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
         if !path.is_empty() {
             let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for step in path.split(" > ") { if ::core::convert::AsRef::<str>::as_ref(&(step)) == ::core::convert::AsRef::<str>::as_ref(&("…")) { shown.push_in(nikaia_std::block::Text::from(step.to_string()), nikaia_std::block::place::Block); } else if ::core::convert::AsRef::<str>::as_ref(&(step)) == ::core::convert::AsRef::<str>::as_ref(&(value_fn)) { shown.push_in(format!("`{}`", bound), nikaia_std::block::place::Block); } else { shown.push_in(format!("`{}`", step), nikaia_std::block::place::Block); } }
-            notes.push(format!("It was in {}.", nikaia_std::block::Text::from(shown.join(" > "))));
+            for step in path.split(" > ") { if ::core::convert::AsRef::<str>::as_ref(&(step)) == ::core::convert::AsRef::<str>::as_ref(&("…")) { shown.push_in(nikaia_std::block::Text::from(step.to_string()), nikaia_std::block::place::Block); } else if ::core::convert::AsRef::<str>::as_ref(&(step)) == ::core::convert::AsRef::<str>::as_ref(&(value_fn)) { shown.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); } else { shown.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = step] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); } }
+            notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(shown.join(" > "))] 11 + nikaia_std::block::room(__nikaia_f0), "It was in {}.", __nikaia_f0));
         }
         notes.push(note);
         let mut help: String = String::from("Look for a loop or a recursion that does not end, or compute the value while the program runs, with `let` instead of `comptime`."); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
@@ -55,15 +55,15 @@ impl CheckState {
         if self.said_rings.contains(&unique) { return; }
         self.said_rings.insert(unique);
         let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        named.reserve_in(ring.iter().size_hint().0, nikaia_std::block::place::Block); for name in ring.iter() { named.push_in(format!("`{}`", name), nikaia_std::block::place::Block); }
-        self.findings.push(check_refusal("NK1168", span, format!("`{}` depends on itself.", bound), vec![format!("The chain is {}, and a `comptime` has to be computable while the program is built.", nikaia_std::block::Text::from(named.join(" → ")))], Some(String::from("Give one of them a value that doesn't depend on the others, or make it a `let` so it's computed while the program runs."))));
+        named.reserve_in(ring.iter().size_hint().0, nikaia_std::block::place::Block); for name in ring.iter() { named.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
+        self.findings.push(check_refusal("NK1168", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 21 + nikaia_std::block::room(__nikaia_f0), "`{}` depends on itself.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(named.join(" → "))] 80 + nikaia_std::block::room(__nikaia_f0), "The chain is {}, and a `comptime` has to be computable while the program is built.", __nikaia_f0)], Some(String::from("Give one of them a value that doesn't depend on the others, or make it a `let` so it's computed while the program runs."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_build_time_body_that_is_not_here(&mut self, bound: &str, what: &str, why: &str, way_out: &str, span: &Span) {
-        let mut help: String = format!("{}. Or write `let {} = …` to compute it while the program runs.", capitalised(way_out), bound);
-        if self.computing_default { help = format!("{}. Or make `{}` a `T?` and compute it in the body.", capitalised(way_out), bound); }
-        self.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("`{}`: {}.", what, why)], Some(help)));
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(way_out), __nikaia_f1 = bound] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}. Or write `let {} = …` to compute it while the program runs.", __nikaia_f0, __nikaia_f1);
+        if self.computing_default { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(way_out), __nikaia_f1 = bound] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}. Or make `{}` a `T?` and compute it in the body.", __nikaia_f0, __nikaia_f1); }
+        self.findings.push(check_refusal("NK1127", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 48 + nikaia_std::block::room(__nikaia_f0), "`{}` can't be computed while the program is built.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = why] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`: {}.", __nikaia_f0, __nikaia_f1)], Some(help)));
     }
 }
 

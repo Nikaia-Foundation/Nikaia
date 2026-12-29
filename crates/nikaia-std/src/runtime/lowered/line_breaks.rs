@@ -32,23 +32,47 @@ impl LineBreaks {
         if end > start { self.runs.push((start, end)); }
     }
     pub fn cut(&self, start: i64, end: i64) -> i64 {
-        let mut low: i64 = 0;
-        let mut high = self.runs.len() as i64;
-        while low < high {
-            if low < 0 || high > self.runs.len() as i64 { break; }
-            let middle = unsafe { nikaia_std::proven::add::<i64>(low, (nikaia_std::proven::sub::<i64>(high, low)) / 2) };
-            if middle < 0 || middle >= self.runs.len() as i64 { break; }
-            let (from, _) = *unsafe { nikaia_std::proven::read(&self.runs, (middle) as usize) };
-            if from < end { low = unsafe { nikaia_std::proven::add::<i64>(middle, 1) }; } else { high = middle; }
-        }
         let mut at = end;
-        while low > 0 && low <= self.runs.len() as i64 {
-            let (from, to) = *unsafe { nikaia_std::proven::read(&self.runs, (nikaia_std::proven::sub::<i64>(low, 1)) as usize) };
+        for (from, to) in self.runs.iter().rev() {
+            let from = *from;let to = *to;
+            if from >= at { return self.cut_past_a_look_ahead(start, end); }
+            if to != at || from < start { break; }
+            at = from;
+        }
+        at
+    }
+    #[inline(always)]
+    pub(crate) fn cut_past_a_look_ahead(&self, start: i64, end: i64) -> i64 {
+        let count = self.runs.len() as i64;
+        let mut low = self.before(end);
+        let mut at = end;
+        while low >= 0 && low < count {
+            let (from, to) = *unsafe { nikaia_std::proven::read(&self.runs, (low) as usize) };
             if to != at || from < start { break; }
             at = from;
             low = unsafe { nikaia_std::proven::sub::<i64>(low, 1) };
         }
         at
+    }
+    #[inline(always)]
+    pub(crate) fn before(&self, end: i64) -> i64 {
+        let count = self.runs.len() as i64;
+        let mut high = count;
+        let mut low = unsafe { nikaia_std::proven::sub::<i64>(count, 1) };
+        while low >= 0 && low < count {
+            let (from, _) = *unsafe { nikaia_std::proven::read(&self.runs, (low) as usize) };
+            if from < end { break; }
+            high = low;
+            low = unsafe { nikaia_std::proven::sub::<i64>(low, nikaia_std::proven::sub::<i64>(count, low)) };
+        }
+        if low < 0 { low = -1; }
+        while low >= -1 && low < high && high <= count {
+            let middle = unsafe { nikaia_std::proven::add::<i64>(low, (nikaia_std::proven::sub::<i64>(high, low)) / 2) };
+            if middle <= low || middle >= count { break; }
+            let (from, _) = *unsafe { nikaia_std::proven::read(&self.runs, (middle) as usize) };
+            if from < end { low = middle; } else { high = middle; }
+        }
+        low
     }
 }
 

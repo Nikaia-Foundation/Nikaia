@@ -1,0 +1,9 @@
+// A start value of a known type is weighed against the type the lambda writes,
+// and a literal against the type it takes from it (#6051).
+
+fn main() throws {
+	let shares = [1]
+	let start: i32 = 0
+	println(shares.iter().fold(start, fn(all: u64, share) { all + 1 }))
+	println(shares.iter().fold(300, fn(all: u8, share) { all }))
+}

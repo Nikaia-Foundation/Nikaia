@@ -1,6 +1,6 @@
 // Part of the inventory program (see main.nika): the HTML page.
 
-use std::html
+use html
 
 // `title` is an option: it stands after the `;`, has a default, and a call
 // that wants another one names it: `render(entries, total; title: "Tools")`.

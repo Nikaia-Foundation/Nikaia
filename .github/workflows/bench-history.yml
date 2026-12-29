@@ -195,8 +195,8 @@ jobs:
             > target/bench-history/yaml.tsv || status=$?
           cat target/bench-history/yaml.tsv
           [ "$status" = 0 ]
-          grep -qP '^yaml-typed\tlarge\tchecks-off\t' target/bench-history/yaml.tsv
-          { echo "$key"; grep -vP '^[^\t]*\t[^\t]*\tchecks-o(n|ff)\t' target/bench-history/yaml.tsv; } > "$H/rust-yaml.tsv"
+          grep -qP '^yaml-typed\tlarge\tnikaia\t' target/bench-history/yaml.tsv
+          { echo "$key"; grep -vP '^[^\t]*\t[^\t]*\tnikaia\t' target/bench-history/yaml.tsv; } > "$H/rust-yaml.tsv"
           cat target/bench-history/yaml.tsv >> target/bench-history/run.tsv
 
       - name: Count 1BRC

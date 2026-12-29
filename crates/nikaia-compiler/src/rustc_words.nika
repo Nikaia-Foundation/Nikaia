@@ -62,7 +62,7 @@ pub fn in_this_language(message: String) -> String {
 /// note is suppressed for naming something unreachable, never for sounding
 /// foreign.** *"prefix it with an underscore"* is dropped for the first
 /// reason: `_name` is a name like any other and silences nothing by rule
-/// (ADR-291 D26).
+/// (ADR-patterns-v1 D26).
 fn is_rust_internal(note: String) -> bool {
 	for internal in ["#[deny(", "#[warn(", "#[allow(", "#[forbid(", "Cargo.toml", "cargo add", "RUST_BACKTRACE", "rustc --explain", "consider using the type `u32`", "consider using the type `u64`", "consider using the type `usize`", "consider calling `.as_ref()`", "consider calling `.as_mut()`", "you can `clone` the value and consume it", "prefix it with an underscore"] {
 		if note.contains(internal) {

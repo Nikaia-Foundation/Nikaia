@@ -3002,6 +3002,9 @@ fn vc_view_reads(
 	for node in nodes {
 		match node {
 			Expr::MethodCall { receiver, args, .. } => {
+				for arg in args {
+					vc_format_read(receiver, arg, views, ask, holes_of, walk)
+				}
 				// What `or_insert` takes is read before the entry is made
 				// (#4928), as an element's argument is.
 				let map = vc_entry_map(receiver, ask.entries, ask.names)
@@ -3028,6 +3031,33 @@ fn vc_view_reads(
 				let inner = check_visit_preorder(hole)
 				vc_view_reads(inner, at, views, ask, holes_of, walk)
 			}
+		}
+	}
+}
+
+/// **An `f"…"` whose holes read, through a view, the text it is appended to**
+/// (#4772): with `let v = s.trim()`, `s.push_str(f"<{v}>")` and `s +=
+/// f"<{v}>"` read `s`, so the text is made before `s` is lent and not written
+/// into it. A view that only may point there counts.
+fn vc_format_read(
+	target: ref Expr,
+	text: ref Expr,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) {
+	if !check_visit_has_holes(text) {
+		return
+	}
+	let root = root_of(ask.names, target) ?? return
+	let path = vc_lent_path_of(target, ask)
+	for view in views {
+		if view.name != ""
+			&& vc_reads_into(view, root, path)
+			&& vc_reads_path(text, view.name, ask.names, holes_of) {
+			walk.view_reads.insert(id_of(text) as i64)
+			return
 		}
 	}
 }
@@ -3639,6 +3669,14 @@ fn vc_changes_in(
 		vc_view_beside_mut(call, at, views, ask, holes_of, walk)
 	}
 	vc_view_reads(nodes, at, views, ask, holes_of, walk)
+	match stmt {
+		Stmt::Assign { target, value, op, .. } => {
+			if op != null {
+				vc_format_read(target, value, views, ask, holes_of, walk)
+			}
+		}
+		else => {}
+	}
 	// **A writing pointer handed to a call lends its place `mut`**
 	// (ADR-pointers-v1 D5): the call may write through it, which changes the
 	// place for every view of it still used, and no other argument reads it.
@@ -6940,7 +6978,7 @@ fn vc_let(
 	}
 	// **A changed cut takes its source's text only where no other view of
 	// it is still read** (ADR-text-representation-v2 D32, #2243): `let mut rest =
-	// line[m..]` gives `rest` the buffer of `line`, so a `head = line[..m]`
+	// line[m..]` gives `rest` the buffer of `line`, so a `head = line[..<m]`
 	// read afterwards would read text that is gone. Refused at the cut, as a
 	// hand-over is (ADR-views-v5 D9).
 	if ask.cut_gives.contains(node_key(value)) {

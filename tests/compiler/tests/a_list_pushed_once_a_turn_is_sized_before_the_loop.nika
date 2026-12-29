@@ -50,7 +50,7 @@ fn main() throws {
         "        names.push(f\"n{x}\")",
         "    }",
         "    let mut squares: Vec[i64] = []",
-        "    for i in 0..4 {",
+        "    for i in 0..=4 {",
         "        squares.push(i * i)",
         "    }",
         "    println(f\"{doubled(xs).len()} {twice(xs).len()} {kept(xs).len()} {names.join(\",\")} {squares.len()}\")",

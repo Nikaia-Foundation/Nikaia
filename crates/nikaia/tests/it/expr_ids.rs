@@ -34,7 +34,7 @@ fn main() {
     if total > 3 {
         println(f"total {total} of {xs.len()}")
     }
-    for x in 0..3 {
+    for x in 0..=3 {
         print("{x}")
     }
     let named = match total {

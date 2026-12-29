@@ -1,0 +1,94 @@
+// ADR-views-v5 D36, ADR-327 D9, D16 to D18 (#5019): a box of a struct's field
+// used again stays where it lies, so a call takes the tree over only where its
+// boxes live as long as the result, as for an `enum` (`owned_tree_places.nika`).
+struct Node { value: i64, left: Node?, right: Node? }
+
+fn inc(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { value: n.value + 1, left: inc(n.left), right: inc(n.right) },
+	}
+}
+
+fn build(d: i64) -> Node? {
+	if d == 0 { return null }
+	return Node { value: d, left: build(d - 1), right: build(d - 1) }
+}
+
+fn total(t: Node?) -> i64 {
+	return match t {
+		null => 0,
+		n => n.value + total(n.left) + total(n.right),
+	}
+}
+
+// Another tree, whose boxes lie in the task's block or the turn's.
+struct Twig { value: i64, left: Twig?, right: Twig? }
+
+fn up(t: Twig?) -> Twig? {
+	return match t {
+		null => null,
+		n => Twig { value: n.value + 1, left: up(n.left), right: up(n.right) },
+	}
+}
+
+fn grow(d: i64) -> Twig? {
+	if d == 0 { return null }
+	return Twig { value: d, left: grow(d - 1), right: grow(d - 1) }
+}
+
+fn sum(t: Twig?) -> i64 {
+	return match t {
+		null => 0,
+		n => n.value + sum(n.left) + sum(n.right),
+	}
+}
+
+fn handed(d: i64) -> Node? {
+	let t = build(d)
+	return inc(t)
+}
+
+fn turns(n: i64) -> i64 {
+	let mut all = 0
+	for i in 0..<n {
+		let t = grow(i)
+		all += sum(up(t))
+	}
+	return all
+}
+
+// A tree of literals made in the turn, and one kept beyond it.
+fn written(n: i64) -> i64 {
+	let mut kept: Node? = null
+	let mut all = 0
+	for i in 0..<n {
+		let below: Node? = Node { value: 1, left: null, right: null }
+		let t: Node? = Node { value: i, left: below, right: null }
+		if i == 2 { kept = inc(t) } else { all += total(inc(t)) }
+	}
+	return all * 1000 + total(kept)
+}
+
+fn main() throws {
+	let far = handed(8)
+	let other = handed(8)
+	println(total(far) + total(other))
+
+	let task = async(detached) fn {
+		let own = build(7)
+		inc(own)
+	}
+	let sent = task.join()
+	println(total(sent))
+
+	let mut kept: Node? = null
+	for i in 0..<9 {
+		let t = build(i)
+		if i == 4 { kept = inc(build(i)) }
+		if total(inc(t)) < 0 { println("never") }
+	}
+	println(total(kept))
+	println(turns(9))
+	println(written(5))
+}

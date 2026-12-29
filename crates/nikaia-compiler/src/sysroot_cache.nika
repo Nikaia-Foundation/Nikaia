@@ -1261,6 +1261,7 @@ test "a kept ledger reads back as it was written" {
 	take.stores = ["a:b"]
 	take.held_whole = ["b"]
 	take.copies_whole = ["a:out:t"]
+	take.lends = ["b"]
 	take.copies_run = ["a,#0,@b,", "a,@b,len,incl"]
 	take.rebuilds = ["a"]
 	take.lands = ["b:a"]
@@ -1291,6 +1292,7 @@ test "a kept ledger reads back as it was written" {
 	assert(text.contains("s\ttake\ta:b\n"))
 	assert(text.contains("h\ttake\tb\n"))
 	assert(text.contains("copies_whole = [\"a:out:t\"]\n"))
+	assert(text.contains("lends = [\"b\"]\n"))
 	assert(text.contains("copies_run = [\"a,#0,@b,\", \"a,@b,len,incl\"]\n"))
 	assert(text.contains("r\ttake\ta\n"))
 	assert(text.contains("d\ttake\tb:a\n"))
@@ -1309,4 +1311,57 @@ test "a kept ledger reads back as it was written" {
 		Ledger::blank(),
 		ledger,
 	) == "`Pool.add` is read back and was not written")
+}
+
+/// A host for the tests: no user cache, and no `rustc` to ask.
+struct SysrootTestHost {}
+
+impl SysrootHost for SysrootTestHost {
+	fn use_entry(ref self, entry: ref fs::Path) sync {}
+
+	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync {
+		return path.clone()
+	}
+
+	fn rustc_cpus(ref self, triple: String, more: ref Vec[String]) -> String sync throws {
+		return ""
+	}
+
+	fn copy_kept(ref self, from: ref fs::Path, to: ref fs::Path) -> bool sync {
+		return false
+	}
+}
+
+/// #667: the key is the compiler's identity plus the files' names and text.
+test "the lowering key follows text and compiler" {
+	let host = SysrootTestHost {}
+	let tmp = fs::scratch()
+	let files = [tmp.join("a.nika").path().clone()]
+	fs::write("a.nika", tmp, "fn f() -> i64 sync { 1 }\n") catch { panic(f"{error}") }
+	let one = sysroot_lowered_key("c1", "m", files, host)
+	assert(one != null)
+	let again = sysroot_lowered_key("c1", "m", files, host)
+	assert(one == again)
+	let other_compiler = sysroot_lowered_key("c2", "m", files, host)
+	assert(one != other_compiler)
+	fs::write("a.nika", tmp, "fn f() -> i64 sync { 2 }\n") catch { panic(f"{error}") }
+	let other_text = sysroot_lowered_key("c1", "m", files, host)
+	assert(one != other_text)
+}
+
+/// ADR-002 D6: x86-64's four levels and `native`, the baseline first, with
+/// no `rustc` asked.
+test "x86-64 has four levels and native" {
+	let levels = sysroot_cpu_levels("x86_64-unknown-linux-gnu", SysrootTestHost {}) catch {
+		panic(f"{error}")
+	}
+	assert(levels == ["x86-64", "x86-64-v2", "x86-64-v3", "x86-64-v4", "native"])
+}
+
+/// ADR-002 D6: `native` is keyed by the CPU found and its features, never by
+/// the word.
+test "native is the cpu found" {
+	let said = "    native    - Select the CPU of the current host (currently znver4).\ntarget_feature=\"avx\"\ntarget_feature=\"avx2\"\nunix\n"
+	assert(sysroot_native_cpu(said)
+			== "native=znver4;target_feature=\"avx\",target_feature=\"avx2\"")
 }

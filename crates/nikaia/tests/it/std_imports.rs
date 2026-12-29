@@ -73,7 +73,7 @@ fn the_prelude_needs_no_use() {
 #[test]
 fn a_use_that_names_a_module_is_left_alone() {
     let found: Vec<_> =
-        findings("use std::fs\nuse std::io\nuse std::cli\nuse std::html\nfn main() { }\n")
+        findings("use std::fs\nuse std::io\nuse std::cli\nuse std::text\nfn main() { }\n")
             .into_iter()
             .filter(|f| f.code == "NK1156")
             .collect();
@@ -248,7 +248,6 @@ fn every_module_the_ledger_declares_is_importable() {
         "collections",
         "foreign",
         "fs",
-        "html",
         "io",
         "net",
         "text",

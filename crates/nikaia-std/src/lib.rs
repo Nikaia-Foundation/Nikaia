@@ -62,7 +62,6 @@ pub mod grammar;
 pub mod graphemes;
 pub mod hash;
 pub mod hint;
-pub mod html;
 pub mod index;
 pub mod io;
 pub mod kind;
@@ -414,7 +413,10 @@ pub mod runtime {
     unused_unsafe,
     // A type's anonymous constructor is lowered to `new`, and no `Default`
     // is written that the source does not write (`InternCache`).
-    clippy::new_without_default
+    clippy::new_without_default,
+    // An `if` inside a `match` arm is lowered as it is written (`error.nika`'s
+    // `found_width`), as in the compiler crate's list.
+    clippy::collapsible_match
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
@@ -528,7 +530,6 @@ pub mod prelude {
     pub use crate::hash::{TrustedMap, TrustedSet};
     // `bigint::BigInt::of(7)` after `use std::bigint` (Part I 2.2, #2706).
     pub use crate::bigint;
-    pub use crate::html;
     // `path::is_component(name)` (ADR-raw-sinks-1 D14). Here for `net`'s
     // reason: a module reached through its prefix has to be in scope in the
     // generated file.

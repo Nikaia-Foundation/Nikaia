@@ -1,0 +1,70 @@
+// `q.of(value)` refuses what is no value of the struct `q` is a field of
+// (#5885): a number, a `T?`, a value of another type parameter, the outer value
+// in the walk of an arm's struct; and none or two values.
+struct In {
+	x: i64,
+}
+
+struct Point {
+	a: In,
+}
+
+fn a_number[T: Struct](_value: T) throws {
+	for q in T::fields {
+		println(q.of(5))
+	}
+}
+
+fn a_nullable[T: Struct](_value: T, maybe: T?) throws {
+	for q in T::fields {
+		println(q.of(maybe))
+	}
+}
+
+fn another_parameter[A, T: Struct](other: A, _value: T) throws {
+	for q in T::fields {
+		println(q.of(other))
+	}
+}
+
+fn another_walked[T: Struct, U: Struct](_value: T, other: U) throws {
+	for q in T::fields {
+		println(q.of(other))
+	}
+}
+
+fn the_outer_value[T: Struct](value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					println(q.of(value))
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+fn none[T: Struct](_value: T) throws {
+	for q in T::fields {
+		println(q.of())
+	}
+}
+
+fn two[T: Struct](value: T) throws {
+	for q in T::fields {
+		println(q.of(value, value))
+	}
+}
+
+fn main() throws {
+	let inner = In { x: 1 }
+	a_number(inner)
+	a_nullable(inner, In { x: 2 })
+	another_parameter(5, inner)
+	another_walked(inner, Point { a: In { x: 3 } })
+	the_outer_value(Point { a: In { x: 4 } })
+	none(inner)
+	two(inner)
+}

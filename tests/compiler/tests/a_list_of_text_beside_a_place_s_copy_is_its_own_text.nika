@@ -1,0 +1,61 @@
+use std::collections
+
+struct Shelf { names: Vec[String]?, pairs: Vec[(String, i64)]?, deep: Vec[Vec[String]]? }
+
+struct Hall { by_key: collections::BTreeMap[String, Vec[String]] }
+
+struct House { hall: Hall }
+
+fn returned(house: ref House, key: String) -> Vec[String] {
+	return house.hall.by_key[key]?.clone() ?? ["?"]
+}
+
+fn returned_as_an_option(house: ref House, key: String) -> Vec[String]? {
+	return house.hall.by_key[key]?.clone() ?? ["?", "!"]
+}
+
+fn chosen(shelf: ref Shelf, wide: bool) -> Vec[String] {
+	return shelf.names?.clone() ?? if wide { ["wide", "er"] } else { ["narrow"] }
+}
+
+fn chained(one: ref Shelf, other: ref Shelf) -> Vec[String] {
+	return one.names?.clone() ?? other.names?.clone() ?? ["neither"]
+}
+
+fn asked(n: i64) -> Vec[String]? {
+	if n > 0 {
+		return null
+	}
+	return [f"asked {n}"]
+}
+
+fn main() throws {
+	let mut by_key: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	by_key.insert("a", [f"{1}", "one"])
+	let house = House { hall: Hall { by_key: by_key } }
+	println(returned(house, "a").join(","))
+	println(returned(house, "b").join(","))
+	println((returned_as_an_option(house, "b") ?? []).join(","))
+	let typed: Vec[String] = house.hall.by_key["b"]?.clone() ?? ["typed"]
+	println(typed.join(","))
+	let mut kept = house.hall.by_key["b"]?.clone() ?? ["kept"]
+	kept.push(f"and {2}")
+	println(kept.join(","))
+	let empty = Shelf { names: null, pairs: null, deep: null }
+	let full = Shelf { names: [f"{3}"], pairs: [(f"{4}", 4)], deep: [[f"{5}"]] }
+	let names = empty.names?.clone() ?? ["field"]
+	println(names.join(","))
+	println(chosen(empty, true).join(","))
+	println(chosen(empty, false).join(","))
+	println(chosen(full, false).join(","))
+	println(chained(empty, full).join(","))
+	println(chained(empty, empty).join(","))
+	for (name, n) in empty.pairs?.clone() ?? [("pair", 1), ("two", 2)] {
+		println(f"{name} {n}")
+	}
+	for each in empty.deep?.clone() ?? [["deep"], ["er"]] {
+		println(each.join(","))
+	}
+	println((asked(1) ?? ["call"]).join(","))
+	println((asked(0) ?? ["call"]).join(","))
+}

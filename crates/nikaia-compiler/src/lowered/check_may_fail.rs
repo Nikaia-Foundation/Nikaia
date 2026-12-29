@@ -27,13 +27,13 @@ impl CheckState {
             outer.unnamed_fatal = outer.unnamed_fatal || guarded.unnamed_fatal;
             self.flow.guarded = Some(outer);
         }
-        if self.flow.throwing || self.flow.caught { return; }
+        if self.flow.throwing || self.flow.caught || self.flow.fails_as_a_value { return; }
         let promised = nikaia_std::index::or(self.handed_over.as_ref().map(|__nikaia_it| &__nikaia_it.promised).as_ref().map(|__nikaia_it| __nikaia_it.may_fail), || true);
         if !promised { return; }
         let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        quoted.reserve_in(passing.iter().size_hint().0, nikaia_std::block::place::Block); for error in passing.iter() { quoted.push_in(if error == "?" { String::from("an error of a supervisor's child") } else { format!("`{}`", error) }, nikaia_std::block::place::Block); }
+        quoted.reserve_in(passing.iter().size_hint().0, nikaia_std::block::place::Block); for error in passing.iter() { quoted.push_in(if error == "?" { String::from("an error of a supervisor's child") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }, nikaia_std::block::place::Block); }
         let list = nikaia_std::block::Text::from(quoted.join(", "));
-        self.findings.push(check_refusal("NK2605", span, format!("This function can fail, because {} passes this `catch`.", list), vec![format!("{} is fatal: a `catch` takes it only in a `match` arm that names its type, and this handler does not.", list)], Some(String::from("Add `throws` to the function, or name the type in a `match error` arm of the handler."))));
+        self.findings.push(check_refusal("NK2605", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 53 + nikaia_std::block::room(__nikaia_f0), "This function can fail, because {} passes this `catch`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 99 + nikaia_std::block::room(__nikaia_f0), "{} is fatal: a `catch` takes it only in a `match` arm that names its type, and this handler does not.", __nikaia_f0)], Some(String::from("Add `throws` to the function, or name the type in a `match error` arm of the handler."))));
     }
 }
 
@@ -80,18 +80,18 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_throw_here(&mut self, thrown: &Ty, span: &Span) {
-        if self.flow.throwing || self.flow.caught || self.inside_an_action.is_some() { return; }
+        if self.flow.throwing || self.flow.caught || self.flow.fails_as_a_value || self.inside_an_action.is_some() { return; }
         let function = match match self.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         let named: String = match thrown {
             Ty::Unknown | Ty::OpenInteger => String::from(""),
-            _ => format!(" `{}`", thrown.shown()),
+            _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = thrown.shown()] 3 + nikaia_std::block::room(__nikaia_f0), " `{}`", __nikaia_f0),
         };
-        let mut help: String = format!("Add `throws` to `{}`, or handle the failure with `… catch {{ … }}` where it is called.", function);
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 86 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or handle the failure with `… catch {{ … }}` where it is called.", __nikaia_f0);
         if self.inside_a_drop && function.ends_with("::drop") { help = drop_help(&nikaia_std::block::Text::from(nikaia_std::index::or(function.strip_suffix("::drop"), || "").to_string())); }
-        self.findings.push(check_refusal("NK2605", span, format!("This function can fail, because it throws{}.", named), vec![String::from("A `throw` fails the function it stands in, as a call that can fail does.")], Some(help)));
+        self.findings.push(check_refusal("NK2605", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 42 + nikaia_std::block::room(__nikaia_f0), "This function can fail, because it throws{}.", __nikaia_f0), vec![String::from("A `throw` fails the function it stands in, as a call that can fail does.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -132,18 +132,18 @@ impl CheckState {
                 }
             }
         }
-        if contract.fails_with.is_empty() || self.flow.throwing || self.flow.caught { return; }
+        if contract.fails_with.is_empty() || self.flow.throwing || self.flow.caught || self.flow.fails_as_a_value { return; }
         if self.inside_an_action.is_some() { return; }
         let function = match match self.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut errors: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        errors.reserve_in(contract.fails_with.iter().size_hint().0, nikaia_std::block::place::Block); for error in contract.fails_with.iter() { errors.push_in(format!("`{}`", error), nikaia_std::block::place::Block); }
+        errors.reserve_in(contract.fails_with.iter().size_hint().0, nikaia_std::block::place::Block); for error in contract.fails_with.iter() { errors.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
         let list = nikaia_std::block::Text::from(errors.join(", "));
-        let mut help: String = format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function);
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 66 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", __nikaia_f0);
         if self.inside_a_drop && function.ends_with("::drop") { help = drop_help(&nikaia_std::block::Text::from(nikaia_std::index::or(function.strip_suffix("::drop"), || "").to_string())); }
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK2605"), message: format!("This function can fail, because `{}` can fail.", key), notes: vec![format!("`{}` can fail with {}.", key, list), String::from("A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.")], help: Some(help), labels: vec![], edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK2605"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 44 + nikaia_std::block::room(__nikaia_f0), "This function can fail, because `{}` can fail.", __nikaia_f0), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = list] 18 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can fail with {}.", __nikaia_f0, __nikaia_f1), String::from("A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.")], help: Some(help), labels: vec![], edit: None });
     }
 }
 

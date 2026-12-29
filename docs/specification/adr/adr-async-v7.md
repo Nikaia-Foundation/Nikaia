@@ -168,7 +168,7 @@ The task evaluates `e`. What runs between its start and its wait point is its
   binding's block that names `x` anywhere in it, nested blocks, loops,
   branches and lambdas included; the wait is there whether or not the branch
   that names `x` is taken. A statement is never split by the wait, so the
-  window of a binding is a list of whole statements. A `let` pattern (ADR-291)
+  window of a binding is a list of whole statements. A `let` pattern (ADR-patterns-v1)
   and a written type are taken as `let` takes them; the first statement naming
   any of the names waits. A binding nothing names is waited for at its group's
   end.
@@ -795,6 +795,8 @@ Part I 5.3 (a lambda after `async`), 5.4, 7.1 (started and arrived sites), 8.1,
 `NK2209` and `NK1132` rows, and `--overlaps`.
 
 ### D35 - A task's crash is a failure only where the task can panic (owner, 2026-11-07, #1355).
+
+*Changed by [ADR-exit-v1](adr-exit-v1.md) D7: the ledger has no `?`; every function has an answer, for `panics` and for `exits`. Not built yet.*
 
 Whether a function can panic is inferred, as its throw set is (Part I 7.1): a
 `panic`, a run-time check the build leaves in (an index, an overflow, a

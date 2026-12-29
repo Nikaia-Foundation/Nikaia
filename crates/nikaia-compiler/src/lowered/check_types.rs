@@ -288,13 +288,13 @@ pub(crate) fn way_out_of_a_mismatch(found: &Ty, want: &Ty) -> String {
             Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => String::from(""),
         };
-        return format!("Wrap it: `{}(…)`.", hull);
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hull] 17 + nikaia_std::block::room(__nikaia_f0), "Wrap it: `{}(…)`.", __nikaia_f0);
     }
     if hands_bytes(found, want) { return String::from("This function keeps its `Bytes`, so a run of bytes is not lent to it: hand it over with `Bytes(v)`."); }
     let element = part_of_a_list(found, want);
     if element.is_some() {
         let written = nikaia_std::index::or(element, || "?".into());
-        return format!("This is part of a list. Declare the parameter `Array[{}]` to take a part or a whole list alike.", written);
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 93 + nikaia_std::block::room(__nikaia_f0), "This is part of a list. Declare the parameter `Array[{}]` to take a part or a whole list alike.", __nikaia_f0);
     }
     let found_text = found.text();
     let want_text = want.text();
@@ -307,18 +307,18 @@ pub(crate) fn way_out_of_a_mismatch(found: &Ty, want: &Ty) -> String {
     };
     if found.is_a_view() && found.owned().text() == wanted_inside { return String::from("Write `.clone()` to turn this view into a value of its own."); }
     if want_text == "time::Duration" && a_number_name(&found_text) { return String::from("Make the number a span: `20.seconds()` or `20.millis()`."); }
-    if a_number_name(&found_text) && a_number_name(&want_text) { return format!("Convert it with `as {}`. A number goes into another type on its own only where every value it can hold fits.", want_text); }
+    if a_number_name(&found_text) && a_number_name(&want_text) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want_text] 106 + nikaia_std::block::room(__nikaia_f0), "Convert it with `as {}`. A number goes into another type on its own only where every value it can hold fits.", __nikaia_f0); }
     let thrown = handle_said_set(found);
-    if !thrown.is_empty() && handle_set(want, false).is_none() && found.shown() == want.shown() { return format!("A written `{}` names no error set, so it takes only a task that cannot fail, and this task can throw {}; a handle whose type the checker makes keeps that set (ADR-async-v7 D40).", want.shown(), thrown); }
-    if found.shown() == want.shown() && !found.is_a_view() && !want.is_a_view() { return format!("Make it {}.", spoken(want, Some(found))); }
+    if !thrown.is_empty() && handle_set(want, false).is_none() && found.shown() == want.shown() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want.shown(), __nikaia_f1 = thrown] 173 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A written `{}` names no error set, so it takes only a task that cannot fail, and this task can throw {}; a handle whose type the checker makes keeps that set (ADR-async-v7 D40).", __nikaia_f0, __nikaia_f1); }
+    if found.shown() == want.shown() && !found.is_a_view() && !want.is_a_view() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spoken(want, Some(found))] 9 + nikaia_std::block::room(__nikaia_f0), "Make it {}.", __nikaia_f0); }
     let keeps_where_lent = code_keeps_where_lent(found, want);
     let found_written = if keeps_where_lent { nikaia_std::index::or(code_as_written(found), || found_text.into()) } else { found_text };
     let shown = if keeps_where_lent { nikaia_std::index::or(code_as_written(want), || want.owned().text().into()) } else { want.owned().text() };
     let article = if shown.starts_with('i') || shown.starts_with('a') || shown.starts_with('e') || shown.starts_with('o') || shown.starts_with('I') || shown.starts_with('A') || shown.starts_with('E') || shown.starts_with('O') { "an" } else { "a" };
-    let mut wanted: String = format!("Make it {} `{}`", article, shown);
-    if want.is_a_view() && shown != want_text { wanted = format!("Make it a view of {} `{}` that something else keeps", article, shown); }
-    if found.is_a_view() { return format!("{}.", wanted); }
-    format!("{}, or change the declaration to `{}`.", wanted, found_written)
+    let mut wanted: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article, __nikaia_f1 = shown] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Make it {} `{}`", __nikaia_f0, __nikaia_f1);
+    if want.is_a_view() && shown != want_text { wanted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article, __nikaia_f1 = shown] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Make it a view of {} `{}` that something else keeps", __nikaia_f0, __nikaia_f1); }
+    if found.is_a_view() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted, __nikaia_f1 = found_written] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, or change the declaration to `{}`.", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn code_as_written(ty: &Ty) -> Option<String> {
@@ -334,7 +334,7 @@ pub(crate) fn code_as_written(ty: &Ty) -> Option<String> {
             let whole = bare.text();
             let rest = nikaia_std::index::or(whole.strip_prefix("fn()"), || "");
             let joined = nikaia_std::block::Text::from(listed.join(", "));
-            Some(format!("fn({}){}", joined, rest))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined, __nikaia_f1 = rest] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "fn({}){}", __nikaia_f0, __nikaia_f1))
         },
         _ => None,
     }
@@ -364,7 +364,7 @@ pub(crate) fn code_param_as_written(part: &Ty) -> String {
             Some(__nikaia_it) => Some(__nikaia_it.text()),
             None => None,
         }, || "".into());
-        return format!("mut {}", item);
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 4 + nikaia_std::block::room(__nikaia_f0), "mut {}", __nikaia_f0);
     } ::core::mem::drop(changed);
     if part.is_a_view() { return part.owned().text(); }
     let plain = part.text();
@@ -374,7 +374,7 @@ pub(crate) fn code_param_as_written(part: &Ty) -> String {
         _ => true,
     };
     if copies { return plain; }
-    format!("keep {}", plain)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = plain] 5 + nikaia_std::block::room(__nikaia_f0), "keep {}", __nikaia_f0)
 }
 
 pub(crate) fn part_of_a_list(found: &Ty, want: &Ty) -> Option<String> {

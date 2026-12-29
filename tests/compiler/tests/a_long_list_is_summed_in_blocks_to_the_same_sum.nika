@@ -1,0 +1,122 @@
+// #5310 (ADR-checked-sum-blocks-v1): a `for` that only adds a list's `i64`s up
+// adds a long one a block at a time, up to a block with an element outside
+// `-2^53 ..< 2^53` (or `0 ..< 2^54` without negative numbers) or behind a sum
+// outside `-2^62 ..< 2^62`, which the loop itself adds. Each sum is the one a
+// loop of `checked_add` comes to, which is never added in blocks.
+
+comptime SMALL: i64 = 9007199254740992
+comptime ROOM: i64 = 4611686018427387904
+
+struct Held { xs: Vec[i64], name: String }
+
+fn total(of: ref Array[i64], from: i64) -> i64 {
+	let mut all: i64 = from
+	for v in of {
+		all += v
+	}
+	return all
+}
+
+fn one_by_one(of: ref Array[i64], from: i64) -> i64 {
+	let mut all: i64 = from
+	for v in of {
+		all = all.checked_add(v) ?? return -1
+	}
+	return all
+}
+
+/// Numbers of both signs, or none below zero.
+fn numbers(n: i64, both: bool) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	let mut x: i64 = 12345
+	for i in 0..<n {
+		x = (x * 1103515 + 12345) % 2147483648
+		xs.push(if both && i % 3 == 1 { -x } else { x })
+	}
+	return xs
+}
+
+/// A list of `n` times `value`.
+fn same(n: i64, value: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for _ in 0..<n { xs.push(value) }
+	return xs
+}
+
+/// How many of the sums differ from the ones added one by one.
+fn differing(of: ref Array[i64], from: i64) -> i64 {
+	return if total(of, from) == one_by_one(of, from) { 0 } else { 1 }
+}
+
+fn main() throws {
+	// Every length around a turn and a block, of either kind.
+	let mut wrong = 0
+	for n in [0, 1, 47, 48, 49, 63, 64, 65, 255, 256, 257, 303, 304, 305, 511, 512, 513, 1000] {
+		for both in [true, false] {
+			wrong += differing(numbers(n, both), 7)
+		}
+	}
+	println(f"lengths: {wrong} wrong")
+
+	// An element at a limit, in each block and at each place of a register.
+	wrong = 0
+	for at in [0, 1, 15, 16, 255, 256, 300, 511, 512, 998, 999] {
+		for large in [-SMALL - 1, -SMALL, SMALL - 1, SMALL, 2 * SMALL - 1, 2 * SMALL, ROOM, -ROOM] {
+			for both in [true, false] {
+				let mut xs = numbers(1000, both)
+				xs[at] = large
+				wrong += differing(xs, 0)
+			}
+		}
+	}
+	println(f"elements at a limit: {wrong} wrong")
+
+	// The sum before the first block, and before the second, at its limit.
+	wrong = 0
+	for from in [-ROOM - 1, -ROOM, -ROOM + 1, ROOM - 1, ROOM, ROOM + 1] {
+		for both in [true, false] {
+			let xs = numbers(1000, both)
+			wrong += differing(xs, from)
+			wrong += differing(xs, from - total(xs[0..<256], 0))
+		}
+	}
+	println(f"sums at a limit: {wrong} wrong")
+
+	// The largest sum there is, reached by the last element and left by none.
+	let mut full = same(1000, SMALL - 1)
+	full[999] = i64::MAX - 999 * (SMALL - 1)
+	println(f"full: {total(full, 0)}")
+
+	// The other ways to write the walk, and a sum no type was written for.
+	let held = Held { xs: numbers(1000, true), name: "held" }
+	let mut field: i64 = 0
+	for v in held.xs { field += v }
+	let mut walked: i64 = 0
+	for v in held.xs.iter() { walked += v }
+	let mut part: i64 = 0
+	for v in held.xs[100..<900] { part += v }
+	let mut fixed: i64 = 0
+	let array: Array[i64, 100] = [-3; 100]
+	for v in array { fixed += v }
+	let mut open = 0
+	let mut pushed = [1, 2]
+	for i in 0..<200 { pushed.push(i) }
+	for v in pushed { open += v }
+	let alike = field == one_by_one(held.xs, 0) && walked == field
+	let cut = part == one_by_one(held.xs[100..<900], 0)
+	println(f"{held.name}: {alike} {cut} {fixed} {open}")
+
+	// A loop that does more than add, and one over another type, are as before.
+	let mut seen = 0
+	let mut all: i64 = 0
+	for v in held.xs {
+		all += v
+		if all < 0 { seen += 1 }
+	}
+	let narrow: Vec[i32] = same(300, -7).iter().map(fn(x) { x.checked_i32() ?? 0 }).collect()
+	let mut wide: i64 = 0
+	for v in narrow { wide += v }
+	let mut twice: i64 = 0
+	for v in held.xs { twice += v * 2 }
+	println(f"more: {all == field} {seen > 0} {wide} {twice == 2 * field}")
+}

@@ -1,5 +1,5 @@
 //! The six pattern shapes
-//! ([ADR-291](../../../docs/specification/adr/adr-291.md) D10-D12).
+//! ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D10, D11, D28).
 //!
 //! `match` matched a literal, a path with bindings and the catch-all, and
 //! nothing else. The absence was visible in the corpus: `examples/calc/src/main.nika`
@@ -202,13 +202,12 @@ fn a_guarded_arm_does_not_cover() {
     assert_eq!(found.len(), 1, "{found:#?}");
 }
 
-/// **A range, inclusive at both ends** (D3), and `..=` below because that is
-/// how the language below spells the same set.
+/// **`a..=b` includes both ends** (D28), here and in the Rust below.
 #[test]
 fn a_range_pattern_includes_both_ends() {
     let source = "fn band(code: i64) -> ref String {\n\
                   \x20   return match code {\n\
-                  \x20       200..299 => \"ok\",\n\
+                  \x20       200..=299 => \"ok\",\n\
                   \x20       else => \"other\",\n\
                   \x20   }\n\
                   }\n\
@@ -219,24 +218,6 @@ fn a_range_pattern_includes_both_ends() {
         "{}",
         lowered(source)
     );
-}
-
-/// **`..<` is never written in a pattern** (D4): a pattern is one shape, and an
-/// exclusive range is written by moving the end.
-#[test]
-fn an_exclusive_range_is_refused_in_a_pattern() {
-    let source = "fn band(code: i64) -> ref String {\n\
-                  \x20   return match code {\n\
-                  \x20       200..<300 => \"ok\",\n\
-                  \x20       else => \"other\",\n\
-                  \x20   }\n\
-                  }\n";
-    let refused = parse_to_ast(source).expect_err("`..<` is not a pattern");
-    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
-        .expect("a parse error carries its finding");
-    let message = nikaia::testing::diagnostics::render_finding(finding, "band.nika", source);
-    assert!(message.contains("A pattern can't use `..<`."), "{message}");
-    assert!(message.contains("200..299"), "{message}");
 }
 
 /// **A pattern inside a pattern**, and `..` for the fields this one does not
@@ -281,7 +262,7 @@ fn a_struct_pattern_may_name_no_field_at_all() {
 }
 
 /// **An or-pattern covers every variant in it**, which is
-/// [ADR-291](../../../docs/specification/adr/adr-291.md)'s question answered
+/// [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)'s question answered
 /// by building the form it waited on: `Op::Plus | Op::Minus` is two cases and
 /// one arm.
 #[test]
@@ -333,7 +314,7 @@ fn the_calculator_matches_the_pair() {
     );
 }
 
-/// **`E::V(..)` matches all of a variant's values** (ADR-349 D1), on one value
+/// **`E::V(..)` matches all of a variant's values** (ADR-patterns-v1 D35), on one value
 /// and on three, without `NK1253`'s count and with no case missing, and
 /// lowers to Rust's own `E::V(..)`.
 #[test]
@@ -352,8 +333,8 @@ fn a_rest_matches_a_whole_payload() {
     assert!(rust.contains("Held::Three(..)"), "{rust}");
 }
 
-/// **`NK1255`: no rest on a variant without values** (ADR-349 D2); a
-/// positional rest beside other parts is the remaining values (ADR-355 D3).
+/// **`NK1255`: no rest on a variant without values** (ADR-patterns-v1 D36); a
+/// positional rest beside other parts is the remaining values (ADR-patterns-v1 D44).
 #[test]
 fn a_rest_on_a_unit_variant_is_refused_and_beside_a_part_matches() {
     let nk1255 = |source: &str| -> Vec<nikaia::testing::check::Finding> {
@@ -378,7 +359,7 @@ fn a_rest_on_a_unit_variant_is_refused_and_beside_a_part_matches() {
     assert!(rust.contains("(.., z)"), "{rust}");
 }
 
-/// **A list pattern** (ADR-355 D1, D2, D5): a slice pattern over the subject,
+/// **A list pattern** (ADR-patterns-v1 D42, D43, D46): a slice pattern over the subject,
 /// the named rest Rust's `rest @ ..`.
 #[test]
 fn a_list_pattern_lowers_to_a_slice_pattern() {
@@ -392,7 +373,7 @@ fn a_list_pattern_lowers_to_a_slice_pattern() {
     assert!(rust.contains("[h, rest @ ..]"), "{rust}");
 }
 
-/// **An arm that keeps an element takes it** (ADR-355 D5, Part I 3.4, #622):
+/// **An arm that keeps an element takes it** (ADR-patterns-v1 D46, Part I 3.4, #622):
 /// over an owned list the slice lends it and the arm opens with its clone;
 /// over a lent list the element is a view, and keeping it is refused. **And
 /// a name only the guard reads** is copied out for the guard alone.
@@ -423,7 +404,7 @@ fn a_kept_element_is_taken_and_a_guard_reads_a_copy() {
     assert!(lent.iter().any(|f| f.code == "NK1102"), "{lent:#?}");
 }
 
-/// **`NK1258`: one `..` per pattern** (ADR-355 D4); **a list `match` needs
+/// **`NK1258`: one `..` per pattern** (ADR-patterns-v1 D45); **a list `match` needs
 /// `else`** (D5, `NK1151`).
 #[test]
 fn two_rests_and_a_list_match_without_else_are_refused() {
@@ -436,7 +417,7 @@ fn two_rests_and_a_list_match_without_else_are_refused() {
     assert!(open.iter().any(|f| f.code == "NK1151"), "{open:#?}");
 }
 
-/// **A named rest is a view** (ADR-355 D2): keeping it as a list is refused.
+/// **A named rest is a view** (ADR-patterns-v1 D43): keeping it as a list is refused.
 #[test]
 fn a_named_rest_cannot_be_kept_as_a_list() {
     let found = findings(

@@ -1,0 +1,51 @@
+// Known defect: A call three walks deep takes the copy of another turn of the outer walk (#5886)
+struct C {
+	n: i64,
+	m: i64,
+}
+
+struct A {
+	c: C,
+}
+
+struct B {
+	c: C,
+	d: i64,
+}
+
+struct Out {
+	x: A,
+	y: B,
+}
+
+fn count[T: Struct](_value: T) -> i64 {
+	let mut n = 0
+	for _ in T::fields {
+		n += 1
+	}
+	return n
+}
+
+fn show[T: Struct](value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					match q.ty::kind {
+						Struct(t) => {
+							for r in t::fields {
+								println(f"{p.name}.{q.name}.{r.name} {count(p.of(value))}")
+							}
+						},
+						else => println(q.name),
+					}
+				}
+			},
+			else => println(p.name),
+		}
+	}
+}
+
+fn main() throws {
+	show(Out { x: A { c: C { n: 1, m: 2 } }, y: B { c: C { n: 3, m: 4 }, d: 5 } })
+}

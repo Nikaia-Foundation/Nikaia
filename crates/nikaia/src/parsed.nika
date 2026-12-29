@@ -146,6 +146,7 @@ impl Parsed {
 			words: self.interner,
 			aliases: self.aliases,
 			items: self.program.items,
+			bare_ranges: self.program.bare_ranges,
 			package: self.package?.clone(),
 			spans: self.expr_spans,
 			viewed_arms: self.viewed_arms,
@@ -202,7 +203,7 @@ impl Parsed {
 				let mut said: String = ""
 				match read {
 					// Item by item: a large file's tree is long as one text.
-					compiler::Program { items, set_aside } => {
+					compiler::Program { items, set_aside, bare_ranges: _ } => {
 						for item in items {
 							said.push_str(compiler::walker_item(item))
 						}

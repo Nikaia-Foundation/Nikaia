@@ -46,7 +46,7 @@ pub fn split_mut(params: ref Vec[(bool, winnow_grammar::Symbol)]) -> (Vec[winnow
 }
 
 /// **A lambda's parameter that takes a tuple apart**
-/// ([ADR-358](../../../docs/specification/adr/adr-358.md) D5): `fn((k, v)) { … }`
+/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D51): `fn((k, v)) { … }`
 /// is a parameter under a name nobody can write and, put first in `body`,
 /// `let (k, v) = ` that name. Each unpack is the hidden name, the names and shape of
 /// the pattern (as a `let` holds them), and where the pattern was written. The
@@ -72,7 +72,7 @@ pub fn unpacked(
 	}
 }
 
-/// One name or a flat tuple keeps no shape (ADR-356): only a nested pattern
+/// One name or a flat tuple keeps no shape (ADR-patterns-v1): only a nested pattern
 /// carries one, so every reader that knew the flat form reads it unchanged.
 pub fn flat_shape(pattern: (Vec[winnow_grammar::Symbol], Vec[i64])) -> (Vec[winnow_grammar::Symbol], Vec[i64]) {
 	let (names, shape) = pattern
@@ -102,9 +102,9 @@ pub fn marked_names(whole: bool, marks: Vec[bool]) -> (bool, Vec[bool]) {
 
 /// A lambda from its parameters as written: a tuple pattern among them is a
 /// parameter under its hidden name, taken apart by a `let` first in the body
-/// (ADR-358 D5, `unpacked`). Each parameter is whether it is written `mut`,
+/// (ADR-patterns-v1 D51, `unpacked`). Each parameter is whether it is written `mut`,
 /// its name, and - for a tuple pattern - the names and shape the pattern
-/// binds and where it stands (ADR-358), and the type written after it, if
+/// binds and where it stands (ADR-patterns-v1), and the type written after it, if
 /// any (Part I 5.3, #2950).
 pub fn lambda(
 	params: Vec[(
@@ -271,6 +271,7 @@ pub fn fold_postfix(base: Expr, start: u32, tail: Vec[(Postfix, u32)]) -> Expr {
 						id: node_id::NodeId::parsed(),
 					},
 					inclusive: false,
+					dots: null,
 					id: node_id::NodeId::parsed(),
 				},
 				id: id,

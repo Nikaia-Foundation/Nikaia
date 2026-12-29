@@ -320,8 +320,8 @@ impl CheckState {
     pub(crate) fn labelled_with_its_comptime(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &str, span: &Span) {
         let found = match self.an_open_comptime_in(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut finding = match self.findings.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
-        finding.labels.push(CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(found.name.to_string()), text: format!("taken as a `{}` here", ty), main: true });
-        finding.labels.push(CheckLabel { span: found.at, word: nikaia_std::block::Text::from(found.name.to_string()), text: format!("`{}` is computed here", found.name), main: false });
+        finding.labels.push(CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(found.name.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 18 + nikaia_std::block::room(__nikaia_f0), "taken as a `{}` here", __nikaia_f0), main: true });
+        finding.labels.push(CheckLabel { span: found.at, word: nikaia_std::block::Text::from(found.name.to_string()), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.name] 19 + nikaia_std::block::room(__nikaia_f0), "`{}` is computed here", __nikaia_f0), main: false });
         self.findings.push(finding);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -5,7 +5,7 @@
 // part, to the `catch` around it or out of the function. A plain part makes
 // the markup as written.
 use std::cli
-use std::html
+use html
 
 fn page(at: i64, given: String) -> html::Raw throws {
     let name = cli::args().nth(at) ?? given

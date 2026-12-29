@@ -111,7 +111,7 @@ pub(crate) fn resolve_call<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r
         let contract = match check_scope_found(&world.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(name.to_string()), contract });
     }
-    let constructed = format!("{}::new", name);
+    let constructed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
     if world.own.functions.contains_key(nikaia_std::index::as_text(&constructed)) {
         let contract = match check_scope_found(&world.own.functions, &constructed) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(CheckResolved { key: nikaia_std::block::Text::from(constructed.to_string()), contract });

@@ -1,6 +1,6 @@
 // A field of what a `match` arm binds is given away inside the arm, wherever
 // it leaves: a keeping argument, a `push`, a `return` in a nested block, and
-// a `throw` (#4694, ADR-291).
+// a `throw` (#4694, ADR-patterns-v1).
 struct Kept {
 	any: bool,
 	list: Vec[i64],

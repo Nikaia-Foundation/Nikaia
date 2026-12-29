@@ -27,7 +27,7 @@ pub(crate) fn raw_sinks_allow_value(table: &str, key: &str, word: &str, text: &s
     let listed = value.starts_with('[') && value.ends_with(']') && !value.contains("\\");
     if !key.starts_with("untrusted-paths-") || !listed {
         let ways = if key.starts_with("untrusted-paths-") { "`true`, `false` or a list of sources" } else { "`true` or `false`" };
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in `{}` is {}, not `{}`.", key, table, ways, value)), &"raw_sinks_allow_value"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = table, __nikaia_f2 = ways, __nikaia_f3 = value] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` in `{}` is {}, not `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)), &"raw_sinks_allow_value"));
     }
     let mut words: Vec<String> = vec![];
     let mut at = 0;
@@ -35,9 +35,9 @@ pub(crate) fn raw_sinks_allow_value(table: &str, key: &str, word: &str, text: &s
         if at % 2 == 1 {
             if !contains(&raw_sinks_allow_sources(), piece) {
                 let expected = choices(&raw_sinks_allow_sources());
-                return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in `{}` lists `{}`, which is no source. The sources are: {}.", key, table, piece, expected)), &"raw_sinks_allow_value"));
+                return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = table, __nikaia_f2 = piece, __nikaia_f3 = expected] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` in `{}` lists `{}`, which is no source. The sources are: {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)), &"raw_sinks_allow_value"));
             }
-            words.push(format!("{}={}", word, piece));
+            words.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = piece] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}={}", __nikaia_f0, __nikaia_f1));
         }
         at += 1;
     }
@@ -47,11 +47,11 @@ pub(crate) fn raw_sinks_allow_value(table: &str, key: &str, word: &str, text: &s
 pub(crate) fn raw_sinks_allow_key(table: &str, key: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
     if key == "unsafe-pointers" {
         if table.starts_with("[allow.packages.") { return Ok(()); }
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("`unsafe-pointers` in `{}` admits nothing: a package's own pointer code needs no key. A dependency's is admitted under `[allow.packages.NAME]`.", table)), &"raw_sinks_allow_key"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = table] 140 + nikaia_std::block::room(__nikaia_f0), "`unsafe-pointers` in `{}` admits nothing: a package's own pointer code needs no key. A dependency's is admitted under `[allow.packages.NAME]`.", __nikaia_f0)), &"raw_sinks_allow_key"));
     }
     if !contains(&raw_sinks_allow_keys(), key) {
         let expected = choices(&raw_sinks_allow_keys());
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` has no key called `{}`. The keys are: {}.", table, key, expected)), &"raw_sinks_allow_key"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = table, __nikaia_f1 = key, __nikaia_f2 = expected] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` has no key called `{}`. The keys are: {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"raw_sinks_allow_key"));
     }
     Ok(())
 }
@@ -69,13 +69,13 @@ pub(crate) fn moved(key: &str) -> String {
 
 pub(crate) fn build_key(key: &str) -> Result<Switch, nikaia_std::error::Thrown<Refused>> {
     let gone = withdrawn(key);
-    if !gone.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in `[build]` is no longer supported: {}", key, gone)), &"build_key")); }
+    if !gone.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = gone] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` in `[build]` is no longer supported: {}", __nikaia_f0, __nikaia_f1)), &"build_key")); }
     if !contains(&known(), key) {
         let expected = choices(&known());
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("`[build]` has no key called `{}`. The keys are: {}.", key, expected)), &"build_key"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = expected] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`[build]` has no key called `{}`. The keys are: {}.", __nikaia_f0, __nikaia_f1)), &"build_key"));
     }
     let went = moved(key);
-    if !went.is_empty() { return Ok(Switch::Moved(format!("`{}` in `[build]` has moved to {}", key, went))); }
+    if !went.is_empty() { return Ok(Switch::Moved(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = went] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` in `[build]` has moved to {}", __nikaia_f0, __nikaia_f1))); }
     Ok(Switch::Kept)
 }
 
@@ -84,14 +84,14 @@ pub fn targets() -> Vec<String> { vec![String::from("x86_64-linux"), String::fro
 pub(crate) fn codegen_keys() -> Vec<String> { vec![String::from("opt-level"), String::from("lto"), String::from("codegen-units"), String::from("incremental"), String::from("debug")] }
 
 pub fn codegen_units(target: &str, units: Option<i64>, written: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
-    if nikaia_std::index::or(units, || 0) < 1 { return Err(nikaia_std::error::throwing(Refused::Because(format!("`codegen-units` in `[build.{}]` is a whole number from 1, the number of pieces rustc cuts each crate into, not `{}`.", target, written)), &"codegen_units")); }
+    if nikaia_std::index::or(units, || 0) < 1 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = written] 112 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`codegen-units` in `[build.{}]` is a whole number from 1, the number of pieces rustc cuts each crate into, not `{}`.", __nikaia_f0, __nikaia_f1)), &"codegen_units")); }
     Ok(())
 }
 
 pub(crate) fn codegen_table(target: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
     if !contains(&targets(), target) {
         let expected = choices(&targets());
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("`[build.{}]` isn't a machine Nikaia builds for. The machines are: {}.", target, expected)), &"codegen_table"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = expected] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`[build.{}]` isn't a machine Nikaia builds for. The machines are: {}.", __nikaia_f0, __nikaia_f1)), &"codegen_table"));
     }
     Ok(())
 }
@@ -99,7 +99,7 @@ pub(crate) fn codegen_table(target: &str) -> Result<(), nikaia_std::error::Throw
 pub(crate) fn codegen_key(target: &str, key: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
     if !contains(&codegen_keys(), key) {
         let expected = choices(&codegen_keys());
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("`[build.{}]` has no key called `{}`. The keys are: {}.", target, key, expected)), &"codegen_key"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = key, __nikaia_f2 = expected] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`[build.{}]` has no key called `{}`. The keys are: {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"codegen_key"));
     }
     Ok(())
 }
@@ -121,9 +121,9 @@ impl nikaia_std::block::DeepSize for DependencyShape {
 pub fn dependency(name: &str, typed: bool, kind: &str, has_path: bool, has_git: bool) -> Result<DependencyShape, nikaia_std::error::Thrown<Refused>> {
     if typed {
         if kind == "rust" { return Ok(DependencyShape::Rust); }
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `type = \"{}\"`, which isn't a kind of dependency Nikaia knows. The only one is `rust`, for a crate from crates.io.", name, kind)), &"dependency"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = kind] 131 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` has `type = \"{}\"`, which isn't a kind of dependency Nikaia knows. The only one is `rust`, for a crate from crates.io.", __nikaia_f0, __nikaia_f1)), &"dependency"));
     }
-    if has_path && has_git { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` says both a `path` and a `git`: a Nikaia package is in one place. Keep one of them.", name)), &"dependency")); }
+    if has_path && has_git { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 97 + nikaia_std::block::room(__nikaia_f0), "Dependency `{}` says both a `path` and a `git`: a Nikaia package is in one place. Keep one of them.", __nikaia_f0)), &"dependency")); }
     if has_path { return Ok(DependencyShape::Path); }
     if has_git { return Ok(DependencyShape::Git); }
     Ok(DependencyShape::Nikaia)
@@ -283,7 +283,7 @@ pub fn manifest_parse(items: &[ManifestItem]) -> Result<ManifestFile, nikaia_std
     let mut manifest = manifest_empty();
     for item in items.iter() {
         if item.section == "package" && !item.name.is_empty() && item.key.is_empty() {
-            if contains(&known(), &item.name) { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` is a `[build]` key, and `[package]` does not read it: move it under `[build]`.", item.name)), &"manifest_parse")); }
+            if contains(&known(), &item.name) { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item.name] 81 + nikaia_std::block::room(__nikaia_f0), "`{}` is a `[build]` key, and `[package]` does not read it: move it under `[build]`.", __nikaia_f0)), &"manifest_parse")); }
             manifest.package.insert(nikaia_std::block::Text::from(item.name.to_string()), nikaia_std::block::Text::from(item.text.to_string()));
         }
     }
@@ -319,14 +319,14 @@ pub fn manifest_parse(items: &[ManifestItem]) -> Result<ManifestFile, nikaia_std
 pub(crate) fn manifest_within(package: &collections::BTreeMap<String, String>, word: Option<String>) -> Result<Option<String>, nikaia_std::error::Thrown<Refused>> {
     if !package.contains_key("within") { return Ok(None); }
     let said = nikaia_std::index::or(word, || "".into());
-    if said != "std" { return Err(nikaia_std::error::throwing(Refused::Because(format!("`within` in `[package]` is `{}`, and the one package a package can be within is `std`: write `within = \"std\"`, or leave the key out.", nikaia_std::index::or(package.get("within"), || ""))), &"manifest_within")); }
+    if said != "std" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(package.get("within"), || "")] 132 + nikaia_std::block::room(__nikaia_f0), "`within` in `[package]` is `{}`, and the one package a package can be within is `std`: write `within = \"std\"`, or leave the key out.", __nikaia_f0)), &"manifest_within")); }
     Ok(Some(said))
 }
 
 pub(crate) fn manifest_described(package: &collections::BTreeMap<String, String>, word: Option<String>) -> Result<Option<String>, nikaia_std::error::Thrown<Refused>> {
     if !package.contains_key("described") { return Ok(None); }
     let said = nikaia_std::index::or(word, || "".into());
-    if said.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(format!("`described` in `[package]` is `{}`, and it takes the path of a ledger of described names, relative to the manifest: `described = \"described.contracts\"`.", nikaia_std::index::or(package.get("described"), || ""))), &"manifest_described")); }
+    if said.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(package.get("described"), || "")] 152 + nikaia_std::block::room(__nikaia_f0), "`described` in `[package]` is `{}`, and it takes the path of a ledger of described names, relative to the manifest: `described = \"described.contracts\"`.", __nikaia_f0)), &"manifest_described")); }
     Ok(Some(said))
 }
 
@@ -341,7 +341,7 @@ pub fn manifest_described_at(manifest: &ManifestFile) -> Result<Option<fs::Path>
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("`described` in `[package]` names {}, which can't be read: {}.", nikaia_std::fs::path::display(&(path)), error)), &"manifest_described_at")) },
     };
-    if !found.is_file() { return Err(nikaia_std::error::throwing(Refused::Because(format!("`described` in `[package]` names {}, which is not a file.", nikaia_std::fs::path::display(&(path)))), &"manifest_described_at")); }
+    if !found.is_file() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(path))] 55 + nikaia_std::block::room(__nikaia_f0), "`described` in `[package]` names {}, which is not a file.", __nikaia_f0)), &"manifest_described_at")); }
     Ok(Some(path))
 }
 
@@ -357,10 +357,10 @@ pub(crate) fn manifest_allow(items: &[ManifestItem]) -> Result<Vec<String>, nika
             key = nikaia_std::block::Text::from(item.name.to_string());
             word = nikaia_std::block::Text::from(item.name.to_string());
         } else if item.section == "allow.packages" && !item.key.is_empty() {
-            table = format!("[allow.packages.{}]", item.name);
+            table = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item.name] 17 + nikaia_std::block::room(__nikaia_f0), "[allow.packages.{}]", __nikaia_f0);
             key = nikaia_std::block::Text::from(item.key.to_string());
-            word = format!("{}:{}", item.name, item.key);
-        } else if item.section == "allow.packages" && !item.table { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in `[allow.packages]` is a table of keys, as `[allow.packages.{}]` with `untrusted-shell = true` under it.", item.name, item.name)), &"manifest_allow")); } else { continue; }
+            word = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item.name, __nikaia_f1 = item.key] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}:{}", __nikaia_f0, __nikaia_f1);
+        } else if item.section == "allow.packages" && !item.table { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item.name, __nikaia_f1 = item.name] 107 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` in `[allow.packages]` is a table of keys, as `[allow.packages.{}]` with `untrusted-shell = true` under it.", __nikaia_f0, __nikaia_f1)), &"manifest_allow")); } else { continue; }
         raw_sinks_allow_key(&table, &key)?;
         for one in raw_sinks_allow_value(&table, &key, &word, &item.text)? { allowed.push(one); }
     }
@@ -376,7 +376,7 @@ pub(crate) fn manifest_trust(items: &[ManifestItem]) -> Result<Vec<String>, nika
         let key = nikaia_std::block::Text::from(item.name.to_string());
         if !contains(&trust_keys(), &key) {
             let expected = choices(&trust_keys());
-            return Err(nikaia_std::error::throwing(Refused::Because(format!("`[trust]` has no key called `{}`. The keys are: {}.", key, expected)), &"manifest_trust"));
+            return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = expected] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`[trust]` has no key called `{}`. The keys are: {}.", __nikaia_f0, __nikaia_f1)), &"manifest_trust"));
         }
         let value = item.text.trim();
         if value == "true" {
@@ -386,13 +386,13 @@ pub(crate) fn manifest_trust(items: &[ManifestItem]) -> Result<Vec<String>, nika
         let listed = value.starts_with('[') && value.ends_with(']') && !value.contains("\\");
         if key != "files" || !listed {
             let ways = if key == "files" { "`true` or a list of directories, as `files = [\"data\"]`" } else { "`true`" };
-            return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in `[trust]` is {}, not `{}`. A source not named in `[trust]` is untrusted; leave the key out rather than write `false`.", key, ways, value)), &"manifest_trust"));
+            return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = ways, __nikaia_f2 = value] 119 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` in `[trust]` is {}, not `{}`. A source not named in `[trust]` is untrusted; leave the key out rather than write `false`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_trust"));
         }
         let mut at = 0;
         for piece in value.split("\"") {
             if at % 2 == 1 {
-                if piece.is_empty() || piece.split('/').any(|part| { part == ".." }) { return Err(nikaia_std::error::throwing(Refused::Because(format!("`files` in `[trust]` lists `{}`, which is no directory a program can be held to: an entry is a path without a `..` component, relative to where the program runs or absolute.", piece)), &"manifest_trust")); }
-                trusted.push(format!("files:{}", piece));
+                if piece.is_empty() || piece.split('/').any(|part| { part == ".." }) { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 171 + nikaia_std::block::room(__nikaia_f0), "`files` in `[trust]` lists `{}`, which is no directory a program can be held to: an entry is a path without a `..` component, relative to where the program runs or absolute.", __nikaia_f0)), &"manifest_trust")); }
+                trusted.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 6 + nikaia_std::block::room(__nikaia_f0), "files:{}", __nikaia_f0));
             }
             at += 1;
         }
@@ -407,7 +407,7 @@ pub(crate) fn manifest_races(items: &[ManifestItem]) -> Result<Vec<String>, nika
         let key = nikaia_std::block::Text::from(item.name.to_string());
         if !contains(&races_keys(), &key) {
             let expected = choices(&races_keys());
-            return Err(nikaia_std::error::throwing(Refused::Because(format!("`[races]` has no key called `{}`. The keys are: {}.", key, expected)), &"manifest_races"));
+            return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = expected] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`[races]` has no key called `{}`. The keys are: {}.", __nikaia_f0, __nikaia_f1)), &"manifest_races"));
         }
         let level = nikaia_std::index::or(match item.word.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -415,9 +415,9 @@ pub(crate) fn manifest_races(items: &[ManifestItem]) -> Result<Vec<String>, nika
         }, || "".into());
         if level != "allow" && level != "warn" && level != "deny" {
             let value = item.text.trim();
-            return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in `[races]` is `\"allow\"`, `\"warn\"` or `\"deny\"`, not `{}`. `allow` accepts the tasks that meet on it where the order can't change the meaning, `warn` accepts them with the warning NK2128, `deny` refuses them with NK2104.", key, value)), &"manifest_races"));
+            return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = value] 227 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` in `[races]` is `\"allow\"`, `\"warn\"` or `\"deny\"`, not `{}`. `allow` accepts the tasks that meet on it where the order can't change the meaning, `warn` accepts them with the warning NK2128, `deny` refuses them with NK2104.", __nikaia_f0, __nikaia_f1)), &"manifest_races"));
         }
-        levels.push(format!("{}:{}", key, level));
+        levels.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = level] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}:{}", __nikaia_f0, __nikaia_f1));
     }
     Ok(levels)
 }
@@ -468,14 +468,14 @@ pub(crate) fn manifest_libraries(items: &[ManifestItem]) -> Result<collections::
     for entry in items.iter() {
         if entry.section != "library" || entry.name.is_empty() || !entry.key.is_empty() { continue; }
         let name = nikaia_std::block::Text::from(entry.name.to_string());
-        if !entry.table { return Err(nikaia_std::error::throwing(Refused::Because(format!("`library.{}` is a table: `[library.{}]` with `pkg-config = \"{}\"`.", name, name, name)), &"manifest_libraries")); }
+        if !entry.table { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`library.{}` is a table: `[library.{}]` with `pkg-config = \"{}\"`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_libraries")); }
         for item in items.iter() {
             if item.section == "library" && item.name == name && !item.key.is_empty() && item.key != "pkg-config" {
                 let key = nikaia_std::block::Text::from(item.key.to_string());
-                return Err(nikaia_std::error::throwing(Refused::Because(format!("`[library.{}]` takes `pkg-config` and nothing else, not `{}`: the compiler forms the linker's arguments itself (Part III 13.4).", name, key)), &"manifest_libraries"));
+                return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = key] 123 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`[library.{}]` takes `pkg-config` and nothing else, not `{}`: the compiler forms the linker's arguments itself (Part III 13.4).", __nikaia_f0, __nikaia_f1)), &"manifest_libraries"));
             }
         }
-        let found_by = match manifest_word_at(items, "library", &name, "pkg-config") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("`[library.{}]` needs `pkg-config = \"<name>\"`: a library is found only through `pkg-config` (Part III 13.4).", name)), &"manifest_libraries")) };
+        let found_by = match manifest_word_at(items, "library", &name, "pkg-config") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 107 + nikaia_std::block::room(__nikaia_f0), "`[library.{}]` needs `pkg-config = \"<name>\"`: a library is found only through `pkg-config` (Part III 13.4).", __nikaia_f0)), &"manifest_libraries")) };
         out.insert(name, found_by);
     }
     Ok(out)
@@ -517,7 +517,7 @@ pub(crate) fn manifest_dependencies(items: &[ManifestItem]) -> Result<collection
         let has_git = value.table && manifest_text_at(items, "dependencies", &value.name, "git").is_some();
         let shape = dependency(&value.name, typed, nikaia_std::index::or(kind.as_deref(), || ""), has_path, has_git)?;
         let lowered = manifest_word_at(items, "dependencies", &value.name, "crate");
-        if lowered.is_some() && !has_path { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` says `crate`, which only a Nikaia package named by `path` can: it names the Cargo crate that package's Nikaia is already lowered into. Add its `path`, or remove `crate`.", value.name)), &"manifest_dependencies")); }
+        if lowered.is_some() && !has_path { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value.name] 183 + nikaia_std::block::room(__nikaia_f0), "Dependency `{}` says `crate`, which only a Nikaia package named by `path` can: it names the Cargo crate that package's Nikaia is already lowered into. Add its `path`, or remove `crate`.", __nikaia_f0)), &"manifest_dependencies")); }
         let cargo: Option<String> = match shape {
             DependencyShape::Nikaia => Some(manifest_by_version(items, value)?),
             _ => None,
@@ -538,26 +538,26 @@ pub(crate) fn manifest_by_version(items: &[ManifestItem], value: &ManifestItem) 
     let key = nikaia_std::block::Text::from(value.name.to_string());
     if !manifest_an_identifier(&key) {
         let word = nikaia_std::block::Text::from(key.replace('-', "_"));
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` is a Nikaia package by version, and its key is the name a `use` line writes, so it has to be an identifier. Write `{}`.", key, word)), &"manifest_by_version"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = word] 131 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` is a Nikaia package by version, and its key is the name a `use` line writes, so it has to be an identifier. Write `{}`.", __nikaia_f0, __nikaia_f1)), &"manifest_by_version"));
     }
-    let shapes = format!("A Nikaia package is named by a version (`{} = \"1.2\"`), by a table with `version`, by a `git` with its `rev`, or by a `path`; a Rust crate says `type = \"rust\"`.", key);
+    let shapes = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 161 + nikaia_std::block::room(__nikaia_f0), "A Nikaia package is named by a version (`{} = \"1.2\"`), by a table with `version`, by a `git` with its `rev`, or by a `path`; a Rust crate says `type = \"rust\"`.", __nikaia_f0);
     if !value.table {
-        if value.word.is_none() { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` is `{}`. {}", key, value.text, shapes)), &"manifest_by_version")); }
-        return Ok(format!("{{ package = \"nikaia_{}\", version = {} }}", key, value.text));
+        if value.word.is_none() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = value.text, __nikaia_f2 = shapes] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Dependency `{}` is `{}`. {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_by_version")); }
+        return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = value.text] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{{ package = \"nikaia_{}\", version = {} }}", __nikaia_f0, __nikaia_f1));
     }
-    let mut out = format!("{{ package = \"nikaia_{}\"", key);
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 23 + nikaia_std::block::room(__nikaia_f0), "{{ package = \"nikaia_{}\"", __nikaia_f0);
     let mut located = false;
     for item in items.iter() {
         if item.section != "dependencies" || item.name != key || item.key.is_empty() { continue; }
         if !contains(&by_version_keys(), &item.key) {
             let expected = choices(&by_version_keys());
-            return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has a key `{}`, which a Nikaia package by version doesn't take. Its keys are: {}.", key, item.key, expected)), &"manifest_by_version"));
+            return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = item.key, __nikaia_f2 = expected] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Dependency `{}` has a key `{}`, which a Nikaia package by version doesn't take. Its keys are: {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_by_version"));
         }
         located = located || item.key == "version";
-        out = format!("{}, {} = {}", out, item.key, item.text);
+        out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = item.key, __nikaia_f2 = item.text] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}, {} = {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
     }
-    if !located { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` says no `version`. {}", key, shapes)), &"manifest_by_version")); }
-    Ok(format!("{} }}", out))
+    if !located { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = shapes] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` says no `version`. {}", __nikaia_f0, __nikaia_f1)), &"manifest_by_version")); }
+    Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out] 2 + nikaia_std::block::room(__nikaia_f0), "{} }}", __nikaia_f0))
 }
 
 pub(crate) fn git_keys() -> Vec<String> { vec![String::from("git"), String::from("rev"), String::from("subdir")] }
@@ -567,20 +567,20 @@ pub(crate) fn manifest_git(items: &[ManifestItem], value: &ManifestItem) -> Resu
     let key = nikaia_std::block::Text::from(value.name.to_string());
     if !manifest_an_identifier(&key) {
         let word = nikaia_std::block::Text::from(key.replace('-', "_"));
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{}`.", key, word)), &"manifest_git"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = word] 129 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{}`.", __nikaia_f0, __nikaia_f1)), &"manifest_git"));
     }
-    let url = match manifest_word_at(items, "dependencies", &key, "git") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.", key)), &"manifest_git")) };
-    let form = format!("`{} = {{ git = \"{}\", rev = \"<the commit, 40 hex digits>\" }}`", key, url);
+    let url = match manifest_word_at(items, "dependencies", &key, "git") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 91 + nikaia_std::block::room(__nikaia_f0), "Dependency `{}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.", __nikaia_f0)), &"manifest_git")) };
+    let form = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = url] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{} = {{ git = \"{}\", rev = \"<the commit, 40 hex digits>\" }}`", __nikaia_f0, __nikaia_f1);
     for item in items.iter() {
         if item.section != "dependencies" || item.name != key || item.key.is_empty() { continue; }
-        if item.key == "tag" || item.key == "branch" { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` names a `{}`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write {}.", key, item.key, form)), &"manifest_git")); }
+        if item.key == "tag" || item.key == "branch" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = item.key, __nikaia_f2 = form] 145 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Dependency `{}` names a `{}`, which can be moved to other code after the fact; a Nikaia package by `git` is pinned to a commit, which cannot. Write {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_git")); }
         if !contains(&git_keys(), &item.key) {
             let expected = choices(&git_keys());
-            return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has a key `{}`, which a Nikaia package by `git` doesn't take. Its keys are: {}.", key, item.key, expected)), &"manifest_git"));
+            return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = item.key, __nikaia_f2 = expected] 89 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Dependency `{}` has a key `{}`, which a Nikaia package by `git` doesn't take. Its keys are: {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_git"));
         }
     }
-    let rev = match manifest_word_at(items, "dependencies", &key, "rev") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {}.", key, form)), &"manifest_git")) };
-    if !manifest_a_commit(&rev) { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `rev = \"{}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {}.", key, rev, form)), &"manifest_git")); }
+    let rev = match manifest_word_at(items, "dependencies", &key, "rev") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = form] 85 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {}.", __nikaia_f0, __nikaia_f1)), &"manifest_git")) };
+    if !manifest_a_commit(&rev) { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = rev, __nikaia_f2 = form] 140 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Dependency `{}` has `rev = \"{}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"manifest_git")); }
     let said = manifest_word_at(items, "dependencies", &key, "subdir");
     let subdir = match said {
         None => String::from(""),
@@ -601,10 +601,10 @@ pub(crate) fn manifest_a_commit(word: &str) -> bool {
 
 #[inline(always)]
 pub(crate) fn manifest_git_subdir(key: &str, written: &str) -> Result<String, nikaia_std::error::Thrown<Refused>> {
-    if written.starts_with('/') || written.starts_with("\\") || written.contains(':') { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `subdir = \"{}\"`, which isn't relative: `subdir` names the package's directory inside the repository, such as `subdir = \"nikaia\"`.", key, written)), &"manifest_git_subdir")); }
+    if written.starts_with('/') || written.starts_with("\\") || written.contains(':') { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = written] 149 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` has `subdir = \"{}\"`, which isn't relative: `subdir` names the package's directory inside the repository, such as `subdir = \"nikaia\"`.", __nikaia_f0, __nikaia_f1)), &"manifest_git_subdir")); }
     let mut out: String = String::from("");
     for part in written.split('/') {
-        if ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&("..")) || part.contains("\\") { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `subdir = \"{}\"`, which leaves the repository: `subdir` names a directory inside it, without `..`.", key, written)), &"manifest_git_subdir")); }
+        if ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&("..")) || part.contains("\\") { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = written] 115 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Dependency `{}` has `subdir = \"{}\"`, which leaves the repository: `subdir` names a directory inside it, without `..`.", __nikaia_f0, __nikaia_f1)), &"manifest_git_subdir")); }
         if part.is_empty() || ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&(".")) { continue; }
         if !out.is_empty() { out.push('/'); }
         out.push_str(part);
@@ -624,7 +624,7 @@ pub(crate) fn manifest_an_identifier(word: &str) -> bool {
 
 pub(crate) fn manifest_test_table(section: String, name: String, machine: bool) -> ManifestItem { ManifestItem { section, name, key: String::from(""), table: true, text: String::from(""), word: None, integer: None, machine } }
 
-pub(crate) fn manifest_test_word(section: String, name: String, key: String, word: String) -> ManifestItem { ManifestItem { section, name, key, table: false, text: format!("\"{}\"", word), word: Some(word), integer: None, machine: false } }
+pub(crate) fn manifest_test_word(section: String, name: String, key: String, word: String) -> ManifestItem { ManifestItem { section, name, key, table: false, text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0), word: Some(word), integer: None, machine: false } }
 
 pub(crate) fn manifest_test_value(section: String, name: String, key: String, text: String, integer: Option<i64>) -> ManifestItem { ManifestItem { section, name, key, table: false, text, word: None, integer, machine: false } }
 
@@ -636,7 +636,7 @@ pub(crate) fn manifest_test_refusal(items: &[ManifestItem]) -> String {
             return format!("{}", error);
         },
     };
-    format!("parsed {}", parsed.version)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parsed.version] 7 + nikaia_std::block::room(__nikaia_f0), "parsed {}", __nikaia_f0)
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -860,6 +860,19 @@ pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let items = vec![manifest_test_table(String::from("dependencies"), String::from(""), false), manifest_test_word(String::from("dependencies"), String::from("http_server"), String::from(""), String::from("1.2"))];
+    let manifest = match manifest_parse(&items) {
+        Ok(value) => value,
+        Err(_error) => {
+            if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
+            return Ok(());
+        },
+    };
+    match (&(nikaia_std::index::or((*nikaia_std::index::get(&manifest.dependencies, "http_server")).as_ref().and_then(|__nikaia_it| __nikaia_it.cargo.as_deref()), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "{ package = \"nikaia_http_server\", version = \"1.2\" }") { nikaia_std::abort::assertion_failed("assert((manifest.dependencies[\"http_server\"]?.cargo ?? \"\") == \"{ package = \\\"nikaia_http_server\\\", version = \\\"1.2\\\" }\")", None, &[("manifest.dependencies[\"http_server\"]?.cargo ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn manifest_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -882,5 +895,6 @@ pub(crate) fn manifest_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), s
         ("manifest::a_withdrawn_key_is_refused_saying_what_replaced_it", __nikaia_test_15),
         ("manifest::a_non_string_reaches_the_switch_that_can_explain_it", __nikaia_test_16),
         ("manifest::user_parallelism_is_refused_naming_user_pool", __nikaia_test_17),
+        ("manifest::a_package_by_version_is_renamed_for_cargo", __nikaia_test_18),
     ]
 }

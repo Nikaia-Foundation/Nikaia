@@ -225,11 +225,11 @@ impl nikaia_std::block::DeepSize for CxEntry {
 impl CxEntry {
     pub fn key(&self) -> String {
         let owner = match self.owner.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(self.name.to_string()) };
-        format!("{}::{}", owner, self.name)
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = self.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
     }
     pub fn written(&self) -> String {
         let owner = match self.owner.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(self.name.to_string()) };
-        format!("{}.{}", owner, self.name)
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = self.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)
     }
     pub(crate) fn of_a_record(&self, records: &[CxRecord]) -> bool {
         let owner = match self.owner.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -297,7 +297,7 @@ impl nikaia_std::block::DeepSize for CxCode {
 impl CxCode {
     pub fn pattern(&self, error: &str) -> String {
         let variant = match self.variant.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("_") };
-        format!("{}::{} {{ .. }}", error, variant)
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error, __nikaia_f1 = variant] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{} {{ .. }}", __nikaia_f0, __nikaia_f1)
     }
 }
 
@@ -306,12 +306,12 @@ pub(crate) fn cx_escaped(name: &str) -> String {
     let reserved: [&str; 28] = ["abstract", "async", "await", "become", "box", "const", "do", "dyn", "extern", "final", "gen", "loop", "macro", "mod", "move", "override", "priv", "ref", "static", "trait", "try", "type", "typeof", "unsafe", "unsized", "virtual", "where", "yield"];
     for word in reserved.iter() {
         let word = *word;
-        if word == name { return format!("r#{}", name); }
+        if word == name { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "r#{}", __nikaia_f0); }
     }
     nikaia_std::block::Text::from(name.to_string())
 }
 
-pub(crate) fn cx_not_yet(written: &str, what: &str) -> String { format!("`{}` is an entry point whose {} this compiler does not export yet: what is built is numbers, `bool`, `scalar` and an `enum` without payload in and out, text and bytes in and out, a run of numbers in, and a `pub struct` as a handle, of a function in `src/main.nika` (ADR-284 D5).", written, what) }
+pub(crate) fn cx_not_yet(written: &str, what: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = what] 274 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is an entry point whose {} this compiler does not export yet: what is built is numbers, `bool`, `scalar` and an `enum` without payload in and out, text and bytes in and out, a run of numbers in, and a `pub struct` as a handle, of a function in `src/main.nika` (ADR-284 D5).", __nikaia_f0, __nikaia_f1) }
 
 pub fn cx_nothing_exported() -> String { String::from("`artifact = \"c-library\"`, and the package exports nothing: write `pub extern fn` before a function C may call (ADR-284 D4).") }
 
@@ -412,7 +412,7 @@ pub(crate) fn cx_records(words: &winnow_grammar::InternerContext, items: &[Spann
                 let mut made: Vec<(String, CxPart)> = vec![];
                 made.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                     let field_name = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
-                    let at = cx_part(words, plains, &declared, &field.ty, &format!("{}.{}", ty, field_name))?;
+                    let at = cx_part(words, plains, &declared, &field.ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = field_name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))?;
                     made.push((field_name, at));
                 }
                 out.push(CxRecord { name: ty, fields: made, variants: vec![] });
@@ -432,15 +432,15 @@ pub(crate) fn cx_records(words: &winnow_grammar::InternerContext, items: &[Spann
                             positional = true;
                             let mut at = 0;
                             fields.reserve(types.iter().size_hint().0); for field_ty in types.iter() {
-                                let part = cx_part(words, plains, &declared, field_ty, &format!("{}::{}.{}", ty, variant_name, at))?;
-                                fields.push((format!("_{}", at), part));
+                                let part = cx_part(words, plains, &declared, field_ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant_name, __nikaia_f2 = at] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}.{}", __nikaia_f0, __nikaia_f1, __nikaia_f2))?;
+                                fields.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "_{}", __nikaia_f0), part));
                                 at += 1;
                             }
                         },
                         VariantFields::Named(named) => {
                             fields.reserve(named.iter().size_hint().0); for field in named.iter() {
                                 let field_name = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
-                                let part = cx_part(words, plains, &declared, &field.ty, &format!("{}::{}.{}", ty, variant_name, field_name))?;
+                                let part = cx_part(words, plains, &declared, &field.ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant_name, __nikaia_f2 = field_name] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}.{}", __nikaia_f0, __nikaia_f1, __nikaia_f2))?;
                                 fields.push((field_name, part));
                             }
                         },
@@ -666,13 +666,13 @@ pub(crate) fn cx_handled_structs(words: &winnow_grammar::InternerContext, items:
                 let mut made: Vec<CxShown> = vec![];
                 made.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
                     let variant_name = nikaia_std::block::Text::from(words.resolve(variant.name).to_string());
-                    let path = format!("{}::{}", ty, cx_escaped(&variant_name));
+                    let path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = cx_escaped(&variant_name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                     let mut pattern = nikaia_std::block::Text::from(path.to_string());
                     let mut fields: Vec<(String, String, Type)> = vec![];
                     match &variant.fields {
                         VariantFields::Unit => { },
                         VariantFields::Tuple(types) => {
-                            pattern = format!("{}(..)", path);
+                            pattern = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 4 + nikaia_std::block::room(__nikaia_f0), "{}(..)", __nikaia_f0);
                             let mut at: i64 = 0;
                             fields.reserve(types.iter().size_hint().0); for field in types.iter() {
                                 let mut places: Vec<&'static str> = vec![];
@@ -681,15 +681,15 @@ pub(crate) fn cx_handled_structs(words: &winnow_grammar::InternerContext, items:
                                     if other == at { places.push("__nikaia_v"); } else { places.push("_"); }
                                     other = unsafe { nikaia_std::proven::add::<i64>(other, 1) };
                                 }
-                                fields.push((format!("{}_{}", variant_name, at), format!("{}({})", path, nikaia_std::block::Text::from(places.join(", "))), field.clone()));
+                                fields.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = variant_name, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}_{}", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = nikaia_std::block::Text::from(places.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1), field.clone()));
                                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                             }
                         },
                         VariantFields::Named(named) => {
-                            pattern = format!("{} {{ .. }}", path);
+                            pattern = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 7 + nikaia_std::block::room(__nikaia_f0), "{} {{ .. }}", __nikaia_f0);
                             fields.reserve(named.iter().size_hint().0); for field in named.iter() {
                                 let label = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
-                                fields.push((format!("{}_{}", variant_name, label), format!("{} {{ {}: __nikaia_v, .. }}", path, cx_escaped(&label)), field.ty.clone()));
+                                fields.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = variant_name, __nikaia_f1 = label] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}_{}", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = cx_escaped(&label)] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {}: __nikaia_v, .. }}", __nikaia_f0, __nikaia_f1), field.ty.clone()));
                             }
                         },
                     }
@@ -840,3 +840,21 @@ pub(crate) fn cx_errno(target: &str, name: &str) -> i64 {
     if wasi { 25 } else { 84 }
 }
 
+pub(crate) fn cx_test_numbers(error: &'static str, target: &'static str) -> Vec<i64> { cx_std_codes(error, target).iter().map(|code| { code.number }).collect::<Vec<_>>() }
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match (&(cx_test_numbers("io::IoError", "x86_64-linux")), &(vec![2, 13, 84, 1000, 1001]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx_test_numbers(\"io::IoError\", \"x86_64-linux\") == [2, 13, 84, 1000, 1001])", None, &[("cx_test_numbers(\"io::IoError\", \"x86_64-linux\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[2, 13, 84, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(cx_test_numbers("io::IoError", "aarch64-linux")), &(vec![2, 13, 84, 1000, 1001]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx_test_numbers(\"io::IoError\", \"aarch64-linux\") == [2, 13, 84, 1000, 1001])", None, &[("cx_test_numbers(\"io::IoError\", \"aarch64-linux\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[2, 13, 84, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(cx_test_numbers("io::IoError", "wasm32-unknown")), &(vec![44, 2, 25, 1000, 1001]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx_test_numbers(\"io::IoError\", \"wasm32-unknown\") == [44, 2, 25, 1000, 1001])", None, &[("cx_test_numbers(\"io::IoError\", \"wasm32-unknown\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[44, 2, 25, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(cx_test_numbers("task::Crashed", "x86_64-linux")), &(vec![1100]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx_test_numbers(\"task::Crashed\", \"x86_64-linux\") == [1100])", None, &[("cx_test_numbers(\"task::Crashed\", \"x86_64-linux\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[1100]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(cx_std_codes("ConfigError", "x86_64-linux").is_empty()) { nikaia_std::abort::assertion_failed("assert(cx_std_codes(\"ConfigError\", \"x86_64-linux\").is_empty())", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn cexport_model_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("cexport_model::std_codes_are_the_target_s_errno_or_fixed", __nikaia_test_0),
+    ]
+}

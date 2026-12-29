@@ -1,0 +1,39 @@
+// The probe of #5904: the fatal error of a trait's method, called through a
+// bound under a `catch`, ends the program (ADR-345 D2).
+struct Bad {
+	n: i64,
+}
+
+impl Fatal for Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+trait Go {
+	fn go(ref self) -> i64 throws
+}
+
+struct A {
+	n: i64,
+}
+
+impl Go for A {
+	fn go(ref self) -> i64 throws {
+		throw Bad { n: 1 }
+	}
+}
+
+fn at[T: Go](t: T) throws {
+	let n = t.go() catch { 7 }
+	println(f"wrong {n}")
+}
+
+fn main() throws {
+	at(A { n: 1 }) catch {
+		Bad => println("ends")
+		else => println("wrong")
+	}
+}

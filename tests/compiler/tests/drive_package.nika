@@ -64,13 +64,14 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 	let work = bench.work.clone()
 	println(f"== {title}")
 	sh(work, "rm -f bin/ran")
+	let build = if sh(work, "cat bin/build") == "false" { "false" } else { "true" }
 	let mut all: Vec[String] = [
 		"run",
 		f"{root()}/scripts/drive.nika",
 		"--",
 		"--package-using",
 		"true",
-		"true",
+		build,
 		"true",
 	]
 	for a in args { all.push(a.clone()) }
@@ -80,12 +81,13 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 	).env(
 		"CARGO",
 		bench.cargo,
-	).env("NIKAIA_DRIVE_FREE_MB", "90000").run()
+	).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_COLLECT_WAIT", "0").run()
 	for line in out.stdout.split("\n") {
 		if line.starts_with("PACKAGE")
 			|| line.starts_with("QUEUE-")
 			|| line.starts_with("QUEUE regenerated")
-			|| line.starts_with("LOCAL RED ") {
+			|| line.starts_with("LOCAL RED ")
+			|| line.starts_with("LOCAL first ") {
 			println(named(work, line))
 		}
 	}
@@ -94,7 +96,7 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 		work,
 		"git for-each-ref --format='%(refname:lstrip=3) %(objectname)' refs/remotes/origin/queue/24.12 refs/remotes/origin/checked refs/remotes/origin/checked-at | tr '\\n' ' '",
 	)
-	println(f"exit {out.code}, steps run: {sh(work, "cat bin/ran 2> /dev/null | wc -l || true")}, on origin: {if on == "" { "nothing" } else { named(work, named(work, on)) }}")
+	println(f"exit {out.code}, steps run: {sh(work, "cat bin/ran 2> /dev/null | grep -v -c -e ' --version$' || true")}, on origin: {if on == "" { "nothing" } else { named(work, named(work, on)) }}")
 }
 
 fn main() throws {
@@ -125,10 +127,17 @@ fn main() throws {
 		stub.replace("WORK/", f"{work}/")
 			+ "echo 'stable-x - Update available : 1.0.0 (a 2020-01-01) -> 999.0.1 (b 2020-01-02)'\n",
 	)
+	// The tools a check needs are looked for before it.
+	fs::write(
+		"work/bin/rustc",
+		tmp,
+		f"#!/bin/sh\ncase \"$*\" in *target-libdir*) dirname \"$0\" ;; *) exec '{sh(work, "command -v rustc")}' \"$@\" ;; esac\n",
+	)
+	fs::write("work/bin/ssh-keygen", tmp, "#!/bin/sh\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
 	sh(
 		work,
-		f"touch bin/red bin/killed bin/during bin/built; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
+		f"touch bin/red bin/killed bin/during bin/built; echo true > bin/build; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
 	)
 	sh(
 		work,
@@ -156,6 +165,9 @@ fn main() throws {
 	sh(work, "echo x > left")
 	package(bench, "a file HEAD does not hold", ["24.12"])
 	sh(work, "rm left")
+	fs::write("work/bin/red", tmp, "--version")
+	package(bench, "a tool the check needs is missing", ["24.12"])
+	fs::write("work/bin/red", tmp, "")
 	package(bench, "a document changed, green, --no-push", ["--no-push", "24.12", "one"])
 	for step in ["check-adr-refs", "fmt --all", "digests", "--filter 'kept'", "check-of-the-project", "--test it -- --exact", "--test it -- accepted_sweep:: --ignored", "test --std", "page-examples", "unproved", "logic-sound", "perfgate.nika -- --running", "--workspace", "clippy -q", "wasm32", "ledgers.nika -- --check", "workgate", "pre-push", "toolchain install 999.0.1"] {
 		println(f"  {step}: {sh(work, f"grep -c -F -e \"{step.replace("'", "")}\" bin/ran || true")}")
@@ -169,6 +181,8 @@ fn main() throws {
 	sh(work, "echo repair > docs/repair; git add -A; git commit -q -m repair")
 	fs::write("work/bin/red", tmp, "unproved")
 	package(bench, "a red step", ["24.12"])
+	package(bench, "red again: that step first, and no other", ["24.12"])
+	println(sh(work, "sed \"s|'[^']*/|'|g; s| --allow.*||\" bin/ran"))
 	fs::write("work/bin/red", tmp, "check-of-the-project")
 	package(bench, "a test program the checker refuses", ["24.12"])
 	fs::write("work/bin/red", tmp, "")
@@ -203,11 +217,21 @@ fn main() throws {
 	fs::write("work/bin/built", tmp, "touch made\n")
 	package(bench, "a build leaves a new file", ["24.12", "two", "three"])
 	fs::write("work/bin/built", tmp, "")
-	sh(work, "git clean -q -f packages")
+	sh(work, "git clean -q -f packages; echo false > bin/build")
+	package(bench, "nothing builds: the lanes merged before are tried too", ["24.12", "two", "three"])
+	sh(work, "echo true > bin/build")
 	package(bench, "merged by hand, the rest goes on", ["24.12", "two", "three"])
 	println(f"built: {sh(work, "grep -c '^nikaia build$' bin/ran || true")} packages, the expected output: {sh(work, "cat tests/specification/EXPECTED.txt")}")
 	sh(work, "git checkout -q -B package origin/develop")
 	package(bench, "the branch is not HEAD's", ["24.12"])
+
+	// Two ledgers of unproved checks: the lower total of each kind.
+	sh(
+		work,
+		f"{lane}; lane nine docs/nikaia.unproved 'overflow 9\nindex 2'; lane ten docs/nikaia.unproved 'overflow 5\nindex 4'",
+	)
+	package(bench, "a conflict in a ledger of unproved checks", ["--no-push", "24.12-9", "nine", "ten"])
+	println(sh(work, "cat docs/nikaia.unproved; git checkout -q -B package origin/develop"))
 
 	// Scripts, their tests and documents: develop's green answers for the rest.
 	sh(
@@ -222,4 +246,27 @@ fn main() throws {
 	fs::write("work/bin/red", tmp, "")
 	sh(work, "git rm -q packages/logic-sound/a; git commit -q -m 'a package file deleted'")
 	package(bench, "a file of a package deleted beside it", ["--no-push", "24.12-2"])
+
+	// The marked states: too few, then enough. Each mark has a second of its
+	// own, as the one marked first is taken first.
+	let mark = "mark() { sha=$(git rev-parse origin/queue/$1); at=$(git commit-tree -m \"checked lane $sha $(git rev-parse origin/develop)\" $(git hash-object -t tree -w /dev/null)); git push -q -f origin $sha:refs/heads/checked/$1 $at:refs/heads/checked-at/$1; }"
+	sh(
+		work,
+		f"{lane}; {mark}; git checkout -q -B package origin/develop; for l in four five six; do lane $l docs/$l $l; done; git fetch -q origin; GIT_COMMITTER_DATE=\"@$(($(date +%s) - 60)) +0000\" mark four",
+	)
+	package(bench, "collect: one marked state", ["--no-push", "--collect", "24.12-3"])
+	sh(
+		work,
+		f"{mark}; GIT_COMMITTER_DATE=\"@$(($(date +%s) - 40)) +0000\" mark five; GIT_COMMITTER_DATE=\"@$(($(date +%s) - 20)) +0000\" mark six",
+	)
+	package(bench, "collect: three marked states", ["--no-push", "--collect", "24.12-3"])
+	println(sh(work, "ls docs | tr '\\n' ' '"))
+
+	// What the tree holds already does not count, and a mark over a day old is
+	// named, not taken.
+	sh(
+		work,
+		f"{lane}; {mark}; for l in seven eight; do lane $l docs/$l $l; done; git fetch -q origin; mark seven; GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' mark eight",
+	)
+	package(bench, "collect: three held, one new, one old", ["--no-push", "--collect", "24.12-4"])
 }

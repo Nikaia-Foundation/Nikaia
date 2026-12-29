@@ -1,0 +1,8 @@
+// A bare range kept in a name includes its end, and is warned of for not
+// saying so (`NK1434`, ADR-patterns-v1 D29).
+fn main() throws {
+	let r = 0..3 // the numbers
+	for i in r {
+		println(f"{i}")
+	}
+}

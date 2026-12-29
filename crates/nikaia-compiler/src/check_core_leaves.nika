@@ -2058,6 +2058,61 @@ fn check_core_holes_an_empty_element(
 	return (at, held)
 }
 
+/// A hole's room (`CheckFacts.format_rooms`): text, whose length is asked
+/// when it is written.
+comptime HOLE_ROOM_TEXT: i64 = -1
+/// A hole whose type this walk does not know; another walk may.
+comptime HOLE_ROOM_OPEN: i64 = -2
+/// A hole with no bound: a float, a value with a text form of its own, a spec.
+comptime HOLE_ROOM_NONE: i64 = -3
+
+/// **The most bytes a hole's value is written in** (#4772): 20 for a whole
+/// number (`i64`'s least and `u64`'s greatest), and 40 for one of 128 bits.
+fn check_core_hole_room(held: ref Ty, spec: String?) -> i64 {
+	if spec != null {
+		return HOLE_ROOM_NONE
+	}
+	let read = held.unseen()
+	if is_text_type(read) {
+		return HOLE_ROOM_TEXT
+	}
+	return match read {
+		Ty::Unknown => HOLE_ROOM_OPEN,
+		Ty::OpenInteger => 20,
+		Ty::Named { name, args, .. } => if !args.is_empty() {
+			HOLE_ROOM_NONE
+		} else if name == "bool" {
+			5
+		} else if name == "scalar" {
+			4
+		} else if name == "i128" || name == "u128" {
+			40
+		} else if is_whole_number(name) {
+			20
+		} else {
+			HOLE_ROOM_NONE
+		},
+		else => HOLE_ROOM_NONE,
+	}
+}
+
+/// **What two walks of one literal say of its holes**: a type one of them did
+/// not know is the other's, and two that differ (a body checked once for each
+/// copy of it) leave the hole without a bound.
+fn check_core_rooms_met(before: ref Vec[i64], now: ref Vec[i64]) -> Vec[i64] {
+	let mut met: Vec[i64] = []
+	for (a, b) in before.iter().zip(now.iter()) {
+		met.push(if a == b || b == HOLE_ROOM_OPEN {
+			a
+		} else if a == HOLE_ROOM_OPEN {
+			b
+		} else {
+			HOLE_ROOM_NONE
+		})
+	}
+	return met
+}
+
 fn check_core_holes[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2086,6 +2141,7 @@ fn check_core_holes[H: CheckHost](
 	// **Every hole text, with no spec and no bound name** (#2405): the
 	// literal compared with a text is checked in place.
 	let mut all_text = interpolated
+	let mut rooms: Vec[i64] = []
 	// The types put in, for `check --walk`.
 	let mut parts_seen: Vec[String] = []
 	for spec in specs {
@@ -2131,6 +2187,7 @@ fn check_core_holes[H: CheckHost](
 		state.scope.pop()
 		if index < specs.len() {
 			state.a_collection_in_a_hole(world, hole, held, specs[index], span)
+			rooms.push(check_core_hole_room(held, specs[index]))
 		}
 		names.push(check_core_is_a_path(held))
 		if interpolated && state.facts.walk.on {
@@ -2160,6 +2217,11 @@ fn check_core_holes[H: CheckHost](
 	}
 	if all_text {
 		state.facts.text_formats.insert(at)
+	}
+	if !rooms.is_empty() {
+		let key = id_of(literal) as i64
+		let before = state.facts.format_rooms.get(key)?.clone() ?? rooms.clone()
+		state.facts.format_rooms.insert(key, check_core_rooms_met(before, rooms))
 	}
 	if interpolated && state.facts.walk.on {
 		check_steps_worked_out(state, CheckCalc::Text(parts_seen))
@@ -2255,6 +2317,14 @@ fn check_core_lambda[H: CheckHost](
 		caught: false,
 		promised: promised.clone(),
 	}
+	// **Handing code over calls nothing** (ADR-351 D2, #5911): under a type
+	// that says `throws` the failure is the code's, met where it is called.
+	let was_value = state.flow.fails_as_a_value
+	let enclosing: CheckGuarded? = state.flow.guarded?.clone()
+	if promised.met_at_call {
+		state.flow.fails_as_a_value = true
+		state.flow.guarded = null
+	}
 	let outer = check_core_lambda_enter(state)
 	let walked = check_core_block(state, world, host, body)
 	state.a_map_read_handed_back(world, walked, body)
@@ -2262,6 +2332,10 @@ fn check_core_lambda[H: CheckHost](
 	let tail = check_core_lambda_leave(state, outer, walked, body)
 	if state.flow.last_lambda_returns.len() > 0 {
 		state.flow.lambda_gives.insert(id, state.flow.last_lambda_returns.clone())
+	}
+	if promised.met_at_call {
+		state.flow.fails_as_a_value = was_value
+		state.flow.guarded = enclosing
 	}
 	let seen: CheckHanded? = state.handed_over?.clone()
 	state.handed_over = outer_handed
@@ -2750,11 +2824,16 @@ fn check_core_returned_for_nothing(mut state: CheckState, found: ref Ty, span: r
 /// it, which is no `return` or another one.
 fn check_core_a_return_lent(
 	mut state: CheckState,
+	world: ref CheckWorld,
 	given: ref Expr,
 	span: ref Span,
 	in_an_expression: bool,
 ) sync {
-	if in_an_expression {
+	if state.a_name_of_a_part_that_may_change(world, check_peeled(given)) {
+		// **A part a `match` bound in a `mut` place is a `&mut` below**: what
+		// it points to is lent, since a view of the name ends with the arm.
+		state.facts.lent_heads.insert(node_key(check_peeled(given)))
+	} else if in_an_expression {
 		state.facts.lent_reads.insert(node_key(given))
 	} else {
 		state.facts.lent_returns.insert(span.start as i64)
@@ -2794,7 +2873,7 @@ fn check_core_returns[H: CheckHost](
 			lending = ty == a_string_type()
 		}
 		if lending {
-			check_core_a_return_lent(state, given, span, in_an_expression)
+			check_core_a_return_lent(state, world, given, span, in_an_expression)
 		}
 		match given {
 			Expr::Unary { op, expr, .. } => {
@@ -2818,6 +2897,8 @@ fn check_core_returns[H: CheckHost](
 		}
 		// **A vector made for the result is of the result's type** (ADR-377
 		// D3), as a lambda handed back is.
+		let result = state.expected?.clone()
+		check_core_call_placed(state, given, result)
 		if check_core_call_wanted(world, given, state.expected) != null {
 			closure = true
 		}
@@ -2868,7 +2949,7 @@ fn check_core_returns[H: CheckHost](
 		if !lending
 			&& state.a_made_element_lent(world, given, state.expected?.clone() ?? Ty::Unknown) {
 			lending = true
-			check_core_a_return_lent(state, given, span, in_an_expression)
+			check_core_a_return_lent(state, world, given, span, in_an_expression)
 		}
 		// **A `T?` lent into a `ref T?` result is the option of a view**
 		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
@@ -2943,6 +3024,7 @@ fn check_core_returns[H: CheckHost](
 	}
 	if !lending && !refused && !expected.is_a_view() && value != null {
 		state.a_proved_base_given_back(world, value ?? return, found)
+		state.a_lent_base_given_back(world, value ?? return, found, span)
 	}
 	if !lending && !refused && value != null {
 		let given = value ?? return

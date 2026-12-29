@@ -5,3 +5,4 @@ bounds in tests/a_split_collected_is_one_piece_at_least.nika: 6 indexes, 6 prove
     31  place[0]  proved
     37  parts[0]  proved
     46  again[0]  proved
+  derived  place: 1 < rows.len(), proved at the calls on lines 53

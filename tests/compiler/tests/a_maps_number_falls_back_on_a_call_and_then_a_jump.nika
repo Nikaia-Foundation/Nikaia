@@ -1,0 +1,26 @@
+// The number a map holds is read out of it where the fallback is another `??`
+// that ends in a jump: each arm is the number, not a view of it (#456).
+
+use std::collections
+
+fn other(n: i64) -> i64? {
+	return if n > 0 { n } else { null }
+}
+
+fn read(m: collections::BTreeMap[i64, i64], n: i64) -> i64? {
+	let got = m[n] ?? other(n) ?? return null
+	return got + 1
+}
+
+fn plain(m: collections::BTreeMap[i64, i64], n: i64) -> i64 {
+	return m[n] ?? other(n) ?? 7
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	m.insert(1, 10)
+	println(read(m, 1) ?? 0)
+	println(read(m, 2) ?? 0)
+	println(read(m, -1) ?? 0)
+	println(plain(m, -1))
+}

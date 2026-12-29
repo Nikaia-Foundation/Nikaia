@@ -1,0 +1,1280 @@
+// packages/parser-generator/runtime/error.nika
+//
+// **The error a generated parser reports, and which of two it keeps** (#3932,
+// step 1 of #3931): winnow-grammar's `winnow-grammar-rt/src/error.rs` in
+// Nikaia, with the `Lines` of its `rt/reader.rs`. Nothing calls it yet; the
+// engine switches to it in a later step of #3931.
+//
+// Of two errors the better one is chosen by **progress, then priority, then
+// aggregation**: whoever got further was closer to what was meant, at one place
+// the higher priority speaks, and on a tie the expectations are joined.
+//
+// **No stream is named here.** What Rust's functions read off winnow's stream
+// is two parameters: the offset of the current position, and the bytes left
+// from there. What hands an error to a parse's context (`record`,
+// `record_if_begun`, `keep`) comes with the context (#5897).
+//
+// **`Diagnostics` has no constant and no default body**: `recording()` is a
+// function, and each `impl` writes every method.
+
+/// An ordinary parse error.
+pub comptime PRIO_NORMAL: u8 = 0
+/// A labelled alternative (`# "…"`) failed at its boundary.
+pub comptime PRIO_LABELED: u8 = 10
+/// The expectations of several alternatives, joined (`expected one of: …`).
+pub comptime PRIO_AGGREGATED: u8 = 20
+/// `fail("…")`: beats everything else at the same position.
+pub comptime PRIO_STRUCTURAL: u8 = 50
+
+/// How many bytes `next_word` looks at.
+comptime WORD_LOOK: i64 = 64
+
+/// **What an error's position says**: its line and column, or its byte offset
+/// and column. It changes the message alone, never the parse; with `Offsets` a
+/// stream need not count the newlines in what it drops.
+pub enum Positions {
+	/// `at line L, column C`, what a parse says unless it asks otherwise.
+	Lines,
+	/// `at byte N, column C`, `N` counted from 0 at the start of the input;
+	/// the line is shown under it with a blank gutter.
+	Offsets,
+}
+
+impl Positions {
+	/// Whether a stream must count the lines it drops for this.
+	pub fn counts_lines(self) -> bool sync {
+		return match self {
+			Positions::Lines => true,
+			Positions::Offsets => false,
+		}
+	}
+}
+
+/// **The line an error of a stream is on**, taken while the stream still had it.
+pub struct Excerpt {
+	/// Counted from 1; 0 where the stream counted no lines
+	/// (`Positions::Offsets`), and the byte offset is said instead.
+	pub line: i64,
+	/// Counted from 1 in scalars, or in bytes where the line began in input the
+	/// stream had already dropped (`truncated`).
+	pub column: i64,
+	/// The line without its ending, from its start or from the oldest byte the
+	/// stream still had; U+FFFD stands where it is not UTF-8.
+	pub text: String,
+	/// The byte in `text` the error is at, the start of a scalar.
+	pub at: i64,
+	/// The line began before `text`, in input the stream had dropped. Shown
+	/// with a leading `…`.
+	pub truncated: bool,
+}
+
+/// **What a parse error knows**: what the choice between two errors reads, and
+/// what the message says.
+pub struct ErrorCore {
+	/// The byte where things went wrong. Of two errors the further one wins.
+	pub offset: i64,
+	/// What was expected there, in display form, each once.
+	pub expected: Vec[String],
+	/// A text of its own (`fail("…")`, an action's), said instead of what was
+	/// expected.
+	pub message: String?,
+	/// What stood there, the next word or scalar; `null` at the end of input.
+	pub found: String?,
+	/// The rules the error occurred in, the innermost first. Only shown.
+	pub rule_stack: Vec[String],
+	/// The rank among errors at one position, one of the `PRIO_*`.
+	pub priority: u8,
+	/// The parse failed and nothing else is known: no position, no expectation.
+	pub undiagnosed: bool,
+	/// What would also have been accepted and is not required: the expectations
+	/// of an `x?`, and of a repetition that had enough.
+	pub also: Vec[String],
+	/// The grammar would have accepted more here and does not insist.
+	pub optional: bool,
+	/// It came from inside a `peek(…)` or a `not(…)`, which demand nothing, so
+	/// it is never recorded.
+	pub lookahead: bool,
+	/// It came from the whitespace skip, which ranks below every other optional
+	/// continuation.
+	pub trivia: bool,
+	/// Where the attempt that gave this error began, if it was recorded and not
+	/// returned. Of two requirements at one offset the one open longer is the
+	/// structure the reader is inside.
+	pub begun_at: i64?,
+	/// The byte at `offset`, if the error is that it is not UTF-8. The message
+	/// is made of it when it is read, so it stays right where the offset moves.
+	pub invalid_utf8: u8?,
+	/// The line the error is on, for an input that is gone when it is read.
+	pub excerpt: Excerpt?,
+	/// An action refused what was matched and ended the parse with that: nothing
+	/// recorded on the way competes with it.
+	pub decided: bool,
+	/// The pattern matched and what it matched was refused, so the attempt began
+	/// even where the error sits at its start.
+	pub matched: bool,
+}
+
+/// What an error without content reads as: undiagnosed, with nothing known.
+fn nothing() -> ErrorCore sync {
+	return ErrorCore {
+		offset: 0,
+		expected: [],
+		message: null,
+		found: null,
+		rule_stack: [],
+		priority: PRIO_NORMAL,
+		undiagnosed: true,
+		also: [],
+		optional: false,
+		lookahead: false,
+		trivia: false,
+		begun_at: null,
+		invalid_utf8: null,
+		excerpt: null,
+		decided: false,
+		matched: false,
+	}
+}
+
+/// **What a parse fails with.** An error nobody will read has no content:
+/// `core` is `null`, which is what the fast pass makes, where only *that* the
+/// parse failed counts. It reads as undiagnosed with nothing known.
+pub struct ParseError {
+	pub core: ErrorCore?,
+}
+
+impl Error for ParseError {
+	/// The headline and the rules, without the position: whoever has the
+	/// source calls `render`.
+	fn message(self) -> String {
+		let mut out = self.headline()
+		push_rules(out, self)
+		return out
+	}
+}
+
+/// What `merge` reads of an error, taken before either is given away.
+struct Rank {
+	decided: bool,
+	offset: i64,
+	optional: bool,
+	trivia: bool,
+	begun_at: i64?,
+	priority: u8,
+	/// It expects something and has no message.
+	plain: bool,
+}
+
+impl ParseError {
+	/// **An error at the current position**: `offset`, with `rest` the bytes
+	/// left from there.
+	pub fn from_stream(offset: i64, rest: Bytes) -> ParseError sync {
+		let mut core = nothing()
+		core.offset = offset
+		core.found = next_word(rest)
+		core.undiagnosed = false
+		return ParseError { core: core }
+	}
+
+	/// What a step of a deferring stream returns where its caller must read
+	/// first: no failure, and nothing on the way out looks into it.
+	pub fn waiting() -> ParseError sync {
+		return ParseError { core: null }
+	}
+
+	/// The error of a fast pass that was not diagnosed: the parse failed, and
+	/// that is all that is known. `render` says the message alone.
+	pub fn undiagnosed() -> ParseError sync {
+		let mut core = nothing()
+		core.message = "parse failed; diagnostics are off"
+		return ParseError { core: core }
+	}
+
+	/// The content, given away.
+	fn into_core(keep self) -> ErrorCore sync {
+		return self.core ?? nothing()
+	}
+
+	/// Whether nothing is known but that the parse failed.
+	pub fn is_undiagnosed(self) -> bool sync {
+		return self.core?.undiagnosed ?? true
+	}
+
+	/// Appends an expectation, unless it is already there.
+	pub fn add_expected(keep self, what: String) -> ParseError sync {
+		let mut e = self
+		if e.core != null {
+			add_new(e.core.expected, what)
+		}
+		return e
+	}
+
+	/// Sets the message.
+	pub fn with_message(keep self, keep message: String) -> ParseError sync {
+		let mut e = self
+		if e.core != null {
+			e.core.message = message
+		}
+		return e
+	}
+
+	/// Sets the priority.
+	pub fn with_priority(keep self, priority: u8) -> ParseError sync {
+		let mut e = self
+		if e.core != null {
+			e.core.priority = priority
+		}
+		return e
+	}
+
+	/// Marks this error as an action's refusal, for an action that places it
+	/// itself. At the current position `Diagnostics::refusal` is all it takes.
+	pub fn decided(keep self) -> ParseError sync {
+		let mut e = self
+		if e.core != null {
+			e.core.decided = true
+		}
+		return e
+	}
+
+	/// An error whose parse went on past it decided nothing: a refusal that
+	/// came back as a backtrack ranks like any other error.
+	pub fn undecided(keep self) -> ParseError sync {
+		let mut e = self
+		if e.core != null {
+			e.core.decided = false
+		}
+		return e
+	}
+
+	/// Puts a rule's name on the stack, when an outer rule passes the error on.
+	/// The name that is already last is not put there again.
+	pub fn push_rule(mut self, rule: String) sync {
+		if self.core == null {
+			self.core = nothing()
+		}
+		if self.core != null
+			&& (self.core.rule_stack.is_empty() || (self.core.rule_stack.last() ?? "") != rule) {
+			self.core.rule_stack.push(rule.clone())
+		}
+	}
+
+	fn rank(self) -> Rank sync {
+		return Rank {
+			decided: self.core?.decided ?? false,
+			offset: self.core?.offset ?? 0,
+			optional: self.core?.optional ?? false,
+			trivia: self.core?.trivia ?? false,
+			begun_at: self.core?.begun_at,
+			priority: self.core?.priority ?? PRIO_NORMAL,
+			plain: self.core?.message == null && !(self.core?.expected?.is_empty() ?? true),
+		}
+	}
+
+	/// **The more informative of two competing errors**, by the first of these
+	/// that tells them apart:
+	///
+	/// 1. a refusal (`decided`), wherever the other one got to;
+	/// 2. progress: whoever got further;
+	/// 3. a requirement before an optional continuation, and any other optional
+	///    continuation before the whitespace skip;
+	/// 4. of two that were recorded, the one that began earlier;
+	/// 5. the priority: `fail`, joined expectations, a label, anything else.
+	///    One more plain expectation joins a joined one instead of losing to it.
+	///
+	/// On a tie the two become one: `expected one of: …`. What the loser of 3 to
+	/// 5 would have accepted is kept in `also`, for the note under the message.
+	pub fn merge(keep self, keep other: ParseError) -> ParseError sync {
+		let a = self.rank()
+		let b = other.rank()
+		if a.decided != b.decided {
+			return if a.decided { self } else { other }
+		}
+		if a.offset != b.offset {
+			return if a.offset > b.offset { self } else { other }
+		}
+		if a.optional != b.optional {
+			return if b.optional { self.absorbing(other) } else { other.absorbing(self) }
+		}
+		if a.trivia != b.trivia {
+			return if b.trivia { self.absorbing(other) } else { other.absorbing(self) }
+		}
+		let mine = a.begun_at ?? 0
+		let theirs = b.begun_at ?? 0
+		if a.begun_at != null && b.begun_at != null && mine != theirs {
+			return if mine < theirs { self.absorbing_also(other) } else {
+				other.absorbing_also(self)
+			}
+		}
+		if a.priority != b.priority && !joins(a, b) && !joins(b, a) {
+			return if a.priority > b.priority { self.absorbing_also(other) } else {
+				other.absorbing_also(self)
+			}
+		}
+		return self.joined(other)
+	}
+
+	/// The two of a tie as one: the expectations of both, the first message,
+	/// and the stack of the later one.
+	fn joined(keep self, keep other: ParseError) -> ParseError sync {
+		let mut core = self.into_core()
+		let theirs = other.into_core()
+		for what in theirs.also {
+			add_new(core.also, what)
+		}
+		for what in theirs.expected {
+			add_new(core.expected, what)
+		}
+		if core.message == null {
+			core.message = theirs.message
+		}
+		if !theirs.rule_stack.is_empty() {
+			core.rule_stack = theirs.rule_stack
+		}
+		if core.expected.len() > 1 {
+			core.priority = core.priority.max(PRIO_AGGREGATED)
+		}
+		return ParseError { core: core }
+	}
+
+	/// Takes over what `other` would have accepted, as a note. `self` is the
+	/// requirement and keeps its message and its priority: a message of `other`
+	/// would hide it. The stack is the later one's, as in every merge, for where
+	/// the parse was does not depend on which of the two speaks.
+	fn absorbing(keep self, keep other: ParseError) -> ParseError sync {
+		let theirs = other.into_core()
+		let taken = self.noting(theirs.expected, theirs.also)
+		if theirs.rule_stack.is_empty() {
+			return taken
+		}
+		let mut core = taken.into_core()
+		core.rule_stack = theirs.rule_stack
+		return ParseError { core: core }
+	}
+
+	/// `absorbing` where rank already chose which one speaks: the stack too
+	/// stays its own.
+	fn absorbing_also(keep self, keep other: ParseError) -> ParseError sync {
+		let theirs = other.into_core()
+		return self.noting(theirs.expected, theirs.also)
+	}
+
+	/// Notes in `also` what this error does not name yet. An error without
+	/// content stays so where there is nothing to note.
+	fn noting(keep self, expected: Vec[String], also: Vec[String]) -> ParseError sync {
+		if expected.is_empty() && also.is_empty() {
+			return self
+		}
+		let mut core = self.into_core()
+		for what in expected.iter().chain(also.iter()) {
+			if !core.expected.contains(what) {
+				add_new(core.also, what)
+			}
+		}
+		return ParseError { core: core }
+	}
+
+	/// **What would also have been accepted here**, sorted. Whitespace is left
+	/// out: the skip has already taken all there was, and more of it only moves
+	/// the same failure along.
+	pub fn also_possible(self) -> Vec[String] sync {
+		return match self.core {
+			null => [],
+			core => also_possible(core),
+		}
+	}
+
+	/// **The first line of the message**, without position and rules.
+	pub fn headline(self) -> String sync {
+		return match self.core {
+			null => headline(nothing()),
+			core => headline(core),
+		}
+	}
+
+	/// **Line and column, counted from 1**, of the error in `source`, a text's
+	/// `bytes` or a byte input. In one that is not UTF-8 the column counts the
+	/// scalars of the line as it is shown.
+	pub fn line_column(self, source: Bytes) -> (i64, i64) sync {
+		let offset = self.core?.offset ?? 0
+		let text = source.text() catch {
+			else => {
+				let line = line_shown(source, offset)
+				return (line.line, line.column)
+			},
+		}
+		return line_column(text, offset)
+	}
+
+	/// **The whole message with its position**, as a person should see it: the
+	/// headline with line and column, the line with a caret under what was
+	/// found, what would also have been possible, and the rules.
+	///
+	/// ```text
+	/// expected `}`; found unexpected token `temp` at line 3, column 5
+	///    3 |     temp: f64,
+	///            ^^^^
+	/// note: also possible here: `,`
+	/// in struct_item
+	/// ```
+	///
+	/// `source` is the input, a text's `bytes` or a byte input. One that is not
+	/// UTF-8 is shown with U+FFFD for what is no text.
+	pub fn render(self, source: Bytes) -> String sync {
+		let mut out = self.headline()
+		if self.is_undiagnosed() {
+			return out
+		}
+		let offset = self.core?.offset ?? 0
+		let text = source.text() catch {
+			else => {
+				let line = line_shown(source, offset)
+				out.push_str(f" at line {line.line}, column {line.column}\n")
+				out.push_str(caret_line(line.text, line.line, line.at, 1))
+				self.push_notes(out)
+				return out
+			},
+		}
+		let (line, column) = line_column(text, offset)
+		out.push_str(f" at line {line}, column {column}\n")
+		out.push_str(caret(text, offset, self.found_width(text, offset.min(text.bytes.len()))))
+		self.push_notes(out)
+		return out
+	}
+
+	/// `render` with the byte offset in place of the line number: `at byte N,
+	/// column C`, and the line under a blank gutter.
+	pub fn render_offsets(self, source: Bytes) -> String sync {
+		if self.is_undiagnosed() {
+			return self.headline()
+		}
+		return self.render_carried(line_shown(source, self.core?.offset ?? 0), false)
+	}
+
+	/// `render` for an error that carries its own line, its input being gone.
+	/// Without an excerpt it is the message and the notes, and where no lines
+	/// were counted it is `render_excerpt_offsets`: a line number that is not
+	/// known is never said.
+	pub fn render_excerpt(self) -> String sync {
+		return self.render_carried(self.core?.excerpt, true)
+	}
+
+	/// `render_excerpt` without the line number, whether it is known or not.
+	pub fn render_excerpt_offsets(self) -> String sync {
+		return self.render_carried(self.core?.excerpt, false)
+	}
+
+	/// `render` or `render_offsets`, as `positions` says.
+	pub fn render_as(self, source: Bytes, positions: Positions) -> String sync {
+		return match positions {
+			Positions::Lines => self.render(source),
+			Positions::Offsets => self.render_offsets(source),
+		}
+	}
+
+	/// `render_excerpt` or `render_excerpt_offsets`, as `positions` says.
+	pub fn render_excerpt_as(self, positions: Positions) -> String sync {
+		return match positions {
+			Positions::Lines => self.render_excerpt(),
+			Positions::Offsets => self.render_excerpt_offsets(),
+		}
+	}
+
+	/// The message, the position and the line where there is an excerpt, the
+	/// notes. The line is `numbered` where its number is wanted and known.
+	fn render_carried(self, excerpt: Excerpt?, numbered: bool) -> String sync {
+		let mut out = self.headline()
+		if self.is_undiagnosed() {
+			return out
+		}
+		match excerpt {
+			null => {},
+			x => {
+				let (place, gutter) = if numbered && x.line > 0 {
+					(f"line {x.line}", f"{x.line:>4} | ")
+				} else {
+					(f"byte {self.core?.offset ?? 0}", "     | ")
+				}
+				out.push_str(f" at {place}, column {x.column}\n")
+				let width = self.found_width(x.text, x.at)
+				if x.truncated {
+					out.push_str(caret_line_after(
+						f"…{x.text}",
+						gutter,
+						x.at.saturating_add("…".bytes.len()),
+						width,
+					))
+				} else {
+					out.push_str(caret_line_after(x.text, gutter, x.at, width))
+				}
+			},
+		}
+		self.push_notes(out)
+		return out
+	}
+
+	/// How wide the caret is: what was found, where the text at `at` really is
+	/// that, and one scalar otherwise (`newline` stands for a `\n`).
+	fn found_width(self, text: String, at: i64) -> i64 sync {
+		let rest = text.after(text.start().forward(bytes: at) ?? panic("offset is not a char boundary"))
+		return match self.core?.found {
+			null => 1,
+			found => if rest.starts_with(found) { found.scalars.count() } else { 1 },
+		}
+	}
+
+	/// What follows the line: the alternatives, then the rules.
+	fn push_notes(self, mut out: String) sync {
+		let also = self.also_possible()
+		if !also.is_empty() {
+			out.push_str(f"\nnote: also possible here: {also.join(", ")}")
+		}
+		push_rules(out, self)
+	}
+}
+
+/// `in …` for each rule, the innermost first.
+fn push_rules(mut out: String, e: ParseError) sync {
+	match e.core {
+		null => {},
+		core => {
+			for rule in core.rule_stack {
+				out.push_str(f"\nin {rule}")
+			}
+		},
+	}
+}
+
+/// Appends `what`, unless it is already there.
+fn add_new(mut list: Vec[String], what: String) sync {
+	if !list.contains(what) {
+		list.push(what.clone())
+	}
+}
+
+/// Whether `b`, a plain expectation, joins `a`, which is nothing but plain
+/// expectations joined: which of three alternatives the message names must not
+/// depend on which two were merged first.
+fn joins(a: Rank, b: Rank) -> bool sync {
+	return a.priority == PRIO_AGGREGATED && b.priority == PRIO_NORMAL && b.plain
+}
+
+fn also_possible(core: ErrorCore) -> Vec[String] sync {
+	let mut left: Vec[String] = core.also.iter()
+		.filter(fn(what) { what != "whitespace" && !core.expected.contains(what) })
+		.map(fn(what) { what.clone() })
+		.collect()
+	left.sort()
+	left.dedup()
+	return left
+}
+
+fn headline(core: ErrorCore) -> String sync {
+	match core.invalid_utf8 {
+		null => {},
+		byte => return f"invalid UTF-8 at byte {core.offset}: 0x{byte:02x}",
+	}
+	match core.message {
+		null => {},
+		message => return message.clone(),
+	}
+	// Where nothing was required, what would have been accepted is all there is
+	// to say.
+	let mut expected = if core.expected.is_empty() { also_possible(core) } else {
+		core.expected.clone()
+	}
+	expected.sort()
+	expected.dedup()
+	let wanted = match expected.len() {
+		0 => "",
+		1 => f"expected {expected.join("")}",
+		else => f"expected one of: {expected.join(", ")}",
+	}
+	return match core.found {
+		null => if wanted.is_empty() { "unexpected end of input" } else {
+			f"unexpected end of input, {wanted}"
+		},
+		found => if wanted.is_empty() {
+			f"unexpected token `{found}`"
+		} else {
+			f"{wanted}; found unexpected token `{found}`"
+		},
+	}
+}
+
+/// **What stands at the start of `rest`**: the next word (letters, digits, `_`)
+/// or the next scalar, `newline` for a `\n`; `null` at the end of the input.
+/// It looks at 64 bytes at most, and takes them as text whatever they are: a
+/// message should show something rather than fail itself.
+pub fn next_word(rest: Bytes) -> String? sync {
+	let text = rest[0..<rest.len().min(WORD_LOOK)].text_lossy()
+	let first = text.scalars.next() ?? return null
+	if in_word(first) {
+		return text.scalars.take_while(fn(c) { in_word(c) }).collect()
+	}
+	return if first == '\n' { "newline" } else { f"{first}" }
+}
+
+fn in_word(c: scalar) -> bool sync {
+	return c.is_alphanumeric() || c == '_'
+}
+
+/// **Bytes of an input, and where they stand in it**: at the offset `dropped`,
+/// after `lines` lines, the one they begin on starting at `line_start`. All
+/// three are 0 for an input that is all in memory.
+pub struct Lines {
+	pub bytes: Bytes,
+	pub dropped: i64,
+	pub lines: i64,
+	pub line_start: i64,
+}
+
+impl Lines {
+	/// The line the input's `offset` is on, if the bytes hold it.
+	pub fn excerpt(self, offset: i64) -> Excerpt? sync {
+		let bytes = self.bytes
+		let at = offset.checked_sub(self.dropped) ?? return null
+		if at < 0 || at > bytes.len() {
+			return null
+		}
+		let before = bytes[0..<at]
+		let newline = before.iter().rev().position(fn(b) { b == 10 })
+		let start = at.saturating_sub(newline ?? at)
+		let whole = newline != null || self.line_start == self.dropped
+		let line_end = bytes.find(10; from: at) ?? bytes.len()
+		// Never so: it tells the compiler where the two searches can end.
+		if start < 0 || start > at || line_end < at || line_end > bytes.len() {
+			return null
+		}
+		let line = bytes[start..<line_end]
+		let mut end = line.len()
+		if end > 0 && line[end - 1] == 13 {
+			end -= 1
+		}
+		let text = line[0..<end].text_lossy()
+		// The part before the error, shown alone, is the start of the line as it
+		// is shown, unless it cuts a scalar: then the error is at that scalar.
+		let mut place = line[0..<(at - start).min(end)]
+			.text_lossy().bytes
+			.len()
+			.min(text.bytes.len())
+		while place > 0 && text.start().forward(bytes: place) == null {
+			place -= 1
+		}
+		let shown = text.before(text.start().forward(bytes: place) ?? text.start())
+		let newlines = before.iter().filter(fn(b) { b == 10 }).count()
+		return Excerpt {
+			line: self.lines.saturating_add(newlines).saturating_add(1),
+			column: if whole {
+				shown.scalars.count().saturating_add(1)
+			} else {
+				offset.saturating_sub(self.line_start).saturating_add(1)
+			},
+			text: text,
+			at: place,
+			truncated: !whole,
+		}
+	}
+}
+
+/// The line `offset` is on in an input that is all there; an offset past the
+/// end is taken as the end.
+fn line_shown(source: Bytes, offset: i64) -> Excerpt sync {
+	let at = offset.min(source.len())
+	let lines = Lines { bytes: source, dropped: 0, lines: 0, line_start: 0 }
+	return lines.excerpt(at) ?? panic("the offset is negative")
+}
+
+/// **What the engine needs of an error type.** Two fill it: `ParseError`, which
+/// does the work, and `EmptyError`, the fast pass's, which does nothing and
+/// costs nothing.
+pub trait Diagnostics {
+	/// Whether the context keeps the rule stack and the furthest error for this
+	/// type.
+	fn recording() -> bool sync
+
+	/// `fail("…")` at the current position: a message that beats every other
+	/// error there, but not one that got further.
+	fn fail(offset: i64, rest: Bytes, message: String) -> Self sync
+
+	/// The failed attempt at a repetition's element `index`, counted from 1.
+	fn item(keep self, index: i64) -> Self sync
+
+	/// A labelled alternative (`# "…"`) that failed at its own `start`: the
+	/// label is what was expected. One that got further keeps what it says.
+	fn labelled(keep self, start: i64, label: String) -> Self sync
+
+	/// A built-in element that failed at its `start` without an expectation gets
+	/// one (`identifier`).
+	fn expected(keep self, start: i64, what: String) -> Self sync
+
+	/// Marks this error as one a lookahead made: it fails the alternative around
+	/// it and is never recorded.
+	fn in_lookahead(keep self) -> Self sync
+
+	/// This error with its positions counted from `at` instead of from the start
+	/// of the input.
+	fn counted_from(keep self, at: i64) -> Self sync
+
+	/// The error of a hand-written parser, which is a `ParseError` whatever the
+	/// grammar's error type is.
+	fn from_parse_error(keep e: ParseError) -> Self sync
+
+	/// This error as a `ParseError`; `null` where it carries none.
+	fn into_parse_error(keep self) -> ParseError? sync
+
+	/// An error from outside the parser, said as `message`.
+	fn external(offset: i64, rest: Bytes, message: String) -> Self sync
+
+	/// An action's refusal of what was matched, which ends the parse: no failure
+	/// recorded before it competes, however far it got.
+	fn refusal(offset: i64, rest: Bytes, message: String) -> Self sync
+
+	/// `byte`, at the current position, is not UTF-8 where text is made. It
+	/// outranks everything at its position.
+	fn invalid_utf8(offset: i64, rest: Bytes, byte: u8) -> Self sync
+}
+
+impl Diagnostics for ParseError {
+	fn recording() -> bool {
+		return true
+	}
+
+	fn fail(offset: i64, rest: Bytes, message: String) -> Self {
+		return ParseError::from_stream(
+			offset,
+			rest,
+		).with_message(message.clone()).with_priority(PRIO_STRUCTURAL)
+	}
+
+	fn item(keep self, index: i64) -> Self {
+		let mut e = self
+		e.push_rule(f"item {index}")
+		return e
+	}
+
+	fn labelled(keep self, start: i64, label: String) -> Self {
+		if (self.core?.offset ?? 0) != start {
+			return self
+		}
+		let mut core = self.into_core()
+		core.expected = [label.clone()]
+		core.message = null
+		core.rule_stack.clear()
+		core.priority = core.priority.max(PRIO_LABELED)
+		return ParseError { core: core }
+	}
+
+	fn expected(keep self, start: i64, what: String) -> Self {
+		let core = self.core ?? return ParseError { core: null }
+		let bare = core.offset == start && core.expected.is_empty() && core.message == null
+		let e = ParseError { core: core }
+		return if bare { e.add_expected(what) } else { e }
+	}
+
+	fn in_lookahead(keep self) -> Self {
+		let mut core = self.into_core()
+		core.lookahead = true
+		return ParseError { core: core }
+	}
+
+	fn counted_from(keep self, at: i64) -> Self {
+		if at <= 0 || self.is_undiagnosed() {
+			return self
+		}
+		let mut core = self.into_core()
+		core.offset = core.offset.saturating_sub(at).max(0)
+		core.begun_at = match core.begun_at {
+			null => null,
+			begun => begun.saturating_sub(at).max(0),
+		}
+		return ParseError { core: core }
+	}
+
+	fn from_parse_error(keep e: ParseError) -> Self {
+		return e
+	}
+
+	fn into_parse_error(keep self) -> ParseError? {
+		return self
+	}
+
+	fn external(offset: i64, rest: Bytes, message: String) -> Self {
+		let mut core = ParseError::from_stream(offset, rest).into_core()
+		core.message = message.clone()
+		core.matched = true
+		return ParseError { core: core }
+	}
+
+	fn refusal(offset: i64, rest: Bytes, message: String) -> Self {
+		return ParseError::external(offset, rest, message).decided()
+	}
+
+	fn invalid_utf8(offset: i64, rest: Bytes, byte: u8) -> Self {
+		let mut core = ParseError::from_stream(offset, rest).into_core()
+		core.priority = PRIO_STRUCTURAL
+		core.invalid_utf8 = byte
+		return ParseError { core: core }
+	}
+}
+
+/// **The error of the fast pass**: it says that the parse failed and nothing
+/// else, so every method of it is empty.
+pub struct EmptyError {}
+
+impl Diagnostics for EmptyError {
+	fn recording() -> bool {
+		return false
+	}
+
+	fn fail(_offset: i64, _rest: Bytes, _message: String) -> Self {
+		return EmptyError {}
+	}
+
+	fn item(keep self, _index: i64) -> Self {
+		return self
+	}
+
+	fn labelled(keep self, _start: i64, _label: String) -> Self {
+		return self
+	}
+
+	fn expected(keep self, _start: i64, _what: String) -> Self {
+		return self
+	}
+
+	fn in_lookahead(keep self) -> Self {
+		return self
+	}
+
+	fn counted_from(keep self, _at: i64) -> Self {
+		return self
+	}
+
+	fn from_parse_error(keep _e: ParseError) -> Self {
+		return EmptyError {}
+	}
+
+	fn into_parse_error(keep self) -> ParseError? {
+		return null
+	}
+
+	fn external(_offset: i64, _rest: Bytes, _message: String) -> Self {
+		return EmptyError {}
+	}
+
+	fn refusal(_offset: i64, _rest: Bytes, _message: String) -> Self {
+		return EmptyError {}
+	}
+
+	fn invalid_utf8(_offset: i64, _rest: Bytes, _byte: u8) -> Self {
+		return EmptyError {}
+	}
+}
+
+// The expected texts below are what `winnow-grammar-rt` says for the same input.
+
+comptime STRUCT_S: String = "struct S {\n    id: i32\n    temp: f64,\n}\n"
+
+/// The error at `offset` of a text, as an element of a parser makes it.
+fn error_at(source: String, offset: i64) -> ParseError {
+	let bytes = source.bytes
+	return ParseError::from_stream(offset, bytes[offset.max(0).min(bytes.len())..<bytes.len()])
+}
+
+/// One at `offset` of `a b` that expects `what`.
+fn wants(offset: i64, what: String) -> ParseError {
+	return error_at("a b", offset).add_expected(what)
+}
+
+fn in_rule(keep e: ParseError, rule: String) -> ParseError {
+	let mut out = e
+	out.push_rule(rule)
+	return out
+}
+
+fn begun(keep e: ParseError, at: i64) -> ParseError {
+	let mut core = e.into_core()
+	core.begun_at = at
+	return ParseError { core: core }
+}
+
+fn optional(keep e: ParseError, trivia: bool) -> ParseError {
+	let mut core = e.into_core()
+	core.optional = true
+	core.trivia = trivia
+	return ParseError { core: core }
+}
+
+/// One that carries its own line.
+fn carrying(keep excerpt: Excerpt) -> ParseError {
+	let mut core = wants(2, "`)`").into_core()
+	core.excerpt = excerpt
+	return ParseError { core: core }
+}
+
+/// What a merge decides, in one line.
+fn shown(e: ParseError) -> String {
+	let core = e.core?.clone() ?? nothing()
+	return f"{core.offset} [{core.expected.join(" ")}] also [{core.also.join(" ")}] {core.message ?? "-"} in [{core.rule_stack.join(" ")}] {core.priority} {core.decided}"
+}
+
+fn full_error() -> ParseError {
+	let mut core = error_at(STRUCT_S, 27).add_expected("`}`").into_core()
+	core.also = ["`,`", "whitespace", "`}`", "`,`", "`#`"]
+	let mut e = ParseError { core: core }
+	e.push_rule("field")
+	e.push_rule("field")
+	e.push_rule("struct_item")
+	return e
+}
+
+test "the whole message in both positions" {
+	let e = full_error()
+	let lines = e.render_as(STRUCT_S.bytes, Positions::Lines)
+	assert(lines == "expected `}`; found unexpected token `temp` at line 3, column 5\n   3 |     temp: f64,\n           ^^^^\nnote: also possible here: `#`, `,`\nin field\nin struct_item")
+	let offsets = e.render_as(STRUCT_S.bytes, Positions::Offsets)
+	assert(offsets == "expected `}`; found unexpected token `temp` at byte 27, column 5\n     |     temp: f64,\n           ^^^^\nnote: also possible here: `#`, `,`\nin field\nin struct_item")
+	assert(e.message() == "expected `}`; found unexpected token `temp`\nin field\nin struct_item")
+	assert(e.render_excerpt() == "expected `}`; found unexpected token `temp`\nnote: also possible here: `#`, `,`\nin field\nin struct_item")
+	assert(e.line_column(STRUCT_S.bytes) == (3, 5))
+	assert(Positions::Lines.counts_lines() && !Positions::Offsets.counts_lines())
+}
+
+test "the first, the last and the only line" {
+	let first = "ab ?\ncd\n"
+	let first_error = error_at(first, 3).add_expected("`)`")
+	assert(first_error.render(first.bytes) == "expected `)`; found unexpected token `?` at line 1, column 4\n   1 | ab ?\n          ^")
+	assert(first_error.render_offsets(first.bytes) == "expected `)`; found unexpected token `?` at byte 3, column 4\n     | ab ?\n          ^")
+	let last = "ab\ncd ?"
+	let last_error = error_at(last, 6).add_expected("`)`")
+	assert(last_error.render(last.bytes) == "expected `)`; found unexpected token `?` at line 2, column 4\n   2 | cd ?\n          ^")
+	assert(last_error.render_offsets(last.bytes) == "expected `)`; found unexpected token `?` at byte 6, column 4\n     | cd ?\n          ^")
+	let last2 = "ab\r\ncd ;\r\n"
+	let last2_error = error_at(last2, 7).add_expected("`)`")
+	assert(last2_error.render(last2.bytes) == "expected `)`; found unexpected token `;` at line 2, column 4\n   2 | cd ;\n          ^")
+	assert(last2_error.render_offsets(last2.bytes) == "expected `)`; found unexpected token `;` at byte 7, column 4\n     | cd ;\n          ^")
+	let only = "x = ;"
+	let only_error = error_at(only, 4).add_expected("`)`")
+	assert(only_error.render(only.bytes) == "expected `)`; found unexpected token `;` at line 1, column 5\n   1 | x = ;\n           ^")
+	assert(only_error.render_offsets(only.bytes) == "expected `)`; found unexpected token `;` at byte 4, column 5\n     | x = ;\n           ^")
+}
+
+/// A `\n` is found as `newline`, and its caret is one scalar wide.
+test "an error at the end of the input or of a line" {
+	let end = "ab\ncd"
+	let end_error = error_at(end, 5).add_expected("`)`")
+	assert(end_error.render(end.bytes) == "unexpected end of input, expected `)` at line 2, column 3\n   2 | cd\n         ^")
+	assert(end_error.render_offsets(end.bytes) == "unexpected end of input, expected `)` at byte 5, column 3\n     | cd\n         ^")
+	let endnl = "ab\ncd\n"
+	let endnl_error = error_at(endnl, 6).add_expected("`)`")
+	assert(endnl_error.render(endnl.bytes) == "unexpected end of input, expected `)` at line 3, column 1\n   3 | \n       ^")
+	assert(endnl_error.render_offsets(endnl.bytes) == "unexpected end of input, expected `)` at byte 6, column 1\n     | \n       ^")
+	let empty = ""
+	let empty_error = error_at(empty, 0).add_expected("`)`")
+	assert(empty_error.render(empty.bytes) == "unexpected end of input, expected `)` at line 1, column 1\n   1 | \n       ^")
+	assert(empty_error.render_offsets(empty.bytes) == "unexpected end of input, expected `)` at byte 0, column 1\n     | \n       ^")
+	let past = "ab"
+	let past_error = error_at(past, 2).add_expected("`)`")
+	assert(past_error.render(past.bytes) == "unexpected end of input, expected `)` at line 1, column 3\n   1 | ab\n         ^")
+	assert(past_error.render_offsets(past.bytes) == "unexpected end of input, expected `)` at byte 2, column 3\n     | ab\n         ^")
+	let nl = "ab\ncd"
+	let nl_error = error_at(nl, 2).add_expected("`)`")
+	assert(nl_error.render(nl.bytes) == "expected `)`; found unexpected token `newline` at line 1, column 3\n   1 | ab\n         ^")
+	assert(nl_error.render_offsets(nl.bytes) == "expected `)`; found unexpected token `newline` at byte 2, column 3\n     | ab\n         ^")
+	let cr = "ab\r\ncd"
+	let cr_error = error_at(cr, 3).add_expected("`)`")
+	assert(cr_error.render(cr.bytes) == "expected `)`; found unexpected token `newline` at line 1, column 4\n   1 | ab\n         ^")
+	assert(cr_error.render_offsets(cr.bytes) == "expected `)`; found unexpected token `newline` at byte 3, column 3\n     | ab\n         ^")
+}
+
+test "an offset past the end is shown at the end" {
+	let mut core = error_at("ab", 2).into_core()
+	core.offset = 99
+	let e = ParseError { core: core }
+	let source = "ab\ncd"
+	assert(e.render(source.bytes) == "unexpected end of input at line 2, column 3\n   2 | cd\n         ^")
+	assert(e.render_offsets(source.bytes) == "unexpected end of input at byte 99, column 3\n     | cd\n         ^")
+}
+
+/// The caret is as wide as the word, in scalars.
+test "a wide word has a wide caret" {
+	let source = "a é1b c"
+	assert(error_at(
+		source,
+		2,
+	).render(source.bytes) == "unexpected token `é1b` at line 1, column 3\n   1 | a é1b c\n         ^^^")
+}
+
+test "an input that is not UTF-8" {
+	let source = Bytes([
+		0x6f,
+		0x6b,
+		0x0a,
+		0x61,
+		0x62,
+		0x20,
+		0xff,
+		0xfe,
+		0x63,
+		0x64,
+		0x0d,
+		0x0a,
+		0x7a,
+	])
+	let rest = source[6..<source.len()]
+	let e = ParseError::from_stream(6, rest)
+	assert(e.render(source) == "unexpected token `�` at line 2, column 4\n   2 | ab ��cd\n          ^")
+	assert(e.render_offsets(source) == "unexpected token `�` at byte 6, column 4\n     | ab ��cd\n          ^")
+	assert(e.line_column(source) == (2, 4))
+	let bad = ParseError::invalid_utf8(6, rest, 0xff)
+	assert(bad.render(source) == "invalid UTF-8 at byte 6: 0xff at line 2, column 4\n   2 | ab ��cd\n          ^")
+	assert(bad.render_offsets(source) == "invalid UTF-8 at byte 6: 0xff at byte 6, column 4\n     | ab ��cd\n          ^")
+	assert((bad.core?.priority ?? 0) == PRIO_STRUCTURAL)
+	let last = ParseError::from_stream(12, source[12..<source.len()])
+	assert(last.render(source) == "unexpected token `z` at line 3, column 1\n   3 | z\n       ^")
+}
+
+/// An offset inside a scalar is shown at the scalar.
+test "an offset inside a scalar" {
+	let source = Bytes([0xff, 0x0a, 0x20, 0xc3, 0xbc, 0x78])
+	let mut core = ParseError::from_stream(5, source[5..<source.len()]).into_core()
+	core.offset = 4
+	let e = ParseError { core: core }
+	assert(e.render(source) == "unexpected token `x` at line 2, column 4\n   2 |  üx\n          ^")
+	assert(e.render_offsets(source) == "unexpected token `x` at byte 4, column 4\n     |  üx\n          ^")
+	let cut = Bytes([0x61, 0xe2, 0x82])
+	let mut cut_core = ParseError::from_stream(1, cut[1..<cut.len()]).into_core()
+	cut_core.offset = 2
+	assert(ParseError {
+		core: cut_core
+	}.render(cut) == "unexpected token `�` at line 1, column 3\n   1 | a�\n         ^")
+}
+
+test "the headline" {
+	assert(error_at("x", 0).headline() == "unexpected token `x`")
+	assert(error_at("", 0).headline() == "unexpected end of input")
+	assert(error_at(
+		"x",
+		0,
+	).add_expected("`a`").headline() == "expected `a`; found unexpected token `x`")
+	let two = error_at("x", 0).add_expected("`b`").add_expected("`a`").add_expected("`b`")
+	assert(two.headline() == "expected one of: `a`, `b`; found unexpected token `x`")
+	assert(error_at(
+		"",
+		0,
+	).add_expected("`b`").headline() == "unexpected end of input, expected `b`")
+	assert(error_at("x", 0).add_expected("`b`").with_message("no").headline() == "no")
+	let mut core = error_at("x", 0).into_core()
+	core.also = ["`z`", "whitespace", "`y`"]
+	let e = ParseError { core: core }
+	assert(e.headline() == "expected one of: `y`, `z`; found unexpected token `x`")
+	assert(e.render("x".bytes) == "expected one of: `y`, `z`; found unexpected token `x` at line 1, column 1\n   1 | x\n       ^\nnote: also possible here: `y`, `z`")
+}
+
+test "the next word" {
+	assert((next_word("foo_1 b".bytes) ?? "end") == "foo_1")
+	assert((next_word("+x".bytes) ?? "end") == "+")
+	assert((next_word("\nx".bytes) ?? "end") == "newline")
+	assert((next_word("_a".bytes) ?? "end") == "_a")
+	assert((next_word("é1.".bytes) ?? "end") == "é1")
+	assert((next_word("  ".bytes) ?? "end") == " ")
+	assert(next_word("".bytes) == null)
+	assert((next_word(Bytes([0xff, 0x7a])) ?? "end") == "\u{fffd}")
+	let long = "a".repeat(70)
+	assert((next_word(long.bytes) ?? "end") == "a".repeat(64))
+	let cut = f"{"a".repeat(63)}é"
+	assert((next_word(cut.bytes) ?? "end") == "a".repeat(63))
+}
+
+test "an error without diagnostics" {
+	let e = ParseError::undiagnosed()
+	assert(e.is_undiagnosed())
+	let source = "a\nb"
+	assert(e.render(source.bytes) == "parse failed; diagnostics are off")
+	assert(e.render_offsets(source.bytes) == "parse failed; diagnostics are off")
+	assert(e.render_excerpt() == "parse failed; diagnostics are off")
+	assert(e.message() == "parse failed; diagnostics are off")
+	assert(e.line_column(source.bytes) == (1, 1))
+	// The one nobody reads has no content, and stays so.
+	let empty = ParseError::waiting()
+		.add_expected("x")
+		.with_message("m")
+		.with_priority(50)
+		.decided()
+	assert(empty.core == null)
+	assert(empty.is_undiagnosed())
+}
+
+test "of two errors the further one wins" {
+	assert(shown(wants(2, "x").merge(wants(
+		0,
+		"y",
+	).with_priority(50))) == "2 [x] also [] - in [] 0 false")
+	assert(shown(wants(0, "y").with_priority(50).merge(wants(
+		2,
+		"x",
+	))) == "2 [x] also [] - in [] 0 false")
+}
+
+test "at one place the priority speaks" {
+	let no = wants(0, "x").merge(wants(0, "y").with_message("no").with_priority(50))
+	assert(shown(no) == "0 [y] also [x] no in [] 50 false")
+	assert(shown(wants(0, "x").with_priority(10).merge(wants(
+		0,
+		"y",
+	))) == "0 [x] also [y] - in [] 10 false")
+}
+
+test "a tie joins the two" {
+	assert(shown(wants(0, "x").merge(wants(0, "y"))) == "0 [x y] also [] - in [] 20 false")
+	assert(shown(wants(0, "x").merge(wants(0, "x"))) == "0 [x] also [] - in [] 0 false")
+	// Which two are merged first does not matter.
+	assert(shown(wants(0, "x").merge(wants(0, "y")).merge(wants(
+		0,
+		"z",
+	))) == "0 [x y z] also [] - in [] 20 false")
+	assert(shown(wants(0, "z").merge(wants(0, "x").merge(wants(
+		0,
+		"y",
+	)))) == "0 [z x y] also [] - in [] 20 false")
+	let named = wants(0, "x").merge(wants(0, "y")).merge(wants(0, "z").with_message("m"))
+	assert(shown(named) == "0 [x y] also [z] - in [] 20 false")
+	let later = in_rule(wants(0, "x"), "r1").merge(in_rule(wants(0, "y"), "r2"))
+	assert(shown(later) == "0 [x y] also [] - in [r2] 20 false")
+	assert(shown(in_rule(wants(0, "x"), "r1").merge(wants(
+		0,
+		"y",
+	))) == "0 [x y] also [] - in [r1] 20 false")
+	let first = wants(0, "x").with_message("one").merge(wants(0, "y").with_message("two"))
+	assert(shown(first) == "0 [x y] also [] one in [] 20 false")
+}
+
+test "a requirement before an optional continuation" {
+	let more = in_rule(
+		wants(0, "x").add_expected("w").with_priority(20).with_message("om"),
+		"item 2",
+	)
+	let required = optional(more, false).merge(in_rule(wants(0, "y"), "r"))
+	assert(shown(required) == "0 [y] also [x w] - in [item 2] 0 false")
+	let kept = in_rule(wants(0, "y"), "r").merge(optional(wants(0, "x"), false))
+	assert(shown(kept) == "0 [y] also [x] - in [r] 0 false")
+	let skip = optional(wants(0, "whitespace"), true).merge(optional(wants(0, "y"), false))
+	assert(shown(skip) == "0 [y] also [whitespace] - in [] 0 false")
+	let stack = optional(wants(0, "y"), false).merge(optional(in_rule(wants(0, "c"), "ws"), true))
+	assert(shown(stack) == "0 [y] also [c] - in [ws] 0 false")
+}
+
+test "of two recorded errors the one that began earlier" {
+	let outer = in_rule(wants(2, "y").add_expected("z").with_priority(20), "out")
+	let later = begun(in_rule(wants(2, "x"), "in"), 1).merge(begun(outer, 0))
+	assert(shown(later) == "2 [y z] also [x] - in [out] 20 false")
+	let earlier = begun(in_rule(wants(2, "x"), "in"), 0).merge(begun(
+		in_rule(wants(2, "y"), "out"),
+		1,
+	))
+	assert(shown(earlier) == "2 [x] also [y] - in [in] 0 false")
+	assert(shown(begun(wants(2, "x"), 1).merge(wants(
+		2,
+		"y",
+	))) == "2 [x y] also [] - in [] 20 false")
+}
+
+test "a decided error against an undecided one" {
+	let no = wants(0, "x").with_message("no").decided()
+	assert(shown(no.clone().merge(wants(2, "y"))) == "0 [x] also [] no in [] 0 true")
+	assert(shown(wants(2, "y").merge(no.clone())) == "0 [x] also [] no in [] 0 true")
+	assert(shown(wants(0, "x").decided().merge(wants(
+		2,
+		"y",
+	).decided())) == "2 [y] also [] - in [] 0 true")
+	// Undecided again, it ranks like any other.
+	assert(shown(no.undecided().merge(wants(2, "y"))) == "2 [y] also [] - in [] 0 false")
+}
+
+test "what a parse error does as diagnostics" {
+	let source = "a bc"
+	let rest = source.bytes[2..<4]
+	assert(ParseError::recording())
+	assert(shown(ParseError::fail(2, rest, "stop")) == "2 [] also [] stop in [] 50 false")
+	let external = ParseError::external(2, rest, "7")
+	assert(shown(external) == "2 [] also [] 7 in [] 0 false")
+	assert(external.core?.matched ?? false)
+	let refusal = ParseError::refusal(2, rest, "r")
+	assert(shown(refusal) == "2 [] also [] r in [] 0 true")
+	assert(refusal.core?.matched ?? false)
+	assert(refusal.render(source.bytes) == "r at line 1, column 3\n   1 | a bc\n         ^^")
+	assert(shown(error_at("a", 0).item(3)) == "0 [] also [] - in [item 3] 0 false")
+	assert(error_at("a", 0).in_lookahead().core?.lookahead ?? false)
+	assert(ParseError::from_parse_error(wants(2, "x")).into_parse_error() != null)
+}
+
+test "a label and an expectation" {
+	let e = in_rule(wants(2, "x").with_message("m"), "r")
+	assert(shown(e.clone().labelled(2, "lab")) == "2 [lab] also [] - in [] 10 false")
+	assert(shown(wants(2, "x").with_priority(50).labelled(
+		2,
+		"lab",
+	)) == "2 [lab] also [] - in [] 50 false")
+	assert(shown(e.labelled(0, "lab")) == "2 [x] also [] m in [r] 0 false")
+	assert(shown(error_at("a b", 2).expected(2, "id")) == "2 [id] also [] - in [] 0 false")
+	assert(shown(error_at("a b", 2).expected(0, "id")) == "2 [] also [] - in [] 0 false")
+	assert(shown(wants(2, "x").expected(2, "id")) == "2 [x] also [] - in [] 0 false")
+	assert(shown(error_at("a b", 2).with_message("m").expected(
+		2,
+		"id",
+	)) == "2 [] also [] m in [] 0 false")
+}
+
+test "positions counted from a later start" {
+	let clamped = begun(wants(2, "x"), 1).counted_from(2)
+	assert((clamped.core?.offset ?? -1) == 0 && (clamped.core?.begun_at ?? -1) == 0)
+	let moved = begun(wants(2, "x"), 3).counted_from(1)
+	assert((moved.core?.offset ?? -1) == 1 && (moved.core?.begun_at ?? -1) == 2)
+	let off = ParseError::undiagnosed().counted_from(1)
+	assert((off.core?.offset ?? -1) == 0 && off.core?.begun_at == null)
+}
+
+test "the empty error carries nothing" {
+	let rest = "x".bytes
+	assert(!EmptyError::recording())
+	assert(EmptyError::fail(0, rest, "x").into_parse_error() == null)
+	assert(EmptyError::external(0, rest, "x").item(1).labelled(0, "l").into_parse_error() == null)
+	assert(EmptyError::refusal(0, rest, "x").expected(
+		0,
+		"e",
+	).in_lookahead().into_parse_error() == null)
+	assert(EmptyError::invalid_utf8(0, rest, 0xff).counted_from(1).into_parse_error() == null)
+	assert(EmptyError::from_parse_error(wants(0, "x")).into_parse_error() == null)
+}
+
+test "an error that carries its own line" {
+	let known = carrying(Excerpt { line: 3, column: 3, text: "a b", at: 2, truncated: false })
+	assert(known.render_excerpt() == "expected `)`; found unexpected token `b` at line 3, column 3\n   3 | a b\n         ^")
+	assert(known.render_excerpt_as(Positions::Lines) == "expected `)`; found unexpected token `b` at line 3, column 3\n   3 | a b\n         ^")
+	assert(known.render_excerpt_as(Positions::Offsets) == "expected `)`; found unexpected token `b` at byte 2, column 3\n     | a b\n         ^")
+	// Where no lines were counted, no line number is said.
+	let uncounted = carrying(Excerpt { line: 0, column: 3, text: "a b", at: 2, truncated: false })
+	assert(uncounted.render_excerpt() == "expected `)`; found unexpected token `b` at byte 2, column 3\n     | a b\n         ^")
+	let cut = carrying(Excerpt { line: 12, column: 901, text: "a b", at: 2, truncated: true })
+	assert(cut.render_excerpt() == "expected `)`; found unexpected token `b` at line 12, column 901\n  12 | …a b\n          ^")
+	assert(cut.render_excerpt_offsets() == "expected `)`; found unexpected token `b` at byte 2, column 901\n     | …a b\n          ^")
+}
+
+/// The line, column, text, place and truncation of an excerpt, in one line.
+fn excerpt_shown(bytes: Bytes, line_start: i64, offset: i64) -> String {
+	let lines = Lines { bytes: bytes, dropped: 100, lines: 7, line_start: line_start }
+	let x = lines.excerpt(offset) ?? return "none"
+	return f"{x.line} {x.column} {x.text} {x.at} {x.truncated}"
+}
+
+test "the line at an offset of a stream" {
+	let bytes = "cd\nef\r\ngh".bytes
+	assert(excerpt_shown(bytes, 100, 104) == "9 2 ef 1 false")
+	assert(excerpt_shown(bytes, 90, 101) == "8 12 cd 1 true")
+	assert(excerpt_shown(bytes, 90, 104) == "9 2 ef 1 false")
+	assert(excerpt_shown("cd".bytes, 100, 99) == "none")
+	assert(excerpt_shown("cd".bytes, 100, 103) == "none")
+	assert(excerpt_shown("cd".bytes, 100, 102) == "8 3 cd 2 false")
+	assert(excerpt_shown("cd\r\n".bytes, 100, 103) == "8 3 cd 2 false")
+}

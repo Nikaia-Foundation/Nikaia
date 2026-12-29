@@ -565,7 +565,7 @@ fn constructs_pattern(
 				constructs_pattern(walk, spans, part, line)
 			}
 		},
-		MatchPattern::Range { start, end } => {
+		MatchPattern::Range { start, end, .. } => {
 			walk.found("MatchPattern::Range", line)
 			constructs_expr(walk, spans, start, line)
 			constructs_expr(walk, spans, end, line)

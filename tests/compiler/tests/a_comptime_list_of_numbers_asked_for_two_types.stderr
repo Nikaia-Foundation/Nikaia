@@ -1,0 +1,17 @@
+error[NK1200]: You're using the elements of `l` as `i64`s and here as `u8`s.
+  --> tests/a_comptime_list_of_numbers_asked_for_two_types.nika:7:2
+   |
+ 7 | 	let b: u8 = l[1]
+   |  ^^^^^^^^^^^^^^^^
+   |
+   = note: A number takes its type from how it's used, and these uses want two different types.
+   = help: Declare its type, `comptime l: Vec[i64] = …`, and convert with `as` where the other one is needed.
+error[NK1200]: You're using the elements of `v` as `i64`s and here as `u8`s.
+   --> tests/a_comptime_list_of_numbers_asked_for_two_types.nika:12:2
+    |
+ 12 | 	let d: u8? = v[1]
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: A number takes its type from how it's used, and these uses want two different types.
+    = help: Declare its type, `let v: Vec[i64?] = …`, and convert with `as` where the other one is needed.
+2 type errors

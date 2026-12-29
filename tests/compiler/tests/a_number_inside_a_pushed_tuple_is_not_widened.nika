@@ -1,0 +1,18 @@
+// An integer of another width inside a tuple or a list already made is not
+// converted (ADR-285 D32, #4635): what is pushed is refused, as a `let` of it
+// is. A number no use has typed takes the part's type.
+
+fn main() throws {
+	let n: i32 = 4
+	let mut s: Vec[(i64, i64)] = []
+	s.push((n, 1))
+	let t = (n, 1)
+	s.push(t)
+	let mut lists: Vec[Vec[i64]] = []
+	lists.push([n, 1])
+	let mut pairs: Vec[(u8, f32)] = []
+	let k = 7
+	pairs.push((k, 1.5))
+	pairs.push((2, 2.5))
+	println(s.len() + lists.len() + pairs.len())
+}

@@ -360,7 +360,7 @@ pub(crate) fn migrate_name_a_code(tokens: &[MigrateToken], k: i64, prefix: &mut 
                 type_at = unsafe { nikaia_std::proven::add::<i64>(start, 2) };
             } else {
                 name = migrate_letter(position);
-                { let __nikaia_stored = format!("{}: ", name); (prefix)[nikaia_std::index::at(start)] = __nikaia_stored; }
+                { let __nikaia_stored = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "{}: ", __nikaia_f0); (prefix)[nikaia_std::index::at(start)] = __nikaia_stored; }
             }
             if migrate_text_at(tokens, type_at) == "ref" && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(type_at, 1) }) != "mut" { sources.push_in(name, nikaia_std::block::place::Block); }
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
@@ -375,7 +375,7 @@ pub(crate) fn migrate_name_a_code(tokens: &[MigrateToken], k: i64, prefix: &mut 
     }
     if sources.is_empty() { return; }
     let last = migrate_type_end(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 3) });
-    { let __nikaia_stored = format!("{} from {}", *(&suffix[nikaia_std::index::at(last)]), nikaia_std::block::Text::from(sources.join(" | "))); unsafe { nikaia_std::proven::write(&mut *suffix, (last) as usize, __nikaia_stored) }; }
+    { let __nikaia_stored = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&suffix[nikaia_std::index::at(last)]), __nikaia_f1 = nikaia_std::block::Text::from(sources.join(" | "))] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} from {}", __nikaia_f0, __nikaia_f1); unsafe { nikaia_std::proven::write(&mut *suffix, (last) as usize, __nikaia_stored) }; }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -388,7 +388,7 @@ pub(crate) fn migrate_letter(position: i64) -> String {
         one.push(*(&chars[(position) as usize]));
         return one;
     }
-    format!("a{}", position)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = position] 21, "a{}", __nikaia_f0)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -418,7 +418,7 @@ pub(crate) fn migrate_from_of_a_declaration(tokens: &[MigrateToken], k: i64, suf
     }
     if !takes_one || sources.is_empty() { return; }
     let last = migrate_type_end(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 3) });
-    { let __nikaia_stored = format!("{} from {}", *(&suffix[nikaia_std::index::at(last)]), nikaia_std::block::Text::from(sources.join(" | "))); unsafe { nikaia_std::proven::write(&mut *suffix, (last) as usize, __nikaia_stored) }; }
+    { let __nikaia_stored = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&suffix[nikaia_std::index::at(last)]), __nikaia_f1 = nikaia_std::block::Text::from(sources.join(" | "))] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} from {}", __nikaia_f0, __nikaia_f1); unsafe { nikaia_std::proven::write(&mut *suffix, (last) as usize, __nikaia_stored) }; }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -455,8 +455,8 @@ pub(crate) fn migrate_trait_result(tokens: &[MigrateToken], k: i64) -> (i64, i64
     if lent_self { return (last, unsafe { nikaia_std::proven::add::<i64>(close, 2) }, String::from("self"), vec![]); }
     if sources.len() == 1 { return (last, unsafe { nikaia_std::proven::add::<i64>(close, 2) }, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&sources, (0) as usize) }).to_string()), vec![]); }
     let mut choices: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources;
-    choices.reserve(sources.iter().size_hint().0); for source in sources.iter() { choices.push(format!("`from {}`", source)); }
-    if sources.len() > 1 { choices.push(format!("`from {}`", nikaia_std::block::Text::from(sources.join(" | ")))); }
+    choices.reserve(sources.iter().size_hint().0); for source in sources.iter() { choices.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source] 7 + nikaia_std::block::room(__nikaia_f0), "`from {}`", __nikaia_f0)); }
+    if sources.len() > 1 { choices.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(sources.join(" | "))] 7 + nikaia_std::block::room(__nikaia_f0), "`from {}`", __nikaia_f0)); }
     (last, unsafe { nikaia_std::proven::add::<i64>(close, 2) }, String::from(""), choices)
 }
 
@@ -527,8 +527,8 @@ pub(crate) fn migrate_unwritten_from(code: &str, before: i64) -> Vec<String> {
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 let name = nikaia_std::block::Text::from((&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize]).text.to_string());
-                let help = if choices.is_empty() { String::from("or drop `ref` to hand back text of its own") } else { format!("write one of {} after its result type, or drop `ref` to hand back text of its own", nikaia_std::block::Text::from(choices.join(", "))) };
-                out.push(format!("{}: `{}` hands back a view but says of no parameter whose data it points into: {} (ADR-views-v5 D14)", line, name, help));
+                let help = if choices.is_empty() { String::from("or drop `ref` to hand back text of its own") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(choices.join(", "))] 79 + nikaia_std::block::room(__nikaia_f0), "write one of {} after its result type, or drop `ref` to hand back text of its own", __nikaia_f0) };
+                out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line, __nikaia_f1 = name, __nikaia_f2 = help] 114 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: `{}` hands back a view but says of no parameter whose data it points into: {} (ADR-views-v5 D14)", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             }
         }
     }
@@ -604,7 +604,7 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
         if k > in_trait && !*unsafe { nikaia_std::proven::read(&guarded, (k) as usize) } { in_trait = migrate_trait_end(tokens, k); }
         if k < in_trait && !*unsafe { nikaia_std::proven::read(&guarded, (k) as usize) } && kind == MigrateKind::Word && t == "fn" {
             let (last, ref_at, from, _) = migrate_trait_result(tokens, k);
-            if last >= 0 && !from.is_empty() { { let __nikaia_stored = format!("{} from {}", *(&suffix[nikaia_std::index::at(last)]), from); (suffix)[nikaia_std::index::at(last)] = __nikaia_stored; } } else if last >= 0 { { let __nikaia_stored = true; (kept_ref)[nikaia_std::index::at(ref_at)] = __nikaia_stored; } }
+            if last >= 0 && !from.is_empty() { { let __nikaia_stored = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&suffix[nikaia_std::index::at(last)]), __nikaia_f1 = from] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} from {}", __nikaia_f0, __nikaia_f1); (suffix)[nikaia_std::index::at(last)] = __nikaia_stored; } } else if last >= 0 { { let __nikaia_stored = true; (kept_ref)[nikaia_std::index::at(ref_at)] = __nikaia_stored; } }
         }
         if kind == MigrateKind::Open { brackets.push_in(t == "[", nikaia_std::block::place::Block); } else if kind == MigrateKind::Close && !brackets.is_empty() { brackets.pop(); }
         if kind == MigrateKind::Word && t == "ref" && !*unsafe { nikaia_std::proven::read(&guarded, (k) as usize) } && !*unsafe { nikaia_std::proven::read(&kept_ref, (k) as usize) } {
@@ -694,7 +694,7 @@ pub fn migrate_views3_markdown(source: &str, keeps_of: &mut impl ::core::ops::Fn
     out
 }
 
-pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding]) -> Vec<i64> {
+pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding]) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     let plain = hb_plain_enums(view.items, view.words);
     for item in view.items.iter() {
@@ -715,7 +715,7 @@ pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
+pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
     match &item.node {
         Item::Fn { args, is_extern, receiver, .. } => {
             let is_extern = *is_extern;

@@ -178,7 +178,7 @@ impl Settings {
     pub fn resolve(manifest: &Manifest, target: Option<&str>) -> Result<Settings> {
         Settings::of(
             project_settings::project_settings_resolve(
-                &mut |key, default| manifest.setting(key, None, default).to_text(),
+                &mut |key, default| manifest.setting(key, default).to_text(),
                 manifest.package_name(),
                 target,
                 crate::emit::default_target().name(),
@@ -425,8 +425,7 @@ impl Settings {
     }
 
     /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
-    #[doc(hidden)]
-    pub fn panic_strategy(&self) -> String {
+    fn panic_strategy(&self) -> String {
         project_settings::panic_strategy(&self.build.target)
     }
 }
@@ -3432,18 +3431,6 @@ fn refuse_stale_unit(path: &Path, unit: &str) -> Result<()> {
     project_write::project_write_locked_unit(path, unit).map_err(write_refusal)
 }
 
-/// The lines the build produced that the committed ledger does not have, each
-/// under the entry it belongs to.
-///
-/// Naming the entry is the whole point. A contract line is short and repeats -
-/// `sync = true` says nothing on its own, and since ADR-288 it is the commonest
-/// line in the file - so a bare list of them tells you that *something* changed
-/// and leaves you to find out what. 13.5 asks this diff to narrate a cause; it
-/// cannot do that without saying whose contract moved.
-pub fn changed_lines(ledger: &str, committed: &str) -> Vec<String> {
-    nikaia_compiler::diffs::changed_lines(ledger, committed)
-}
-
 /// Which of the three explanations a run was asked for
 /// ([ADR-292](../../docs/specification/adr/adr-292.md) D2,
 /// [ADR-037](../../docs/specification/adr/adr-037.md) D8,
@@ -4213,6 +4200,18 @@ impl Project {
             dependencies.insert(taken.name.as_str().to_string(), toml::Value::Table(table));
         }
 
+        // `project_settings_runtime_trace`: the feature `trace` a program with
+        // a `grammar` declares.
+        let names: Vec<String> = dependencies.keys().map(|name| name.to_text()).collect();
+        let trace = project_settings::project_settings_runtime_trace(&names);
+        let mut features = BTreeMap::new();
+        if !trace.is_empty() {
+            features.insert(
+                "trace".to_string(),
+                trace.iter().map(|on| on.as_str().to_string()).collect(),
+            );
+        }
+
         Ok(CargoProject {
             package: Package {
                 name: member.name.as_str().to_string(),
@@ -4241,7 +4240,7 @@ impl Project {
                 CrateKind::WasmLibrary => self.program_name(&member.name).replace('-', "_"),
             },
             bin_path: member.entry.clone(),
-            features: runtime_features(&dependencies),
+            features,
             dependencies,
         })
     }
@@ -4585,8 +4584,8 @@ impl Project {
         )
     }
 
-    /// The program a build in the shared directory produced, under the
-    /// project's own name: `project_settings_own_copy`, its refusal as an
+    /// The program a build produced, under the project's own name in its
+    /// `target/nikaia/bin/`: `project_settings_own_copy`, its refusal as an
     /// error.
     fn own_copy(&self, built: &Path) -> Result<PathBuf> {
         project_settings::project_settings_own_copy(
@@ -6329,35 +6328,17 @@ pub fn runtime_dependencies_for(rust: &str) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// **The features the generated code tests in its own crate.** A grammar's
-/// expansion writes `#[cfg(feature = "trace")]` into the crate that holds it,
-/// so that crate is the one that has to declare `trace`, or every build of a
-/// program with a `grammar` carries `rustc`'s *unexpected `cfg` condition
-/// value* (0.0.230, issue #163 before it). It forwards to `winnow-grammar`'s
-/// own `trace`, as `nikaia` and `nikaia-std` do, so turning it on traces the
-/// parser end to end.
-#[doc(hidden)]
-pub fn runtime_features(
-    dependencies: &BTreeMap<std::string::String, toml::Value>,
-) -> BTreeMap<std::string::String, std::vec::Vec<std::string::String>> {
-    let mut out = BTreeMap::new();
-    if dependencies.contains_key("winnow-grammar") {
-        out.insert(
-            "trace".to_string(),
-            std::vec!["winnow-grammar/trace".to_string()],
-        );
-    }
-    out
-}
-
-#[doc(hidden)]
-pub fn runtime_dependencies(
+/// The runtime crates `rust` names (`project_settings_runtime_crates`), each
+/// with its declaration: `std` by path into the sysroot, the other two as
+/// `build.rs` baked them in.
+fn runtime_dependencies(
     rust: &str,
     build: &crate::emit::Build,
 ) -> Result<BTreeMap<std::string::String, toml::Value>> {
     let mut out = BTreeMap::new();
+    let named = project_settings::project_settings_runtime_crates(rust);
 
-    if rust.contains("nikaia_std") {
+    if named.iter().any(|name| name == "nikaia-std") {
         let mut table = toml::Table::new();
         table.insert(
             "path".to_string(),
@@ -6394,13 +6375,11 @@ pub fn runtime_dependencies(
         out.insert("nikaia-std".to_string(), toml::Value::Table(table));
     }
 
-    // `winnow_grammar` contains `winnow`, so a grammar pulls in both - which is
-    // right: the expansion writes `winnow::Parser` as well.
     for (crate_name, declaration) in [
         ("winnow-grammar", env!("NIKAIA_RUNTIME_WINNOW_GRAMMAR")),
         ("winnow", env!("NIKAIA_RUNTIME_WINNOW")),
     ] {
-        if !rust.contains(&crate_name.replace('-', "_")) {
+        if !named.iter().any(|name| name == crate_name) {
             continue;
         }
         let value: toml::Value = toml::from_str(&format!("value = {declaration}"))

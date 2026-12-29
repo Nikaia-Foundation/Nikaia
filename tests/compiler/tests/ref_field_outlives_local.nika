@@ -13,7 +13,7 @@ fn make() -> W {
 
 fn first() -> ref Array[i64] {
 	let v: Vec[i64] = [1, 2, 3]
-	return v[0..1]
+	return v[0..=1]
 }
 
 // The probe of #1273: a list built from a parameter, cut open-ended.

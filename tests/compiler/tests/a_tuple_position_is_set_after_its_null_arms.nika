@@ -1,4 +1,4 @@
-// ADR-352 D1 per position, #879: a position of a tuple is its `T` once the
+// ADR-patterns-v1 D37 per position, #879: a position of a tuple is its `T` once the
 // arms before it have taken `null` there.
 fn pick(a: String?, b: String?) -> String {
     match (a, b) {

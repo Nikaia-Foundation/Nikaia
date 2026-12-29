@@ -459,12 +459,11 @@ signature = "(k: TagKind, v: ref Node) -> bool"
 [fn."fold"]
 sync = true
 returns = "from raw"
-keeps = ["raw"]
 mixed = ["<result>"]
 panics = true
 touches = []
 views = ["raw: borrowed", "<result>: borrowed"]
-signature = "(keep raw: ref String, single: bool) -> String"
+signature = "(raw: ref String, single: bool) -> String"
 
 [fn."handles_once"]
 sync = true
@@ -1137,12 +1136,11 @@ signature = "(keep s: ref Scalar) -> String"
 [fn."uri_decoded"]
 sync = true
 returns = "from s"
-keeps = ["s"]
 mixed = ["<result>"]
 panics = false
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]
-signature = "(keep s: ref String) -> String"
+signature = "(s: ref String) -> String"
 
 [fn."uri_escaped"]
 sync = true

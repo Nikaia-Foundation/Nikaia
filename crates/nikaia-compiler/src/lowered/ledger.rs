@@ -74,7 +74,7 @@ fn parse_PIECE_inner < 'a , __WgS : :: std :: fmt :: Debug + Clone , __WgEr : ::
 fn parse_ESCAPED_inner < 'a , __WgS : :: std :: fmt :: Debug + Clone , __WgEr : :: winnow_grammar :: rt :: RtError < 'a , :: winnow_grammar :: ParseContext < __WgS > > > (input : & mut :: winnow_grammar :: ParseInputOf < 'a , :: winnow_grammar :: ParseContext < __WgS > > ,) -> :: winnow :: Result < () , :: winnow :: error :: ErrMode < __WgEr > > where { use :: winnow :: Parser ; let mut __wgl_body = | input : & mut :: winnow_grammar :: ParseInputOf < 'a , :: winnow_grammar :: ParseContext < __WgS > > | -> :: winnow :: Result < () , :: winnow :: error :: ErrMode < __WgEr > > { use :: winnow :: prelude :: * ; { let _ = :: winnow_grammar :: rt :: lit_byte (92u8 , "\\" , :: core :: option :: Option :: None) . parse_next (input) ? ; let _ = :: winnow_grammar :: rt :: expected ("any character" , :: winnow :: token :: any :: < :: winnow_grammar :: ParseInputOf < 'a , :: winnow_grammar :: ParseContext < __WgS > > , :: winnow :: error :: ErrMode < __WgEr > >) . parse_next (input) ? ; let _state = :: winnow_grammar :: Ctx :: cx_mut (& mut input . state) ; :: core :: result :: Result :: Ok ({}) } } ; # [cfg (not (feature = "trace"))] if ! < __WgEr as :: winnow_grammar :: Diagnostics > :: RECORDING { return __wgl_body (input) ; } let mut __wgl_parser = :: winnow :: Parser :: context (__wgl_body , :: winnow :: error :: StrContext :: Label ("ESCAPED")) ; if < __WgEr as :: winnow_grammar :: Diagnostics > :: RECORDING { :: winnow_grammar :: Ctx :: cx_mut (& mut input . state) . rules . push ("ESCAPED") ; } let __wgl_result = { # [cfg (feature = "trace")] { :: winnow :: combinator :: trace ("ESCAPED" , __wgl_parser) . parse_next (input) } # [cfg (not (feature = "trace"))] { __wgl_parser . parse_next (input) } } ; if < __WgEr as :: winnow_grammar :: Diagnostics > :: RECORDING { :: winnow_grammar :: Ctx :: cx_mut (& mut input . state) . rules . pop () ; } __wgl_result } fn parse_ESCAPED < 'a , __WgS : :: std :: fmt :: Debug + Clone > () -> impl :: winnow :: Parser < :: winnow_grammar :: ParseInputOf < 'a , :: winnow_grammar :: ParseContext < __WgS > > , () , :: winnow_grammar :: ParseError > where { move | input : & mut :: winnow_grammar :: ParseInputOf < 'a , :: winnow_grammar :: ParseContext < __WgS > > | -> :: winnow :: Result < () , :: winnow_grammar :: ParseError > { :: winnow_grammar :: rt :: entry (input , | input : & mut :: winnow_grammar :: ParseInputOf < 'a , :: winnow_grammar :: ParseContext < __WgS > > | -> :: winnow :: Result < () , :: winnow :: error :: ErrMode < :: winnow :: error :: EmptyError > > { :: winnow_grammar :: rt :: skip_trivia (WS , input) ? ; let __wgl_result : :: winnow :: Result < () , :: winnow :: error :: ErrMode < :: winnow :: error :: EmptyError > > = parse_ESCAPED_inner (input ,) ; let __wgl_result = __wgl_result ? ; :: winnow_grammar :: rt :: skip_trivia (WS , input) ? ; :: core :: result :: Result :: Ok (__wgl_result) } , | input : & mut :: winnow_grammar :: ParseInputOf < 'a , :: winnow_grammar :: ParseContext < __WgS > > | -> :: winnow :: Result < () , :: winnow :: error :: ErrMode < :: winnow_grammar :: ParseError > > { :: winnow_grammar :: rt :: skip_trivia (WS , input) ? ; let __wgl_result : :: winnow :: Result < () , :: winnow :: error :: ErrMode < :: winnow_grammar :: ParseError > > = parse_ESCAPED_inner (input ,) ; let __wgl_result = __wgl_result ? ; :: winnow_grammar :: rt :: skip_trivia (WS , input) ? ; :: core :: result :: Result :: Ok (__wgl_result) }) } } }
 
 pub(crate) fn unquote_at(value: &str, at: &str) -> Result<String, nikaia_std::error::Thrown<Refused>> {
-    if value.as_bytes().len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") { return Err(nikaia_std::error::throwing(Refused::Because(format!("{}expected a quoted string, found `{}`", at, value)), &"unquote_at")); }
+    if value.as_bytes().len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = value] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}expected a quoted string, found `{}`", __nikaia_f0, __nikaia_f1)), &"unquote_at")); }
     let opened: String = nikaia_std::block::Text::from(nikaia_std::index::or(value.strip_prefix("\""), || "").to_string());
     Ok(unescaped(&nikaia_std::block::Text::from(nikaia_std::index::or(opened.strip_suffix("\""), || "").to_string())))
 }
@@ -88,7 +88,7 @@ pub(crate) fn list_at(value: &str, at: &str) -> Result<Vec<String>, nikaia_std::
     if value == "[]" { return Ok(vec![]); }
     let entries = match nikaia_std::grammar::parse(&*value, LedgerValue::parse_list()) {
         Ok(value) => value,
-        Err(_error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("{}expected a list, found `{}`", at, value)), &"list_at")) },
+        Err(_error) => { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = value] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}expected a list, found `{}`", __nikaia_f0, __nikaia_f1)), &"list_at")) },
     };
     let mut out: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let entries = entries;
     out.reserve(entries.iter().size_hint().0); for entry in entries.iter() {
@@ -185,8 +185,8 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     section = Section::Trait;
                 } else if kind == "const" { section = Section::Constant; } else {
                     let (trait_name, answering) = implemented(&current, n)?;
-                    if current.contains('[') { ledger.impl_keys.insert(format!("{} for {}", trait_name, answering), nikaia_std::block::Text::from(current.to_string())); }
-                    impl_key = format!("{} for {}", trait_name, answering);
+                    if current.contains('[') { ledger.impl_keys.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = answering] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(current.to_string())); }
+                    impl_key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = answering] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
                     answers.push_in((trait_name, answering), nikaia_std::block::place::Block);
                     section = Section::Impl;
                 }
@@ -208,29 +208,29 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             },
             LedgerLine::Pair { key, value } => {
                 let key = *key; let value = *value;
-                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Constant && key == "type" { ledger.constants.insert(nikaia_std::block::Text::from(current.to_string()), parse(&unquoted(value, n)?)); } else if section == Section::Constant { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `const` table's one key is its `type`, not `{}`", n, key)), &"read")); } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "types" { ledger.trait_types.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "rust_types" {
+                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Constant && key == "type" { ledger.constants.insert(nikaia_std::block::Text::from(current.to_string()), parse(&unquoted(value, n)?)); } else if section == Section::Constant { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = key] 74 + nikaia_std::block::room(__nikaia_f1), "line {}: a `const` table's one key is its `type`, not `{}`", __nikaia_f0, __nikaia_f1)), &"read")); } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "types" { ledger.trait_types.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "rust_types" {
                     let mut bounds: Vec<(String, String)> = vec![];
                     for one in entries(value, n)? {
-                        let (name, bound) = match one.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `rust_types` entry is `Name: Rust bound`, not `{}`", n, one)), &"read")) };
+                        let (name, bound) = match one.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = one] 77 + nikaia_std::block::room(__nikaia_f1), "line {}: a `rust_types` entry is `Name: Rust bound`, not `{}`", __nikaia_f0, __nikaia_f1)), &"read")) };
                         bounds.push((nikaia_std::block::Text::from(name.trim().to_string()), nikaia_std::block::Text::from(bound.trim().to_string())));
                     }
                     ledger.trait_rust_types.insert(nikaia_std::block::Text::from(current.to_string()), bounds);
                 } else if section == Section::Impl && key == "types" {
                     let mut fixed: Vec<(String, String)> = vec![];
                     for one in entries(value, n)? {
-                        let (name, ty) = match one.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl`'s `types` entry is `Name = Type`, not `{}`", n, one)), &"read")) };
+                        let (name, ty) = match one.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = one] 77 + nikaia_std::block::room(__nikaia_f1), "line {}: an `impl`'s `types` entry is `Name = Type`, not `{}`", __nikaia_f0, __nikaia_f1)), &"read")) };
                         fixed.push((nikaia_std::block::Text::from(name.trim().to_string()), nikaia_std::block::Text::from(ty.trim().to_string())));
                     }
                     ledger.impl_types.insert(nikaia_std::block::Text::from(impl_key.to_string()), fixed);
                 } else if section == Section::Trait && key == "supertraits" {
                     let supers = entries(value, n)?;
                     if !supers.is_empty() { ledger.trait_supers.insert(nikaia_std::block::Text::from(current.to_string()), supers); }
-                } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `trait` or an `impl` table has no keys, and this has `{}`", n, key)), &"read")); }
+                } else { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = key] 84 + nikaia_std::block::room(__nikaia_f1), "line {}: a `trait` or an `impl` table has no keys, and this has `{}`", __nikaia_f0, __nikaia_f1)), &"read")); }
             },
-            LedgerLine::Unterminated => { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unterminated section header", n)), &"read")); },
+            LedgerLine::Unterminated => { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 54, "line {}: unterminated section header", __nikaia_f0)), &"read")); },
             LedgerLine::Bad(text) => {
                 let text = *text;
-                return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: not a key and a value: {}", n, text)), &"read"));
+                return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = text] 50 + nikaia_std::block::room(__nikaia_f1), "line {}: not a key and a value: {}", __nikaia_f0, __nikaia_f1)), &"read"));
             },
             LedgerLine::Nothing => { },
         }
@@ -244,7 +244,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
     }
     if section == Section::Kind { ledger.types.insert(current, a_type); }
     for name in traits.iter() {
-        let prefix = format!("{}::", name);
+        let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
         let mut methods: collections::BTreeSet<String> = collections::BTreeSet::new();
         for entry in functions.iter() {
             let method = after_prefix(entry, &prefix);
@@ -273,8 +273,8 @@ pub(crate) fn ledger_twins_linked(ledger: &mut Ledger) {
     for (key, contract) in ledger.functions.iter() {
         if contract.twin_of != "" {
             let owner = match owner_of(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let own = match after_prefix(key, &format!("{}::", owner)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            twins.insert(format!("{}::{}", owner, contract.twin_of), nikaia_std::block::Text::from(own.to_string()));
+            let own = match after_prefix(key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            twins.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = contract.twin_of] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(own.to_string()));
         }
     }
     for (key, contract) in ledger.functions.iter_mut() {
@@ -288,10 +288,10 @@ pub(crate) fn ledger_twins_linked(ledger: &mut Ledger) {
 pub(crate) fn header(ledger: &mut Ledger, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
     if key == "version" {
         let number = nikaia_std::index::or(text::parse_i64(value), || -1);
-        if number < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `version` is a whole number, not `{}`", n, value)), &"header")); }
-        if number > 4294967295i64 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `version` is a whole number, not `{}`", n, value)), &"header")); }
+        if number < 0 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = value] 62 + nikaia_std::block::room(__nikaia_f1), "line {}: `version` is a whole number, not `{}`", __nikaia_f0, __nikaia_f1)), &"header")); }
+        if number > 4294967295i64 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = value] 62 + nikaia_std::block::room(__nikaia_f1), "line {}: `version` is a whole number, not `{}`", __nikaia_f0, __nikaia_f1)), &"header")); }
         ledger.version = number as u32;
-    } else if key == "toolchain" { ledger.toolchain = unquoted(value, n)?; } else if key == "inference" { ledger.inference = unquoted(value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unknown header key `{}`", n, key)), &"header")); }
+    } else if key == "toolchain" { ledger.toolchain = unquoted(value, n)?; } else if key == "inference" { ledger.inference = unquoted(value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = key] 48 + nikaia_std::block::room(__nikaia_f1), "line {}: unknown header key `{}`", __nikaia_f0, __nikaia_f1)), &"header")); }
     Ok(())
 }
 
@@ -299,7 +299,7 @@ pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia
     let (_, rest) = impl_key_brackets(name);
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let at = find_text(&c, 0, " for ");
-    if at < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl` entry is `A for T`: {}", n, name)), &"implemented")); }
+    if at < 0 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = name] 57 + nikaia_std::block::room(__nikaia_f1), "line {}: an `impl` entry is `A for T`: {}", __nikaia_f0, __nikaia_f1)), &"implemented")); }
     Ok((without_arguments(trimmed(&slice(&c, 0, at))), without_arguments(trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64)))))
 }
 
@@ -333,10 +333,10 @@ pub(crate) fn trait_params_of(value: &str, n: i64) -> Result<Vec<(String, Vec<St
 pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
     if key == "pub" { entry.public = value == "true"; } else if key == "rust" { entry.rust_signature = unquoted(value, n)?; } else if key == "default" {
         let said = value.trim();
-        if said != "true" && said != "false" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `default` is `true` or `false`, not `{}`", n, said)), &"function_key")); }
+        if said != "true" && said != "false" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = said] 65 + nikaia_std::block::room(__nikaia_f1), "line {}: `default` is `true` or `false`, not `{}`", __nikaia_f0, __nikaia_f1)), &"function_key")); }
         entry.default_body = said == "true";
     } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "in_nikaia" {
-        if value != "true" && value != "false" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `in_nikaia` is `true` or `false`, not `{}`", n, value)), &"function_key")); }
+        if value != "true" && value != "false" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = value] 67 + nikaia_std::block::room(__nikaia_f1), "line {}: `in_nikaia` is `true` or `false`, not `{}`", __nikaia_f0, __nikaia_f1)), &"function_key")); }
         entry.in_nikaia = value == "true";
     } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "pauses-on" { entry.pauses_on = entries(value, n)?; } else if key == "throws" {
         let through = throws_through(value);
@@ -351,7 +351,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         if !spelled.borrows.is_empty() { entry.borrows = spelled.borrows.copy_owned(); }
         for kept in spelled.keeps.iter() { if !nikaia_std::list::contains(&entry.keeps, &kept) { entry.keeps.push(nikaia_std::block::Text::from(kept.to_string())); } }
         entry.signature = Some(spelled.signature);
-    } else if key == "keeps" { entry.keeps = entries(value, n)?; } else if key == "at_once" { entry.at_once = entries(value, n)?; } else if key == "parameter_attributes" { entry.parameter_attributes = entries(value, n)?; } else if key == "attributes" { entry.attributes = entries(value, n)?; } else if key == "par_iter" { entry.par_iter = entries(value, n)?; } else if key == "os_text" { entry.os_text = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "copies_whole" { entry.copies_whole = entries(value, n)?; } else if key == "copies_run" { entry.copies_run = entries(value, n)?; } else if key == "mutates" { entry.mutates = value == "true"; } else if key == "locks" {
+    } else if key == "keeps" { entry.keeps = entries(value, n)?; } else if key == "at_once" { entry.at_once = entries(value, n)?; } else if key == "parameter_attributes" { entry.parameter_attributes = entries(value, n)?; } else if key == "attributes" { entry.attributes = entries(value, n)?; } else if key == "par_iter" { entry.par_iter = entries(value, n)?; } else if key == "os_text" { entry.os_text = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "lends" { entry.lends = entries(value, n)?; } else if key == "copies_whole" { entry.copies_whole = entries(value, n)?; } else if key == "copies_run" { entry.copies_run = entries(value, n)?; } else if key == "mutates" { entry.mutates = value == "true"; } else if key == "locks" {
         let said = value.trim();
         if said == "true" { entry.touches_a_lock = Lock::Holds; } else if said == "\"?\"" { entry.touches_a_lock = Lock::Undecided; } else { entry.touches_a_lock = Lock::No; }
     } else if key == "panics" {
@@ -359,7 +359,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         if said == "true" { entry.panics = Panics::Yes; } else if said == "false" { entry.panics = Panics::No; } else { entry.panics = Panics::Unknown; }
     } else if key == "threads" {
         let said = value.trim();
-        if said == "true" { entry.threads = Threads::May; } else if said == "false" { entry.threads = Threads::MayNot; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `threads` is `true` or `false`, not `{}`. (Leave it out if nobody knows.)", n, said)), &"function_key")); }
+        if said == "true" { entry.threads = Threads::May; } else if said == "false" { entry.threads = Threads::MayNot; } else { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = said] 98 + nikaia_std::block::room(__nikaia_f1), "line {}: `threads` is `true` or `false`, not `{}`. (Leave it out if nobody knows.)", __nikaia_f0, __nikaia_f1)), &"function_key")); }
     } else if key == "touches" {
         let mut touches: Vec<Touch> = vec![];
         for one in entries(value, n)? { touches.push(touch_of(&one)?); }
@@ -367,13 +367,13 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         entry.touches_known = true;
     } else if key == "provenance" { entry.provenance = Some(provenance_of(&unquoted(value, n)?, n)?); } else if key == "trusted" { entry.trusted = entries(value, n)?; } else if key == "provenance_by" {
         let by = unquoted(value, n)?;
-        if by != "name" && by != "prefix" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `provenance_by` is `name` or `prefix`, not `{}`", n, by)), &"function_key")); }
+        if by != "name" && by != "prefix" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = by] 72 + nikaia_std::block::room(__nikaia_f1), "line {}: `provenance_by` is `name` or `prefix`, not `{}`", __nikaia_f0, __nikaia_f1)), &"function_key")); }
         entry.provenance_by = by;
     } else if key == "views" {
         let mut views: Vec<Held> = vec![];
         for held in entries(value, n)? {
             let read = held_of(&held);
-            if read.is_none() { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a tether state is `name: borrowed` or `name: tethered`, not `{}`", n, held)), &"function_key")); }
+            if read.is_none() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = held] 89 + nikaia_std::block::room(__nikaia_f1), "line {}: a tether state is `name: borrowed` or `name: tethered`, not `{}`", __nikaia_f0, __nikaia_f1)), &"function_key")); }
             views.push(nikaia_std::index::or(read, || Held { position: String::from(""), state: State::Borrowed }));
         }
         entry.views = views;
@@ -381,22 +381,22 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         let mut classes: Vec<Class> = vec![];
         for class in entries(value, n)? {
             let read = class_of(&class);
-            if read.is_none() { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a sharing class is `a | b: plain` or `a | b: atomic`, not `{}`", n, class)), &"function_key")); }
+            if read.is_none() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = class] 87 + nikaia_std::block::room(__nikaia_f1), "line {}: a sharing class is `a | b: plain` or `a | b: atomic`, not `{}`", __nikaia_f0, __nikaia_f1)), &"function_key")); }
             classes.push(nikaia_std::index::or(read, || Class { members: vec![], count: Count::Atomic }));
         }
         entry.sharing = classes;
     } else if key == "maps" { entry.maps = entries(value, n)?; } else if key == "ends_by_length" { entry.ends_by_length = value == "true"; } else if key == "places" { entry.places = value == "true"; } else if key == "reaches" { entry.reaches = entries(value, n)?; } else if key == "pieces" { entry.pieces = value == "true"; } else if key == "interns" { entry.interns = value == "true"; } else if key == "height" { entry.height = entries(value, n)?; } else if key == "iterates" {
         let said = unquoted(value, n)?;
-        if said != "stream" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `iterates` on a fn is `stream` and nothing else, not `{}` - a sequence that reads no stream says nothing", n, said)), &"function_key")); }
+        if said != "stream" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = said] 129 + nikaia_std::block::room(__nikaia_f1), "line {}: `iterates` on a fn is `stream` and nothing else, not `{}` - a sequence that reads no stream says nothing", __nikaia_f0, __nikaia_f1)), &"function_key")); }
         entry.streams = true;
-    } else if key == "step_throws" { entry.step_throws = entries(value, n)?; } else if key == "throws_sum" { entry.throws_sum = entries(value, n)?; } else if key == "resumes" { entry.resumes = entries(value, n)?; } else if key == "consumers" { entry.consumers = entries(value, n)?; } else if key == "requires" { entry.requires = entries(value, n)?; } else if key == "ensures" { entry.ensures = entries(value, n)?; } else if key == "ensures_each" { entry.ensures_each = entries(value, n)?; } else if key == "inferred" { entry.inferred = entries(value, n)?; } else if key == "from" { entry.from = entries(value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unknown key `{}` on a fn", n, key)), &"function_key")); }
+    } else if key == "step_throws" { entry.step_throws = entries(value, n)?; } else if key == "throws_sum" { entry.throws_sum = entries(value, n)?; } else if key == "resumes" { entry.resumes = entries(value, n)?; } else if key == "consumers" { entry.consumers = entries(value, n)?; } else if key == "requires" { entry.requires = entries(value, n)?; } else if key == "ensures" { entry.ensures = entries(value, n)?; } else if key == "ensures_each" { entry.ensures_each = entries(value, n)?; } else if key == "inferred" { entry.inferred = entries(value, n)?; } else if key == "from" { entry.from = entries(value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = key] 49 + nikaia_std::block::room(__nikaia_f1), "line {}: unknown key `{}` on a fn", __nikaia_f0, __nikaia_f1)), &"function_key")); }
     Ok(())
 }
 
 pub(crate) fn type_key(entry: &mut TypeContract, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
-    if key == "pub" { entry.public = value == "true"; } else if key == "params" { entry.params = entries(value, n)?; } else if key == "crosses" { if value == "true" { entry.crosses = Crosses::May; } else if value == "false" { entry.crosses = Crosses::MayNot; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `crosses` is `true` or `false`, not `{}` - and leaving the line out is the third answer", n, value)), &"type_key")); } } else if key == "compares" { entry.compares = value.trim() == "true"; } else if key == "equates" { entry.equates = value.trim() == "true"; } else if key == "orders" { entry.orders = value.trim() == "true"; } else if key == "hashes" { entry.hashes = value.trim() == "true"; } else if key == "operators" { entry.operators = entries(value, n)?; } else if key == "functions" { entry.functions = entries(value, n)?; } else if key == "copies" { entry.copies = value.trim() == "true"; } else if key == "tethered" { entry.tethered = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "attribute" { entry.mark = unquoted(value, n)?; } else if key == "constant" { entry.constant = unquoted(value, n)?; } else if key == "touches" { entry.touches = entries(value, n)?; } else if key == "iterates" {
+    if key == "pub" { entry.public = value == "true"; } else if key == "params" { entry.params = entries(value, n)?; } else if key == "crosses" { if value == "true" { entry.crosses = Crosses::May; } else if value == "false" { entry.crosses = Crosses::MayNot; } else { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = value] 112 + nikaia_std::block::room(__nikaia_f1), "line {}: `crosses` is `true` or `false`, not `{}` - and leaving the line out is the third answer", __nikaia_f0, __nikaia_f1)), &"type_key")); } } else if key == "compares" { entry.compares = value.trim() == "true"; } else if key == "equates" { entry.equates = value.trim() == "true"; } else if key == "orders" { entry.orders = value.trim() == "true"; } else if key == "hashes" { entry.hashes = value.trim() == "true"; } else if key == "operators" { entry.operators = entries(value, n)?; } else if key == "functions" { entry.functions = entries(value, n)?; } else if key == "copies" { entry.copies = value.trim() == "true"; } else if key == "tethered" { entry.tethered = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "attribute" { entry.mark = unquoted(value, n)?; } else if key == "constant" { entry.constant = unquoted(value, n)?; } else if key == "touches" { entry.touches = entries(value, n)?; } else if key == "iterates" {
         let said = unquoted(value, n)?;
-        if said != "throws" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `iterates` is `throws` and nothing else, not `{}` - a step that cannot fail says nothing", n, said)), &"type_key")); }
+        if said != "throws" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = said] 113 + nikaia_std::block::room(__nikaia_f1), "line {}: `iterates` is `throws` and nothing else, not `{}` - a step that cannot fail says nothing", __nikaia_f0, __nikaia_f1)), &"type_key")); }
         entry.iterates_fallibly = true;
     } else if key == "variants" {
         let mut variants: Vec<VariantContract> = vec![];
@@ -410,7 +410,7 @@ pub(crate) fn type_key(entry: &mut TypeContract, key: &str, value: &str, n: i64)
         for one in entries(value, n)? {
             let c: Vec<scalar> = nikaia_std::list::scalars(one.chars());
             let colon = find(&c, 0, ':');
-            if colon < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a variant's attribute is `Variant: Value {{ … }}`, not `{}`", n, one)), &"type_key")); }
+            if colon < 0 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = one] 84 + nikaia_std::block::room(__nikaia_f1), "line {}: a variant's attribute is `Variant: Value {{ … }}`, not `{}`", __nikaia_f0, __nikaia_f1)), &"type_key")); }
             let named = nikaia_std::block::Text::from(slice(&c, 0, colon).trim().to_string());
             let held = nikaia_std::block::Text::from(slice(&c, unsafe { nikaia_std::proven::add::<i64>(colon, 1) }, c.len() as i64).trim().to_string());
             for variant in entry.variants.iter_mut() { if (*variant).name == named { (*variant).attributes.push(nikaia_std::block::Text::from(held.to_string())); } }
@@ -419,27 +419,27 @@ pub(crate) fn type_key(entry: &mut TypeContract, key: &str, value: &str, n: i64)
         for one in entries(value, n)? {
             let c: Vec<scalar> = nikaia_std::list::scalars(one.chars());
             let colon = find(&c, 0, ':');
-            if colon < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a field's attribute is `field: Value {{ … }}`, not `{}`", n, one)), &"type_key")); }
+            if colon < 0 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = one] 80 + nikaia_std::block::room(__nikaia_f1), "line {}: a field's attribute is `field: Value {{ … }}`, not `{}`", __nikaia_f0, __nikaia_f1)), &"type_key")); }
             let field = slice(&c, 0, colon);
             let held = slice(&c, unsafe { nikaia_std::proven::add::<i64>(colon, 1) }, c.len() as i64);
             let named = nikaia_std::block::Text::from(field.trim().to_string());
             for known in entry.fields.iter_mut() { if (*known).name == named { (*known).attributes.push(nikaia_std::block::Text::from(held.trim().to_string())); } }
         }
-    } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unknown key `{}` on a type", n, key)), &"type_key")); }
+    } else { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = key] 51 + nikaia_std::block::room(__nikaia_f1), "line {}: unknown key `{}` on a type", __nikaia_f0, __nikaia_f1)), &"type_key")); }
     Ok(())
 }
 
 pub(crate) fn unquoted(value: &str, n: i64) -> Result<String, nikaia_std::error::Thrown<Refused>> {
-    Ok(unquote_at(value, &format!("line {}: ", n))?)
+    Ok(unquote_at(value, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 27, "line {}: ", __nikaia_f0))?)
 }
 
 pub(crate) fn entries(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
-    Ok(list_at(value, &format!("line {}: ", n))?)
+    Ok(list_at(value, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 27, "line {}: ", __nikaia_f0))?)
 }
 
 pub(crate) fn ledger_pauses_on_checked(entry: &FnContract, name: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
     if entry.pauses_on.is_empty() || entry.sync_claim == Sync::Asserted { return Ok(()); }
-    return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}`: `pauses-on` names the targets on which a `sync = true` does not hold, and this entry does not say `sync = true`", name)), &"ledger_pauses_on_checked"));
+    return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 115 + nikaia_std::block::room(__nikaia_f0), "`{}`: `pauses-on` names the targets on which a `sync = true` does not hold, and this entry does not say `sync = true`", __nikaia_f0)), &"ledger_pauses_on_checked"));
 }
 
 pub fn ledger_paused_on(ledger: &mut Ledger, target: &str) {
@@ -472,7 +472,7 @@ pub(crate) fn sync_of(value: &str, n: i64) -> Result<Sync, nikaia_std::error::Th
         let name = inside.trim();
         if !name.is_empty() { return Ok(Sync::From(nikaia_std::block::Text::from(name.to_string()))); }
     }
-    return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `sync` is `true` (the source says so), `\"inferred\"` (the body implies it) or `\"sync(f)\"` (its lambda decides), not `{}`", n, value)), &"sync_of"))
+    return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = value] 148 + nikaia_std::block::room(__nikaia_f1), "line {}: `sync` is `true` (the source says so), `\"inferred\"` (the body implies it) or `\"sync(f)\"` (its lambda decides), not `{}`", __nikaia_f0, __nikaia_f1)), &"sync_of"))
 }
 
 pub(crate) fn throws_of(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
@@ -522,7 +522,7 @@ pub(crate) fn ledger_sum_member(entry: &FnContract, theirs: &str) -> Option<Stri
 }
 
 pub(crate) fn ledger_throws_sum_checked(entry: &FnContract, key: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
-    for theirs in entry.throws_sum.iter() { if ledger_sum_member(entry, theirs).is_none() { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}`: `throws_sum` names `{}`, which neither `throws` nor `step_throws` does", key, theirs)), &"ledger_throws_sum_checked")); } }
+    for theirs in entry.throws_sum.iter() { if ledger_sum_member(entry, theirs).is_none() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = theirs] 72 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`: `throws_sum` names `{}`, which neither `throws` nor `step_throws` does", __nikaia_f0, __nikaia_f1)), &"ledger_throws_sum_checked")); } }
     Ok(())
 }
 
@@ -539,7 +539,7 @@ pub(crate) fn ledger_borrows_in_order(entry: &mut FnContract) {
 
 #[inline(always)]
 pub(crate) fn borrows_of(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
-    let sources = match returns_sources(value) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: expected `from a | b` or `path: from a | b`, found `{}`", n, value)), &"borrows_of")) };
+    let sources = match returns_sources(value) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = value] 80 + nikaia_std::block::room(__nikaia_f1), "line {}: expected `from a | b` or `path: from a | b`, found `{}`", __nikaia_f0, __nikaia_f1)), &"borrows_of")) };
     let mut names: Vec<String> = vec![];
     for (_, named) in sources.iter() { for name in named.iter() { if !nikaia_std::list::contains(&names, &name) { names.push(nikaia_std::block::Text::from(name.to_string())); } } }
     Ok(names)
@@ -573,19 +573,19 @@ pub fn returns_sources(value: &str) -> Option<Vec<(String, Vec<String>)>> {
 pub(crate) fn provenance_of(value: &str, n: i64) -> Result<Provenance, nikaia_std::error::Thrown<Refused>> {
     if value == "trusted" { return Ok(Provenance::Trusted); }
     if value == "untrusted" { return Ok(Provenance::Untrusted); }
-    return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a provenance is `trusted` or `untrusted`, not `{}`", n, value)), &"provenance_of"))
+    return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = value] 75 + nikaia_std::block::room(__nikaia_f1), "line {}: a provenance is `trusted` or `untrusted`, not `{}`", __nikaia_f0, __nikaia_f1)), &"provenance_of"))
 }
 
 pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refused>> {
     let whole = written.trim();
     let c: Vec<scalar> = nikaia_std::list::scalars(whole.chars());
     let space = find_last(&c, ' ');
-    if space < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `resource read` or `resource write`, found `{}`", whole)), &"touch_of")); }
+    if space < 0 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whole] 56 + nikaia_std::block::room(__nikaia_f0), "a touch is `resource read` or `resource write`, found `{}`", __nikaia_f0)), &"touch_of")); }
     let said = slice(&c, unsafe { nikaia_std::proven::add::<i64>(space, 1) }, c.len() as i64);
     let access = said.trim();
     let mut write = false;
     let mut how: String = if access == "line" || access == "add" || access == "max" || access == "min" || access == "insert" { nikaia_std::block::Text::from(access.to_string()) } else { String::from("") };
-    if access == "wait" { how = String::from("wait"); } else if access == "write" || !how.is_empty() { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read`, `wait`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
+    if access == "wait" { how = String::from("wait"); } else if access == "write" || !how.is_empty() { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = access, __nikaia_f1 = whole] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "a touch is `read`, `wait`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{}` (in `{}`)", __nikaia_f0, __nikaia_f1)), &"touch_of")); }
     let before = slice(&c, 0, space);
     let resource = before.trim();
     let r: Vec<scalar> = nikaia_std::list::scalars(resource.chars());
@@ -593,13 +593,13 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
     let mut kind: String = nikaia_std::block::Text::from(resource.to_string());
     let mut parameter: Option<String> = None;
     if open >= 0 {
-        if !resource.ends_with(')') { return Err(nikaia_std::error::throwing(Refused::Because(format!("a resource is `kind(parameter)`, and `{}` has no `)`", resource)), &"touch_of")); }
+        if !resource.ends_with(')') { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = resource] 50 + nikaia_std::block::room(__nikaia_f0), "a resource is `kind(parameter)`, and `{}` has no `)`", __nikaia_f0)), &"touch_of")); }
         let named = slice(&r, 0, open);
         kind = nikaia_std::block::Text::from(named.trim().to_string());
         let inside = slice(&r, unsafe { nikaia_std::proven::add::<i64>(open, 1) }, unsafe { nikaia_std::proven::sub::<i64>(r.len() as i64, 1) });
         parameter = Some(nikaia_std::block::Text::from(inside.trim().to_string()));
     }
-    if kind.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch needs a resource kind, found `{}`", whole)), &"touch_of")); }
+    if kind.is_empty() { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whole] 39 + nikaia_std::block::room(__nikaia_f0), "a touch needs a resource kind, found `{}`", __nikaia_f0)), &"touch_of")); }
     let mut named: Option<String> = None;
     let between: String = nikaia_std::index::or(match parameter.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -650,7 +650,7 @@ pub fn variant_of(written: &str) -> VariantContract {
         let mut holds: Vec<FieldContract> = vec![];
         let mut at = 0;
         for part in split_args(&inside) {
-            holds.push(FieldContract { name: format!("{}", at), ty: parse(&part), public: true, default: String::from(""), attributes: vec![] });
+            holds.push(FieldContract { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 20, "{}", __nikaia_f0), ty: parse(&part), public: true, default: String::from(""), attributes: vec![] });
             at += 1;
         }
         return VariantContract { name: nikaia_std::block::Text::from(named.trim().to_string()), holds, positional: true, attributes: vec![] };
@@ -835,7 +835,7 @@ fn parse_STRING_PIECE_inner < 'a , __WgS : :: std :: fmt :: Debug + Clone , __Wg
 pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, nikaia_std::error::Thrown<Refused>> {
     let parts = match nikaia_std::grammar::parse(&*written, SignatureText::parse_signature()) {
         Ok(value) => value,
-        Err(_error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("a signature is `[T](a: A; o: O = v) -> R`, found `{}`", written)), &"spelled_signature")) },
+        Err(_error) => { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 51 + nikaia_std::block::room(__nikaia_f0), "a signature is `[T](a: A; o: O = v) -> R`, found `{}`", __nikaia_f0)), &"spelled_signature")) },
     };
     let mut variables: collections::BTreeSet<String> = collections::BTreeSet::new();
     #[allow(unused_mut)] let mut bounds: Vec<(String, Vec<String>)> = vec![];
@@ -867,7 +867,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
                 let kept = *kept; let mutates = *mutates; let view = *view;
                 if kept { keeps.push(a_receiver()); }
                 let owner = nikaia_std::index::or(owner_of(key), || "?".into());
-                let written_type = if view { format!("ref {}", owner) } else { nikaia_std::block::Text::from(owner.to_string()) };
+                let written_type = if view { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 4 + nikaia_std::block::room(__nikaia_f0), "ref {}", __nikaia_f0) } else { nikaia_std::block::Text::from(owner.to_string()) };
                 params.push(a_param("self", typed(&written_type, &variables)));
                 if mutates { receiver_changes = true; }
                 if first { order.push(a_receiver()); }
@@ -1081,15 +1081,15 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
     for k in 0..parameters.len() as i64 {
         if k == 0 && !is_named(unsafe { nikaia_std::proven::read(&parameters, (0) as usize) }) {
             let written = receiver(unsafe { nikaia_std::proven::read(&parameters, (0) as usize) }, key, mutates);
-            if nikaia_std::list::contains(&keeps, &"self") && (written == "self" || written.starts_with("self:")) { written_parameters.push(format!("keep {}", written)); } else { written_parameters.push(written); }
+            if nikaia_std::list::contains(&keeps, &"self") && (written == "self" || written.starts_with("self:")) { written_parameters.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 5 + nikaia_std::block::room(__nikaia_f0), "keep {}", __nikaia_f0)); } else { written_parameters.push(written); }
             mutates_said = mutates;
-        } else if nikaia_std::list::contains(&keeps, &parameter_name(unsafe { nikaia_std::proven::read(&parameters, (k) as usize) })) && !(*unsafe { nikaia_std::proven::read(&parameters, (k) as usize) }).starts_with("mut ") { written_parameters.push(format!("keep {}", *unsafe { nikaia_std::proven::read(&parameters, (k) as usize) })); } else { written_parameters.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parameters, (k) as usize) }).to_string())); }
+        } else if nikaia_std::list::contains(&keeps, &parameter_name(unsafe { nikaia_std::proven::read(&parameters, (k) as usize) })) && !(*unsafe { nikaia_std::proven::read(&parameters, (k) as usize) }).starts_with("mut ") { written_parameters.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parameters, (k) as usize) }] 5 + nikaia_std::block::room(__nikaia_f0), "keep {}", __nikaia_f0)); } else { written_parameters.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parameters, (k) as usize) }).to_string())); }
     }
     let mut borrows_said = false;
     if !borrows.is_empty() && !word_starts(&result, "ref").is_empty() {
         let pointed = joined_by(borrows, " | ");
         let whole = whole_view(&result);
-        if whole.is_some() { result = format!("{} from {}", nikaia_std::index::or(whole.as_deref(), || ""), pointed); } else { result = replace_ref(&result, &format!("ref({})", pointed)); }
+        if whole.is_some() { result = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(whole.as_deref(), || ""), __nikaia_f1 = pointed] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} from {}", __nikaia_f0, __nikaia_f1); } else { result = replace_ref(&result, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pointed] 5 + nikaia_std::block::room(__nikaia_f0), "ref({})", __nikaia_f0)); }
         borrows_said = true;
     }
     #[allow(unused_mut)] let mut seen: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
@@ -1097,9 +1097,9 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
     let mut body = joined_by(&written_parameters, ", "); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared; #[allow(unused_mut, clippy::redundant_locals)] let mut seen = seen;
     if semicolon >= 0 {
         let options = trimmed(&slice(&inside, unsafe { nikaia_std::proven::add::<i64>(semicolon, 1) }, inside.len() as i64));
-        body = format!("{}; {}", body, options);
+        body = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body, __nikaia_f1 = options] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}; {}", __nikaia_f0, __nikaia_f1);
     }
-    for variable in variables(&format!("{}{}", body, result)) {
+    for variable in variables(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body, __nikaia_f1 = result] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)) {
         if !nikaia_std::list::contains(&seen, &variable) {
             seen.push_in(nikaia_std::block::Text::from(variable.to_string()), nikaia_std::block::place::Block);
             declared.push(nikaia_std::block::Text::from(variable.to_string()));
@@ -1108,9 +1108,9 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
     let mut before: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
     if !declared.is_empty() {
         let names = joined_by(&declared, ", ");
-        before = format!("[{}]", names);
+        before = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0);
     }
-    Spelled { text: without_dollars(&format!("{}({}){}", before, body, result)), borrows_said, mutates_said }
+    Spelled { text: without_dollars(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = body, __nikaia_f2 = result] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}({}){}", __nikaia_f0, __nikaia_f1, __nikaia_f2)), borrows_said, mutates_said }
 }
 
 pub(crate) fn whole_view(result: &str) -> Option<String> {
@@ -1119,7 +1119,7 @@ pub(crate) fn whole_view(result: &str) -> Option<String> {
     if starts.len() != 1 || trimmed(&slice(&c, 0, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) })) != "->" { return None; }
     let rest = trimmed(&slice(&c, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) } + 4, c.len() as i64));
     if rest.starts_with("mut ") || rest.starts_with("fn(") || rest.starts_with("fn (") || top_level_from(&rest) >= 0 { return None; }
-    Some(format!("{}{}", slice(&c, 0, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) }), rest))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slice(&c, 0, *unsafe { nikaia_std::proven::read(&starts, (0) as usize) }), __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1))
 }
 
 pub(crate) fn from_as_pointed(result: &str) -> String {
@@ -1141,7 +1141,7 @@ pub(crate) fn from_as_pointed(result: &str) -> String {
     }
     let ty = trimmed(&slice(&c, 0, at));
     let pointed = joined_by(&names, " | ");
-    format!("ref({}) {}", pointed, ty)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pointed, __nikaia_f1 = ty] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "ref({}) {}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn top_level_from(text: &str) -> i64 {
@@ -1173,8 +1173,8 @@ pub(crate) fn receiver(written: &str, key: &str, mutates: bool) -> String {
         return String::from("ref self");
     }
     if viewed.is_none() && has_owner && written == owner && !mutates { return String::from("self"); }
-    if mutates { return format!("mut self: {}", written); }
-    format!("self: {}", written)
+    if mutates { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 10 + nikaia_std::block::room(__nikaia_f0), "mut self: {}", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 6 + nikaia_std::block::room(__nikaia_f0), "self: {}", __nikaia_f0)
 }
 
 #[inline(always)]

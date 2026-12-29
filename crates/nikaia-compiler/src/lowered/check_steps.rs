@@ -302,7 +302,7 @@ pub(crate) fn check_steps_body_of(program: &Program, words: &winnow_grammar::Int
                         Item::Fn { name, .. } => {
                             let name = *name;
                             let own = check_steps_fn_name(name, words);
-                            return Some((format!("{}::{}", words.resolve(target.name), own), None));
+                            return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(target.name), __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), None));
                         },
                         _ => { },
                     }
@@ -312,7 +312,7 @@ pub(crate) fn check_steps_body_of(program: &Program, words: &winnow_grammar::Int
                 for rule in def.rules.iter() {
                     if at >= rule.span.start && at < rule.span.end {
                         let named = nikaia_std::block::Text::from(words.resolve(rule.name).to_string());
-                        return Some((format!("{}::{}", words.resolve(def.name), named), Some(named)));
+                        return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(def.name), __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), Some(named)));
                     }
                 }
             },
@@ -425,8 +425,8 @@ impl CheckWalks {
             self.walks.retain(|walk| { !units.contains(&walk.unit) });
             let (walk, facts) = match bytes { Some(__nikaia_value) => __nikaia_value, None => continue };
             let number = self.files.len() as i64;
-            check_walks_write(&self.at, &format!("{}.walk", number), &walk).await?;
-            check_walks_write(&self.at, &format!("{}.facts", number), &facts).await?;
+            check_walks_write(&self.at, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number] 25, "{}.walk", __nikaia_f0), &walk).await?;
+            check_walks_write(&self.at, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number] 26, "{}.facts", __nikaia_f0), &facts).await?;
             self.files.push(nikaia_std::block::Text::from(file.path.to_string()));
         }
         Ok(())

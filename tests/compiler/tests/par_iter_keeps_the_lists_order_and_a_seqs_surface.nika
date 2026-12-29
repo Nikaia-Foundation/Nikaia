@@ -3,9 +3,9 @@
 // `fold` and a `for` (`par.rs`'s `iter`, Part II 12.6). Moved from the
 // `nikaia-std` unit test `par::tests::the_walk_keeps_the_lists_order_and_seqs_surface` (#2082).
 fn main() throws {
-	let xs: Vec[i64] = (1..100).collect()
+	let xs: Vec[i64] = (1..=100).collect()
 	let big: Vec[i64] = xs.par_iter().map(fn(x) { x * 2 }).filter(fn(x) { x > 150 }).collect()
-	let want: Vec[i64] = (76..100).map(fn(x) { x * 2 }).collect()
+	let want: Vec[i64] = (76..=100).map(fn(x) { x * 2 }).collect()
 	println(big == want)
 	println(xs.par_iter().filter(fn(x) { x % 2 == 0 }).count())
 	println(xs.par_iter().filter(fn(x) { x > 10 }).take(2).join(","))

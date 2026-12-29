@@ -22,7 +22,7 @@ impl nikaia_std::block::DeepSize for SvVeriPb {
 // this was written - see `contracts::sync`.
 pub fn sv_veripb() -> SvVeriPb { SvVeriPb { at: 0, last: 0, fresh: 0, id: vec![], twin: vec![], done: false, refused: String::from("") } }
 
-pub(crate) fn sv_veripb_lit(l: u32) -> String { if l % 2u32 == 0u32 { format!("x{}", unsafe { nikaia_std::proven::add::<u32>(l / 2u32, 1u32) }) } else { format!("~x{}", unsafe { nikaia_std::proven::add::<u32>(l / 2u32, 1u32) }) } }
+pub(crate) fn sv_veripb_lit(l: u32) -> String { if l % 2u32 == 0u32 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<u32>(l / 2u32, 1u32) }] 21, "x{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<u32>(l / 2u32, 1u32) }] 22, "~x{}", __nikaia_f0) } }
 
 pub(crate) fn sv_veripb_clause(lits: &[u32]) -> String {
     let mut out: String = String::from("");
@@ -33,7 +33,7 @@ pub(crate) fn sv_veripb_clause(lits: &[u32]) -> String {
     nikaia_std::block::Text::from(nikaia_std::concat::plus(out, ">= 1"))
 }
 
-pub(crate) fn sv_veripb_differs(v: u32, pattern: i64, bit: i64) -> String { if (pattern >> bit) % 2 == 1 { format!("~x{}", v + 1u32) } else { format!("x{}", v + 1u32) } }
+pub(crate) fn sv_veripb_differs(v: u32, pattern: i64, bit: i64) -> String { if (pattern >> bit) % 2 == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v + 1u32] 22, "~x{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v + 1u32] 21, "x{}", __nikaia_f0) } }
 
 #[inline(always)]
 pub(crate) fn sv_veripb_power(n: i64) -> i64 {
@@ -68,7 +68,7 @@ impl SvVeriPb {
         for e in ids.iter() {
             let e = *e;
             let id = if first { *(&self.id[nikaia_std::index::at(e)]) } else { *(&self.twin[nikaia_std::index::at(e)]) };
-            out.push_str(&if n == 0 { format!("{}", id) } else { format!(" {} +", id) });
+            out.push_str(&if n == 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 20, "{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 23, " {} +", __nikaia_f0) });
             n += 1;
         }
         out
@@ -78,9 +78,9 @@ impl SvVeriPb {
         let mut level: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut spent: String = String::from("");
         for pattern in 0..sv_veripb_power(k) {
-            let mut text = format!("rup {}", body);
+            let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body] 4 + nikaia_std::block::room(__nikaia_f0), "rup {}", __nikaia_f0);
             for i in 0..k { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{} {} ", big, sv_veripb_differs(*unsafe { nikaia_std::proven::read(&vars, (i) as usize) }, pattern, i))); }; }
-            let id = self.rule(out, &format!("{}>= {} :{}", text, bound, hints));
+            let id = self.rule(out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = bound, __nikaia_f2 = hints] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}>= {} :{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             level.push_in(id, nikaia_std::block::place::Block);
             { use ::core::fmt::Write as _; let _ = spent.write_fmt(format_args!(" {}", id)); };
         }
@@ -90,7 +90,7 @@ impl SvVeriPb {
             let half = sv_veripb_power(left);
             let mut above: Vec<i64> = vec![];
             for pattern in 0..half {
-                let mut text = format!("pbc {}", body);
+                let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body] 4 + nikaia_std::block::room(__nikaia_f0), "pbc {}", __nikaia_f0);
                 for i in 0..left { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{} {} ", big, sv_veripb_differs(*unsafe { nikaia_std::proven::read(&vars, (i) as usize) }, pattern, i))); }; }
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}>= {} : subproof\n", text, bound)); };
                 let not = self.last + 1;
@@ -98,7 +98,7 @@ impl SvVeriPb {
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("pol {} {} + {} d;\n", *(&level[nikaia_std::index::at(pattern + half)]), not, big)); };
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("pol {} {} +;\n", not + 1, not + 2)); };
                 self.last += 4;
-                let id = self.rule(out, &format!("qed pbc : {}", unsafe { nikaia_std::proven::add::<i64>(not, 3) }));
+                let id = self.rule(out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(not, 3) }] 30, "qed pbc : {}", __nikaia_f0));
                 above.push(id);
                 if left > 0 { { use ::core::fmt::Write as _; let _ = spent.write_fmt(format_args!(" {}", id)); }; }
             }
@@ -123,18 +123,18 @@ impl SvVeriPb {
         }
         let mut defined: String = String::from("");
         for j in 1..=half {
-            let y = format!("y{}", self.fresh + j);
+            let y = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.fresh + j] 21, "y{}", __nikaia_f0);
             let least = unsafe { nikaia_std::proven::add::<i64>(b, nikaia_std::proven::mul::<i64>(2, j)) };
-            let lower = self.rule(out, &format!("red {} ~{} {}>= {} : {} -> 0", least, y, ones, least, y));
+            let lower = self.rule(out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = least, __nikaia_f1 = y, __nikaia_f2 = ones, __nikaia_f3 = least, __nikaia_f4 = y] 58 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f4), "red {} ~{} {}>= {} : {} -> 0", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
             let rest = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(k, least), 1) };
-            let upper = self.rule(out, &format!("red {} {} {}>= {} : {} -> 1", rest, y, zeros, rest, y));
+            let upper = self.rule(out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rest, __nikaia_f1 = y, __nikaia_f2 = zeros, __nikaia_f3 = rest, __nikaia_f4 = y] 57 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f4), "red {} {} {}>= {} : {} -> 1", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
             { use ::core::fmt::Write as _; let _ = defined.write_fmt(format_args!(" {} {}", lower, upper)); };
         }
         for j in 1..=half { { use ::core::fmt::Write as _; let _ = minus.write_fmt(format_args!("2 y{} ", self.fresh + j)); }; }
         let mut plus = ones;
         for j in 1..=half { { use ::core::fmt::Write as _; let _ = plus.write_fmt(format_args!("-2 y{} ", self.fresh + j)); }; }
         self.fresh += half;
-        let hints = format!("{}{}", defined, self.numbers(ids));
+        let hints = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = defined, __nikaia_f1 = self.numbers(ids)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
         let first = self.one_side(out, vars, &plus, b, unsafe { nikaia_std::proven::add::<i64>(b, nikaia_std::proven::mul::<i64>(2, half)) }, &nikaia_std::block::Text::from(hints.to_string()));
         let second = self.one_side(out, vars, &minus, unsafe { nikaia_std::proven::neg::<i64>(b) }, unsafe { nikaia_std::proven::sub::<i64>(k, b) }, &hints);
         if half > 0 { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("del id{};\n", defined)); }; }
@@ -149,7 +149,7 @@ impl SvVeriPb {
         }
         let first = self.summed(ids, true);
         let second = self.summed(ids, false);
-        let id = self.rule(out, &format!("pol {}{} 2 c {}{} 2 c +", first, even, second, even));
+        let id = self.rule(out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = even, __nikaia_f2 = second, __nikaia_f3 = even] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "pol {}{} 2 c {}{} 2 c +", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
         self.made(id, 0);
     }
     #[inline(always)]
@@ -159,7 +159,7 @@ impl SvVeriPb {
             let n = *unsafe { nikaia_std::proven::read(&flat, (at) as usize) } as i64;
             let lits = nikaia_std::index::get(&flat, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(at, 1) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), n) }));
             let value = if lits.contains(&(2u32 * atom)) { 1 } else { 0 };
-            let id = self.rule(out, &format!("red {} : x{} -> {}", sv_veripb_clause(lits), atom + 1u32, value));
+            let id = self.rule(out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_veripb_clause(lits), __nikaia_f1 = atom + 1u32, __nikaia_f2 = value] 52 + nikaia_std::block::room(__nikaia_f0), "red {} : x{} -> {}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             self.made(id, 0);
             at = unsafe { nikaia_std::proven::add::<i64>(at, nikaia_std::proven::add::<i64>(n, 1)) };
         }
@@ -174,7 +174,7 @@ impl SvVeriPb {
             { use ::core::fmt::Write as _; let _ = images.write_fmt(format_args!(" x{} -> {}", unsafe { nikaia_std::proven::add::<u32>(*nikaia_std::proven::read(&witness, (at) as usize) / 2u32, 1u32) }, image)); };
             at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
         }
-        let id = self.rule(out, &format!("red {} :{}", sv_veripb_clause(lits), images));
+        let id = self.rule(out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_veripb_clause(lits), __nikaia_f1 = images] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "red {} :{}", __nikaia_f0, __nikaia_f1));
         self.made(id, 0);
     }
     pub(crate) fn conclude(&mut self, out: &mut String, id: i64) {
@@ -198,7 +198,7 @@ impl SvVeriPb {
                 SvStep::Input(c) => { self.made(unsafe { nikaia_std::proven::add::<i64>(c as i64, 1) }, 0); },
                 SvStep::Learn(ref lits, ref hints) => {
                     let near = self.numbers(hints);
-                    let id = self.rule(&mut out, &format!("rup {} :{}", sv_veripb_clause(lits), near));
+                    let id = self.rule(&mut out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_veripb_clause(lits), __nikaia_f1 = near] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "rup {} :{}", __nikaia_f0, __nikaia_f1));
                     self.made(id, 0);
                     if lits.is_empty() {
                         self.conclude(&mut out, id);
@@ -207,14 +207,14 @@ impl SvVeriPb {
                 },
                 SvStep::Delete(e) => {
                     let twin = *(&self.twin[nikaia_std::index::at(e)]);
-                    out.push_str(&if twin == 0 { format!("del id {};\n", *(&self.id[nikaia_std::index::at(e)])) } else { format!("del id {} {};\n", *(&self.id[nikaia_std::index::at(e)]), twin) });
+                    out.push_str(&if twin == 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&self.id[nikaia_std::index::at(e)])] 30, "del id {};\n", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&self.id[nikaia_std::index::at(e)]), __nikaia_f1 = twin] 51, "del id {} {};\n", __nikaia_f0, __nikaia_f1) });
                 },
                 SvStep::Substitute(ref lits, ref witness) => { self.substitute(&mut out, lits, witness); },
                 SvStep::Define(atom, ref flat, _) => { self.define(&mut out, atom, flat); },
                 SvStep::XorGather(ref vars, odd, ref ids) => { self.gather(&mut out, vars, odd, ids); },
                 SvStep::XorSum(ref ids) => {
-                    let first = self.rule(&mut out, &format!("pol {}", self.summed(ids, true)));
-                    let second = self.rule(&mut out, &format!("pol {}", self.summed(ids, false)));
+                    let first = self.rule(&mut out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.summed(ids, true)] 4 + nikaia_std::block::room(__nikaia_f0), "pol {}", __nikaia_f0));
+                    let second = self.rule(&mut out, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.summed(ids, false)] 4 + nikaia_std::block::room(__nikaia_f0), "pol {}", __nikaia_f0));
                     self.made(first, second);
                 },
                 SvStep::XorClause(ref lits, ref ids) => {

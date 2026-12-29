@@ -1,0 +1,30 @@
+// A type parameter no argument names is asked for in the call's brackets where its place declares none (Part I 4.6, #5945, #5871)
+struct Point {
+	x: i64,
+}
+
+struct Shelf {
+	size: i64,
+}
+
+impl Shelf {
+	fn first[T]() -> T {
+		panic("empty")
+	}
+}
+
+fn make[T]() -> T {
+	panic("nothing made")
+}
+
+fn second[A, B](_a: A) -> B {
+	panic("nothing made")
+}
+
+fn main() throws {
+	let listed: Vec[Point] = [make()]
+	let single = make()
+	let other = second(3)
+	let shelved = Shelf::first()
+	println(f"{listed.len()} {Shelf { size: 1 }.size}")
+}

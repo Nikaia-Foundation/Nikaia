@@ -5,10 +5,10 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
+toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
 
 [units."src/main.nika"]
-source = "09f57379f16acb2c61118d26710added789b4774cb835a0eb7ddc84d1045599c"
+source = "297934fea960670e848b0d0105a892983acbda55d66dc037a7b93ba83fe14b0b"
 
 [[dependencies]]
 name = "ahash"
@@ -502,6 +502,7 @@ dependencies = [
  "stack-limit",
  "stack-return",
  "stand-in",
+ "sum-blocks",
  "task-block",
  "tether",
  "text-key",
@@ -894,6 +895,10 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[dependencies]]
+name = "sum-blocks"
+version = "0.1.0"
 
 [[dependencies]]
 name = "syn"

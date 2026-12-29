@@ -366,7 +366,10 @@ fn push_str_takes_a_view_and_says_so() {
          }\n",
     );
     assert_eq!(rust.matches("out.push_str(&name)").count(), 2, "{rust}");
-    assert!(rust.contains("out.push_str(&format!("), "{rust}");
+    assert!(
+        rust.contains("out.push_str(&nikaia_std::__nikaia_sized_format!("),
+        "{rust}"
+    );
 }
 
 /// **An `else if` lends what an `if` lends**: the condition is a statement of

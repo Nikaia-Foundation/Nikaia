@@ -1,0 +1,8 @@
+# The `html` package (ADR-338 D2): the escaping a template's contract rests on
+# (ADR-017). A `dsl html` template calls it for every hole.
+[package]
+name = "html"
+version = "0.1.0"
+
+[build]
+artifact = "rust-library"

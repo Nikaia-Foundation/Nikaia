@@ -107,22 +107,22 @@ pub(crate) fn sv_meaning_test_truth(b: bool) -> &'static str { if b { "T" } else
 pub(crate) fn sv_meaning_test_line(name: &str, a: &[bigint::BigInt]) -> String {
     let query = sv_check_test_units(vec![sv_check_test_le(&vec![1], -2), sv_check_test_le(&vec![-1], 3), sv_check_test_lt(&vec![2], -3), sv_check_test_eq(&vec![-1, 1], 0)], 2u32);
     let atoms = &query.atoms;
-    let mut out = format!("{}: atoms", name);
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "{}: atoms", __nikaia_f0);
     for atom in atoms.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, " ")), sv_meaning_test_truth(sv_atom_holds(atom, a)))); }
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, ", lits"));
     for l in [sv_check_test_pos(0u32), sv_check_test_neg(0u32), sv_check_test_neg(1u32)] { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, " ")), sv_meaning_test_truth(sv_lit_holds(atoms, l, a)))); }
     let c0 = sv_clause_holds(atoms, (&query.clauses[0]), a);
     let c1 = sv_clause_holds(atoms, &vec![sv_check_test_pos(1u32), sv_check_test_pos(2u32)], a);
     let c2 = sv_clause_holds(atoms, &vec![], a);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(", clauses {} {}", sv_meaning_test_truth(c0), sv_meaning_test_truth(c1))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(" {}", sv_meaning_test_truth(c2))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_meaning_test_truth(c0), __nikaia_f1 = sv_meaning_test_truth(c1)] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ", clauses {} {}", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_meaning_test_truth(c2)] 1 + nikaia_std::block::room(__nikaia_f0), " {}", __nikaia_f0)));
     let b = SvBound { row: sv_check_test_row(&vec![1, 1], -3), rel: SvRel::Le };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(", bound {}", sv_meaning_test_truth(sv_bound_holds(&b, a)))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_meaning_test_truth(sv_bound_holds(&b, a))] 8 + nikaia_std::block::room(__nikaia_f0), ", bound {}", __nikaia_f0)));
     let x0 = sv_xor_holds(atoms, &vec![0u32, 3u32], false, a);
     let x1 = sv_xor_holds(atoms, &vec![0u32, 1u32, 3u32], true, a);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(", xors {} {}", sv_meaning_test_truth(x0), sv_meaning_test_truth(x1))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_meaning_test_truth(x0), __nikaia_f1 = sv_meaning_test_truth(x1)] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ", xors {} {}", __nikaia_f0, __nikaia_f1)));
     let gone = sv_entry_holds(atoms, &SvEntry::Gone, a);
-    nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(", gone {}\n", sv_meaning_test_truth(gone))))
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_meaning_test_truth(gone)] 9 + nikaia_std::block::room(__nikaia_f0), ", gone {}\n", __nikaia_f0)))
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

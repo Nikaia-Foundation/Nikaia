@@ -1,0 +1,6 @@
+// A running value written `u8` is a `u8`: past 255 the program stops (#6051).
+
+fn main() throws {
+	let shares = [1]
+	println(shares.iter().fold(0, fn(all: u8, share) { all + 200 + 100 }))
+}

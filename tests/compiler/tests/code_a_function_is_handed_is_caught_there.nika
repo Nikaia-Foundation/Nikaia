@@ -1,0 +1,15 @@
+// Code a function is handed can fail in it, whoever calls it (#5908,
+// ADR-error-sets-1 D1): with `throws` on the function it runs, and a `catch`
+// around the call has something to handle.
+fn e(f: fn(i64) -> i64 sync throws) -> i64 throws {
+	return f(1)
+}
+
+fn handled(f: fn(i64) -> i64 throws) -> i64 {
+	return f(2) catch { 9 }
+}
+
+fn main() throws {
+	println(e(fn(x) { x + 1 }))
+	println(handled(fn(x) { x + 1 }))
+}

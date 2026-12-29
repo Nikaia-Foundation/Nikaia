@@ -29,7 +29,7 @@ Paths: `parser`, `Expr::`, `AsyncGroup`, `syntax tree`
 
 Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`
 
-* **One crate's unit tests**: `cargo test --profile fast -p <crate> --lib <module>::`; for `nikaia`, `-p nikaia --test it -- units::<module>::`. A `sysroot` test is needed only after a change to `sysroot.rs`, `described.contracts` or a `std` `.nika`. A new test program runs alone first, formatted with `nikaia fmt` and checked with `scripts/warnings.nika -- FILE`.
+* **One crate's unit tests**: `cargo test --profile fast -p <crate> --lib <module>::`; crate `nikaia` has none (its tests are `test` blocks of `crates/nikaia-compiler/src/`, run by `nikaia test --std`, and programs). A `sysroot` test is needed only after a change to `sysroot.rs`, `described.contracts` or a `std` `.nika`. A new test program runs alone first, formatted with `nikaia fmt` and checked with `scripts/warnings.nika -- FILE`.
 * **A test that breaks a list's type rule to reach the run time check changes the list with `insert`**: `push`, `pop`, `clear`, `resize` and `truncate` are followed by the checker, so it is refused with NK1207 before it runs. (qa http)
 * After rewording a diagnostic, grep the `.stdout` tests that print the compiler's own help: pre-push's expectations step does not cover them. (qa http)
 * A `.nika` fix changes nothing until `lower-std` ran, so a fails-before run needs the old lowered set too. (qa http)
@@ -76,9 +76,8 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
   one: create it empty, then `--bless --filter NAME` fills it.
 * **A use after a move is refused only by rustc today** (#1241): `nikaia test`
   counts it as a failed build, so it cannot be a `.stderr` test yet.
-* **Guard tests scan the whole repository** (`range_spelling`,
-  `shipped_ledger`, the std ledger in `contracts`): a script's `a..b` or a new
-  `unsafe fn` fails them.
+* **Guard tests scan the whole repository** (`shipped_ledger`, the std ledger
+  in `contracts`): a new `unsafe fn` fails them.
 * **Clippy here is not clippy in CI**: CI takes the newest stable. When `rustup
   check` shows a newer one and your change touches Rust, also run
   `CARGO_TARGET_DIR=/home/user/nikaia-clippy-new cargo +<version> clippy
@@ -115,7 +114,7 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
 * Test programs had only `.stdout`, `.stderr`, `.stops`, `.bounds` and `.loops.bounds` expectations until `.asserts` (#1350); a new report expectation goes through `project_tests_bounds_outcome` and the host's `explained(args)`. (issue-1350)
 * A change to the `check --asserts` header breaks `it` tests `assert::asserts_reports_every_claim` and `assume::asserts_lists_every_assume`, which match it exactly. (issue-1350)
 * After an interrupted build, `cargo test --test it` can fail at link time with "undefined hidden symbol"; delete only `target/fast/deps/it-*` and `target/fast/incremental/it-*`, then rebuild. The same error linking `nikaia` itself: `cargo clean --profile fast -p nikaia-std -p nikaia` cured it (a 7.3 GiB rebuild); deleting only `target/fast/incremental/nikaia-*` and `nikaia_std-*` first is cheaper and untried. (issue-1366, #1671)
-* The library of crate nikaia has no test harness (`test = false`, so CI compiles it once): its unit tests are `units::` of `it` (`crates/nikaia/tests/it/units/`, one file per module). The prover is covered by the `it` tests `prove::`, `assert::`, `assume::` and by `tests/compiler` programs. (issue-1358)
+* The library of crate nikaia has no test harness (`test = false`, so CI compiles it once) and no unit tests. The prover is covered by the `it` tests `prove::`, `assert::`, `assume::` and by `tests/compiler` programs. (issue-1358)
 * The LSP test programs in `tests/compiler/tests/` are already unformatted on HEAD; `fmt --check` on them proves nothing about your change. (issue-1361)
 * In cargo test output, grep `test result:` with the colon; `^test result` also matches `it` tests named `result_source::…`. (issue-1310)
 * `nikaia fmt` or `fmt --check` on a file outside a project formats with tabs, and the committed `tests/compiler` tests fail `--check` too; it proves nothing about a new test. (issue-1327)
@@ -180,7 +179,7 @@ Paths: `probe`, `reproduce`, `fails-before`, `develop`
 * Nikaia has no `loop` or `|x|` closures and declares mutables with `let mut`; write probes with `while true` and `fn(x) { … }`. (issue-1261)
 * Calling code stored in a struct field with an owned `String` argument (`h.f(g)`) is a rustc error on `develop`; avoid it in probes until it is fixed. (issue-1264)
 * A move probe needs a callee that keeps its argument (`all.push(x)` into a list declared outside the loop), or the checker lends the parameter and no move happens. (issue-1366)
-* Nikaia's `a..b` includes `b`; use `0..<n` for n turns. (issue-1366)
+* Nikaia's `a..=b` includes `b`, a bare `a..b` includes it too and is warned of (`NK1434`); use `0..<n` for n turns. (issue-1366)
 * Run the issue's probe on develop first: a probe made only of Copy fields can pass there and hide the defect. (issue-1342)
 * `nikaia check` accepts `HashMap[String, i64]`'s `insert(5, 7)` (std method arguments are not checked against bound types), so a probe that passes `check` can still fail in rustc; always `run` it. (issue-1345)
 * An owned `String` in a probe is `let mut g = String()` plus `g.push_str("…")` or a `fn` returning `String`; `.to_string()`/`.clone()` on a literal is NK1301 and `String::new()` is NK1149. (issue-1356)
@@ -877,12 +876,12 @@ Paths: `tools/`, `crates/nikaia-compiler/src/`
 * `tools/*.nika` has no `loop`; write `while true`. (issue-1266)
 * `for x in E ?? return null {` does not parse; bind `E` with `let` first. (issue-1266)
 * `for (i, mut x) in v.iter_mut().enumerate()` is refused (`mut` in a tuple pattern); use one read-only enumerate loop and a separate `for mut x in v` loop. (issue-1266)
-* `a..b` includes `b` in Nikaia; write `a..<b` for the half-open range. (issue-1218)
+* `a..=b` includes `b` in Nikaia; write `a..<b` for the half-open range. (issue-1218)
 * A trait method's signature ends at the line end; a `;` after it is a parse error ("Expected `}`"). (issue-1224)
 * A `match`'s catch-all arm is `else => ...`; `_ =>` is refused. (issue-1352)
 * A text position taken from `match s.find(..) { at => .. }` loses its origin (NK1214); write `let at = s.find(..) ?? return null` in a helper. (issue-1339)
 * `i64` has no `checked_div_euclid`/`checked_rem_euclid`; guard `MIN / -1` and use `div_euclid`/`rem_euclid`. (issue-1339)
-* A trailing `;` does not drop a value; `let _ = expr` ignores one (ADR-291 D7, #5186); a body's last value is dropped only where the function type hands back nothing. (issue-1321)
+* A trailing `;` does not drop a value; `let _ = expr` ignores one (ADR-patterns-v1 D7, #5186); a body's last value is dropped only where the function type hands back nothing. (issue-1321)
 * `let mut s = ""` and then assigning an owned `String` is NK1105; start it as `String()`. (issue-539)
 * A `for` over a list literal of strings binds views, so pushing the loop variable into a struct field needs `.clone()` (NK1106). (issue-1404)
 * A `T?` is matched with `x => …` and `null => …`: `if let` and `Some(x)` are refused (NK2704), so write probes that way. (issue-1417)
@@ -912,7 +911,7 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
   reference is copied with `s.clone()`;
 * [design: one namespace] `view_of` is `signature::view_of`: a false `NK1104`
   (*returns `ref String`, but declared `ref String`*) means the wrong one;
-* [design: ADR-352 D5] `Some(..)`/`None` are no patterns of a `T?`: bind `how
+* [design: ADR-patterns-v1 D41] `Some(..)`/`None` are no patterns of a `T?`: bind `how
   ?? ...` first; a `String?` field is matched as it is (`null => .., x => ..`);
 * [works] a `ref String?` parameter takes a bare `String` (`ref String?` is
   `NK1261`, write `String?`);
@@ -924,7 +923,7 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
   `let (a, mut b) = …`; `for (k, mut v) in m` lowers to `m.iter_mut()`,
   `for (_, mut v) in m` to `m.values_mut()`; only a lambda's tuple parameter
   is still `NK1307`;
-* [design: Part I 3.3, 3.4] `a..b` includes `b`, half-open is `a..<b`; the
+* [design: Part I 3.3, 3.4] `a..=b` includes `b`, half-open is `a..<b`; the
   catch-all arm is `else =>`;
 * collections: [works] `m.iter()`, `for (k, v) in m`, `a.iter().zip(b.iter())`;
   in-place change of a map value `let mut c = m[k] ?? continue` (#952); [gap

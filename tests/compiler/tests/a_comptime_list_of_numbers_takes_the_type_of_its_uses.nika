@@ -1,0 +1,25 @@
+// The numbers a list `comptime` holds are one number typed by its uses in the
+// function (ADR-285 D34, #5710), as those of a `let` list are.
+
+fn f(n: i64) -> i64 {
+	comptime l = [1, 2, 3]
+	return n + l[0]
+}
+
+fn total(n: u8) -> u8 {
+	comptime l = [1, 2, 3]
+	let mut t = n
+	for x in l {
+		t += x
+	}
+	return t
+}
+
+fn main() throws {
+	println(f(4))
+	println(total(4))
+	comptime plain = [1, 2, 3]
+	println(plain[1])
+	comptime wide = [1, 3000000000]
+	println(wide[1])
+}

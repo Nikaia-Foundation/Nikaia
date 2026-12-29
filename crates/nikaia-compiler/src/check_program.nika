@@ -30,7 +30,7 @@ fn check_program_body[H: CheckHost](
 	let outer_grown_only = state.flow.grown_only_text.clone()
 	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
 	let outer_kept = state.flow.kept_names.clone()
-	state.flow.kept_names = check_function_kept_names(world, body)
+	state.flow.kept_names = check_function_kept_names(state, world, body)
 	let outer_homes = state.flow.homes.clone()
 	let outer_home_types = state.flow.home_types.clone()
 	check_function_homes(state, world, body, null)
@@ -137,6 +137,7 @@ fn check_program_program[H: CheckHost](
 	// **Attributes** (ADR-331), before the bodies: they are about the
 	// declarations.
 	check_attributes_all(state, world, host)
+	check_patterns_bare_ranges(state, world)
 	// **Each parameter's `ref` or `mut`** (ADR-c-boundary-v2 D20): a word a
 	// declaration says, so with the declarations too.
 	check_literals_parameter_words(state, world)
@@ -523,6 +524,9 @@ fn check_program_inner_note(place: ref CheckUnrolling) -> String {
 		let function = place.on.replace("()", "")
 		return f"The loop inside it was going through the parameters of `{function}`, at the parameter `{place.field.name}`."
 	}
+	if place.walks.ends_with("::functions") {
+		return f"The loop inside it was going through the functions of `{place.on}`, at the function `{place.field.name}`."
+	}
 	return f"The loop inside it was going through the fields of `{place.on}`, at the field `{place.field.name}`."
 }
 
@@ -598,11 +602,22 @@ fn check_program_turns[H: CheckHost](
 		let before = state.findings.len()
 		let outer: CheckUnrolling? = state.flow.unrolling?.clone()
 		state.flow.unrolling = turn.clone()
+		let outer_types = state.flow.walked_types.clone()
+		for (parameter, stands_for, _) in parts {
+			state.flow.walked_types.insert(parameter.clone(), stands_for.clone())
+		}
 		for (at, place) in places {
 			state.flow.inner_at.insert(at, place.clone())
 		}
+		// The copy a function that takes a field has for it is one turn as a
+		// whole (`emit_program_field_copies`).
+		if check_core_takes_a_field(world, name) {
+			state.flow.loop_turns.push(CheckLoopPlace { at: -1, named: check_turn_named(turn) })
+		}
 		check_program_walk_copy(state, world, host, home, item, span)
+		state.flow.loop_turns.clear()
 		state.flow.unrolling = outer
+		state.flow.walked_types = outer_types
 		state.flow.inner_at.clear()
 		let mut found = state.flow.inner_found.clone()
 		state.flow.inner_found.clear()
@@ -622,9 +637,7 @@ fn check_program_turns[H: CheckHost](
 				further.push((
 					inner_loop.at,
 					CheckUnrolling {
-						walks: if check_functions_is_params(inner_loop.on) { "$params" } else {
-							"$inner"
-						},
+						walks: inner_loop.walks.clone(),
 						on: inner_loop.on.clone(),
 						field: one.clone(),
 						inner: null,

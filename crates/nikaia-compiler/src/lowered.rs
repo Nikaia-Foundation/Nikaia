@@ -3203,6 +3203,17 @@ mod recursion_lowered {
 pub use recursion_lowered::*;
 
 #[allow(unsafe_code)]
+mod recursion_code_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_code.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_code_lowered::*;
+
+#[allow(unsafe_code)]
 mod recursion_depth_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3943,7 +3954,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckInnerLoop, CheckInnerPlace, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckPartMatch, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckInnerLoop, CheckLoopPlace, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckPartMatch, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -3996,7 +4007,10 @@ pub mod check_numbers5 {
 }
 pub mod check_overflow {}
 pub mod check_parts {}
-pub mod check_patterns {}
+pub mod check_patterns {
+    #[allow(unused_imports)]
+    pub use super::{check_patterns_bare_ranges};
+}
 pub mod check_pauses {
     #[allow(unused_imports)]
     pub use super::{CheckPause};
@@ -4032,7 +4046,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckIndexed, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4192,7 +4206,7 @@ pub mod emit_holes {
 }
 pub mod emit_host {
     #[allow(unused_imports)]
-    pub use super::{EmitHost};
+    pub use super::{EmitHost, emit_host_already_out};
 }
 pub mod emit_item {}
 pub mod emit_items {
@@ -4513,7 +4527,7 @@ pub mod project_pins {
 }
 pub mod project_settings {
     #[allow(unused_imports)]
-    pub use super::{ProjectSettingsRefusal, ProjectWords, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link_word, proven_checks, optimizations, prove_through_loops, skip_free_at_exit, artifact, symbol_prefix, cpu_config, target_rustflags, choices_key, panic_strategy, encoded_with_cpu, encoded_with, ProjectSettingsHost, project_settings_resolve, project_settings_from_env, project_settings_refutations, project_settings_unproved_checks, project_settings_of_a_dependency, project_settings_raw_sinks, project_settings_environment, project_settings_allowed, project_settings_chosen_cpu, project_settings_cpu_key, project_settings_cpu_rustflags, project_settings_as_env, project_settings_no_project, project_settings_unbuildable, project_settings_own_dir, project_settings_build_dir, project_settings_gen_dir, project_settings_switches_path, project_settings_ledger_path, project_settings_program_name, project_settings_root_tag, project_settings_own_copy, project_settings_trace};
+    pub use super::{ProjectSettingsRefusal, ProjectWords, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link_word, proven_checks, optimizations, prove_through_loops, skip_free_at_exit, artifact, symbol_prefix, cpu_config, target_rustflags, choices_key, panic_strategy, encoded_with_cpu, encoded_with, ProjectSettingsHost, project_settings_resolve, project_settings_from_env, project_settings_refutations, project_settings_unproved_checks, project_settings_of_a_dependency, project_settings_raw_sinks, project_settings_environment, project_settings_allowed, project_settings_chosen_cpu, project_settings_cpu_key, project_settings_cpu_rustflags, project_settings_as_env, project_settings_no_project, project_settings_unbuildable, project_settings_own_dir, project_settings_build_dir, project_settings_gen_dir, project_settings_switches_path, project_settings_ledger_path, project_settings_program_name, project_settings_root_tag, project_settings_own_copy, project_settings_trace, project_settings_runtime_crates, project_settings_runtime_trace};
 }
 pub mod project_test_runs {
     #[allow(unused_imports)]
@@ -4599,6 +4613,7 @@ pub mod recursion {
     #[allow(unused_imports)]
     pub use super::{RecSite, RecOpaque, RecFunction, RecLoop, RecGraph, recursion_graph, recursion_asked, recursion_terminates_report};
 }
+pub mod recursion_code {}
 pub mod recursion_depth {
     #[allow(unused_imports)]
     pub use super::{recursion_reaches};
@@ -4804,10 +4819,15 @@ pub mod parser_generator {
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(boundaries_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_frame_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(cexport_model_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(diffs_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(emit_build_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(emit_host_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4818,8 +4838,12 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(project_pins_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(project_settings_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(project_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(proofs_answers_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(prove_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(specbook_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sysroot_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sysroot_package_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4873,4 +4897,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "cefb5173cc07b20df019e40072d2b51a64e4a98a9bc82ea07dba8603c46db2d0";
+pub const LOWERED_DIGEST: &str = "108d1d7f47ccb426ec9eacf65fa37bc443d9e41043a58fa840f799421a2afe8c";

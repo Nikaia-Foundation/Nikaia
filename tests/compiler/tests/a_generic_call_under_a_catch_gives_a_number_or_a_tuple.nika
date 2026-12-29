@@ -1,0 +1,48 @@
+// `plain(0, 3) catch { null }` and `plain("a", (1, "k")) catch { (2, "m") }`
+// over a generic function drew NK1343 (#5906, #5907).
+//
+// A `null` from the handler widens the value to `T?` (Part I 7.1), a number
+// whose type its uses decide among them; and a tuple whose parts all copy is
+// read at the call, as a number is.
+fn plain[T](k: i64, v: T) -> T throws {
+	if k < 0 {
+		throw Bad { n: k }
+	}
+	return v
+}
+
+struct Bad {
+	n: i64,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn id[T](v: T) -> T {
+	return v
+}
+
+fn main() throws {
+	let n = plain(0, 3) catch { null }
+	println(n ?? 9)
+	let gone = plain(-1, 3) catch { null }
+	println(gone ?? 9)
+	let wide = plain(0, 3000000000) catch { null }
+	println(wide ?? 9)
+	let small: u8 = (plain(0, 3) catch { null }) ?? 9
+	println(small)
+	let t = plain(0, (1, "k")) catch { (2, "m") }
+	println(t.0)
+	let u = plain(-1, (1, "k")) catch { (2, "m") }
+	println(f"{u.0} {u.1}")
+	let k = 4
+	let (a, (b, c)) = plain(0, (k, ("x", true))) catch { (5, ("y", false)) }
+	println(f"{a} {b} {c}")
+	let w = plain(0, (1, 2)) catch { null }
+	println(w?.1 ?? 9)
+	let chosen = if k == 4 { id((1, "k")) } else { (2, "m") }
+	println(chosen.1)
+}

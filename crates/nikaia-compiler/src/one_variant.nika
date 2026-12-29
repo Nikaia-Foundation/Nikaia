@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/one_variant.nika
 //
 // **An enum with exactly one variant is written by its type's name**
-// ([ADR-347](../../../docs/specification/adr/adr-347.md)): `Exit(c)` is
+// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md)): `Exit(c)` is
 // `Exit::Code(c)`, at the value and in a pattern. The short form is rewritten
 // to the long one right after parsing, so the checker, every analysis and the
 // lowering only ever see the long form (D1). A pattern's module alias (`use
@@ -712,7 +712,7 @@ fn ov_pattern(
 			ov_widen(path, id, words, intern, aliases, enums, found)
 			ov_unalias(path, words, intern, aliases)
 		},
-		// A bare name binds (ADR-347 D2); only a path with `::` can name a
+		// A bare name binds (ADR-patterns-v1 D32); only a path with `::` can name a
 		// unit variant's enum.
 		MatchPattern::Path(path) => {
 			if path.len() >= 2 {

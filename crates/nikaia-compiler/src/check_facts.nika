@@ -269,7 +269,7 @@ pub struct CheckFacts {
 	pub walks_fields: collections::BTreeMap[String, String],
 	pub unrolled_calls: collections::BTreeMap[i64, String],
 	/// **The same in one turn of an unrolled `for`**, by the node and the
-	/// turn (`check_turn_named`): `show(out)` goes to the copy for the type
+	/// turn (`check_turns_named`): `show(out)` goes to the copy for the type
 	/// `out` has in that turn.
 	pub turn_calls: collections::BTreeMap[String, String],
 	/// **The calls of a shape walk with the caller's own type parameter**
@@ -395,6 +395,11 @@ pub struct CheckFacts {
 	/// (ADR-iterator-v2 D3): each walk walks a clone (`.clone()`), so the
 	/// value stays for the next.
 	pub replayed_loops: collections::BTreeSet[i64],
+	/// **The `for`s that only add a list's `i64`s to one `let mut` name**
+	/// (ADR-checked-sum-blocks-v1 D4), by the `for`'s start: the list may be summed a
+	/// block at a time. An element no use has typed yet counts, so the
+	/// emitter asks the addition's settled type as well.
+	pub block_sum_loops: collections::BTreeSet[i64],
 	/// **The `for`s over a `@stream` call, whose one binding is lent from the
 	/// input** (ADR-grammar-typed-read-v2 D7, #2708), by the `for`'s start:
 	/// the emitter binds the item by reference, never a copy of it.
@@ -576,7 +581,7 @@ pub struct CheckFacts {
 	/// `let` and the name: read out with `*`, as a loop's binding is, since
 	/// `num::value` hides the number's type from the inference below.
 	pub read_tuple_parts: collections::BTreeSet[(i64, String)],
-	/// **The names that keep a value with something to end** (ADR-291 D26): a
+	/// **The names that keep a value with something to end** (ADR-patterns-v1 D26): a
 	/// `Drop` or a `Cleanup`, its own or one it holds. Such a name may be
 	/// there for that alone, so the lowering counts it as read. By the start
 	/// of its `let`, a `for`'s walked value, or a `match`
@@ -839,12 +844,12 @@ pub struct CheckFacts {
 	/// that type and reads its fields.
 	pub caught_errors: collections::BTreeMap[i64, String],
 	/// **The same in one turn of an unrolled `for`**, by the guarded node and
-	/// the turn (`check_turn_named`): each turn may call another function
+	/// the turn (`check_turns_named`): each turn may call another function
 	/// (`f.call(…)`, ADR-function-reflection-v1 D3), so each has its own
 	/// error, `""` where the turn throws none or several.
 	pub turn_errors: collections::BTreeMap[String, String],
 	/// **How a print writes its argument in one turn of an unrolled `for`**
-	/// (#5884), by the argument's node and the turn (`check_turn_named`):
+	/// (#5884), by the argument's node and the turn (`check_turns_named`):
 	/// `"path"`, `"bytes"` or `"text"` for what `path_holes`, `printed_bytes`
 	/// and `printed_text` say outside of one, `""` for any other value. One
 	/// print of `q.of(value)` is of a number in one turn and of text in the next.
@@ -1334,6 +1339,10 @@ pub struct CheckFacts {
 	pub task_takes: collections::BTreeMap[i64, Vec[String]],
 	pub field_calls: collections::BTreeMap[i64, bool],
 	pub kept_calls: collections::BTreeMap[i64, (bool, bool)],
+	/// **The calls of a field or a name of code whose type says `throws` and
+	/// in which no failing code is stored** (Part I 7.1, ADR-351 D3), by the
+	/// receiver's node or the name's: they cannot fail.
+	pub sure_calls: collections::BTreeSet[i64],
 	pub kept_args: collections::BTreeSet[i64],
 	/// A kept value handed to a parameter that only runs it, whose own call is
 	/// not the parameter's (#832, #4910), by the argument: the closure between.
@@ -1392,6 +1401,11 @@ pub struct CheckFacts {
 	/// the ledger says which functions place (`throws_infer`), with the
 	/// question `blocked_lambdas` was answered by.
 	pub budgeted_lambdas: collections::BTreeSet[i64],
+	/// **A `par_iter` lambda looked as if it paused** (#4639): where a check
+	/// ran before the `sync` of this package's functions was worked out, a
+	/// call of one that never says so counts as a pause, so the lambda is not
+	/// among `budgeted_lambdas` and the unit is checked again.
+	pub paused_walks: bool,
 	/// A lambda where the function type hands back nothing (#1321): its
 	/// body's last value is dropped, as a named function's is that declares
 	/// no result.
@@ -1558,6 +1572,14 @@ pub struct CheckFacts {
 	/// spec, no bound names, every hole a `String` or a `str`. Compared with a
 	/// text, it is checked in place and never built.
 	pub text_formats: collections::BTreeSet[i64],
+	/// **The room each hole of an `f"…"` takes** (#4772), by the literal and
+	/// in the order written: the most bytes its value is written in, or one
+	/// of `HOLE_ROOM_TEXT`, `HOLE_ROOM_OPEN` and `HOLE_ROOM_NONE`.
+	pub format_rooms: collections::BTreeMap[i64, Vec[i64]],
+	/// **An `f"…"` whose text is only read where it stands** (#4772), by the
+	/// literal: appended to a text, or written to a file or a connection. A
+	/// short one is made on the stack.
+	pub short_formats: collections::BTreeSet[i64],
 	/// **`==` and `!=` of a text and a `text_formats` literal** (#2405), by
 	/// the operator's site: the lengths, then the parts, in place.
 	pub compared_formats: collections::BTreeSet[i64],
@@ -1598,7 +1620,7 @@ pub struct CheckFacts {
 	/// (#5498).
 	pub narrowed_reads: collections::BTreeMap[i64, i64],
 	/// **The positions of a tuple pattern that meet only set values**
-	/// (ADR-352 D1 per position, #879), by the arm's body: each is written
+	/// (ADR-patterns-v1 D37 per position, #879), by the arm's body: each is written
 	/// `Some(…)`.
 	pub set_positions: collections::BTreeMap[i64, Vec[i64]],
 	/// **The same, for each alternative of an or-pattern** (#1127), by the
@@ -1737,8 +1759,8 @@ pub struct CheckFacts {
 	/// **A part bound by value that the arm changes** (#734, Part I 3.4): the
 	/// arm took it, so it is opened as `let mut` again.
 	pub changed_bindings: collections::BTreeSet[(i64, String)],
-	/// **An element a list pattern keeps out of an owned list** (ADR-355
-	/// D5, #622): the slice lends it, so the arm opens with its clone, and the
+	/// **An element a list pattern keeps out of an owned list** (ADR-patterns-v1
+	/// D46, #622): the slice lends it, so the arm opens with its clone, and the
 	/// list is gone afterwards as Part I 3.4 says.
 	pub cloned_bindings: collections::BTreeSet[(i64, String)],
 	pub some_tails: collections::BTreeSet[i64],
@@ -1949,6 +1971,10 @@ pub struct CheckFacts {
 	/// and a cut of it kept is copied, since nothing owns it to count
 	/// (ADR-views-v5 D23, D35, #4144).
 	pub lent_cut_names: collections::BTreeSet[i64],
+	/// The reads of a struct's field that is a view of a `Bytes`: a run of
+	/// bytes somebody else keeps, so a cut of it kept is copied, as one of
+	/// a lent `Bytes` is (ADR-views-v5 D5, D35, #3932).
+	pub lent_bytes_fields: collections::BTreeSet[i64],
 	/// **The uses of a given name where its text leaves** (returned, pushed,
 	/// stored in a place, the body's last value): the emitter shrinks the
 	/// buffer there when the text fills less than half of it
@@ -1968,7 +1994,7 @@ pub struct CheckFacts {
 	/// (`counted_cuts`); read as a map's key, it goes in as it is (#1345).
 	pub bytes_cuts: collections::BTreeSet[i64],
 	/// **A cut of a `Bytes` kept is the same owner at a count** (ADR-373 D1,
-	/// D3, #2190): `b.cut(a..c)`, not a copy, so a mapping stays mapped while
+	/// D3, #2190): `b.cut(a..<c)`, not a copy, so a mapping stays mapped while
 	/// the cut lives. A cut of a text's bytes is not here: those are copied
 	/// (ADR-320 D11). Read only beside `kept_text_bytes`, which a slot that
 	/// takes a view takes the node out of.
@@ -2289,6 +2315,7 @@ impl CheckFacts {
 			unbuilt_chains: collections::BTreeMap(),
 			owned_loops: collections::BTreeSet(),
 			replayed_loops: collections::BTreeSet(),
+			block_sum_loops: collections::BTreeSet(),
 			copied_loop_bindings: collections::BTreeSet(),
 			copied_view_bindings: collections::BTreeSet(),
 			unsigned_literals: collections::BTreeMap(),
@@ -2541,6 +2568,7 @@ impl CheckFacts {
 			task_takes: collections::BTreeMap(),
 			field_calls: collections::BTreeMap(),
 			kept_calls: collections::BTreeMap(),
+			sure_calls: collections::BTreeSet(),
 			kept_args: collections::BTreeSet(),
 			kept_runs: collections::BTreeMap(),
 			sent_results: collections::BTreeMap(),
@@ -2558,6 +2586,7 @@ impl CheckFacts {
 			kept_failure_ends: collections::BTreeSet(),
 			blocked_lambdas: collections::BTreeSet(),
 			budgeted_lambdas: collections::BTreeSet(),
+			paused_walks: false,
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			run_lambda_calls: collections::BTreeSet(),
@@ -2606,6 +2635,8 @@ impl CheckFacts {
 			mixed_comparisons: collections::BTreeMap(),
 			path_holes: collections::BTreeMap(),
 			text_formats: collections::BTreeSet(),
+			format_rooms: collections::BTreeMap(),
+			short_formats: collections::BTreeSet(),
 			compared_formats: collections::BTreeSet(),
 			printed_bytes: collections::BTreeSet(),
 			printed_text: collections::BTreeSet(),
@@ -2736,6 +2767,7 @@ impl CheckFacts {
 			cut_gives: collections::BTreeSet(),
 			given_names: collections::BTreeSet(),
 			lent_cut_names: collections::BTreeSet(),
+			lent_bytes_fields: collections::BTreeSet(),
 			shrunk_leaves: collections::BTreeSet(),
 			pushed_cuts: collections::BTreeSet(),
 			text_scalars: collections::BTreeSet(),

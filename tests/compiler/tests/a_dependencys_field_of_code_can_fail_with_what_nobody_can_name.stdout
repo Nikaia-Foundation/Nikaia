@@ -1,0 +1,3 @@
+error[NK2605]: This function can fail, because `lib::Job.run` can fail.
+= note: `lib::Job.run` can fail with `?`.
+caught: 2 (exit 0)

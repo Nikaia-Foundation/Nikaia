@@ -2,9 +2,9 @@
 // Edit net.nika in the directory above, not this file.
 
 pub(crate) fn host_and_port(address: &str) -> Result<(&str, i64), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
-    let (host, digits) = match address.rsplit_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(format!("{}: no port in it", address))), &"host_and_port")) };
-    let port = match text::parse_i64(digits) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(format!("{}: invalid port value", address))), &"host_and_port")) };
-    if port < 0 || port > 65535 { return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(format!("{}: invalid port value", address))), &"host_and_port")); }
+    let (host, digits) = match address.rsplit_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = address] 15 + nikaia_std::block::room(__nikaia_f0), "{}: no port in it", __nikaia_f0))), &"host_and_port")) };
+    let port = match text::parse_i64(digits) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = address] 20 + nikaia_std::block::room(__nikaia_f0), "{}: invalid port value", __nikaia_f0))), &"host_and_port")) };
+    if port < 0 || port > 65535 { return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = address] 20 + nikaia_std::block::room(__nikaia_f0), "{}: invalid port value", __nikaia_f0))), &"host_and_port")); }
     let name = nikaia_std::index::or(match host.strip_prefix('[') {
         Some(__nikaia_it) => __nikaia_it.strip_suffix("]"),
         None => None,
@@ -39,7 +39,7 @@ pub fn net_listening(address: &str) -> Result<net::raw::Socket, nikaia_std::erro
         };
         return Ok(socket);
     }
-    return Err(nikaia_std::error::throwing(nikaia_std::index::or(last, || io::IoError::Other(::core::convert::Into::into(format!("{}: no address to listen at", address))).into()), &"net_listening"))
+    return Err(nikaia_std::error::throwing(nikaia_std::index::or(last, || io::IoError::Other(::core::convert::Into::into(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = address] 25 + nikaia_std::block::room(__nikaia_f0), "{}: no address to listen at", __nikaia_f0))).into()), &"net_listening"))
 }
 
 pub(crate) async fn connected_to(at: net::IpAddr, port: i64, deadline: Option<time::Instant>) -> Result<Option<net::raw::Socket>, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
@@ -65,12 +65,12 @@ pub async fn net_connected(address: &str, deadline: Option<time::Instant>) -> Re
         };
         return Ok(socket);
     }
-    return Err(nikaia_std::error::throwing(nikaia_std::index::or(last, || io::IoError::Other(::core::convert::Into::into(format!("{}: no address to connect to", address))).into()), &"net_connected"))
+    return Err(nikaia_std::error::throwing(nikaia_std::index::or(last, || io::IoError::Other(::core::convert::Into::into(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = address] 26 + nikaia_std::block::room(__nikaia_f0), "{}: no address to connect to", __nikaia_f0))).into()), &"net_connected"))
 }
 
 pub fn net_address_text(at: net::IpAddr, port: i64) -> String {
-    if at.is_v6() { return format!("[{}]:{}", at.to_text(), port); }
-    format!("{}:{}", at.to_text(), port)
+    if at.is_v6() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at.to_text(), __nikaia_f1 = port] 23 + nikaia_std::block::room(__nikaia_f0), "[{}]:{}", __nikaia_f0, __nikaia_f1); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at.to_text(), __nikaia_f1 = port] 21 + nikaia_std::block::room(__nikaia_f0), "{}:{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

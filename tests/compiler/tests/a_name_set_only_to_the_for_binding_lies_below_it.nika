@@ -24,7 +24,7 @@ fn closed(lines: Vec[String]) -> i64 sync {
     let n = lines.len() as i64
     let mut prev = -1
     for i in
-        0..n - 1 {
+        0..=n - 1 {
         if prev >= 0 && !lines[prev].is_empty() {
             prev = i
         }

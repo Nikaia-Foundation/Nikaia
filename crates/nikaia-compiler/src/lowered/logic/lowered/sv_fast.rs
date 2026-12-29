@@ -335,16 +335,16 @@ pub(crate) fn sv_fast(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvFastRun 
 }
 
 pub(crate) fn sv_fast_test_smt(status: &str, names: &[String], body: &str) -> String {
-    let mut text = format!("(set-logic QF_LIA)\n(set-info :status {})\n", status);
-    for n in names.iter() { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const {} Int)\n", n))); }
+    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = status] 41 + nikaia_std::block::room(__nikaia_f0), "(set-logic QF_LIA)\n(set-info :status {})\n", __nikaia_f0);
+    for n in names.iter() { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 22 + nikaia_std::block::room(__nikaia_f0), "(declare-const {} Int)\n", __nikaia_f0))); }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(text, body)), "(check-sat)\n"))
 }
 
 pub(crate) fn sv_fast_test_wide() -> String {
     let mut names: Vec<String> = vec![];
     let mut body: String = String::from("");
-    for i in 1..12 { names.push(format!("x{}", i)); }
-    for i in 1..11 { body = nikaia_std::block::Text::from(nikaia_std::concat::plus(body, format!("(assert (< x{} x{}))\n", i, i + 1))); }
+    for i in 1..12 { names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 21, "x{}", __nikaia_f0)); }
+    for i in 1..11 { body = nikaia_std::block::Text::from(nikaia_std::concat::plus(body, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i, __nikaia_f1 = i + 1] 58, "(assert (< x{} x{}))\n", __nikaia_f0, __nikaia_f1))); }
     sv_fast_test_smt("unsat", &names, &(nikaia_std::block::Text::from(nikaia_std::concat::plus(body, "(assert (< x11 (+ x1 10)))\n"))))
 }
 
@@ -353,7 +353,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut out: String = String::from("");
     for (name, text) in files.iter() {
         let name = *name;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: {}\n", name, sv_line(text, "new:table=false"))));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sv_line(text, "new:table=false")] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.smt2: {}\n", __nikaia_f0, __nikaia_f1)));
     }
     let expected = vec!["interval-unsat.smt2: proved 1/interval", "interval-sat.smt2: refuted 1/interval", "interval-round.smt2: proved 1/interval", "difference-unsat.smt2: proved 4/difference", "difference-sat.smt2: refuted 3/difference", "difference-wide.smt2: proved 12/difference", "choice.smt2: refuted 3"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };

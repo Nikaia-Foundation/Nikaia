@@ -1,0 +1,37 @@
+// #2744: `html` and `http1` are official packages (ADR-338 D2, D3): a `use`
+// of one, in a project whose manifest names no dependency, takes it in from
+// the toolchain, offline, and `nikaia.lock` records it. A `dsl html` template
+// needs the `use` (`NK1117`), and `use std::html`, which was a module of
+// `std`, is refused with the line to write instead (`NK1186`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn said(root: fs::Root, dir: String, verb: String, label: String, program: String) throws {
+	fs::write("src/main.nika", root, program)
+	let out = process::command(toolchain(), [verb, "src/main.nika"]).dir(dir)
+		.env("CARGO_NET_OFFLINE", "true").env("RUST_BACKTRACE", "0").run()
+	println(f"-- {label}")
+	print(out.stdout)
+	if out.code != 0 {
+		print(out.stderr.replace(dir, "TMP"))
+	}
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().display()}"
+	fs::create_dir("src", tmp)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	said(tmp, dir, "run", "use html", f"use html\n\nfn main() throws {{\n    let name = \"a<b & 'c'\"\n    println(html::escape(name))\n    let page = dsl html {{ <p>{{name}}</p> }} eod\n    println(page)\n}}\n")
+	let lock = fs::read_to_string("nikaia.lock", tmp)
+	println(f"the lock names it: {lock.contains("name = \"html\"")}")
+	said(tmp, dir, "run", "use http1", "use http1\n\nfn main() throws {\n    let mut buffer = http1::Buffer()\n    buffer.take(\"GET /a HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n\".bytes)\n    println(buffer.head().target())\n}\n")
+	said(tmp, dir, "check", "no use", f"fn main() throws {{\n    let name = \"a\"\n    println(dsl html {{ <p>{{name}}</p> }} eod)\n}}\n")
+	said(tmp, dir, "check", "use std::html", "use std::html\n\nfn main() {}\n")
+}

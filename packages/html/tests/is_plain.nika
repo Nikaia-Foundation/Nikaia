@@ -1,0 +1,11 @@
+// `html::is_plain`, the precondition of `html::Raw` on a part from outside
+// the program (ADR-raw-sinks-1 D2, #1253).
+use html
+
+fn main() throws {
+    println(html::is_plain("Ada Lovelace"))
+    println(html::is_plain(""))
+    println(html::is_plain("<b>"))
+    println(html::is_plain("it's"))
+    println(html::is_plain("a & b"))
+}

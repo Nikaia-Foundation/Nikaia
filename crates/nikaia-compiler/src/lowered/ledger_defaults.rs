@@ -9,7 +9,7 @@ pub(crate) fn ld_type_named(ledger: &Ledger, library: &Ledger, name: &str) -> Op
             None => None,
         };
     }
-    let suffix = format!("::{}", name);
+    let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     for (key, contract) in library.types.iter() { if key == name || key.ends_with(&*suffix) { return Some(contract.clone()); } }
     None
 }
@@ -32,7 +32,7 @@ pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &winnow
                     let variant = ld_variant_named(ledger, library, name, &spelled);
                     if variant.is_some() {
                         let shown = nikaia_std::index::or(variant, || "".into());
-                        return Some(format!("{}::{}", name, shown));
+                        return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = shown] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                     }
                 },
                 _ => { },
@@ -62,10 +62,10 @@ pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar
             }
             if given >= 0 { value = match ld_argument_text(ledger, library, words, &field.ty, &(&attribute.config[nikaia_std::index::at(given)]).value, &mut *computed) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else { value = nikaia_std::block::Text::from(field.default.to_string()); }
         }
-        written.push_in(format!("{}: {}", field.name, value), nikaia_std::block::place::Block);
+        written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field.name, __nikaia_f1 = value] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
     } ::core::mem::drop(found);
     let joined = nikaia_std::block::Text::from(written.join(", "));
-    Some(format!("{} {{ {} }}", name, joined))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = joined] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1))
 }
 
 pub(crate) fn apply_attribute(ledger: &mut Ledger, owner: &str, kind: i64, at: i64, text: String) {
@@ -90,7 +90,7 @@ pub(crate) fn ld_columns(ledger: &Ledger) -> Vec<String> {
     out.reserve(ledger.functions.iter().size_hint().0); for (_, contract) in ledger.functions.iter() {
         let borrows = nikaia_std::block::Text::from(contract.borrows.join("\n"));
         let stores = nikaia_std::block::Text::from(contract.stores.join("\n"));
-        out.push(format!("{} | {} | {}", borrows, contract.returns, stores));
+        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = borrows, __nikaia_f1 = contract.returns, __nikaia_f2 = stores] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} | {} | {}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
     }
     out
 }

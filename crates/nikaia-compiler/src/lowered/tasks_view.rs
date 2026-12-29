@@ -4,19 +4,19 @@
 pub async fn tasks_view_show(pid: i64) -> Result<String, nikaia_std::error::Thrown<Refused>> {
     let temp = env::temp_dir();
     let root = fs::Root::Dir(std::path::PathBuf::from(nikaia_std::fs::path::display(&(temp))));
-    let name = format!("nikaia-tasks-{}.txt", pid);
+    let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pid] 37, "nikaia-tasks-{}.txt", __nikaia_f0);
     let path = nikaia_std::fs::path::join(&(temp), std::path::Path::new(&(name)));
     match fs::remove(std::path::Path::new(&(name)), &root, false) {
         Ok(_) => {},
         Err(_error) => { },
     };
-    let sent = match process::command("kill", vec![String::from("-QUIT"), format!("{}", pid)]).run().await {
+    let sent = match process::command("kill", vec![String::from("-QUIT"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pid] 20, "{}", __nikaia_f0)]).run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("`kill` could not be run to ask process {} for its tasks: {}", pid, error)), &"tasks_view_show")) },
     };
     if !sent.ok {
         let said = sent.stderr.trim();
-        return Err(nikaia_std::error::throwing(Refused::Because(format!("process {} could not be asked for its tasks: {}", pid, said)), &"tasks_view_show"));
+        return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pid, __nikaia_f1 = said] 63 + nikaia_std::block::room(__nikaia_f1), "process {} could not be asked for its tasks: {}", __nikaia_f0, __nikaia_f1)), &"tasks_view_show"));
     }
     for _ in 0..100 {
         let text = if let Ok(value) = fs::read_to_string(std::path::Path::new(&(name)), &root).await { value } else {
@@ -25,6 +25,6 @@ pub async fn tasks_view_show(pid: i64) -> Result<String, nikaia_std::error::Thro
         };
         return Ok(text);
     }
-    return Err(nikaia_std::error::throwing(Refused::Because(format!("process {} wrote no dump of its tasks to {} within five seconds; was it built with `[build] task-view = \"yes\"`?", pid, nikaia_std::fs::path::display(&(path)))), &"tasks_view_show"))
+    return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pid, __nikaia_f1 = nikaia_std::fs::path::display(&(path))] 129 + nikaia_std::block::room(__nikaia_f1), "process {} wrote no dump of its tasks to {} within five seconds; was it built with `[build] task-view = \"yes\"`?", __nikaia_f0, __nikaia_f1)), &"tasks_view_show"))
 }
 

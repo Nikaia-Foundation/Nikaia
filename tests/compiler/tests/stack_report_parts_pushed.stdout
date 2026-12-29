@@ -11,15 +11,19 @@ main.nika:98: D `drained`: linear: each way round goes into a part of `n`, a `No
 main.nika:107: E `drained_new`: no measure found
 main.nika:119: D `popped`: linear: each way round goes into a part of `n`, a `Node`
 main.nika:130: E `popped_new`: no measure found
-main.nika:144: D `doubled`: linear: each way round goes a struct or a variant deeper into `n`, a `Node`
-main.nika:152: E `doubled_new`: no measure found
-main.nika:163: A `grow`: not recursive
-main.nika:169: E `doubled_grown`: no measure found
-main.nika:177: E `doubled_beside`: no measure found
-main.nika:188: A `settle`: not recursive
-main.nika:195: D `settled`: linear: each way round goes a struct or a variant deeper into `h`, a `Held`
-main.nika:204: E `settled_new`: no measure found
-main.nika:211: A `main`: not recursive
-stack: A 8 B 0 C 0 D 6 E 8 of 22 functions
-stack: of E, 8 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+main.nika:143: D `removed`: linear: each way round goes into a part of `n`, a `Node`
+main.nika:153: E `removed_new`: no measure found
+main.nika:165: D `swapped`: linear: each way round goes into a part of `n`, a `Node`
+main.nika:175: E `swapped_new`: no measure found
+main.nika:188: D `doubled`: linear: each way round goes a struct or a variant deeper into `n`, a `Node`
+main.nika:196: E `doubled_new`: no measure found
+main.nika:207: A `grow`: not recursive
+main.nika:213: E `doubled_grown`: no measure found
+main.nika:221: E `doubled_beside`: no measure found
+main.nika:232: A `settle`: not recursive
+main.nika:239: D `settled`: linear: each way round goes a struct or a variant deeper into `h`, a `Held`
+main.nika:248: E `settled_new`: no measure found
+main.nika:255: A `main`: not recursive
+stack: A 8 B 0 C 0 D 8 E 10 of 26 functions
+stack: of E, 10 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
 Checked main.nika

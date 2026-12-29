@@ -1,0 +1,106 @@
+// **An `f"…"` asks for memory at most once** (#4772), read off
+// `mem::allocations()` around each loop:
+//
+// * every hole a text, an integer, a `bool` or a scalar: the text is made at
+//   its size, one request each;
+// * any other hole (a float, a spec): formatted on the stack, then one
+//   request of the exact size; past 128 bytes it grows on the heap;
+// * printed, appended to a text, or written to a file: written there, no
+//   request.
+use std::fs
+use std::mem
+
+struct Line {
+	text: String,
+	count: i64,
+}
+
+fn numbered(name: String, i: i64) -> String {
+	return f"{name}-{i}"
+}
+
+fn add(mut out: String, i: i64) {
+	out += f"<{i}>"
+	out.push_str(f"[{i}]")
+}
+
+// Each hole is evaluated once, in the order written.
+fn next(mut seen: Vec[i64]) -> i64 {
+	seen.push(seen.len())
+	return seen.len()
+}
+
+fn main() throws {
+	let name = "a name longer than eight bytes"
+	let mut bytes = 0
+
+	let mut before = mem::allocations()
+	for i in 0..<1000 {
+		let label = f"{name}-{i}"
+		bytes += label.bytes.len()
+	}
+	println(f"text and number: {mem::allocations() - before}")
+
+	before = mem::allocations()
+	for i in 0..<1000 {
+		bytes += numbered(name, i - 500).bytes.len()
+	}
+	println(f"returned: {mem::allocations() - before}")
+
+	before = mem::allocations()
+	for i in 0..<1000 {
+		let label = f"{{{i % 2 == 0}}} {'ü'} {(i % 200) as u8} {name.trim()}"
+		bytes += label.bytes.len()
+	}
+	println(f"bool, scalar and view: {mem::allocations() - before}")
+
+	before = mem::allocations()
+	for i in 0..<1000 {
+		let label = f"{name}: {i as f64 / 8.0} and {i:>30}"
+		bytes += label.bytes.len()
+	}
+	println(f"float and spec: {mem::allocations() - before}")
+
+	let mut text = String(capacity: 100000)
+	let mut line = Line { text: String(capacity: 100000), count: 0 }
+	before = mem::allocations()
+	for i in 0..<1000 {
+		text += f"{name}-{i}"
+		text.push_str(f"{i}, {0.5}")
+		line.text += f"{i}"
+		line.text.push_str(f"{line.count}|")
+		line.count += 1
+		add(text, i)
+	}
+	println(f"appended: {mem::allocations() - before}")
+	println(f"{bytes} {text.bytes.len()} {line.text.bytes.len()}")
+
+	before = mem::allocations()
+	for i in 0..<3 {
+		println(f"{name}-{i}")
+		print(f"{i as f64 / 4.0} {i == 1}\n")
+	}
+	println(f"printed: {mem::allocations() - before}")
+
+	let store = fs::scratch()
+	let mut out = fs::create("lines.txt", store)
+	// The writer's own buffer grows here, so that it has room below.
+	out.write(f"{'x':>300}")
+	before = mem::allocations()
+	for i in 0..<3 {
+		out.write(f"{i},{name}")
+	}
+	println(f"written: {mem::allocations() - before}")
+	out.close()
+	fs::write(f"{"lines"}.txt", store, f"{name}, {0.25}"; append: true)
+	println(f"{fs::read("lines.txt", store).len()}")
+
+	// The least and the greatest number, and a text past 128 bytes.
+	println(f"{f"{-9223372036854775807 - 1}"} {f"{18446744073709551615 as u64}"}")
+	let long = f"{name}{name}{name}{name}{name}{1.5}"
+	println(f"{long.bytes.len()} {long}")
+
+	let mut seen: Vec[i64] = []
+	let order = f"{next(seen)} {seen.len()} {next(seen)} {name}"
+	println(order)
+}

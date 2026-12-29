@@ -88,7 +88,7 @@ while n < 5 {
 }
 ```
 
-`a..b` includes its end and `a..<b` excludes it. There is `for`, `while`, `break` and
+`a..=b` includes its end and `a..<b` excludes it. There is `for`, `while`, `break` and
 `continue`. An endless loop is `while true { … }`.
 
 A `for` reads the elements of a list and leaves the list as it was. `for mut` changes each

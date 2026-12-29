@@ -965,9 +965,10 @@ pub fn project_settings_root_tag[H: ProjectSettingsHost](
 	return hex.scalars.take(16).collect()
 }
 
-/// The program a build in the shared directory produced, under the
-/// project's own name in its own `target/nikaia/bin/` (#495): a hard link
-/// where the file system allows one, a copy where not.
+/// The program a build produced, in the shared directory or in the one
+/// `CARGO_TARGET_DIR` names (#690), under the project's own name in its own
+/// `target/nikaia/bin/` (#495): a hard link where the file system allows one,
+/// a copy where not.
 pub fn project_settings_own_copy[H: ProjectSettingsHost](
 	root: ref fs::Path,
 	variant: String?,
@@ -1024,4 +1025,78 @@ pub fn project_settings_trace[H: ProjectSettingsHost](
 		false => verdict,
 	}
 	fs::write(path, fs::Root::Anywhere, f"{named} {said}\n"; append: true) catch {}
+}
+
+/// `--cpu` is written after the user's own flags, so it is the one that
+/// counts (#753).
+test "cpu comes after the user's rustflags" {
+	assert(encoded_with_cpu(null, null, "x86-64-v3") == null)
+	assert((encoded_with_cpu(null, " -C  overflow-checks=off ", "x86-64-v3") ?? "")
+			== "-C\u{1f}overflow-checks=off\u{1f}-C\u{1f}target-cpu=x86-64-v3")
+	assert((encoded_with_cpu("-C\u{1f}target-cpu=x86-64", "-g", "x86-64-v3") ?? "")
+			== "-C\u{1f}target-cpu=x86-64\u{1f}-C\u{1f}target-cpu=x86-64-v3")
+	assert((encoded_with_cpu("", null, "znver4") ?? "") == "-C\u{1f}target-cpu=znver4")
+}
+
+/// ADR-037 D1: the machine decides what a panic does; WebAssembly traps and
+/// has no stack to unwind.
+test "the machine decides the panic strategy" {
+	assert(panic_strategy(Target::X86_64Linux) == "unwind")
+	assert(panic_strategy(Target::Wasm32Unknown) == "abort")
+}
+
+/// The target `flag` and a manifest saying `written` for `target` come to.
+fn project_settings_test_target(flag: String?, written: String?) -> String {
+	let words = project_settings_resolve(
+		fn(key, default) {
+			if key == "target" { written?.clone() ?? default.clone() } else { default.clone() }
+		},
+		null,
+		flag,
+		"x86_64-linux",
+	) catch { return f"{error}" }
+	return words.target
+}
+
+/// Flag over manifest over built-in default (ADR-037 D5).
+test "a flag beats the manifest and the manifest beats the default" {
+	let written = project_settings_test_target(null, "wasm32-unknown")
+	assert(written == "wasm32-unknown")
+	let flagged = project_settings_test_target("x86_64-linux", "wasm32-unknown")
+	assert(flagged == "x86_64-linux")
+	let built_in = project_settings_test_target(null, null)
+	assert(built_in == "x86_64-linux")
+}
+
+/// **The crates of the runtime a program's Rust names**, and it depends on no
+/// other: `std` always by path into the sysroot, and for a grammar both
+/// `winnow-grammar` and `winnow`, because the expansion writes
+/// `winnow::Parser` too (the one name holds the other). A program that names
+/// none declares none and fetches nothing.
+pub fn project_settings_runtime_crates(rust: String) -> Vec[String] sync {
+	let mut named: Vec[String] = []
+	for name in ["nikaia-std", "winnow-grammar", "winnow"] {
+		if rust.contains(name.replace("-", "_")) { named.push(name.clone()) }
+	}
+	return named
+}
+
+/// **What the program's own feature `trace` turns on**, nothing where it
+/// declares none. A grammar's expansion writes `#[cfg(feature = "trace")]`
+/// into the crate that holds it, so that crate declares the feature, or
+/// `rustc` warns of an unexpected `cfg` value (issue #163). It forwards to
+/// `winnow-grammar`'s own `trace`, which traces the parser end to end.
+pub fn project_settings_runtime_trace(crates: Vec[String]) -> Vec[String] sync {
+	if crates.contains("winnow-grammar") { return ["winnow-grammar/trace"] }
+	return []
+}
+
+test "a program depends on the runtime its rust names" {
+	let parsed = project_settings_runtime_crates("use ::winnow_grammar::rt; use nikaia_std::prelude;")
+	assert(parsed == ["nikaia-std", "winnow-grammar", "winnow"])
+	assert(project_settings_runtime_trace(parsed) == ["winnow-grammar/trace"])
+	let plain = project_settings_runtime_crates("use nikaia_std::prelude;")
+	assert(plain == ["nikaia-std"])
+	assert(project_settings_runtime_trace(plain).is_empty())
+	assert(project_settings_runtime_crates("fn main() { println!(\"hi\"); }").is_empty())
 }

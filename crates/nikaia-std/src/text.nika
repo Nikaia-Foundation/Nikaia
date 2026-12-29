@@ -64,7 +64,7 @@ pub fn parse_i64(text: String) -> i64? sync {
             continue
         }
         let d = match c {
-            '0'..'9' => digit_value(c) as i64,
+            '0'..='9' => digit_value(c) as i64,
             else => return null,
         }
         if value < (least + d) / 10 {
@@ -129,7 +129,7 @@ pub fn parse_u64(text: String) -> u64? sync {
             continue
         }
         let d = match c {
-            '0'..'9' => (c as u64) - 48,
+            '0'..='9' => (c as u64) - 48,
             else => return null,
         }
         if value > (most - d) / 10 {
@@ -183,12 +183,12 @@ pub fn escape_control(s: String) -> String sync {
 /// U+202A-U+202E and U+2066-U+2069.
 fn steers_a_log(code: i64) -> bool sync {
     return match code {
-        0..31 => true,
-        127..159 => true,
+        0..=31 => true,
+        127..=159 => true,
         1564 => true,
-        8206..8207 => true,
-        8232..8238 => true,
-        8294..8297 => true,
+        8206..=8207 => true,
+        8232..=8238 => true,
+        8294..=8297 => true,
         else => false,
     }
 }

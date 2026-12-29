@@ -1,0 +1,18 @@
+// A `u8` has the arithmetic names of the other integer types (Part I 2.1):
+// `max` and the others were refused with `NK1210`.
+
+fn main() throws {
+	let low: u8 = 7
+	let high: u8 = 200
+	println(low.max(high))
+	println(low.min(high))
+	println(high.clamp(10, 100))
+	println(low.clamp(10, 100))
+	println(low.pow(2))
+	println(low.count_ones())
+	println(low.leading_zeros())
+	println(high.trailing_zeros())
+	println(high.div_euclid(low))
+	println(high.rem_euclid(low))
+	println(high.to_string())
+}

@@ -25,7 +25,7 @@ fn step(n: i64) -> i64 {
 	let mut w = 1
 	match n {
 		0 => {},
-		1..4 => { w = n + 2 },
+		1..=4 => { w = n + 2 },
 		else => { w = 7 },
 	}
 	assert(w >= 1 && w <= 7)

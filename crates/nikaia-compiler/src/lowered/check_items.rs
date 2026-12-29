@@ -7,7 +7,7 @@ pub(crate) fn item_last_segment(written: &str) -> String {
     last
 }
 
-pub(crate) fn item_type_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> String {
+pub(crate) fn item_type_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> String {
     match item {
         Item::Struct { name, .. } => { let name = *name; view.text(name) },
         Item::Enum { name, .. } => { let name = *name; view.text(name) },
@@ -17,13 +17,13 @@ pub(crate) fn item_type_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn declares_a_type(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+pub(crate) fn declares_a_type(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     if name == "" { return false; }
     for item in view.items.iter() { if item_type_name(view, &item.node) == name { return true; } }
     false
 }
 
-pub(crate) fn declared_with_no_arithmetic(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<String> {
+pub(crate) fn declared_with_no_arithmetic(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<String> {
     let seen = ty.unseen();
     let name = match seen {
         Ty::Named { name, .. } => name,
@@ -72,21 +72,21 @@ pub(crate) fn library_operand_fits(want: &str, other: &Ty) -> bool {
     library_operand_named(other) == want
 }
 
-pub(crate) fn item_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Item, own: &str, at: i64) -> bool {
+pub(crate) fn item_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Item, own: &str, at: i64) -> bool {
     match node {
         Item::Fn { name, args, .. } => { let name = *name; item_fn_takes_either(view, name, args, own, at) },
         _ => false,
     }
 }
 
-pub(crate) fn item_fn_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>, args: &[FnArg], own: &str, at: i64) -> bool {
+pub(crate) fn item_fn_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>, args: &[FnArg], own: &str, at: i64) -> bool {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
     if view.text(symbol) != own { return false; }
     if at < 0 || at >= args.len() as i64 { return false; }
     unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.either
 }
 
-pub(crate) fn either_param(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
+pub(crate) fn either_param(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
     let parts: Vec<&str> = key.split("::").collect::<Vec<_>>();
     let own = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
     let mut target: String = String::from("");
@@ -104,13 +104,13 @@ pub(crate) fn either_param(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn item_impl_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, t: &Type, methods: &[Spanned<Item>], target: &str, own: &str, at: i64) -> bool {
+pub(crate) fn item_impl_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, t: &Type, methods: &[Spanned<Item>], target: &str, own: &str, at: i64) -> bool {
     if view.text(t.name) != target { return false; }
     for method in methods.iter() { if item_takes_either(view, &method.node, own, at) { return true; } }
     false
 }
 
-pub(crate) fn either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, field: &str) -> bool {
+pub(crate) fn either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, field: &str) -> bool {
     let owner = item_last_segment(written);
     for item in view.items.iter() {
         let found = match &item.node {
@@ -129,12 +129,12 @@ pub(crate) fn either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn item_has_either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fields: &[FieldDef], field: &str) -> bool {
+pub(crate) fn item_has_either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fields: &[FieldDef], field: &str) -> bool {
     for f in fields.iter() { if f.ty.either && view.text(f.name) == field { return true; } }
     false
 }
 
-pub(crate) fn imports_a_package(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+pub(crate) fn imports_a_package(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     for item in view.items.iter() {
         let found = match &item.node {
             Item::Import { path, alias } => { let alias = *alias; item_import_is(view, path, alias, name) },
@@ -145,13 +145,13 @@ pub(crate) fn imports_a_package(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
     false
 }
 
-pub(crate) fn item_import_is(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], alias: Option<winnow_grammar::Symbol>, name: &str) -> bool {
+pub(crate) fn item_import_is(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], alias: Option<winnow_grammar::Symbol>, name: &str) -> bool {
     if alias.is_some() { return view.text(match alias { Some(__nikaia_value) => __nikaia_value, None => return false }) == name; }
     if path.is_empty() { return false; }
     view.text(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }) == name
 }
 
-pub(crate) fn imports_exactly(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, head: &str) -> bool {
+pub(crate) fn imports_exactly(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, head: &str) -> bool {
     for item in view.items.iter() {
         let found = match &item.node {
             Item::Import { path, .. } => path.len() == 1 && view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == head,
@@ -162,7 +162,7 @@ pub(crate) fn imports_exactly(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub(crate) fn a_field_of_static_text(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> bool {
+pub(crate) fn a_field_of_static_text(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> bool {
     for item in view.items.iter() {
         match &item.node {
             Item::Struct { name, fields, .. } => {
@@ -175,7 +175,7 @@ pub(crate) fn a_field_of_static_text(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn an_extern_struct_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+pub(crate) fn an_extern_struct_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     for item in view.items.iter() {
         let found = match &item.node {
             Item::Struct { name: declared, is_extern, .. } => { let declared = *declared; let is_extern = *is_extern; is_extern && view.text(declared) == name },
@@ -187,7 +187,7 @@ pub(crate) fn an_extern_struct_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn item_c_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Item, name: &str) -> bool {
+pub(crate) fn item_c_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Item, name: &str) -> bool {
     match node {
         Item::Enum { name: declared, variants, is_extern, .. } => { let declared = *declared; let is_extern = *is_extern; view.text(declared) == name && (is_extern || item_all_unit(variants)) },
         Item::Struct { name: declared, is_extern, .. } => { let declared = *declared; let is_extern = *is_extern; is_extern && view.text(declared) == name },
@@ -204,7 +204,7 @@ pub(crate) fn item_all_unit(variants: &[EnumVariant]) -> bool {
     true
 }
 
-pub(crate) fn a_c_value(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+pub(crate) fn a_c_value(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     let mut ty = ty;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -226,14 +226,14 @@ pub(crate) fn a_c_value(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_
     }
 }
 
-pub(crate) fn implements_error(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ty: &str) -> bool {
+pub(crate) fn implements_error(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ty: &str) -> bool {
     if item_implements_error(here, ty) { return true; }
     for unit in beside.iter() { if item_implements_error(unit, ty) { return true; } }
     false
 }
 
 #[inline(always)]
-pub(crate) fn item_implements_error(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str) -> bool {
+pub(crate) fn item_implements_error(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str) -> bool {
     for item in unit.items.iter() {
         let found = match &item.node {
             Item::Impl { trait_name, target, .. } => { let trait_name = *trait_name; item_is_error_impl(unit, trait_name, target, ty) },
@@ -244,20 +244,32 @@ pub(crate) fn item_implements_error(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_
     false
 }
 
-pub(crate) fn item_is_error_impl(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, ty: &str) -> bool {
+pub(crate) fn item_is_error_impl(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, ty: &str) -> bool {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return false };
     unit.text(symbol) == "Error" && unit.text(target.name) == ty
 }
 
 impl CheckState {
-    pub(crate) fn a_package_where_a_grammar_stands(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, span: &Span) -> bool {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_template_without_its_package(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, span: &Span) {
+        let used = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| {
+            match &item.node {
+                Item::Import { path, .. } => path.len() == 1 && view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "html",
+                _ => false,
+            }
+        }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if used { return; }
+        self.findings.push(check_refusal("NK1117", span, String::from("You're using a `dsl html` template without a `use` line for `html`."), vec![String::from("The template escapes what its holes hold with the official package `html`, and a file lists the packages it uses at the top.")], Some(String::from("Write `use html` at the top of the file."))));
+    }
+    pub(crate) fn a_package_where_a_grammar_stands(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, span: &Span) -> bool {
         let name = view.text(target);
         if name == "html" || self.grammars.contains_key(nikaia_std::index::as_text(&name)) { return false; }
         if !imports_a_package(view, &name) { return false; }
-        self.findings.push(check_refusal("NK1228", span, format!("`{}` is a package, and a `dsl` block names a grammar.", name), vec![String::from("A grammar from a package is named with its package, as every name from one is.")], Some(format!("Write `dsl {}::Grammar`, naming the grammar `{}` offers.", name, name))));
+        self.findings.push(check_refusal("NK1228", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 51 + nikaia_std::block::room(__nikaia_f0), "`{}` is a package, and a `dsl` block names a grammar.", __nikaia_f0), vec![String::from("A grammar from a package is named with its package, as every name from one is.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `dsl {}::Grammar`, naming the grammar `{}` offers.", __nikaia_f0, __nikaia_f1))));
         true
     }
-    pub(crate) fn through_a_package_unread(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn through_a_package_unread(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let func = match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
             Expr::Path(_, _) => expr,
@@ -271,7 +283,7 @@ impl CheckState {
         let head = view.unaliased(&view.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
         let used = imports_exactly(view, &head);
         if !(used || self.modules.contains(nikaia_std::index::as_text(&head))) || self.std_modules.contains(nikaia_std::index::as_text(&head)) { return false; }
-        let prefix = format!("{}::", head);
+        let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
         !(item_ledger_has(world.own, &prefix) || item_ledger_has(world.library, &prefix))
     }
 }
@@ -321,7 +333,7 @@ pub(crate) fn item_plain_name(subject: &Ty) -> Option<String> {
     }
 }
 
-pub(crate) fn check_payload_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
+pub(crate) fn check_payload_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
     for item in view.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
@@ -346,13 +358,13 @@ pub(crate) fn check_payload_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
     None
 }
 
-pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, variants: &[EnumVariant]) -> Option<String> {
+pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, variants: &[EnumVariant]) -> Option<String> {
     let mut best: Option<String> = None;
     let mut best_size: i64 = -1;
     for variant in variants.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let vname = view.text(variant.name);
-        let written = format!("{}::{}", name, vname);
+        let written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = vname] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         let mut size: i64 = 0;
         let mut text: String = nikaia_std::block::Text::from(written.to_string());
         let mut usable = true;
@@ -368,7 +380,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
                 if !item_all_default(&tys) { usable = false; } else {
                     let joined = nikaia_std::block::Text::from(holes.join(", "));
                     size = tys.len() as i64;
-                    text = format!("{}({})", written, joined);
+                    text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = joined] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1);
                 }
             },
             VariantFields::Named(fields) => {
@@ -377,12 +389,12 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
                 for f in fields.iter() {
                     tys.push(written_ty(view.words, view.aliases, &f.ty));
                     let fname = view.text(f.name);
-                    holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block);
+                    holes.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fname] 20 + nikaia_std::block::room(__nikaia_f0), "{}: Default::default()", __nikaia_f0), nikaia_std::block::place::Block);
                 }
                 if !item_all_default(&tys) { usable = false; } else {
                     let joined = nikaia_std::block::Text::from(holes.join(", "));
                     size = tys.len() as i64;
-                    text = format!("{} {{ {} }}", written, joined);
+                    text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = joined] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1);
                 }
             },
         }
@@ -396,7 +408,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn item_enum_placeholder_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<String> {
+pub(crate) fn item_enum_placeholder_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<String> {
     for item in view.items.iter() {
         let found: Option<String> = match &item.node {
             Item::Enum { name: declared, variants, .. } => { let declared = *declared; if view.text(declared) == name { item_placeholder_of_enum(view, name, variants) } else { None } },
@@ -413,18 +425,18 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
     for variant in contract.variants.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let vname = nikaia_std::block::Text::from(variant.name.to_string());
-        let written = format!("{}::{}", name, vname);
+        let written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = vname] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         let mut tys: Vec<Ty> = vec![];
         let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         tys.reserve(variant.holds.iter().size_hint().0); for f in variant.holds.iter() {
             tys.push(f.ty.clone());
             let fname = nikaia_std::block::Text::from(f.name.to_string());
-            if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Block); } else { holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block); }
+            if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Block); } else { holes.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fname] 20 + nikaia_std::block::room(__nikaia_f0), "{}: Default::default()", __nikaia_f0), nikaia_std::block::place::Block); }
         }
         if !item_all_default(&tys) { continue; } ::core::mem::drop(tys);
         let joined = nikaia_std::block::Text::from(holes.join(", "));
         let mut text: String = nikaia_std::block::Text::from(written.to_string());
-        if !holes.is_empty() { text = if variant.positional { format!("{}({})", written, joined) } else { format!("{} {{ {} }}", written, joined) }; }
+        if !holes.is_empty() { text = if variant.positional { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = joined] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = joined] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1) }; }
         if best_size < 0 || (holes.len() as i64) < best_size {
             best = Some(text);
             best_size = holes.len() as i64;
@@ -433,7 +445,7 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
     best
 }
 
-pub(crate) fn item_declared_variants(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &str) -> Option<Vec<String>> {
+pub(crate) fn item_declared_variants(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &str) -> Option<Vec<String>> {
     for item in view.items.iter() {
         let found: Option<Vec<String>> = match &item.node {
             Item::Enum { name, variants, .. } => { let name = *name; if view.text(name) == on { Some(item_variant_names(view, variants)) } else { None } },
@@ -445,7 +457,7 @@ pub(crate) fn item_declared_variants(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn item_variant_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, variants: &[EnumVariant]) -> Vec<String> {
+pub(crate) fn item_variant_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, variants: &[EnumVariant]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     out.reserve(variants.iter().size_hint().0); for v in variants.iter() { out.push(view.text(v.name)); }
     out
@@ -463,7 +475,7 @@ impl CheckState {
                     held.push_in(if one == "" { String::from("Default::default()") } else { one }, nikaia_std::block::place::Block);
                 }
                 let joined = nikaia_std::block::Text::from(held.join(", "));
-                return Some(format!("({})", joined));
+                return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0));
             },
             _ => { },
         }
@@ -488,16 +500,16 @@ impl CheckState {
         holes.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for f in fields.iter() {
             if !item_has_a_default(&f.ty) { return None; }
             let fname = nikaia_std::block::Text::from(f.name.to_string());
-            holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block);
+            holes.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fname] 20 + nikaia_std::block::room(__nikaia_f0), "{}: Default::default()", __nikaia_f0), nikaia_std::block::place::Block);
         }
         let joined = nikaia_std::block::Text::from(holes.join(", "));
-        Some(format!("{} {{ {} }}", name, joined))
+        Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = joined] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1))
     }
     pub(crate) fn a_stand_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<String> {
         if item_has_a_default(ty) { return Some(String::from("")); }
         self.a_placeholder(world, ty)
     }
-    pub(crate) fn shape_of(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &str) -> Option<Vec<FieldContract>> {
+    pub(crate) fn shape_of(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &str) -> Option<Vec<FieldContract>> {
         if !self.enums.contains_key(nikaia_std::index::as_text(&on)) { return self.fields_of(world, on); }
         let known = match self.enums.get(nikaia_std::index::as_text(&on)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         #[allow(unused_mut)] let mut variants: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -517,7 +529,7 @@ impl CheckState {
         out.reserve(variants.iter().size_hint().0); for variant in variants.iter() { out.push(FieldContract { name: nikaia_std::block::Text::from(variant.to_string()), ty: Ty::Named { name: String::from("$Variant"), args: vec![], view: false }, public: true, default: String::from(""), attributes: vec![] }); }
         Some(out)
     }
-    pub(crate) fn a_function_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
+    pub(crate) fn a_function_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
         let declared = self.lookup(name).is_some() || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || self.modules.contains(nikaia_std::index::as_text(&name)) || self.grammars.contains_key(nikaia_std::index::as_text(&name)) || self.foreign_names.contains(nikaia_std::index::as_text(&name)) || self.variant_parts.contains_key(nikaia_std::index::as_text(&name)) || is_hull(name) || name == "access_all" || name == "update_all" || name == "panic" || name == "asset" || name == "assert" || name == "assume" || name == "@likely" || name == "@unlikely" || name == "@spread" || imports_a_package(view, name);
         if declared { return; }
         let mut known: Vec<String> = vec![];
@@ -525,38 +537,38 @@ impl CheckState {
         for key in world.library.functions.keys() { if !key.contains("::") { known.push(nikaia_std::block::Text::from(key.to_string())); } }
         known.push(String::from("panic"));
         let near = nearest_name(name, &known);
-        let mut help: String = format!("Declare it with `fn {}(…)`, or call it through the package that has it.", name);
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 71 + nikaia_std::block::room(__nikaia_f0), "Declare it with `fn {}(…)`, or call it through the package that has it.", __nikaia_f0);
         if near.is_some() {
             let close = match near { Some(__nikaia_value) => __nikaia_value, None => return };
-            help = format!("Did you mean `{}`?", close);
+            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = close] 16 + nikaia_std::block::room(__nikaia_f0), "Did you mean `{}`?", __nikaia_f0);
         }
-        self.findings.push(check_refusal("NK1117", span, format!("There's no function called `{}`.", name), vec![String::from("A function called by its name alone is one of yours or one that's always available. A function from a package is called with the package's name in front: `package::name(…)`.")], Some(help)));
+        self.findings.push(check_refusal("NK1117", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 30 + nikaia_std::block::room(__nikaia_f0), "There's no function called `{}`.", __nikaia_f0), vec![String::from("A function called by its name alone is one of yours or one that's always available. A function from a package is called with the package's name in front: `package::name(…)`.")], Some(help)));
     }
-    pub(crate) fn a_trait_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, span: &Span) {
+    pub(crate) fn a_trait_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, span: &Span) {
         let at = nikaia_std::text::find_first(&written, &"::");
         if at.is_some() {
             let head = nikaia_std::block::Text::from({ let __nikaia_at = (match at { Some(__nikaia_value) => __nikaia_value, None => return }.start).byte(); unsafe { nikaia_std::proven::text_cut(&written, 0, __nikaia_at) } }.to_string());
             self.a_head_nothing_declares(view, world, &head, written, span);
             return;
         }
-        let suffix = format!("::{}", written);
+        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         let shape = written == "Struct" || written == "Enum" || written == "Fn";
         let mut declared = !shape && (written == "Error" || written == "Drop" || written == "Cleanup" || written == "Fatal" || written == "Eq" || written == "Ord" || written == "Hash" || written == "Iterator");
         declared = declared || item_has_trait(world.own, written, &suffix) || item_has_trait(world.library, written, &suffix) || declares_a_type(view, written) || imports_a_package(view, written) || self.foreign_names.contains(nikaia_std::index::as_text(&written));
         for other in world.beside.iter() { if declares_a_type(other, written) { declared = true; } }
         if declared { return; }
-        let mut because: String = format!("An `impl` can name a trait declared with `trait {} {{ … }}` in this program or a package it uses, or one of `Error`, `Drop`, `Cleanup`, `Fatal`, `Eq`, `Ord`, `Hash` and `Iterator`.", written);
-        let mut help: String = format!("Declare `trait {}`, or name the package that declares it: `package::{}`.", written, written);
+        let mut because: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 178 + nikaia_std::block::room(__nikaia_f0), "An `impl` can name a trait declared with `trait {} {{ … }}` in this program or a package it uses, or one of `Error`, `Drop`, `Cleanup`, `Fatal`, `Eq`, `Ord`, `Hash` and `Iterator`.", __nikaia_f0);
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = written] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare `trait {}`, or name the package that declares it: `package::{}`.", __nikaia_f0, __nikaia_f1);
         if shape {
-            because = format!("A type is a `{}` by how it's declared, not by an `impl`: every `struct` is already a `Struct` and every `enum` an `Enum`.", written);
+            because = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 119 + nikaia_std::block::room(__nikaia_f0), "A type is a `{}` by how it's declared, not by an `impl`: every `struct` is already a `Struct` and every `enum` an `Enum`.", __nikaia_f0);
             if written == "Fn" { because = String::from("`Fn` is what every function is, and nothing else: an `impl` can't make a type one."); }
             help = String::from("Leave the `impl` out: that's already covered.");
         }
-        self.findings.push(check_refusal("NK1117", span, format!("There's no trait called `{}`.", written), vec![because], Some(help)));
+        self.findings.push(check_refusal("NK1117", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 27 + nikaia_std::block::room(__nikaia_f0), "There's no trait called `{}`.", __nikaia_f0), vec![because], Some(help)));
     }
-    pub(crate) fn a_head_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, head: &str, written: &str, span: &Span) {
+    pub(crate) fn a_head_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, head: &str, written: &str, span: &Span) {
         let head = view.unaliased(head);
-        let prefix = format!("{}::", head);
+        let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
         let mut declared = self.structs.contains_key(nikaia_std::index::as_text(&head)) || self.enums.contains_key(nikaia_std::index::as_text(&head));
         for other in world.beside.iter() { if declares_a_type(other, &head) { declared = true; } }
         declared = declared || self.grammars.contains_key(nikaia_std::index::as_text(&head)) || self.variant_owner.contains_key(nikaia_std::index::as_text(&head)) || self.type_parameters.contains_key(nikaia_std::index::as_text(&head)) || self.opaque_handles.contains(nikaia_std::index::as_text(&head)) || self.foreign_names.contains(nikaia_std::index::as_text(&head)) || world.own.types.contains_key(nikaia_std::index::as_text(&head)) || world.library.types.contains_key(nikaia_std::index::as_text(&head)) || self.modules.contains(nikaia_std::index::as_text(&head)) || self.std_modules.contains(nikaia_std::index::as_text(&head));
@@ -570,14 +582,14 @@ impl CheckState {
         let mut near: Option<String> = None;
         for known in heads.iter() { if near.is_none() && distance(&head, known) == 1 { near = Some(nikaia_std::block::Text::from(known.to_string())); } }
         if near.is_none() { near = nearest_name(&head, &heads); }
-        let mut help: String = format!("If `{}` is a package or a `std` module, write `use {}` at the top of the file - for a package, also add it to `[dependencies]` in `nikaia.toml`; for a Rust crate, run `nikaia describe {}`. If it is a type, declare it in this package.", head, head, head);
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = head, __nikaia_f2 = head] 227 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "If `{}` is a package or a `std` module, write `use {}` at the top of the file - for a package, also add it to `[dependencies]` in `nikaia.toml`; for a Rust crate, run `nikaia describe {}`. If it is a type, declare it in this package.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         if near.is_some() {
             let close = match near { Some(__nikaia_value) => __nikaia_value, None => return };
-            help = format!("Did you mean `{}`?", close);
-            if self.std_modules.contains(nikaia_std::index::as_text(&close)) && !self.std_in_scope.contains(nikaia_std::index::as_text(&close)) { help = format!("Did you mean `{}`? Write `use std::{}` at the top of the file.", close, close); }
+            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = close] 16 + nikaia_std::block::room(__nikaia_f0), "Did you mean `{}`?", __nikaia_f0);
+            if self.std_modules.contains(nikaia_std::index::as_text(&close)) && !self.std_in_scope.contains(nikaia_std::index::as_text(&close)) { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = close, __nikaia_f1 = close] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Did you mean `{}`? Write `use std::{}` at the top of the file.", __nikaia_f0, __nikaia_f1); }
         }
-        let note = format!("A name in front of `::` has to be a type, a package `use` brings in, a package in `nikaia.toml`, a described Rust crate or a `std` module, and `{}` is none of them.", head);
-        self.findings.push(check_refusal("NK1181", span, format!("`{}` is written under `{}`, but `{}` isn't declared anywhere.", written, head, head), vec![note], Some(help)));
+        let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 162 + nikaia_std::block::room(__nikaia_f0), "A name in front of `::` has to be a type, a package `use` brings in, a package in `nikaia.toml`, a described Rust crate or a `std` module, and `{}` is none of them.", __nikaia_f0);
+        self.findings.push(check_refusal("NK1181", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = head, __nikaia_f2 = head] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is written under `{}`, but `{}` isn't declared anywhere.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![note], Some(help)));
     }
 }
 
@@ -594,7 +606,7 @@ pub(crate) fn item_contract_variants(contract: &TypeContract) -> Vec<String> {
 
 #[derive(Debug, Clone)]
 pub struct ItemGeneric<'a> {
-    pub file: ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>,
+    pub file: ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>,
     pub params: Vec<String>,
     pub members: Vec<Type>,
 }
@@ -634,7 +646,7 @@ impl nikaia_std::block::DeepSize for ItemInline {
     }
 }
 
-pub(crate) fn item_held_inline(parsed: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, generics: &collections::BTreeMap<String, ItemGeneric<'_>>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn item_held_inline(parsed: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, generics: &collections::BTreeMap<String, ItemGeneric<'_>>, out: &mut collections::BTreeSet<String>) {
     let mut ty = ty;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -665,7 +677,7 @@ pub(crate) fn item_held_inline(parsed: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arguments: &[Type], generics: &collections::BTreeMap<String, ItemGeneric<'_>>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arguments: &[Type], generics: &collections::BTreeMap<String, ItemGeneric<'_>>, out: &mut collections::BTreeSet<String>) {
     let mut member = member;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -712,7 +724,7 @@ pub(crate) fn item_reaches(from: &str, to: &str, holds: &collections::BTreeMap<S
     false
 }
 
-pub(crate) fn item_members_of(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Item) -> Vec<ItemMember> {
+pub(crate) fn item_members_of(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Item) -> Vec<ItemMember> {
     let mut out: Vec<ItemMember> = vec![];
     match node {
         Item::Struct { fields, .. } => { out.reserve(fields.iter().size_hint().0); for f in fields.iter() { out.push(ItemMember { member: file.text(f.name), ty: f.ty.clone() }); } },
@@ -731,7 +743,7 @@ pub(crate) fn item_members_of(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
     out
 }
 
-pub(crate) fn item_declared_type_name(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Item) -> Option<String> {
+pub(crate) fn item_declared_type_name(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Item) -> Option<String> {
     match node {
         Item::Struct { name, .. } => { let name = *name; Some(file.text(name)) },
         Item::Enum { name, .. } => { let name = *name; Some(file.text(name)) },
@@ -739,7 +751,7 @@ pub(crate) fn item_declared_type_name(file: &ParsedView<'_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn item_leafed_enums(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn item_leafed_enums(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut leafed: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut others: collections::BTreeSet<String> = collections::BTreeSet::new();
     for file in files.iter() {
@@ -778,7 +790,7 @@ pub(crate) fn item_has_a_leaf(variants: &[EnumVariant]) -> bool {
     false
 }
 
-pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) -> ConstantBoxes {
+pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) -> ConstantBoxes {
     let mut generics: collections::BTreeMap<String, ItemGeneric<'_>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -843,7 +855,7 @@ pub(crate) fn item_box_what_reaches(members: &collections::BTreeMap<String, Vec<
     constant
 }
 
-pub fn item_boxed_of(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) -> ConstantBoxes {
+pub fn item_boxed_of(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) -> ConstantBoxes {
     let mut constant = item_contain_themselves(files, boxed);
     for ledger in [own, library] {
         let mut elsewhere: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
@@ -956,7 +968,7 @@ impl CheckState {
     pub(crate) fn types_that_contain_themselves(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         match world.package {
             None => {
-                let mut files: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![world.here.clone()];
+                let mut files: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![world.here.clone()];
                 files.reserve(world.beside.iter().size_hint().0); for other in world.beside.iter() { files.push(other.clone()); }
                 self.facts.constant_boxes = item_boxed_of(&files, world.own, world.library, &mut self.facts.boxed_members);
             },

@@ -45,8 +45,8 @@ pub(crate) fn grammar_a_stream_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_a_stream_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> bool {
     if segments.len() == 2 {
-        let book = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
-        let rule = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }));
+        let book = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+        let rule = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         if grammar_a_stream_entry_in(&world.here, &book, &rule) { return true; }
         for view in world.beside.iter() { if grammar_a_stream_entry_in(view, &book, &rule) { return true; } }
     }
@@ -69,7 +69,7 @@ pub(crate) fn grammar_a_stream_entry_named(world: &CheckWorld<'_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, book: &str, rule: &str) -> bool {
+pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, book: &str, rule: &str) -> bool {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => { if view.text(def.name) == book { for r in def.rules.iter() { if r.is_entry && r.stream && view.text(r.name) == rule { return r.ret_type.is_some(); } } } },
@@ -180,25 +180,25 @@ pub(crate) fn grammar_stream_refused(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || Ty::Unknown);
-    if wanted.is_unknown() { ::core::mem::drop(wanted); return Some(grammar_stream_refusal(&entry, &rule.span, "it names no item type", format!("Write the type of one item after the arrow: `@stream entry rule {} -> Item = item*`.", entry))); }
+    if wanted.is_unknown() { ::core::mem::drop(wanted); return Some(grammar_stream_refusal(&entry, &rule.span, "it names no item type", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 82 + nikaia_std::block::room(__nikaia_f0), "Write the type of one item after the arrow: `@stream entry rule {} -> Item = item*`.", __nikaia_f0))); }
     if emitted {
         ::core::mem::drop(wanted); for alt in rule.alts.iter() { if alt.action.is_some() { return Some(grammar_stream_refusal(&entry, &rule.span, "it has an action", String::from("Leave the action out: the items are handed over by `emit` in the rules below it, so the entry builds nothing."))); } }
         return None;
     }
-    if rule.alts.len() != 1 { ::core::mem::drop(wanted); return Some(grammar_stream_refusal(&entry, &rule.span, &format!("it has {} alternatives", rule.alts.len() as i64), String::from("Put the choice into the item's rule, and leave the entry one repetition: `item*`."))); }
+    if rule.alts.len() != 1 { ::core::mem::drop(wanted); return Some(grammar_stream_refusal(&entry, &rule.span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.alts.len() as i64] 40, "it has {} alternatives", __nikaia_f0), String::from("Put the choice into the item's rule, and leave the entry one repetition: `item*`."))); }
     if unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.action.is_some() { ::core::mem::drop(wanted); return Some(grammar_stream_refusal(&entry, &rule.span, "it has an action", String::from("Leave the action out: each item goes to the caller as it is parsed, so there is no list for an action to read."))); }
     let found = grammar_stream_paths(world, &unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.pattern.node, &wanted, results, rules);
     if found == 1 { return None; }
     let item = wanted.text();
-    if found == 0 { return Some(grammar_stream_refusal(&entry, &rule.span, &format!("no element of it repeats a rule of type `{}`", item), format!("Repeat the rule of one item: `item*`, `item+` or `list(item, \",\")`, where `item` is a rule `-> {}`.", item))); }
-    Some(grammar_stream_refusal(&entry, &rule.span, &format!("{} of its elements repeat a rule of type `{}`", found, item), String::from("Stream one repetition, and fold the others into the item's rule.")))
+    if found == 0 { return Some(grammar_stream_refusal(&entry, &rule.span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 42 + nikaia_std::block::room(__nikaia_f0), "no element of it repeats a rule of type `{}`", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 99 + nikaia_std::block::room(__nikaia_f0), "Repeat the rule of one item: `item*`, `item+` or `list(item, \",\")`, where `item` is a rule `-> {}`.", __nikaia_f0))); }
+    Some(grammar_stream_refusal(&entry, &rule.span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = item] 61 + nikaia_std::block::room(__nikaia_f1), "{} of its elements repeat a rule of type `{}`", __nikaia_f0, __nikaia_f1), String::from("Stream one repetition, and fold the others into the item's rule.")))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_stream_refusal(entry: &str, span: &Span, why: &str, help: String) -> CheckFinding {
     let notes: Vec<String> = vec![String::from("A streamed entry hands each item to the caller's `for` as the parser produces it (ADR-grammar-typed-read-v2 D7): its body is one repetition of the item's rule, with only what is matched and dropped around it.")];
-    check_refusal("NK1349", span, format!("`{}` is `@stream`, so its body has to repeat one item on a fixed path, but {}.", entry, why), notes, Some(help))
+    check_refusal("NK1349", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = why] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `@stream`, so its body has to repeat one item on a fixed path, but {}.", __nikaia_f0, __nikaia_f1), notes, Some(help))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -396,7 +396,7 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_position_written(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> String {
+pub(crate) fn grammar_position_written(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> String {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -426,7 +426,7 @@ pub(crate) fn grammar_position_written(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_position_in_any(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parts: &[Spanned<Pattern>], rules: &collections::BTreeSet<String>) -> String {
+pub(crate) fn grammar_position_in_any(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parts: &[Spanned<Pattern>], rules: &collections::BTreeSet<String>) -> String {
     for part in parts.iter() {
         let found = grammar_position_written(view, &part.node, rules);
         if found != "" { return found; }
@@ -448,7 +448,7 @@ pub(crate) fn grammar_position_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_position_in_view(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
+pub(crate) fn grammar_position_in_view(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => {
@@ -472,8 +472,8 @@ pub(crate) fn grammar_position_in_view(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 pub(crate) fn grammar_positions_over_both(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, named: &str, span: &Span) -> Option<CheckFinding> {
     let written = grammar_position_of(world, named);
     if written == "" { return None; }
-    let notes: Vec<String> = vec![format!("Over text `{}` is a `text::Pos` or a `text::Match` of the input, over a `Bytes` a `u32` or a `text::Span` (ADR-text-positions-v3 D7); an action of the grammar is checked for one of them.", written)];
-    Some(check_refusal("NK1187", span, format!("`{}` is handed text and a `Bytes`, and its grammar uses `{}`, whose type depends on which.", key, written), notes, Some(format!("Hand the entries of `{}` one kind of input.", named))))
+    let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 184 + nikaia_std::block::room(__nikaia_f0), "Over text `{}` is a `text::Pos` or a `text::Match` of the input, over a `Bytes` a `u32` or a `text::Span` (ADR-text-positions-v3 D7); an action of the grammar is checked for one of them.", __nikaia_f0)];
+    Some(check_refusal("NK1187", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = written] 86 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is handed text and a `Bytes`, and its grammar uses `{}`, whose type depends on which.", __nikaia_f0, __nikaia_f1), notes, Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 41 + nikaia_std::block::room(__nikaia_f0), "Hand the entries of `{}` one kind of input.", __nikaia_f0))))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -581,7 +581,7 @@ impl CheckState {
             let name = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
             let mut ty = host.type_of(&arg.ty);
             if self.a_lent_rule_value(world, host, arg) {
-                self.facts.lent_rule_values.insert(format!("{}::{}", owner, name));
+                self.facts.lent_rule_values.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                 if !arg.ty.is_view {
                     let mut viewed = arg.ty.clone();
                     viewed.is_view = true;
@@ -607,13 +607,13 @@ impl CheckState {
         let function = match on_name { Some(__nikaia_value) => __nikaia_value, None => return };
         if fields.is_empty() { return; }
         let owner = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
-        let bound = format!("{}", world.words.resolve(function));
+        let bound = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(function)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         if self.member_batch.is_none() { self.member_batch = Some(self.grammar_member_batch(world, host, &pattern.span)); }
         let mut batched: Option<Vec<Option<String>>> = None;
         match self.member_batch {
             None => { },
             Some(ref batch) => {
-                batched = match batch.get(nikaia_std::index::as_text(&(format!("{}::{}", owner, bound)))) {
+                batched = match batch.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = bound] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 };
@@ -641,17 +641,17 @@ impl CheckState {
                     };
                     if earlier.is_some() {
                         let first = nikaia_std::index::or(earlier, || "".into());
-                        self.findings.push(check_refusal("NK1311", &pattern.span, format!("The fields `{}` and `{}` of `{}` both read the member `{}`.", first, field, owner, wire), vec![format!("`{}` names both of them `{}`.", bound, wire)], Some(String::from("Give one of them another name, or name one `null` so it is not read."))));
+                        self.findings.push(check_refusal("NK1311", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = field, __nikaia_f2 = owner, __nikaia_f3 = wire] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "The fields `{}` and `{}` of `{}` both read the member `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = wire] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` names both of them `{}`.", __nikaia_f0, __nikaia_f1)], Some(String::from("Give one of them another name, or name one `null` so it is not read."))));
                     } else { seen.insert(nikaia_std::block::Text::from(wire.to_string()), field); }
                 },
                 None => {
                     let mut defaulted = false;
                     for contract in contracts.iter() { if contract.name == field && contract.default != "" { defaulted = true; } }
-                    if !defaulted && !unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { self.findings.push(check_refusal("NK1312", &pattern.span, format!("The field `{}` of `{}` is never read, and nothing fills it.", field, owner), vec![format!("`{}` names it `null`, so no member is read into it.", bound)], Some(format!("Give `{}` a default, make it a `T?`, or give it a name.", field)))); }
+                    if !defaulted && !unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { self.findings.push(check_refusal("NK1312", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = owner] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The field `{}` of `{}` is never read, and nothing fills it.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 49 + nikaia_std::block::room(__nikaia_f0), "`{}` names it `null`, so no member is read into it.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 53 + nikaia_std::block::room(__nikaia_f0), "Give `{}` a default, make it a `T?`, or give it a name.", __nikaia_f0)))); }
                 },
             }
         } ::core::mem::drop(contracts);
-        self.facts.member_names.insert(format!("{}:{}", pattern.span.start, owner), names);
+        self.facts.member_names.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pattern.span.start, __nikaia_f1 = owner] 21 + nikaia_std::block::room(__nikaia_f1), "{}:{}", __nikaia_f0, __nikaia_f1), names);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -671,7 +671,7 @@ impl CheckState {
                                     Pattern::Members { ref ty, on_name, ref fields, .. } => {
                                         let function = match on_name { Some(__nikaia_value) => __nikaia_value, None => continue };
                                         let owner = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
-                                        let key = format!("{}::{}", owner, world.words.resolve(function));
+                                        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = world.words.resolve(function)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                                         if !seen.contains(nikaia_std::index::as_text(&key)) {
                                             seen.insert(nikaia_std::block::Text::from(key.to_string()));
                                             keys.push_in(key, nikaia_std::block::place::Block);
@@ -743,8 +743,8 @@ impl CheckState {
                 if grammar_a_sequence(&pat.node) {
                     let mut inside: Vec<String> = vec![];
                     grammar_labels_inside(world, &pat.node, rules, &mut inside);
-                    let help = if !inside.is_empty() { format!("Remove the label `{}:` and read the labels inside in the action: `{}`.", label, nikaia_std::block::Text::from(inside.join("`, `"))) } else { format!("Label the part the action reads inside the group, or write `{}:text(…)` for the text the sequence covered.", label) };
-                    self.findings.push(check_refusal("NK1397", &pattern.span, format!("The label `{}` stands on a sequence, which yields no single value to bind.", label), vec![String::from("A group yields as the pattern inside it, and a sequence `p q` yields each of its bindings, not one value (Part II 10.8).")], Some(help)));
+                    let help = if !inside.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label, __nikaia_f1 = nikaia_std::block::Text::from(inside.join("`, `"))] 66 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Remove the label `{}:` and read the labels inside in the action: `{}`.", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label] 106 + nikaia_std::block::room(__nikaia_f0), "Label the part the action reads inside the group, or write `{}:text(…)` for the text the sequence covered.", __nikaia_f0) };
+                    self.findings.push(check_refusal("NK1397", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label] 72 + nikaia_std::block::room(__nikaia_f0), "The label `{}` stands on a sequence, which yields no single value to bind.", __nikaia_f0), vec![String::from("A group yields as the pattern inside it, and a sequence `p q` yields each of its bindings, not one value (Part II 10.8).")], Some(help)));
                 }
                 let ty = self.pattern_type(world, &pat.node, rules);
                 self.next_binding = self.next_binding + 1;
@@ -785,15 +785,15 @@ impl CheckState {
                     let near = nearest_name(&called, &known);
                     let help: String = if near.is_some() {
                         let one = nikaia_std::index::or(near, || "".into());
-                        format!("Did you mean `{}`?", one)
+                        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one] 16 + nikaia_std::block::room(__nikaia_f0), "Did you mean `{}`?", __nikaia_f0)
                     } else { String::from("Declare the rule, or use a built-in of Part II 10.8.") };
-                    self.findings.push(check_refusal("NK1171", &pattern.span, format!("Grammar `{}` has no rule called `{}`.", grammar_name, called), vec![String::from("A name in a pattern is a rule of the grammar or a built-in of Part II 10.8.")], Some(help)));
+                    self.findings.push(check_refusal("NK1171", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name, __nikaia_f1 = called] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Grammar `{}` has no rule called `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("A name in a pattern is a rule of the grammar or a built-in of Part II 10.8.")], Some(help)));
                 }
                 if args.is_empty() && rules.contains(nikaia_std::index::as_text(&called)) {
                     for rule in gram.rules.iter() {
                         if rule.name == name && !rule.args.is_empty() {
                             let shown = grammar_rule_as_written(world, rule);
-                            self.findings.push(check_refusal("NK1101", &pattern.span, format!("`{}` takes {} before the `;`, but none is given.", shown, counted(rule.args.len() as i64, "value")), vec![String::from("A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12).")], Some(format!("Write `{}(…)` with a value for each.", shown))));
+                            self.findings.push(check_refusal("NK1101", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = counted(rule.args.len() as i64, "value")] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` takes {} before the `;`, but none is given.", __nikaia_f0, __nikaia_f1), vec![String::from("A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 36 + nikaia_std::block::room(__nikaia_f0), "Write `{}(…)` with a value for each.", __nikaia_f0))));
                         }
                     }
                 }
@@ -867,7 +867,7 @@ impl CheckState {
         let called = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
         if called != "until" {
             let option = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&config, (0) as usize) }.name).to_string());
-            self.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", called, option), vec![String::from("Of the built-ins only `until` takes an option after its `;`: `max:` or `keep:` (ADR-grammar-until-bound-v1).")], Some(format!("Leave `; {}: …` out of `{}(…)`.", option, called))));
+            self.findings.push(check_refusal("NK1109", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called, __nikaia_f1 = option] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no option called `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("Of the built-ins only `until` takes an option after its `;`: `max:` or `keep:` (ADR-grammar-until-bound-v1).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option, __nikaia_f1 = called] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Leave `; {}: …` out of `{}(…)`.", __nikaia_f0, __nikaia_f1))));
             return;
         }
         if config.len() > 1 {
@@ -876,16 +876,16 @@ impl CheckState {
         }
         let option = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&config, (0) as usize) }.name).to_string());
         if option != "max" && option != "keep" {
-            self.findings.push(check_refusal("NK1109", span, format!("`until` has no option called `{}`.", option), vec![String::from("`until(t; max: n)` refuses a field longer than `n` bytes, `until(t; keep: n)` keeps its first `n` (ADR-grammar-until-bound-v1).")], Some(String::from("Write `max:` or `keep:`."))));
+            self.findings.push(check_refusal("NK1109", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option] 32 + nikaia_std::block::room(__nikaia_f0), "`until` has no option called `{}`.", __nikaia_f0), vec![String::from("`until(t; max: n)` refuses a field longer than `n` bytes, `until(t; keep: n)` keeps its first `n` (ADR-grammar-until-bound-v1).")], Some(String::from("Write `max:` or `keep:`."))));
             return;
         }
-        self.grammar_fixed(world, host, &unsafe { nikaia_std::proven::read(&config, (0) as usize) }.value, &pattern_named("i64", false), scope, span, &format!("`{}:`", option), &format!("`{}:` counts bytes: write an `i64`, such as `4096`.", option));
+        self.grammar_fixed(world, host, &unsafe { nikaia_std::proven::read(&config, (0) as usize) }.value, &pattern_named("i64", false), scope, span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option] 3 + nikaia_std::block::room(__nikaia_f0), "`{}:`", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option] 49 + nikaia_std::block::room(__nikaia_f0), "`{}:` counts bytes: write an `i64`, such as `4096`.", __nikaia_f0));
         let written = written_expression(world.words, &unsafe { nikaia_std::proven::read(&config, (0) as usize) }.value);
         match check_core_folded_count(self, world, &unsafe { nikaia_std::proven::read(&config, (0) as usize) }.value) {
-            None => { self.findings.push(check_refusal("NK1400", span, format!("`{}: {}` is not known when the grammar is compiled.", option, written), vec![String::from("A field's bound is a constant, so the memory of the rule that reads it is a number the compiler knows (ADR-grammar-until-bound-v1).")], Some(format!("Write a number or a `const`, as in `until(t; {}: 4096)`.", option)))); },
+            None => { self.findings.push(check_refusal("NK1400", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option, __nikaia_f1 = written] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}: {}` is not known when the grammar is compiled.", __nikaia_f0, __nikaia_f1), vec![String::from("A field's bound is a constant, so the memory of the rule that reads it is a number the compiler knows (ADR-grammar-until-bound-v1).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option] 54 + nikaia_std::block::room(__nikaia_f0), "Write a number or a `const`, as in `until(t; {}: 4096)`.", __nikaia_f0)))); },
             Some(bound) => {
                 let least: i64 = if option == "keep" { 1 } else { 0 };
-                if bound < least { self.findings.push(check_refusal("NK1400", span, format!("`{}: {}` is {} bytes, and `{}:` is at least {}.", option, written, bound, option, least), vec![String::from("`max:` bounds a field at 0 bytes or more; `keep:` keeps at least 1, as a field kept with nothing of it is a field skipped (ADR-grammar-until-bound-v1).")], Some(format!("Give `{}:` at least {}.", option, least)))); }
+                if bound < least { self.findings.push(check_refusal("NK1400", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option, __nikaia_f1 = written, __nikaia_f2 = bound, __nikaia_f3 = option, __nikaia_f4 = least] 77 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f3), "`{}: {}` is {} bytes, and `{}:` is at least {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4), vec![String::from("`max:` bounds a field at 0 bytes or more; `keep:` keeps at least 1, as a field kept with nothing of it is a field skipped (ADR-grammar-until-bound-v1).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option, __nikaia_f1 = least] 39 + nikaia_std::block::room(__nikaia_f0), "Give `{}:` at least {}.", __nikaia_f0, __nikaia_f1)))); }
             },
         }
     }
@@ -901,7 +901,7 @@ impl CheckState {
         self.repeats.pop();
         self.scope.pop();
         if found.is_open() || found.text() == want.text() { return; }
-        self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("{} here is `{}`, but it has to be `{}`.", what, found.text(), want.text()), &found, Some(&want)), vec![], Some(shown_in(help, &found, Some(&want)))));
+        self.findings.push(check_refusal("NK1102", span, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = found.text(), __nikaia_f2 = want.text()] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} here is `{}`, but it has to be `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), &found, Some(&want)), vec![], Some(shown_in(help, &found, Some(&want)))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -922,7 +922,7 @@ impl CheckState {
             found = found.owned();
             wanted = wanted.owned();
         }
-        self.expect_type(world, &found, &wanted, span, "argument", &mut |was, wanted| { format!("{} here is `{}`, but it has to be `{}`.", what, was, wanted) });
+        self.expect_type(world, &found, &wanted, span, "argument", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = was, __nikaia_f2 = wanted] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} here is `{}`, but it has to be `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -933,11 +933,11 @@ impl CheckState {
         for rule in gram.rules.iter() {
             if rule.name != name { continue; }
             let shown = grammar_rule_as_written(world, rule);
-            if (args.len() as i64) != rule.args.len() as i64 { self.findings.push(check_refusal("NK1101", span, format!("`{}` takes {} before the `;`, but you passed {}.", shown, counted(rule.args.len() as i64, "value"), args.len() as i64), vec![String::from("A rule takes its values as a function takes its arguments (ADR-grammar-syntax-v1 D12).")], Some(String::from("Give one value for each, by position; an option goes after the `;` by name.")))); }
+            if (args.len() as i64) != rule.args.len() as i64 { self.findings.push(check_refusal("NK1101", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = counted(rule.args.len() as i64, "value"), __nikaia_f2 = args.len() as i64] 62 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` takes {} before the `;`, but you passed {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A rule takes its values as a function takes its arguments (ADR-grammar-syntax-v1 D12).")], Some(String::from("Give one value for each, by position; an option goes after the `;` by name.")))); }
             for i in 0..args.len() as i64 {
                 if ((i) as usize) < rule.args.len() {
                     let want = host.type_of(&unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.ty);
-                    let what = format!("The value for `{}`", world.words.resolve(unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name));
+                    let what = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)] 16 + nikaia_std::block::room(__nikaia_f0), "The value for `{}`", __nikaia_f0);
                     let lent = self.a_lent_rule_value(world, host, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) });
                     self.grammar_value(world, host, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, want, lent, scope, span, &what);
                 }
@@ -948,15 +948,15 @@ impl CheckState {
                 for declared in rule.config.iter() {
                     if declared.name == given.name {
                         found = true;
-                        let what = format!("The option `{}`", option);
+                        let what = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option] 13 + nikaia_std::block::room(__nikaia_f0), "The option `{}`", __nikaia_f0);
                         self.grammar_value(world, host, &given.value, host.type_of(&declared.ty), false, scope, span, &what);
                     }
                 }
-                if !found { self.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", shown, option), vec![format!("It is a rule of grammar `{}`; its options are what it declares after its `;`.", grammar_name)], Some(String::from("Name an option the rule declares, or declare it.")))); }
+                if !found { self.findings.push(check_refusal("NK1109", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = option] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no option called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name] 75 + nikaia_std::block::room(__nikaia_f0), "It is a rule of grammar `{}`; its options are what it declares after its `;`.", __nikaia_f0)], Some(String::from("Name an option the rule declares, or declare it.")))); }
             }
             return;
         }
-        self.findings.push(check_refusal("NK1171", span, format!("Grammar `{}` has no rule called `{}`.", grammar_name, called), vec![String::from("A name called with values is a rule of the grammar; the built-ins that take patterns are Part II 10.8's.")], Some(String::from("Declare the rule, or call one the grammar has."))));
+        self.findings.push(check_refusal("NK1171", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name, __nikaia_f1 = called] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Grammar `{}` has no rule called `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("A name called with values is a rule of the grammar; the built-ins that take patterns are Part II 10.8's.")], Some(String::from("Declare the rule, or call one the grammar has."))));
     }
 }
 
@@ -1068,9 +1068,9 @@ pub(crate) fn grammar_ty_views(ty: &Ty, borrowing: &collections::BTreeSet<String
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_viewing_label_refusal(label: &str, ty: &Ty, book: &str, entry: &str, called: &str, span: &Span) -> CheckFinding {
-    let notes: Vec<String> = vec![format!("`{}::{}` reads a stream a block at a time, and `{}` is bound before the repetition of `{}`, which takes it in every later block, after the block `{}` views is gone (winnow-grammar ADR 27 §3).", book, entry, label, called, label), String::from("Over text whole in memory, a `String`, the input stays for the whole walk, and so does the view.")];
-    let help: String = format!("Make `{}` own what it holds: where its rule builds the value, copy the text it keeps with `.clone()`, or declare an owned type for it.", label); #[allow(clippy::redundant_locals)] let notes = notes;
-    check_refusal("NK2309", span, format!("`{}` views the input, a `{}`, and is handed to `{}`, repeated by the stream rule `{}` over input read in blocks.", label, ty.shown(), called, entry), notes, Some(help))
+    let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = book, __nikaia_f1 = entry, __nikaia_f2 = label, __nikaia_f3 = called, __nikaia_f4 = label] 182 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "`{}::{}` reads a stream a block at a time, and `{}` is bound before the repetition of `{}`, which takes it in every later block, after the block `{}` views is gone (winnow-grammar ADR 27 §3).", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4), String::from("Over text whole in memory, a `String`, the input stays for the whole walk, and so does the view.")];
+    let help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label] 132 + nikaia_std::block::room(__nikaia_f0), "Make `{}` own what it holds: where its rule builds the value, copy the text it keeps with `.clone()`, or declare an owned type for it.", __nikaia_f0); #[allow(clippy::redundant_locals)] let notes = notes;
+    check_refusal("NK2309", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label, __nikaia_f1 = ty.shown(), __nikaia_f2 = called, __nikaia_f3 = entry] 104 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` views the input, a `{}`, and is handed to `{}`, repeated by the stream rule `{}` over input read in blocks.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, Some(help))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1235,7 +1235,7 @@ pub(crate) fn grammar_can_fail(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_undo_said(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, rule: &str, what: &str) -> String { format!("{} in rule `{}`", what, rule) }
+pub(crate) fn grammar_undo_said(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, rule: &str, what: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = rule] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} in rule `{}`", __nikaia_f0, __nikaia_f1) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1285,7 +1285,7 @@ pub(crate) fn grammar_undo_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
                     GrammarUndo::Absent => { },
                     GrammarUndo::Undone(said) => { return GrammarUndo::Undone(said); },
                     GrammarUndo::Passed(inner) => {
-                        if inner && ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) < options.len() { return GrammarUndo::Undone(grammar_undo_said(world, rule, &format!("option {} of a choice", unsafe { nikaia_std::proven::add::<i64>(k, 2) }))); }
+                        if inner && ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) < options.len() { return GrammarUndo::Undone(grammar_undo_said(world, rule, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(k, 2) }] 39, "option {} of a choice", __nikaia_f0))); }
                         found = true;
                         out = out || inner;
                     },
@@ -1337,7 +1337,7 @@ pub(crate) fn grammar_undo_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
                 }
             }
             if !found { return GrammarUndo::Absent; }
-            if called == "peek" || called == "not" { return GrammarUndo::Undone(grammar_undo_said(world, rule, &format!("the lookahead `{}(..)`", called))); }
+            if called == "peek" || called == "not" { return GrammarUndo::Undone(grammar_undo_said(world, rule, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 20 + nikaia_std::block::room(__nikaia_f0), "the lookahead `{}(..)`", __nikaia_f0))); }
             if called == "list" { return grammar_undo_repeated(world, GrammarUndo::Passed(out), rule); }
             return GrammarUndo::Passed(out);
         },
@@ -1350,7 +1350,7 @@ pub(crate) fn grammar_undo_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
                         GrammarUndo::Absent => { },
                         GrammarUndo::Undone(said) => { return GrammarUndo::Undone(said); },
                         GrammarUndo::Passed(inner) => {
-                            if inner && ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) < arm.alts.len() { return GrammarUndo::Undone(grammar_undo_said(world, rule, &format!("alternative {} of a `choose` arm", unsafe { nikaia_std::proven::add::<i64>(k, 2) }))); }
+                            if inner && ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) < arm.alts.len() { return GrammarUndo::Undone(grammar_undo_said(world, rule, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(k, 2) }] 50, "alternative {} of a `choose` arm", __nikaia_f0))); }
                             found = true;
                             out = out || inner;
                         },
@@ -1381,7 +1381,7 @@ pub(crate) fn grammar_undo_repeated(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_undone_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, target: &str, failing: bool, streamed: &collections::BTreeMap<String, Ty>, seen: &mut collections::BTreeSet<String>) -> Option<String> {
-    let key = format!("{}/{}", target, failing);
+    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = failing] 6 + nikaia_std::block::room(__nikaia_f0), "{}/{}", __nikaia_f0, __nikaia_f1);
     if seen.contains(nikaia_std::index::as_text(&key)) { return None; }
     seen.insert(key);
     for rule in gram.rules.iter() {
@@ -1394,7 +1394,7 @@ pub(crate) fn grammar_undone_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
                 GrammarUndo::Absent => { },
                 GrammarUndo::Undone(said) => { return Some(said); },
                 GrammarUndo::Passed(inner) => {
-                    if inner && ((unsafe { nikaia_std::proven::add::<i64>(j, 1) }) as usize) < rule.alts.len() { return Some(grammar_undo_said(world, &name, &format!("alternative {}", unsafe { nikaia_std::proven::add::<i64>(j, 2) }))); }
+                    if inner && ((unsafe { nikaia_std::proven::add::<i64>(j, 1) }) as usize) < rule.alts.len() { return Some(grammar_undo_said(world, &name, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(j, 2) }] 32, "alternative {}", __nikaia_f0))); }
                     found = true;
                     out = out || inner;
                 },
@@ -1430,8 +1430,8 @@ pub(crate) fn grammar_emits_undone(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         let undone = match grammar_undone_from(world, gram, &name, false, streamed, &mut seen) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.reserve(emits.iter().size_hint().0); for at in emits.iter() {
             let at = *at;
-            let notes: Vec<String> = vec![format!("The item goes to the caller's walk when the action runs (ADR-grammar-typed-read-v2 D7): if what follows the call of `{}` fails, the parse goes back and tries {}, and the item is already handed over. The compiler does not hold items back to hide that.", name, undone)];
-            out.push(check_refusal("NK1370", &at, format!("This `emit` in rule `{}` could be undone: {} can still be tried after it runs.", name, undone), notes, Some(String::from("Commit before the call: a cut `=>` in front of it, or the choice made before it, so that the parse cannot go back past the `emit`."))));
+            let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = undone] 246 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The item goes to the caller's walk when the action runs (ADR-grammar-typed-read-v2 D7): if what follows the call of `{}` fails, the parse goes back and tries {}, and the item is already handed over. The compiler does not hold items back to hide that.", __nikaia_f0, __nikaia_f1)];
+            out.push(check_refusal("NK1370", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = undone] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `emit` in rule `{}` could be undone: {} can still be tried after it runs.", __nikaia_f0, __nikaia_f1), notes, Some(String::from("Commit before the call: a cut `=>` in front of it, or the choice made before it, so that the parse cannot go back past the `emit`."))));
         }
     }
     out
@@ -1628,7 +1628,7 @@ pub(crate) fn grammar_last_literals(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     let second = grammar_elements(b);
     let n = first.len() as i64;
     if n == 0 || (second.len() as i64) < n { return String::from(""); }
-    format!("`{}` begins `{}`", grammar_written(world, unsafe { nikaia_std::proven::read(&first, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }), grammar_written(world, unsafe { nikaia_std::proven::read(&second, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_written(world, unsafe { nikaia_std::proven::read(&first, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }), __nikaia_f1 = grammar_written(world, unsafe { nikaia_std::proven::read(&second, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) })] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` begins `{}`", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1637,15 +1637,15 @@ pub(crate) fn grammar_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
     match pattern {
         Pattern::Seq(parts) => grammar_written_list(world, parts, " "),
         Pattern::Choice(parts) => grammar_written_list(world, parts, " | "),
-        Pattern::Bind { name, pat } => { let pat = nikaia_std::boxed::open(pat); let name = *name; format!("{}:{}", world.words.resolve(name), grammar_written_atom(world, &pat.node)) },
+        Pattern::Bind { name, pat } => { let pat = nikaia_std::boxed::open(pat); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name), __nikaia_f1 = grammar_written_atom(world, &pat.node)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}:{}", __nikaia_f0, __nikaia_f1) },
         Pattern::Literal(text) => grammar_quoted(text),
         Pattern::Ref { name, generics, args, .. } => { let name = *name; grammar_written_ref(world, world.words.resolve(name), !generics.is_empty(), args) },
-        Pattern::Repeat { pat, rep } => { let pat = nikaia_std::boxed::open(pat); format!("{}{}", grammar_written_atom(world, &pat.node), grammar_repeat_written(rep)) },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); format!("({})", grammar_written(world, &inner.node)) },
+        Pattern::Repeat { pat, rep } => { let pat = nikaia_std::boxed::open(pat); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_written_atom(world, &pat.node), __nikaia_f1 = grammar_repeat_written(rep)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_written(world, &inner.node)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) },
         Pattern::Cut => String::from("=>"),
         Pattern::Fold(spec) => if spec.parallel { String::from("par_fold(…)") } else { String::from("fold(…)") },
-        Pattern::Call { name, .. } => { let name = *name; format!("{}(…)", world.words.resolve(name)) },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); format!("{}{{…}}", grammar_written_atom(world, &pat.node)) },
+        Pattern::Call { name, .. } => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] 5 + nikaia_std::block::room(__nikaia_f0), "{}(…)", __nikaia_f0) },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_written_atom(world, &pat.node)] 5 + nikaia_std::block::room(__nikaia_f0), "{}{{…}}", __nikaia_f0) },
         Pattern::Guard { .. } => String::from("if(…)"),
         Pattern::Choose { .. } => String::from("match …"),
         Pattern::Members { .. } => String::from("members[…](…)"),
@@ -1656,8 +1656,8 @@ pub(crate) fn grammar_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_written_atom(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern) -> String {
     match pattern {
-        Pattern::Seq(_) => format!("({})", grammar_written(world, pattern)),
-        Pattern::Choice(_) => format!("({})", grammar_written(world, pattern)),
+        Pattern::Seq(_) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_written(world, pattern)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0),
+        Pattern::Choice(_) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_written(world, pattern)] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0),
         _ => grammar_written(world, pattern),
     }
 }
@@ -1674,8 +1674,8 @@ pub(crate) fn grammar_written_list(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_written_ref(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, called: &str, typed: bool, args: &[Spanned<Pattern>]) -> String {
     let mut said = nikaia_std::block::Text::from(called.to_string());
-    if typed { said = format!("{}[…]", said); }
-    if !args.is_empty() { said = format!("{}({})", said, grammar_written_list(world, args, ", ")); }
+    if typed { said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said] 5 + nikaia_std::block::room(__nikaia_f0), "{}[…]", __nikaia_f0); }
+    if !args.is_empty() { said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = grammar_written_list(world, args, ", ")] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1); }
     said
 }
 
@@ -1686,9 +1686,9 @@ pub(crate) fn grammar_repeat_written(rep: &Repeat) -> String {
         Repeat::Star => String::from("*"),
         Repeat::Plus => String::from("+"),
         Repeat::Optional => String::from("?"),
-        Repeat::Exactly(n) => { let n = *n; format!("{{{}}}", n) },
-        Repeat::AtLeast(n) => { let n = *n; format!("{{{},}}", n) },
-        Repeat::Between(low, high) => { let high = *high; let low = *low; format!("{{{},{}}}", low, high) },
+        Repeat::Exactly(n) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 22, "{{{}}}", __nikaia_f0) },
+        Repeat::AtLeast(n) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "{{{},}}", __nikaia_f0) },
+        Repeat::Between(low, high) => { let high = *high; let low = *low; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low, __nikaia_f1 = high] 43, "{{{},{}}}", __nikaia_f0, __nikaia_f1) },
     }
 }
 
@@ -1696,7 +1696,7 @@ pub(crate) fn grammar_repeat_written(rep: &Repeat) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_quoted(text: &str) -> String {
     let escaped = nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(text.replace("\\", "\\\\")), &"\"", &"\\\""), &"\n", &"\\n"), &"\t", &"\\t"), &"\r", &"\\r");
-    format!("\"{}\"", escaped)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1710,10 +1710,10 @@ pub(crate) fn grammar_never_tried_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             if how.is_empty() { continue; }
             let hiding = grammar_written(world, &unsafe { nikaia_std::proven::read(&alts, (i) as usize) }.node);
             let hidden = grammar_written(world, &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.node);
-            let why: String = if how == "always" { String::from("matches every input") } else if how == "same" { String::from("is written alike") } else if how == "start" { format!("matches the start of every input `{}` matches", hidden) } else { format!("matches the start of every input `{}` matches ({})", hidden, grammar_last_literals(world, &unsafe { nikaia_std::proven::read(&alts, (i) as usize) }.node, &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.node)) };
-            let help: String = if how == "always" { format!("Write `{}` last: an alternative that matches every input ends its choice.", hiding) } else if how == "same" { format!("Remove alternative {}, or write it so that it matches what alternative {} does not.", unsafe { nikaia_std::proven::add::<i64>(j, 1) }, unsafe { nikaia_std::proven::add::<i64>(i, 1) }) } else { format!("Write the longer alternative `{}` before `{}`.", hidden, hiding) };
+            let why: String = if how == "always" { String::from("matches every input") } else if how == "same" { String::from("is written alike") } else if how == "start" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hidden] 43 + nikaia_std::block::room(__nikaia_f0), "matches the start of every input `{}` matches", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hidden, __nikaia_f1 = grammar_last_literals(world, &unsafe { nikaia_std::proven::read(&alts, (i) as usize) }.node, &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.node)] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "matches the start of every input `{}` matches ({})", __nikaia_f0, __nikaia_f1) };
+            let help: String = if how == "always" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hiding] 71 + nikaia_std::block::room(__nikaia_f0), "Write `{}` last: an alternative that matches every input ends its choice.", __nikaia_f0) } else if how == "same" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(j, 1) }, __nikaia_f1 = unsafe { nikaia_std::proven::add::<i64>(i, 1) }] 119, "Remove alternative {}, or write it so that it matches what alternative {} does not.", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hidden, __nikaia_f1 = hiding] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write the longer alternative `{}` before `{}`.", __nikaia_f0, __nikaia_f1) };
             let notes: Vec<String> = vec![String::from("A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.")];
-            out.push(check_refusal("NK1386", &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.span, format!("Alternative {} of {}, `{}`, is never tried: alternative {}, `{}`, {}.", unsafe { nikaia_std::proven::add::<i64>(j, 1) }, place, hidden, unsafe { nikaia_std::proven::add::<i64>(i, 1) }, hiding, why), notes, Some(help)));
+            out.push(check_refusal("NK1386", &unsafe { nikaia_std::proven::read(&alts, (j) as usize) }.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(j, 1) }, __nikaia_f1 = place, __nikaia_f2 = hidden, __nikaia_f3 = unsafe { nikaia_std::proven::add::<i64>(i, 1) }, __nikaia_f4 = hiding, __nikaia_f5 = why] 97 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "Alternative {} of {}, `{}`, is never tried: alternative {}, `{}`, {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), notes, Some(help)));
             break;
         }
     }
@@ -1729,7 +1729,7 @@ pub(crate) fn grammar_never_tried_inside(world: &CheckWorld<'_, '_, '_, '_, '_, 
     match pattern {
         Pattern::Choice(parts) => {
             let none: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { false }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-            grammar_never_tried_in(world, rules, &format!("a choice in rule `{}`", rule), parts, &none, out);
+            grammar_never_tried_in(world, rules, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule] 19 + nikaia_std::block::room(__nikaia_f0), "a choice in rule `{}`", __nikaia_f0), parts, &none, out);
             for part in parts.iter() { grammar_never_tried_inside(world, rules, rule, &part.node, out); }
         },
         Pattern::Seq(parts) => { for part in parts.iter() { grammar_never_tried_inside(world, rules, rule, &part.node, out); } },
@@ -1765,7 +1765,7 @@ pub(crate) fn grammar_never_tried(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             None => None,
         }, || vec![].into());
         let patterns: Vec<Spanned<Pattern>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.alts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |alt| { alt.pattern.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-        grammar_never_tried_in(world, rules, &format!("rule `{}`", name), &patterns, &fails, &mut out);
+        grammar_never_tried_in(world, rules, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "rule `{}`", __nikaia_f0), &patterns, &fails, &mut out);
         for alt in rule.alts.iter() { grammar_never_tried_inside(world, rules, &name, &alt.pattern.node, &mut out); }
     }
     out

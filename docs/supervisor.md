@@ -190,10 +190,10 @@ reports under *Briefs and reports*.
   lands. Green, `promote` in `nikaia.yml` fast-forwards `develop` to exactly
   that commit, moves `stage`, starts `stage.yml` and closes the issues its
   commits finish; nothing is tested a second time. Red, nothing moves:
-  * the package that caused it goes back to its lane at once and the rest runs
-    again. The search for the cause ends after 30 minutes, and a package is
-    restarted at most once; otherwise all of it goes back and the next one has
-    its turn. The lane repairs beside the queue.
+  * the cause is clear: fix it in the package, or take the lane that caused it
+    out, and run the rest again. The lane repairs beside the queue.
+  * the cause is still unclear after 30 minutes: halve the package and build
+    again (owner, 2026-12-28).
   * `develop` moved during the run: merge it in and push again.
 
   A push to `ci/integrator` cancels the run in progress there, so only the
@@ -213,7 +213,11 @@ reports under *Briefs and reports*.
     check (below) and pushes `queue/NAME` with its
     mark of the kind `package`. A `develop` that moved during the check does
     not hold it back: the mark names the one it was tested on. A source
-    conflict stops it: merge by hand, call it again.
+    conflict stops it: merge by hand, call it again with the same lanes (the
+    compiler of each is tried when the merged tree does not build). Where the
+    script itself no longer compiles on the merged `std`, put
+    `NIKAIA_SYSROOT=<dir>/crates` in front, `<dir>` a worktree of the commit
+    `target/fast/nikaia` was built from.
   * **The integrator**: `-- --integrate-package NAME`, HEAD at `checked/NAME`
     or repairs on top of it, merges a `develop` that moved, writes the version
     (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is
@@ -229,11 +233,54 @@ reports under *Briefs and reports*.
     too: the whole check, where every test program goes through `nikaia
     check` and every program the `it` tests accept through `rustc`; what they
     print is CI's.
+  * **What the whole check also asks**, each after a package that was red only
+    on `ci/integrator`: `project_fresh_roots` and
+    `an_unchanged_build_starts_no_cargo` with an empty cache (kept results hid
+    both in 0.0.1860), `range_spelling`, the areas `deny_warnings_contract`,
+    `ran_vars`, `corpus_`, `drive_`, `trmc_`, `pre_push` and `check_tree`,
+    `nikaia lower` of every test program (a crash or a hang is red) and no
+    conflict marker left. `accepted_sweep` needs the dump of the whole suite,
+    so only CI shows it. If `an_unchanged_build_starts_no_cargo` is red, look
+    first for a file `std` includes from outside `crates/`: it must be a root
+    of the build record (`project_drive.nika`), spelled as Cargo's `.d` file
+    spells it, or every unchanged build starts Cargo, silently.
+  * **Before the check** the command looks for the tools it needs
+    (`ssh-keygen`, `cargo fmt`, `cargo clippy`, `std` for wasm32) and refuses
+    with the missing ones, exit 2. **After a red check** the next one runs
+    the steps that were red first and stops there if one is red again;
+    otherwise it runs everything once.
+  * **Collecting and landing in one call** (owner, 2026-12-28):
+    `--package --land --collect` waits until three marked lanes are there, or
+    one that has waited three hours, or a priority one; takes the next free
+    name of the day, builds, checks, pushes and goes on to
+    `--integrate-package`. A state the tree already holds does not count, and
+    a mark over a day old is named but not taken: the integrator decides
+    whether that lane still belongs in. `--collect` and `--land` also work alone. A source
+    conflict, the cause of a red step and taking a lane out stay with the
+    integrator, a model that decides.
+  * **Before a package is pushed, look at**: the `Fixes #N` lines are all
+    there; no `nikaia.lock` that `nikaia test` rewrote. `--land` stops, exit
+    2, with the lines to look at when `.github`, a baseline, the unproved
+    ledger (more lines) or a winnow-grammar pin changed; once looked at, call
+    `--integrate-package`.
+  * **Repairs in a package**: after a change to a compiler `.nika`,
+    `lower-std` until nothing changes, build, `lower-std` once more; a lowered
+    file patched by hand keeps the old digest. A fix on top of a package that
+    has not landed needs no new version.
   * **Names by date**: `queue/<day.month>` of the day the building starts,
     `queue/24.12`, then `queue/24.12-2`; or with the hour, 0 to 23,
-    `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package holds at most
-    15 issues, stands on `develop` alone, and has its mark when it is handed
-    over.
+    `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package stands on
+    `develop` alone and has its mark when it is handed over.
+  * **Packages are large** (owner, 2026-12-28): every marked state that is
+    ready goes in. There is no limit on the number of issues.
+  * **One integrator** (owner, 2026-12-28): one session alone pushes
+    `ci/integrator`. It may collect, build and check the packages itself or
+    leave that to a helper, which pushes only `queue/<day.month>[-N]`. A new
+    session takes the role only when the owner gives it.
+  * **Baselines in a package** (owner, 2026-12-28): the warnings census and
+    the unproved ledger are raised by the owner only. The census is not in CI,
+    but every short check that touches a `.nika` file reads it, so a `develop`
+    above it blocks all lanes: fix the cause in the package.
   * **Marked states only** go into one, those that contain the newest
     `develop` first.
   * **The full suite runs only on `ci/integrator`**, once per package, not in
@@ -747,6 +794,12 @@ What the owner expects from such a round:
     the first changed more than the index's `LOWERED_DIGEST` line (#2154), then
     the badges and the ledgers; `MERGE timing build <n>s, round 1 build <n>s,
     lower-std <n>s, ..., total <n>s` logs each step.
+    A lane's own compiler is built with the declarations (`std.contracts`) of
+    the whole batch first, with its own only when that does not build.
+  * **`target/ledger-target` is one tree's**, `target/ledger-tree`: Cargo
+    takes a library another checkout built there as fresh. The driver makes
+    that tree's sources new when `nikaia.d` names another's; a red build by
+    hand leaves no such trace, so never build into it by hand.
   * **Both sides raised the prover's walk version** (`WALK_VERSION` in
     `bounds_proven.nika`): where that line is the only conflict in a source,
     the driver's merges of `develop` and the integrator's `--queue-merge` set
@@ -760,6 +813,9 @@ What the owner expects from such a round:
     compiler, and logs `MERGE re-counted DIR: <counts>`. A count above that
     lower total stops the merge (`WAKE MERGE`, the kind, both counts and the
     files that grew): guard the new check, the ledger is never raised.
+    The merge of a lane into a package (`--package`, `--queue-merge`) takes the
+    same lower totals; the package's check counts the merged tree and is red
+    where a count grew.
   * **Red short checks start QA** on `DIR/qa/qa-task.md` (the lane's own copy of
     `docs/qa-task.md`, so its report and run files land in `DIR/qa/`; input
     `DIR/qa-input.txt`, log `DIR/suite.log`), at most two rounds, then
@@ -819,7 +875,7 @@ What the owner expects from such a round:
 | QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks, before a push or for the mark; reads the unpushed briefs and reports, fixes forward, commits locally |
 | Lane session | a main session on one entry of *Lanes*, with its own driver | Works its lane's issues; pushes only `queue/<lane>` (and, by its driver, the two marks) |
 | Integrator | one session (*Lanes*) | Lands packages through `ci/integrator`, answers for the waiting times, starts its helpers; the only one that pushes `ci/integrator` |
-| Integrator's helper | one or two sessions the integrator starts, tag `integrator-helper` | Prepares the next package and the one after it with `--package`; pushes new `queue/<day.month>` branches |
+| Integrator's helper | none, or one or two sessions the integrator starts, tag `integrator-helper` | Prepares the next package and the one after it with `--package`; pushes new `queue/<day.month>` branches |
 | Red lane | one session (*Lanes*) | Repairs a red `develop` or `stage` and watches the nightly and weekly runs; hands the repair over as a priority package |
 | Collector | one session | Checks queue refs that no driver has marked for 12 hours, with `--check-branch`, so that the work of an ended session is not lost |
 | Accelerator | one session | Watches how long the way from a lane to `main` takes and makes it shorter; measures before and after, recommends to the others, lands nothing itself |
@@ -834,16 +890,16 @@ sessions (*Trunk, CI and issues*).
    (*The checked mark*).
 2. **Collector**: a ref that nobody has marked for 12 hours gets its check
    from this session.
-3. **Helper**: puts marked states into one package of at most 15 issues, with
-   `develop` merged in, regenerated and checked (`--package`, *Packages*).
+3. **Helper**: puts marked states into one large package, with `develop`
+   merged in, regenerated and checked (`--package`, *Packages*).
 4. **Integrator**: takes the next package, priority packages first, writes the
    version and the changelog and pushes `ci/integrator`
    (`--integrate-package`). One full CI run answers for it.
 5. **Green**: CI's `promote` moves `develop` and `stage` to that commit by
    itself. `develop` is not tested a second time.
-   **Red**: the lane that caused it is taken out of the package at once. The
-   search takes at most 30 minutes, the package is started again at most once,
-   and the lane gets its work back with the reason.
+   **Red** with a clear cause: it is fixed, or the lane that caused it is
+   taken out and gets its work back with the reason. Red with a cause still
+   unclear after 30 minutes: the package is halved and built again.
 6. **Stage**: its slow tests start directly. Green moves `main`, publishes the
    website and closes the issues. Red is the red lane's.
 
@@ -1317,6 +1373,14 @@ own driver run:
 * **Walk lane, `docs/briefs/walk/`** (owner, 2026-12-24): the issues
   labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
   way through a program as JSON, for the website's landscape. It raises no
+  version (`--no-bump`).
+* **Modules lane, `docs/briefs/modules/`**: the issues labelled `modules`:
+  the directories of a project as packages and `mod`s of its one crate, cycles
+  between them and `[directories]` in the manifest (ADR-286 D37-D40, #538). It
+  raises no version (`--no-bump`).
+* **Range lane, `docs/briefs/ranges/`** (owner, 2026-12-28): the issues
+  labelled `ranges`: the spelling of a range, `a..=b` and `a..<b` in every
+  place and no bare `a..b` (ADR-patterns-v1 D28 to D30, #5963). It raises no
   version (`--no-bump`).
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes

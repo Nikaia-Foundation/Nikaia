@@ -9,6 +9,11 @@
 
 use std::collections
 
+/// The length from which a list's sum is added in blocks
+/// (ADR-checked-sum-blocks-v1 D3): three turns of the primitive, the first
+/// length its call costs no more than the plain loop, whichever signs.
+comptime EMIT_STMT_BLOCK_SUM_FROM: i64 = 48
+
 /// Whether an expression is `HashMap()` or `HashSet()`, made and nothing else.
 fn emit_stmt_makes_a_map(world: ref EmitWorld, node: ref Expr) -> bool {
 	return match node {
@@ -104,7 +109,7 @@ fn emit_stmt_first(buf: String, what: String, from: i64) -> i64 {
 	return from + tail.before(found.start).bytes.len()
 }
 
-/// **Rust's own tuple pattern for a head** (ADR-291, ADR-356): one name as it
+/// **Rust's own tuple pattern for a head** (ADR-patterns-v1 D1): one name as it
 /// is, a flat tuple in parentheses, and a nested one rebuilt from its shape - a
 /// tuple's width, `0` for a name, in prefix order.
 fn emit_stmt_tuple_pattern(names: ref Vec[String], shape: ref Vec[i64]) -> String {
@@ -1116,7 +1121,7 @@ impl EmitState {
 	}
 
 	/// **A name that keeps a value with something to end is read below**
-	/// (ADR-291 D26), so `rustc` does not call it unused.
+	/// (ADR-patterns-v1 D26), so `rustc` does not call it unused.
 	fn emit_stmt_kept_to_end(
 		ref self,
 		world: ref EmitWorld,
@@ -1912,6 +1917,60 @@ impl EmitState {
 		}
 	}
 
+	/// **`s += f"…{x}…"` is formatted into `s`** (#4772), as `push_str` of one
+	/// is (#2382): `nikaia_std::block::append(&mut s, format_args!(…))`, or
+	/// `write_fmt_in` where the checker knows the place (ADR-327 D19). Not
+	/// where a hole reads `s`, or where `s` is put into a keep: there the text
+	/// is made first. Whether it was written.
+	fn emit_stmt_append_formatted[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		target: ref Expr,
+		value: ref Expr,
+		at: i64,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if !self.facts.appended_texts.contains(at)
+			|| !self.emit_formatted_into(world, walk, target, value)
+			|| self.emit_stmt_reput(walk, scope.function, at) != null
+			|| host.given_up_rebound(at) != null {
+			return false
+		}
+		let through = self.changes_in_place(world, scope.function, target)
+			&& !self.facts.narrowed_reads.contains_key(node_key(target))
+		let place = if through { "(*" } else { "(" }
+		let grown = self.on_block_types() && self.facts.grown_in_block.contains(node_key(target))
+		out.push(if grown { place } else { f"nikaia_std::block::append(&mut {place}" })
+		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
+		out.push(if grown { ").write_fmt_in(format_args!(" } else { "), format_args!(" })
+		match value {
+			Expr::LitInterpolated { parts, .. } => self.emit_core_format_string(
+				world,
+				walk,
+				out,
+				host,
+				parts,
+				depth,
+				flow,
+				scope,
+			),
+			else => {},
+		}
+		if grown {
+			let turn = self.facts.grown_in_turn.contains(node_key(target))
+			out.push(f"), nikaia_std::block::place::{if turn { "Turn" } else { "Block" }}")
+		} else {
+			out.push(")")
+		}
+		out.push(");")
+		return true
+	}
+
 	/// **The buffer whose place an assignment that puts it again binds
 	/// again** (ADR-tether-v1 D15, #2848): its `let`, where the plan names it.
 	fn emit_stmt_reput_place(ref self, walk: ref EmitWalk, function: String, at: i64) -> i64? {
@@ -2049,7 +2108,7 @@ impl EmitState {
 	}
 
 	/// `let`: one name with its keep, a task's packing and its nullable hull,
-	/// or a tuple of names, Rust's own pattern (ADR-291).
+	/// or a tuple of names, Rust's own pattern (ADR-patterns-v1).
 	fn emit_stmt_let[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -2085,7 +2144,7 @@ impl EmitState {
 		if lambda_muted {
 			mut_word = "mut "
 		}
-		// **A tuple of names is Rust's own tuple pattern** (ADR-291): there is
+		// **A tuple of names is Rust's own tuple pattern** (ADR-patterns-v1): there is
 		// no count to look up and no annotation to write, because a hull's count
 		// is decided per value and a destructure names none.
 		for each in names {
@@ -2154,7 +2213,7 @@ impl EmitState {
 			return
 		}
 		let bound = emit_text(world, names[0])
-		// **`_` ignores the value** (ADR-291 D7, D9): Rust's own `_` binds
+		// **`_` ignores the value** (ADR-patterns-v1 D7, D9): Rust's own `_` binds
 		// nothing, so it takes no `mut`, and a place under it is not moved.
 		if bound == "_" {
 			mut_word = ""
@@ -2717,6 +2776,21 @@ impl EmitState {
 				flow,
 				scope,
 				at,
+			) {
+				return
+			}
+		if op != null
+			&& self.emit_stmt_append_formatted(
+				world,
+				walk,
+				out,
+				host,
+				target,
+				value,
+				at,
+				depth,
+				flow,
+				scope,
 			) {
 				return
 			}
@@ -3910,10 +3984,9 @@ impl EmitState {
 				let outer_type = walk.field_types.get(first)?.clone()
 				let outer_owner = walk.field_owners.get(first)?.clone()
 				let owner = self.unrolled_owner(world, walk, on, iter)
-				walk.field_owners.insert(first.clone(), owner)
+				walk.field_owners.insert(first.clone(), owner.clone())
 				for field in list {
-					let outer = walk.at_field?.clone()
-					walk.at_field = EmitPair { first: first.clone(), second: field.name.clone() }
+					walk.turns.push(f"{owner} {field.name}")
 					walk.field_names.insert(first.clone(), field.name.clone())
 					walk.field_types.insert(first.clone(), check_reflect_written(field.ty))
 					self.emit_core_block(
@@ -3927,7 +4000,7 @@ impl EmitState {
 						scope,
 						EmitTail::Statement,
 					)
-					walk.at_field = outer
+					walk.turns.pop()
 				}
 				walk.field_names.remove(first)
 				walk.field_types.remove(first)
@@ -4695,6 +4768,22 @@ impl EmitState {
 			out.push(" }")
 			return
 		}
+		if self.emit_stmt_block_sum(
+			world,
+			walk,
+			out,
+			host,
+			bindings,
+			iter,
+			body,
+			at,
+			key,
+			depth,
+			flow,
+			scope,
+		) {
+			return
+		}
 		out.push(f"{allowed}for {if taken_apart { held.clone() } else { bound.clone() }} in ")
 		// **A `for` over a walk with `within:` lists it first** (ADR-async-v7
 		// D27), and throws `task::TimedOut` there where its deadline ran out.
@@ -4795,6 +4884,115 @@ impl EmitState {
 			EmitTail::Statement,
 			emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 		)
+	}
+
+	/// **A `for` that only adds up a list's `i64`s adds them a block at a
+	/// time** (ADR-checked-sum-blocks-v1 D2-D4, #5310), and says whether it wrote the
+	/// loop: from the length D3 names, a function of its own calls
+	/// `num::sum_blocks`, runs the program's own body over the block where
+	/// that stopped, and calls it again after that. A shorter list, and every
+	/// list on a target without the primitive, is walked as any other. The
+	/// function stands on its own so that a short list saves no register for
+	/// it; its body is the program's, so an overflow ends the task at the
+	/// same element, on the same line.
+	fn emit_stmt_block_sum[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		bindings: ref Vec[winnow_grammar::Symbol],
+		iter: ref Expr,
+		body: ref Block,
+		at: i64,
+		key: i64,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if !self.facts.block_sum_loops.contains(at)
+			|| self.kani != null
+			|| host.counts_steps()
+			|| self.facts.turn_loops.contains(at)
+			|| self.facts.timed_loops.contains(at)
+			|| self.facts.owned_loops.contains(at)
+			|| self.facts.unbuilt_loops.contains_key(at) {
+			return false
+		}
+		let first = body.stmts.first() ?? return false
+		let added = first.span.start as i64
+		// An addition whose check is gone already is a plain loop's, which
+		// the code generator adds in registers itself.
+		if (self.facts.arithmetic.get(added) ?? "") != "i64"
+			|| self.facts.nullable_sites.contains_key(added)
+			|| self.proven_arithmetic.contains_key(added)
+			|| self.tested_arithmetic.contains_key(added)
+			|| walk.believing {
+			return false
+		}
+		let binding = bindings.first() ?? return false
+		let name = self.emit_stmt_local(emit_text(world, binding))
+		let target = match first.node {
+			Stmt::Assign { target, .. } => target,
+			else => return false,
+		}
+		let sum = match target {
+			Expr::Variable(named, _) => self.emit_stmt_local(emit_text(world, named)),
+			else => return false,
+		}
+		// A sum kept behind something (`*sum`) is no plain `i64` to hand on.
+		let mut place = EmitOut::empty()
+		self.emit_expr(world, walk, place, host, target, depth, flow.place(), scope)
+		if place.buf != sum {
+			return false
+		}
+		let lends = is_a_place(iter)
+		let mut opening = ""
+		if lends {
+			if self.reads_through_handle(world, walk, scope.function, iter) {
+				return false
+			}
+		} else {
+			if !self.facts.copied_walks.contains(node_key(iter)) {
+				return false
+			}
+			walk.dereffed_walks.insert(node_key(iter))
+			opening = f"let {name} = *{name};"
+		}
+		opening = f"{opening}{self.emit_stmt_loop_copies(world, walk, scope.function, iter, bindings, key)}"
+		out.push("match ")
+		self.emit_stmt_for_iter(world, walk, out, host, iter, lends, false, depth, flow, scope)
+		if lends {
+			out.push(".iter()")
+		}
+		out.push(f" {{ __nikaia_walk => if nikaia_std::num::SUM_BLOCKS && __nikaia_walk.len() >= {EMIT_STMT_BLOCK_SUM_FROM} {{ #[inline(never)] fn __nikaia_summed(mut __nikaia_rest: &[i64], mut {sum}: i64) -> i64 {{ while !__nikaia_rest.is_empty() {{ let (__nikaia_sum, __nikaia_added) = nikaia_std::num::sum_blocks(__nikaia_rest, {sum}); {sum} = __nikaia_sum; let __nikaia_left = __nikaia_rest.get(__nikaia_added as usize..).unwrap_or_default(); let (__nikaia_block, __nikaia_after) = __nikaia_left.split_at(__nikaia_left.len().min(256)); for {name} in __nikaia_block.iter() ")
+		self.emit_stmt_block_opening_with(
+			world,
+			walk,
+			out,
+			host,
+			body,
+			depth,
+			flow.inside_a_loop(),
+			scope,
+			EmitTail::Statement,
+			opening.clone(),
+		)
+		out.push(f" __nikaia_rest = __nikaia_after; }} {sum} }} {sum} = __nikaia_summed(__nikaia_walk.as_slice(), {sum}); }} else {{ for {name} in __nikaia_walk ")
+		self.emit_stmt_block_opening_with(
+			world,
+			walk,
+			out,
+			host,
+			body,
+			depth,
+			flow.inside_a_loop(),
+			scope,
+			EmitTail::Statement,
+			opening,
+		)
+		out.push(" } }")
+		return true
 	}
 
 	/// **Whether a `for` runs its body as the parser's `each`**
@@ -5096,7 +5294,7 @@ impl EmitState {
 	}
 
 	/// **The width a short copy loop runs over** (#4386): `N - c` for a
-	/// `for i in a..<b` (or `a..b`) whose body holds `xs[i] = xs[i + c]`
+	/// `for i in a..<b` (or `a..=b`) whose body holds `xs[i] = xs[i + c]`
 	/// (`N` for `xs[i - c]`), `xs` an `Array` of `N` items, at most 64, the
 	/// write and the read proved; null for another loop.
 	fn emit_stmt_short_copy_width(

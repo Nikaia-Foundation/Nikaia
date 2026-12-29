@@ -1,0 +1,49 @@
+// #5310 (ADR-checked-sum-blocks-v1 D3, D4): which `for`s are written with
+// `num::sum_blocks`: the one whose body is `sum += element` over the `i64`s of
+// a list and nothing else. One that also reads the sum, adds something else,
+// or walks another type is lowered as it was.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// Whether the function around `loops` is lowered with the primitive.
+fn in_blocks(loops: String, of: String) -> bool throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	let head = "struct Held { xs: Vec[i64] }\n\npub fn added(of: ref "
+	let source = f"{head}{of}) -> i64 {{\n\tlet mut all: i64 = 0\n\tlet mut other: i64 = 0\n{loops}\n\treturn all + other % 2\n}}\n\nfn main() {{}}\n"
+	fs::write("w.nika", tmp, source)
+	let lowered = process::command("sh", ["-c", f"{toolchain()} lower w.nika 2>&1"]).dir(dir).run()
+	if lowered.code != 0 {
+		println(lowered.stdout)
+	}
+	let found = process::command("sh", ["-c", "grep -c 'num::sum_blocks(' w.rs"]).dir(dir).run()
+	return found.stdout.trim() != "0"
+}
+
+fn shown(what: String, loops: String, of: String) throws {
+	println(f"{what}: {in_blocks(loops, of)}")
+}
+
+fn main() throws {
+	shown("a list", "\tfor v in of { all += v }", "Vec[i64]")
+	shown("its iter()", "\tfor v in of.iter() { all += v }", "Vec[i64]")
+	shown("a view of a part", "\tfor v in of { all += v }", "Array[i64]")
+	shown("a part", "\tfor v in of[1..<60] { all += v }", "Vec[i64]")
+	shown("an array", "\tfor v in of { all += v }", "Array[i64, 100]")
+	shown("a field", "\tfor v in of.xs { all += v }", "Held")
+	shown("the sum is read", "\tfor v in of { all += v\n if all > 9 { other = 1 } }", "Vec[i64]")
+	shown("two sums", "\tfor v in of { all += v\n other += v }", "Vec[i64]")
+	shown("a computed element", "\tfor v in of { all += v * 3 }", "Vec[i64]")
+	shown("the sum twice", "\tfor v in of { other = v\n all += all }", "Vec[i64]")
+	shown("a difference", "\tfor v in of { all -= v }", "Vec[i64]")
+	shown("a narrower type", "\tfor v in of { all += v }", "Vec[i32]")
+	shown("a range", "\tfor v in 0..<of.len() { all += v }", "Vec[i64]")
+	shown("a step before", "\tfor v in of.iter().filter(fn(x) { x > 0 }) { all += v }", "Vec[i64]")
+}

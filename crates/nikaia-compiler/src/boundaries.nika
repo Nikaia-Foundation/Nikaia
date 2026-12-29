@@ -130,3 +130,58 @@ fn the_boundary(
 	}
 	return -1
 }
+
+fn boundaries_test_error(message: String) -> Reported {
+	return Reported { level: "error", message: message, label: null, notes: [] }
+}
+
+fn boundaries_test_of(word: String, described: bool, moved: Vec[String]) -> Boundary {
+	return Boundary { word: word, described: described, moved: moved }
+}
+
+/// **The boundary the line calls is the one named**, as a package's ledger
+/// or a crate's description, and the backend's words are kept.
+test "the line names its boundary" {
+	let source = "let n = util::count()\nlet m = fremd::drei()\n"
+	let boundaries = [
+		boundaries_test_of("util", false, []),
+		boundaries_test_of("fremd", true, []),
+	]
+	let not_a_future = boundaries_test_error("`i64` is not a future")
+	let on_util = restated(not_a_future, "util::count()", source, boundaries)
+	assert((on_util?.message ?? "") == "The ledger of `util` doesn't match its sources.")
+	assert((on_util?.notes?.join("\n") ?? "").contains("is not a future"))
+
+	let no_try = boundaries_test_error("the `?` operator can only be applied to values that implement `Try`")
+	let on_fremd = restated(no_try, "fremd::drei()", source, boundaries)
+	assert((on_fremd?.message ?? "") == "The description of `fremd` doesn't match the crate.")
+}
+
+/// **Off the line, a boundary whose sources moved is named first**, and what
+/// moved is said; else the only one the file calls.
+test "off the line the moved or the only boundary" {
+	let source = "let n = util::count()\nlet m = fremd::drei()\nlet k = n + m\n"
+	let boundaries = [
+		boundaries_test_of("util", false, []),
+		boundaries_test_of("fremd", true, ["src/lib.rs"]),
+	]
+	let added = boundaries_test_error(f"cannot add `{{integer}}` to `Result<i64, String>`")
+	let off = restated(added, "n + m", source, boundaries)
+	assert((off?.message ?? "") == "The description of `fremd` doesn't match the crate.")
+	assert(off?.notes?.contains("`fremd`'s src/lib.rs changed since it was described.") ?? false)
+
+	let only = [boundaries_test_of("util", false, [])]
+	let not_a_future = boundaries_test_error("`i64` is not a future")
+	let alone = restated(not_a_future, "n", "let n = util::count()\nlet k = n\n", only)
+	assert((alone?.message ?? "") == "The ledger of `util` doesn't match its sources.")
+}
+
+/// **Silence where the shape is not a boundary's, or no boundary is called**:
+/// that is this compiler's own defect, said as the backend said it.
+test "nothing else is renamed" {
+	let boundaries = [boundaries_test_of("fremd", true, [])]
+	let other = boundaries_test_error("mismatched types")
+	assert(restated(other, "fremd", "fremd::x()", boundaries) == null)
+	let unnamed = boundaries_test_error("`i64` is not a future")
+	assert(restated(unnamed, "let n", "let n = 1", boundaries) == null)
+}

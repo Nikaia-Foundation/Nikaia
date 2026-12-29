@@ -1,0 +1,53 @@
+error[NK2108]: A turn of this loop leaves `w` without `w[k]`: it was taken out and not given back.
+   --> tests/a_part_a_turn_leaves_out_is_refused_there.nika:15:9
+    |
+ 15 | 		store(w[k], all)
+    |         ^^^^ taken out here and not given back before the turn ends
+    |
+    = note: `w` is declared outside the loop, so a part taken out of it is given back before the turn ends. `w[k]` was passed to `store`, which keeps it, and the next turn would find it gone.
+    = help: Assign `w[k]` before the turn ends, or hand over a copy each time: `w[k].clone()`.
+error[NK2108]: A turn of this loop leaves `shelf` without `shelf.label`: it was taken out and not given back.
+   --> tests/a_part_a_turn_leaves_out_is_refused_there.nika:22:9
+    |
+ 22 | 		store(shelf.label, all)
+    |         ^^^^^^^^^^^ taken out here and not given back before the turn ends
+    |
+    = note: `shelf` is declared outside the loop, so a part taken out of it is given back before the turn ends. `shelf.label` was passed to `store`, which keeps it, and the next turn would find it gone.
+    = help: Assign `shelf.label` before the turn ends, or hand over a copy each time: `shelf.label.clone()`.
+error[NK2108]: A turn of this loop leaves `shelf` without `shelf.label`: it was taken out and not given back.
+   --> tests/a_part_a_turn_leaves_out_is_refused_there.nika:29:9
+    |
+ 29 | 		store(shelf.label, all)
+    |         ^^^^^^^^^^^ taken out here and not given back before the turn ends
+    |
+    = note: `shelf` is declared outside the loop, so a part taken out of it is given back before the turn ends. `shelf.label` was passed to `store`, which keeps it, and the next turn would find it gone.
+    = help: Assign `shelf.label` before the turn ends, or hand over a copy each time: `shelf.label.clone()`.
+error[NK2108]: This `continue` leaves `w` without `w[k]`.
+   --> tests/a_part_a_turn_leaves_out_is_refused_there.nika:37:4
+    |
+ 35 | 		store(w[k], all)
+    |         ---- taken out of `w` here
+    ...
+ 37 | 			continue
+    |    ^^^^^^^^ ends the turn with the part still out
+    |
+    = note: `w` is declared outside the loop, so a part taken out of it is given back before the turn ends. `w[k]` was passed to `store`, which keeps it, and the next turn would find it gone.
+    = note: The loop gives `w[k]` a new value, but not on every path to its next turn, or not while `k` holds the same number.
+    = help: Assign `w[k]` before the turn ends, or hand over a copy each time: `w[k].clone()`.
+error[NK2108]: A turn of this loop leaves `first`, the view of `shelves[…]`, without `first.label`: it was taken out and not given back.
+   --> tests/a_part_a_turn_leaves_out_is_refused_there.nika:47:9
+    |
+ 47 | 		store(first.label, all)
+    |         ^^^^^^^^^^^ taken out here and not given back before the turn ends
+    |
+    = note: `first` is declared outside the loop, so a part taken out of it is given back before the turn ends. `first.label` was passed to `store`, which keeps it, and the next turn would find it gone.
+    = help: Assign `first.label` before the turn ends, or hand over a copy each time: `first.label.clone()`.
+error[NK2108]: A turn of this loop leaves `self` without `self.items[k]`: it was taken out and not given back.
+   --> tests/a_part_a_turn_leaves_out_is_refused_there.nika:55:10
+    |
+ 55 | 			store(self.items[k], all)
+    |          ^^^^^^^^^^^^^ taken out here and not given back before the turn ends
+    |
+    = note: `self` is declared outside the loop, so a part taken out of it is given back before the turn ends. `self.items[k]` was passed to `store`, which keeps it, and the next turn would find it gone.
+    = help: Assign `self.items[k]` before the turn ends, or hand over a copy each time: `self.items[k].clone()`.
+

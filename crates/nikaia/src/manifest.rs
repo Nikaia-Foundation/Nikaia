@@ -274,16 +274,12 @@ impl Manifest {
             .collect()
     }
 
-    /// The effective value: the flag if one was given, else the manifest, else
-    /// the built-in default.
-    ///
-    /// The order is the whole of D5. A flag that the manifest could override
-    /// would make `--target` useless for the one build it exists for, and a
-    /// manifest that the built-in default could override would make a
-    /// committed switch a suggestion.
-    pub fn setting<'a>(&'a self, key: &str, flag: Option<&'a str>, default: &'a str) -> &'a str {
-        flag.or_else(|| self.file.build.get(key).map(String::as_str))
-            .unwrap_or(default)
+    /// What the manifest's `[build]` says for `key`, else the built-in
+    /// default: a default that overrode the manifest would make a committed
+    /// switch a suggestion. A flag beats both (ADR-037 D5), which is
+    /// `project_settings_resolve`'s.
+    pub fn setting<'a>(&'a self, key: &str, default: &'a str) -> &'a str {
+        self.file.build.get(key).map_or(default, String::as_str)
     }
 }
 

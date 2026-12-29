@@ -20,7 +20,7 @@ impl ReentrancyCheck {
         Ok(match value {
             "yes" => ReentrancyCheck::Yes,
             "no" => ReentrancyCheck::No,
-            other => return Err(nikaia_std::error::throwing(Refused::Because(format!("`reentrancy-check` is `yes` or `no`, not `{}`.", other)), &"parse")),
+            other => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other] 44 + nikaia_std::block::room(__nikaia_f0), "`reentrancy-check` is `yes` or `no`, not `{}`.", __nikaia_f0)), &"parse")),
         })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -47,7 +47,7 @@ impl TaskView {
         Ok(match value {
             "yes" => TaskView::Yes,
             "no" => TaskView::No,
-            other => return Err(nikaia_std::error::throwing(Refused::Because(format!("`task-view` is `yes` or `no`, not `{}`.", other)), &"parse")),
+            other => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other] 37 + nikaia_std::block::room(__nikaia_f0), "`task-view` is `yes` or `no`, not `{}`.", __nikaia_f0)), &"parse")),
         })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -104,7 +104,7 @@ impl Target {
         }
         Ok(match emit_build_rust_targets().iter().position(|known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(triple)) }).map(|at| at as i64) {
             Some(known) => Target::Rust(known),
-            None => return Err(nikaia_std::error::throwing(Refused::Because(format!("There's no target called `{}`. Use x86_64-linux, aarch64-linux, wasm32-unknown, aarch64-android, x86_64-android, armv7-android, or a triple from `rustc --print target-list`.", name)), &"parse")),
+            None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 171 + nikaia_std::block::room(__nikaia_f0), "There's no target called `{}`. Use x86_64-linux, aarch64-linux, wasm32-unknown, aarch64-android, x86_64-android, armv7-android, or a triple from `rustc --print target-list`.", __nikaia_f0)), &"parse")),
         })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -236,3 +236,30 @@ impl OverflowChecks {
     }
 }
 
+pub(crate) fn emit_build_test_target(name: &str) -> Target {
+    match Target::parse(name) {
+        Ok(value) => value,
+        Err(_error) => { return Target::Wasm32Unknown; },
+    }
+}
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let android = emit_build_test_target("aarch64-android");
+    match (&(emit_build_test_target("aarch64-linux-android")), ) { (__nikaia_right, ) => if !(android == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(android == emit_build_test_target(\"aarch64-linux-android\"))", None, &[("android", (&&nikaia_std::abort::Operand(&(android))).shown()), ("emit_build_test_target(\"aarch64-linux-android\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(android.triple()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "aarch64-linux-android") { nikaia_std::abort::assertion_failed("assert(android.triple() == \"aarch64-linux-android\")", None, &[("android.triple()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    if !(android.has_threads() && android.unbuildable(false).is_none()) { nikaia_std::abort::assertion_failed("assert(android.has_threads() && android.unbuildable(false) == null)", None, &[]) };
+    match (&(emit_build_test_target("x86_64-unknown-linux-gnu")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == Target::X86_64Linux) { nikaia_std::abort::assertion_failed("assert(emit_build_test_target(\"x86_64-unknown-linux-gnu\") == Target::X86_64Linux)", None, &[("emit_build_test_target(\"x86_64-unknown-linux-gnu\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("Target::X86_64Linux", (&&nikaia_std::abort::Operand(&(Target::X86_64Linux))).shown()), ]) } };
+    let board = emit_build_test_target("thumbv7em-none-eabihf");
+    if !(board.is_bare_metal() && !board.has_threads()) { nikaia_std::abort::assertion_failed("assert(board.is_bare_metal() && !board.has_threads())", None, &[]) };
+    match (&(board.unbuildable(false)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_some()) { nikaia_std::abort::assertion_failed("assert(board.unbuildable(false) != null)", None, &[("board.unbuildable(false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(emit_build_test_target("z80-spectrum")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == Target::Wasm32Unknown) { nikaia_std::abort::assertion_failed("assert(emit_build_test_target(\"z80-spectrum\") == Target::Wasm32Unknown)", None, &[("emit_build_test_target(\"z80-spectrum\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("Target::Wasm32Unknown", (&&nikaia_std::abort::Operand(&(Target::Wasm32Unknown))).shown()), ]) } };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn emit_build_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("emit_build::every_rust_triple_is_a_target", __nikaia_test_0),
+    ]
+}

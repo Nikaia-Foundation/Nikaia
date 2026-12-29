@@ -113,12 +113,12 @@ pub fn streams_check<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed,
             None => continue,
         };
         let name = nikaia_std::block::Text::from(rule.name.to_string());
-        if frames.par_folds.contains_key(nikaia_std::index::as_text(&name)) || frames.frames.contains_key(nikaia_std::index::as_text(&name)) { return Err(nikaia_std::error::throwing(GrammarError { message: format!("rule `{}` is a frame or a `par_fold`, which `parse_{}_reader` already reads from a stream by its frames (ADR 27 §1); `#[stream]` is for a grammar whose items are not cut at a boundary", name, name) }, &"streams_check")); }
+        if frames.par_folds.contains_key(nikaia_std::index::as_text(&name)) || frames.frames.contains_key(nikaia_std::index::as_text(&name)) { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 180 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "rule `{}` is a frame or a `par_fold`, which `parse_{}_reader` already reads from a stream by its frames (ADR 27 §1); `#[stream]` is for a grammar whose items are not cut at a boundary", __nikaia_f0, __nikaia_f1) }, &"streams_check")); }
         let mut levels: Vec<Level> = vec![];
         let mut seen: collections::TrustedSet<String> = collections::TrustedSet::default();
         let mut current = rule.clone();
         loop {
-            if !seen.insert(nikaia_std::block::Text::from(current.name.to_string())) { return Err(nikaia_std::error::throwing(stream_err(&name, &format!("the path returns to rule `{}`", current.name)), &"streams_check")); }
+            if !seen.insert(nikaia_std::block::Text::from(current.name.to_string())) { return Err(nikaia_std::error::throwing(stream_err(&name, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = current.name] 27 + nikaia_std::block::room(__nikaia_f0), "the path returns to rule `{}`", __nikaia_f0)), &"streams_check")); }
             let next = stream_step(&current, &rules, &name)?;
             levels.push(Level { rule: nikaia_std::block::Text::from(current.name.to_string()), at: next.at, carried: vec![], returned: vec![] });
             match next.next {
@@ -143,7 +143,7 @@ pub fn streams_check<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed,
     Ok(streams)
 }
 
-pub(crate) fn stream_err(stream: &str, what: &str) -> GrammarError { GrammarError { message: format!("{}; the stream rule `{}` passes through it (ADR 27 §3)", what, stream) } }
+pub(crate) fn stream_err(stream: &str, what: &str) -> GrammarError { GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = stream] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}; the stream rule `{}` passes through it (ADR 27 §3)", __nikaia_f0, __nikaia_f1) } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct StreamStep {
@@ -160,11 +160,11 @@ impl nikaia_std::block::DeepSize for StreamStep {
 #[inline(always)]
 pub(crate) fn stream_step<__S0: nikaia_std::hash::Seed>(rule: &Rule, rules: &collections::HashMap<String, Rule, __S0>, stream: &str) -> Result<StreamStep, nikaia_std::error::Thrown<GrammarError>> {
     let name = nikaia_std::block::Text::from(rule.name.to_string());
-    if rule.variants.len() != 1 { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("rule `{}` has {} alternatives, and a rule on a stream's path has one: an item handed out cannot be taken back by an alternative that loses", name, rule.variants.len() as i64)), &"stream_step")); }
-    if !generics_empty(&rule.generics) { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("rule `{}` is generic", name)), &"stream_step")); }
-    for p in rule.params.iter() { if !stream_is_value(p) { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("rule `{}` takes a parser and is inlined where it is called", name)), &"stream_step")); } }
+    if rule.variants.len() != 1 { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = rule.variants.len() as i64] 154 + nikaia_std::block::room(__nikaia_f0), "rule `{}` has {} alternatives, and a rule on a stream's path has one: an item handed out cannot be taken back by an alternative that loses", __nikaia_f0, __nikaia_f1)), &"stream_step")); }
+    if !generics_empty(&rule.generics) { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 18 + nikaia_std::block::room(__nikaia_f0), "rule `{}` is generic", __nikaia_f0)), &"stream_step")); }
+    for p in rule.params.iter() { if !stream_is_value(p) { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 56 + nikaia_std::block::room(__nikaia_f0), "rule `{}` takes a parser and is inlined where it is called", __nikaia_f0)), &"stream_step")); } }
     let v = (*unsafe { nikaia_std::proven::read(&rule.variants, (0) as usize) }).clone();
-    if v.with_span || rule.label.is_some() || v.label.is_some() { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("rule `{}` takes a span or a label over its whole body, which a stream does not keep", name)), &"stream_step")); }
+    if v.with_span || rule.label.is_some() || v.label.is_some() { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 81 + nikaia_std::block::room(__nikaia_f0), "rule `{}` takes a span or a label over its whole body, which a stream does not keep", __nikaia_f0)), &"stream_step")); }
     let mut found: Vec<StreamStep> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut i: i64 = 0;
     while ((i) as usize) < v.pattern.len() {
@@ -190,8 +190,8 @@ pub(crate) fn stream_step<__S0: nikaia_std::hash::Seed>(rule: &Rule, rules: &col
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    if found.is_empty() { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("rule `{}` neither holds a `fold(…)` as an element of its own nor calls a rule that leads to one", name)), &"stream_step")); }
-    if found.len() > 1 { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("rule `{}` has more than one element that leads to a `fold(…)`; a stream goes through exactly one", name)), &"stream_step")); }
+    if found.is_empty() { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 95 + nikaia_std::block::room(__nikaia_f0), "rule `{}` neither holds a `fold(…)` as an element of its own nor calls a rule that leads to one", __nikaia_f0)), &"stream_step")); }
+    if found.len() > 1 { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 96 + nikaia_std::block::room(__nikaia_f0), "rule `{}` has more than one element that leads to a `fold(…)`; a stream goes through exactly one", __nikaia_f0)), &"stream_step")); }
     let one = (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).clone();
     if one.next.is_some() { return Ok(one); }
     let at = one.at;
@@ -221,7 +221,7 @@ pub(crate) fn stream_step<__S0: nikaia_std::hash::Seed>(rule: &Rule, rules: &col
                         idents_of_pattern(unsafe { nikaia_std::proven::read(&v.pattern, (k) as usize) }, &mut used);
                         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                     }
-                    if used.contains(nikaia_std::index::as_text(&b)) { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("`{}`, the fold's value, is used by an element after the fold; it is known only to the action", b)), &"stream_step")); }
+                    if used.contains(nikaia_std::index::as_text(&b)) { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b] 90 + nikaia_std::block::room(__nikaia_f0), "`{}`, the fold's value, is used by an element after the fold; it is known only to the action", __nikaia_f0)), &"stream_step")); }
                 },
                 None => { },
             }
@@ -314,11 +314,11 @@ pub(crate) fn stream_crossings<__S0: nikaia_std::hash::Seed>(rule: &Rule, at: i6
     let returned = stream_typed(&later, &action, rules, g, stream)?; #[allow(clippy::redundant_locals)] let carried = carried;
     for p in rule.params.iter() {
         match &p.ty {
-            Some(ty) => { if borrows(ty) { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("parameter `{}` of rule `{}` borrows the input", p.name, rule.name)), &"stream_crossings")); } },
+            Some(ty) => { if borrows(ty) { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.name, __nikaia_f1 = rule.name] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "parameter `{}` of rule `{}` borrows the input", __nikaia_f0, __nikaia_f1)), &"stream_crossings")); } },
             None => { },
         }
     }
-    if borrows(&rule.return_type) { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("rule `{}` returns a type that borrows the input, and its value is made after the input it was read from is gone", rule.name)), &"stream_crossings")); }
+    if borrows(&rule.return_type) { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 109 + nikaia_std::block::room(__nikaia_f0), "rule `{}` returns a type that borrows the input, and its value is made after the input it was read from is gone", __nikaia_f0)), &"stream_crossings")); }
     Ok(Crossings { carried, returned })
 }
 
@@ -330,11 +330,11 @@ pub(crate) fn stream_typed<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
             Some(ref ty) => {
                 if borrows(ty) {
                     let shown = nikaia_std::block::Text::from(type_text(ty).replace("& '", "&'"));
-                    return Err(nikaia_std::error::throwing(stream_err(stream, &format!("`{}` is kept from one block of input to the next, and its type `{}` borrows the input", b.name, shown)), &"stream_typed"));
+                    return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b.name, __nikaia_f1 = shown] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is kept from one block of input to the next, and its type `{}` borrows the input", __nikaia_f0, __nikaia_f1)), &"stream_typed"));
                 }
                 out.push((nikaia_std::block::Text::from(b.name.to_string()), ty.copy_owned()));
             },
-            None => { return Err(nikaia_std::error::throwing(stream_err(stream, &format!("`{}` is kept from one block of input to the next, so its type must be known: bind a call of a rule (its declared type) or a built-in of fixed type (`ident`, `u32`, `dec<T>(…)`, `count(…)`, …)", b.name)), &"stream_typed")); },
+            None => { return Err(nikaia_std::error::throwing(stream_err(stream, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b.name] 195 + nikaia_std::block::room(__nikaia_f0), "`{}` is kept from one block of input to the next, so its type must be known: bind a call of a rule (its declared type) or a built-in of fixed type (`ident`, `u32`, `dec<T>(…)`, `count(…)`, …)", __nikaia_f0)), &"stream_typed")); },
         }
     }
     Ok(out)

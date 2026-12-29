@@ -1,0 +1,74 @@
+// ADR-views-v5 D23: a part taken out of something declared outside a loop is
+// given back before the turn ends, so a new value after the loop comes too late
+// (#5892). It is said once, also where nothing gives the part back at all.
+struct Shelf {
+	items: Vec[String],
+	label: String,
+}
+
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn every_element(mut w: Vec[String], mut all: Vec[String]) {
+	for k in 0..<w.len() {
+		store(w[k], all)
+	}
+	w = []
+}
+
+fn a_field(mut shelf: Shelf, mut all: Vec[String]) {
+	for _ in 0..<2 {
+		store(shelf.label, all)
+	}
+	shelf.label = "z"
+}
+
+fn never_given_back(mut shelf: Shelf, mut all: Vec[String]) {
+	for _ in 0..<2 {
+		store(shelf.label, all)
+	}
+}
+
+fn at_a_continue(mut w: Vec[String], mut all: Vec[String]) {
+	for k in 0..<w.len() {
+		store(w[k], all)
+		if k == 1 {
+			continue
+		}
+		w[k] = "z"
+	}
+	w = []
+}
+
+fn of_a_view(mut shelves: Vec[Shelf], mut all: Vec[String]) {
+	let mut first = shelves[0]
+	for _ in 0..<2 {
+		store(first.label, all)
+	}
+	first.label = "z"
+}
+
+impl Shelf {
+	fn hand_out(mut self, mut all: Vec[String]) {
+		for k in 0..<self.items.len() {
+			store(self.items[k], all)
+		}
+		self.items = []
+	}
+}
+
+fn main() throws {
+	let one = 1
+	let mut w = [f"k{one}", f"l{one}"]
+	let mut all: Vec[String] = []
+	let mut shelves = [Shelf { items: [f"i{one}"], label: f"s{one}" }]
+	let mut shelf = Shelf { items: [f"j{one}"], label: f"t{one}" }
+	every_element(w, all)
+	at_a_continue(w, all)
+	a_field(shelf, all)
+	never_given_back(shelf, all)
+	of_a_view(shelves, all)
+	shelf.hand_out(all)
+	println(all.join(","))
+}

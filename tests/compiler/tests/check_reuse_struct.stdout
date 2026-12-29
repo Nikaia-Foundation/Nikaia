@@ -1,0 +1,14 @@
+a.nika:7: in inc, reused: the box of `n.left`
+a.nika:7: in inc, reused: the box of `n.right`
+a.nika:11: in short, reused: the box of `n.left`
+a.nika:24: in looked, reused: the box of `n.left`
+a.nika:24: in looked, new: a box for `Node`, `n.right` is used whole in the arm
+a.nika:33: in whole, new: a box for `Node`, `n` is used whole in the arm
+a.nika:39: in build, new: a box for `Node`, no `Node` is handed in
+a.nika:44: in main, reused: `whole` works in the memory of what `looked` made
+a.nika:44: in main, reused: `looked` works in the memory of what `short` made
+a.nika:44: in main, reused: `short` works in the memory of what `inc` made
+a.nika:44: in main, reused: `inc` works in the memory of `t`
+8 reused, 3 new
+Checked a.nika
+exit 0

@@ -1,0 +1,77 @@
+// #5019: `nikaia check --reuse FILE` over a tree written as a `struct` whose
+// children are options of itself: a box of a field is named `n.left`, a field
+// written by its name alone is listed like any other, a field looked into gets a
+// new box, and so does each one of an arm that uses its node whole.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"a.nika",
+		tmp,
+		"
+			pub struct Node { value: i64, left: Node?, right: Node? }
+
+			pub fn inc(t: Node?) -> Node? {
+				return match t {
+					null => null,
+					n => Node { value: n.value + 1, left: inc(n.left), right: inc(n.right) },
+				}
+			}
+
+			pub fn short(t: Node?) -> Node? {
+				return match t {
+					null => null,
+					n => {
+						let left = short(n.right)
+						Node { value: n.value, left, right: null }
+					},
+				}
+			}
+
+			pub fn looked(t: Node?) -> Node? {
+				return match t {
+					null => null,
+					n => Node { value: n.right?.value ?? 0, left: looked(n.left), right: looked(n.right) },
+				}
+			}
+
+			pub fn value(n: Node) -> i64 { return n.value }
+
+			pub fn whole(t: Node?) -> Node? {
+				return match t {
+					null => null,
+					n => Node { value: value(n), left: whole(n.left), right: null },
+				}
+			}
+
+			pub fn build(d: i64) -> Node? {
+				if d == 0 { return null }
+				return Node { value: d, left: build(d - 1), right: null }
+			}
+
+			fn main() throws {
+				let t = build(3)
+				let u = whole(looked(short(inc(t))))
+				println(u?.value ?? 0)
+				println(u?.value ?? 0)
+			}
+			",
+	)
+	let ran = process::command(toolchain(), ["check", "--reuse", "a.nika"])
+		.dir(tmp.path().to_text())
+		.run()
+	print(ran.stdout)
+	print(ran.stderr)
+	println(f"exit {ran.code}")
+}

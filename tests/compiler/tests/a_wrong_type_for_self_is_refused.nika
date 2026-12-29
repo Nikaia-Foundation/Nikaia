@@ -1,0 +1,35 @@
+// #5943: `Self` in an `impl` is the type it is for, in a result, a parameter
+// and a `let`, so another type there is refused by the checker.
+
+trait Made {
+	fn made() -> Self
+}
+
+struct A { n: i64 }
+
+struct B { n: i64 }
+
+impl A {
+	fn of(x: i64) -> Self {
+		return B { n: x }
+	}
+
+	fn all() -> Vec[Self] {
+		return [B { n: 1 }]
+	}
+
+	fn same(ref self, other: Self) -> bool {
+		return self.n == other.m
+	}
+}
+
+impl Made for A {
+	fn made() -> Self {
+		let b: Self = B { n: 1 }
+		return b
+	}
+}
+
+fn main() throws {
+	println(f"{A::of(3).n}")
+}

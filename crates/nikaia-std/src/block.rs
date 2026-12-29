@@ -31,7 +31,9 @@
 /// (ADR-proof-kani-v1 D4 amendment 2).
 #[cfg(kani)]
 pub use task_block::kani_thread_start;
-pub use task_block::text::{format, join, repeat, replace, replacen, to_lowercase, to_uppercase};
+pub use task_block::text::{
+    Formatted, format, format_sized, join, repeat, replace, replacen, to_lowercase, to_uppercase,
+};
 pub use task_block::{
     AllocError, Allocator, BLOCK, Block, Boxed, Classes, Constants, Counting, Entered, Housed,
     InRegion, List, Lives, Place, Text, Turn, TurnMark, Where, count, count_nothing_outside, enter,
@@ -241,6 +243,54 @@ macro_rules! __nikaia_text {
         let text = $crate::block::format($crate::block::place::Outside, ::std::format_args!($($part)*));
         text
     }};
+}
+
+/// **An `f"…"` whose length is known ahead** (#4772): each hole bound once, in
+/// the order written, then the room, which may read them, then the text, in
+/// one allocation where the room holds it. In a block of its own, as
+/// [`__nikaia_text`] is.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __nikaia_sized_format {
+    ([$($name:ident = $hole:expr),+] $room:expr, $($part:tt)*) => {{
+        let text = match ($(&$hole,)+) {
+            ($($name,)+) => $crate::block::format_sized(
+                $crate::block::place::Outside,
+                $room,
+                ::std::format_args!($($part)*),
+            ),
+        };
+        text
+    }};
+}
+
+/// **An `f"…"` whose text is only read where it stands** (#4772): appended to
+/// a text, written to a file or a connection. Short, it is on the stack
+/// ([`Formatted`]). In a block of its own, as [`__nikaia_text`] is.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __nikaia_short_format {
+    ($($part:tt)*) => {{
+        let text = $crate::block::Formatted::of(::std::format_args!($($part)*));
+        text
+    }};
+}
+
+/// The bytes of a text hole of an `f"…"` ([`__nikaia_sized_format`]). Taken as
+/// `&str`, so that a text a lambda holds shared is read through its handle.
+#[inline(always)]
+pub fn room(text: &str) -> usize {
+    text.len()
+}
+
+/// **An `f"…"` appended is written into the text it goes to** (#4772):
+/// `s += f"…"` builds no text of its own.
+#[inline]
+pub fn append(to: &mut impl std::fmt::Write, args: std::fmt::Arguments<'_>) {
+    // Writing into a text does not fail, only a `Display` could: `format!`'s
+    // stop.
+    to.write_fmt(args)
+        .expect("a Display implementation returned an error unexpectedly");
 }
 
 /// **What a value holds on the heap** (ADR-327 D9): the walk a hand-over

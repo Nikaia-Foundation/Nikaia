@@ -24,7 +24,7 @@ impl CheckState {
     pub(crate) fn a_path_that_is_not_a_literal(&mut self, span: &Span) { self.findings.push(check_refusal("NK1176", span, String::from("`asset` needs the path written out, not computed."), vec![String::from("The list of files a build may read is checked against the path as written, so a reader can see from the line which file is read.")], Some(String::from("Write the path out. For two files, write two `asset(\"…\")` calls.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_with_that_changes_nothing(&mut self, ty: &str, span: &Span) { self.findings.push(check_refusal("NK1174", span, format!("This `with` changes no field, so it's just a copy of the `{}`.", ty), vec![String::from("`with` means \"this value, with these fields different\", so one without fields makes a reader look for a change that isn't there.")], Some(String::from("Name the fields that change, or remove the `with`.")))); }
+    pub(crate) fn a_with_that_changes_nothing(&mut self, ty: &str, span: &Span) { self.findings.push(check_refusal("NK1174", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 60 + nikaia_std::block::room(__nikaia_f0), "This `with` changes no field, so it's just a copy of the `{}`.", __nikaia_f0), vec![String::from("`with` means \"this value, with these fields different\", so one without fields makes a reader look for a change that isn't there.")], Some(String::from("Name the fields that change, or remove the `with`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_with_over_something_else(&mut self, ty: &str, why: &CheckCopyable, span: &Span) {
@@ -33,18 +33,18 @@ impl CheckState {
         let mut way_out: String = String::from("");
         match why {
             CheckCopyable::AnEnum => {
-                message = format!("`with` copies a struct, but `{}` is an `enum`.", ty);
-                note = format!("`{}` is an `enum`, and which fields it has depends on the variant.", ty);
+                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 44 + nikaia_std::block::room(__nikaia_f0), "`with` copies a struct, but `{}` is an `enum`.", __nikaia_f0);
+                note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 64 + nikaia_std::block::room(__nikaia_f0), "`{}` is an `enum`, and which fields it has depends on the variant.", __nikaia_f0);
                 way_out = String::from("`match` on it first, and build the new value in the arm for its variant.");
             },
             CheckCopyable::AView => {
-                message = format!("`with` needs the value itself, but this is only a view of a `{}`.", ty);
-                note = format!("`with` moves the fields it doesn't change out of the value, but a `ref {}` only looks at a value something else keeps, and Nikaia never copies behind your back.", ty);
-                way_out = format!("Use the value itself instead of a view, or write `{} {{ … }}` with every field.", ty);
+                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 63 + nikaia_std::block::room(__nikaia_f0), "`with` needs the value itself, but this is only a view of a `{}`.", __nikaia_f0);
+                note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 158 + nikaia_std::block::room(__nikaia_f0), "`with` moves the fields it doesn't change out of the value, but a `ref {}` only looks at a value something else keeps, and Nikaia never copies behind your back.", __nikaia_f0);
+                way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 77 + nikaia_std::block::room(__nikaia_f0), "Use the value itself instead of a view, or write `{} {{ … }}` with every field.", __nikaia_f0);
             },
             CheckCopyable::NotAStruct => {
-                message = format!("`with` copies a struct, but this is a `{}`.", ty);
-                note = format!("`with` copies a struct field by field, and `{}` isn't a struct with fields.", ty);
+                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 41 + nikaia_std::block::room(__nikaia_f0), "`with` copies a struct, but this is a `{}`.", __nikaia_f0);
+                note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 73 + nikaia_std::block::room(__nikaia_f0), "`with` copies a struct field by field, and `{}` isn't a struct with fields.", __nikaia_f0);
                 way_out = String::from("Make the value with the type's constructor instead.");
             },
             CheckCopyable::Unnamed => {
@@ -61,9 +61,9 @@ impl CheckState {
         let mut names: Vec<String> = vec![];
         names.reserve(declared.iter().size_hint().0); for one in declared.iter() { names.push(nikaia_std::block::Text::from(one.name.to_string())); }
         let near = nearest_name(field, &names);
-        let mut help: String = format!("Add `{}` to `{}`, or use one of the fields it has.", field, ty);
-        if near.is_some() { help = format!("Did you mean `{}`?", nikaia_std::index::or(near.as_deref(), || "")); }
-        self.findings.push(check_refusal("NK1107", span, format!("`{}` has no field called `{}`.", ty, field), vec![format!("Its fields are {}.", names_listed(&names))], Some(help)));
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = ty] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Add `{}` to `{}`, or use one of the fields it has.", __nikaia_f0, __nikaia_f1);
+        if near.is_some() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(near.as_deref(), || "")] 16 + nikaia_std::block::room(__nikaia_f0), "Did you mean `{}`?", __nikaia_f0); }
+        self.findings.push(check_refusal("NK1107", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = field] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no field called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names_listed(&names)] 16 + nikaia_std::block::room(__nikaia_f0), "Its fields are {}.", __nikaia_f0)], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -71,14 +71,14 @@ impl CheckState {
         if guarded.fallible || guarded.unanswered { return; }
         match per_task {
             Some(written) => {
-                self.findings.push(check_refusal("NK1134", span, String::from("Nothing here can fail, so the `catch` has nothing to handle."), vec![String::from("Each `async` here starts a task; its failure arrives where the task is waited for, before the tuple, call or operation it is part of, so no `catch` of this statement meets it (ADR-async-v7 D6, D22)."), String::from("Nothing else here is declared with `throws`.")], Some(format!("Write the fallback after each task, {}, and remove this `catch`; or, for one fallback for them all, put them in a group, whose failures leave it at its end, `{}` (ADR-async-v7 D21).", written, grouped))));
+                self.findings.push(check_refusal("NK1134", span, String::from("Nothing here can fail, so the `catch` has nothing to handle."), vec![String::from("Each `async` here starts a task; its failure arrives where the task is waited for, before the tuple, call or operation it is part of, so no `catch` of this statement meets it (ADR-async-v7 D6, D22)."), String::from("Nothing else here is declared with `throws`.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = grouped] 177 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write the fallback after each task, {}, and remove this `catch`; or, for one fallback for them all, put them in a group, whose failures leave it at its end, `{}` (ADR-async-v7 D21).", __nikaia_f0, __nikaia_f1))));
                 return;
             },
             None => { },
         }
         match task {
             Some(written) => {
-                self.findings.push(check_refusal("NK1134", span, String::from("Nothing here can fail, so the `catch` has nothing to handle."), vec![format!("`{}` starts a task; its failure arrives where the task is waited for, before this whole statement, so no `catch` inside the statement meets it (ADR-async-v7 D22).", written), String::from("Nothing else here is declared with `throws`.")], Some(format!("Handle the task's failure with a fallback after the `async` expression, `{} catch {{ … }}`, and remove this `catch`.", written))));
+                self.findings.push(check_refusal("NK1134", span, String::from("Nothing here can fail, so the `catch` has nothing to handle."), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 160 + nikaia_std::block::room(__nikaia_f0), "`{}` starts a task; its failure arrives where the task is waited for, before this whole statement, so no `catch` inside the statement meets it (ADR-async-v7 D22).", __nikaia_f0), String::from("Nothing else here is declared with `throws`.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 114 + nikaia_std::block::room(__nikaia_f0), "Handle the task's failure with a fallback after the `async` expression, `{} catch {{ … }}`, and remove this `catch`.", __nikaia_f0))));
                 return;
             },
             None => { },
@@ -102,10 +102,10 @@ impl CheckState {
             Stmt::Break => "break",
             _ => "continue",
         };
-        self.findings.push(check_refusal("NK1133", span, format!("Nothing after `{}` in the same block can run.", word), vec![format!("`{}` takes no value, so `{} x` is two statements, and the second never runs.", word, word)], Some(format!("Delete it. To get a value out of the loop, assign to a `let` declared before it, or `return` the value if the function is done after the `{}`.", word))));
+        self.findings.push(check_refusal("NK1133", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 43 + nikaia_std::block::room(__nikaia_f0), "Nothing after `{}` in the same block can run.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = word] 72 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` takes no value, so `{} x` is two statements, and the second never runs.", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 140 + nikaia_std::block::room(__nikaia_f0), "Delete it. To get a value out of the loop, assign to a `let` declared before it, or `return` the value if the function is done after the `{}`.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn nothing_follows_a_leave(&mut self, what: &str, span: &Span) { self.findings.push(check_refusal("NK1133", span, format!("Nothing after {} in the same block can run.", what), vec![nikaia_std::block::Text::from("The statement before this one leaves the block on every path, so this one is never reached.")], Some(String::from("Delete it, or move it before the statement that leaves.")))); }
+    pub(crate) fn nothing_follows_a_leave(&mut self, what: &str, span: &Span) { self.findings.push(check_refusal("NK1133", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 41 + nikaia_std::block::room(__nikaia_f0), "Nothing after {} in the same block can run.", __nikaia_f0), vec![nikaia_std::block::Text::from("The statement before this one leaves the block on every path, so this one is never reached.")], Some(String::from("Delete it, or move it before the statement that leaves.")))); }
 }
 

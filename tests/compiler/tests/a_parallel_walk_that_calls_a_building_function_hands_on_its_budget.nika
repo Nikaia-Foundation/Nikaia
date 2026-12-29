@@ -1,0 +1,29 @@
+// **A `par_iter` element that calls a function which does not say `sync`**
+// (#4772, after #4639): the function earns its `sync` from its body, so the
+// element runs in a block and `main`'s throw set holds `task::OverBudget`
+// beside `io::IoError`. The check that ran before `sync` was worked out
+// counted the call as a pause and left it out, and `rustc` refused the `?`.
+use std::task
+
+fn labels(k: i64) -> i64 {
+	let mut made: Vec[String] = []
+	for i in 0..<3 {
+		made.push(f"{k}-{i}")
+	}
+	return made.len()
+}
+
+fn through(k: i64) -> i64 {
+	return labels(k) + 1
+}
+
+fn main() throws {
+	let ks: Vec[i64] = [1, 2]
+	let sizes: Vec[i64] = ks.par_iter().map(fn(k) { labels(k) }).collect()
+	println(f"collect: {sizes[0]} {sizes[1]}")
+	let kept: Vec[i64] = ks.par_iter().filter(fn(k) { through(k) > 3 }).collect()
+	println(f"filter: {kept.len()}")
+	let step = ks.par_iter().map(fn(k) { through(k) })
+	let stepped: Vec[i64] = step.collect()
+	println(f"a bound step: {stepped[0]}")
+}

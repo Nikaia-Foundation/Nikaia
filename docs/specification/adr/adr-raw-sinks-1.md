@@ -209,7 +209,7 @@ line that made it. Under `warn`, each part from outside that the compiler did
 not prove at an `html::Raw(...)` site is checked with `html::is_plain` where
 the value is made, and a part that fails throws
 `html::HtmlError::NotPlain(part)` from that site, the part escaped as the log
-escapes it. `std::html` declares that error. The site throws only in a
+escapes it. The package `html` declares that error. The site throws only in a
 function that throws already: in one that does not, `warn` does not lower the
 site, and it stays `NK1308`, because a site whose check cannot throw is a
 breach with no check at all.

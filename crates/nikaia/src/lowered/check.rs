@@ -59,7 +59,7 @@ impl Newly {
 
 #[derive(Debug, Clone)]
 pub struct PackageFacts<'a> {
-    pub files: Vec<compiler::ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>>,
+    pub files: Vec<compiler::ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>>,
     pub results: compiler::ResultPackage,
     pub check: compiler::CheckPackage,
     pub keep: compiler::KeepContext,
@@ -216,7 +216,7 @@ pub(crate) fn walked(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Chec
 pub(crate) fn walked_with(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, own_methods: &compiler::MethodIndex) -> Checked {
     let library_methods = compiler::method_index(ask.library);
     let fields = compiler::fields_by_base(ask.own, ask.library);
-    let files: Vec<compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![];
+    let files: Vec<compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![];
     walked_in(ask, &CheckIndexes { own: own_methods, library: &library_methods, fields: &fields, files: &files }, &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ask.beside.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |other| { other.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }))
 }
 
@@ -225,7 +225,7 @@ pub(crate) struct CheckIndexes<'a, 'a1, 'a2, 'a3> {
     pub(crate) own: &'a compiler::MethodIndex,
     pub(crate) library: &'a1 compiler::MethodIndex,
     pub(crate) fields: &'a2 collections::BTreeMap<String, Vec<compiler::Ty>>,
-    pub(crate) files: &'a3 [compiler::ParsedView<'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3>],
+    pub(crate) files: &'a3 [compiler::ParsedView<'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3>],
 }
 impl<'a, 'a1, 'a2, 'a3> CheckIndexes<'a, 'a1, 'a2, 'a3> {
     #[allow(dead_code)]
@@ -240,7 +240,7 @@ impl<'a, 'a1, 'a2, 'a3> nikaia_std::block::DeepSize for CheckIndexes<'a, 'a1, 'a
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, indexes: &CheckIndexes<'_, '_, '_, '_>, indexed: &[compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Checked {
+pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, indexes: &CheckIndexes<'_, '_, '_, '_>, indexed: &[compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Checked {
     let parsed = ask.parsed;
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ask.beside.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |other| { other.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let at = here_among(parsed, ask.beside);
@@ -332,7 +332,7 @@ impl<'a> Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
                 },
                 _ => not_run(String::from("It did not hand back a whole number.")),
             },
-            compiler::CheckComputed::Forbidden { ref callee, ref because } => not_run(format!("`{}` may not run while the program is built: {}", callee, because)),
+            compiler::CheckComputed::Forbidden { ref callee, ref because } => not_run(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = because] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` may not run while the program is built: {}", __nikaia_f0, __nikaia_f1)),
             compiler::CheckComputed::Stopped(ref detail) => stopped_as_said(detail),
             _ => not_run(String::from("This compiler can't compile it while the program is built.")),
         }
@@ -343,7 +343,7 @@ impl<'a> Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
 // this was written - see `contracts::sync`.
 pub(crate) fn stopped_as_said(detail: &str) -> compiler::ProveClaimRun {
     let over = nikaia_std::text::text_lines(&detail).find_map(|line| { line.strip_prefix("nikaia-build-time: ") });
-    if over.is_some() { return not_run(format!("It went past what a build-time run may spend: {}", over.as_ref().unwrap().trim())); }
+    if over.is_some() { return not_run(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over.as_ref().unwrap().trim()] 46 + nikaia_std::block::room(__nikaia_f0), "It went past what a build-time run may spend: {}", __nikaia_f0)); }
     let line = nikaia_std::index::or(nikaia_std::text::text_lines(&detail).find(|&line| { line.contains("the program stopped") }), || std::convert::AsRef::<str>::as_ref(detail));
     let said = match line.split_once("the program stopped: ") {
         None => line,

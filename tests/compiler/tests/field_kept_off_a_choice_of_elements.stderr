@@ -1,0 +1,17 @@
+error[NK1131]: You can't give away `v[0]` here: it is an element of `v`, which keeps it.
+   --> tests/field_kept_off_a_choice_of_elements.nika:14:26
+    |
+ 14 | 	let r = eat((if yes() { v[0] } else { v[1] }).s)
+    |                          ^^^^
+    |
+    = note: `v[0]` reads an element `v` keeps, and what `v` keeps is lent, whether `v` is owned here or borrowed. Giving it away by value would take it out of `v`, and Nikaia never copies behind your back.
+    = help: Write `v[0].clone()` for a copy.
+error[NK1131]: You can't give away `v[1]` here: it is an element of `v`, which keeps it.
+   --> tests/field_kept_off_a_choice_of_elements.nika:14:40
+    |
+ 14 | 	let r = eat((if yes() { v[0] } else { v[1] }).s)
+    |                                        ^^^^
+    |
+    = note: `v[1]` reads an element `v` keeps, and what `v` keeps is lent, whether `v` is owned here or borrowed. Giving it away by value would take it out of `v`, and Nikaia never copies behind your back.
+    = help: Write `v[1].clone()` for a copy.
+2 type errors

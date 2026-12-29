@@ -1,0 +1,11 @@
+error[NK1102]: `q.of` expects a value of type `Inner`, but you're passing `Point`.
+  --> tests/an_inner_walks_field_is_read_out_of_the_inner_struct.nika:6:40
+   |
+ 6 | 		for q in f.ty::fields { println(q.of(value)) }
+   |                                        ^^^^^
+   |
+   = note: `q` goes through the fields of `Inner`, and `q.of(value)` reads one of them out of `value`.
+   = note: This happened while going through `T::fields` for `Point`, at the field `a`.
+   = note: The loop inside it was going through the fields of `Inner`, at the field `x`.
+   = help: Pass a value of type `Inner`. To go through what another field holds, read that field first, as in `q.of(outer.of(value))`.
+1 type error

@@ -1,0 +1,55 @@
+// `supervisor::child(fn { work() })` was refused with NK2605 in a function
+// without `throws` (#5911): handing code over calls nothing and can fail with
+// nothing (ADR-351 D2), and its failure is met where it is called.
+use std::supervisor
+
+struct Bad {
+	n: i64,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn work() throws {
+	println("w")
+}
+
+fn kids() -> Vec[supervisor::Child] {
+	return [supervisor::child(fn { work() })]
+}
+
+struct Job {
+	run: fn() throws,
+}
+
+fn job(f: fn() throws) -> Job {
+	return Job { run: f }
+}
+
+fn made() -> Job {
+	return job(fn { throw Bad { n: 1 } })
+}
+
+fn listed() -> Vec[fn() throws] {
+	let mut all: Vec[fn() throws] = []
+	all.push(fn { work() })
+	return all
+}
+
+fn quiet(f: fn() throws) {
+	f() catch { eprintln("wrong") catch {} }
+}
+
+fn calls_quiet() {
+	quiet(fn { work() })
+}
+
+fn main() throws {
+	println(kids().len())
+	made().run() catch { println(error.message()) }
+	println(listed().len())
+	calls_quiet()
+}

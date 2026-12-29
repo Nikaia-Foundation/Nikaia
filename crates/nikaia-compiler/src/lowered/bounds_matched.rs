@@ -183,7 +183,7 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], types: &collections::BTreeSet<Stri
             let mut conditions: Vec<Vec<logic::SolverTerm>> = vec![];
             for text in contract.ensures.iter() {
                 let said = nikaia_std::index::or(text.strip_prefix("result == null || "), || std::convert::AsRef::<str>::as_ref(text));
-                let same = format!("{}|{}", over, said);
+                let same = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over, __nikaia_f1 = said] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}", __nikaia_f0, __nikaia_f1);
                 let nodes = nikaia_std::index::or(match before.get(nikaia_std::index::as_text(&same)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -369,7 +369,7 @@ pub(crate) fn bm_changing_methods(ledgers: &[&Ledger]) -> collections::BTreeSet<
 pub fn bm_text_twins_agree(ledger: &Ledger) -> bool {
     for (key, contract) in ledger.functions.iter() {
         let method = match key.strip_prefix("String::") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let found = ledger.functions.get(nikaia_std::index::as_text(&(format!("str::{}", method))));
+        let found = ledger.functions.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 5 + nikaia_std::block::room(__nikaia_f0), "str::{}", __nikaia_f0))));
         if found.is_none() {
             if !contract.ensures.is_empty() || !contract.requires.is_empty() || !contract.ensures_each.is_empty() { return false; }
             continue;
@@ -470,8 +470,8 @@ pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {
             if name == "self" { method = true; } else { changing.push_str_in(if changes { "1" } else { "0" }, nikaia_std::block::place::Block); }
         }
         if method {
-            if changing.contains('1') { shared.insert(format!("p{}:{}{}", last.as_bytes().len() as i64, last, changing)); }
-            for name in signature.mutable.iter() { if name != "self" { shared.insert(format!("m{}:{}", last.as_bytes().len() as i64, last)); } }
+            if changing.contains('1') { shared.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last.as_bytes().len() as i64, __nikaia_f1 = last, __nikaia_f2 = changing] 22 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "p{}:{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
+            for name in signature.mutable.iter() { if name != "self" { shared.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last.as_bytes().len() as i64, __nikaia_f1 = last] 22 + nikaia_std::block::room(__nikaia_f1), "m{}:{}", __nikaia_f0, __nikaia_f1)); } }
         } else if !key.contains("::") { free = flags; }
     }
     if !entries.is_empty() { for at in bm_lists_landed_on(*unsafe { nikaia_std::proven::read(&entries, (0) as usize) }) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("d{};", at)); }; } }

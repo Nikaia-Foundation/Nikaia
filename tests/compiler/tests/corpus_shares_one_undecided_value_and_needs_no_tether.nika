@@ -20,6 +20,8 @@
 //   refused NK2303.
 // * A file refused for another reason keeps its codes here, verbatim: when
 //   that refusal is fixed this file changes, and the claims above do not.
+//   benches/page.nika and benches/template.nika are single files that use the
+//   package `html`, which a single file cannot take in yet (#6115).
 use std::env
 use std::process
 

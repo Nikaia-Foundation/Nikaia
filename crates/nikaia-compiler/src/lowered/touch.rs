@@ -214,7 +214,7 @@ pub(crate) fn touches_of_graph(graph: &TouchGraph) -> collections::BTreeMap<Stri
     touches_of(&unknown, &outside, &calls)
 }
 
-pub fn touches_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
+pub fn touches_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
     let mut graph = TouchGraph { methods: collections::BTreeMap::new(), reaches: collections::BTreeMap::new() };
     for (key, calls) in resolved.iter() {
         let called = MethodsCalled { resolved: calls.resolved.copy_owned(), unseen: calls.unresolved || calls.unchecked_pointer, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() };
@@ -415,7 +415,7 @@ pub(crate) fn rules_into(def: &GrammarDef, names: &winnow_grammar::InternerConte
     let named = nikaia_std::block::Text::from(names.resolve(def.name).to_string());
     for rule in def.rules.iter() {
         if !rule.is_entry { continue; }
-        let key = format!("{}::{}", named, names.resolve(rule.name));
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = names.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         let mut reach = Reach { unknown: whole.unknown, outside: whole.outside.copy_owned(), calls: whole.calls.copy_owned(), passes: whole.passes.copy_owned() };
         methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &no_doors(), &mut reach);
         graph.reaches.insert(key, reach);
@@ -476,7 +476,7 @@ pub(crate) fn methods_reach(resolved: Option<&MethodsCalled>, own: &Ledger, libr
         for touch in doors.named.iter() { if !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); } }
     }
     for call in doors.bound_calls.iter() {
-        let contract = *nikaia_std::index::get(&library.functions, &(format!("{}::{}", call.owner, call.method)));
+        let contract = *nikaia_std::index::get(&library.functions, &(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call.owner, __nikaia_f1 = call.method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)));
         if !touches_said(contract) { continue; }
         for touch in nikaia_std::index::or(contract.as_ref().map(|__nikaia_it| &__nikaia_it.touches), || &[][..]) {
             if of_self(touch) {
@@ -520,7 +520,7 @@ pub(crate) fn covered_by_bound_calls(callee: &str, contract: Option<&FnContract>
     if !on_self { return false; }
     let mut seen = false;
     for call in doors.bound_calls.iter() {
-        let key = format!("{}::{}", call.owner, call.method);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call.owner, __nikaia_f1 = call.method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if callee.starts_with(::core::convert::AsRef::<str>::as_ref(&key)) {
             seen = true;
             if doors.loose.contains(nikaia_std::index::as_text(&call.method)) { return false; }
@@ -788,7 +788,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for kind in KNOWN_KINDS.iter() {
         let kind = *kind;
-        let touch = match touch_of(&format!("{} read", kind)) {
+        let touch = match touch_of(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind] 5 + nikaia_std::block::room(__nikaia_f0), "{} read", __nikaia_f0)) {
             Ok(value) => value,
             Err(_error) => {
                 if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };

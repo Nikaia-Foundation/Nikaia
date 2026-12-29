@@ -1374,3 +1374,18 @@ test "user parallelism is refused naming user pool" {
 	assert(said.contains("user-pool"))
 	assert(said.contains("nikaia-runtime.toml"))
 }
+
+/// ADR-286 D24: a dependency that is a version is Cargo's renaming to
+/// `nikaia_<key>`.
+test "a package by version is renamed for cargo" {
+	let items = [
+		manifest_test_table("dependencies", "", false),
+		manifest_test_word("dependencies", "http_server", "", "1.2"),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	assert((manifest.dependencies["http_server"]?.cargo ?? "")
+			== "{ package = \"nikaia_http_server\", version = \"1.2\" }")
+}

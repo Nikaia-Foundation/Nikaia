@@ -1,0 +1,10 @@
+// A `pub` function's preconditions are the ones its author writes
+// (ADR-prover-found-facts-v1 D14): a fixed index into its list gets no claim
+// from the calls (#5878), though the only one here hands a list long enough.
+pub fn first(marks: ref Vec[i64]) -> i64 {
+	return marks[1]
+}
+
+fn main() throws {
+	println(first([1, 2]))
+}
