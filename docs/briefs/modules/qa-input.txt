@@ -1,0 +1,57 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/modules/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 1 more than the census in 532 files counted
+  crates/nikaia-compiler/src/modules.nika NK1350: 1, the census says 0
+    crates/nikaia-compiler/src/modules.nika:62  NK1350  `first` is a copy of a part of `segments` that is only read: nothing changes `segments` while `first` is in use.
+fix each new warning; never add it to the census
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+3559343329 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+355df0df94 A program's cache key names the ledgers its packages ship (Fixes #6240)
+9ff8842c04 Known defect: renaming an error two packages down leaves the program's ledger old (#6240)
+7e722bf5f2 A nested directory's word is a public name of its crate (Fixes #6239)
+8e72a33674 Known defect: a dependency's nested directory is private to its users (#6239)
+7543eed3db badges: regenerate for the tree under test
+13c7582465 `tests/build-time` joins `tests/language` (#6138)
+85f064a0a5 The language package pins the crates of every other package (#6138)
+7cf3c81e2e A build-time run proves no test of the project (#6138)
+63ce45a6b8 `tests/language` gets one directory for each topic (#6138)
+b4b551b957 The record of a package names the files of its directories (#6138)
+7d63d3b8e6 Errors of a directory keep their sums and cross a task (#6138)
+2fc87326ca A build-time run holds only the directories it reaches (#6138)
+7c6a6ab9d8 A directory may be named as a module of std (#6138)
+2996a31def A call of an unnamed constructor names its private map's hasher (#6138)
+fa52788d63 logic's proof book holds again the trace a ledger refresh dropped
+a1c0d2d3c0 Merge origin/develop into the modules lane
+e499989fb5 ledgers: regenerate for the tree under test
+42a13e750f Two directory tests expect the byte offsets the source has (#6137)
+2beb1cb4b6 [directories]: `crate` makes a directory a crate of its own, a cycle is NK1444 (Fixes #6137)
+bc37221b12 drive_package: the marks carry their time, so the collected order holds (Part of #538)
+5f35ff25fb [directories]: ignore, resources and tests are read, an unknown kind is NK1443 (#6137)
+2893c9bd9b drive.nika, agent.nika: a finish named in the subject's last bracket counts (Part of #538)
+e093634cbf Ignore the build output of the directory packages' test projects (Part of #538)
+5ebd3503f7 known: a_parallel_walk_over_a_function_without_sync_adds_its_budget.nika passes, moved into tests/
+0849a43024 Guard the unit indexes the directory packages added, so the unproved ledger holds (#6136)
+890fbf7321 Merge origin/develop into the modules lane
+227afe8b20 Build-time values of directories that use one another (Fixes #6136)
+697e50b164 Directories that use one another are inferred together (#6136)
+00b44b6125 A tuple a walk finds is lent, not handed over (#6136)
+24da4ddd7f A directory and a dependency of one name are refused, NK1442 (#6135)
+0ab3f5424e Two directories that end in one name are told apart by `as` (#6135)
+48a19971cc A nested directory is a package too, `use model::rows` (#6135)
+5a83bbd5f7 A call that hands back literals extends owned text (#6135)
+6c19e47bb1 ledgers: regenerate for the tree under test
+909005fb1e The tests, the formatter and the messages of a directory package are tested
+72e121ada4 A directory under src/ is a package and a mod of the project's one crate (#6134)
+
+Briefs and reports of this batch (docs/briefs/modules/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/modules/issue-6239.md
+/home/user/Nikaia/docs/briefs/modules/issue-6239.report.md
+/home/user/Nikaia/docs/briefs/modules/issue-6240.md
+/home/user/Nikaia/docs/briefs/modules/issue-6240.report.md
