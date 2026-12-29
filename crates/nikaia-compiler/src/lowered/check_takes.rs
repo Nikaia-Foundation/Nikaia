@@ -1459,7 +1459,7 @@ impl CheckState {
             if out.ends >= 0 { ends = out.ends; }
             let mut ahead: Vec<(i64, i64, i64)> = vec![];
             for at in 0..ways.len() as i64 {
-                let way = (*unsafe { nikaia_std::proven::read(&ways, (at) as usize) }).clone();
+                let way = unsafe { nikaia_std::proven::read(&ways, (at) as usize) };
                 let after = way.at > from || way.at == from && way.seq >= seq;
                 let before_the_end = (until.is_none() || way.at < nikaia_std::index::or(until, || 0)) && way.at < ends;
                 let a_jump = way.how == "break" || way.how == "continue";
