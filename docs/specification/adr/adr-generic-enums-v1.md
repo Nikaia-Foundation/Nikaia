@@ -121,6 +121,25 @@ It is allowed and costs nothing; the compiler writes what Rust needs for it.
 One type per set of arguments. Nothing is boxed, and nothing is decided at run
 time.
 
+### D8 — A type with parameters may be an error, an enum and a struct alike
+
+(December 29, 2026, supervisor, by "Obvious: the supervisor decides",
+[#6262](https://github.com/Nikaia-Foundation/Nikaia/issues/6262).)
+`impl[E] Error for Mode[E] { … }` stands, and such a value is thrown, passed on
+and caught as any other error is. A function's error set names the type with its
+arguments, `Mode[E]` where the function has the parameter `E` itself; a call
+puts in what it binds, so the caller's set holds `Mode[ParseError]`. `match
+error` gives a binding its type with the arguments put in (D3). Two sets of
+arguments are two members of a set. The channel is the one of
+[ADR-280](adr-280.md) D9, D13 and D15, with the arguments written out; a set
+whose arguments a build cannot name is `"?"`, as today.
+
+The alternative was to refuse it and have a function that can fail so return an
+enum of its own, `Parsed[T, E]`. That makes every call a written `match`, where
+a failure otherwise passes on without a line, and makes errors the one place
+where a type with parameters is less than a type. A program that has no such
+error pays nothing.
+
 ## 5. Consequences
 
 * ADR-295 §6 no longer lists generic enums as open.
@@ -133,5 +152,4 @@ time.
 
 * **A generic `extern` enum.** One layout per set of arguments has no name in a
   C header.
-* **Error sets with a generic enum** as a member.
 * **Variance.** ADR-295 §6 leaves it open for every generic type.
