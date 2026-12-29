@@ -1,0 +1,7 @@
+use other
+use text
+
+fn main() throws {
+	println(text::one())
+	println(other::three())
+}

@@ -391,18 +391,47 @@ fn project_members_directories_in(
 	}
 }
 
-/// The names no directory below another is known by in the build: crates the
-/// generated code writes, and words that are no name of an item.
+/// The names no directory is known by in the build: crates the generated code
+/// writes, words that are no name of an item, and the modules of `std`, which
+/// a file names without a path and a `mod` of that name would hide.
 fn project_members_reserved() -> Vec[String] {
 	return [
+		"Self",
 		"alloc",
+		"bigint",
+		"bytes",
+		"channel",
+		"cli",
+		"collections",
 		"core",
 		"crate",
+		"env",
+		"foreign",
+		"fs",
+		"hash",
+		"hint",
+		"io",
+		"lock",
+		"mem",
+		"meta",
+		"net",
 		"nikaia_std",
+		"par",
+		"path",
+		"process",
+		"raw",
+		"regex",
+		"rt",
 		"self",
-		"Self",
+		"simd",
 		"std",
 		"super",
+		"supervisor",
+		"target",
+		"task",
+		"text",
+		"thread",
+		"time",
 		"winnow",
 		"winnow_grammar",
 	]
@@ -429,13 +458,15 @@ fn project_members_joined(path: String, held: ref collections::BTreeSet[String])
 ///
 /// The word is the prefix a file writes, `rows` for `model::rows`, unless
 /// another package has it: `a::rows` and `b::rows` are `a_rows` and `b_rows`,
-/// and a file's `rows` is its name for one of them, as an alias is. The `mod`s
+/// and a file's `rows` is its name for one of them, as an alias is; `text`,
+/// which is a module of `std` too, is `text_`. The `mod`s
 /// are named as the directories are, except where the word of another package
 /// would be hidden by one; `taken` holds the names of all the others.
 fn project_members_words(
 	paths: ref Vec[String],
 	taken: ref collections::BTreeSet[String],
 ) -> Vec[(String, String)] {
+	let reserved = project_members_reserved()
 	let mut held = taken.clone()
 	let mut segments = taken.clone()
 	for path in paths {
@@ -445,7 +476,13 @@ fn project_members_words(
 	for path in paths {
 		if !path.contains("::") {
 			held.insert(path.clone())
-			words.insert(path.clone(), path.clone())
+			let word = if reserved.contains(path) {
+				project_members_joined(path, segments)
+			} else {
+				path.clone()
+			}
+			segments.insert(word.clone())
+			words.insert(path.clone(), word)
 		}
 	}
 	let nested: Vec[String] = paths.iter().filter(fn(path) { path.contains("::") }).map(fn(path) {

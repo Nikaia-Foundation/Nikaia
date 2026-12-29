@@ -1657,7 +1657,7 @@ fn modules_paths_given(
 	dependencies: ref Vec[ProjectMembersDependency],
 ) {
 	let paths: collections::BTreeMap[String, String] = dependencies.iter().filter(fn(one) {
-		one.written.contains("::")
+		one.written != one.name && (one.inside || one.written.contains("::"))
 	}).map(fn(one) { (one.written.clone(), one.name.clone()) }).collect()
 	for mut unit in units {
 		let package = unit.package ?? ""

@@ -921,7 +921,7 @@ pub(crate) fn modules_written_in(dependency: &ProjectMembersDependency, dependen
 }
 
 pub(crate) fn modules_paths_given(units: &mut Vec<ModulesUnit>, dependencies: &[ProjectMembersDependency]) {
-    let paths: collections::BTreeMap<String, String> = dependencies.iter().filter(|&one| { one.written.contains("::") }).map(|one| { (nikaia_std::block::Text::from(one.written.to_string()), nikaia_std::block::Text::from(one.name.to_string())) }).collect();
+    let paths: collections::BTreeMap<String, String> = dependencies.iter().filter(|&one| { one.written != one.name && (one.inside || one.written.contains("::")) }).map(|one| { (nikaia_std::block::Text::from(one.written.to_string()), nikaia_std::block::Text::from(one.name.to_string())) }).collect();
     for unit in units.iter_mut() {
         let package = nikaia_std::index::or((*unit).package.as_deref(), || "");
         let beside = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.name == package && modules_a_crate_beside(one) }) { __nikaia_found = true; break; } } __nikaia_found } } });
