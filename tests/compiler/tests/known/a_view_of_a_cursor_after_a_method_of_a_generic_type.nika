@@ -1,0 +1,24 @@
+// A method that calls another `mut self` method of its generic type first
+// hands on the same view of its cursor's text as one that does not.
+use std::text
+
+struct Input[C] {
+	text: text::Cursor,
+	state: C,
+}
+
+impl[C] Input[C] {
+	fn step(mut self) sync {}
+
+	fn whole(mut self) -> String sync {
+		self.step()
+		return self.text.text()
+	}
+}
+
+fn main() throws {
+	let mut input = Input { text: text::Cursor("ab"), state: 0 }
+	let one = input.whole()
+	let two = input.whole()
+	println(f"{one} {two}")
+}
