@@ -1,0 +1,85 @@
+// `NK1350` at a copy a function hands back where one call only reads the
+// result: the others copy it where they keep it (ADR-views-v5 D12). No warning
+// where no call only reads, or the function is handed on as a value.
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+struct Shelf {
+	size: i64,
+}
+
+impl Shelf {
+	fn first_of(ref self, from: Vec[Node]) -> Node {
+		return from[0].clone()
+	}
+}
+
+// One call reads, one keeps.
+fn halfway(node: Node) -> Node {
+	return node.clone()
+}
+
+// Two calls read, one keeps, and the result may be null.
+fn mostly(node: Node) -> Node? {
+	if node.size == 0 {
+		return null
+	}
+	return node.clone()
+}
+
+// One call hands the result to a function that only reads it, one keeps it.
+fn handed_to_a_reader(node: Node) -> Node {
+	return node.clone()
+}
+
+// One call reads a number out of the result and goes on with it, one keeps it.
+fn measured(node: Node) -> Node {
+	return node.clone()
+}
+
+fn size_read(node: Node) -> i64 {
+	return node.size
+}
+
+// Every call keeps it, also the one that hands it to a function that does.
+fn always_kept(node: Node) -> Node {
+	return node.clone()
+}
+
+// One call reads, and the function is a value elsewhere.
+fn read_and_a_value(node: Node) -> Node {
+	return node.clone()
+}
+
+fn applied_to(node: Node, by: fn(Node) -> Node) -> i64 {
+	return by(node).size
+}
+
+fn shelved(keep node: Node) -> Vec[Node] {
+	return [node]
+}
+
+fn main() throws {
+	let node = Node { name: f"n", size: 2 }
+	println(halfway(node).name)
+	let mut kept: Vec[Node] = [halfway(node)]
+	println(mostly(node)?.size ?? 0)
+	println(mostly(node)?.name ?? "none")
+	kept.push(mostly(node) ?? always_kept(node))
+	kept.push(always_kept(node))
+	kept.push(handed_to_a_reader(node))
+	println(size_read(handed_to_a_reader(node)))
+	println(shelved(always_kept(node)).len())
+	println(read_and_a_value(node).size)
+	println(applied_to(node, read_and_a_value))
+	let shelf = Shelf { size: 1 }
+	println(shelf.first_of(kept).name)
+	let one = shelf.first_of(kept)
+	kept.push(one)
+	let size = measured(node).size + 1
+	kept.push(measured(node))
+	println(kept.len() as i64 + shelf.size + size)
+}

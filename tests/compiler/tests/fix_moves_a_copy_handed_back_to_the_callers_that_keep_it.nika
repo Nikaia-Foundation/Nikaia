@@ -1,0 +1,36 @@
+// `nikaia fix` deletes the copy a function hands back of its parameter where
+// only some callers just read the result, and writes `.clone()` at the calls
+// that keep it, `?.clone()` where the result may be null (ADR-views-v5 D12);
+// the program then checks with no `NK1350` and prints what it did.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Node {\n    name: String,\n    size: i64,\n}\n\nstruct Holder {\n    node: Node,\n}\n\nstruct Many {\n    nodes: Vec[Node],\n}\n\nimpl Many {\n    fn first(ref self, from: Vec[Node]) -> Node {\n        return from[0].clone()\n    }\n}\n\nfn unless_empty(node: Node) -> Node? {\n    if node.size == 0 {\n        return null\n    }\n    return node.clone()\n}\n\nfn itself(node: Node) -> Node {\n    return node.clone()\n}\n\nfn halfway(node: Node) -> Node {\n    return node.clone()\n}\n\nfn name_of(node: Node) -> String {\n    return node.name.clone()\n}\n\nfn larger(one: Node, other: Node) -> Node {\n    if one.size > other.size {\n        return one.clone()\n    }\n    return one.clone()\n}\n\nfn deep(node: Node, depth: i64) -> Node {\n    if depth == 0 {\n        return node.clone()\n    }\n    return deep(node, depth - 1)\n}\n\nfn renamed(mut node: Node) -> String {\n    node.name = f\"z\"\n    return \"b\"\n}\n\nfn hands_on(node: Node) -> Node? {\n    return unless_empty(node)\n}\n\nfn size_or_none(node: Node?) -> i64 {\n    return node?.size ?? 0\n}\n\nfn boxed(keep node: Node) -> Vec[Node] {\n    return [node]\n}\n\nfn main() throws {\n    let mut node = Node { name: f\"n2\", size: 2 }\n    let small = Node { name: f\"n1\", size: 1 }\n    println(unless_empty(node)?.name ?? \"none\")\n    println(itself(node).name)\n    println(name_of(node))\n    println(larger(node, small).size)\n    println(deep(node, 3).name)\n    let size = halfway(node).size\n    let mut nodes: Vec[Node] = [halfway(node)]\n    println(size)\n    nodes.push(itself(node))\n    nodes.push(larger(itself(node), small))\n    nodes.push(deep(small, 2))\n    let holder = Holder { node: itself(small) }\n    println(holder.node.name)\n    let mut names: Vec[String] = [name_of(node)]\n    names.push(name_of(small))\n    match hands_on(node) {\n        null => {},\n        found => nodes.push(found),\n    }\n    let many = Many { nodes: [] }\n    println(many.first(nodes).name)\n    let mut taken = many.first(nodes)\n    taken.name = f\"t\"\n    println(f\"{itself(node).name} {renamed(node)}\")\n    println(f\"{taken.name} {node.name} {nodes.len()} {names.len()} {many.nodes.len()}\")\n    let before = itself(node)\n    node.size = 9\n    println(before.size)\n    let sizes = nodes.iter().map(fn(one) { itself(one) }).collect()\n    println(sizes.len())\n    println(size_or_none(unless_empty(small)))\n    println(size_or_none(itself(small)))\n    println(boxed(itself(small)).len())\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

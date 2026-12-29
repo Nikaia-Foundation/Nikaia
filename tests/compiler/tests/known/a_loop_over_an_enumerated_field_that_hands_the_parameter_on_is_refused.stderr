@@ -1,0 +1,10 @@
+error[NK2305]: `walk` is changed here, inside the loop that lends it.
+  --> tests/a_loop_over_an_enumerated_field_that_hands_the_parameter_on_is_refused.nika:7:26
+   |
+ 6 | 	for (at, rule) in walk.rules.iter().enumerate() {
+   |                    ---------- `walk.rules` is lent to this loop
+ 7 | 		if rule == "hi" { lose(walk, at) }
+   |                          ^^^^ `walk` changes here
+   |
+   = help: Collect what the loop wants to add in a list of its own and add it after the loop with `walk.rules.extend(more)`, or walk `0..<n` with `let n = walk.rules.len()` before the loop.
+1 change to data a view still to be used may point into

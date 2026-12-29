@@ -502,8 +502,8 @@ pub(crate) fn check_core_walk_given(pattern: &Ty, actual: &Ty, parameter: &str) 
                 let mut at: i64 = 0;
                 for one in args.iter() {
                     let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    let held = check_core_walk_given(one, &part, parameter);
-                    if held.is_some() { return std::convert::identity(held); } ::core::mem::drop(held);
+                    let held = check_core_walk_given(one, part, parameter);
+                    if held.is_some() { return std::convert::identity(held); }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 return None;
@@ -519,8 +519,8 @@ pub(crate) fn check_core_walk_given(pattern: &Ty, actual: &Ty, parameter: &str) 
                 let mut at: i64 = 0;
                 for one in each.iter() {
                     let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    let held = check_core_walk_given(one, &part, parameter);
-                    if held.is_some() { return std::convert::identity(held); } ::core::mem::drop(held);
+                    let held = check_core_walk_given(one, part, parameter);
+                    if held.is_some() { return std::convert::identity(held); }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 return None;
@@ -666,8 +666,8 @@ pub(crate) fn check_walk_parts(state: &mut CheckState, world: &CheckWorld<'_, '_
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0);
-            let __keep_38189 = nikaia_std::tether::Keep::new();
-            let options = ledger_function(world, (&__keep_38189).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
+            let __keep_36540 = nikaia_std::tether::Keep::new();
+            let options = ledger_function(world, (&__keep_36540).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into()))).as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.config);

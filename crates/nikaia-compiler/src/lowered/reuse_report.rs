@@ -111,8 +111,7 @@ pub(crate) fn reuse_body(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
                 };
                 for at in rebuild_own_parts(view, &tree, func) {
                     let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    let node = node_key(&part);
-                    reuse_box(walk, view, ledger, facts, around, args, &arms, &tree, &part, node, start);
+                    reuse_box(walk, view, ledger, facts, around, args, &arms, &tree, part, start);
                 }
             },
             Expr::StructLit { name, fields, .. } => {

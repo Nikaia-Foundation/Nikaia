@@ -184,7 +184,7 @@ fn sv_bounded_features(cnf: ref SvCnf) -> SvBoundedFeatures {
 			a += 1
 			continue
 		}
-		let row = cnf.query.atoms[a].row.clone()
+		let row = cnf.query.atoms[a].row
 		a += 1
 		if row.cols.len() < 2 {
 			continue

@@ -691,7 +691,7 @@ fn check_crossings_an_open_type(ty: ref Ty) -> bool sync {
 /// nothing this check can name.
 fn check_crossings_open_holders_typed(mut state: CheckState, world: ref CheckWorld) sync {
 	let depth = state.scope.len()
-	let pending = state.cleanups_pending.clone()
+	let pending = state.cleanups_pending
 	let mut kept: Vec[CheckPendingCleanup] = []
 	let mut open: Vec[CheckPendingCleanup] = []
 	for held in pending {

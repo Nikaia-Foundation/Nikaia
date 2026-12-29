@@ -249,9 +249,9 @@ impl CheckState {
                     match item {
                         Expr::Tuple(parts, _) => {
                             let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if an_open_part(number) { self.open_number_given(world, number, &part, span); } else {
-                                number = self.literals_placed(world, &part, span);
-                                self.open_number_named(number, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1));
+                            if an_open_part(number) { self.open_number_given(world, number, part, span); } else {
+                                number = self.literals_placed(world, part, span);
+                                self.open_number_named(number, format!("{}.{}", name, i));
                             }
                         },
                         _ => {
@@ -313,11 +313,11 @@ impl CheckState {
                 match value {
                     Expr::Tuple(parts, _) => {
                         let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        self.open_tuple_given(world, &inner, &part, &given, span);
+                        self.open_tuple_given(world, &inner, part, given, span);
                     },
                     _ => {
                         let other = self.open_nest_of(nikaia_std::index::or(held.get::<usize>(nikaia_std::count::of(i)).copied(), || -1));
-                        self.open_parts_met(&inner, &Ty::Unknown, &other, &given, span);
+                        self.open_parts_met(&inner, &Ty::Unknown, &other, given, span);
                     },
                 }
                 continue;
@@ -329,7 +329,7 @@ impl CheckState {
                 match value {
                     Expr::Tuple(parts, _) => {
                         let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if self.number_shaped(world, &part) { self.open_number_given(world, number, &part, span); }
+                        if self.number_shaped(world, part) { self.open_number_given(world, number, part, span); }
                     },
                     _ => { },
                 }
@@ -1642,7 +1642,7 @@ impl CheckState {
             if item_held == "" || nikaia_std::index::or(open_walk_seq_of(&pattern.1), || "".into()) != item_held { continue; }
             let arg = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let ty = match found.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let other = self.open_item_parts(world, &arg, span);
+            let other = self.open_item_parts(world, arg, span);
             self.open_parts_met(handed, &element_walked(&on.unseen(), 1), &other, &element_walked(&ty.unseen(), 1), span);
         } } } }
     }
@@ -1677,12 +1677,12 @@ impl CheckState {
             let held = match open_walk_holds(match patterns.get::<usize>(nikaia_std::count::of(earlier)) { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if open_walk_receivers(signature, &held) || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |ty| { open_walk_the_item(ty, &held) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             let arg = match args.get::<usize>(nikaia_std::count::of(earlier)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let parts = self.open_argument_parts(world, &arg, span);
+            let parts = self.open_argument_parts(world, arg, span);
             if parts.is_empty() { continue; }
-            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match open_walk_param_names(world, &lambda).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match open_walk_param_names(world, lambda).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (index, name) = __nikaia_item; 
                 let ty = match types.get::<usize>(nikaia_std::count::of(index)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if !open_walk_the_item(&ty, &held) || self.flow.open_params.contains_key(nikaia_std::index::as_text(&name)) || self.flow.open_pair_params.contains_key(nikaia_std::index::as_text(&name)) { continue; }
+                if !open_walk_the_item(ty, &held) || self.flow.open_params.contains_key(nikaia_std::index::as_text(&name)) || self.flow.open_pair_params.contains_key(nikaia_std::index::as_text(&name)) { continue; }
                 if parts.len() == 1 { self.flow.open_params.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(parts.first().copied(), || -1)); } else { self.flow.open_pair_params.insert(nikaia_std::block::Text::from(name.to_string()), parts.copy_owned()); }
             } } } }
         }

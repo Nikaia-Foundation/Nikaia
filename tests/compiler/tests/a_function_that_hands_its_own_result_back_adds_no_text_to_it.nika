@@ -1,0 +1,81 @@
+// A function that hands back what it answers itself adds no kind of text of
+// its own to its result: the texts its other ways out hand back decide.
+
+enum Layer {
+	Titled { title: String, thin: bool },
+	Over(Layer),
+	Bare,
+}
+
+fn layer_title(layer: Layer) -> String? {
+	return match layer {
+		Layer::Titled { title, .. } => title,
+		Layer::Over(inner) => layer_title(inner),
+		else => null,
+	}
+}
+
+// With `return` in the arms, and a text literal beside.
+fn layer_title_or_dash(layer: Layer) -> String {
+	match layer {
+		Layer::Titled { title, .. } => {
+			return title
+		},
+		Layer::Over(inner) => {
+			return layer_title_or_dash(inner)
+		},
+		else => {
+			return "-"
+		},
+	}
+}
+
+// A side of a `??` is handed back too.
+fn layer_title_within(layer: Layer, depth: i64) -> String? {
+	return match layer {
+		Layer::Titled { title, .. } => title,
+		Layer::Over(inner) => layer_title_within(inner, depth + 1) ?? null,
+		else => null,
+	}
+}
+
+enum Note {
+	Written { words: String },
+	Inside(Note),
+	Blank,
+}
+
+// The same over text made while the program runs.
+fn note_words(note: Note) -> String {
+	return match note {
+		Note::Written { words } => words,
+		Note::Inside(inner) => note_words(inner),
+		else => "blank",
+	}
+}
+
+struct Steps {
+	word: String,
+	left: i64,
+}
+
+impl Steps {
+	fn last_word(self) -> String {
+		if self.left == 0 {
+			return self.word
+		}
+		return Steps { word: self.word, left: self.left - 1 }.last_word()
+	}
+}
+
+fn main() throws {
+	println(layer_title(Layer::Over(Layer::Titled { title: "roof", thin: true })) ?? "none")
+	println(layer_title(Layer::Over(Layer::Bare)) ?? "none")
+	println(layer_title_or_dash(Layer::Over(Layer::Titled { title: "wall", thin: false })))
+	println(layer_title_or_dash(Layer::Over(Layer::Bare)))
+	println(layer_title_within(Layer::Over(Layer::Titled { title: "floor", thin: true }), 0) ?? "none")
+	let count = 3
+	println(note_words(Note::Inside(Note::Written { words: f"{count} words" })))
+	println(note_words(Note::Inside(Note::Blank)))
+	println(Steps { word: "end", left: 2 }.last_word())
+}

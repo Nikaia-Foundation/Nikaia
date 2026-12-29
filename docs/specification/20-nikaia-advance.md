@@ -583,6 +583,8 @@ Every other DSL a library drives accepts its parameters with the **typed
 spread**:
 
 ```nika
+struct Template {}
+
 impl Template {
     // Subject: self (the parsed block) ; Config: the DSL's parameters
     pub fn prepare(self; ...args: Self::dsl) -> Self::dsl {

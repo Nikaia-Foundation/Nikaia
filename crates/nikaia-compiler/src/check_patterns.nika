@@ -405,7 +405,7 @@ impl CheckState {
 	/// The fields of the struct, or of the variant with named fields or with
 	/// none, `key` is; none too where the type keeps its fields to itself.
 	/// `null` where nothing declares it, or where it is something else.
-	fn fields_declared(ref self, world: ref CheckWorld, key: ref String) -> PatternTarget? sync {
+	fn fields_declared(ref self, world: ref CheckWorld, key: String) -> PatternTarget? sync {
 		if self.variant_parts.contains_key(key) {
 			return null
 		}
@@ -526,7 +526,7 @@ impl CheckState {
 		rest: bool,
 		span: ref Span,
 	) sync {
-		let shown = target.key.clone()
+		let shown = target.key
 		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 		let mut unknown = false
 		for each in fields {

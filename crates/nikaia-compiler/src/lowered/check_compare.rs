@@ -508,14 +508,14 @@ pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '
         refused.reserve(traits.iter().size_hint().0); for wanted_trait in traits.iter() {
             if wanted_trait != "Eq" && wanted_trait != "Ord" && wanted_trait != "Hash" && wanted_trait != "Clone" || asking.own.traits.contains_key(nikaia_std::index::as_text(&wanted_trait)) { continue; }
             if wanted_trait == "Hash" {
-                let own_bounds = compare_parameter_bounds(&held, parameters);
+                let own_bounds = compare_parameter_bounds(held, parameters);
                 let shown = held.shown(); #[allow(clippy::redundant_locals)] let own_bounds = own_bounds;
                 if own_bounds.len() == 1 && *unsafe { nikaia_std::proven::read(&own_bounds, (0) as usize) } == "?" {
-                    if asking.hashes(&held) { continue; }
-                    refused.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = shown] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` needs a `Hash` here, but `{}` isn't one.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter, __nikaia_f2 = shown] 174 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` declares `[{}: Hash]`, so the type passed has to hash, and `{}` doesn't: a float has no equality to hash by, and a type with its own `impl Eq` hashes only with an `impl Hash`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], Some(String::from("Pass a type that hashes: a number, `String`, `bool`, `scalar`, or a tuple, list or option of those."))));
+                    if asking.hashes(held) { continue; }
+                    refused.push(check_refusal("NK1164", span, format!("`{}` needs a `Hash` here, but `{}` isn't one.", key, shown), vec![format!("`{}` declares `[{}: Hash]`, so the type passed has to hash, and `{}` doesn't: a float has no equality to hash by, and a type with its own `impl Eq` hashes only with an `impl Hash`.", key, parameter, shown)], Some(String::from("Pass a type that hashes: a number, `String`, `bool`, `scalar`, or a tuple, list or option of those."))));
                     continue;
                 }
-                if nikaia_std::list::contains(&own_bounds, &"Hash") { continue; }
+                if nikaia_std::list::contains(&own_bounds, &"Hash") { continue; } ::core::mem::drop(own_bounds);
                 let shown = match held {
                     Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
                     _ => shown,
@@ -524,15 +524,15 @@ pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '
                 continue;
             }
             if wanted_trait == "Clone" {
-                if asking.clones(&held, parameters) { continue; }
+                if asking.clones(held, parameters) { continue; }
                 let shown = held.shown();
                 refused.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = shown] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` needs a `Clone` here, but `{}` isn't one.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter, __nikaia_f2 = shown] 115 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` declares `[{}: Clone]`, so the type passed has to copy, and `{}` can't: a task's handle and a lock are never copied.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], Some(String::from("Pass a type that copies, or hand the value itself to a function without the bound."))));
                 continue;
             }
             let ordered = wanted_trait == "Ord";
             let mut met = false;
-            let own_bounds = compare_parameter_bounds(&held, parameters);
-            if own_bounds.len() == 1 && *unsafe { nikaia_std::proven::read(&own_bounds, (0) as usize) } == "?" { if ordered { met = asking.orders(&held); } else { met = asking.totally(&held); } } else { for own in own_bounds.iter() { if own == "Ord" || !ordered && (own == "Eq" || own == "Hash") { met = true; } } }
+            let own_bounds = compare_parameter_bounds(held, parameters);
+            if own_bounds.len() == 1 && *unsafe { nikaia_std::proven::read(&own_bounds, (0) as usize) } == "?" { if ordered { met = asking.orders(held); } else { met = asking.totally(held); } } else { for own in own_bounds.iter() { if own == "Ord" || !ordered && (own == "Eq" || own == "Hash") { met = true; } } } ::core::mem::drop(own_bounds);
             if met { continue; }
             let shown = held.shown();
             let mut what: &'static str = "an equality that is an equivalence";

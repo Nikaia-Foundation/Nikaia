@@ -1,0 +1,113 @@
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:10:1
+    |
+ 10 | struct Named {
+    | ^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:18:1
+    |
+ 18 | impl Shelf[str] {
+    | ^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:24:1
+    |
+ 24 | impl Holds[str] for Named {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:30:1
+    |
+ 30 | comptime WORD: str = "word"
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:33:2
+    |
+ 33 | 	entry rule top -> str = w:text("a"+) eof -> { w }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:34:19
+    |
+ 34 | 	rule Cut(n: i64, raw: str) -> i64 = "" -> { n }
+    |                   ^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:37:1
+    |
+ 37 | fn lent(text: ref str) -> i64 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:42:2
+    |
+ 42 | 	let one: str = "a"
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:43:2
+    |
+ 43 | 	let many: Vec[str] = []
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:44:2
+    |
+ 44 | 	let maybe: str? = null
+    |  ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:45:2
+    |
+ 45 | 	comptime TWO: str = "b"
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:46:2
+    |
+ 46 | 	let say = fn(x: str) { x.bytes.len() }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+error[NK1135]: There's no type called `usize`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:47:2
+    |
+ 47 | 	let count = fn(x: usize) { x }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia's integers are `int` and the fixed widths `i64`, `i32`, `u8`, `u32` and `u64` (Part I 2.2); Rust's other widths are written only in an `extern "C"` declaration.
+    = help: Write `int` for an ordinary number, or the fixed width that holds the values.
+error[NK1135]: There's no type called `str`.
+   --> tests/text_written_str_is_refused_wherever_a_type_is_written.nika:49:3
+    |
+ 49 | 		let inner: str = "c"
+    |   ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a `String`, and the compiler works out where a view of it is enough; `str` is written only in an `extern` declaration (Part I 2.2).
+    = help: Write `String`.
+14 type errors

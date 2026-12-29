@@ -2649,13 +2649,13 @@ pub(crate) fn keeps_a_declared_copy(ty: &Ty, own: &Ledger, library: &Ledger) -> 
 
 pub(crate) fn keeps_a_copy_type(ty: &Ty, copies: &collections::BTreeSet<String>) -> bool { keeps_copied_field(ty, copies) }
 
-pub(crate) fn keeps_type_name(ty: &Ty) -> Option<String> {
+pub(crate) fn keeps_type_name(ty: &Ty) -> Option<&str> {
     let mut ty = ty;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() { Some(nikaia_std::block::Text::from(name.to_string())) } else { None } },
+        Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() { Some(name) } else { None } },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => None,
     }
@@ -3192,7 +3192,7 @@ pub(crate) fn keeps_a_whole_copy(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
                     Stmt::Expr(e) => match keeps_a_pushed_copy(view, e, &element, places) { Some(__nikaia_value) => __nikaia_value, None => return None },
                     _ => return None,
                 };
-                if place.is_some() && place.as_deref().unwrap() != into { return None; }
+                if place.is_some() && ::core::convert::AsRef::<str>::as_ref(&(place.as_deref().unwrap())) != ::core::convert::AsRef::<str>::as_ref(&(into)) { return None; }
                 place = Some(into);
             }
             return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = match place { Some(__nikaia_value) => __nikaia_value, None => return None }, __nikaia_f2 = element] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}:{}:{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
@@ -3583,7 +3583,7 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
                 for at in 0..a.ty.generics.len() as i64 { each.push(unsafe { nikaia_std::proven::read(&a.ty.generics, (at) as usize) }.is_view || code_lends_at(view.words, &a.ty, at)); }
                 code_lends.insert(view.text(a.name), each);
             }
-            let mut context = KeepsBody { parameters: parameters.copy_owned(), every_parameter: parameters.copy_owned(), lent, fields, returns_a_view, text_views: args.iter().filter(move |&a| { a.ty.is_view && !a.ty.either && !a.ty.is_nullable && !a.ty.is_slice && !a.ty.is_tuple && (*a.ty.code).is_none() && view.text(a.ty.name) == "String" }).map(move |a| { view.text(a.name) }).collect(), result: (ret_type).as_ref(), hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, written_keeps: args.iter().filter(|&a| { a.keep }).map(move |a| { view.text(a.name) }).collect(), literals_lend, lasting: keeps_lasting(view, args), lent_bytes, filled: args.iter().filter(|&a| { a.mutable }).map(move |a| { (view.text(a.name), written_ty(view.words, view.aliases, &a.ty)) }).collect(), view };
+            let mut context = KeepsBody { parameters: parameters.copy_owned(), every_parameter: parameters, lent, fields, returns_a_view, result: (ret_type).as_ref(), hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, written_keeps: args.iter().filter(|&a| { a.keep }).map(move |a| { view.text(a.name) }).collect(), literals_lend, lasting: keeps_lasting(view, args), lent_bytes, filled: args.iter().filter(|&a| { a.mutable }).map(move |a| { (view.text(a.name), written_ty(view.words, view.aliases, &a.ty)) }).collect(), view };
             let uses = uses_in(body, view.words, &mut *holes_of, &context, ledger, library);
             #[allow(unused_mut)] let mut counted: Vec<String> = vec![];
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match plain_bytes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { uses.kept.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {

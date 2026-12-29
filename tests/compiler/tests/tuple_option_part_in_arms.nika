@@ -39,7 +39,7 @@ fn early(x: bool, t: String) -> (i32, String?) {
 fn bare(x: String?) -> String? {
     return match x {
         null => null,
-        s => s.clone(),
+        s => s,
     }
 }
 fn literal(x: i32) -> (i32, String?) {

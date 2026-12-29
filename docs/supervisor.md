@@ -1340,6 +1340,13 @@ own driver run:
   file, `nikaia registry check`, `nikaia publish`, the index repository's
   workflows, the pages on packages.nikaia-lang.org), in the order of their
   `Needs`. The secrets and the write access are the owner's to plug in.
+* **Copies lane, `docs/briefs/copies/`** (owner, 2026-12-24): the issues
+  labelled `copies`: copies a `.nika` file writes that Nikaia does not need,
+  their recognition by NK1350, their removal by `nikaia fix`, and the defects
+  that force such a copy today. The other issues on views, ownership and
+  lending stay the bug lane's. They run in the order of their `Needs`; the
+  session sets a `blocked` step to `ready` once what it waits for is closed.
+  No version raise (`--no-bump`).
 * **Nik lane, `docs/briefs/nik/`** (owner, 2026-12-24): the issues labelled
   `nik`: the mascots by the fire on the home page, their landscape on `/nik/`
   (both `website/assets/nik/`, opened by `website/assets/js/nik.js`) and the

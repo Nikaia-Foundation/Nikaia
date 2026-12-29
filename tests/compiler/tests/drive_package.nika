@@ -61,7 +61,7 @@ struct Bench {
 
 // One `--package-using` with ARGS: its lines, the steps run and what origin has.
 fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
-	let work = bench.work.clone()
+	let work = bench.work
 	println(f"== {title}")
 	sh(work, "rm -f bin/ran")
 	let build = if sh(work, "cat bin/build") == "false" { "false" } else { "true" }

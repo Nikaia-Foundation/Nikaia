@@ -193,7 +193,7 @@ impl CheckState {
             }
         }
         if self.borrowing_self && check_references_is_self(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want) {
-            self.a_change_noted("self");
+            self.a_change_noted("self", "self");
             self.facts.mut_args.insert(id_of(given_expr) as i64);
             self.facts.reborrowed_args.insert(id_of(given_expr) as i64);
             return true;
@@ -203,7 +203,7 @@ impl CheckState {
         if !(read_only || self.fits_through_deref(world, found, want) || (viewed || self.a_part_proved_in_place(world, given_expr)) && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
         if !viewed && self.a_name_that_changes(world, given_expr) {
             let handed_on: Option<String> = self.rooted_at(world, given_expr);
-            if handed_on.is_some() { self.a_change_noted(nikaia_std::index::or(handed_on.as_deref(), || "")); }
+            if handed_on.is_some() { self.a_change_noted(nikaia_std::index::or(handed_on.as_deref(), || ""), &self.changed_place(world, nikaia_std::index::or(handed_on.as_deref(), || ""), given_expr)); }
             check_narrow_lent_on(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);
             return true;
@@ -211,7 +211,7 @@ impl CheckState {
         let root: Option<String> = self.rooted_at(world, given_expr);
         if root.is_some() {
             let changed: String = nikaia_std::index::or(root, || "".into());
-            self.a_changed_binding_says_mut(&changed, "handed to a `mut` parameter here", check_span_at(world, given_expr, span));
+            self.a_changed_binding_says_mut(&changed, &self.changed_place(world, &changed, given_expr), "handed to a `mut` parameter here", check_span_at(world, given_expr, span));
         }
         check_narrow_handed(&mut *self, world, given_expr, span.start as i64);
         check_narrow_written_through(&mut *self, given_expr);
@@ -239,7 +239,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_text_parameter_lacks_mut(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty, want: &Ty, span: &Span) -> bool {
         let name = match self.a_lent_text_parameter(world, given, found, want) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.a_changed_binding_says_mut(&name, "handed to a `mut` parameter here", check_span_at(world, given, span));
+        self.a_changed_binding_says_mut(&name, &name, "handed to a `mut` parameter here", check_span_at(world, given, span));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

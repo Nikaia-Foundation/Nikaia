@@ -196,7 +196,7 @@ fn main() throws {
         println("usage: nikaia run scripts/batch.nika -- DIR [--tokens BRIEF TOKENS CALLS [READ WRITE OUT]]")
         process::exit(2)
     }
-    let dir = args[1].clone()
+    let dir = args[1]
     // DIR and the files beside its briefs lie below the working directory.
     if !path::is_below(dir) || !process::is_operand(dir) {
         println(f"refused: {dir} is not a relative path below the working directory, or reads as an option")

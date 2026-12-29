@@ -1,0 +1,36 @@
+// Where a call's handed-back copy stands directly as a side of a comparison,
+// `f(node) == "n1"`, it is only read there: `nikaia fix` deletes the copy in
+// the function and writes none at the comparison, for a text, a struct and a
+// list; a name that is kept still gets its `.clone()` (ADR-views-v5 D12).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Leaf {\n    name: String,\n}\n\nstruct Node {\n    name: String,\n    leaf: Leaf,\n    list: Vec[i64],\n}\n\nimpl Node {\n    fn titled(self) -> String {\n        return self.name.clone()\n    }\n}\n\nfn name_beside(node: Node) -> String {\n    return node.name.clone()\n}\n\nfn leaf_beside(node: Node) -> Leaf {\n    return node.leaf.clone()\n}\n\nfn list_beside(node: Node) -> Vec[i64] {\n    return node.list.clone()\n}\n\nfn main() throws {\n    let node = Node { name: f\"n{1}\", leaf: Leaf { name: f\"l{1}\" }, list: [1, 2] }\n    let other = Leaf { name: f\"l{1}\" }\n    let shown = name_beside(node)\n    println(shown)\n    if name_beside(node) == \"n1\" {\n        println(\"a literal\")\n    }\n    println(\"n2\" > name_beside(node))\n    println(node.titled() != other.name)\n    println(leaf_beside(node) == other)\n    println(list_beside(node) == [1, 2])\n    println(name_beside(node) == name_beside(node))\n    let mut names: Vec[String] = []\n    let kept = name_beside(node)\n    names.push(kept)\n    println(names.len())\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

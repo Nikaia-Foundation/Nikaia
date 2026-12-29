@@ -210,7 +210,7 @@ pub(crate) fn view_ends_readers(state: &CheckState, world: &CheckWorld<'_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn view_ends_a_plain_let(state: &CheckState, value: &Expr, holder: bool) -> bool {
     let ty = match state.facts.let_types.get(&node_key(value)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    a_copy_by_value(&ty) || match ty {
+    a_copy_by_value(ty) || match ty {
         Ty::Named { name, view, .. } => { let view = *view; !view && name == "String" && (!holder || view_ends_makes_a_text(value)) },
         _ => false,
     }

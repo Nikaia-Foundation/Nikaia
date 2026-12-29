@@ -168,10 +168,25 @@ fn fix_planned(
 			broke: false,
 			asked: edit.text.clone(),
 		}]
+		let mut unplaced = false
 		for part in edit.also {
 			let mut start = part.span.start as i64
 			let mut text = part.text.clone()
 			let mut broke = false
+			if part.line == -2 {
+				let placed = fix_ref_of(source, part.text, start, part.span.end as i64)
+				if placed == null { unplaced = true }
+				parts.push(FixEdit {
+					start: placed ?? 0,
+					end: (placed ?? 0).saturating_add(4),
+					text: "",
+					code: shown.code.clone(),
+					group: group,
+					broke: false,
+					asked: "",
+				})
+				continue
+			}
 			if part.line >= 0 && start <= size {
 				let from = fix_blanks_before(source, start)
 				if from > 0 && source.bytes[from - 1] != 10 {
@@ -193,7 +208,7 @@ fn fix_planned(
 				asked: part.text.clone(),
 			})
 		}
-		if parts.iter().any(fn(one) { one.start > one.end || one.end > size }) {
+		if unplaced || parts.iter().any(fn(one) { one.start > one.end || one.end > size }) {
 			continue
 		}
 		// A finding said twice (a file of a package checked with another)
@@ -359,6 +374,26 @@ fn fix_line_of(source: String, at: i64) -> i64 sync {
 		}
 	}
 	return line
+}
+
+// Where the `ref ` before the type of the parameter `name` stands, from `a` to
+// `b`, or nothing where that is not one place.
+fn fix_ref_of(source: String, name: String, a: i64, b: i64) -> i64? sync {
+	let head = fix_cut(source, a, b) ?? return null
+	let written = f"{name}: ref "
+	let pieces = head.split(written).collect()
+	let mut found: i64? = null
+	let mut at = a
+	for piece in pieces.iter().take(pieces.len() - 1) {
+		at = at.saturating_add(piece.bytes.len() as i64)
+		let before = piece.scalars.last() ?? ' '
+		if !before.is_alphanumeric() && before != '_' {
+			if found != null { return null }
+			found = at.saturating_add(name.bytes.len() as i64).saturating_add(2)
+		}
+		at = at.saturating_add(written.bytes.len() as i64)
+	}
+	return found
 }
 
 // The bytes `a` to `b` of `source`, or nothing where they do not fall

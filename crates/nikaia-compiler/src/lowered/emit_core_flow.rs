@@ -309,8 +309,8 @@ impl EmitState {
             _ => return None,
         };
         let handed: Ty = match code {
-            Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); nikaia_std::index::or(match result.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); nikaia_std::index::or(match result {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, || Ty::Unknown) },
             _ => Ty::Unknown,
@@ -426,7 +426,7 @@ impl EmitState {
         let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
         for each in mutable.iter() {
             let each = *each;
-            if !copied && !own.contains(&each) { changed.push(each.copy_owned()); }
+            if !copied && !own.contains(&each) { changed.push(each); }
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
@@ -449,8 +449,8 @@ impl EmitState {
                 let channel = self.channel_of(world, &thrown, true, "'_", "'_", false);
                 crosses = !pauses && self.emit_walk_crosses(world, node_key(node), &thrown);
                 if crosses { out.push("{ (|| "); }
-                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = channel] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "-> {}<_, {}> ", __nikaia_f0, __nikaia_f1));
-                failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: thrown.copy_owned(), ..inside_scope };
+                out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
+                failing_scope = EmitScope { channel, fails_with: thrown.copy_owned(), ..inside_scope };
             } else if self.facts.lambda_params_by_use.contains_key(&node_key(node)) {
                 let handed = nikaia_std::index::or(said, || "_".into());
                 out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = handed] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "-> {}<{}, std::boxed::Box<dyn std::error::Error>> ", __nikaia_f0, __nikaia_f1));
@@ -525,7 +525,7 @@ impl EmitState {
         let mut changed: Vec<winnow_grammar::Symbol> = vec![];
         for each in scope.changed.iter() {
             let each = *each;
-            if !params.contains(&each) { changed.push(each.copy_owned()); }
+            if !params.contains(&each) { changed.push(each); }
         }
         k = 0;
         for p in params.iter() {
@@ -693,8 +693,9 @@ impl EmitState {
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = compared] 29 + nikaia_std::block::room(__nikaia_f0), ")) {{ (__left, __right) => {} }})", __nikaia_f0));
             return Ok(());
         }
-        let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs) || self.emit_flow_lends_from_a_map(lhs) || self.emit_flow_lends_from_a_map(rhs);
-        if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(&site) {
+        let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs);
+        let of_a_buffer_or_an_option = kept_side || self.a_narrowed_name(lhs) || self.a_narrowed_name(rhs);
+        if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && of_a_buffer_or_an_option && self.facts.text_equalities.contains(&site) {
             let symbol = binary_op(&op);
             out.push("::core::convert::AsRef::<str>::as_ref(&(");
             self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
@@ -1850,9 +1851,9 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple133053| {
-        let (name, spelled) = __nikaia_tuple133053;
-        if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = spelled] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1) }
+    names.iter().zip(types.iter()).map(|__nikaia_tuple131756| {
+        let (name, spelled) = __nikaia_tuple131756;
+        if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }
 

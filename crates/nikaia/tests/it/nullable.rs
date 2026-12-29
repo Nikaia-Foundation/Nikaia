@@ -1671,7 +1671,7 @@ fn second() throws {
 /// `Some` (#648; rustc refused the tail before).
 #[test]
 fn a_plain_tail_is_returned_as_a_nullable() {
-    let source = r#"fn first(s: ref String) -> String? {
+    let source = r#"pub fn first(s: ref String) -> String? {
     let at = s.find(":") ?? return null
     s.before(at.start).clone()
 }

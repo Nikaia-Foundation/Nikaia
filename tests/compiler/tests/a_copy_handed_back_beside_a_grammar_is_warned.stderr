@@ -1,0 +1,8 @@
+warning[NK1350]: `past_the_least` hands back a copy of `counted`, and every caller only reads it.
+   --> tests/a_copy_handed_back_beside_a_grammar_is_warned.nika:11:16
+    |
+ 11 | 	return counted.clone()
+    |                ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `counted`.

@@ -947,7 +947,7 @@ fn outlined(tree: ref Tree) -> Vec[Outlined] {
 			heads.push((node.name?.clone() ?? "", owned, node.line, node.last - node.line + 1))
 			continue
 		}
-		let name = node.name?.clone() ?? ""
+		let name = node.name ?? ""
 		if shape.kind == "Import" && name.starts_with("std::") {
 			foreign.insert(last_parts(name, 1), true)
 		}

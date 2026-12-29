@@ -1,0 +1,35 @@
+// `nikaia fix` deletes the copy a function hands back out of a nested loop, of
+// a piece of a text, and of the element its caller's loop walks; the program
+// then checks with no `NK1350` and prints what it did (#4980).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Cell {\n    text: String,\n    kind: i64,\n}\n\nstruct Row {\n    cells: Vec[Cell],\n}\n\nfn found(rows: Vec[Row], kind: i64) -> String? {\n    for row in rows {\n        for c in row.cells {\n            if c.kind == kind {\n                return c.text.clone()\n            }\n        }\n    }\n    return null\n}\n\nfn past_the_prefix(p: String) -> String? {\n    let head = p.strip_prefix(\"n\") ?? return null\n    return head.clone()\n}\n\nfn named(c: ref Cell) -> String? {\n    if c.kind == 0 {\n        return null\n    }\n    return c.text.clone()\n}\n\nfn main() throws {\n    let rows = [Row { cells: [Cell { text: f\"n{1}\", kind: 1 }, Cell { text: f\"n{2}\", kind: 0 }] }]\n    println(found(rows, 1) ?? \"none\")\n    for row in rows {\n        for c in row.cells {\n            let rest = past_the_prefix(c.text) ?? continue\n            let name = named(c)\n            println(f\"{rest} {name ?? \"none\"}\")\n        }\n    }\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

@@ -284,7 +284,11 @@ fn check_core_call_on_fallback(
 
 /// **Whether a type holds nothing the program declares**, so comparing two of
 /// its values runs none of the program's code. `false` where that is not known.
-fn check_core_call_on_outside(state: ref CheckState, world: ref CheckWorld, on: ref Ty) -> bool sync {
+fn check_core_call_on_outside(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+) -> bool sync {
 	match on {
 		Ty::Named { name, args, .. } => {
 			if world.own.types.contains_key(name) || state.type_parameters.contains_key(name) {
@@ -566,7 +570,16 @@ fn check_core_call_on_undescribed[H: CheckHost](
 			else => on.clone(),
 		}
 	}
-	let compared: Ty? = check_core_call_on_compared(state, world, host, on, receiver, args, entry, span)
+	let compared: Ty? = check_core_call_on_compared(
+		state,
+		world,
+		host,
+		on,
+		receiver,
+		args,
+		entry,
+		span,
+	)
 	if compared != null {
 		return compared ?? Ty::Unknown
 	}
@@ -2724,10 +2737,10 @@ fn check_core_call_on_member(
 			|| entry == "contains_key"
 			|| entry == "remove"
 			|| entry == "entry") {
-				check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span)
-			} else if key == "Entry::or_insert" {
-				check_core_call_on_member_one(state, world, key, bound, args, found, 0, "V", span)
-			}
+		check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span)
+	} else if key == "Entry::or_insert" {
+		check_core_call_on_member_one(state, world, key, bound, args, found, 0, "V", span)
+	}
 }
 
 /// **A method call the ledger describes**: reached, asked whether it changes,
@@ -2964,7 +2977,7 @@ fn check_core_call_on_described[H: CheckHost](
 		let changed: String = state.flow.receiver_name?.clone() ?? ""
 		let takes = check_core_call_on_takes(state, world, contract)
 		if contract.mutates || takes {
-			state.a_change_noted(changed)
+			state.a_change_noted(changed, changed)
 		}
 	}
 	// **A method that walks a produced sequence consumes it** (ADR-105 D2).
@@ -3400,7 +3413,7 @@ fn check_core_call_on_described[H: CheckHost](
 			state.no_number_has_this_method(named, entry, span)
 		}
 	}
-	let key: String = resolved.key.clone()
+	let key: String = resolved.key
 	let contract = resolved.contract
 	// **An array of plain values for a list's `extend` is copied in one run**
 	// (#3078, as a written-out list is, #3072): `out.extend(w.to_be_bytes())`
@@ -3916,7 +3929,7 @@ fn check_core_call_on_raced(
 	state.flow.settled_methods.remove(written)
 	state.flow.pausing_methods.insert(written)
 	state.a_call_that_may_pause(key, true, false, span)
-	let function = state.current?.clone() ?? ""
+	let function = state.current ?? ""
 	check_core_async_fails(
 		state,
 		span,
@@ -4314,7 +4327,7 @@ fn check_core_call_on[H: CheckHost](
 			span,
 		)
 		let own = integer_named(result) ?? ""
-		let callee = state.facts.method_callees[id_of(receiver) as i64]?.clone() ?? ""
+		let callee = state.facts.method_callees[id_of(receiver) as i64] ?? ""
 		// **A method only an `i64` has asks the number for one** (ADR-285 D24,
 		// #5393): a trait of the program's, whose `impl` for `i64` this is.
 		if callee != "" && resolve_method(world, f"i32::{entry}") == null {
@@ -4513,7 +4526,7 @@ fn check_core_safe_call_mut_entry(
 		Expr::Index { base, .. } => {
 			let path = dotted_path(world, base) ?? return
 			let parts: Vec[ref String] = path.split(".").collect()
-			let root = parts[0].clone()
+			let root = parts[0]
 			let found = state.binding(root) ?? return
 			if found.without_mut == null {
 				let mut lend: String = "&mut "
@@ -4522,7 +4535,12 @@ fn check_core_safe_call_mut_entry(
 				}
 				state.facts.mut_reaches.insert(id_of(receiver) as i64, lend)
 			} else {
-				state.a_changed_binding_says_mut(root, "the entry is changed here", span.clone())
+				state.a_changed_binding_says_mut(
+					root,
+					state.changed_place(world, root, base),
+					"the entry is changed here",
+					span.clone(),
+				)
 			}
 		},
 		else => {},
@@ -5037,7 +5055,7 @@ fn check_core_call_on_own_kept_as_a_view(
 		if asked
 			&& (own_text
 					|| !check_core_call_on_lends_a_local(state, world, receiver, args[i])
-						&& check_core_call_on_own_value(state, world, args[i], have, want)) {
+					&& check_core_call_on_own_value(state, world, args[i], have, want)) {
 			let said = spoken_in(
 				f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
 				have,

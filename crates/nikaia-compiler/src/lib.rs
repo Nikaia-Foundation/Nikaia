@@ -165,6 +165,7 @@
     clippy::redundant_closure_call,
     clippy::unwrap_or_default,
     clippy::manual_map,
+    clippy::manual_find,
     clippy::needless_return,
     clippy::needless_question_mark,
     clippy::redundant_closure,

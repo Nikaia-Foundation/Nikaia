@@ -1,0 +1,55 @@
+fix: TMP/main.nika:15: NK1350: deleted `.clone()`
+TMP/main.nika:22: NK1350: deleted `.clone()`
+TMP/main.nika:40: NK1350: inserted `.clone()`
+struct Leaf {
+    name: String,
+}
+
+struct Node {
+    name: String,
+    leaf: Leaf,
+}
+
+fn made(name: String) -> Node {
+    return Node { name: f"{name}!", leaf: Leaf { name: f"l{name}" } }
+}
+
+fn name_of_made(node: Node) -> String {
+    return node.name
+}
+
+fn leaf_of_made(node: Node) -> Leaf? {
+    if node.name.is_empty() {
+        return null
+    }
+    return node.leaf
+}
+
+fn long_name(text: String) -> bool {
+    return text.bytes.len() > 3
+}
+
+fn main() throws {
+    let word = f"n{1}"
+    if name_of_made(made(word)) == "n1!" {
+        println("compared")
+    }
+    println(f"in a text: {name_of_made(made(word))}")
+    println(name_of_made(made(word)))
+    println(leaf_of_made(made(word)) == null)
+    println(leaf_of_made(made(word))?.name ?? "none")
+    println(long_name(name_of_made(made(word))))
+    println(name_of_made(made(word)).bytes.len())
+    let kept = name_of_made(made(word)).clone()
+    println(kept)
+}
+check: Checked TMP/main.nika
+same output: true
+compared
+in a text: n1!
+n1!
+false
+ln1
+false
+3
+n1!

@@ -1,0 +1,54 @@
+// #5494: `str` is no type a program writes (Part I 2.2), and neither is one
+// of Rust's other integer widths: `NK1135` once at each place a type is
+// written, a lambda's parameter, a `comptime`, an `impl`'s target, a trait's
+// argument, a grammar rule and a block inside an operand included, and
+// nothing that follows from it.
+trait Holds[T] {
+	fn held(ref self) -> i64
+}
+
+struct Named {
+	name: str,
+}
+
+struct Shelf[T] {
+	item: T,
+}
+
+impl Shelf[str] {
+	fn one(ref self) -> i64 {
+		return 1
+	}
+}
+
+impl Holds[str] for Named {
+	fn held(ref self) -> i64 {
+		return 2
+	}
+}
+
+comptime WORD: str = "word"
+
+grammar Words {
+	entry rule top -> str = w:text("a"+) eof -> { w }
+	rule Cut(n: i64, raw: str) -> i64 = "" -> { n }
+}
+
+fn lent(text: ref str) -> i64 {
+	return text.bytes.len()
+}
+
+fn main() throws {
+	let one: str = "a"
+	let many: Vec[str] = []
+	let maybe: str? = null
+	comptime TWO: str = "b"
+	let say = fn(x: str) { x.bytes.len() }
+	let count = fn(x: usize) { x }
+	let sum = 1 + {
+		let inner: str = "c"
+		inner.bytes.len()
+	}
+	println(f"{one} {many.len()} {maybe ?? "none"} {TWO} {say("d")} {count(1)} {sum}")
+	println(lent(WORD))
+}

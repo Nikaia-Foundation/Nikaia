@@ -616,10 +616,7 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
     if !contract.touches_known { return CheckWalksDoor::NotADoor; }
     let mut reaches: Vec<Reached> = vec![];
     for touch in contract.touches.iter() {
-        let on_self = nikaia_std::index::or(match touch.parameter.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
+        let on_self = nikaia_std::index::or(touch.parameter.as_deref(), || "");
         if on_self == "self" { reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) }); } else if touch.parameter.is_none() {
             reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: match touch.named.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1459,7 +1456,7 @@ impl CheckState {
         let alias = match self.facts.code_aliases.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
         if alias.parameter { return if at_once.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = alias.caller, __nikaia_f1 = alias.origin] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { 3 } else { 2 }; }
         let closure = match self.facts.let_lambdas.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return 5 };
-        if self.facts.let_kept_lambdas.contains(&node_key(&closure)) { 6 } else { 5 }
+        if self.facts.let_kept_lambdas.contains(&node_key(closure)) { 6 } else { 5 }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

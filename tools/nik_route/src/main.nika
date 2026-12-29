@@ -297,7 +297,7 @@ fn owner(said: json::Value, file: String) -> Function {
 // The last part of a path.
 fn base(path: String) -> String {
 	let parts: Vec[String] = path.split("/").collect()
-	return parts[parts.len() - 1].clone()
+	return parts[parts.len() - 1]
 }
 
 struct Page {
@@ -410,7 +410,7 @@ fn main() throws {
 	let mut from = 0
 	let ran = walks_of(walks[0].file)
 	for walk in walks {
-		let name = walk.name.clone()
+		let name = walk.name
 		if several { from += 10000 }
 		add(page, walk, from, if several { base(name) } else { "" })
 	}

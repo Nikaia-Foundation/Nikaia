@@ -334,7 +334,7 @@ impl EmitState {
 							let mut params: Vec[String] = []
 							let mut handed: Vec[String] = []
 							for i in 0..<walk.grammar_value_names.len() {
-								let name = walk.grammar_value_names[i].clone()
+								let name = walk.grammar_value_names[i]
 								if name != x && emit_mentions(world, cond, name) {
 									// a value of the input's lifetime: the
 									// function names none

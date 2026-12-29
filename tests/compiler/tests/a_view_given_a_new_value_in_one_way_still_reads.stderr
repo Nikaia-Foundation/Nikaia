@@ -1,0 +1,14 @@
+error[NK2305]: `push` gets `own`, but `v` still reads its text afterwards.
+   --> tests/a_view_given_a_new_value_in_one_way_still_reads.nika:23:13
+    |
+ 21 | 		v = ViewNvo { row: own }
+    |   - `v` may be the text of `own`
+    ...
+ 23 | 		kept.push(own)
+    |             ^^^ `push` keeps `own` and may change or discard it
+    ...
+ 28 | 	println(f"{v.row.name} {kept[0].name}")
+    |             - `v` is read here
+    |
+    = help: Use `v` first, or hand `push` a copy: `push(own.clone())`.
+1 change to data a view still to be used may point into

@@ -244,6 +244,14 @@ impl EmitState {
             _ => true,
         }
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_narrowed_name(&self, node: &Expr) -> bool {
+        match node {
+            Expr::Variable(_, _) => self.facts.narrowed_reads.contains_key(&node_key(node)),
+            _ => false,
+        }
+    }
     pub(crate) fn emit_stmt_a_kept_whole(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, arg: &Expr) -> bool {
         if !self.emit_stmt_a_kept_name(world, walk, arg) { return false; }
         let name = match arg {
@@ -495,8 +503,8 @@ impl EmitState {
             if ending && here.is_value() {
                 let mut at = st;
                 if walk.async_declared != "" {
-                    let cell = nikaia_std::block::Text::from(walk.async_declared.to_string());
-                    let declared = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cell, __nikaia_f1 = emit_stmt_rest_kind(&cell)] 16 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "let {} = {}::new(); ", __nikaia_f0, __nikaia_f1);
+                    let cell = &walk.async_declared;
+                    let declared = format!("let {} = {}::new(); ", cell, emit_stmt_rest_kind(cell));
                     match nikaia_std::text::find_first(&out.buf, &declared) {
                         None => { },
                         Some(found) => { if (out.buf.before(found.start).as_bytes().len() as i64) >= st { at = out.buf.before(found.end).as_bytes().len() as i64; } },

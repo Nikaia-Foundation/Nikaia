@@ -1,0 +1,2 @@
+exit 0
+warning[NK1350]: `closed` hands back a copy of `node`, and every caller only reads it.

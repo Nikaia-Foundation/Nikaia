@@ -416,7 +416,7 @@ pub(crate) fn given_up_receiver(receiver: &Expr, method: &str, facts: &CheckFact
     if given_up_is(receiver, facts, ask, &found) || given_up_part(receiver, facts, ask, &found) {
         let node = node_key(receiver);
         let taken = facts.consumed_last_uses.contains(&node) || given_up_takes(node, facts, ask);
-        if facts.mut_receivers.contains(&node) || !vc_methods_all(method, false, ask) { found.changed = Some(found.top); } else if taken { found.lends = false; }
+        if facts.mut_receivers.contains(&node) || !vc_methods_all(method, id_of(receiver) as i64, false, ask) { found.changed = Some(found.top); } else if taken { found.lends = false; }
     }
     given_up_read(receiver, facts, ask, &mut &mut *holes_of, found);
 }

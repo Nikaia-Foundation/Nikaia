@@ -1,0 +1,33 @@
+// A function the grammar's own code calls is judged by callers that are not
+// looked into, so its copy is not named: in a rule's action, and in the step
+// of a fold (#4980).
+
+struct Measured {
+	name: String,
+	size: i64,
+}
+
+fn as_measured(measured: Measured) -> Measured {
+	return measured.clone()
+}
+
+fn as_folded(measured: Measured) -> Measured {
+	return measured.clone()
+}
+
+grammar Measures {
+	rule number -> i64 = n:dec[i64](digit+) ","? -> { n }
+	entry rule one -> Measured = n:dec[i64](digit+) eof -> {
+		as_measured(Measured { name: "one", size: n })
+	}
+	entry rule all -> Measured = m:fold(number, Measured { name: "all", size: 0 }, fn(acc, n) { as_folded(Measured { name: "all", size: acc.size + n }) }) eof -> {
+		m
+	}
+}
+
+fn main() throws {
+	let one = Measures::one("2") catch { Measured { name: "none", size: 0 } }
+	let all = Measures::all("1,2,3") catch { Measured { name: "none", size: 0 } }
+	println(f"{as_measured(one).name} {one.size}")
+	println(f"{as_folded(all).name} {all.size}")
+}

@@ -1,0 +1,15 @@
+// A deep part handed back is a view of the parameter, so the caller may go on
+// using what it lent (ADR-views-v5 D12).
+
+struct InDpu { one: Vec[i64]? }
+struct OutDpu { i: InDpu }
+
+fn some_dpu(o: OutDpu) -> Vec[i64]? {
+	return o.i.one
+}
+
+fn main() throws {
+	let o = OutDpu { i: InDpu { one: [2] } }
+	println(some_dpu(o)?.len() ?? 0)
+	println(o.i.one?.len() ?? 0)
+}

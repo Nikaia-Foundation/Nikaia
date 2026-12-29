@@ -155,7 +155,7 @@ fn check_walk_names(walked: String) -> Vec[String] {
 /// **Each walked parameter with the type a copy has for it** (ADR-304 D6): a
 /// copy over several is named by their types in order, joined by ` & `. One
 /// parameter, or none, stands for the whole of `on`.
-fn check_walk_pairs(walked: ref String, on: ref String) -> Vec[(String, String)] {
+fn check_walk_pairs(walked: String, on: String) -> Vec[(String, String)] {
 	let names = check_walk_names(walked)
 	let mut out: Vec[(String, String)] = []
 	if names.len() < 2 {
@@ -174,7 +174,7 @@ fn check_walk_pairs(walked: ref String, on: ref String) -> Vec[(String, String)]
 
 /// The type a copy has for the walked parameter `parameter`, `""` where it
 /// walks none of that name.
-fn check_walk_part(walked: ref String, on: ref String, parameter: ref String) -> String {
+fn check_walk_part(walked: String, on: String, parameter: String) -> String {
 	for (name, one) in check_walk_pairs(walked, on) {
 		if name == parameter {
 			return one.clone()
@@ -185,7 +185,7 @@ fn check_walk_part(walked: ref String, on: ref String, parameter: ref String) ->
 
 /// The copy a call names, `on` with each `$P` in it (`check_core_keep_copy`)
 /// written as the type the calling copy has for its own parameter `P`.
-fn check_walk_filled(on: ref String, walked: ref String, held: ref String) -> String {
+fn check_walk_filled(on: String, walked: String, held: String) -> String {
 	let mut parts: Vec[String] = []
 	for one in on.split(" & ") {
 		let own = one.strip_prefix("$")

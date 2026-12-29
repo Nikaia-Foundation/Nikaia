@@ -729,10 +729,19 @@ pub(crate) fn check_core_ops_field_of_a_lent_parameter(state: &CheckState, world
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); state.a_lent_parameter(world, base) },
         Expr::MethodCall { args, .. } => {
             let held = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            check_core_ops_a_fields_place(state, world, value) && state.a_lent_parameter(world, &held)
+            check_core_ops_a_fields_place(state, world, value) && state.a_lent_parameter(world, held)
         },
         _ => false,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_field_of_a_changed_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    if !check_core_ops_a_field(value) { return false; }
+    let root: String = match state.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let found = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    found.changing
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -748,9 +757,9 @@ pub(crate) fn check_core_ops_behind_a_view(state: &CheckState, world: &CheckWorl
         Expr::MethodCall { args, .. } => {
             if !check_core_ops_a_fields_place(state, world, value) { return false; }
             let held = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            if state.a_lent_let(world, &held) { return true; }
-            let on = match check_core_ops_place_type(state, world, &held) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            on.is_a_view() || check_core_ops_behind_a_view(state, world, &held)
+            if state.a_lent_let(world, held) { return true; }
+            let on = match check_core_ops_place_type(state, world, held) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            on.is_a_view() || check_core_ops_behind_a_view(state, world, held)
         },
         _ => false,
     }
@@ -887,16 +896,16 @@ pub(crate) fn check_core_ops_same_or_open(a: &Ty, b: &Ty) -> bool {
 
 pub(crate) fn check_core_ops_a_number_written(node: &Expr) -> bool { matches!(node, Expr::LitInt { .. } | Expr::LitFloat { .. }) }
 
-pub(crate) fn check_core_ops_number_written_kind(node: &Expr) -> String {
+pub(crate) fn check_core_ops_number_written_kind(node: &Expr) -> &'static str {
     let mut node = node;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match node {
-        Expr::LitInt { .. } => String::from("integer"),
-        Expr::LitFloat { .. } => String::from("float"),
-        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); if *op == UnaryOp::Neg { break '__nikaia_again expr } else { String::from("") } },
-        _ => String::from(""),
+        Expr::LitInt { .. } => "integer",
+        Expr::LitFloat { .. } => "float",
+        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); if *op == UnaryOp::Neg { break '__nikaia_again expr } else { "" } },
+        _ => "",
     }
 } };
         #[allow(unused_assignments)]
@@ -1223,7 +1232,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
-    if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value) || check_core_stmt_a_mut_parameter(&state, world, value)) {
+    if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value) || check_core_ops_field_of_a_changed_parameter(&state, world, value)) {
         state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()"));
         state.facts.view_fallbacks.insert(id_of(fallback) as i64);
         return check_core_ops_view("str");
