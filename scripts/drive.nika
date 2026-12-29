@@ -3535,7 +3535,7 @@ fn drive_work_touched(paths: ref Vec[String]) -> bool {
 		if p.starts_with("crates/") || p.starts_with("packages/") || p.starts_with("examples/") {
 			return true
 		}
-		if p.starts_with("tests/language/") || p.starts_with("tests/build-time/") { return true }
+		if p.starts_with("tests/language/") { return true }
 		if p.starts_with("tests/compiler/src/") || p.starts_with("tests/page-examples/") {
 			return true
 		}
@@ -6291,7 +6291,6 @@ fn drive_ledgers_inputs(name: String) -> String throws {
 		"benches/lowering",
 		"tests/page-examples",
 		"tests/language",
-		"tests/build-time",
 		"tests/compiler/nikaia.toml",
 		"tests/compiler/nikaia.lock",
 		"tests/compiler/nikaia.contracts",

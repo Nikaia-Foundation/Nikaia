@@ -816,7 +816,7 @@ jobs:
         sysroot::the_committed_rust_is_what_this_compiler_lowers
       HEAVY_CORPUS: >-
         sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had
-        language::the_build_time_package_passes_its_own_tests
+        language::the_language_package_passes_its_own_tests
       HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
     steps:
       - name: Checkout Code
