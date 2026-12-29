@@ -1,0 +1,60 @@
+issue-6134: Found: a type of a package beneath a dependency is unknown to the program that uses the dependency, on the old compiler with plain path dependencies too: with `pub fn row() -> inner::Row { return inner::Row { v: 5 } }` in `lib`, `println(f"{lib::row().v}")` in `app` gives `error[NK1245]: The compiler can't tell what type `lib::row().v` is.`
+issue-6134: Found: running tests or programs that use the official packages rewrites the checked-in `packages/{db,json,nkpkg,toml}/nikaia.lock`: `-toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"` `+toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"`
+issue-6134: filed #6148
+issue-6134: filed #6149
+issue-6135: Found: a directory package named like a std module breaks another file that uses that module: `src/text/a.nika` with `use text` in `src/main.nika` and `use std::text` plus `text::parse_i64("3")` in `src/other.nika` gives `error[NK1343]: Internal compiler error.` with `Rustc output: unresolved import `text::Decode`.` and `cannot find function `parse_i64` in module `text``
+issue-6135: Found: one package imported twice under two names in one file is accepted without a message, perhaps on purpose: `use model as m` and `use model as n`, then `println(f"{m::f() + n::f()}")` prints `14`
+issue-6135: filed #6156
+issue-6135: filed #6157
+issue-6136: Found: a trait method cannot hand out a struct that holds a view of `self`: `trait Names { fn held(ref self, at: i64) -> Held from self sync }` with `return Held { name: self.names[at], n: at }` in the impl is `NK1104`, and without `from self` it is `NK2302`
+issue-6136: Found: a lambda that returns a value holding views of its captures passes the checker and fails in rustc with "lifetime may not live long enough": parameter `declared: fn(i64) -> Vec[ParsedView]`, argument `fn(at) { [views[at].clone()] }`
+issue-6136: Found: read from the code (`comptime_worked_out_ahead`), not run: a constant without a written type whose value runs code is not worked out ahead for a reader above it or in another package: `pub comptime NEXT: i64 = C + 1` above `pub comptime C = add(1, 2)`
+issue-6136: filed #6209
+issue-6136: filed #6210
+issue-6136: filed #6211
+issue-6137: Found: `nikaia test` of a project silently skips `test` blocks in a directory whose row is `"src/ffi" = "crate"`
+issue-6137: Found: `nikaia test --project src/ffi` on a `crate` directory with its own manifest fails with `cannot read …/src/ffi/src`; on one without a manifest (`src/shapes`) it runs the project's tests instead
+issue-6137: Found: `NK1308` counts every argument of a call as a source of its result: with `fn a1(manifest: ref M, root: ref fs::Path) -> fs::Path { return root.clone() }`, `fs::canonical(a1(manifest, root), fs::Root::Anywhere)` is reported with `manifest` as the source
+issue-6137: Found: a program may call a Rust crate only its dependency declares: `println(shim::package_version())` passes `nikaia check` and only the backend refuses it; the same now holds for a dependency's own-Rust modules
+issue-6137: Found: two packages whose own-Rust modules have the same name share one entry, and the nearest wins
+issue-6137: Found: `nikaia check src/testkit/x.nika`, a file in a `tests` directory, checks the project's entry and does not read that file
+issue-6137: Found: an inline `directories = { … }` table is not seen by the scans that read the manifest line by line
+issue-6137: Found: names inside a `dsl` body are scanned as code when the used packages are collected
+issue-6137: Found: for `match table { null => {}, table => { … } }` the emitter writes an early `drop(table)` on a view, which frees nothing (clippy `dropping_references`, allowed in `lib.rs`)
+issue-6137: Found: `["src"].iter().chain(resources.iter())` with `resources: Vec[String]` is accepted by Nikaia and refused by the backend with E0271; not confirmed with a small probe
+issue-6137: Found: a directory named like a `std` module (`src/text`) breaks `use std::text` in another file with `NK1343`
+issue-6137: Found: one package imported twice under two names is accepted
+issue-6137: Found: the warnings census is too high for a file I did not touch: `crates/nikaia-compiler/src/check_core_pilot.nika NK1261: 8, the census says 10`
+issue-6137: filed #6224
+issue-6137: filed #6225
+issue-6137: filed #6226
+issue-6137: filed #6227
+issue-6137: filed #6228
+issue-6137: filed #6229
+issue-6137: filed #6230
+issue-6137: filed #6231
+issue-6137: filed #6232
+issue-6137: filed #6233
+issue-6137: filed #6234
+issue-6137: filed #6235
+issue-6137: filed #6236
+issue-6138: Found: an error type in a dependency's nested directory (`lib/src/model/rows/`) that reaches the app's `main` gives an internal compiler error, NK1343 "module `rows` is private"; the app writes `lib::rows::Low` instead of `lib::model::rows::Low`
+issue-6138: Found: with app -> lib -> base, renaming an error of base leaves the app's `nikaia.contracts` old until a file of app or lib changes
+issue-6138: Found: `nikaia.lock` keeps entries of files that no longer exist, e.g. `[units."src/bits.nika"]` in `tests/language/nikaia.lock` after that file had moved
+issue-6138: Found: some directory files are proved twice on a clean build of `tests/language`: 113 `WORK` lines against 83 with the flat layout
+issue-6138: Found: a grammar's build-time run still writes an empty `pub mod` into its main.rs for each directory it does not reach
+issue-6138: Found: `scripts/warnings.nika` reports green although a file it was given does not compile
+issue-6138: Found: comments in several tests name `crates/nikaia/tests/X.rs`, while the files are at `crates/nikaia/tests/it/X.rs`
+issue-6138: filed #6239
+issue-6138: filed #6240
+issue-6138: filed #6241
+issue-6138: filed #6242
+issue-6138: filed #6243
+issue-6138: filed #6244
+issue-6138: filed #6245
+issue-6239: Found: in a dependency `lib` with `src/left/cells/` and `src/right/cells/`, `use right::cells` and `pub fn back(n: i64) -> i64 throws { return cells::load(n) }` in `src/lib.nika` pass `nikaia check` in `lib`, but `nikaia run` of an app that uses it says `error[NK1245]: The compiler can't tell what type `cells::load(n)` is.`; the same `use` in a program's own package runs, and so does `use right::cells as right_cells` in the dependency
+issue-6239: Found: `lib::go(0) catch { match error { lib::rows::Low { n } => { n } } }`, where `rows::Low` of the nested directory is the only error, says `error[NK1151]: This `match` doesn't handle `else`.`; with an `else` arm it runs but warns `Unreachable pattern.`; with the error in the dependency's root the `match` needs no `else`
+issue-6239: Found: `use lib::model::rows` is refused with NK1337 and the help `Write `use lib`, and `lib::model::rows` where you need it.`, but `lib::model::rows::load(1)` then says `error[NK1245]: The compiler can't tell what type `lib::model::rows::load(1)` is.`, while the checker accepts `lib::rows::load(1)`
+issue-6239: filed #6247
+issue-6239: filed #6248
+issue-6239: filed #6249
