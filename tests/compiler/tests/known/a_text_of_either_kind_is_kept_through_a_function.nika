@@ -1,0 +1,20 @@
+// Known defect: a text that is a view on one path and its own on another, handed through a function into a struct that a list keeps, reaches rustc (NK1343) (#6281)
+struct Page {
+	name: String,
+	line: i64,
+}
+
+fn page(name: String, line: i64) -> Page {
+	return Page { name: name, line: line }
+}
+
+fn main() throws {
+	let mut kept: Vec[Page] = []
+	for n in 0..<3 {
+		let text = f"a{n} b{n}"
+		let cut = text.split(" ").next() ?? ""
+		let named = if n == 1 { f"own {n}" } else { cut }
+		kept.push(page(named, n))
+	}
+	for each in kept { println(f"{each.name} of {each.line}") }
+}

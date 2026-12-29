@@ -1,0 +1,11 @@
+// Known defect: `map` on a list bound from a field of a local that was bound from a `keep` parameter reaches rustc (NK1343) (#6283)
+struct S { xs: Vec[String] }
+
+fn f(keep s: S) throws {
+	let other = s
+	let v = other.xs
+	let up = v.map fn(x) { x.clone() }
+	println(up.join(","))
+}
+
+fn main() throws { f(S { xs: ["a", "b"] }) }

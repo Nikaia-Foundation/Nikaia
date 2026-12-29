@@ -1,0 +1,12 @@
+// Known defect: `??` between a tuple of views and a tuple with a call's own text reaches rustc (NK1343) (#6280)
+fn made(s: String) -> String throws { return s.bytes[0..<4].text().clone() }
+fn has(result: String, views: ref Vec[String]) -> bool throws {
+	for named in views {
+		let (_, last) = made(result).rsplit_once("::") ?? ("", made(result))
+		if last == named { return true }
+	}
+	return false
+}
+fn main() throws {
+	println(f"{has("a::bcd", ["b"])}")
+}
