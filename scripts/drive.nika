@@ -6746,10 +6746,18 @@ fn drive_check_builds(cores: i64) -> i64 throws {
 
 // Whether the process that runs the claimed check lives. Its command line is
 // looked at too: after a restart of the container its number may be another's.
+// While a process replaces itself by the next program (sh, setsid, nikaia), the
+// kernel shows an empty command line for a moment: an empty one is read again.
 fn drive_check_alive() -> bool throws {
 	let pid = text::parse_i64(drive_read(f"{drive_check_claim()}/pid").trim()) ?? 0
 	if pid <= 0 { return false }
-	return process::command("grep", ["-qa", "drive", f"/proc/{pid}/cmdline"]).run().ok
+	for _ in 0..<10 {
+		let line = process::command("cat", [f"/proc/{pid}/cmdline"]).run()
+		if !line.ok { return false }
+		if line.stdout != "" { return line.stdout.contains("drive") }
+		time::sleep(20.millis())
+	}
+	return false
 }
 
 // Kills the claimed check's process group, only while its first process works
