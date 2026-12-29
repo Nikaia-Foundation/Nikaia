@@ -1,0 +1,103 @@
+// A call that takes a value as its own is not lent a view into it by another
+// argument (ADR-views-v5 D6): each call below is `NK2305`, whatever way the
+// view is made.
+
+struct Got { names: Vec[String], shown: i64 }
+
+struct Bag { all: Vec[Vec[String]] }
+
+impl Bag {
+	fn add(mut self, name: String, keep names: Vec[String]) {
+		self.all.push(names)
+	}
+}
+
+struct Entry { name: String, tags: Vec[String] }
+
+impl Entry {
+	fn tagged(keep self, name: String) -> Got {
+		return Got { names: self.tags, shown: name.bytes.len() }
+	}
+}
+
+fn keep_all(name: String, keep names: Vec[String]) -> Got {
+	return Got { names: names, shown: name.bytes.len() }
+}
+
+fn counted(count: fn() -> i64, keep names: Vec[String]) -> Got {
+	return Got { names: names, shown: count() }
+}
+
+fn filled(mut out: Vec[String], name: String, keep last: String) {
+	if name != "" { out.push(last) }
+}
+
+fn made() -> Vec[String] {
+	let mut names: Vec[String] = []
+	for i in 0..<3 { names.push(f"n{i}") }
+	return names
+}
+
+fn by_index() -> Got {
+	let names = made()
+	let first = names[0]
+	return keep_all(first, names)
+}
+
+fn in_the_call() -> Got {
+	let names = made()
+	return keep_all(names[0], names)
+}
+
+fn by_first() -> Got? {
+	let names = made()
+	let first = names.first() ?? return null
+	return keep_all(first, names)
+}
+
+fn by_last() -> Got {
+	let names = made()
+	return keep_all(names.last() ?? "", names)
+}
+
+fn by_get() -> Got? {
+	let names = made()
+	let first = names.get(0) ?? return null
+	return keep_all(first, names)
+}
+
+fn by_a_choice() -> Got {
+	let names = made()
+	return keep_all(if names.len() > 1 { names[0] } else { "x" }, names)
+}
+
+fn by_a_lambda() -> Got {
+	let names = made()
+	return counted(fn() { names.len() }, names)
+}
+
+fn by_a_method() -> Bag {
+	let names = made()
+	let mut bag = Bag { all: [] }
+	bag.add(names[0], names)
+	return bag
+}
+
+fn by_the_subject(keep entry: Entry) -> Got {
+	return entry.tagged(entry.name)
+}
+
+fn of_a_field(keep entry: Entry) -> Got {
+	return keep_all(entry.tags[0], entry.tags)
+}
+
+fn beside_a_mut() -> Vec[String] {
+	let mut out: Vec[String] = []
+	let text = made().join(",")
+	filled(out, text, text)
+	return out
+}
+
+fn main() throws {
+	println(by_index().shown)
+}

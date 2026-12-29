@@ -1715,7 +1715,8 @@ fn check_core_method_called[H: CheckHost](
 		state.facts.receiver_views.insert(id_of(expr) as i64)
 		state.holds_views_itself(receiver, on)
 	}
-	if name == "get" && check_core_method_gets_a_view(state, world, on) {
+	if (name == "get" || name == "first" || name == "last")
+		&& check_core_method_gets_a_view(state, world, on) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
 	}
 	// **A method of a seen value is the held value's** (ADR-281 D23, #2334):

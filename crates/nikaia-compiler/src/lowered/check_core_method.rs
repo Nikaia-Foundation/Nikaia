@@ -1102,7 +1102,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         state.facts.receiver_views.insert(id_of(expr) as i64);
         state.holds_views_itself(receiver, &on);
     }
-    if name == "get" && check_core_method_gets_a_view(&state, world, &on) { state.facts.receiver_views.insert(id_of(expr) as i64); }
+    if (name == "get" || name == "first" || name == "last") && check_core_method_gets_a_view(&state, world, &on) { state.facts.receiver_views.insert(id_of(expr) as i64); }
     let restamp = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64)) && answered.is_seen();
     let on: Ty = on.unseen();
     let mut value: Ty = if views_a_view { check_core_call_a_run_read(&answered) } else { answered.clone() };
