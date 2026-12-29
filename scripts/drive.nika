@@ -1803,7 +1803,7 @@ fn drive_queue_merge(
 		["rev-parse", "HEAD"],
 	).run().stdout.trim().clone())
 	drive_merge_lock("merging the queue")
-	let (merged, tips, _) = drive_queue_take(dir, lanes, false)
+	let (merged, tips, _) = drive_queue_take(dir, lanes, false, false)
 	let mut brought: Vec[String] = []
 	for line in process::command(
 		"git",
@@ -1839,10 +1839,13 @@ fn drive_queue_merge(
 // The merges of drive_queue_merge: (the LANES merged now, as they were named,
 // their commits, the lanes skipped). STOP, for a package: the first one skipped
 // ends it, and a lane HEAD held already counts as merged until develop holds it.
+// LEAVE, for the integrator's own run: a lane in conflict is left out of the
+// package instead, noted with its commit (drive_package_left), and the rest goes on.
 fn drive_queue_take(
 	dir: String,
 	lanes: Vec[String],
 	stop: bool,
+	leave: bool,
 ) -> (Vec[String], Vec[String], Vec[String]) throws {
 	let mut merged: Vec[String] = []
 	let mut tips: Vec[String] = []
@@ -1903,6 +1906,11 @@ fn drive_queue_take(
 			let why = drive_queue_merge_one(from, tip.clone())
 			if why != "" {
 				println(f"QUEUE-SKIPPED {lane} {drive_short(tip)}: {why}")
+				if leave && why.starts_with("conflicts in ") {
+					println(f"PACKAGE-LEFT {lane} {drive_short(tip)}: its driver merges develop and marks it anew")
+					fs::write(drive_package_left(), drive_here(), f"{tip} {lane}\n"; append: true)
+					continue
+				}
 				skipped.push(lane)
 				if stop { break }
 				continue
@@ -7295,37 +7303,56 @@ fn drive_package(
 	lanes: Vec[String],
 	commands: Vec[String],
 ) throws {
+	process::exit(drive_package_run(integrate, push, land, name, lanes, commands, false))
+}
+
+// drive_package itself, its exit code returned: the integrator's own run
+// (drive_integrator) goes on after it. LEAVE as in drive_queue_take; 5 where
+// that left nothing to build.
+fn drive_package_run(
+	integrate: bool,
+	push: bool,
+	land: bool,
+	name: String,
+	lanes: Vec[String],
+	commands: Vec[String],
+	leave: bool,
+) -> i64 throws {
 	if !drive_package_name(name) {
 		println(f"PACKAGE-REFUSED {name}: a package is named <day>.<month>[-<n>], <day>.<month>-<hour>h (0 to 23) or <day>.<month>.priority.<word>")
-		process::exit(2)
+		return 2
 	}
 	let missing = drive_package_tools()
 	if missing != "" {
 		println(f"PACKAGE-REFUSED {name}: missing here: {missing}")
-		process::exit(2)
+		return 2
 	}
 	drive_check_gone()
 	let head = drive_package_rev("HEAD")
 	let taken = drive_check_take("", head, name, "package", drive_package_dir())
 	if taken != "" {
 		println(f"PACKAGE-REFUSED {name}: {taken}")
-		process::exit(2)
+		return 2
 	}
 	process::command("mkdir", ["-p", drive_package_dir()]).run()
 	let mut code = if integrate {
 		drive_package_integrate(name, commands, push)
 	} else {
-		drive_package_build(name, lanes, commands, push)
+		drive_package_build(name, lanes, commands, push, leave)
 	}
 	if land && code == 0 { code = drive_package_land(name, commands) }
 	drive_merge_unlock()
 	process::command("rm", ["-rf", drive_check_claim()]).run()
-	process::exit(code)
+	return code
 }
 
 // What the package commands keep between two calls: the commits found green
 // (`checked`), the trees freshly generated (`fresh`), the reports of a release.
 fn drive_package_dir() -> String { return "target/package" }
+
+// The lanes left out of a package for a conflict, `<sha> <lane>` a line
+// (drive_queue_take): the collector takes none of them at that commit again.
+fn drive_package_left() -> String { return f"{drive_package_dir()}/left" }
 
 // The red steps of the package check that runs, a line `title<TAB>command`
 // each; there only while one runs (drive_package_green).
@@ -7418,6 +7445,7 @@ fn drive_package_look() -> Vec[String] throws {
 // already (an earlier package's), nor a mark over a day old: its lane stands
 // still, and whether it still belongs in is a decision. Asked every five minutes
 // (NIKAIA_DRIVE_COLLECT_WAIT seconds; 0: once, no lanes where it is not enough).
+// Nor is a state left out for a conflict (drive_package_left).
 fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
 	let mut told: String = ""
@@ -7425,10 +7453,16 @@ fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 		let names = drive_queue_names()
 		let mut rows: Vec[(i64, i64, i64, String)] = []
 		let mut old: Vec[String] = []
+		let mut out: Vec[String] = []
+		let left: Vec[String] = drive_read(drive_package_left()).split("\n").collect()
 		let mut enough = false
 		for lane in names {
 			let (sha, kind, at, _) = drive_check_marked(lane)
 			if sha == "" || kind == "package" || drive_package_holds("HEAD", drive_operand(sha.clone())) { continue }
+			if left.contains(f"{sha} {lane}") {
+				out.push(lane.clone())
+				continue
+			}
 			let (behind, mark) = drive_queue_mark(lane)
 			if mark == "" { continue }
 			if drive_now() - at >= 86400 {
@@ -7447,10 +7481,12 @@ fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 			let took = if name == "" { drive_package_free(names) } else { name.clone() }
 			println(f"PACKAGE-COLLECT {took}: {lanes.join(" ")}")
 			if old.len() > 0 { println(f"PACKAGE-COLLECT marked over a day ago, not taken: {old.join(" ")}") }
+			if out.len() > 0 { println(f"PACKAGE-COLLECT in conflict last time and not marked anew, not taken: {out.join(" ")}") }
 			return (took, lanes)
 		}
 		let past = if old.len() == 0 { "" } else { f"; marked over a day ago, not taken: {old.join(" ")}" }
-		let said = f"PACKAGE-WAITS: {lanes.len()} marked, not enough for a package yet: {lanes.join(" ")}{past}"
+		let conflict = if out.len() == 0 { "" } else { f"; in conflict last time, not marked anew: {out.join(" ")}" }
+		let said = f"PACKAGE-WAITS: {lanes.len()} marked, not enough for a package yet: {lanes.join(" ")}{past}{conflict}"
 		if said != told { println(said) }
 		if wait == 0 { return (name.clone(), []) }
 		told = said
@@ -7623,6 +7659,7 @@ fn drive_package_build(
 	lanes: Vec[String],
 	commands: Vec[String],
 	push: bool,
+	leave: bool,
 ) -> i64 throws {
 	let dirty = drive_package_dirty()
 	if dirty != "" {
@@ -7652,13 +7689,18 @@ fn drive_package_build(
 		let dir = f"{drive_package_dir()}/reports"
 		process::command("rm", ["-rf", dir.clone()]).run()
 		process::command("mkdir", ["-p", dir.clone()]).run()
-		let (merged, at, skipped) = drive_queue_take(dir, lanes, true)
+		let (merged, at, skipped) = drive_queue_take(dir, lanes, true, leave)
 		for lane in merged { names.push(lane.clone()) }
 		for tip in at { tips.push(tip.clone()) }
 		if skipped.len() > 0 {
 			drive_merge_unlock()
 			println(f"PACKAGE-REFUSED {name}: stopped at {skipped.join(" ")} (the line above); merge it by hand, commit, and call this again")
 			return 2
+		}
+		if leave && merged.len() == 0 && drive_package_holds("refs/remotes/origin/develop", "HEAD") {
+			drive_merge_unlock()
+			println(f"PACKAGE-EMPTY {name}: every lane was left out")
+			return 5
 		}
 		// Each lane fetched develop once more.
 		why = drive_package_develop()
