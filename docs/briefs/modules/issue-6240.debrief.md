@@ -1,0 +1,1 @@
+Fact: Core | A build's cache key is put together in `LowerHost::read_program` (`crates/nikaia/src/project.rs`), and whatever the lowering reads besides the program's units must be named there in the choices, not in `key_source`, whose hash is the lockfile's; since 355df0df (2026-12-29) it also holds the digests of each dependency's `nikaia.contracts` and `nikaia.derived`.
