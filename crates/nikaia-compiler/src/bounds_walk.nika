@@ -7963,7 +7963,8 @@ fn bounding_lin(
 		// (#3446): the value taken out of an optional holds its facts
 		// whichever way it is taken out.
 		// **And `x.m() ?? return` what the ledger ensures of the number `m`
-		// gives**, as the rest is read only where it gives one.
+		// gives**, as the rest is read only where it gives one; `m(x) ?? return`
+		// the same (#5896).
 		Expr::Coalesce { value: held, fallback, .. } => match held {
 			Expr::Variable(name, _) => {
 				let text = words.resolve(name)
@@ -7973,6 +7974,11 @@ fn bounding_lin(
 				}
 			},
 			Expr::MethodCall { .. } => {
+				if bounding_leaves(fallback) {
+					return bounding_lin(walk, held, facts, context, program, words)
+				}
+			},
+			Expr::Call { .. } => {
 				if bounding_leaves(fallback) {
 					return bounding_lin(walk, held, facts, context, program, words)
 				}
