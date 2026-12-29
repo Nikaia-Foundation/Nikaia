@@ -1,0 +1,2 @@
+Fact: Core | A `Symbol` is only valid in its own file's word table: code that walks `world.beside` must resolve names with that file's `ParsedView` (`file.text(..)`), never `world.words`, or it silently reads another name (2026-12-28, 227afe8b20).
+Fact: Core | Run `scripts/pre-push.nika` with the files staged before the last build, for its warnings census (`NK1350` on a needless `.clone()`) finds what forces another lower and build (2026-12-28, 227afe8b20).
