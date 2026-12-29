@@ -2444,6 +2444,17 @@ mod grammar_types_lowered {
 pub use grammar_types_lowered::*;
 
 #[allow(unsafe_code)]
+mod handed_proof_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/handed_proof.rs");
+}
+#[allow(unused_imports)]
+pub use handed_proof_lowered::*;
+
+#[allow(unsafe_code)]
 mod integers_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4346,6 +4357,10 @@ pub mod grammar_types {
     #[allow(unused_imports)]
     pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, members_rule_name, members_value_as, GrammarTypesAsked};
 }
+pub mod handed_proof {
+    #[allow(unused_imports)]
+    pub use super::{HandedCounts, handed_counts, HandedWalk, handed_walk, HandedWhole, HandedProof, HandedAsked, handed_holds};
+}
 pub mod integers {
     #[allow(unused_imports)]
     pub use super::{Integer, integer, integer_of_count, integer_as_count};
@@ -4716,7 +4731,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_private_structs, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_params, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_private_structs, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4833,6 +4848,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(emit_host_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(handed_proof_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(manifest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4900,4 +4916,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a5e8cf26daa5adfd4f0d6ef1fc0ca88f1050ebec1158d4468b831bf6c5623935";
+pub const LOWERED_DIGEST: &str = "4ba3b286abf89c8a6764153b5ec5716c011b750f9350854c3bc443297fc79d03";

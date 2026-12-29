@@ -358,7 +358,7 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 	// **Which files' claims stay open, and the methods they may read**
 	// (#4985): asked of the program only where one does.
 	let open: Vec[bool] = walking.iter().enumerate().map(fn((at, _)) {
-		package.kept.of.get(at)?.proof.proved.open ?? false
+		package.kept.of.get(at)?.proof?.proved?.open ?? false
 	}).collect()
 	let mut methods: Vec[Vec[String]] = []
 	if open.contains(true) {

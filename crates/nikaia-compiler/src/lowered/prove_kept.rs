@@ -11,11 +11,12 @@ pub struct ProveLedgered {
     pub asked: collections::BTreeSet<String>,
     pub summaries: collections::BTreeMap<String, Ensured>,
     pub open: bool,
+    pub whole: Option<HandedWhole>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ProveLedgered {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.open)
+        nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.whole)
     }
 }
 
@@ -151,7 +152,7 @@ pub fn prove_ledgered_text(found: &ProveLedgered) -> String {
 }
 
 pub fn prove_ledgered_of_text(text: &str) -> Option<ProveLedgered> {
-    let mut out = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new(), open: false };
+    let mut out = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new(), open: false, whole: None };
     let mut published: String = String::from("");
     let mut p = Published::nothing();
     let mut summary: String = String::from("");
@@ -270,7 +271,7 @@ pub(crate) fn pk_term_of(words: &[String]) -> Option<logic::SolverTerm> {
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let mut found = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new(), open: true };
+    let mut found = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new(), open: true, whole: None };
     let mut stated = Published::nothing();
     stated.requires.push(String::from("i < xs.len()"));
     stated.ensures.push(String::from(""));

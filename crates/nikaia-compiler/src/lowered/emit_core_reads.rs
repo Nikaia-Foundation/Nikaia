@@ -193,11 +193,13 @@ impl EmitState {
             if !self.facts.held_reaches.contains(&node_key(receiver)) { continue; }
             if !safe || !holdable { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("This `?.` returns a view of a value that's gone at the end of this line. Put the value in a `let` on the line before, and use `?.` on that name."), at: Some(span.start as i64) }, &"emit_core_hold_found")); }
             self.emit_core_hold_chain_base(world, walk, out, host, receiver, -1, false, depth, flow, scope)?;
+            let key = node_key(receiver);
+            walk.held.remove(&key);
             let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.held.len() as i64] 34, "__nikaia_held_{}", __nikaia_f0);
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "let {} = ", __nikaia_f0));
             self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))] 3 + nikaia_std::block::room(__nikaia_f0), ";\n{}", __nikaia_f0));
-            walk.held.insert(node_key(receiver), name);
+            walk.held.insert(key, name);
         }
         Ok(())
     }
