@@ -3104,7 +3104,7 @@ pub(crate) fn keeps_lent_as_the_trait(ledger: &mut Ledger, impls_of: &collection
             let mut lent: Vec<String> = vec![];
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (name, ty)) = __nikaia_item; 
-                if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("self")) || nikaia_std::list::contains(&signature.mutable, &name) || nikaia_std::list::contains(&ours.keeps, &name) || moves(&ty) { continue; }
+                if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("self")) || nikaia_std::list::contains(&signature.mutable, &name) || nikaia_std::list::contains(&ours.keeps, &name) || moves(ty) { continue; }
                 if lends_in_own(theirs, at, &vec![library]) && !lends_in_own(ours, at, &vec![library]) { lent.push(nikaia_std::block::Text::from(name.to_string())); }
             } } } }
             if !lent.is_empty() { found.insert(nikaia_std::block::Text::from(key.to_string()), lent); }

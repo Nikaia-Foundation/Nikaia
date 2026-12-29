@@ -1266,7 +1266,7 @@ pub async fn project_drive_publishable(root: &std::path::Path, file: &ManifestFi
         };
         files.push((nikaia_std::block::Text::from(name.to_string()), bytes));
     }
-    for (name, bytes) in files.iter() { project_drive_written_under(&out, std::path::Path::new(&(name)), &bytes).await?; }
+    for (name, bytes) in files.iter() { project_drive_written_under(&out, std::path::Path::new(&(name)), bytes).await?; }
     Ok(())
 }
 
