@@ -7476,8 +7476,12 @@ fn check_core_stmt_for[H: CheckHost](
 		at += 1
 		// **A call that hands back a view lends its elements too** (#2062):
 		// `for v in arena.variable_ids(id)` over a `ref Vec[i64]` reads each
-		// number out of the view, as a walk over the place would.
-		let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable
+		// number out of the view, as a walk over the place would. So does a
+		// list or a set read out of a place past a jump: `for v in (m.get(k)
+		// ?? return n)` walks the entry where it stands.
+		let lent_by_a_call = !is_a_place(iter)
+			&& !mutable
+			&& (over.is_a_view() || check_core_stmt_an_element_past_a_jump(state, world, iter))
 		// **A part of a lent tuple that copies is read out of it too**: `for
 		// (n, k) in xs.iter()` over a `Vec[(String, i64)]` binds `&i64`
 		// below, and `one(k)` wants the number. So is a number a `@stream`

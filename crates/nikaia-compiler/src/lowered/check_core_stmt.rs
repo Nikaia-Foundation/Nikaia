@@ -4383,7 +4383,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         let name_mut = mutable && (mut_names.is_empty() || *(&mut_names[nikaia_std::index::at(at)]));
         let mut_view = mut_view && (!value_only || name_mut);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable;
+        let lent_by_a_call = !is_a_place(iter) && !mutable && (over.is_a_view() || check_core_stmt_an_element_past_a_jump(&state, world, iter));
         let of_a_lent_part = parts_of_a_lent_item || nikaia_std::index::or(nested_lent.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })).copied(), || false);
         let copied = (lent || read || lent_by_a_call || of_a_lent_part) && !mut_view && name != "_" && a_copy_by_value(&element);
         if copied { state.facts.copied_loop_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }
