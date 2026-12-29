@@ -17,7 +17,7 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
         if segments.is_empty() || *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "std" { continue; }
         let written = nikaia_std::block::Text::from(segments.join("::"));
         if segments.len() > 1 && !reachable.contains(nikaia_std::index::as_text(&written)) {
-            let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
+            let first = unsafe { nikaia_std::proven::read(&segments, (0) as usize) };
             let notes: Vec<String> = if alone { vec![] } else { vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(segments.join("/"))] 89 + nikaia_std::block::room(__nikaia_f0), "A path names a directory of the project, and there's no `src/{}/` with `.nika` files in it.", __nikaia_f0)] };
             return Some(refusal("NK1337", item.span.clone(), String::from("`use` takes a package name only, not a path into it."), notes, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = written] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `use {}`, and `{}` where you need it.", __nikaia_f0, __nikaia_f1)));
         }
