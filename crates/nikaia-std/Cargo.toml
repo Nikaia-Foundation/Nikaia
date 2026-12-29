@@ -115,6 +115,9 @@ float-lanes = { path = "../unsafe/float-lanes" }
 # A loop that only adds a list's `i64`s adds them a block at a time with SSE2
 # (ADR-checked-sum-blocks-v1 D5, ADR-platform-layer-v1, #5310).
 sum-blocks = { path = "../unsafe/sum-blocks" }
+# The room of an emptied list, kept without its item type for the parser
+# runtime's `Spare` (ADR-platform-layer-v1 D2, #6263).
+kept-room = { path = "../unsafe/kept-room" }
 # `hint::here(value)`: an empty `asm!` with the value in one register
 # (ADR-hint-here-v1 D2, ADR-platform-layer-v1).
 register-hint = { path = "../unsafe/register-hint" }

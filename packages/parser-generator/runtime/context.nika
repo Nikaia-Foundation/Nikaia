@@ -7,9 +7,6 @@
 //
 // - `Act`, the context lent to an action: a parameter `mut c: C` is that
 //   (ADR-179 D1).
-// - `Spare` and `KeptSpare`, and `Sink`'s `from_spare` and `recycle`: the room
-//   of a list of one type given to a list of another, which no form of the
-//   language says yet. A sink that stays keeps its own room (`Sink.drain`).
 // - `SpannedValue`'s `Display`, a trait Nikaia does not have
 //   (ADR-traits-order-v1 section 6), and its `ToTokens`, which stays Rust.
 //
@@ -444,6 +441,81 @@ impl Shelves for NoShelf {
 	}
 }
 
+/// How large a room may be, in bytes, that a thread keeps between two parses:
+/// 64 KiB, so that a parse of large windows leaves no more than that behind.
+comptime KEEP_MAX: i64 = 65536
+
+/// **The room of an emptied list, for a list of another item type**: the sink of
+/// one window views that window's text, and the next window's is another type.
+/// A list whose items have another size or alignment gets none.
+pub struct Spare {
+	room: mem::Room,
+}
+
+impl Spare {
+	/// No room.
+	pub fn new() -> Self sync {
+		return Spare { room: mem::Room() }
+	}
+
+	/// **What the thread kept of the parse before**, to be given back when the
+	/// answer ends. A parse inside another finds none, since the outer one has it.
+	pub fn kept() -> KeptSpare sync {
+		let mut spare = Spare()
+		// A thread that has not parsed keeps nothing, and does not make the
+		// place that is cleaned up at its end.
+		if mem::thread_is_marked() {
+			spare.room.swap_with_thread()
+		}
+		return KeptSpare { spare: spare }
+	}
+
+	/// An empty list, with the room where it fits.
+	@inline
+	pub fn take[T](mut self) -> Vec[T] sync {
+		return self.room.take()
+	}
+
+	/// Empties `list` and keeps its room in place of the one it had.
+	@inline
+	pub fn put[T](mut self, keep list: Vec[T]) sync {
+		self.room.put(list)
+	}
+
+	/// How many bytes the room is large.
+	@inline
+	pub fn bytes(self) -> i64 sync {
+		return self.room.bytes()
+	}
+}
+
+/// **A `Spare` that goes back to its thread when it ends**, for the next parse
+/// there: the larger of the two where the thread has one by then, and none above
+/// `KEEP_MAX`. The first parse of a thread leaves none, so a program that parses
+/// once holds no memory after it.
+pub struct KeptSpare {
+	/// The room, lent to the sinks of the parse.
+	pub spare: Spare,
+}
+
+impl Drop for KeptSpare {
+	fn drop(mut self) {
+		let mine = self.spare.bytes()
+		if mine == 0 || mine > KEEP_MAX {
+			return
+		}
+		if !mem::thread_is_marked() {
+			mem::mark_thread()
+			return
+		}
+		self.spare.room.swap_with_thread()
+		if self.spare.bytes() > mine {
+			// A parse inside this one left a larger room.
+			self.spare.room.swap_with_thread()
+		}
+	}
+}
+
 /// **What one attempt of a step emitted**, the oldest first: handed to `each`
 /// where the attempt is taken, dropped with it where it is not. The first value
 /// is held in place, so a step that emits one allocates nothing.
@@ -456,6 +528,20 @@ impl[E] Sink[E] {
 	/// Nothing emitted yet.
 	pub fn new() -> Self sync {
 		return Sink { first: null, more: Vec() }
+	}
+
+	/// Nothing emitted yet, with the room of `spare` for what comes after the
+	/// first value.
+	@inline
+	pub fn from_spare(mut spare: Spare) -> Self sync {
+		return Sink { first: null, more: spare.take() }
+	}
+
+	/// Ends this sink and leaves its room in `spare`. The values it still has are
+	/// dropped.
+	@inline
+	pub fn recycle(keep self, mut spare: Spare) sync {
+		spare.put(self.more)
 	}
 
 	/// Takes `value`, after those it has.
@@ -714,6 +800,97 @@ test "a drained sink is filled again in the room it has" {
 	let asked = mem::allocations() - before
 	assert(asked == 0; message: "the second fill asks for no memory")
 	assert(sum == 56; message: "the same values again")
+}
+
+/// Fills a sink with views of `window` and recycles it; how many it held.
+fn words_of(window: String, mut spare: Spare) -> i64 sync {
+	let mut sink = Sink::from_spare(spare)
+	for word in window.split(" ") {
+		sink.push(word)
+	}
+	let count = sink.len()
+	sink.recycle(spare)
+	return count
+}
+
+/// A list with room for `bytes` bytes and nothing in it.
+fn room_for(bytes: i64) -> Vec[u8] sync {
+	return Vec(capacity: bytes)
+}
+
+test "sinks of views of 100 texts ask for memory once" {
+	let texts: Vec[String] = (0..<100).map(fn(n) { f"a{n} b{n} c{n} d{n}" }).collect()
+	let mut spare = Spare()
+	let mut words = 0
+	let mut first = 0
+	let before = mem::allocations()
+	for text in texts {
+		words += words_of(text, spare)
+		if first == 0 {
+			first = mem::allocations() - before
+		}
+	}
+	let asked = mem::allocations() - before
+	assert(words == 400; message: "every word, once")
+	assert(first > 0; message: "the first sink asks for its room")
+	assert(asked == first; message: "the 99 after it ask for none")
+}
+
+test "a list of items of another size gets none of the room" {
+	let mut spare = Spare()
+	let numbers: Vec[i64] = [1, 2, 3]
+	spare.put(numbers)
+	let held = spare.bytes()
+	let small: Vec[u8] = spare.take()
+	assert(small.len() == 0; message: "an empty list")
+	assert(held >= 24; message: "three numbers of 8 bytes")
+	assert(spare.bytes() == held; message: "the room stays for one that fits")
+}
+
+/// A parse that fills `bytes` bytes of room and ends.
+fn parse_filling(bytes: i64) sync {
+	let mut kept = Spare::kept()
+	kept.spare.put(room_for(bytes))
+}
+
+/// How much room the next parse of this thread starts with.
+fn kept_bytes() -> i64 sync {
+	let kept = Spare::kept()
+	return kept.spare.bytes()
+}
+
+// One test, since what a thread keeps is what the parses before it left there,
+// and two tests may share a thread.
+test "a thread keeps the largest room up to the limit, from its second parse on" {
+	parse_filling(100)
+	let after_first = kept_bytes()
+	assert(after_first == 0; message: "the first parse of a thread leaves none")
+	parse_filling(200)
+	let after_second = kept_bytes()
+	assert(after_second == 200; message: "the second leaves its room")
+
+	parse_filling(KEEP_MAX + 1)
+	let after_large = kept_bytes()
+	assert(after_large == 0; message: "a room above the limit is freed")
+	parse_filling(KEEP_MAX)
+	let at_limit = kept_bytes()
+	assert(at_limit == KEEP_MAX; message: "one of the limit is kept")
+	parse_filling(KEEP_MAX + 1)
+
+	nested(300, 500)
+	let inner_larger = kept_bytes()
+	assert(inner_larger == 500; message: "the inner parse left the larger room")
+	parse_filling(KEEP_MAX + 1)
+	nested(500, 300)
+	let outer_larger = kept_bytes()
+	assert(outer_larger == 500; message: "the outer parse had the larger room")
+}
+
+/// A parse that fills `outer` bytes, inside which another fills `inner` and ends.
+fn nested(outer: i64, inner: i64) sync {
+	let mut kept = Spare::kept()
+	parse_filling(inner)
+	kept.spare.put(room_for(outer))
 }
 
 /// How many rules run where it is called, as an extern rule asks it.

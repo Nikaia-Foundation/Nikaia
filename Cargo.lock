@@ -505,6 +505,10 @@ name = "joined-borrow"
 version = "0.1.0"
 
 [[package]]
+name = "kept-room"
+version = "0.1.0"
+
+[[package]]
 name = "lasso"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -653,6 +657,7 @@ dependencies = [
  "host-io",
  "host-random",
  "joined-borrow",
+ "kept-room",
  "libc",
  "low-bits",
  "memchr",
