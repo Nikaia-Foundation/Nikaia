@@ -1,0 +1,54 @@
+// A `text::Pos` handed to a trait's method is lent, as the trait's associated type is (found while building #5897)
+// ADR-views-v5 D5: a parameter without `keep` is lent, and the trait's is lent
+// whatever type the `impl` gives it. `text::Pos` copies, so the `impl` took it
+// by value where the trait lends it. Through an associated type and through the
+// trait's own type parameter, called directly and through a bound.
+use std::text
+
+trait Kept {
+	type Place
+	fn at(self) -> Self.Place sync
+	fn back(mut self, to: Self.Place) sync
+}
+
+trait Goes[P] {
+	fn go_to(mut self, to: P) sync
+}
+
+struct Reader {
+	text: text::Cursor,
+}
+
+impl Kept for Reader {
+	type Place = text::Pos
+	fn at(self) -> text::Pos {
+		return self.text.at()
+	}
+	fn back(mut self, to: text::Pos) {
+		self.text.go(to)
+	}
+}
+
+impl Goes[text::Pos] for Reader {
+	fn go_to(mut self, to: text::Pos) {
+		self.text.go(to)
+	}
+}
+
+fn there_and_back[K: Kept](mut k: K) sync {
+	let kept = k.at()
+	k.back(kept)
+}
+
+fn main() throws {
+	let read = "one two"
+	let mut r = Reader { text: text::Cursor(read) }
+	r.text.until(" ")
+	let space = r.at()
+	there_and_back(r)
+	println(f"{r.text.rest()}|")
+	r.back(read.start())
+	println(f"{r.text.rest()}|")
+	r.go_to(space)
+	println(f"{r.text.rest()}|")
+}

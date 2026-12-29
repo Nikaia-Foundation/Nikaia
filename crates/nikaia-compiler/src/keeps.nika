@@ -6097,7 +6097,8 @@ fn keeps_views_through_of(
 /// (ADR-generic-traits-v1 D9, ADR-associated-types-v1 D7, #5941), for
 /// `lends_with`: `put(ref self, x: T)` of `trait Store[T]` is `x: &T` whatever
 /// `T` is, so `put(ref self, x: i64)` of `impl Store[i64] for Shelf` is `x:
-/// &i64`. A type that moves is lent by the rule every parameter has.
+/// &i64`. A type that moves is lent by the rule every parameter has; one of
+/// `std` that copies, `text::Pos`, is not and is lent here.
 fn keeps_lent_as_the_trait(
 	mut ledger: Ledger,
 	impls_of: ref collections::BTreeMap[String, collections::BTreeSet[String]],
@@ -6118,7 +6119,7 @@ fn keeps_lent_as_the_trait(
 				if name == "self"
 					|| signature.mutable.contains(name)
 					|| ours.keeps.contains(name)
-					|| moves(ty) {
+					|| (moves(ty) && !a_ledger_copies(ty, [library])) {
 					continue
 				}
 				if lends_in_own(theirs, at, [library]) && !lends_in_own(ours, at, [library]) {
