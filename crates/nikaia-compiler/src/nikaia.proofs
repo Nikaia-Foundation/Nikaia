@@ -1340,6 +1340,7 @@ trace +8=.GEKdW/tFc{Z?QJgXGd(.lEw8(Q[flFAR~1:f
 +8D(cNy[atjWTkI0:w5D]*qt.inv-j58qBFzR5R* proved R(h2,h12,h20,c1:1:0:1,c2:1:3:1)
 +8uz!4Dm:M?WK-GFTTM-=mZgIBEC@6gsYrc_wPIA proved S0[R(h2,h5,c1:1:0:1)|R(h0,h6,c0:1:1:1)]
 +9Bu_h8z)Jk.7+aasbQVt?q*YDPEC1M9Zj3SMLXz unknown fourier-motzkin-3+sv-1
+trace +9K#ut:D#mC2Mbo!-8ViRBxDPGn~@h=L*cBOWn(}
 +9W%Ep_=5eK=IUh2XF.QgtqN[:{vh?L6s{^iTmrE invariant check_walk_files.nika:WalkWay/rules/proven/230fee3095ff3676ed61d71be73abbea9577ff4df3cefcb59c2adbf6a5c16b1b -
 +:1m82fXAiCc%:vIk{eEQvQuScV_5stIWnj=@si2 proved R(h28,h41,c0:1:1:1)
 +:2b*BFM%(@2htA1PjyY6VQcy:yhy^u6eTcf.[#N proved R(h0,h13,h23,c0:1:2:1,c1:1:3:1)
@@ -7789,7 +7790,6 @@ trace DJhG:HT$A}Tjf75qk=vw-pOk8Yba!$uym{PT/Mkc
 DK$%n3*TkNlWPisT!}`CjKf4CiQUuERoc_=XN3jD proved R(h8,h12,h29,c1:1:0:2,c2:1:3:1)
 trace DKHaH9e3d+B*Z.a*8P]m8*XTLPx*7fyZ(WFa+-21
 DKeO(!.1pFYp4U`^X~0!NLNX5iHIUeuS)^4bbJj+ proved R(h3,h15,c0:1:1:1)
-trace DKoUT++z1g4)UC2q~oe7n%igH1h^J4L3PJz3C0qT
 DKr{yqO4OR[572UT_ZREYfqv6x+wEk/H$MX9F*zv unknown fourier-motzkin-2+sv-1
 DM-e%r4cA9(@BWrY]02D5/1esaJqC7/hu}#q=nmK refuted b3.4
 DMQOBCvkP[aK-@eFDZke}SzDHuL1#t:#AS5jGw)h proved R(h3,h8,c1:1:0:1)
