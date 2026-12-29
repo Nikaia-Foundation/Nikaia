@@ -1742,6 +1742,12 @@ panics = true
 touches = []
 signature = "(ref self, l: u32) -> i64"
 
+[fn."SvSat::mark_used"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
+
 [fn."SvSat::mode_due"]
 sync = "inferred"
 panics = false
@@ -7414,7 +7420,7 @@ locks = "?"
 panics = true
 places = true
 views = ["cnf: borrowed"]
-signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, stats: bool) -> String"
+signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, cut: i64, root: i64, stats: bool) -> String"
 
 [fn."sv_dimacs_line"]
 pub = true
@@ -8002,6 +8008,25 @@ panics = true
 touches = []
 signature = "(a: i64, b: i64) -> i64?"
 
+[fn."sv_glue_bits"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(glue: i64) -> u32"
+
+[fn."sv_glue_of"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(info: u32) -> i64"
+
+[fn."sv_glue_reaching"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["counts: borrowed"]
+signature = "(counts: ref Vec[i64], at: i64, share: i64, none: i64) -> i64"
+
 [fn."sv_has_unit"]
 sync = "inferred"
 panics = false
@@ -8327,6 +8352,13 @@ places = true
 reaches = ["stack"]
 views = ["arena: borrowed", "facts: borrowed", "reals: borrowed", "defs: borrowed", "lemmas: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, reals: ref collections::BTreeSet[String], defs: ref Vec[SvNl], lemmas: ref Vec[SvLemma]) -> SvCnf?"
+
+[fn."sv_levels"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["lits: borrowed", "vars: borrowed"]
+signature = "(lits: ref Array[u32], vars: ref Array[SvVar], mut stamps: Array[i64], stamp: i64, most: i64) -> i64"
 
 [fn."sv_lin"]
 sync = "inferred"
@@ -10130,6 +10162,15 @@ panics = true
 touches = []
 signature = "(vars: u32, keep book: SvBook) -> SvSat"
 
+[fn."sv_sat_glues"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 128"]
+inferred = ["result == 128"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."sv_sat_minimize_depth"]
 sync = "inferred"
 panics = false
@@ -10154,6 +10195,12 @@ panics = true
 places = true
 views = ["query: borrowed"]
 signature = "(query: ref SvQuery) -> SvSat?"
+
+[fn."sv_sat_root"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> i64"
 
 [fn."sv_sat_test_answer_text"]
 sync = "inferred"
@@ -11487,6 +11534,24 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(why: LgUnknown) -> String"
+
+[fn."sv_use_most"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 124"]
+inferred = ["result == 124"]
+from = ["return"]
+signature = "() -> u32"
+
+[fn."sv_use_step"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 4"]
+inferred = ["result == 4"]
+from = ["return"]
+signature = "() -> u32"
 
 [fn."sv_value_lines"]
 pub = true
@@ -13077,7 +13142,7 @@ hashes = true
 
 [type."SvSat"]
 pub = true
-fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "restart_unit: i64", "minimize: bool", "stable: bool", "restart_int: i64", "restart_margin: i64", "ema_fast: i64", "ema_slow: i64", "reluctant_int: i64", "reluctant_limit: i64", "mode_init: i64", "rephase_int: i64", "glue_fast: i64", "glue_slow: i64", "glue_count: i64", "mode_ticks: i64", "mode_limit: i64", "next_rephase: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watches: SvLists[SvWatch]", "loading: bool", "binaries: SvLists[SvWatch]", "moved: Vec[SvMoved]", "value: Vec[u8]", "vars: Vec[SvVar]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "target: Vec[bool]", "best: Vec[bool]", "target_len: i64", "best_len: i64", "seen: Vec[bool]", "poison: Vec[bool]", "low: Vec[u32]", "met: Vec[u32]", "path: Vec[SvTrace]", "work: SvScratch", "block: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb", "pub inproc: SvInproc", "pub walk: SvProbsat"]
+fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "reduce_root: bool", "reduce_cut: i64", "used_glue: Vec[i64]", "stamps: Vec[i64]", "stamp: i64", "restart_unit: i64", "minimize: bool", "stable: bool", "restart_int: i64", "restart_margin: i64", "ema_fast: i64", "ema_slow: i64", "reluctant_int: i64", "reluctant_limit: i64", "mode_init: i64", "rephase_int: i64", "glue_fast: i64", "glue_slow: i64", "glue_count: i64", "mode_ticks: i64", "mode_limit: i64", "next_rephase: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watches: SvLists[SvWatch]", "loading: bool", "binaries: SvLists[SvWatch]", "moved: Vec[SvMoved]", "value: Vec[u8]", "vars: Vec[SvVar]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "target: Vec[bool]", "best: Vec[bool]", "target_len: i64", "best_len: i64", "seen: Vec[bool]", "poison: Vec[bool]", "low: Vec[u32]", "met: Vec[u32]", "path: Vec[SvTrace]", "work: SvScratch", "block: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb", "pub inproc: SvInproc", "pub walk: SvProbsat"]
 compares = true
 equates = true
 hashes = true
@@ -13093,7 +13158,7 @@ copies = true
 
 [type."SvSatStats"]
 pub = true
-fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "learned_lits: i64", "minimized: i64", "shrinkable: i64", "shrunk: i64", "breaks: i64", "defined: i64", "replaced: i64", "added: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64"]
+fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "learned_lits: i64", "minimized: i64", "shrinkable: i64", "shrunk: i64", "breaks: i64", "defined: i64", "replaced: i64", "added: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "promoted: i64", "in_use: i64"]
 compares = true
 equates = true
 hashes = true

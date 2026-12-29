@@ -1,5 +1,5 @@
 reduced: proved 5/pre:l720f0+enc:o360a360c0p960
-stats: conflicts 362, theory conflicts 0, lemmas 0 (repeated 0), decisions 439, restarts 2, pseudo-Boolean 1321 (conflicts 362, visits 146025, cuts 361 (12 deleted), fallbacks 0: 0 at a clause's literal, 0 too large, reason clauses 88), eliminations 1
+stats: conflicts 328, theory conflicts 0, lemmas 0 (repeated 0), decisions 395, restarts 2, pseudo-Boolean 1287 (conflicts 328, visits 116450, cuts 327 (77 deleted), fallbacks 0: 0 at a clause's literal, 0 too large, reason clauses 112), eliminations 1
 default: proved 5/pre:l720f0+enc:o360a360c0p960
 stats: conflicts 346, theory conflicts 0, lemmas 0 (repeated 0), decisions 425, restarts 2, pseudo-Boolean 1300 (conflicts 346, visits 143427, cuts 340 (0 deleted), fallbacks 0: 0 at a clause's literal, 0 too large, reason clauses 123), eliminations 1
 counted: proved 4/pre:l720f0+enc:o360a360c0p960

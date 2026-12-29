@@ -305,7 +305,6 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut subsume = true
 	let mut keep = SV_DIMACS_KEEP
 	let mut cut: i64 = 75
-	let mut root: i64 = 1000
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -338,8 +337,6 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				keep = value
 			} else if name == "cut" {
 				cut = value
-			} else if name == "root" {
-				root = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -372,7 +369,6 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		subsume,
 		keep,
 		cut,
-		root,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")

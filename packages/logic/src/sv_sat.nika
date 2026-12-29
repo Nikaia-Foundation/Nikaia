@@ -37,8 +37,8 @@
 //   heap; a focused mode (restarts on glue, saved phases) and a stable mode
 //   (Luby restarts in large units, target phases, rephasing, one kind of it
 //   the local walk of `sv_probsat.nika`) taking turns.
-// * **The clause database** is reduced at a restart, after 1000 conflicts
-//   times the square root of the reductions so far: a learned clause that
+// * **The clause database** is reduced at a restart, first after 2000
+//   conflicts, then at intervals each 300 longer: a learned clause that
 //   analysis reads is marked as used and its glue (the number of decision
 //   levels of its literals) lowered where it now spans fewer; the clauses
 //   used of late stay, and of the others the worst three quarters by glue,
@@ -185,10 +185,6 @@ pub struct SvSat {
 	/// next one.
 	reduce_first: i64,
 	reduce_step: i64,
-	/// Whether the next reduction is due after `reduce_first` conflicts times
-	/// the square root of the reductions so far, not after `reduce_step` more
-	/// each time (#5683).
-	reduce_root: bool,
 	/// How many of a hundred of the learned clauses not in use a reduction
 	/// deletes (#5683).
 	reduce_cut: i64,
@@ -393,22 +389,6 @@ fn sv_glue_reaching(counts: ref Vec[i64], at: i64, share: i64, none: i64) -> i64
 	return sv_sat_glues() - 1
 }
 
-/// The square root of `n >= 0`, rounded down (Newton's steps from above).
-fn sv_sat_root(n: i64) -> i64 {
-	if n < 2 {
-		return n
-	}
-	let mut x = n / 2 + 1
-	while true {
-		let y = (x + n / x) / 2
-		if y >= x {
-			break
-		}
-		x = y
-	}
-	return x
-}
-
 /// No place on the trail: `SvSat.low` of a level the clause has no literal of.
 fn sv_sat_no_place() -> u32 {
 	return 4294967295
@@ -513,9 +493,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			added: 0,
 		},
 		refuted: false,
-		reduce_first: 1000,
+		reduce_first: 2000,
 		reduce_step: 300,
-		reduce_root: true,
 		reduce_cut: 75,
 		used_glue: [],
 		stamps: [0],
@@ -1604,11 +1583,11 @@ impl SvSat {
 				|| how.place < self.low[how.level as i64]
 				|| self.poison[w]
 				|| !self.redundant(w) {
-					return -1
-				} else {
-					self.seen[w] = true
-					self.work.removed.push(w)
-				}
+				return -1
+			} else {
+				self.seen[w] = true
+				self.work.removed.push(w)
+			}
 		}
 		return more
 	}
@@ -2161,11 +2140,8 @@ impl SvSat {
 	fn reduce(ref mut self) {
 		self.xor_purge()
 		self.stats.reductions += 1
-		self.next_reduce = self.stats.conflicts + if self.reduce_root {
-			self.reduce_first * sv_sat_root(self.stats.reductions * 1000000) / 1000
-		} else {
-			self.reduce_first + self.stats.reductions * self.reduce_step
-		}
+		self.next_reduce = self.stats.conflicts + self.reduce_first
+			+ self.stats.reductions * self.reduce_step
 		let from = if self.stable { sv_sat_glues() } else { 0 }
 		let tier1 = sv_glue_reaching(self.used_glue, from, 500, 2)
 		let tier2 = sv_glue_reaching(self.used_glue, from, 900, 6)
@@ -2667,6 +2643,7 @@ test "pigeonhole 7-into-6 reduced and compacted on the way is still accepted" {
 	assert(made != null)
 	let mut small = made ?? return
 	small.reduce_first = 20
+	small.reduce_step = 10
 	small.reduce_cut = 100
 	// An inprocessing round squeezes the arena too, uncounted.
 	small.inproc.on = false

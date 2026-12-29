@@ -258,7 +258,6 @@ pub fn sv_dimacs_line_set(
 		subsume,
 		keep,
 		75,
-		1000,
 		stats,
 	)
 }
@@ -280,7 +279,6 @@ fn sv_dimacs_file_line(
 	subsume: bool,
 	keep: i64,
 	cut: i64,
-	root: i64,
 	stats: bool,
 ) -> String {
 	// A symmetry break and a definition are steps for the whole checker,
@@ -300,10 +298,6 @@ fn sv_dimacs_file_line(
 	s.inproc.subsume = subsume
 	s.walk.effort = walk
 	s.reduce_cut = cut
-	s.reduce_root = root > 0
-	if root > 0 {
-		s.reduce_first = root
-	}
 	if keep > 0 && rich {
 		s.book.log.stream_rich(query, keep)
 		// Moved into the log, not copied: the file's clauses are held once.
