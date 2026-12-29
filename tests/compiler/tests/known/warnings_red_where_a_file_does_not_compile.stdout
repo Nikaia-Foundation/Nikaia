@@ -1,0 +1,37 @@
+a script that does not compile, one that does beside it:
+warnings red: not counted, for it does not compile:
+  bad.nika: error[NK1104]: You're returning a view of a `String`, but the function is declared to return `i64`. (bad.nika:2:9)
+exit 1
+a new warning beside it:
+warnings red: not counted, for it does not compile:
+  bad.nika: error[NK1104]: You're returning a view of a `String`, but the function is declared to return `i64`. (bad.nika:2:9)
+warnings red: 1 more than the census in 1 file counted
+  noisy.nika NK1261: 1, the census says 0
+    noisy.nika:1  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+fix each new warning; never add it to the census
+exit 1
+a package whose other file does not compile, with --update:
+warnings red: not counted, for it does not compile:
+  pkg/src: error[NK1104]: You're returning a view of a `String`, but the function is declared to return `i64`. (pkg/src/y.nika:2:9)
+exit 1
+bad.nika NK1261 1
+gone.nika NK1261 1
+pkg/src/x.nika NK1261 1
+the package by its deleted file:
+warnings red: 1 more than the census in 1 file counted
+  pkg/src/x.nika NK1261: 1, the census says 0
+    pkg/src/x.nika:1  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+fix each new warning; never add it to the census
+exit 1
+a deleted script:
+warnings green: 0 in 1 file counted, none above the census
+  gone.nika NK1261: 0, the census says 1
+lower the census with --update (the same paths) and commit docs/warnings.baseline
+exit 0
+a known defect:
+warnings green: 0 in 0 files counted, none above the census
+exit 0
+the compiler's package from a report:
+warnings red: not counted, for it does not compile:
+  crates/nikaia-compiler/src/c.nika: refused by lower-std
+exit 1
