@@ -133,6 +133,12 @@ impl ParseError {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn from_input<I: ParserInput + Ctx>(input: &I) -> ParseError {
+        if input.cx().diagnosing { return ParseError::from_stream(input.offset(), input.rest_bytes()); }
+        ParseError { core: None }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn waiting() -> ParseError { ParseError { core: None } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -498,6 +504,9 @@ pub trait Diagnostics {
     fn external(offset: i64, rest: &[u8], message: &str) -> Self;
     fn refusal(offset: i64, rest: &[u8], message: &str) -> Self;
     fn invalid_utf8(offset: i64, rest: &[u8], byte: u8) -> Self;
+    fn record<S>(&self, cx: &mut ParseContext<S>, start: i64);
+    fn record_if_begun<S>(&self, cx: &mut ParseContext<S>, start: i64);
+    fn keep<S>(self, cx: &mut ParseContext<S>, start: i64);
 }
 
 impl Diagnostics for ParseError {
@@ -553,6 +562,9 @@ impl Diagnostics for ParseError {
         core.invalid_utf8 = Some(byte);
         ParseError { core: Some(core) }
     }
+    fn record<S>(&self, cx: &mut ParseContext<S>, start: i64) { cx.record(self, start); }
+    fn record_if_begun<S>(&self, cx: &mut ParseContext<S>, start: i64) { if cx.began(start, nikaia_std::index::or(self.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || 0)) { cx.record(self, start); } }
+    fn keep<S>(self, cx: &mut ParseContext<S>, start: i64) { cx.keep(self, start); }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -578,6 +590,9 @@ impl Diagnostics for EmptyError {
     fn external(_offset: i64, _rest: &[u8], _message: &str) -> EmptyError { EmptyError {  } }
     fn refusal(_offset: i64, _rest: &[u8], _message: &str) -> EmptyError { EmptyError {  } }
     fn invalid_utf8(_offset: i64, _rest: &[u8], _byte: u8) -> EmptyError { EmptyError {  } }
+    fn record<S>(&self, _cx: &mut ParseContext<S>, _start: i64) { }
+    fn record_if_begun<S>(&self, _cx: &mut ParseContext<S>, _start: i64) { }
+    fn keep<S>(self, _cx: &mut ParseContext<S>, _start: i64) { }
 }
 
 pub(crate) const STRUCT_S: &str = "struct S {\n    id: i32\n    temp: f64,\n}\n";
@@ -928,6 +943,48 @@ pub(crate) fn __nikaia_test_21() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_22() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut cx = ParseContext::new(0);
+    wants(2, "`x`").record(&mut cx, 1);
+    match ((nikaia_std::index::or(cx.furthest.as_ref().and_then(|__nikaia_it| __nikaia_it.core.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2) { nikaia_std::abort::assertion_failed("assert((cx.furthest?.core?.offset ?? -1) == 2; message: \"recorded\")", Some(&("recorded")), &[("cx.furthest?.core?.offset ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    wants(1, "`y`").keep(&mut cx, 0);
+    match ((nikaia_std::index::or(cx.furthest.as_ref().and_then(|__nikaia_it| __nikaia_it.core.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2) { nikaia_std::abort::assertion_failed("assert((cx.furthest?.core?.offset ?? -1) == 2; message: \"one that got less far does not replace it\")", Some(&("one that got less far does not replace it")), &[("cx.furthest?.core?.offset ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    wants(3, "`z`").keep(&mut cx, 0);
+    match ((nikaia_std::index::or(cx.furthest.as_ref().and_then(|__nikaia_it| __nikaia_it.core.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 3) { nikaia_std::abort::assertion_failed("assert((cx.furthest?.core?.offset ?? -1) == 3; message: \"one that got further does\")", Some(&("one that got further does")), &[("cx.furthest?.core?.offset ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_23() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut cx = ParseContext::new(0);
+    wants(1, "`x`").record_if_begun(&mut cx, 1);
+    if !(cx.furthest.is_none()) { nikaia_std::abort::assertion_failed("assert(cx.furthest == null; message: \"nothing was read\")", Some(&("nothing was read")), &[("cx.furthest", (&&nikaia_std::abort::Operand(&(cx.furthest))).shown()), ]) };
+    wants(2, "`x`").record_if_begun(&mut cx, 1);
+    match ((nikaia_std::index::or(cx.furthest.as_ref().and_then(|__nikaia_it| __nikaia_it.core.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2) { nikaia_std::abort::assertion_failed("assert((cx.furthest?.core?.offset ?? -1) == 2; message: \"it had begun\")", Some(&("it had begun")), &[("cx.furthest?.core?.offset ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_24() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut cx = ParseContext::new(0);
+    (EmptyError {  }).record(&mut cx, 0);
+    (EmptyError {  }).record_if_begun(&mut cx, 0);
+    (EmptyError {  }).keep(&mut cx, 0);
+    if !(cx.furthest.is_none()) { nikaia_std::abort::assertion_failed("assert(cx.furthest == null; message: \"nothing kept\")", Some(&("nothing kept")), &[("cx.furthest", (&&nikaia_std::abort::Operand(&(cx.furthest))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_25() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut input = ParseInputOf::new("a b", ParseContext::new(0));
+    input.advance(2);
+    input.state.diagnosing = false;
+    let fast = ParseError::from_input(&input);
+    if !(fast.core.is_none()) { nikaia_std::abort::assertion_failed("assert(fast.core == null; message: \"none in the fast pass\")", Some(&("none in the fast pass")), &[("fast.core", (&&nikaia_std::abort::Operand(&(fast.core))).shown()), ]) }; ::core::mem::drop(fast);
+    input.state.diagnosing = true;
+    let e = ParseError::from_input(&input);
+    match ((nikaia_std::index::or(e.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2) { nikaia_std::abort::assertion_failed("assert((e.core?.offset ?? -1) == 2; message: \"where the input stands\")", Some(&("where the input stands")), &[("e.core?.offset ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match (&(nikaia_std::index::or(e.core.as_ref().and_then(|__nikaia_it| __nikaia_it.found.as_deref()), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "b") { nikaia_std::abort::assertion_failed("assert((e.core?.found ?? \"\") == \"b\"; message: \"what stands there\")", Some(&("what stands there")), &[("e.core?.found ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn error_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -954,5 +1011,9 @@ pub(crate) fn error_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std:
         ("error::the_empty_error_carries_nothing", __nikaia_test_19),
         ("error::an_error_that_carries_its_own_line", __nikaia_test_20),
         ("error::the_line_at_an_offset_of_a_stream", __nikaia_test_21),
+        ("error::an_error_handed_to_the_context_is_the_best_one_there", __nikaia_test_22),
+        ("error::an_attempt_that_failed_where_it_began_is_not_recorded_again", __nikaia_test_23),
+        ("error::the_fast_pass_s_error_leaves_the_context_as_it_is", __nikaia_test_24),
+        ("error::a_hand_written_parser_s_error_has_content_only_where_it_is_diagnosed", __nikaia_test_25),
     ]
 }
