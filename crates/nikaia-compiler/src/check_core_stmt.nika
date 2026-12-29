@@ -4030,6 +4030,11 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	if bytes_view {
 		state.text_bytes_lets.insert(id)
+		let leaves = state.value_leaves(world, value)
+		if !mutable && leaves.len() > 0
+			&& leaves.iter().all(fn(leaf) { state.flow.lent_text_bytes.contains(node_key(leaf)) }) {
+			state.flow.lent_text_bytes_lets.insert(id)
+		}
 		// **A `let` that declares `Bytes` holds the view too** (ADR-views-v5
 		// D15, #1271): `let b: Bytes = s.bytes` is written without its
 		// annotation, as `let b = s.bytes` is.
@@ -5044,7 +5049,11 @@ fn check_core_stmt_an_open_type(world: ref CheckWorld, value: ref Expr, ty: ref 
 }
 
 /// Whether the path names a variant of the type `of`: `Outcome::Waiting`.
-fn check_core_stmt_a_variant_of(world: ref CheckWorld, segments: ref Vec[winnow_grammar::Symbol], of: String) -> bool sync {
+fn check_core_stmt_a_variant_of(
+	world: ref CheckWorld,
+	segments: ref Vec[winnow_grammar::Symbol],
+	of: String,
+) -> bool sync {
 	if segments.len() < 2 {
 		return false
 	}

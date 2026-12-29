@@ -218,6 +218,52 @@ fn check_core_places_tuple_part(
 	return parts[at].clone()
 }
 
+/// Whether the text whose `.bytes` `expr` reads is a view of a value made in
+/// this expression: `self.made().trim().bytes`, whose text ends here.
+fn check_core_places_bytes_off_a_made_text(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool sync {
+	let text: ref Expr = match expr {
+		Expr::Field { base, .. } => base,
+		Expr::SafeField { base, .. } => base,
+		else => return false,
+	}
+	return match text {
+		Expr::MethodCall { receiver, .. } => check_core_places_made_in(state, world, receiver),
+		else => false,
+	}
+}
+
+/// Whether `value`, the receiver of a call that hands out a view, is or is
+/// read out of a value that a call in it makes: a method whose contract
+/// borrows nothing and that writes no `from` (ADR-views-v5 D8).
+fn check_core_places_made_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => check_core_places_made_in(state, world, base),
+		Expr::SafeField { base, .. } => check_core_places_made_in(state, world, base),
+		Expr::Index { base, .. } => check_core_places_made_in(state, world, base),
+		Expr::MethodCall { receiver, .. } => {
+			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return true
+			let contract = world.own.functions.get(key)
+				?? world.library.functions.get(key)
+				?? return true
+			if contract.borrows.is_empty() && written_from_of(world, key).is_empty() {
+				return true
+			}
+			check_core_places_made_in(state, world, receiver)
+		},
+		Expr::Call { .. } => true,
+		Expr::LitInterpolated { .. } => true,
+		else => false,
+	}
+}
+
 /// **A field of a type, by its declaration**: a boxed field, a handle, a
 /// reflected variant or field, a parameter, and the field itself.
 fn check_core_places_a_named_field(
@@ -233,6 +279,11 @@ fn check_core_places_a_named_field(
 	// (ADR-320 D11): every read of a `Bytes` works on it (D7).
 	if (ty == "String" || ty == "str") && field == "bytes" {
 		state.facts.text_bytes.insert(id_of(expr) as i64)
+		// Read off a text that is a view itself, `self.name().bytes`, they are
+		// the bytes of what that text views (ADR-views-v5 D5, D9).
+		if on.is_a_view() && !check_core_places_bytes_off_a_made_text(state, world, expr) {
+			state.flow.lent_text_bytes.insert(id_of(expr) as i64)
+		}
 		return check_core_places_named("Bytes")
 	}
 	// **`s.scalars` walks the text's scalars, `s.graphemes` what a reader

@@ -91,6 +91,9 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_choice_of_lent_bytes(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool { is_a_choice(value) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.value_leaves(world, value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |leaf| { self.flow.lent_text_bytes.contains(&node_key(leaf)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn arms_to_ask<'r>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &'r Expr) -> Vec<CheckArm<'r>> {
         let mut asked: Vec<CheckArm<'_>> = vec![];
@@ -1587,9 +1590,21 @@ impl CheckState {
             at = check_span_at(world, whole, span);
             if what == "returns" && self.comptime_text_handed_back(world, want, whole) { return; }
             if what == "returns" && !want.is_a_view() { self.elements_handed_back(world, found, want, whole, keeper, span, &mut *message); }
-            if found.is_open() || self.an_arm_collects_a_misfit(world, whole) { arms = self.arms_to_ask(world, whole); }
+            if found.is_open() || self.an_arm_collects_a_misfit(world, whole) || what == "returns" && self.a_choice_of_lent_bytes(world, whole) { arms = self.arms_to_ask(world, whole); }
         }
         if arms.is_empty() {
+            if what == "returns" && value.is_some() && !found.is_a_view() {
+                let whole = match value { Some(__nikaia_value) => __nikaia_value, None => return };
+                let lends = match want {
+                    Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.is_a_view() },
+                    _ => want.is_a_view(),
+                };
+                if lends && self.flow.lent_text_bytes.contains(&node_key(whole)) {
+                    let viewed = nikaia_std::index::or(a_view_of_type(found), || found.clone().into());
+                    self.expect_kept_moved(world, &viewed, want, std::convert::identity(value), keeper, span, &at, what, &mut *message);
+                    return;
+                }
+            }
             self.expect_kept_moved(world, found, want, value, keeper, span, &at, what, &mut *message);
             return;
         }
@@ -1624,7 +1639,7 @@ impl CheckState {
                 Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.is_a_view() },
                 _ => want.is_a_view(),
             };
-            if what == "returns" && a_view_wanted && !ty.is_a_view() && (self.flow.lent_tail_leaves.contains(&node_key(arm)) || self.facts.lent_reads.contains(&node_key(arm))) { ty = nikaia_std::index::or(a_view_of_type(&ty), || ty.into()); }
+            if what == "returns" && a_view_wanted && !ty.is_a_view() && (self.flow.lent_tail_leaves.contains(&node_key(arm)) || self.facts.lent_reads.contains(&node_key(arm)) || self.flow.lent_text_bytes.contains(&node_key(arm)) || self.facts.text_bytes.contains(&node_key(arm)) && self.a_place_of_a_lent_parameter(world, arm)) { ty = nikaia_std::index::or(a_view_of_type(&ty), || ty.into()); }
             let here = check_span_at(world, arm, span);
             if ty.is_open() {
                 let pushed = self.findings.len() as i64;

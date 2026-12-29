@@ -2475,6 +2475,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if lent_cut || lent_run { state.facts.lent_cut_names.insert(id); }
     if bytes_view {
         state.text_bytes_lets.insert(id);
+        let leaves = state.value_leaves(world, value);
+        if !mutable && !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |leaf| { state.flow.lent_text_bytes.contains(&node_key(leaf)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { ::core::mem::drop(leaves); state.flow.lent_text_bytes_lets.insert(id); } else { ::core::mem::drop(leaves); }
         if ty.is_some() { state.facts.text_bytes_typed_lets.insert(span.start as i64); }
     }
     if names.len() == 1 && shape.is_empty() {

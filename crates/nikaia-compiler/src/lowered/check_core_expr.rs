@@ -407,6 +407,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let bound_id = state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id);
             if bound_id.is_some() && state.text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) {
                 state.flow.text_bytes_reads.insert(node_key(expr));
+                if state.flow.lent_text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.lent_text_bytes.insert(node_key(expr)); }
                 if check_function_is_nullable(&read) { state.facts.optional_text_bytes.insert(node_key(expr)); }
             }
             if bound_id.is_some() && state.flow.made_elements.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.made_element_reads.insert(node_key(expr)); }
@@ -1055,8 +1056,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_61860 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_61860);
+        let __keep_61996 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_61996);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

@@ -128,9 +128,54 @@ pub(crate) fn check_core_places_tuple_part(state: &mut CheckState, parts: &[Ty],
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_bytes_off_a_made_text(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    let text: &Expr = match expr {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); base },
+        _ => return false,
+    };
+    match text {
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); check_core_places_made_in(state, world, receiver) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_made_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match value {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return true } };
+            if contract.borrows.is_empty() && written_from_of(world, key).is_empty() { return true; }
+            break '__nikaia_again receiver
+        },
+        Expr::Call { .. } => true,
+        Expr::LitInterpolated { .. } => true,
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, on: &Ty, ty: &str, field: &str, span: &Span) -> Ty {
     if (ty == "String" || ty == "str") && field == "bytes" {
         state.facts.text_bytes.insert(id_of(expr) as i64);
+        if on.is_a_view() && !check_core_places_bytes_off_a_made_text(&state, world, expr) { state.flow.lent_text_bytes.insert(id_of(expr) as i64); }
         return check_core_places_named("Bytes");
     }
     if (ty == "String" || ty == "str") && field == "scalars" {

@@ -601,6 +601,9 @@ fn check_core_value_of[H: CheckHost](
 			// #3984), kept by the read for a leaf asked after its block.
 			if bound_id != null && state.text_bytes_lets.contains(bound_id ?? return read) {
 				state.flow.text_bytes_reads.insert(node_key(expr))
+				if state.flow.lent_text_bytes_lets.contains(bound_id ?? return read) {
+					state.flow.lent_text_bytes.insert(node_key(expr))
+				}
 				if check_function_is_nullable(read) {
 					state.facts.optional_text_bytes.insert(node_key(expr))
 				}

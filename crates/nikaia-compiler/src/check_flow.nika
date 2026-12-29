@@ -942,6 +942,12 @@ pub struct CheckFlow {
 	/// (#3984): a leaf handed back after its arm block closed is settled by
 	/// the binding it read, not by its name where the `return` stands.
 	pub text_bytes_reads: collections::BTreeSet[i64],
+	/// **The reads of `t.bytes` where `t` is a view itself**, by the read, and
+	/// the reads of a name bound to one (ADR-views-v5 D5, D9): handed back,
+	/// they are a view of what `t` views, as `t` alone is.
+	pub lent_text_bytes: collections::BTreeSet[i64],
+	/// The `let`s that bound such a read, by the binding.
+	pub lent_text_bytes_lets: collections::BTreeSet[i64],
 	/// The reads of a name bound lent (an arm's binding of a part of a
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
@@ -1435,6 +1441,8 @@ impl CheckFlow {
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
+			lent_text_bytes: collections::BTreeSet(),
+			lent_text_bytes_lets: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
 			lent_root_reads: collections::BTreeSet(),
 			owned_place_reads: collections::BTreeSet(),
