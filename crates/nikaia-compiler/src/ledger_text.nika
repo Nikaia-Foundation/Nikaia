@@ -200,6 +200,12 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 				let shown: Vec[String] = fixed.iter().map(fn(f) { f"{f.0} = {f.1}" }).collect()
 				out.push_str(f"types = [{quoted_all(shown)}]\n")
 			}
+			// **What it holds for, where that is not every argument**
+			// (ADR-295 D20): `holds_for = ["[T: Show] Shelf[T]"]`.
+			let heads: Vec[String] = ledger.impl_heads[key]?.clone() ?? []
+			if heads.len() > 0 {
+				out.push_str(f"holds_for = [{quoted_all(heads)}]\n")
+			}
 		}
 	}
 	for (name, contract) in ledger.types {

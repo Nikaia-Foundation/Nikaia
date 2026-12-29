@@ -90,6 +90,7 @@ impl CheckState {
 			let of_the_caller = self.type_parameters.contains_key(actual)
 			for trait_name in traits {
 				if self.answers_for(world, actual, trait_name) {
+					self.a_head_the_argument_does_not_meet(world, key, held, trait_name, span)
 					continue
 				}
 				// **A shape bound is a third sentence**: what answers it is
@@ -132,6 +133,38 @@ impl CheckState {
 				self.findings.push(check_refusal("NK1164", span, message, [note], way_out))
 			}
 		}
+	}
+
+	/// **`NK1164`: a type whose `impl` holds only under a condition it does
+	/// not meet** (ADR-295 D20): `impl Show for Shelf[T: Show]` says nothing
+	/// of a `Shelf[Plain]`.
+	fn a_head_the_argument_does_not_meet(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		held: ref Ty,
+		trait_name: String,
+		span: ref Span,
+	) sync {
+		let said = unmet_head_of(
+			world.parts_beside,
+			self.structs,
+			self.enums,
+			self.enum_payloads,
+			self.struct_parameters,
+			self.type_parameters,
+			world,
+			held,
+			trait_name,
+		)
+			?? return
+		self.findings.push(check_refusal(
+			"NK1164",
+			span,
+			f"`{key}` needs a `{trait_name}` here, but `{held.in_words()}` isn't one.",
+			[said.0],
+			said.1,
+		))
 	}
 
 	/// **`NK1164`: a bound with other arguments than the type's `impl`**

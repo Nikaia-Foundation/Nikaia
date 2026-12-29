@@ -222,7 +222,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                         fixed.push((nikaia_std::block::Text::from(name.trim().to_string()), nikaia_std::block::Text::from(ty.trim().to_string())));
                     }
                     ledger.impl_types.insert(nikaia_std::block::Text::from(impl_key.to_string()), fixed);
-                } else if section == Section::Trait && key == "supertraits" {
+                } else if section == Section::Impl && key == "holds_for" { ledger.impl_heads.insert(nikaia_std::block::Text::from(impl_key.to_string()), entries(value, n)?); } else if section == Section::Trait && key == "supertraits" {
                     let supers = entries(value, n)?;
                     if !supers.is_empty() { ledger.trait_supers.insert(nikaia_std::block::Text::from(current.to_string()), supers); }
                 } else { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = key] 84 + nikaia_std::block::room(__nikaia_f1), "line {}: a `trait` or an `impl` table has no keys, and this has `{}`", __nikaia_f0, __nikaia_f1)), &"read")); }

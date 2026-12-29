@@ -60,7 +60,10 @@ impl CheckState {
             let actual = match a_named_type(held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let of_the_caller = self.type_parameters.contains_key(nikaia_std::index::as_text(&actual));
             for trait_name in traits.iter() {
-                if self.answers_for(world, &actual, trait_name) { continue; }
+                if self.answers_for(world, &actual, trait_name) {
+                    self.a_head_the_argument_does_not_meet(world, key, held, trait_name, span);
+                    continue;
+                }
                 let shape = (trait_name == "Struct" || trait_name == "Enum" || trait_name == "Fn") && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name));
                 let mut message: String = String::from("");
                 let mut note: String = String::from("");
@@ -84,6 +87,12 @@ impl CheckState {
                 self.findings.push(check_refusal("NK1164", span, message, vec![note], Some(way_out)));
             }
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_head_the_argument_does_not_meet(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, held: &Ty, trait_name: &str, span: &Span) {
+        let said = match unmet_head_of(&world.parts_beside, &self.structs, &self.enums, &self.enum_payloads, &self.struct_parameters, &self.type_parameters, world, held, trait_name) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.findings.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = trait_name, __nikaia_f2 = held.in_words()] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` needs a `{}` here, but `{}` isn't one.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![said.0], Some(said.1)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

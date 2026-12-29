@@ -727,7 +727,7 @@ pub(crate) fn trait_parameters_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     None
 }
 
-pub(crate) fn required_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &GenericParam, parameters: &collections::BTreeSet<String>) -> Vec<RequiredTrait> {
+pub fn required_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &GenericParam, parameters: &collections::BTreeSet<String>) -> Vec<RequiredTrait> {
     let mut out: Vec<RequiredTrait> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
@@ -824,7 +824,17 @@ pub(crate) fn arguments_meet_parameters(asking: &CheckComparable<'_, '_, '_, '_,
                     if head != "" { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = head, __nikaia_f2 = name, __nikaia_f3 = b] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Bound the slot that declares `{}` in `{}`: `{}: {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); }
                     refused.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = parameter, __nikaia_f2 = b, __nikaia_f3 = name] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` needs its `{}` to be a `{}`, and `{}` isn't declared to be one.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![note], Some(help)));
                 },
-                _ => { refused.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = parameter, __nikaia_f2 = b, __nikaia_f3 = arg.shown()] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` needs its `{}` to be a `{}`, but `{}` isn't one.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b, __nikaia_f1 = parameter] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write a type that is a `{}` for `{}`.", __nikaia_f0, __nikaia_f1)))); },
+                _ => {
+                    #[allow(unused_mut)] let mut notes: Vec<String> = vec![note];
+                    let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b, __nikaia_f1 = parameter] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write a type that is a `{}` for `{}`.", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+                    let conditional = unmet_head_in(asking, world, scope, arg, b); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+                    if conditional.is_some() {
+                        let (why, way_out) = match conditional { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        notes.push(why);
+                        help = way_out;
+                    }
+                    refused.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = parameter, __nikaia_f2 = b, __nikaia_f3 = arg.in_words()] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` needs its `{}` to be a `{}`, but `{}` isn't one.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, Some(help)));
+                },
             }
         }
     } } } }
@@ -832,13 +842,15 @@ pub(crate) fn arguments_meet_parameters(asking: &CheckComparable<'_, '_, '_, '_,
 
 pub(crate) fn bound_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, scope: &collections::BTreeMap<String, Vec<String>>, ty: &Ty, b: &str) -> bool {
     let language = (b == "Eq" || b == "Ord" || b == "Hash" || b == "Clone") && !world.own.traits.contains_key(nikaia_std::index::as_text(&b));
-    match ty {
-        Ty::Var { name, .. } => {
-            let declared = match *nikaia_std::index::get(&scope, name) { Some(__nikaia_value) => __nikaia_value, None => return true };
-            if nikaia_std::list::contains(&declared, &nikaia_std::block::Text::from(b.to_string())) { return true; }
-            return language && b == "Eq" && (nikaia_std::list::contains(&declared, &"Ord") || nikaia_std::list::contains(&declared, &"Hash"));
-        },
-        _ => { },
+    let parameter = match ty {
+        Ty::Var { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        Ty::Named { name, args, .. } if args.is_empty() && scope.contains_key(nikaia_std::index::as_text(&name)) => nikaia_std::block::Text::from(name.to_string()),
+        _ => String::from(""),
+    };
+    if parameter != "" {
+        let declared = match *nikaia_std::index::get(&scope, &parameter) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if nikaia_std::list::contains(&declared, &nikaia_std::block::Text::from(b.to_string())) { return true; }
+        return language && b == "Eq" && (nikaia_std::list::contains(&declared, &"Ord") || nikaia_std::list::contains(&declared, &"Hash"));
     }
     if language {
         if b == "Eq" { return asking.totally(ty); }
@@ -856,7 +868,155 @@ pub(crate) fn bound_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, wo
         return own.contains(nikaia_std::index::as_text(&base));
     }
     let types = match *nikaia_std::index::get(&world.own.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.implementations, b) { Some(__nikaia_value) => __nikaia_value, None => return !world.own.traits.contains_key(nikaia_std::index::as_text(&b)) } };
-    types.contains(nikaia_std::index::as_text(&base)) || types.contains(nikaia_std::index::as_text(&(type_last_segment(&base))))
+    if !types.contains(nikaia_std::index::as_text(&base)) && !types.contains(nikaia_std::index::as_text(&(type_last_segment(&base)))) { return false; }
+    unmet_impl_head(asking, world, scope, ty, b).is_none()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UnmetHead {
+    pub heads: Vec<String>,
+    pub part: String,
+    pub lacks: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for UnmetHead {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.heads) + nikaia_std::__nikaia_deep_size!(self.part) + nikaia_std::__nikaia_deep_size!(self.lacks)
+    }
+}
+
+pub fn unmet_impl_head(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, scope: &collections::BTreeMap<String, Vec<String>>, ty: &Ty, trait_name: &str) -> Option<UnmetHead> {
+    let base = match ty {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return None,
+    };
+    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = base] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
+    let heads = match *nikaia_std::index::get(&world.own.impl_heads, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_heads, &key) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    let mut unmet = UnmetHead { heads: vec![], part: String::from(""), lacks: String::from("") };
+    for written in heads.iter() {
+        let head = impl_head_read(written);
+        let mut slots: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+        if head_fits(&head.target, ty, scope, &mut slots) {
+            let (part, lacks) = match head_lacks(asking, world, scope, &head, &slots) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if unmet.part.is_empty() {
+                unmet.part = part;
+                unmet.lacks = lacks;
+            }
+        }
+        unmet.heads.push(head.shown());
+    }
+    Some(unmet)
+}
+
+pub(crate) fn head_lacks(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, scope: &collections::BTreeMap<String, Vec<String>>, head: &ImplHead, slots: &collections::BTreeMap<String, Ty>) -> Option<(String, String)> {
+    for (parameter, bounds) in head.parameters.iter() {
+        let ty = match slots.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for bound in bounds.iter() {
+            let wanted = required_trait(bound, &collections::BTreeSet::new()).name;
+            if bound_met(asking, world, scope, ty, &wanted) { continue; }
+            let deeper = unmet_impl_head(asking, world, scope, ty, &wanted);
+            if deeper.is_some() {
+                let inner = match deeper { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if !inner.part.is_empty() { return Some((nikaia_std::block::Text::from(inner.part.to_string()), nikaia_std::block::Text::from(inner.lacks.to_string()))); }
+            }
+            return Some((ty.in_words(), wanted));
+        }
+    }
+    None
+}
+
+pub fn head_fits(pattern: &Ty, actual: &Ty, scope: &collections::BTreeMap<String, Vec<String>>, slots: &mut collections::BTreeMap<String, Ty>) -> bool {
+    let mut pattern = pattern;
+    let mut actual = actual;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, &Ty) = '__nikaia_again: { return {
+    match pattern {
+        Ty::Var { name, .. } => {
+            let before = match slots.get(nikaia_std::index::as_text(&name)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if before.is_none() {
+                ::core::mem::drop(before); slots.insert(nikaia_std::block::Text::from(name.to_string()), actual.clone());
+                return true;
+            }
+            let mut none: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+            return head_fits(nikaia_std::index::or(before.as_ref(), || &Ty::Unknown), actual, scope, &mut none);
+        },
+        Ty::Named { name, args, .. } => {
+            return match actual {
+                Ty::Named { name: own, args: held, .. } => { head_names_agree(name, own) && ((args.len() as i64) != held.len() as i64 || heads_fit(args, held, scope, slots)) },
+                Ty::Var { name: own, .. } => !scope.contains_key(nikaia_std::index::as_text(&own)),
+                Ty::Nullable(_) | Ty::Tuple(_) | Ty::Fn { .. } => false,
+                _ => true,
+            };
+        },
+        Ty::Tuple(parts) => {
+            return match actual {
+                Ty::Tuple(held) => (parts.len() as i64) == held.len() as i64 && heads_fit(parts, held, scope, slots),
+                Ty::Named { .. } | Ty::Nullable(_) | Ty::Fn { .. } => false,
+                _ => true,
+            };
+        },
+        Ty::Nullable(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            return match actual {
+                Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); break '__nikaia_again (inner, held) },
+                Ty::Named { .. } | Ty::Tuple(_) | Ty::Fn { .. } => false,
+                _ => true,
+            };
+        },
+        _ => return true,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next.0;
+            actual = __nikaia_next.1;
+        }
+    }
+}
+
+pub(crate) fn heads_fit(patterns: &[Ty], actuals: &[Ty], scope: &collections::BTreeMap<String, Vec<String>>, slots: &mut collections::BTreeMap<String, Ty>) -> bool {
+    for (pattern, actual) in patterns.iter().zip(actuals.iter()) { if !head_fits(&pattern, &actual, scope, slots) { return false; } }
+    true
+}
+
+pub(crate) fn head_names_agree(written: &str, held: &str) -> bool {
+    let one = type_last_segment(written);
+    let other = type_last_segment(held);
+    if one == other { return true; }
+    let texts = vec!["String", "str"];
+    nikaia_std::list::contains(&texts, &one) && nikaia_std::list::contains(&texts, &other)
+}
+
+pub fn unmet_head_said(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, scope: &collections::BTreeMap<String, Vec<String>>, trait_name: &str, unmet: &UnmetHead) -> (String, String) {
+    let heads: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match unmet.heads.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |h| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = h] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let listed = nikaia_std::block::Text::from(heads.join(" and "));
+    if unmet.part.is_empty() { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = listed] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is implemented only for {}.", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name] 85 + nikaia_std::block::room(__nikaia_f0), "Pass a value of a type `{}` is implemented for, or write the `impl` for every argument.", __nikaia_f0)); }
+    let part = nikaia_std::block::Text::from(unmet.part.to_string());
+    if scope.contains_key(nikaia_std::index::as_text(&part)) {
+        return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = listed, __nikaia_f2 = part, __nikaia_f3 = unmet.lacks] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is implemented for {}, and `{}` isn't declared to be a `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), if nikaia_std::index::or(match scope.get(nikaia_std::index::as_text(&part)) {
+            Some(__nikaia_it) => Some(__nikaia_it.is_empty()),
+            None => None,
+        }, || true) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = unmet.lacks] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare it to be one: `{}: {}`.", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = unmet.lacks] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare it to be one too: `{}: … + {}`.", __nikaia_f0, __nikaia_f1) });
+    }
+    let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = listed, __nikaia_f2 = part, __nikaia_f3 = unmet.lacks] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is implemented for {}, and `{}` doesn't implement `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); ::core::mem::drop(heads);
+    let declared = asking.structs.contains_key(nikaia_std::index::as_text(&part)) || asking.enums.contains_key(nikaia_std::index::as_text(&part)) || asking.beside.contains_key(nikaia_std::index::as_text(&part));
+    if !declared && !world.own.traits.contains_key(nikaia_std::index::as_text(&unmet.lacks)) { return (note, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unmet.lacks] 31 + nikaia_std::block::room(__nikaia_f0), "Pass a type whose part is a `{}`.", __nikaia_f0)); }
+    (note, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unmet.lacks, __nikaia_f1 = part] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `impl {} for {} {{ … }}`, or pass a type that already has one.", __nikaia_f0, __nikaia_f1))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn unmet_head_of(beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>, scope: &collections::BTreeMap<String, Vec<String>>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, trait_name: &str) -> Option<(String, String)> {
+    let asking = CheckComparable { beside, structs, enums, payloads, parameters, own: world.own, library: world.library };
+    unmet_head_in(&asking, world, scope, ty, trait_name)
+}
+
+pub(crate) fn unmet_head_in(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, scope: &collections::BTreeMap<String, Vec<String>>, ty: &Ty, trait_name: &str) -> Option<(String, String)> {
+    let unmet = match unmet_impl_head(asking, world, scope, ty, trait_name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(unmet_head_said(asking, world, scope, trait_name, &unmet))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -882,7 +1042,15 @@ pub(crate) fn associated_types_fixed(asking: &CheckComparable<'_, '_, '_, '_, '_
         let ty = if view.text(t.ty.name) == "Self" && t.ty.generics.is_empty() { written_ty(view.words, view.aliases, target).parameterise(&parameters) } else { written_ty(view.words, view.aliases, &t.ty).parameterise(&parameters) };
         refused.reserve(wanted.iter().size_hint().0); for b in wanted.iter() {
             if bound_met(asking, world, &scope, &ty, b) { continue; }
-            refused.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = name, __nikaia_f2 = b, __nikaia_f3 = ty.shown()] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` needs its `{}` to be a `{}`, but `{}` isn't one.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = name, __nikaia_f2 = b, __nikaia_f3 = name] 103 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` declares `type {}: {}`, so every type an `impl` fixes for `{}` has to be one (ADR-associated-types-v1 D2).", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = b, __nikaia_f2 = b, __nikaia_f3 = ty.shown()] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Fix `{}` to a type that is a `{}`, or implement `{}` for `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))));
+            #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = name, __nikaia_f2 = b, __nikaia_f3 = name] 103 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` declares `type {}: {}`, so every type an `impl` fixes for `{}` has to be one (ADR-associated-types-v1 D2).", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)];
+            let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = b, __nikaia_f2 = b, __nikaia_f3 = ty.in_words()] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Fix `{}` to a type that is a `{}`, or implement `{}` for `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+            let conditional = unmet_head_in(asking, world, &scope, &ty, b); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+            if conditional.is_some() {
+                let (why, way_out) = match conditional { Some(__nikaia_value) => __nikaia_value, None => continue };
+                notes.push(why);
+                help = way_out;
+            }
+            refused.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = name, __nikaia_f2 = b, __nikaia_f3 = ty.in_words()] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` needs its `{}` to be a `{}`, but `{}` isn't one.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, Some(help)));
         }
     }
 }

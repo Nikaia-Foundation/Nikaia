@@ -11864,6 +11864,7 @@ signature = "(run: ref logic::SvCnfRun, path: String, drat: bool) -> String"
 [impl."logic::SvTh for logic::SvTheory"]
 
 [impl."logic::SvTh for logic::SvUf"]
+holds_for = ["[T: logic::SvTh] logic::SvUf[$T]"]
 
 [type."logic::LgAnswer"]
 pub = true

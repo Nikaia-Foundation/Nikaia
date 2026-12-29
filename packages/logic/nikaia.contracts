@@ -11805,6 +11805,7 @@ signature = "(id: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> Stri
 [impl."SvTh for SvTheory"]
 
 [impl."SvTh for SvUf"]
+holds_for = ["[T: SvTh] SvUf[$T]"]
 
 [type."LgAnswer"]
 pub = true

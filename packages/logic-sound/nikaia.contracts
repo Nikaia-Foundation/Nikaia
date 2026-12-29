@@ -12141,6 +12141,7 @@ signature = "(atoms: ref Vec[logic::SvAtom], entries: ref Vec[logic::SvEntry], m
 [impl."logic::SvTh for logic::SvTheory"]
 
 [impl."logic::SvTh for logic::SvUf"]
+holds_for = ["[T: logic::SvTh] logic::SvUf[$T]"]
 
 [type."LgSoundTestQuery"]
 fields = ["indexed: logic::LgIndexed", "certificate: logic::LgCertificate"]

@@ -462,6 +462,10 @@ pub fn sysroot_names(
 	if own.trait_types.len() > 0 || own.impl_types.len() > 0 {
 		sysroot_part(read, f"{own.trait_types:?} {own.impl_types:?}")
 	}
+	// What an `impl` holds for (ADR-295 D20), only where one says it.
+	if own.impl_heads.len() > 0 {
+		sysroot_part(read, f"{own.impl_heads:?}")
+	}
 	// The traits a trait requires (ADR-required-traits-v1 D6), only where one
 	// stands.
 	if own.trait_supers.len() > 0 {

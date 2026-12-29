@@ -4741,7 +4741,7 @@ pub mod touch {
 }
 pub mod traits {
     #[allow(unused_imports)]
-    pub use super::{check_impls, described_trait, recorded_rust_impl, iterator_resumed};
+    pub use super::{check_impls, described_trait, recorded_rust_impl, iterator_resumed, required_traits, UnmetHead, unmet_impl_head, head_fits, unmet_head_said, unmet_head_of};
 }
 pub mod tree_build {
     #[allow(unused_imports)]
@@ -4757,7 +4757,7 @@ pub mod tuple_assign {
 }
 pub mod ty {
     #[allow(unused_imports)]
-    pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, after_last_path, MethodIndex, method_index, RequiredTrait, required_trait, required_text};
+    pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, after_last_path, MethodIndex, method_index, RequiredTrait, required_trait, ImplHead, impl_head_read, required_text};
 }
 pub mod type_rules {
     #[allow(unused_imports)]
@@ -4900,4 +4900,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8c0f6ca78a7e5df5e22e28477c7017c250d302f68b413d15b0a4c5547ec3d003";
+pub const LOWERED_DIGEST: &str = "6050eb2c03ccfd05fc64d4f6a8c71d5de8cf5d56c6e31ff908cfb94e6871ee90";

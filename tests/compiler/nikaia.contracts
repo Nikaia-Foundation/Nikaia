@@ -125,6 +125,23 @@ pub = true
 sync = true
 signature = "(ref self) -> i64"
 
+[fn."PackageCrate::shown_there"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref PackageCrate[i64]) -> String"
+
+[fn."PackageShelf::shown_there"]
+sync = true
+locks = "?"
+reaches = ["readiness", "tasks", "timers", "stack"]
+signature = "[T](self: ref PackageShelf[T]) -> String"
+
+[fn."PackageShow::shown_there"]
+pub = true
+sync = true
+signature = "(ref self) -> String"
+
 [fn."PackageStore::put"]
 pub = true
 sync = true
@@ -418,6 +435,12 @@ panics = false
 touches = []
 signature = "() -> String"
 
+[fn."i64::shown_there"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
 [fn."keeps_beside_flag"]
 pub = true
 sync = "inferred"
@@ -647,6 +670,14 @@ sync = "inferred"
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "[W: PackageWords](mut w: W) -> i64"
+
+[fn."package_say"]
+pub = true
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers", "stack"]
+views = ["s: borrowed"]
+signature = "[S: PackageShow](s: ref S) -> String"
 
 [fn."package_trait_holder"]
 pub = true
@@ -989,6 +1020,8 @@ params = ["T"]
 
 [trait."PackageCounted"]
 
+[trait."PackageShow"]
+
 [trait."PackageStore"]
 supertraits = ["PackageCounted"]
 params = ["T: Clone"]
@@ -1012,9 +1045,18 @@ types = ["Item"]
 
 [impl."CopyStore[i64] for CopyShelf"]
 
+[impl."PackageShow for PackageCrate"]
+holds_for = ["PackageCrate[i64]"]
+
+[impl."PackageShow for PackageShelf"]
+holds_for = ["[T: PackageShow] PackageShelf[$T]"]
+
+[impl."PackageShow for i64"]
+
 [impl."PackageTraitNamed for PackageTraitHolder"]
 
 [impl."Store[T] for StoreShelf[T]"]
+holds_for = ["[T: Clone] StoreShelf[$T]"]
 
 [impl."Tally for TallyMarks"]
 types = ["Item = i64"]
@@ -1200,6 +1242,20 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."PackageCrate"]
+pub = true
+fields = ["pub item: $T"]
+compares = true
+equates = true
+hashes = true
+
+[type."PackageShelf"]
+pub = true
+fields = ["pub item: $T"]
+compares = true
+equates = true
+hashes = true
 
 [type."PackageTraitHolder"]
 pub = true

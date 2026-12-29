@@ -1,0 +1,25 @@
+error[NK1164]: `say` needs a `compiler_tests::PackageShow` here, but `compiler_tests::PackageShelf[Plain]` isn't one.
+   --> tests/a_bound_reads_what_a_packages_impl_holds_for.nika:20:2
+    |
+ 20 | 	println(say(compiler_tests::PackageShelf { item: Plain { n: 1 } }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `compiler_tests::PackageShow` is implemented for `compiler_tests::PackageShelf[T: compiler_tests::PackageShow]`, and `Plain` doesn't implement `compiler_tests::PackageShow`.
+    = help: Write `impl compiler_tests::PackageShow for Plain { … }`, or pass a type that already has one.
+error[NK1164]: `compiler_tests::package_say` needs a `compiler_tests::PackageShow` here, but `compiler_tests::PackageShelf[Plain]` isn't one.
+   --> tests/a_bound_reads_what_a_packages_impl_holds_for.nika:21:2
+    |
+ 21 | 	println(compiler_tests::package_say(compiler_tests::PackageShelf { item: Plain { n: 1 } }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `compiler_tests::PackageShow` is implemented for `compiler_tests::PackageShelf[T: compiler_tests::PackageShow]`, and `Plain` doesn't implement `compiler_tests::PackageShow`.
+    = help: Write `impl compiler_tests::PackageShow for Plain { … }`, or pass a type that already has one.
+error[NK1164]: `say` needs a `compiler_tests::PackageShow` here, but `compiler_tests::PackageCrate[String]` isn't one.
+   --> tests/a_bound_reads_what_a_packages_impl_holds_for.nika:22:2
+    |
+ 22 | 	println(say(compiler_tests::PackageCrate { item: "a" }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `compiler_tests::PackageShow` is implemented only for `compiler_tests::PackageCrate[i64]`.
+    = help: Pass a value of a type `compiler_tests::PackageShow` is implemented for, or write the `impl` for every argument.
+3 type errors

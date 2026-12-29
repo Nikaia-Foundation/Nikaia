@@ -338,6 +338,9 @@ pub fn read(written: ref String) -> Ledger throws {
 						fixed.push((name.trim().clone(), ty.trim().clone()))
 					}
 					ledger.impl_types.insert(impl_key.clone(), fixed)
+				} else if section == Section::Impl && key == "holds_for" {
+					// `holds_for = ["[T: Show] Shelf[T]"]` (ADR-295 D20).
+					ledger.impl_heads.insert(impl_key.clone(), entries(value, n))
 				} else if section == Section::Trait && key == "supertraits" {
 					// **The traits this one requires** (ADR-required-traits-v1
 					// D6), qualified, a described Rust trait's by their crate
@@ -1842,7 +1845,8 @@ pub fn spell(
 				written_parameters.push(written)
 			}
 			mutates_said = mutates
-		} else if keeps.contains(parameter_name(parameters[k])) && !parameters[k].starts_with("mut ") {
+		} else if keeps.contains(parameter_name(parameters[k]))
+			&& !parameters[k].starts_with("mut ") {
 			// **A kept parameter carries `keep`**, as the source writes it
 			// (ADR-views-v5 D2, D10); `keeps` beside it says the same.
 			written_parameters.push(f"keep {parameters[k]}")

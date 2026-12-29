@@ -1290,7 +1290,7 @@ fn trait_parameters_in(
 /// The bounds one parameter carries, each with its arguments and the
 /// associated types it fixes; `parameters` are the names that stand there as
 /// type parameters.
-fn required_traits(
+pub fn required_traits(
 	view: ref ParsedView,
 	param: ref GenericParam,
 	parameters: ref collections::BTreeSet[String],
@@ -1449,13 +1449,24 @@ fn arguments_meet_parameters(
 						help,
 					))
 				},
-				else => refused.push(check_refusal(
-					"NK1164",
-					span,
-					f"`{trait_text}` needs its `{parameter}` to be a `{b}`, but `{arg.shown()}` isn't one.",
-					[note],
-					f"Write a type that is a `{b}` for `{parameter}`.",
-				)),
+				else => {
+					let mut notes: Vec[String] = [note]
+					let mut help = f"Write a type that is a `{b}` for `{parameter}`."
+					// An `impl` that holds under a condition only (ADR-295 D20).
+					let conditional = unmet_head_in(asking, world, scope, arg, b)
+					if conditional != null {
+						let (why, way_out) = conditional ?? continue
+						notes.push(why)
+						help = way_out
+					}
+					refused.push(check_refusal(
+						"NK1164",
+						span,
+						f"`{trait_text}` needs its `{parameter}` to be a `{b}`, but `{arg.in_words()}` isn't one.",
+						notes,
+						help,
+					))
+				},
 			}
 		}
 	}
@@ -1473,15 +1484,18 @@ fn bound_met(
 ) -> bool {
 	let language = (b == "Eq" || b == "Ord" || b == "Hash" || b == "Clone")
 		&& !world.own.traits.contains_key(b)
-	match ty {
-		Ty::Var { name, .. } => {
-			let declared = scope[name] ?? return true
-			if declared.contains(b.clone()) {
-				return true
-			}
-			return language && b == "Eq" && (declared.contains("Ord") || declared.contains("Hash"))
-		},
-		else => {},
+	let parameter = match ty {
+		Ty::Var { name, .. } => name.clone(),
+		// One written as a name, as a call's argument holds it.
+		Ty::Named { name, args, .. } if args.is_empty() && scope.contains_key(name) => name.clone(),
+		else => "",
+	}
+	if parameter != "" {
+		let declared = scope[parameter] ?? return true
+		if declared.contains(b.clone()) {
+			return true
+		}
+		return language && b == "Eq" && (declared.contains("Ord") || declared.contains("Hash"))
 	}
 	if language {
 		if b == "Eq" {
@@ -1511,7 +1525,239 @@ fn bound_met(
 	let types = world.own.implementations[b]
 		?? world.library.implementations[b]
 		?? return !world.own.traits.contains_key(b)
-	return types.contains(base) || types.contains(type_last_segment(base))
+	if !types.contains(base) && !types.contains(type_last_segment(base)) {
+		return false
+	}
+	return unmet_impl_head(asking, world, scope, ty, b) == null
+}
+
+/// **Why no `impl` of a trait holds for a type** (ADR-295 D20), where the
+/// `impl`s there hold only under a condition (`Ledger::impl_heads`): their
+/// heads as a message shows them, and the part of the type that lacks a trait
+/// a head asks for. `part` is empty where the arguments alone rule them out.
+pub struct UnmetHead {
+	pub heads: Vec[String],
+	pub part: String,
+	pub lacks: String,
+}
+
+/// **The condition of an `impl` a type does not meet** (ADR-295 D20): `impl
+/// Show for Shelf[T: Show]` says nothing of a `Shelf[Plain]`. `null` where an
+/// `impl` holds for the type, and where that cannot be told (Part III C.4).
+/// Asked after the name: a type without any `impl` of the trait is `null` too.
+pub fn unmet_impl_head(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	ty: ref Ty,
+	trait_name: String,
+) -> UnmetHead? {
+	let base = match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => return null,
+	}
+	let key = f"{trait_name} for {base}"
+	let heads = world.own.impl_heads[key] ?? world.library.impl_heads[key] ?? return null
+	let mut unmet = UnmetHead { heads: [], part: "", lacks: "" }
+	for written in heads {
+		let head = impl_head_read(written)
+		let mut slots: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		if head_fits(head.target, ty, scope, slots) {
+			let (part, lacks) = head_lacks(asking, world, scope, head, slots) ?? return null
+			if unmet.part.is_empty() {
+				unmet.part = part
+				unmet.lacks = lacks
+			}
+		}
+		unmet.heads.push(head.shown())
+	}
+	return unmet
+}
+
+// The first part of a type that lacks a trait the head asks of it, with that
+// trait; `slots` is what each parameter of the head stands for. A part whose
+// own `impl` is conditional is asked for its part: `Plain` of a
+// `Shelf[Shelf[Plain]]`.
+fn head_lacks(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	head: ref ImplHead,
+	slots: ref collections::BTreeMap[String, Ty],
+) -> (String, String)? {
+	for (parameter, bounds) in head.parameters {
+		let ty = slots.get(parameter) ?? continue
+		for bound in bounds {
+			let wanted = required_trait(bound, collections::BTreeSet()).name
+			if bound_met(asking, world, scope, ty, wanted) {
+				continue
+			}
+			let deeper = unmet_impl_head(asking, world, scope, ty, wanted)
+			if deeper != null {
+				let inner = deeper ?? continue
+				if !inner.part.is_empty() {
+					return (inner.part.clone(), inner.lacks.clone())
+				}
+			}
+			return (ty.in_words(), wanted)
+		}
+	}
+	return null
+}
+
+// Whether a type may be the one a head writes, filling `slots` with what each
+// parameter stands for. What is not known fits (Part III C.4); a parameter of
+// the function around, one of `scope`, is no type but itself.
+pub fn head_fits(
+	pattern: ref Ty,
+	actual: ref Ty,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	mut slots: collections::BTreeMap[String, Ty],
+) -> bool {
+	match pattern {
+		Ty::Var { name, .. } => {
+			let before = slots.get(name)?.clone()
+			if before == null {
+				slots.insert(name.clone(), actual.clone())
+				return true
+			}
+			// A parameter written twice stands for one type.
+			let mut none: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+			return head_fits(before ?? Ty::Unknown, actual, scope, none)
+		},
+		Ty::Named { name, args, .. } => {
+			return match actual {
+				Ty::Named { name: own, args: held, .. } => {
+					head_names_agree(name, own)
+						&& (args.len() != held.len() || heads_fit(args, held, scope, slots))
+				},
+				Ty::Var { name: own, .. } => !scope.contains_key(own),
+				Ty::Nullable(_) | Ty::Tuple(_) | Ty::Fn { .. } => false,
+				else => true,
+			}
+		},
+		Ty::Tuple(parts) => {
+			return match actual {
+				Ty::Tuple(held) => parts.len() == held.len()
+					&& heads_fit(parts, held, scope, slots),
+				Ty::Named { .. } | Ty::Nullable(_) | Ty::Fn { .. } => false,
+				else => true,
+			}
+		},
+		Ty::Nullable(inner) => {
+			return match actual {
+				Ty::Nullable(held) => head_fits(inner, held, scope, slots),
+				Ty::Named { .. } | Ty::Tuple(_) | Ty::Fn { .. } => false,
+				else => true,
+			}
+		},
+		else => return true,
+	}
+}
+
+fn heads_fit(
+	patterns: ref Array[Ty],
+	actuals: ref Array[Ty],
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	mut slots: collections::BTreeMap[String, Ty],
+) -> bool {
+	for (pattern, actual) in patterns.iter().zip(actuals.iter()) {
+		if !head_fits(pattern, actual, scope, slots) {
+			return false
+		}
+	}
+	return true
+}
+
+// Whether two names are one type's: a package's type is written with its
+// module and without, and a view of text is text.
+fn head_names_agree(written: String, held: String) -> bool {
+	let one = type_last_segment(written)
+	let other = type_last_segment(held)
+	if one == other {
+		return true
+	}
+	let texts = ["String", "str"]
+	return texts.contains(one) && texts.contains(other)
+}
+
+/// **What `NK1164` says of a head a type does not meet** (ADR-295 D20): the
+/// note and the way out.
+pub fn unmet_head_said(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	trait_name: String,
+	unmet: ref UnmetHead,
+) -> (String, String) {
+	let heads: Vec[String] = unmet.heads.iter().map(fn(h) { f"`{h}`" }).collect()
+	let listed = heads.join(" and ")
+	if unmet.part.is_empty() {
+		return (
+			f"`{trait_name}` is implemented only for {listed}.",
+			f"Pass a value of a type `{trait_name}` is implemented for, or write the `impl` for every argument.",
+		)
+	}
+	let part = unmet.part.clone()
+	if scope.contains_key(part) {
+		return (
+			f"`{trait_name}` is implemented for {listed}, and `{part}` isn't declared to be a `{unmet.lacks}`.",
+			if (scope.get(part)?.is_empty() ?? true) {
+				f"Declare it to be one: `{part}: {unmet.lacks}`."
+			} else {
+				f"Declare it to be one too: `{part}: … + {unmet.lacks}`."
+			},
+		)
+	}
+	let note = f"`{trait_name}` is implemented for {listed}, and `{part}` doesn't implement `{unmet.lacks}`."
+	let declared = asking.structs.contains_key(part)
+		|| asking.enums.contains_key(part)
+		|| asking.beside.contains_key(part)
+	// A type of the language is an `Ord` or a `Hash` by its own rule.
+	if !declared && !world.own.traits.contains_key(unmet.lacks) {
+		return (note, f"Pass a type whose part is a `{unmet.lacks}`.")
+	}
+	return (
+		note,
+		f"Write `impl {unmet.lacks} for {part} {{ … }}`, or pass a type that already has one.",
+	)
+}
+
+/// The same for a type a call passes, asked of what the checker's state holds.
+pub fn unmet_head_of(
+	beside: ref collections::BTreeMap[String, Vec[Ty]],
+	structs: ref collections::BTreeMap[String, Vec[FieldContract]],
+	enums: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	payloads: ref collections::BTreeMap[String, Vec[Ty]],
+	parameters: ref collections::BTreeMap[String, Vec[String]],
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	world: ref CheckWorld,
+	ty: ref Ty,
+	trait_name: String,
+) -> (String, String)? {
+	let asking = CheckComparable {
+		beside: beside,
+		structs: structs,
+		enums: enums,
+		payloads: payloads,
+		parameters: parameters,
+		own: world.own,
+		library: world.library,
+	}
+	return unmet_head_in(asking, world, scope, ty, trait_name)
+}
+
+// What is said of the condition a type does not meet, or `null` where that is
+// not why it lacks the trait.
+fn unmet_head_in(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	ty: ref Ty,
+	trait_name: String,
+) -> (String, String)? {
+	let unmet = unmet_impl_head(asking, world, scope, ty, trait_name) ?? return null
+	return unmet_head_said(asking, world, scope, trait_name, unmet)
 }
 
 /// **What an `impl` owes a trait's associated types** (ADR-associated-types-v1
@@ -1582,12 +1828,23 @@ fn associated_types_fixed(
 			if bound_met(asking, world, scope, ty, b) {
 				continue
 			}
+			let mut notes: Vec[String] = [
+				f"`{trait_text}` declares `type {name}: {b}`, so every type an `impl` fixes for `{name}` has to be one (ADR-associated-types-v1 D2).",
+			]
+			let mut help = f"Fix `{name}` to a type that is a `{b}`, or implement `{b}` for `{ty.in_words()}`."
+			// An `impl` that holds under a condition only (ADR-295 D20).
+			let conditional = unmet_head_in(asking, world, scope, ty, b)
+			if conditional != null {
+				let (why, way_out) = conditional ?? continue
+				notes.push(why)
+				help = way_out
+			}
 			refused.push(check_refusal(
 				"NK1164",
 				span,
-				f"`{trait_text}` needs its `{name}` to be a `{b}`, but `{ty.shown()}` isn't one.",
-				[f"`{trait_text}` declares `type {name}: {b}`, so every type an `impl` fixes for `{name}` has to be one (ADR-associated-types-v1 D2)."],
-				f"Fix `{name}` to a type that is a `{b}`, or implement `{b}` for `{ty.shown()}`.",
+				f"`{trait_text}` needs its `{name}` to be a `{b}`, but `{ty.in_words()}` isn't one.",
+				notes,
+				help,
 			))
 		}
 	}

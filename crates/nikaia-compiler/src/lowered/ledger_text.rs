@@ -136,6 +136,11 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
                 let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fixed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.0, __nikaia_f1 = f.1] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} = {}", __nikaia_f0, __nikaia_f1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("types = [{}]\n", quoted_all(&shown))); };
             }
+            let heads: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.impl_heads, &key) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into());
+            if !heads.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("holds_for = [{}]\n", quoted_all(&heads))); }; }
         }
     }
     for (name, contract) in ledger.types.iter() {
