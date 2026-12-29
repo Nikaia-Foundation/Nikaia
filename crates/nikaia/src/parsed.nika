@@ -227,6 +227,19 @@ impl Parsed {
 		}
 	}
 
+	/// **What a build-time run reads of this file, hashed** (#2154): what a
+	/// bounds walk reads, and beside it where the file lies in its package
+	/// (`source::here`), its written spreads and whether typed rules completed
+	/// it. Not what is kept beside the tree on the way: a proof's ledger
+	/// (`proof_handed`) said nothing of a value and was printed whole once per
+	/// file of a package.
+	pub fn run_read(ref self) -> String sync {
+		let walked = self.walk_read(self.interner.len() as u32)
+		return walk_read_hash(
+			f"{walked}{self.origin.stamp()}{self.program.bare_ranges:?}{self.spreads:?}{self.spread_left}{self.typed_rules != null}",
+		)
+	}
+
 	/// The type a declaration of this file names (`declared.nika`'s
 	/// `written_ty`), with the file's aliases.
 	pub fn written_ty(ref self, ty: ref compiler::Type) -> compiler::Ty sync {
@@ -245,6 +258,30 @@ pub fn parses(source: String) -> bool sync {
 
 fn parsed_or_null(source: String) -> parser::Parsed? sync {
 	return parser::parse_to_ast(source) catch { null }
+}
+
+// #2154: what is kept beside the tree on the way is no part of what a
+// build-time constant is remembered under; the text is.
+test "a build-time run's key does not name what is kept beside the tree" {
+	let one = parsed_or_null("fn a() -> i64 { return 1 }\n") ?? panic("it parses")
+	let before = one.run_read()
+	let _ = one.bounds_beside()
+	assert(one.run_read() == before)
+	let two = parsed_or_null("fn a() -> i64 { return 2 }\n") ?? panic("it parses")
+	assert(two.run_read() != before)
+}
+
+// #2154: a file lowered with its tests takes the package's map seeds, and
+// adds only the fields that its own bodies write.
+test "a tested file adds its fields to the package's seeds" {
+	let mut tables = compiler::emit_seeds_tables()
+	tables.method_fields.insert("made", "kept")
+	let tested = parsed_or_null(
+		"fn t() {\n\tlet mut b = held()\n\tb.other = b.made()\n\tb.found = b.find()\n}\n",
+	) ?? panic("it parses")
+	compiler::emit_seeds_with_tests(tables, tested.view())
+	assert((tables.method_fields.get("made") ?? "") == "kept")
+	assert((tables.method_fields.get("find") ?? "") == "found")
 }
 
 // **A method of the compiler package lends what its package lends** (#4564):

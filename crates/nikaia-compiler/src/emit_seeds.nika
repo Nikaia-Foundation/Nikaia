@@ -421,6 +421,21 @@ fn emit_seeds_method_fields_in(mut tables: EmitSeedsTables, unit: ref ParsedView
 	}
 }
 
+/// **The package's tables for a file lowered with its `test` blocks as
+/// functions** (#2154): a test function is private and takes nothing, so of
+/// all the tables only the fields its body writes a method's result into can
+/// be new. What the package answers already stays its answer, or two of its
+/// files would write one item apart.
+pub fn emit_seeds_with_tests(mut tables: EmitSeedsTables, unit: ref ParsedView) {
+	let mut own = emit_seeds_tables()
+	emit_seeds_method_fields(own, [unit.clone()])
+	for (method, field) in own.method_fields {
+		if !tables.method_fields.contains_key(method) {
+			tables.method_fields.insert(method.clone(), field.clone())
+		}
+	}
+}
+
 /// **The `pub` functions a call has to fill**, and whether some function holds
 /// a map position, from the shapes the analysis gave (`analysed`, as
 /// `emit_seeds_read`'s `analysed` answers).

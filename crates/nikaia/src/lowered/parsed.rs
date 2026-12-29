@@ -97,6 +97,12 @@ impl Parsed {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn run_read(&self) -> String {
+        let walked = self.walk_read(u32::try_from(self.interner.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+        walk_read_hash(&format!("{}{}{:?}{:?}{}{}", walked, self.origin.stamp(), self.program.bare_ranges, self.spreads, self.spread_left, self.typed_rules.is_some()))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn written_ty(&self, ty: &compiler::Type) -> compiler::Ty { compiler::written_ty(&self.interner, &self.aliases, ty) }
 }
 
@@ -118,6 +124,26 @@ pub(crate) fn parsed_or_null(source: &str) -> Option<parser::Parsed> {
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let one = match parsed_or_null("fn a() -> i64 { return 1 }\n") { Some(__nikaia_value) => __nikaia_value, None => panic("it parses") };
+    let before = one.run_read();
+    let _ = one.bounds_beside();
+    match (&(one.run_read()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == before) { nikaia_std::abort::assertion_failed("assert(one.run_read() == before)", None, &[("one.run_read()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("before", (&&nikaia_std::abort::Operand(&(before))).shown()), ]) } };
+    let two = match parsed_or_null("fn a() -> i64 { return 2 }\n") { Some(__nikaia_value) => __nikaia_value, None => panic("it parses") };
+    match (&(two.run_read()), ) { (__nikaia_left, ) => if !((*__nikaia_left) != before) { nikaia_std::abort::assertion_failed("assert(two.run_read() != before)", None, &[("two.run_read()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("before", (&&nikaia_std::abort::Operand(&(before))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut tables = compiler::emit_seeds_tables();
+    tables.method_fields.insert(String::from("made"), String::from("kept"));
+    let tested = match parsed_or_null("fn t() {\n\tlet mut b = held()\n\tb.other = b.made()\n\tb.found = b.find()\n}\n") { Some(__nikaia_value) => __nikaia_value, None => panic("it parses") };
+    compiler::emit_seeds_with_tests(&mut tables, &tested.view());
+    match (&(nikaia_std::index::or(tables.method_fields.get("made"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "kept") { nikaia_std::abort::assertion_failed("assert((tables.method_fields.get(\"made\") ?? \"\") == \"kept\")", None, &[("tables.method_fields.get(\"made\") ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(tables.method_fields.get("find"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "found") { nikaia_std::abort::assertion_failed("assert((tables.method_fields.get(\"find\") ?? \"\") == \"found\")", None, &[("tables.method_fields.get(\"find\") ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let a = compiler::Provenance::Trusted;
     let b = trust_of(2);
     let direct = a.join(&b);
@@ -154,8 +180,8 @@ impl compiler::EmitHolesHost for Parsed {
     // this was written - see `contracts::sync`.
     fn cached_holes(&self) -> collections::BTreeMap<(i64, String), compiler::Expr> {
         self.holes.access(|holes| {
-            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple12475| {
-                let ((site, text), expr) = __nikaia_tuple12475; let site = nikaia_std::num::value(site);
+            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple14224| {
+                let ((site, text), expr) = __nikaia_tuple14224; let site = nikaia_std::num::value(site);
                 ((site as i64, nikaia_std::block::Text::from(text.to_string())), expr.clone())
             }).collect();
             all
@@ -165,8 +191,8 @@ impl compiler::EmitHolesHost for Parsed {
     // this was written - see `contracts::sync`.
     fn cached_kept_calls(&self) -> collections::BTreeMap<(String, i64), compiler::EmitKeptCall> {
         self.kept_calls.access(|kept| {
-            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple12833| {
-                let (key, (names, call)) = __nikaia_tuple12833;
+            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple14582| {
+                let (key, (names, call)) = __nikaia_tuple14582;
                 (key.clone(), compiler::EmitKeptCall { names: names.copy_owned(), call: call.clone() })
             }).collect();
             all
@@ -178,6 +204,8 @@ impl compiler::EmitHolesHost for Parsed {
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn parsed_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
-        ("parsed::a_compiler_method_s_lent_parameter_is_lent_from_this_crate", __nikaia_test_0),
+        ("parsed::a_build_time_run_s_key_does_not_name_what_is_kept_beside_the_tree", __nikaia_test_0),
+        ("parsed::a_tested_file_adds_its_fields_to_the_package_s_seeds", __nikaia_test_1),
+        ("parsed::a_compiler_method_s_lent_parameter_is_lent_from_this_crate", __nikaia_test_2),
     ]
 }

@@ -1521,15 +1521,15 @@ fn lower_package_in_book(
         // package's graphs were not drawn over, so its own are drawn.
         let file_graphs = tests.is_none().then_some(&graphs);
         // The package's map seeds, read by the first file the cache does not
-        // answer; a file lowered with its tests reads its own in the emitter.
-        let file_seeds = tests.is_none().then(|| {
-            seeds.get_or_init(|| {
-                crate::emit::seeds::Seeds::read_with(
-                    &units,
-                    &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
-                )
-            })
+        // answer; a file lowered with its tests adds its own to them.
+        let package_seeds = seeds.get_or_init(|| {
+            crate::emit::seeds::Seeds::read_with(
+                &units,
+                &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
+            )
         });
+        let tested_seeds = tests.is_some().then(|| package_seeds.with_tests(lowers));
+        let file_seeds = Some(tested_seeds.as_ref().unwrap_or(package_seeds));
         let lowered = crate::emit::emit_std_items_against_at(
             lowers,
             &beside,
