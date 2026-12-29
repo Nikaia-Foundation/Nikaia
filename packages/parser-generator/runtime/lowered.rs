@@ -34,6 +34,8 @@ use nikaia_std::bytes;
 #[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
+use nikaia_std::io;
+#[allow(unused_imports)]
 use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::mem;
@@ -54,6 +56,17 @@ mod ascii_lowered {
 }
 #[allow(unused_imports)]
 pub use ascii_lowered::*;
+
+#[allow(unsafe_code)]
+mod bytes_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bytes.rs");
+}
+#[allow(unused_imports)]
+pub use bytes_lowered::*;
 
 #[allow(unsafe_code)]
 mod collect_lowered {
@@ -200,6 +213,7 @@ pub mod span {
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(bytes_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(collect_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(context_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(error_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -248,4 +262,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ee84dfc5fa4821dbda18558d79bc59e45e9b1a01354c60ae912041227f510364";
+pub const LOWERED_DIGEST: &str = "d566ade5aa8449d740ff1ff3481e2fb6ec27fe5bdc8741de1e0d882e08b2d13a";
