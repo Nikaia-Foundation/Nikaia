@@ -1,3 +1,3 @@
 pigeonhole 6-into-5: unsat, glues lowered 116, conflicts 134
 random 3-SAT 100/426 seed 2: unsat, glues lowered 539, conflicts 516
-random 3-SAT 150/639 seed 7: sat, glues lowered 1742, conflicts 1561
+random 3-SAT 150/639 seed 7: sat, glues lowered 2259, conflicts 2156

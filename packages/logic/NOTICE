@@ -8,6 +8,8 @@ Tactix, commit 5634f677b660829c7864f27ad19108321927e893
 (src/rules/reduce/reduce.cpp: the use marks, the glue tiers and the choice of
 the clauses a reduction deletes):
   packages/logic/src/sv_sat.nika
+(src/rules/vivify):
+  packages/logic/src/sv_vivify.nika
 
 MIT License
 
