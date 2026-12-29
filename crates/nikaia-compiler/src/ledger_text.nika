@@ -159,7 +159,8 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 		} else {
 			out.push_str(f"\n[trait.\"{name}\"]\n")
 		}
-		// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1).
+		// **The traits this one requires** (ADR-required-traits-v1 D6), a
+		// described Rust trait's supertraits among them (ADR-rust-traits-v1 D1).
 		let supers: Vec[String] = ledger.trait_supers[name]?.clone() ?? []
 		if supers.len() > 0 {
 			out.push_str(f"supertraits = [{quoted_all(supers)}]\n")

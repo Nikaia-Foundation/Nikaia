@@ -1,0 +1,20 @@
+/// Traits of this package that require others, for
+/// `tests/a_required_trait_of_a_package.nika` (ADR-required-traits-v1 D6):
+/// the ledger names what each requires, qualified and with its arguments.
+pub trait PackageCounted {
+	fn count(self) -> i64 sync
+}
+
+pub trait PackageStore[T: Clone]: PackageCounted {
+	fn put(mut self, keep item: T) sync
+}
+
+pub trait PackageWords: PackageStore[String] + Clone {
+	fn longest(self) -> i64 sync
+}
+
+pub fn package_fill[W: PackageWords](mut w: W) -> i64 {
+	w.put("one")
+	w.put("three")
+	return w.count()
+}

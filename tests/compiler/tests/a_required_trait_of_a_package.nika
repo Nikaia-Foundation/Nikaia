@@ -1,0 +1,60 @@
+// The required traits of another package's trait are known here
+// (ADR-required-traits-v1 D6; Part I 4.7; #6223): `PackageWords`
+// (`src/required_trait_of_a_package.nika`) requires `PackageStore[String]`,
+// which requires `PackageCounted`, so this function's bound gives the
+// methods of all three; and a trait written here requires one of there.
+use compiler_tests
+
+struct Words {
+	items: Vec[String],
+}
+
+impl compiler_tests::PackageCounted for Words {
+	fn count(self) -> i64 sync {
+		return self.items.len()
+	}
+}
+
+impl compiler_tests::PackageStore[String] for Words {
+	fn put(mut self, keep item: String) sync {
+		self.items.push(item)
+	}
+}
+
+impl compiler_tests::PackageWords for Words {
+	fn longest(self) -> i64 sync {
+		let mut most = 0
+		for item in self.items {
+			if item.bytes.len() > most {
+				most = item.bytes.len()
+			}
+		}
+		return most
+	}
+}
+
+trait Named: compiler_tests::PackageWords {
+	fn name(self) -> String sync
+}
+
+impl Named for Words {
+	fn name(self) -> String sync {
+		return "words"
+	}
+}
+
+fn add[W: compiler_tests::PackageWords](mut w: W) -> i64 {
+	w.put("fifteen")
+	return w.count() * 10 + w.longest()
+}
+
+fn told[N: Named](n: ref N) -> String {
+	return f"{n.name()} {n.count()} {n.longest()}"
+}
+
+fn main() throws {
+	let mut w = Words { items: [] }
+	println(f"{compiler_tests::package_fill(w)}")
+	println(f"{add(w)}")
+	println(told(w))
+}

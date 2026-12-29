@@ -120,6 +120,17 @@ panics = false
 touches = []
 signature = "(ref self; m: collections::HashMap[String, i64]? = None) -> i64"
 
+[fn."PackageCounted::count"]
+pub = true
+sync = true
+signature = "(ref self) -> i64"
+
+[fn."PackageStore::put"]
+pub = true
+sync = true
+keeps = ["item"]
+signature = "(ref self, keep item: T)"
+
 [fn."PackageTraitHolder::named"]
 panics = false
 touches = []
@@ -128,6 +139,11 @@ signature = "(ref self) -> String"
 [fn."PackageTraitNamed::named"]
 pub = true
 signature = "(ref self) -> String"
+
+[fn."PackageWords::longest"]
+pub = true
+sync = true
+signature = "(ref self) -> i64"
 
 [fn."SharedCountApart::text"]
 sync = "inferred"
@@ -625,6 +641,13 @@ touches = []
 inferred = ["result == cedar + dogwood + (elm + (alder + birch)) + 1 + 1 + 1 + 1 + 1 + 1 + 1"]
 signature = "(alder: i64, birch: i64, cedar: i64, dogwood: i64, elm: i64) -> i64"
 
+[fn."package_fill"]
+pub = true
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "[W: PackageWords](mut w: W) -> i64"
+
 [fn."package_trait_holder"]
 pub = true
 sync = "inferred"
@@ -964,7 +987,16 @@ signature = "(text: String) -> Vec[String]"
 [trait."CopyStore"]
 params = ["T"]
 
+[trait."PackageCounted"]
+
+[trait."PackageStore"]
+supertraits = ["PackageCounted"]
+params = ["T: Clone"]
+
 [trait."PackageTraitNamed"]
+
+[trait."PackageWords"]
+supertraits = ["PackageStore[String]", "Clone"]
 
 [trait."Store"]
 params = ["T: Clone"]

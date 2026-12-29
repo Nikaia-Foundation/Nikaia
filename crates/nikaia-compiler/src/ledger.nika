@@ -197,8 +197,8 @@ enum Section {
 	Kind,
 	Sources,
 	/// `[trait."X"]`, whose keys are a generic trait's `params`
-	/// (ADR-generic-traits-v1 D8) and a described Rust trait's
-	/// `supertraits` (ADR-rust-traits-v1 D1), and its associated `types`
+	/// (ADR-generic-traits-v1 D8), the traits it requires, `supertraits`
+	/// (ADR-required-traits-v1 D6, ADR-rust-traits-v1 D1), and its associated `types`
 	/// (ADR-associated-types-v1 D5).
 	Trait,
 	/// `[impl."A for T"]`, whose one key is the associated `types` it fixes
@@ -339,8 +339,9 @@ pub fn read(written: ref String) -> Ledger throws {
 					}
 					ledger.impl_types.insert(impl_key.clone(), fixed)
 				} else if section == Section::Trait && key == "supertraits" {
-					// **A described Rust trait's supertraits** (ADR-rust-traits-v1
-					// D1), by their crate paths; none is no entry.
+					// **The traits this one requires** (ADR-required-traits-v1
+					// D6), qualified, a described Rust trait's by their crate
+					// paths (ADR-rust-traits-v1 D1); none is no entry.
 					let supers = entries(value, n)
 					if supers.len() > 0 {
 						ledger.trait_supers.insert(current.clone(), supers)
