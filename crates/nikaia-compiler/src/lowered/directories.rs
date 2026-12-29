@@ -241,8 +241,8 @@ pub(crate) fn directories_unquoted(written: &str) -> String {
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let toml: String = String::from("[package]\nname = \"p\"\n\n[directories] # treated otherwise\n  \"src/a\" = \"ignore\"\n");
     let span = directories_span(&toml, "src/a");
-    if !(span.start == 57u32) { nikaia_std::abort::assertion_failed("assert(span.start == 57)", None, &[("span.start", (&&nikaia_std::abort::Operand(&(span.start))).shown()), ]) };
-    if !(span.end == 64u32) { nikaia_std::abort::assertion_failed("assert(span.end == 64)", None, &[("span.end", (&&nikaia_std::abort::Operand(&(span.end))).shown()), ]) };
+    if !(span.start == 58u32) { nikaia_std::abort::assertion_failed("assert(span.start == 58)", None, &[("span.start", (&&nikaia_std::abort::Operand(&(span.start))).shown()), ]) };
+    if !(span.end == 65u32) { nikaia_std::abort::assertion_failed("assert(span.end == 65)", None, &[("span.end", (&&nikaia_std::abort::Operand(&(span.end))).shown()), ]) };
     Ok(())
 }
 
@@ -271,7 +271,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     match ((nikaia_std::index::or(directories_named_at("let c = '\"' kit::a()", "kit", &none), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 12) { nikaia_std::abort::assertion_failed("assert((directories_named_at(\"let c = '\\\"' kit::a()\", \"kit\", none) ?? -1) == 12)", None, &[("directories_named_at(\"let c = '\\\"' kit::a()\", \"kit\", none) ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let open = "{";
     let text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = open, __nikaia_f1 = open, __nikaia_f2 = open, __nikaia_f3 = open] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "f\"kit::a {}{} {}g({}b}}) + kit::a()}}\"", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
-    match ((nikaia_std::index::or(directories_named_at(&text, "kit", &none), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 21) { nikaia_std::abort::assertion_failed("assert((directories_named_at(text, \"kit\", none) ?? -1) == 21)", None, &[("directories_named_at(text, \"kit\", none) ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match ((nikaia_std::index::or(directories_named_at(&text, "kit", &none), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 22) { nikaia_std::abort::assertion_failed("assert((directories_named_at(text, \"kit\", none) ?? -1) == 22)", None, &[("directories_named_at(text, \"kit\", none) ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     match (&(directories_named_at("f\"{a} kit::a\"", "kit", &none)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(directories_named_at(\"f\\\"{a} kit::a\\\"\", \"kit\", none) == null)", None, &[("directories_named_at(\"f\\\"{a} kit::a\\\"\", \"kit\", none)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let block = vec![Span { start: 0u32, end: 6u32 }];
     match ((nikaia_std::index::or(directories_named_at("kit::a kit::b", "kit", &block), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 7) { nikaia_std::abort::assertion_failed("assert((directories_named_at(\"kit::a kit::b\", \"kit\", block) ?? -1) == 7)", None, &[("directories_named_at(\"kit::a kit::b\", \"kit\", block) ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };

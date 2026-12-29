@@ -402,8 +402,8 @@ fn directories_unquoted(written: String) -> String {
 test "a row is found at its key" {
 	let toml = "[package]\nname = \"p\"\n\n[directories] # treated otherwise\n  \"src/a\" = \"ignore\"\n"
 	let span = directories_span(toml, "src/a")
-	assert(span.start == 57)
-	assert(span.end == 64)
+	assert(span.start == 58)
+	assert(span.end == 65)
 }
 
 test "a trailing slash names the same directory" {
@@ -435,7 +435,7 @@ test "a package's name is found in code and in no comment or text" {
 	assert((directories_named_at("let c = '\"' kit::a()", "kit", none) ?? -1) == 12)
 	let open = "{"
 	let text = f"f\"kit::a {open}{open} {open}g({open}b}}) + kit::a()}}\""
-	assert((directories_named_at(text, "kit", none) ?? -1) == 21)
+	assert((directories_named_at(text, "kit", none) ?? -1) == 22)
 	assert(directories_named_at("f\"{a} kit::a\"", "kit", none) == null)
 	let block = [Span { start: 0, end: 6 }]
 	assert((directories_named_at("kit::a kit::b", "kit", block) ?? -1) == 7)
