@@ -49,6 +49,9 @@ pub struct EmitContractsBuild {
 	/// Every item is `pub`, for the package's own `tests/` programs
 	/// (`Build::every_item_public`, ADR-403 D4).
 	pub every_item_public: bool,
+	/// The file is of a directory of the project (`Build::in_directory`,
+	/// ADR-286 D38).
+	pub in_directory: bool,
 	/// `[build] environment = "untrusted"` (ADR-397 D4): the program's
 	/// `main` does not stop a privileged start (D3).
 	pub environment_untrusted: bool,
@@ -486,6 +489,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		offered_to_rust: build.offered_to_rust,
 		a_copy: build.a_copy,
 		every_item_public: build.every_item_public,
+		in_directory: build.in_directory,
 		environment_untrusted: build.environment_untrusted,
 		kani: kani,
 		kani_weaken: kani_weaken,

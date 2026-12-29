@@ -24,7 +24,7 @@ pub(crate) fn project_test_runs_path_outside(path: &[String], packages: &collect
     let second = if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < path.len() { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }).to_string()) } else { String::from("") };
     match packages.get(nikaia_std::index::as_text(&first)).copied() {
         None => { },
-        Some(reaches) => { return reaches && second != "__NIKAIA_PLACES"; },
+        Some(reaches) => { return reaches && second != "__NIKAIA_PLACES" && second != "__nikaia_errors"; },
     }
     if first == "nikaia_std" {
         if nikaia_std::list::contains(&PROJECT_TEST_RUNS_PURE, &second) {

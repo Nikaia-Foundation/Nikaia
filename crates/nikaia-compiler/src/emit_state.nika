@@ -268,8 +268,12 @@ pub struct EmitState {
 	/// walk inside a believed claim writes them without their check, as
 	/// operations that do not overflow.
 	pub believed_arithmetic: collections::BTreeMap[i64, String],
-	/// The file is the entry of the package.
+	/// The file is the first of its package, and writes what the package has
+	/// once: its error sums and, for the program, the runtime's `main`.
 	pub entry: bool,
+	/// The file is of a directory of the project (ADR-286 D38): a `main` in it
+	/// is a function like any other.
+	pub in_directory: bool,
 }
 
 /// A name lent where its `let` stands (`EmitWalk.lent_names`).

@@ -1,0 +1,23 @@
+use std::fs
+use std::io
+
+enum Config { Missing, Bad(i64) }
+impl Error for Config {
+	fn message(ref self) -> String { return "config" }
+}
+
+fn load(n: i64) -> i64 throws {
+	if n > 1 { throw Config::Bad(n) }
+	let s = fs::read_to_string("nope.txt", fs::Root::Anywhere)
+	return s.bytes.len()
+}
+
+pub fn go() throws {
+	let v = load(2) catch {
+		match error {
+			Config::Bad(n) => n,
+			else => 0,
+		}
+	}
+	println(v)
+}

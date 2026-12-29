@@ -1890,6 +1890,7 @@ fn unit_body(
         let root = collecting::modules_directory_root(build.crate_root, &unit.module);
         build.crate_root = crate::project::kept_root(&root);
         build.every_item_public = true;
+        build.in_directory = true;
     }
     crate::proofs::for_unit(&unit.path, &unit.source, false, || {
         let package = tables.all(beside, program, &build, reads, at);

@@ -410,14 +410,16 @@ fn emit_tables_declared_errors(units: ref Vec[ParsedView]) -> collections::BTree
 }
 
 /// The structs without parameters and the enums every unit declares, by name:
-/// the types `main` may register as ones that cross threads
-/// (`crossing_registrations`), wherever in the package they are written.
+/// the types the package registers as ones that cross threads
+/// (`crossing_registrations`), wherever in it they are written. The first of
+/// `units` is the file itself.
 fn emit_tables_crossing_candidates(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let own = units.first()?.package
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for unit in units {
-		// A dependency's file is not this package's: its types are written
+		// Another package's file is not this one's: its types are written
 		// `lib::Fault` here, not by the bare name.
-		if unit.package != null {
+		if unit.package != own {
 			continue
 		}
 		for item in unit.items {

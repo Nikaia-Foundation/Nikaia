@@ -126,6 +126,10 @@ pub struct Build {
     /// build of its own, so they reach its private names. Every other build
     /// keeps the package private.
     pub every_item_public: bool,
+    /// **A unit of a directory of the project**
+    /// ([ADR-286](../../docs/specification/adr/adr-286.md) D38): its `main` is
+    /// not the program's.
+    pub in_directory: bool,
     /// **`--kani`** (#2721): the crate `cargo kani` checks, its proved
     /// functions harnessed. Off, the lowering is the plain one.
     pub kani: bool,
@@ -148,6 +152,7 @@ impl Default for Build {
             crate_root: "crate",
             offered_to_rust: false,
             every_item_public: false,
+            in_directory: false,
             kani: false,
         }
     }
@@ -175,6 +180,7 @@ impl Build {
             crate_root: "crate",
             offered_to_rust: false,
             every_item_public: false,
+            in_directory: false,
             kani: false,
         })
     }
@@ -884,6 +890,7 @@ impl<'p> Emitter<'p> {
                 offered_to_rust: build.offered_to_rust,
                 a_copy: parsed.copied_from.is_some(),
                 every_item_public: build.every_item_public,
+                in_directory: build.in_directory,
                 environment_untrusted: crate::build_state::environment_is_untrusted(),
                 kani: build.kani,
             },

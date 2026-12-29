@@ -2770,6 +2770,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	rust.push_str("\n")
 	let directories = modules_directories_of(packages, modules)
 	rust.push_str(modules_nested_named(host, directories))
+	let firsts = modules_first_units(packages, modules)
 	// **Every own unit emitted at once** (#3112), the largest first, so the
 	// longest does not start last; each is taken below in the units' order,
 	// so the source map and the first refusal are the ones a serial loop
@@ -2794,9 +2795,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		}
 		let mut asked: Vec[(i64, bool)] = []
 		for at in order {
-			// The entry is the only file ADR-303 D4's generated `fn main`
-			// may be written from.
-			asked.push((at, at == 0))
+			asked.push((at, firsts.contains(at)))
 		}
 		let done = host.emit_all(asked, provenance)
 		let mut i = 0
@@ -2838,7 +2837,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 			rust.push_str(modules_directory_opened(host, packages[at] ?? "", module, directories))
 		}
 		let begin = rust.bytes.len()
-		let mut body = ahead.remove(at) ?? host.emit_unit(at, provenance, at == 0)
+		let mut body = ahead.remove(at) ?? host.emit_unit(at, provenance, firsts.contains(at))
 		if body.error != null {
 			// **A refusal from the lowering gets its line here** (ADR-171
 			// D2), which is the one place that has both the byte and the
@@ -2898,6 +2897,10 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 			beside.push(name)
 		}
 	}
+	let registering: Vec[String] = firsts.iter().map(fn(at) {
+		modules.get(at)?.clone() ?? ""
+	}).collect()
+	let errors = emit_needs_errors(registering, beside)
 	let table = emit_needs_abort_table(
 		rust,
 		rows,
@@ -2908,6 +2911,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		host.has_main(),
 	)
 	rust.push_str(table)
+	rust.push_str(errors)
 	if rust.contains(MODULES_PLACE_OPEN) {
 		rust = modules_places_named(rust, units, shown, sources)
 	}
@@ -2956,6 +2960,19 @@ fn modules_emitted_order(packages: ref Vec[String?], modules: ref Vec[String]) -
 	below.sort()
 	out.extend(below.iter().map(fn(pair) { pair.1 }))
 	return out
+}
+
+/// The first unit of the program and of each of its directories, which writes
+/// what the generated code has once for its package: its error sums (ADR-280
+/// D15) and, from the program's entry alone, the `fn main` of ADR-303 D4.
+fn modules_first_units(
+	packages: ref Vec[String?],
+	modules: ref Vec[String],
+) -> collections::BTreeSet[i64] {
+	let mut met: collections::BTreeSet[String] = collections::BTreeSet()
+	return modules_emitted_order(packages, modules).iter().filter(fn(at) {
+		met.insert(modules.get(at)?.clone() ?? "")
+	}).collect()
 }
 
 /// The path the items of the directory package at `module` lie below.
