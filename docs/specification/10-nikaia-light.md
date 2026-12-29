@@ -4053,7 +4053,9 @@ impl Error for ConfigError {
 
 An error **carries what belongs to it**: "not found" carries the path. A
 `match` over an `enum` (4.4) is checked for completeness. What is thrown
-implements `Error`, and the `impl` line says so. Its `message` never pauses:
+implements `Error`, and the `impl` line says so; a type with parameters may,
+`impl[E] Error for Mode[E]`, and the error set names it with its arguments
+([ADR-generic-enums-v1](adr/adr-generic-enums-v1.md) D8). Its `message` never pauses:
 one that does is refused with `NK1129`. A number, a `bool`, a
 character and text are not errors, and a `throw` of one is refused with
 `NK1161`.

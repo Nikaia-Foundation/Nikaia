@@ -7,9 +7,9 @@
 //
 // - `Act`, the context lent to an action: a parameter `mut c: C` is that
 //   (ADR-179 D1).
-// - `Spare` and `KeptSpare`, and `Sink`'s `drain`, `from_spare` and `recycle`:
-//   a list whose items are handed out ends with it (ADR-views-v5 D5), so its
-//   room is not kept for the next one yet.
+// - `Spare` and `KeptSpare`, and `Sink`'s `from_spare` and `recycle`: the room
+//   of a list of one type given to a list of another, which no form of the
+//   language says yet. A sink that stays keeps its own room (`Sink.drain`).
 // - `SpannedValue`'s `Display`, a trait Nikaia does not have
 //   (ADR-traits-order-v1 section 6), and its `ToTokens`, which stays Rust.
 //
@@ -18,6 +18,8 @@
 // says the same both times. What no source names here is Rust's own: a context
 // is made by `ParseContext(state)`, since a user state need not have a value of
 // its own to start from.
+
+use std::mem
 
 /// **How the generated parser makes its messages.** `Replay` is the default.
 pub enum Diagnose {
@@ -488,6 +490,22 @@ impl[E] Sink[E] {
 			body(value)
 		}
 	}
+
+	/// Hands every value to `body`, the oldest first, and is empty afterwards,
+	/// with its room kept for the next ones.
+	@inline
+	pub fn drain(mut self, body: fn(keep value: E) sync) sync {
+		match self.first {
+			null => {}
+			value => {
+				body(value)
+				self.first = null
+			}
+		}
+		for value in self.more.drain() {
+			body(value)
+		}
+	}
 }
 
 /// **The context of a step of an `_each` parse**: the parse's own, where the
@@ -677,6 +695,25 @@ test "a sink hands out what it took, the oldest first" {
 	let mut all = ""
 	sink.each(fn(v) { all = f"{all}{v}" })
 	assert(all == "abc"; message: "in order")
+}
+
+test "a drained sink is filled again in the room it has" {
+	let mut sink = Sink()
+	let mut sum = 0
+	for n in 0..<8 {
+		sink.push(n)
+	}
+	sink.drain(fn(v) { sum += v })
+	assert(sum == 28; message: "every value, once")
+	assert(sink.is_empty(); message: "and none left")
+	let before = mem::allocations()
+	for n in 0..<8 {
+		sink.push(n)
+	}
+	sink.drain(fn(v) { sum += v })
+	let asked = mem::allocations() - before
+	assert(asked == 0; message: "the second fill asks for no memory")
+	assert(sum == 56; message: "the same values again")
 }
 
 /// How many rules run where it is called, as an extern rule asks it.
