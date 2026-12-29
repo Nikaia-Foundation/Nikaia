@@ -6085,7 +6085,21 @@ fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 			walk,
 		) != null
 			|| reads_own_text(receiver, ask, walk),
+		// `opt?.clone()` and `list.get(0)?.name?.clone()`: a copy of a text that
+		// may be missing (ADR-body-steps-v1 D12, #6158).
+		Expr::SafeField { .. } => is_text_or_null(type_of_place(receiver, ask, walk)),
+		Expr::Variable(..) => copies_text(receiver, ask, walk)
+			|| is_text_or_null(type_of_place(receiver, ask, walk)),
 		else => copies_text(receiver, ask, walk),
+	}
+}
+
+// Text, its own or a view, that may be missing.
+fn is_text_or_null(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { .. } => a_text_type(ty),
+		Ty::Nullable(inner) => is_text_or_null(inner),
+		else => false,
 	}
 }
 

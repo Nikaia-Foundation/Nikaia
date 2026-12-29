@@ -3937,12 +3937,32 @@ pub(crate) fn clones_text(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
         } },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); copies_text(base, ask, walk) || reads_own_text(receiver, ask, walk) },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; held_text_field(base, ask.names.resolve(name), ask, walk).is_some() || reads_own_text(receiver, ask, walk) },
+        Expr::SafeField { .. } => is_text_or_null(&type_of_place(receiver, ask, walk)),
+        Expr::Variable(..) => copies_text(receiver, ask, walk) || is_text_or_null(&type_of_place(receiver, ask, walk)),
         _ => copies_text(receiver, ask, walk),
     }
 } };
         #[allow(unused_assignments)]
         {
             receiver = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn is_text_or_null(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Named { .. } => a_text_type(ty),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
         }
     }
 }

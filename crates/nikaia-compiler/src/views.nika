@@ -2272,17 +2272,11 @@ fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
 				},
 				else => {},
 			}
-			let owner = made_name(of)
-			let declared = asked.own.types[owner]
-				?? asked.library.types[owner]
-				?? return Ty::Unknown
-			let field = asked.names.resolve(name)
-			for each in declared.fields {
-				if each.name == field {
-					return each.ty.clone()
-				}
-			}
-			Ty::Unknown
+			field_made(asked, of, asked.names.resolve(name))
+		},
+		// `page.words.get(at)?.kind`: the field's type, or `null`.
+		Expr::SafeField { base, name, .. } => {
+			or_null(field_made(asked, type_made(asked, here, base), asked.names.resolve(name)))
 		},
 		Expr::Index { base, index, .. } => {
 			let list = type_made(asked, here, base)
@@ -2314,15 +2308,47 @@ fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
 			else => Ty::Unknown,
 		},
 		Expr::MethodCall { receiver, method, .. } => {
-			let on = type_made(asked, here, receiver)
-			let signature = method_of(asked, on, method) ?? return Ty::Unknown
-			let itself = signature.params.first() ?? return Ty::Unknown
-			let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-			bind(itself.1, on, bound)
-			substitute(signature.result?.clone() ?? return Ty::Unknown, bound)
+			answer_made(asked, type_made(asked, here, receiver), method)
+		},
+		// `page.kind?.clone()`: what the method hands back, or `null`.
+		Expr::SafeMethod { receiver, method, .. } => {
+			let on = match type_made(asked, here, receiver) {
+				Ty::Nullable(inner) => inner.clone(),
+				whole => whole,
+			}
+			or_null(answer_made(asked, on, method))
 		},
 		else => Ty::Unknown,
 	}
+}
+
+// What the method `method` of a value of type `on` hands back.
+fn answer_made(asked: ref Asked, on: ref Ty, method: winnow_grammar::Symbol) -> Ty {
+	let signature = method_of(asked, on, method) ?? return Ty::Unknown
+	let itself = signature.params.first() ?? return Ty::Unknown
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	bind(itself.1, on, bound)
+	return substitute(signature.result?.clone() ?? return Ty::Unknown, bound)
+}
+
+// The type of a reach that may not happen: `null` beside `ty`, once.
+fn or_null(ty: Ty) -> Ty {
+	return match ty {
+		Ty::Unknown | Ty::Nullable(_) => ty,
+		else => Ty::Nullable(ty),
+	}
+}
+
+// The type a struct declares for its field `field`.
+fn field_made(asked: ref Asked, of: ref Ty, field: String) -> Ty {
+	let owner = made_name(of)
+	let declared = asked.own.types[owner] ?? asked.library.types[owner] ?? return Ty::Unknown
+	for each in declared.fields {
+		if each.name == field {
+			return each.ty.clone()
+		}
+	}
+	return Ty::Unknown
 }
 
 // The name a ledger keys a type's methods under; "" where it has none.
