@@ -1164,16 +1164,25 @@ fn check_core_call_unresolved[H: CheckHost](
 		else => {}
 	}
 	// A call nothing describes may start a thread of its own (ADR-303 D7).
-	state.crosses_into_an_unseen_call(
-		world,
-		name,
-		args,
-		found,
-		config,
-		passed,
-		span,
-		f"The compiler knows nothing about `{name}`, so it has to assume it might start a thread of its own.",
-	)
+	// **Not a function value** (`body(self)`, `body: fn(mut x: T) -> R`): its
+	// type describes the call, and the code behind it is a lambda or function
+	// whose own body is walked for what it starts.
+	let a_function_value = is_variable && match state.lookup(name) ?? Ty::Unknown {
+		Ty::Fn { .. } => true,
+		else => false,
+	}
+	if !a_function_value {
+		state.crosses_into_an_unseen_call(
+			world,
+			name,
+			args,
+			found,
+			config,
+			passed,
+			span,
+			f"The compiler knows nothing about `{name}`, so it has to assume it might start a thread of its own.",
+		)
+	}
 	// …and says nothing about whether it can fail (ADR-308), unless it is
 	// a name of code whose set is settled (ADR-351 D3).
 	let mut settled = false

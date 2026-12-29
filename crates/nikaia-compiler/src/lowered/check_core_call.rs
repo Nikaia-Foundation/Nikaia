@@ -645,7 +645,8 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
         },
         _ => { },
     }
-    state.crosses_into_an_unseen_call(world, name, args, found, config, passed, span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 92 + nikaia_std::block::room(__nikaia_f0), "The compiler knows nothing about `{}`, so it has to assume it might start a thread of its own.", __nikaia_f0));
+    let a_function_value = is_variable && matches!(nikaia_std::index::or(state.lookup(name), || Ty::Unknown), Ty::Fn { .. });
+    if !a_function_value { state.crosses_into_an_unseen_call(world, name, args, found, config, passed, span, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 92 + nikaia_std::block::room(__nikaia_f0), "The compiler knows nothing about `{}`, so it has to assume it might start a thread of its own.", __nikaia_f0)); }
     let mut settled = false;
     if is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) && state.current.is_some() {
         let here: String = nikaia_std::index::or(match state.current.as_ref() {
@@ -1263,8 +1264,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_70229 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_70229).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_70593 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_70593).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
