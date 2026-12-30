@@ -268,6 +268,7 @@ file cli_commands.nika none -
 file comptime_bundle.nika tree 23
 file comptime_driver.nika none -
 file comptime_tree.nika tree 23
+file construct_table.nika none -
 file constructs.nika tree 48
 file contract_changes.nika none -
 file contracts_core.nika none -

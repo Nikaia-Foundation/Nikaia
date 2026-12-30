@@ -291,7 +291,7 @@ fn check_program_walkers_in(
 				let spelled = file.text(name ?? continue)
 				if state.walks_fields.contains_key(spelled)
 					|| check_core_takes_a_field(world, spelled) {
-					names.insert(spelled.clone())
+					names.insert(spelled)
 				}
 			},
 			Item::Impl { trait_name, target, methods, .. } if trait_name == null => {
@@ -302,7 +302,7 @@ fn check_program_walkers_in(
 							let called = file.text(name ?? continue)
 							if state.walks_fields.contains_key(f"{owner}::{called}") {
 								names.insert(owner.clone())
-								names.insert(called.clone())
+								names.insert(called)
 							}
 						},
 						else => {},
@@ -339,7 +339,7 @@ fn check_program_files_reaching(
 			if reaching.contains(at) || !names.iter().any(fn(name) { own.contains(name) }) {
 				continue
 			}
-			reaching.insert(at.clone())
+			reaching.insert(at)
 			let file = world.beside.get(at) ?? continue
 			next.extend(check_program_walkers_in(state, world, file))
 		}

@@ -179,6 +179,13 @@ impl Rows {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn write(&mut self, entry: &ConstructWrites, parts: u32, text: Option<u32>, at: Span) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
+        let has = parts as i64;
+        if has < entry.parts || has > entry.parts && !entry.more { return Err(nikaia_std::error::throwing(RowsFault::NotAsItsEntry { row: self.rows.len() as i64, has, wants: entry.parts }, &"write")); }
+        Ok(self.append(Row { kind: entry.kind, construct: entry.construct, parts, text, at }))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn cut(&mut self, to: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         if to < self.firsts.len() as i64 { return Err(nikaia_std::error::throwing(RowsFault::CutsSettled { row: to }, &"cut")); }
         self.rows.truncate(nikaia_std::count::of(to));
@@ -240,6 +247,7 @@ pub enum RowsFault {
     NothingToSettle { row: i64 },
     TooFewParts { row: i64, has: i64, wants: i64 },
     LeftOver { row: i64 },
+    NotAsItsEntry { row: i64, has: i64, wants: i64 },
     FilledTwice { cell: RowCell, row: i64, pass: RowPass },
     StillOpen { cell: RowCell, row: i64, pass: RowPass },
     NotFilledHere { cell: RowCell, row: i64, pass: RowPass },
@@ -253,7 +261,7 @@ pub enum RowsFault {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowsFault {
     fn heap(&self) -> usize {
-        match self { Self::NoSuchRow { row } => nikaia_std::__nikaia_deep_size!(*row), Self::CutsSettled { row } => nikaia_std::__nikaia_deep_size!(*row), Self::NothingToSettle { row } => nikaia_std::__nikaia_deep_size!(*row), Self::TooFewParts { row, has, wants } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*has) + nikaia_std::__nikaia_deep_size!(*wants), Self::LeftOver { row } => nikaia_std::__nikaia_deep_size!(*row), Self::FilledTwice { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::StillOpen { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NotFilledHere { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NotReadHere { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NoSuchText { text } => nikaia_std::__nikaia_deep_size!(*text), Self::NoSuchType { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeFilledTwice { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeStillOpen { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeInItself { r#type } => nikaia_std::__nikaia_deep_size!(*r#type) }
+        match self { Self::NoSuchRow { row } => nikaia_std::__nikaia_deep_size!(*row), Self::CutsSettled { row } => nikaia_std::__nikaia_deep_size!(*row), Self::NothingToSettle { row } => nikaia_std::__nikaia_deep_size!(*row), Self::TooFewParts { row, has, wants } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*has) + nikaia_std::__nikaia_deep_size!(*wants), Self::LeftOver { row } => nikaia_std::__nikaia_deep_size!(*row), Self::NotAsItsEntry { row, has, wants } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*has) + nikaia_std::__nikaia_deep_size!(*wants), Self::FilledTwice { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::StillOpen { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NotFilledHere { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NotReadHere { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NoSuchText { text } => nikaia_std::__nikaia_deep_size!(*text), Self::NoSuchType { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeFilledTwice { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeStillOpen { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeInItself { r#type } => nikaia_std::__nikaia_deep_size!(*r#type) }
     }
 }
 
@@ -265,6 +273,7 @@ impl RowsFault {
             RowsFault::NothingToSettle { row } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row] 52, "no row was appended from row {} on", __nikaia_f0) },
             RowsFault::TooFewParts { row, has, wants } => { let has = *has; let row = *row; let wants = *wants; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = wants, __nikaia_f2 = has] 110, "row {} says it has {} parts, and only {} stand before it", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
             RowsFault::LeftOver { row } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row] 50, "row {} is a part of no other row", __nikaia_f0) },
+            RowsFault::NotAsItsEntry { row, has, wants } => { let has = *has; let row = *row; let wants = *wants; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = has, __nikaia_f2 = wants] 108, "row {} is written with {} parts, and its entry says {}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
             RowsFault::FilledTwice { cell, row, pass } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pass.word(), __nikaia_f1 = cell.word(), __nikaia_f2 = row] 62 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the pass `{}` fills `{}` of row {} a second time", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
             RowsFault::StillOpen { cell, row, pass } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pass.word(), __nikaia_f1 = cell.word(), __nikaia_f2 = row] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the pass `{}` reads `{}` of row {}, which is still open", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
             RowsFault::NotFilledHere { cell, row, pass } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pass.word(), __nikaia_f1 = cell.word(), __nikaia_f2 = row] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the pass `{}` fills `{}` of row {}, which is not one of its columns", __nikaia_f0, __nikaia_f1, __nikaia_f2) },

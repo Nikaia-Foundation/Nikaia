@@ -198,7 +198,7 @@ pub(crate) fn check_program_walkers_in(state: &CheckState, world: &CheckWorld<'_
             Item::Fn { name, .. } => {
                 let name = *name;
                 let spelled = file.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
-                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) || check_core_takes_a_field(world, &spelled) { names.insert(nikaia_std::block::Text::from(spelled.to_string())); }
+                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) || check_core_takes_a_field(world, &spelled) { names.insert(spelled); }
             },
             Item::Impl { trait_name, target, methods, .. } if { let trait_name = *trait_name; trait_name.is_none() } => {
                 let owner = file.text(target.name);
@@ -209,7 +209,7 @@ pub(crate) fn check_program_walkers_in(state: &CheckState, world: &CheckWorld<'_
                             let called = file.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
                             if state.walks_fields.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) {
                                 names.insert(nikaia_std::block::Text::from(owner.to_string()));
-                                names.insert(nikaia_std::block::Text::from(called.to_string()));
+                                names.insert(called);
                             }
                         },
                         _ => { },
@@ -236,7 +236,7 @@ pub(crate) fn check_program_files_reaching(state: &CheckState, world: &CheckWorl
         for (at, own) in read.iter() {
             let at = *at;
             if reaching.contains(&at) || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { own.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
-            reaching.insert(at.clone());
+            reaching.insert(at);
             let file = match world.beside.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             next.extend(check_program_walkers_in(state, world, file));
         }

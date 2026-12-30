@@ -5,7 +5,9 @@
 // (#3659). One line per use, `CONSTRUCT LINE`, the construct written
 // `Kind::Variant` of `ast.nika`'s `Item`, `Stmt`, `Expr` and `MatchPattern`
 // (`Stmt::Let 2`, `Expr::Match 3`, `MatchPattern::Otherwise 5`), sorted by
-// line, the walk's order within a line: a node before its children.
+// line, the walk's order within a line: a node before its children. A
+// construct of a body is followed by its entry in the table of
+// `construct_table.nika`: the rows it stands for, or the step that writes them.
 //
 // **Where each use stands**: an item and a statement carry their span; an
 // expression its span in the file's table by id (`Parsed::expr_spans`,
@@ -61,7 +63,8 @@ fn constructs_line_at(starts: ref Vec[i64], at: i64) -> i64 {
 }
 
 /// **The report**: each `Item`, `Stmt`, `Expr` and `MatchPattern` variant
-/// `program` uses, one `CONSTRUCT LINE` each, sorted by line.
+/// `program` uses, one `CONSTRUCT LINE` each, sorted by line, and after it
+/// what the table of constructs says of its rows (ADR-body-steps-v1 D4).
 pub fn constructs_report(
 	program: ref Program,
 	spans: ref collections::BTreeMap[u32, Span],
@@ -76,7 +79,10 @@ pub fn constructs_report(
 	})
 	let mut out = ""
 	for (line, kind) in walk.uses {
-		out.push_str(f"{kind} {line}\n")
+		match construct_shown(kind) {
+			null => out.push_str(f"{kind} {line}\n")
+			entry => out.push_str(f"{kind} {line} {entry}\n")
+		}
 	}
 	return out
 }
