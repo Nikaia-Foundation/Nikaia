@@ -472,7 +472,15 @@ thread_local! {
 impl ComputeHost<'_> {
     /// What `bound` in file `here` of type `ty` is remembered under.
     fn remembered_key(&self, here: i64, bound: &str, value: &Expr, ty: &Ty) -> RememberedKey {
-        let program = *self.keys.program.get_or_init(|| printed_hash(&self.files));
+        let program = *self.keys.program.get_or_init(|| {
+            printed_hash(
+                &self
+                    .files
+                    .iter()
+                    .map(|file| file.run_read())
+                    .collect::<Vec<_>>(),
+            )
+        });
         (
             program,
             here,

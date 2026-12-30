@@ -594,6 +594,8 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
         "",
         // A program, not a library (ADR-284 D4).
         false,
+        // …and no `use` of a directory by its path (ADR-286 D42).
+        &Default::default(),
         // …so no target narrows what it exports (ADR-284 D36).
         None,
         None,

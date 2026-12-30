@@ -1,0 +1,48 @@
+// scripts/ledgers.nika -- --refresh --unbuilt, a merge's refresh, names the
+// user's cache as the seed `std`'s compiled crate is taken from (#2154), and
+// still builds in a cache of its own. A seed the caller names is kept, an empty
+// one is none named; `--check` and `--refresh` name none. The compiler is a stub that
+// notes what it was handed, so nothing is compiled.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// One run of the script with ARGS under the variables SET; what each build was
+// handed, with the user's cache written as `USER` and the temporary directory
+// WORK as `WORK`.
+fn case(work: String, name: String, set: String, args: String) throws {
+	let exe = toolchain()
+	let script = f"{root()}/scripts/ledgers.nika"
+	let user = "${NIKAIA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nikaia}"
+	let line = f"rm -f calls; user=\"{user}\"; env -u NIKAIA_CACHE_SEED USER_CACHE=\"$user\" {set} '{exe}' run '{script}' -- {args} --exe '{work}/stub' > said 2>&1; echo $?"
+	let code = process::command("sh", ["-c", line]).dir(work).run().stdout.trim().clone()
+	println(f"== {name}: exit {code}")
+	let calls = process::command("sh", ["-c", "cat calls"]).dir(work).run().stdout
+	print(calls.replace(work, "WORK"))
+	if code != "0" { print(process::command("cat", ["said"]).dir(work).run().stdout) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let work = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{work}/examples/a"]).run()
+	fs::write("examples/a/nikaia.toml", tmp, "[package]\nname = \"a\"\n")
+	let stub = "#!/bin/sh\nseed=${NIKAIA_CACHE_SEED-unset}\n[ \"$seed\" = \"$USER_CACHE\" ] && seed=USER\nown=yes\n[ \"$NIKAIA_CACHE_DIR\" = \"$USER_CACHE\" ] && own=no\necho \"$*, own cache: $own, unbuilt: ${NIKAIA_UNBUILT:-no}, seed: '$seed'\" >> CALLS\n"
+	fs::write("stub", tmp, stub.replace("CALLS", f"'{work}/calls'"))
+	process::command("sh", ["-c", "chmod +x stub; git init -q -b develop"]).dir(work).run()
+	case(work, "the user's cache", "", "--refresh --unbuilt")
+	case(work, "a seed handed", f"NIKAIA_CACHE_SEED='{work}/other'", "--refresh --unbuilt")
+	case(work, "an empty seed handed", "NIKAIA_CACHE_SEED=", "--refresh --unbuilt")
+	case(work, "a refresh that builds", "", "--refresh")
+	case(work, "the check", "", "--check")
+}

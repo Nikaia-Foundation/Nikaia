@@ -1,7 +1,7 @@
 // What the solver's kernels found the lowering paying for (ADR-270 D8 step 1):
 // each cheaper shape has to mean what the program said, and these are the
 // programs, computed. The shapes themselves are
-// `crates/nikaia/tests/lowering_costs.rs`.
+// `crates/nikaia/tests/it/lowering_costs.rs`.
 
 fn lowering_costs_sum(xs: Vec[i64], mut out: Vec[i64]) -> i64 {
     let mut total = 0

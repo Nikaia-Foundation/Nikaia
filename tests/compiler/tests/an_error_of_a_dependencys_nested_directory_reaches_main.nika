@@ -1,8 +1,9 @@
 // Known defect: an error type in a dependency's nested directory reaches the app as a private module (#6239)
 //
 // A directory's word (`rows` for `model::rows`, `left_cells` where two are
-// called `cells`) is a name of its package's root, which a program that uses
-// the package reads (ADR-286 D38): `lib::rows::Low`.
+// called `cells`) is a name of its package's root, which the build of a program
+// that uses the package reads (ADR-286 D38). The program itself writes
+// `use lib::model::rows`, then `rows::Low` (D42).
 use std::env
 use std::fs
 use std::process

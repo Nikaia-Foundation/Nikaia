@@ -338,9 +338,14 @@ pub(crate) fn tall_used(program: &Program, words: &winnow_grammar::InternerConte
     out
 }
 
+#[inline(always)]
 pub(crate) fn tall_from(used: &collections::BTreeSet<String>, name: &str) -> bool {
-    if !name.contains("::") { return false; }
-    used.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(name.split("::").next(), || ""))))
+    let mut above: String = String::from("");
+    for segment in name.split("::") {
+        if used.contains(nikaia_std::index::as_text(&above)) { return true; }
+        above = if above.is_empty() { nikaia_std::block::Text::from(segment.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = above, __nikaia_f1 = segment] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) };
+    }
+    false
 }
 
 pub(crate) fn tall_stated(height: &[String], params: &[(String, Ty)]) -> BoundsReturns {

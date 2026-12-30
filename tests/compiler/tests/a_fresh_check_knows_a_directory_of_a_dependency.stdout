@@ -1,0 +1,40 @@
+fresh
+Checked the package and 0 test programs
+by an alias
+Checked the package and 0 test programs
+a name it does not have
+error[NK1171]: `rows` has no function called `nope`.
+  --> src/main.nika:8:2
+   |
+ 8 | 	let row: rows::Row = rows::nope(rows::LIMIT)
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: What can be called is what is written down: `rows::nope` is in no declaration, ledger or description this program reads.
+   = help: Only what is written down for `rows` can be called; a Rust function or method of the same name is not reached.
+1 type error
+error: the package is refused, so its test programs are not checked
+built
+4
+low at 0
+9
+9
+10
+a field renamed after the build
+error[NK1107]: `rows::Row` has no field called `n`.
+  --> src/main.nika:9:2
+   |
+ 9 | 	println(row.n)
+   |  ^^^^^^^^^^^^^^
+   |
+   = note: Its fields are `m`.
+   = help: Add `n` to `rows::Row`, or use one of the fields it has.
+error[NK1107]: `rows::Row` has no field called `n`.
+  --> src/inside/inside.nika:3:31
+   |
+ 3 | pub fn twice(n: i64) -> i64 { return rows::row(n).n * 2 }
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Its fields are `m`.
+   = help: Add `n` to `rows::Row`, or use one of the fields it has.
+1 type error, 1 type error
+error: the package is refused, so its test programs are not checked

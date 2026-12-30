@@ -127,6 +127,32 @@ pub fn directories_use_refused(
 	return null
 }
 
+/// **A `use` of a directory its package closes to others** (`NK1341`, ADR-286
+/// D42): `path` in the dependency `package`, whose table `rows` are. What a
+/// dependency calls `tests` is for its own, also where this program's are run.
+/// Null where no row closes it.
+pub fn directories_of_a_package_refused(
+	rows: ref Vec[(String, String)],
+	package: String,
+	path: String,
+	span: Span,
+) -> Finding? {
+	let (key, kind) = directories_covering(rows, directories_of_a_use(path)) ?? return null
+	let why = match kind {
+		"ignore" => "so nothing in it is read",
+		"resources" => "so it holds files and no code",
+		"tests" => f"so only the tests of `{package}` use it",
+		else => return null,
+	}
+	return refusal(
+		"NK1341",
+		span,
+		f"`{package}::{path}` can't be used: `{package}` calls `{key}/` `{kind}` in its `[directories]`, {why}.",
+		[],
+		f"Remove the line, and use what `{package}` offers.",
+	)
+}
+
 /// Whether a `use` of `written` names a directory called `tests`.
 pub fn directories_for_tests(around: ref DirectoriesAround, written: String) -> bool {
 	return directories_are_for_tests(around.rows, written)

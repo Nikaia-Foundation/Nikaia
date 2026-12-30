@@ -1,0 +1,21 @@
+use inside
+use lib::model::rows
+use lib::shapes
+
+fn main() throws {
+	println(tried(4))
+	println(tried(0))
+	let row: rows::Row = rows::row(rows::LIMIT)
+	println(row.n)
+	println(shapes::area(shapes::square(3)))
+	println(inside::twice(5))
+}
+
+fn tried(n: i64) -> String {
+	let got = rows::load(n) catch {
+		return match error {
+			rows::Low { n } => f"low at {n}",
+		}
+	}
+	return f"{got}"
+}

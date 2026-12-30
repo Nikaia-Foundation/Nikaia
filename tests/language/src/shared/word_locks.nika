@@ -1,7 +1,7 @@
 // A `SharedMut` that crosses to a task is a word where it can be (ADR-281 D13,
 // D14): the same values at both pool sizes. Which row a
 // value takes, and what `--sharing` says about it, stays in
-// `crates/nikaia/tests/word_locks.rs`.
+// `crates/nikaia/tests/it/word_locks.rs`.
 
 fn word_locks_bump(c: SharedMut[i64], by: i64) {
     c.update fn(mut v) { v += by }

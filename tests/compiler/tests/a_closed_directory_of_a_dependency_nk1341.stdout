@@ -1,0 +1,31 @@
+error[NK1341]: `lib::shapes` can't be used: `lib` calls `src/shapes/` `ignore` in its `[directories]`, so nothing in it is read.
+  --> src/main.nika:1:1
+   |
+ 1 | use lib::shapes
+   | ^^^^^^^^^^^^^^^
+   |
+   = help: Remove the line, and use what `lib` offers.
+error: the package is refused, so its test programs are not checked
+error[NK1341]: `lib::shapes` can't be used: `lib` calls `src/shapes/` `resources` in its `[directories]`, so it holds files and no code.
+  --> src/main.nika:1:1
+   |
+ 1 | use lib::shapes
+   | ^^^^^^^^^^^^^^^
+   |
+   = help: Remove the line, and use what `lib` offers.
+error: the package is refused, so its test programs are not checked
+error[NK1341]: `lib::shapes` can't be used: `lib` calls `src/shapes/` `tests` in its `[directories]`, so only the tests of `lib` use it.
+  --> src/main.nika:1:1
+   |
+ 1 | use lib::shapes
+   | ^^^^^^^^^^^^^^^
+   |
+   = help: Remove the line, and use what `lib` offers.
+error: the package is refused, so its test programs are not checked
+error[NK1341]: `lib::shapes` can't be used: `lib` calls `src/shapes/` `tests` in its `[directories]`, so only the tests of `lib` use it.
+  --> TMP/dependency_paths/app/src/main.nika:1:1
+   |
+ 1 | use lib::shapes
+   | ^^^^^^^^^^^^^^^
+   |
+   = help: Remove the line, and use what `lib` offers.

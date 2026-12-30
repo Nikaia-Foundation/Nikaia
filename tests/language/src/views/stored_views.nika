@@ -1,7 +1,7 @@
 // A view kept past the call that was given it, where the destination already
 // names the buffer: the program is lowered with that buffer written out, and
 // these are what such programs compute. The refusals (`NK2302`) and the
-// signatures written are `crates/nikaia/tests/stored_views.rs`.
+// signatures written are `crates/nikaia/tests/it/stored_views.rs`.
 
 use std::collections
 

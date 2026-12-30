@@ -1,0 +1,51 @@
+// A directory a dependency builds as a crate of its own may lie at any depth:
+// the dependency reaches it by its path, and so does the app (ADR-286 D40,
+// D42).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn copied(tmp: String) -> String throws {
+	let dir = f"{tmp}/dependency_paths"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/dependency_paths", dir.clone()],
+	).run()
+	return dir
+}
+
+/// What `nikaia COMMAND` says of the app whose `main.nika` is `source`.
+fn said(tmp: String, dir: String, command: String, source: String) throws {
+	process::command("rm", ["-rf", f"{dir}/app/src"]).run()
+	process::command("mkdir", ["-p", f"{dir}/app/src"]).run()
+	fs::write(f"{dir}/app/src/main.nika", fs::Root::Anywhere, source)
+	let ran = process::command(toolchain(), [command]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(tmp, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let dir = copied(at)
+	fs::write(
+		f"{dir}/lib/nikaia.toml",
+		fs::Root::Anywhere,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[directories]\n\"src/model/rows\" = \"crate\"\n",
+	)
+	said(at, dir, "run", "use lib\n\nfn main() throws {\n\tprintln(lib::go(1))\n}\n")
+	said(at, dir,
+		"run",
+		"use lib::model::rows\n\nfn main() throws {\n\tprintln(rows::load(1))\n}\n",
+	)
+}

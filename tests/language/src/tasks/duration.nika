@@ -1,6 +1,6 @@
 // A span of time, and the call that waits one out (ADR-150): what a span
 // reads back as and what a wait lets run. What is refused, what is lowered and
-// how long a wait takes is `crates/nikaia/tests/duration.rs`.
+// how long a wait takes is `crates/nikaia/tests/it/duration.rs`.
 
 use std::time
 

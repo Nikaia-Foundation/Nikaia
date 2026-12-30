@@ -2,7 +2,7 @@
 // 7.1): it leaves the function, also from a `match` arm or an `if` used as a
 // value. Both readings type-check, so the only witness is what the program
 // computes. The catch handler that reads a file, and the lowering, are
-// `crates/nikaia/tests/returns.rs`.
+// `crates/nikaia/tests/it/returns.rs`.
 
 fn returns_note(n: i64, mut log: Vec[String]) {
     log.push(f"nothing to announce for {n}")

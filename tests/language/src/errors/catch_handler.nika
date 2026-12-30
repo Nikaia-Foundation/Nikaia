@@ -1,6 +1,6 @@
 // A `catch` that ignores the error binds `_error` (ADR-308), and one that
 // reads it still has it. How each handler is lowered and what `rustc` says
-// about it stay in `crates/nikaia/tests/catch_handler.rs`.
+// about it stay in `crates/nikaia/tests/it/catch_handler.rs`.
 
 use std::fs
 

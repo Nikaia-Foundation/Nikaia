@@ -1,7 +1,7 @@
 // Arithmetic that says what happens at the edge (ADR-285, ADR-315): wrapping,
 // saturating and counted lengths, as the numbers a program computes. What
 // aborts, what the manifest and the lowering say, and what the shipping build
-// does is `crates/nikaia/tests/overflow.rs`.
+// does is `crates/nikaia/tests/it/overflow.rs`.
 
 // **Wrapping and saturating arithmetic, run.**
 //

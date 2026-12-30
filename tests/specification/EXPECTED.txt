@@ -133,7 +133,7 @@
 10-nikaia-light.md #133 lowered (a body)  let message = "Hello"
 10-nikaia-light.md #134 lowered (as written)  // file: src/parse.nika      (the same package as src/m…
 10-nikaia-light.md #135 refused (as written) [NK1117,NK1135]  // file: src/main.nika
-10-nikaia-light.md #136 refused (as written) [NK1245]  use http
+10-nikaia-light.md #136 lowered (as written)  use http
 10-nikaia-light.md #137 lowered (as written)  // file: network.nika
 20-nikaia-advance.md #1 refused (as written) [NK1117,NK1135,NK1171,NK1181]  grammar Json {
 20-nikaia-advance.md #2 refused (as written) [NK1175,NK1181]  // The compiler runs the Json grammar at build time.

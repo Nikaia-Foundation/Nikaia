@@ -1,7 +1,7 @@
 // A view that outlives its buffer is tethered (ADR-tether-v1): what a program that
 // moves, copies or reassigns a viewed buffer computes. The programs that read
 // real files, and what the lowering writes, stay in
-// `crates/nikaia/tests/tether_keep.rs`.
+// `crates/nikaia/tests/it/tether_keep.rs`.
 
 fn tether_keep_cut(written: String, front: i64) -> String {
     let c: Vec[scalar] = written.scalars.collect()

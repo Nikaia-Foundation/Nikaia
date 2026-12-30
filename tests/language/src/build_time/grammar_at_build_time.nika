@@ -1,7 +1,7 @@
 // A grammar runs while the program is built (Part II 10.2 A, #178): the
 // parser it generates is compiled and run, and what the program holds is the
 // answer. The emitted `const`s and the refusals stay in
-// `crates/nikaia/tests/grammar_at_build_time.rs`.
+// `crates/nikaia/tests/it/grammar_at_build_time.rs`.
 
 pub struct GrammarSetting {
     key: ref String,

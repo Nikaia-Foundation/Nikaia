@@ -1,6 +1,6 @@
 // `std`'s own types are constructed by the anonymous constructor (ADR-140 D2):
 // what the collections built that way hold. The refusals and the lowering are
-// `crates/nikaia/tests/anonymous_constructors.rs`.
+// `crates/nikaia/tests/it/anonymous_constructors.rs`.
 
 use std::collections
 
