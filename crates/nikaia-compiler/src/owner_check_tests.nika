@@ -236,7 +236,7 @@ fn owner_alternative(name: String, sets: String) -> String {
 		use/field t=0 p=1
 		use/field t=0 p=1 how=mo own=yes
 		{sets}
-		block p=2
+		block/tests p=2
 	"
 }
 
@@ -252,10 +252,10 @@ test "owner check: a name that three alternatives set" {
 test "owner check: an alternative that does not set the name, or sets it twice" {
 	let without = owner_said(owner_match("A", "set/pattern x=w p=1"))
 	assert(without == "row 21: the alternatives of the pattern do not set the same names")
-	let twice = owner_match("A", "set/pattern x=v p=1").replace("block p=2", "
+	let twice = owner_match("A", "set/pattern x=v p=1").replace("block/tests p=2", "
 		make/number t=1
 		set/pattern x=v p=1
-		block p=3")
+		block/tests p=3")
 	let got = owner_said(twice)
 	assert(got == "row 13: the pattern sets `v` twice")
 }
@@ -712,7 +712,7 @@ test "owner check: a pattern with a guard" {
 		use x=v how=lo looks=v,p
 		make/text t=no
 		call fn=== p=2
-		block p=2
+		block/tests p=2
 		use x=v how=mo
 		set x=r p=1
 		block p=1
@@ -730,7 +730,7 @@ test "owner check: a pattern with a guard" {
 	assert(ran == "none; ended p")
 	let others = owner_refuses(body, [
 		(6, "use x=v how=mo", "row 6: its cell `how` says less than the row does"),
-		(9, "block p=2 on=v", "row 9: its cell `ends here` says less than the row does"),
+		(9, "block/tests p=2 on=v", "row 9: its cell `ends here` says less than the row does"),
 		(13, "use x=v how=mo", "row 13: `v` is not set on any way here"),
 		(
 			18,

@@ -1058,7 +1058,7 @@ pub(crate) fn owner_paths_meet(a: &[i64], b: &[i64]) -> bool { a.iter().copied()
 pub(crate) fn owner_covers(spots: &[OwnerSpot], spot: &OwnerSpot) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match spots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |whole| { (whole.path.len() as i64) <= spot.path.len() as i64 && owner_meet(whole, spot) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn owner_form<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n: i64) -> Result<RowForm, nikaia_std::error::Thrown<RowsFault>> {
-    Ok(nikaia_std::index::or(body.forms.get::<usize>(nikaia_std::count::of(body.rows.row(n)?.construct as i64)).copied(), || RowForm::Plain))
+    Ok(body.rows.row(n)?.form)
 }
 
 pub(crate) fn owner_label<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n: i64) -> Result<String, nikaia_std::error::Thrown<RowsFault>> {

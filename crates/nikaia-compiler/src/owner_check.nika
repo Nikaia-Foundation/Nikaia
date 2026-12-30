@@ -1274,7 +1274,7 @@ fn owner_covers(spots: ref Vec[OwnerSpot], spot: ref OwnerSpot) -> bool {
 }
 
 fn owner_form(body: ref RowsBody, n: i64) -> RowForm throws {
-	return body.forms.get(body.rows.row(n).construct as i64) ?? RowForm::Plain
+	return body.rows.row(n).form
 }
 
 fn owner_label(body: ref RowsBody, n: i64) -> String throws {

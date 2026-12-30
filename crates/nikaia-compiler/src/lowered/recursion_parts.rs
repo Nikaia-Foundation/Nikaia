@@ -997,7 +997,7 @@ pub(crate) fn parts_through(one: i64, other: i64) -> i64 {
 
 pub(crate) fn parts_field(name: &str, on: &[RecPart]) -> Vec<RecPart> {
     if name == "bytes" || name == "scalars" { return on.copy_owned(); }
-    parts_within(on, !name.starts_with(|c| { c >= '0' && c <= '9' }))
+    parts_within(on, !name.starts_with(|c: scalar| { c >= '0' && c <= '9' }))
 }
 
 #[allow(clippy::too_many_arguments)]

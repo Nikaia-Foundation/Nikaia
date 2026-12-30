@@ -105,9 +105,8 @@ pub fn means_add(left: i64, right: i64, keep world: World) -> Outcome sync {
 /// An operator: its left side, then its right side in the world the left one
 /// leaves, then the operation.
 ///
-/// Not said: Part I gives the order of statements (8.1.1) and of an
-/// assignment (2.1), not that of an operator's two sides. This rule takes
-/// left before right, as the compiler does.
+/// Part I 8.1.1: "The parts of an expression run in the order they are
+/// written, too, from left to right, and before what is done with them".
 fn means_two(op: Op, left: Expr, right: Expr, keep world: World) -> Outcome sync {
 	return match means_expr(left, world) {
 		Outcome::Value { value: Value::Int(a), world: between } => match means_expr(
@@ -223,8 +222,8 @@ fn means_assign(name: String, value: Expr, new: bool, keep world: World) -> Outc
 /// true." So where the condition is false the loop is over; where it is true
 /// the body runs and the whole loop means what it means after that.
 ///
-/// Not said: that the condition is worked out again before every turn, and
-/// also before the first. The sentence is read so.
+/// "The condition is worked out before every turn, the first one included",
+/// so it is read before the body here, and again by the loop that follows.
 ///
 /// A loop that does not end has no outcome, and this function does not
 /// return for it.

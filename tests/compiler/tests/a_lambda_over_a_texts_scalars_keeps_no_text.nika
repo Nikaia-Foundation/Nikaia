@@ -1,0 +1,25 @@
+// A text searched by a lambda over its scalars is read, not kept: the
+// lambda's parameter is a `scalar`, and a method it calls is one of a scalar.
+fn numbered(name: String) -> bool {
+	return name.starts_with(fn(c) { c.is_ascii_digit() })
+}
+
+fn closed(name: String) -> bool {
+	return name.ends_with(fn(c) { !c.is_alphanumeric() })
+}
+
+fn spaced(name: String) -> bool {
+	return name.contains(fn(c) { c.is_whitespace() })
+}
+
+fn words(name: String) -> i64 {
+	return name.split(fn(c) { c.is_whitespace() }).count()
+}
+
+fn main() throws {
+	for round in 0..<2 {
+		let name = f"{round}st place!"
+		// Each call reads `name`, so the next one still has it.
+		println(f"{numbered(name)} {closed(name)} {spaced(name)} {words(name)} {name}")
+	}
+}
