@@ -372,6 +372,9 @@ file names.nika tree 17
 file node_numbers.nika tree 15
 file one_variant.nika tree 16
 file order.nika tree 36
+file owner_check.nika none -
+file owner_check_tests.nika none -
+file owner_report.nika none -
 file package_graph.nika tree 47
 file package_plan.nika tree 17
 file panics.nika tree 36
@@ -508,8 +511,6 @@ table blocked_lambdas old
 table bound_at old
 table bound_calls old
 table box_sites old
-table boxed_calls 36
-table boxed_errors 36
 table boxed_fn_values old
 table boxed_moves old
 table boxed_reads old

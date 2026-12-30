@@ -2774,6 +2774,39 @@ mod order_lowered {
 pub use order_lowered::*;
 
 #[allow(unsafe_code)]
+mod owner_check_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owner_check.rs");
+}
+#[allow(unused_imports)]
+pub use owner_check_lowered::*;
+
+#[allow(unsafe_code)]
+mod owner_check_tests_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owner_check_tests.rs");
+}
+#[allow(unused_imports)]
+pub use owner_check_tests_lowered::*;
+
+#[allow(unsafe_code)]
+mod owner_report_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owner_report.rs");
+}
+#[allow(unused_imports)]
+pub use owner_report_lowered::*;
+
+#[allow(unsafe_code)]
 mod package_graph_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4548,6 +4581,15 @@ pub mod order {
     #[allow(unused_imports)]
     pub use super::{Operation, Accounted, Verdict, verdict, verdict_beside, meeting_status, race_level, streams_in_any_order, group_verdict, group_of, named_by_binding, bound_owner, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
 }
+pub mod owner_check {
+    #[allow(unused_imports)]
+    pub use super::{OwnerLine, OwnerRefused, OwnerWhy, owner_check};
+}
+pub mod owner_check_tests {}
+pub mod owner_report {
+    #[allow(unused_imports)]
+    pub use super::{owner_finding};
+}
 pub mod package_graph {
     #[allow(unused_imports)]
     pub use super::{BoundsGraph, GraphPort, bounds_graph, bounds_graph_trace};
@@ -4955,6 +4997,8 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(manifest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(modules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(owner_check_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(owner_report_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(package_plan_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5024,4 +5068,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "047c5f05476bf97fef1edd5207c0e16181dac9c1697b23500c3b3784f67f67a0";
+pub const LOWERED_DIGEST: &str = "b0015bcce2fef005655d50b54be5c3dc434c56281d4e9a970d0ae3cd15272d23";

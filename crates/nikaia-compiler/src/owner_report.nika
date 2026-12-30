@@ -1,0 +1,32 @@
+// crates/nikaia-compiler/src/owner_report.nika
+//
+// **What the compiler says when the checker of the owners refuses** (`NK2740`,
+// ADR-body-steps-v1 D8). A wrong cell is a defect of the compiler and never of
+// the program, so the finding names the row and asks for a report. It stands
+// apart from the checker, which shares nothing with the rest of the compiler.
+
+/// The finding for `refused` in the body of `function`, at the source of the
+/// refused row.
+pub fn owner_finding(
+	refused: ref OwnerRefused,
+	function: String,
+	span: ref Span,
+) -> CheckFinding {
+	return check_refusal(
+		"NK2740",
+		span,
+		f"The compiler lost track of who owns a value in `{function}`.",
+		[f"This is a bug in the compiler, not in your program: at row {refused.row} of the function's table, {refused.why.text()}."],
+		"Please report it with your `.nika` file and this message.",
+	)
+}
+
+test "owner check: a refusal names the row and asks for a report" {
+	let refused = OwnerRefused { row: 7, why: OwnerWhy::Gone(2) }
+	let found = owner_finding(refused, "greet", Span { start: 3, end: 9 })
+	assert(found.code == "NK2740")
+	assert(found.severity == CheckSeverity::Error)
+	assert(found.message == "The compiler lost track of who owns a value in `greet`.")
+	assert(found.notes == ["This is a bug in the compiler, not in your program: at row 7 of the function's table, the value of place 2 moved or ended before."])
+	assert((found.help ?? "") == "Please report it with your `.nika` file and this message.")
+}

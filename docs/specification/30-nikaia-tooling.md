@@ -2952,6 +2952,7 @@ The `Send` rules that parallel code needs, decided the same way at every number 
 | `NK2732` | a call of `process::run` or `process::spawn`, the two functions `process::command` replaced; the help writes the edit to the chain (D6). A command the program computes is refused by its ending when it runs. |
 | `NK2736` | an **entry in a description of Rust** (`contracts/*.contracts`, `[package] described`) whose result can look into what the call was given, and that does not say into what; `returns = "from NAME"` says it, and `returns = []` says that it looks into nothing. Once per entry, at its line, in the package the build is of ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D4). |
 | `NK2737` | a `match` arm over `error` that names a type with parameters without its arguments, `Mode::Back(_)`, where the set is open because code handed in decides what arrives: nothing says which `Mode` it takes. The help writes the pattern with its brackets, with the function's own parameter where only one fits, `Mode[E]::Back(_)` ([ADR-generic-enums-v1](adr/adr-generic-enums-v1.md) D9; Part I, 7.1). |
+| `NK2740` | a **bug in the compiler**, not in the program: the checker of who owns what refuses what the compiler worked out for a function, before Rust is called. The message names the function and the row of its table, and asks for a report ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D8). |
 
 Every NK code the compiler emits has a reproduction test and a worked example in the relevant chapter.
 
