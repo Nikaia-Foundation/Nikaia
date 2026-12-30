@@ -158,8 +158,8 @@ pub(crate) fn modules_paths_in(source: &str, base: i64, out: &mut Vec<ModulesPat
     let mut joined = false;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match tokens.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, token) = __nikaia_item; 
-        let start = at + token.gap.as_bytes().len() as i64;
-        at = start + token.text.as_bytes().len() as i64;
+        let start = at.saturating_add(token.gap.as_bytes().len() as i64);
+        at = start.saturating_add(token.text.as_bytes().len() as i64);
         let word = matches!(token.kind, MigrateKind::Word);
         if word && joined {
             segments.push(nikaia_std::block::Text::from(token.text.to_string()));
@@ -188,7 +188,7 @@ pub(crate) fn modules_paths_in_holes(text: &str, base: i64, out: &mut Vec<Module
     let mut from = base;
     let mut at = base;
     for c in text.chars() {
-        at += nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 4, "{}", __nikaia_f0).as_bytes().len() as i64;
+        at = at.saturating_add(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 4, "{}", __nikaia_f0).as_bytes().len() as i64);
         if c == '}' && depth > 0 {
             depth -= 1;
             if depth == 0 && !hole.starts_with('{') { modules_paths_in(&hole, from, out); }

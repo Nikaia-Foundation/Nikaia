@@ -270,8 +270,8 @@ fn modules_paths_in(source: String, base: i64, mut out: Vec[ModulesPath]) {
 	let mut to = base
 	let mut joined = false
 	for (k, token) in tokens.iter().enumerate() {
-		let start = at + token.gap.bytes.len()
-		at = start + token.text.bytes.len()
+		let start = at.saturating_add(token.gap.bytes.len())
+		at = start.saturating_add(token.text.bytes.len())
 		let word = match token.kind {
 			MigrateKind::Word => true,
 			else => false,
@@ -310,7 +310,7 @@ fn modules_paths_in_holes(text: String, base: i64, mut out: Vec[ModulesPath]) {
 	let mut from = base
 	let mut at = base
 	for c in text.scalars {
-		at += f"{c}".bytes.len()
+		at = at.saturating_add(f"{c}".bytes.len())
 		if c == '}' && depth > 0 {
 			depth -= 1
 			if depth == 0 && !hole.starts_with("{") {
