@@ -256,6 +256,13 @@ impl EmitState {
         let value = match stmt {
             Stmt::Let { value, .. } => value,
             Stmt::Assign { value, .. } => value,
+            Stmt::Return(value) => {
+                let returned = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                walk.holds_kept_only = true;
+                self.emit_core_hold_chain_base(world, walk, out, host, returned, node_key(returned), false, depth, flow, scope)?;
+                walk.holds_kept_only = false;
+                return Ok(());
+            },
             _ => return Ok(()),
         };
         let owns = match value {
@@ -467,6 +474,7 @@ impl EmitState {
         walk.held.remove(&key);
         let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.held.len() as i64] 34, "__nikaia_held_{}", __nikaia_f0);
         let keep = self.held_keep(&walk, &scope.function, flow.statement, key);
+        if keep.is_none() && walk.holds_kept_only { return Ok(()); }
         if keep.is_some() {
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = emit_stmt_put_call(nikaia_std::index::or(keep.as_ref(), || &KeepAt::Frame), true)] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "let {} = {}", __nikaia_f0, __nikaia_f1));
             self.emit_expr(world, walk, out, host, at, depth, flow, scope)?;

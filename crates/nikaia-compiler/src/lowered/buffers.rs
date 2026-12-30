@@ -2286,7 +2286,9 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             note_moved(returned, ask, walk);
             spawns_in(returned, ask, &mut &mut *holes_of, walk);
             nested_blocks(returned, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            if walk.result_carries { walk.held_bases = held_receivers(returned, ask); }
             let origins = origins_of(returned, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            walk.held_bases.clear();
             if walk.result_carries && !is_the_buffer(returned, ask, &walk) { escape_all(&origins, &Escape::Returned, walk); } else if walk.result_carries { escape_all(&lent_by_the_buffer(returned, ask, &walk), &Escape::Returned, walk); }
         },
         Stmt::Expr(expr) => {
