@@ -725,7 +725,7 @@
 
     "grammar-builtin": {
       "name": "support.function.grammar.nika",
-      "match": "\\b(par_fold|fold|until|list|recover|text|dec|peek|not|any|opt|digit1|digit|hex_digit|raw_ident|ident|line_ending|multispace0|multispace1|space0|space1|alpha1|alphanumeric1|frame_end)\\b"
+      "match": "\\b(par_fold|fold|until|list|output|recover|text|dec|peek|not|any|opt|digit1|digit|hex_digit|raw_ident|ident|line_ending|multispace0|multispace1|space0|space1|alpha1|alphanumeric1|frame_end)\\b"
     },
 
     "grammar-unchecked": {

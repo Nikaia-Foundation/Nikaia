@@ -1710,6 +1710,15 @@ fn check_function_grammar[H: CheckHost](
 		}
 	}
 	state.rule_results = results
+	state.appends = []
+	state.grammar_output = null
+	match gram.output {
+		output => {
+			state.grammar_output = host.type_of(output.node)
+			state.findings.push(grammar_output_unbuilt(named, output.span))
+		},
+		null => {},
+	}
 	for rule in gram.rules {
 		for alt in rule.alts {
 			state.a_name_the_page_does_not_have(world, alt.pattern)
@@ -1735,7 +1744,7 @@ fn check_function_grammar[H: CheckHost](
 				// folds the repetition of one of them (#1443).
 				let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 				for alt in rule.alts {
-					grammar_called_rules(world, alt.pattern.node, rules, called)
+					grammar_called_rules(world, alt.pattern.node, rules, true, called)
 				}
 				for one in called {
 					if grammar_entry_emits(world, gram, one, rules) {
@@ -1833,7 +1842,9 @@ fn check_function_grammar[H: CheckHost](
 					let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
 					state.flow.guarded = CheckGuarded::nothing()
 					let changed_from = state.changed.len() as i64
+					state.appending = state.grammar_output?.clone()
 					check_function_action(state, world, host, action, expected, frame)
+					state.appending = null
 					check_function_changed_bindings(
 						state,
 						bound_here,
@@ -1863,6 +1874,10 @@ fn check_function_grammar[H: CheckHost](
 		state.flow.expected_either = outer_either
 	}
 	state.flow.copied_for = collections::BTreeSet()
+	for refused in grammar_appends_astray(world, gram, rules, state.appends) {
+		state.findings.push(refused)
+	}
+	state.grammar_output = null
 	for refused in grammar_never_tried(world, gram, rules, acting) {
 		state.findings.push(refused)
 	}

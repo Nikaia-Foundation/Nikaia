@@ -506,6 +506,10 @@ pub(crate) fn check_tree_item<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
         Item::Grammar(def) => {
             let grammar_name = walk.text(def.name);
             let here = check_tree_named_item(walk, up, role, "Grammar", Some(&grammar_name), (check_tree_more(vec![check_tree_mark("public", def.public)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (span).as_ref());
+            match &def.output {
+                Some(output) => { check_tree_type(walk, &here, "output", &output.node); },
+                None => { },
+            }
             for rule in def.rules.iter() { check_tree_rule(walk, &here, &grammar_name, rule); }
             here
         },

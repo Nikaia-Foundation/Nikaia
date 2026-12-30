@@ -691,6 +691,10 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             let mut certain = reads.copy_owned();
             comptime_reach_grammar_surely(words, def, &mut certain, &mut called);
             sure = Some(certain);
+            match &def.output {
+                Some(output) => { comptime_reach_type(words, &output.node, &mut reads); },
+                None => { },
+            }
             names.reserve(def.rules.iter().size_hint().0); for rule in def.rules.iter() {
                 names.push(nikaia_std::block::Text::from(words.resolve(rule.name).to_string()));
                 comptime_reach_maybe_type(words, (rule.ret_type).as_ref(), &mut reads);
@@ -887,6 +891,10 @@ pub(crate) fn comptime_reach_body_surely(words: &winnow_grammar::InternerContext
 #[inline(always)]
 pub(crate) fn comptime_reach_grammar_surely(words: &winnow_grammar::InternerContext, def: &GrammarDef, out: &mut collections::BTreeSet<String>, called: &mut collections::BTreeSet<String>) {
     let own: collections::BTreeSet<String> = def.rules.iter().map(move |rule| { nikaia_std::block::Text::from(words.resolve(rule.name).to_string()) }).collect();
+    match &def.output {
+        Some(output) => { comptime_reach_type(words, &output.node, out); },
+        None => { },
+    }
     for rule in def.rules.iter() {
         comptime_reach_maybe_type(words, (rule.ret_type).as_ref(), out);
         comptime_reach_args(words, &rule.args, out);

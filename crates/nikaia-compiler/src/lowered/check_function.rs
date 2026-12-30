@@ -1156,6 +1156,15 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         }
     }
     state.rule_results = results;
+    state.appends = vec![];
+    state.grammar_output = None;
+    match &gram.output {
+        Some(output) => {
+            state.grammar_output = Some(host.type_of(&output.node));
+            state.findings.push(grammar_output_unbuilt(&named, &output.span));
+        },
+        None => { },
+    }
     for rule in gram.rules.iter() { for alt in rule.alts.iter() { state.a_name_the_page_does_not_have(world, &alt.pattern); } }
     let streamed = grammar_streamed_rules(world, gram, &state.rule_results, &rules);
     for refused in grammar_emits_undone(world, gram, &streamed) { state.findings.push(refused); }
@@ -1168,7 +1177,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
             if emitted {
                 state.facts.emitting_entries.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = world.words.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                 let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
-                for alt in rule.alts.iter() { grammar_called_rules(world, &alt.pattern.node, &rules, &mut called); }
+                for alt in rule.alts.iter() { grammar_called_rules(world, &alt.pattern.node, &rules, true, &mut called); }
                 for one in called.iter() { if grammar_entry_emits(world, gram, one, &rules) { state.facts.emitting_rules.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = one] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); } }
             }
             match grammar_stream_refused(world, rule, &state.rule_results, &rules, emitted) {
@@ -1238,7 +1247,12 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
                     };
                     state.flow.guarded = Some(CheckGuarded::nothing());
                     let changed_from = state.changed.len() as i64;
+                    state.appending = match state.grammar_output.as_ref() {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    };
                     check_function_action(state, world, host, action, (expected).as_ref(), frame);
+                    state.appending = None;
                     check_function_changed_bindings(state, &bound_here, changed_from, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = world.words.resolve(rule.name), __nikaia_f2 = alt_at - 1] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}#{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                     let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1260,6 +1274,8 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         state.flow.expected_either = outer_either;
     }
     state.flow.copied_for = collections::BTreeSet::new();
+    for refused in grammar_appends_astray(world, gram, &rules, &state.appends) { state.findings.push(refused); }
+    state.grammar_output = None;
     for refused in grammar_never_tried(world, gram, &rules, &acting) { state.findings.push(refused); }
 }
 

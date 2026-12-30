@@ -691,7 +691,7 @@ impl FmtPrinter {
             return 0;
         }
         let main = first.text == "main" && line.toks.len() > 1 && unsafe { nikaia_std::proven::read(&line.toks, (1) as usize) }.text == "entry";
-        let starts_rule = main || fmt_starts_rule(&first.text);
+        let starts_rule = main || self.tail_kind == FmtKind::Open || fmt_starts_rule(&first.text);
         if self.in_grammar() && starts_rule { return inner; }
         if self.hanging { return inner + 1; }
         if self.in_grammar() { return inner + 1; }

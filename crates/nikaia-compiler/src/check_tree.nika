@@ -825,6 +825,10 @@ fn check_tree_item(
 				check_tree_more([check_tree_mark("public", def.public)]),
 				span,
 			)
+			match def.output {
+				output => check_tree_type(walk, here, "output", output.node),
+				null => {},
+			}
 			for rule in def.rules {
 				check_tree_rule(walk, here, grammar_name, rule)
 			}

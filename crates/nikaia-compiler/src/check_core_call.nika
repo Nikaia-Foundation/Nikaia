@@ -3978,6 +3978,42 @@ fn check_core_call[H: CheckHost](
 		state.facts.action_interns.insert(id_of(func) as i64)
 		return Ty::Named { name: "winnow_grammar::Symbol", args: [], view: false }
 	}
+	// **`append(item)` in a grammar's action writes one item** into the
+	// output of the `output(p)` around it (ADR-grammar-syntax-v1 D23): no
+	// value, and like `intern` no function anywhere else.
+	if config.len() == 0
+		&& state.appending != null
+		&& check_core_call_the_prelude_claim(state, world, func, "append") {
+		if args.len() != 1 {
+			state.findings.push(check_refusal(
+				"NK2735",
+				span,
+				f"`append` writes one item, but {args.len()} are given.",
+				["It appends to the output of the `output(p)` around it (ADR-grammar-syntax-v1 D23)."],
+				"Call it once for each item: `append(item)`.",
+			))
+			for arg in args {
+				let _ = check_core_expr(state, world, host, arg, span)
+			}
+			return Ty::Tuple([])
+		}
+		let row: Ty = state.appending?.clone() ?? Ty::Unknown
+		let found = check_core_expr(state, world, host, args[0], span)
+		// A text literal is an item of its own, as an `emit`'s is (#3278).
+		let given = state.text_literal(world, row, args[0], true) ?? found
+		state.expect_type(
+			world,
+			given,
+			row,
+			span,
+			"argument",
+			fn(was, wanted) {
+				f"This `append` writes `{was}`, but the grammar's `output` holds `{wanted}`."
+			},
+		)
+		state.appends.push((state.inside_an_action?.clone() ?? "", span.clone()))
+		return Ty::Tuple([])
+	}
 	let ty = check_core_free_call(state, world, host, func, args, config, span)
 	// **A position handed to a function is of the text handed it** (#743).
 	check_pos_handed(state, world, func, args, span)

@@ -1247,6 +1247,10 @@ fn comptime_piece(
 			let mut certain = reads.clone()
 			comptime_reach_grammar_surely(words, def, certain, called)
 			sure = certain
+			match def.output {
+				output => comptime_reach_type(words, output.node, reads),
+				null => {},
+			}
 			for rule in def.rules {
 				names.push(words.resolve(rule.name).clone())
 				comptime_reach_maybe_type(words, rule.ret_type, reads)
@@ -1568,6 +1572,10 @@ fn comptime_reach_grammar_surely(
 	let own: collections::BTreeSet[String] = def.rules.iter().map(fn(rule) {
 		words.resolve(rule.name).clone()
 	}).collect()
+	match def.output {
+		output => comptime_reach_type(words, output.node, out),
+		null => {},
+	}
 	for rule in def.rules {
 		comptime_reach_maybe_type(words, rule.ret_type, out)
 		comptime_reach_args(words, rule.args, out)
@@ -3115,7 +3123,9 @@ fn comptime_derived_together[H: ComptimeComputeHost](
 	home: String?,
 	mut packages: collections::BTreeMap[String, Ledger],
 ) sync {
-	let projects: collections::BTreeSet[String] = units.iter().map(fn(u) { host.unit_project(u) }).collect()
+	let projects: collections::BTreeSet[String] = units.iter().map(fn(u) {
+		host.unit_project(u)
+	}).collect()
 	for project in projects {
 		let mut members: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 		for unit in units {
@@ -3238,9 +3248,12 @@ fn comptime_computed[H: ComptimeComputeHost](
 	// worked out first, here, as an item
 	// read before its declaration is (Part II 10.2), and runs again with it.
 	let aliases = aliases_of(host.file_items(here), host.file_words(here))
-	let named: collections::BTreeSet[String] = host.value_fn_names(units[here]).iter().map(fn(name) {
-		unaliased_in(aliases, name)
-	}).collect()
+	let named: collections::BTreeSet[String] = host
+		.value_fn_names(units[here])
+		.iter()
+		.map(fn(name) {
+			unaliased_in(aliases, name)
+		}).collect()
 	if named.iter().any(fn(name) {
 		left_out.contains(name) || (absent.contains(name) && known(name) == null)
 	}) {
