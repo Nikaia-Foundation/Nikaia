@@ -2795,9 +2795,25 @@ In `std` these parameters are `Entry::or_insert_with`'s and
 code parameter of user code the answer is **inferred**, as the context is (C):
 it is *once* when the body calls it at most once on every path and hands it on
 only to a parameter that is once. A call in a loop, a second call, or keeping
-it makes it *many*. Nothing is written in the source. Where `NK2105` refuses a
+it makes it *many*. For a function with a body nothing is written in the source. Where `NK2105` refuses a
 hand-over inside a lambda, it names the parameter that may run it again, or
 the second call in the callee that made it *many*.
+
+**A trait method without a body writes `once`** before such a parameter, as it
+writes `keep` before one it keeps (6.5), because there is no body to infer it
+from ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D6):
+
+```nika
+trait Scoped {
+    fn with_it[R](mut self, once body: fn(mut n: i64) -> R sync) -> R sync
+}
+```
+
+A call through a bound reads the word, and every impl is held to it: one whose
+body makes the parameter *many* is refused with `NK2738`. `once` before a
+parameter of a function with a body is refused with `NK2739`, and so is `once`
+beside `keep` or before a parameter that takes no function.
+Everywhere else `once` is an ordinary name.
 
 ### 5.5. `main`'s Parameters Are the Command Line
 

@@ -10,7 +10,7 @@ pub fn declared_at(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     out
 }
 
-pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], reachable: &collections::BTreeSet<String>, alone: bool, beside: &mut impl ::core::ops::FnMut(&str) -> bool) -> Option<Finding> {
+pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], reachable: &collections::BTreeSet<String>, alone: bool, beside: impl ::core::ops::FnOnce(&str) -> bool) -> Option<Finding> {
     let mut named: Vec<(String, String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in items.iter() {
         let segments = use_segments(names, &item.node);
@@ -57,7 +57,7 @@ impl nikaia_std::block::DeepSize for ModulesUses {
     }
 }
 
-pub fn modules_uses(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], reachable: &collections::BTreeSet<String>, alone: bool, source: &str, beside: &mut impl ::core::ops::FnMut(&str) -> bool, around: &mut impl ::core::ops::FnMut() -> Option<DirectoriesAround>) -> ModulesUses {
+pub fn modules_uses(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], reachable: &collections::BTreeSet<String>, alone: bool, source: &str, beside: impl ::core::ops::FnOnce(&str) -> bool, around: impl ::core::ops::FnOnce() -> Option<DirectoriesAround>) -> ModulesUses {
     let packages: Vec<(String, String, Span)> = items.iter().filter_map(move |item| {
         let segments = use_segments(names, &item.node);
         if segments.is_empty() || nikaia_std::index::or(segments.first(), || "") == "std" { return None; }
@@ -86,7 +86,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |item| { item.span.clone() });
             } ::core::mem::drop(table);
         },
     }
-    ModulesUses { refused: a_use_refused(names, items, &known, alone, &mut *beside), left }
+    ModulesUses { refused: a_use_refused(names, items, &known, alone, beside), left }
 }
 
 pub(crate) fn use_segments(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
@@ -615,7 +615,7 @@ pub fn modules_paths_as_words(items: &mut Vec<Spanned<Item>>, names: &winnow_gra
     items.extend(kept);
 }
 
-pub fn modules_dispatcher_as_main(items: &mut Vec<Spanned<Item>>, names: &winnow_grammar::InternerContext, dispatch: &str, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) {
+pub fn modules_dispatcher_as_main(items: &mut Vec<Spanned<Item>>, names: &winnow_grammar::InternerContext, dispatch: &str, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol) {
     let main = intern("main");
     let mut kept: Vec<Spanned<Item>> = vec![];
     for item in items.drain(..) {

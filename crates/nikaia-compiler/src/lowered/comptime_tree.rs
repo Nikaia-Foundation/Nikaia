@@ -138,7 +138,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
         walked = String::from("F");
         bound = String::from("Fn");
         member = String::from("params");
-        args = vec![FnArg { name: intern("_handed"), ty: comptime_plain("F", &mut *intern), mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::nowhere(), attributes: vec![] }];
+        args = vec![FnArg { name: intern("_handed"), ty: comptime_plain("F", &mut *intern), mutable: false, is_ref: false, keep: false, once: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::nowhere(), attributes: vec![] }];
     }
     let t = intern(&walked);
     #[allow(unused_mut)] let mut nowhere = |node: Stmt| -> Spanned<Stmt> { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } };
@@ -164,7 +164,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn comptime_every_field(local: winnow_grammar::Symbol, t: winnow_grammar::Symbol, member: &str, turn: Stmt, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Stmt { Stmt::For { bindings: vec![local], shape: vec![], mutable: false, mut_names: vec![], iter: Expr::Path(vec![t, intern(member)], fresh_id()), body: Block { stmts: vec![Spanned { node: turn, span: Span::nowhere(), doc: None, attributes: vec![] }] }, handler: None, caught: None, armed: false } }
+pub(crate) fn comptime_every_field(local: winnow_grammar::Symbol, t: winnow_grammar::Symbol, member: &str, turn: Stmt, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol) -> Stmt { Stmt::For { bindings: vec![local], shape: vec![], mutable: false, mut_names: vec![], iter: Expr::Path(vec![t, intern(member)], fresh_id()), body: Block { stmts: vec![Spanned { node: turn, span: Span::nowhere(), doc: None, attributes: vec![] }] }, handler: None, caught: None, armed: false } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -240,7 +240,7 @@ pub(crate) fn comptime_remembered_as<H: ComptimeComputeHost>(host: &H, here: i64
 }
 
 #[inline(always)]
-pub(crate) fn comptime_constant_as_let(words: &winnow_grammar::InternerContext, bound_here: winnow_grammar::Symbol, ty: Option<&Type>, bound: &str, known: &mut impl ::core::ops::FnMut(&str) -> Option<BuildValue>, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<Spanned<Stmt>> {
+pub(crate) fn comptime_constant_as_let(words: &winnow_grammar::InternerContext, bound_here: winnow_grammar::Symbol, ty: Option<&Type>, bound: &str, known: impl ::core::ops::FnOnce(&str) -> Option<BuildValue>, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<Spanned<Stmt>> {
     let named = nikaia_std::block::Text::from(words.resolve(bound_here).to_string());
     if named == bound { return None; }
     let held = match known(&named) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -282,7 +282,7 @@ pub fn comptime_unit_without_its_constants(items: &mut Vec<Spanned<Item>>, sourc
     true
 }
 
-pub(crate) fn comptime_carried_type(declared: Option<&Type>, named: &str, held: &BuildValue, typed: &mut impl ::core::ops::FnMut(&str) -> Option<Ty>, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<Type> {
+pub(crate) fn comptime_carried_type(declared: Option<&Type>, named: &str, held: &BuildValue, typed: impl ::core::ops::FnOnce(&str) -> Option<Ty>, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<Type> {
     if declared.is_none() {
         let found = match typed(named) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let shaped = match comptime_held_as(found, held) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1508,7 +1508,7 @@ pub(crate) fn comptime_written_types(tys: &[Ty], intern: &mut dyn ::core::ops::F
     Some(out)
 }
 
-pub(crate) fn comptime_plain(name: &str, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Type { Type { name: intern(name), generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
+pub(crate) fn comptime_plain(name: &str, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol) -> Type { Type { name: intern(name), generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
 
 pub trait ComptimeLowerHost {
     fn unit_count(&self) -> i64;
@@ -1587,7 +1587,7 @@ pub(crate) fn comptime_keeping(items: &mut Vec<Spanned<Item>>, words: &winnow_gr
     items.extend(kept);
 }
 
-pub(crate) fn comptime_runs(item: &Item, words: &winnow_grammar::InternerContext, owner: &str, runs: &mut impl ::core::ops::FnMut(&str) -> bool) -> bool {
+pub(crate) fn comptime_runs(item: &Item, words: &winnow_grammar::InternerContext, owner: &str, runs: impl ::core::ops::FnOnce(&str) -> bool) -> bool {
     match item {
         Item::Fn { name, .. } => {
             let name = *name;
@@ -1883,7 +1883,7 @@ pub(crate) fn comptime_value_seen_from<H: ComptimeComputeHost>(host: &H, value: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn comptime_known_there<H: ComptimeComputeHost>(host: &H, home: Option<&str>, there: Option<&str>, name: &str, known: &mut impl ::core::ops::FnMut(&str) -> Option<BuildValue>) -> Option<BuildValue> {
+pub(crate) fn comptime_known_there<H: ComptimeComputeHost>(host: &H, home: Option<&str>, there: Option<&str>, name: &str, known: impl ::core::ops::FnOnce(&str) -> Option<BuildValue>) -> Option<BuildValue> {
     let held = match known(&comptime_name_seen_from(name, there, home)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(comptime_value_seen_from(host, &held, home, there))
 }

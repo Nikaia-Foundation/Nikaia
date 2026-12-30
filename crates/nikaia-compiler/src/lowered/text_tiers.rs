@@ -3750,7 +3750,7 @@ pub(crate) fn std_result_type(receiver: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_,
     std_method_result_type(ask.library, ask.methods, &called)
 }
 
-pub(crate) fn tier_callee(func: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> { written_callee(ask.names, func, &mut |name| { unaliased_in(ask.aliases, name) }) }
+pub(crate) fn tier_callee(func: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> { written_callee(ask.names, func, |name| { unaliased_in(ask.aliases, name) }) }
 
 pub(crate) fn link(from: &Declaring, from_path: &mut Vec<i64>, to: &Declaring, to_path: &mut Vec<i64>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let from_ty = &from.ty;

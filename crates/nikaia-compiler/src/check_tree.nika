@@ -939,6 +939,7 @@ fn check_tree_args(mut walk: CheckTreeWalk, up: ref CheckTreeParent, args: ref V
 				check_tree_mark("mutable", arg.mutable),
 				check_tree_mark("is_ref", arg.is_ref),
 				check_tree_mark("keep", arg.keep),
+				check_tree_mark("once", arg.once),
 				check_tree_mark("is_comptime", arg.is_comptime),
 				check_tree_mark("maybe_comptime", arg.maybe_comptime),
 				check_tree_word(walk, "from_param", arg.from_param),

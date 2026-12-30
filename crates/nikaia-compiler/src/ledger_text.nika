@@ -351,6 +351,11 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.copies_whole.len() > 0 {
 		out.push_str(f"copies_whole = [{quoted_all(contract.copies_whole)}]\n")
 	}
+	// **The code parameters it runs at most once** (Part III 13.5 `once`,
+	// ADR-lambdas-v2 D2): a lambda handed to one may give away a capture.
+	if contract.once.len() > 0 {
+		out.push_str(f"once = [{quoted_all(contract.once)}]\n")
+	}
 	// **The result points past the receiver** (Part III 13.5
 	// `views_through`, #5897): a caller in another package may change the
 	// receiver while it holds the result.

@@ -320,7 +320,7 @@ pub fn prove_model(held: &logic::TermArena, facts: &[i64], goal: i64, asked: Pro
     if logic::lg_verify_model(held, facts, goal, &model) { Some(model.values) } else { None }
 }
 
-pub fn prove_implies(from: &[String], to: &[String], names: &collections::BTreeSet<String>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub fn prove_implies(from: &[String], to: &[String], names: &collections::BTreeSet<String>, ask: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> SolverAnswer, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&from, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return true; }
     let mut arena = logic::TermArena::empty();
     let mut facts: Vec<i64> = vec![];

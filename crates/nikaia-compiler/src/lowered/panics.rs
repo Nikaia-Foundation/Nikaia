@@ -689,7 +689,7 @@ pub fn only_requires_changed(before: &Ledger, now: &Ledger) -> Option<collection
     Some(changed)
 }
 
-pub fn outside_alike_where_named(before: &collections::BTreeMap<String, String>, now: &collections::BTreeMap<String, String>, methods: &collections::BTreeMap<i64, String>, words: &mut impl ::core::ops::FnMut() -> collections::BTreeSet<String>) -> bool {
+pub fn outside_alike_where_named(before: &collections::BTreeMap<String, String>, now: &collections::BTreeMap<String, String>, methods: &collections::BTreeMap<i64, String>, words: impl ::core::ops::FnOnce() -> collections::BTreeSet<String>) -> bool {
     #[allow(unused_mut)] let mut other: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (key, source) in before.iter() { if nikaia_std::index::or(now.get(nikaia_std::index::as_text(&key)), || "") != source || !now.contains_key(nikaia_std::index::as_text(&key)) { other.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
     for key in now.keys() { if !before.contains_key(nikaia_std::index::as_text(&key)) { other.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
@@ -736,19 +736,19 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     read.insert(String::from("Row"));
     read.insert(String::from("read"));
-    let same = outside_alike_where_named(&before, &before, &methods, &mut || { next.copy_owned() });
+    let same = outside_alike_where_named(&before, &before, &methods, || { next.copy_owned() });
     if !(same) { nikaia_std::abort::assertion_failed("assert(same)", None, &[]) };
-    let unnamed = outside_alike_where_named(&before, &now, &methods, &mut || { read.copy_owned() });
+    let unnamed = outside_alike_where_named(&before, &now, &methods, || { read.copy_owned() });
     if !(unnamed) { nikaia_std::abort::assertion_failed("assert(unnamed)", None, &[]) };
-    let named = outside_alike_where_named(&before, &now, &methods, &mut || { next.copy_owned() });
+    let named = outside_alike_where_named(&before, &now, &methods, || { next.copy_owned() });
     if !(!named) { nikaia_std::abort::assertion_failed("assert(!named)", None, &[]) };
-    let gone = outside_alike_where_named(&now, &before, &methods, &mut || { next.copy_owned() });
+    let gone = outside_alike_where_named(&now, &before, &methods, || { next.copy_owned() });
     if !(!gone) { nikaia_std::abort::assertion_failed("assert(!gone)", None, &[]) };
     now.insert(String::from("Row::read"), String::from("env"));
-    let other = outside_alike_where_named(&before, &now, &methods, &mut || { read.copy_owned() });
+    let other = outside_alike_where_named(&before, &now, &methods, || { read.copy_owned() });
     if !(!other) { nikaia_std::abort::assertion_failed("assert(!other)", None, &[]) };
     methods.insert(1, String::from("Row::next"));
-    let called = outside_alike_where_named(&before, &now, &methods, &mut || { collections::BTreeSet::new() });
+    let called = outside_alike_where_named(&before, &now, &methods, || { collections::BTreeSet::new() });
     if !(!called) { nikaia_std::abort::assertion_failed("assert(!called)", None, &[]) };
     Ok(())
 }

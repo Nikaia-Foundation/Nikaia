@@ -1399,7 +1399,11 @@ impl EmitState {
 		// (ADR-views-v5 D17): a lambda or other code lent `&mut`, a parameter of
 		// the same kind lent on, one lowered shared lent as code that is.
 		let mut changing_code = self.facts.changing_code_args.get(node) ?? 0
-		if changing_code > 0 && self.facts.fitted_run_code.contains_key(node) {
+		if changing_code == 7 {
+			// Run at most once, it is given away as it stands
+			// (ADR-lambdas-v2 D2).
+			lend = false
+		} else if changing_code > 0 && self.facts.fitted_run_code.contains_key(node) {
 			// Written as a lambda around the code (ADR-277 D7, #5427).
 			changing_code = 4
 		}
@@ -1577,6 +1581,7 @@ impl EmitState {
 		// runs it** (#463), not to a call of the function it stands in (#464).
 		if !lend
 			&& !change
+			&& changing_code != 7
 			&& !self.emit_arg_calls_itself(scope.function, callee)
 			&& self.emit_arg_code_handed_on(world, scope.function, callee, i, arg) {
 			lend = true
@@ -1586,6 +1591,7 @@ impl EmitState {
 		// is not; a `&dyn Fn` taker coerces the `&&dyn Fn`.
 		if !lend
 			&& !change
+			&& changing_code != 7
 			&& walk.dyn_code
 			&& !self.emit_arg_calls_itself(walk.keep_function, callee)
 			&& self.emit_arg_dyn_code_handed_on(world, walk.keep_function, arg) {
@@ -2180,8 +2186,10 @@ impl EmitState {
 			// **One `&` only** (ADR-views-v5 D2, #1254): behind two, Rust no
 			// longer reads the closure's signature off the `AsyncFn` bound,
 			// and a lent parameter's lifetime is then not general enough. The
-			// `&mut ` of code that changes what it captures is that one.
-			if run.pauses && !out.buf.ends_with("&") && !out.buf.ends_with("&mut ") {
+			// `&mut ` of code that changes what it captures is that one, and code
+			// run at most once is given away without any (ADR-lambdas-v2 D2).
+			let once = (self.facts.changing_code_args.get(node) ?? 0) == 7
+			if run.pauses && !once && !out.buf.ends_with("&") && !out.buf.ends_with("&mut ") {
 				out.push("&")
 			}
 			// **Where tasks run on threads, the closure owns a clone of the

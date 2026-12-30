@@ -154,6 +154,9 @@ pub struct CheckPromises {
 	/// **What the code fails with is met where it is called** (ADR-351 D2):
 	/// the function its lambda is written in does not fail with it.
 	pub met_at_call: bool,
+	/// **The callee runs the code at most once** (ADR-lambdas-v2 D1): its
+	/// lambda may give away what it captures.
+	pub once: bool,
 }
 
 /// What a lambda's body was seen to do (ADR-277 D7), kept beside what the type
@@ -596,6 +599,10 @@ pub struct CheckRepeats {
 	/// the direction that refuses less: what such a body takes is held until
 	/// the loop ends, and asked then (`held`).
 	pub leaves: bool,
+	/// Whether the body runs at most once each time it is reached
+	/// (ADR-lambdas-v2 D1) - a lambda only. What it takes is gone behind it,
+	/// and only a loop around it takes it again.
+	pub once: bool,
 	/// Where the loop opens, which names it in a way out; -1 for the others.
 	pub opened: i64,
 	/// Where the body begins in `flow.turns`.
@@ -691,6 +698,7 @@ impl CheckRepeats {
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
+			once: false,
 			opened: opened,
 			begins: begins,
 			held: [],
@@ -699,13 +707,14 @@ impl CheckRepeats {
 		return found
 	}
 
-	fn a_lambda(frame: i64) -> CheckRepeats {
+	fn a_lambda(frame: i64, once: bool) -> CheckRepeats {
 		return CheckRepeats {
 			frame: frame,
 			what: "lambda",
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
+			once: once,
 			opened: -1,
 			begins: -1,
 			held: [],
@@ -714,7 +723,7 @@ impl CheckRepeats {
 
 	/// Whether the body surely takes `path` again on its next turn.
 	fn takes_again(ref self, path: String) -> bool {
-		return !(self.leaves || self.revives(path))
+		return !(self.once || self.leaves || self.revives(path))
 	}
 
 	/// Whether the body gives `path`, or what it is part of, a new value
@@ -1228,6 +1237,10 @@ pub struct CheckCodeArg {
 	/// Whether the callee's ledger entry says it runs `param` from tasks at
 	/// once (`FnContract.at_once`): a callee in another file or package.
 	pub at_once: bool,
+	/// Whether the callee runs `param` at most once (ADR-lambdas-v2 D2).
+	pub once: bool,
+	/// Whether the argument is a parameter `caller` runs at most once.
+	pub once_here: bool,
 	pub span: Span,
 }
 

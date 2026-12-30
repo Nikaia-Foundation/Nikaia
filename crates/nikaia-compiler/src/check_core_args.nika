@@ -23,6 +23,22 @@ fn check_core_args_runs(callee: ref FnContract?, at: i64) -> bool {
 	return true
 }
 
+/// Whether the callee runs its `at`th parameter **at most once**: only where
+/// its contract says `once` of it (ADR-lambdas-v2 D2).
+fn check_core_args_once(callee: ref FnContract?, at: i64) -> bool {
+	let contract = callee ?? return false
+	if contract.once.is_empty() {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	for (i, (name, _)) in call_arguments(signature).iter().enumerate() {
+		if i == at {
+			return contract.once.contains(name)
+		}
+	}
+	return false
+}
+
 /// **Who keeps the argument at `at`** in words, for `NK2101`: the impls of
 /// the trait method being called that keep its parameter (ADR-277 D17), or a
 /// function kept for later where none is known.
@@ -475,6 +491,7 @@ fn check_core_args_lambda[H: CheckHost](
 							may_pause: pauses,
 							may_fail: fails,
 							met_at_call: fails && !state.flow.through_lambdas.contains(id),
+							once: runs && check_core_args_once(callee, at),
 						},
 						span,
 					)
@@ -1786,7 +1803,7 @@ fn check_core_args_door_block[H: CheckHost](
 		mutable,
 		body,
 		held,
-		CheckPromises { may_pause: true, may_fail: true, met_at_call: false },
+		CheckPromises { may_pause: true, may_fail: true, met_at_call: false, once: false },
 		span,
 	)
 	state.flow.at_a_write_door = outer_door

@@ -583,7 +583,7 @@ impl ProverState {
     }
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
-    pub(crate) fn outside_call(&self, arena: &mut logic::TermArena, callee: &str, check: &UnwrittenCheck, goal: i64, at_call: &GoalAtCall, span: Span, scope: &ProverScope, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Option<Finding> {
+    pub(crate) fn outside_call(&self, arena: &mut logic::TermArena, callee: &str, check: &UnwrittenCheck, goal: i64, at_call: &GoalAtCall, span: Span, scope: &ProverScope, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Option<Finding> {
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
         arena.variables(goal, &mut names);
         let mut first: String = String::from("");
@@ -630,7 +630,7 @@ impl ProverState {
         Some(Finding { code: String::from("NK1302"), span, message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stands, __nikaia_f1 = first] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "At this call, {} is not proved in bounds, and `{}` comes from outside the program.", __nikaia_f0, __nikaia_f1), notes, help: Some(outside_help(&first, &holds)), warning: false, labels: vec![] })
     }
     #[inline(always)]
-    pub(crate) fn an_unwritten_check(&mut self, arena: &mut logic::TermArena, check: UnwrittenCheck, scope: &ProverScope, at: &ProverWhere, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+    pub(crate) fn an_unwritten_check(&mut self, arena: &mut logic::TermArena, check: UnwrittenCheck, scope: &ProverScope, at: &ProverWhere, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
         let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return };
         if at.lambda { return; }
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -638,7 +638,7 @@ impl ProverState {
         for name in names.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
         let carried = scope.precondition_at(arena, check.term, &at.params);
         if carried.is_none() && scope.claim_at_entry(arena, check.term, &at.params).is_none() { return; }
-        if is_proved(&ask(&arena, &scope.facts, check.term)) || refuting_values(arena, &scope.facts, check.term, &mut *ask, &mut *model).is_some() { return; }
+        if is_proved(&ask(&arena, &scope.facts, check.term)) || refuting_values(arena, &scope.facts, check.term, &mut *ask, model).is_some() { return; }
         let term = match carried { Some(__nikaia_value) => __nikaia_value, None => {
             let claim = match scope.claim_at_entry(arena, check.term, &at.params) { Some(__nikaia_value) => __nikaia_value, None => return };
             let mut open = nikaia_std::index::or(self.unstated.remove(nikaia_std::index::as_text(&owner)), || vec![].into());
@@ -667,11 +667,11 @@ impl ProverState {
         }
     }
     #[allow(clippy::too_many_arguments)]
-    pub fn carry_back(&mut self, arena: &mut logic::TermArena, goal: Option<i64>, pre: &PreClaim, callee: &str, site: CarriedFrom, scope: &ProverScope, function: Option<&str>, params: &collections::BTreeSet<String>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+    pub fn carry_back(&mut self, arena: &mut logic::TermArena, goal: Option<i64>, pre: &PreClaim, callee: &str, site: CarriedFrom, scope: &ProverScope, function: Option<&str>, params: &collections::BTreeSet<String>, ask: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
         let claim = match goal { Some(__nikaia_value) => __nikaia_value, None => return };
         let owner = match carrying_function(function) { Some(__nikaia_value) => __nikaia_value, None => return };
         if self.in_test || self.reaches(callee, &owner) { return; }
-        if refuting_values(arena, &scope.facts, claim, &mut *ask, &mut *model).is_some() { return; }
+        if refuting_values(arena, &scope.facts, claim, ask, model).is_some() { return; }
         let term = match scope.precondition_at(arena, claim, params) { Some(__nikaia_value) => __nikaia_value, None => return };
         let carried = PreClaim { term, written: nikaia_std::block::Text::from(pre.written.to_string()), computed: Some(arena.text(term)), message: claim_text_of((pre.message).as_deref()), origin: Some(nikaia_std::index::or(claim_text_of((pre.origin).as_deref()), || nikaia_std::block::Text::from(callee.to_string()).into())), site: Some(site) };
         let mut found = nikaia_std::index::or(self.preconditions.remove(nikaia_std::index::as_text(&owner)), || Precondition::none());
@@ -837,7 +837,7 @@ pub(crate) fn summed_facts(arena: &mut logic::TermArena, scope: &ProverScope, re
     facts
 }
 
-pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, read: &[String], facts: &[i64], ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> Vec<String> {
+pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, read: &[String], facts: &[i64], ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> Vec<String> {
     let falsum = arena.boolean(false);
     let values = nikaia_std::index::or(model(&arena, facts, falsum), || collections::BTreeMap::new().into());
     let mut notes: Vec<String> = vec![];

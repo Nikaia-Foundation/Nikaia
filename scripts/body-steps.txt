@@ -371,6 +371,7 @@ file modules.nika tree 17
 file named_steps.nika tree 15
 file names.nika tree 17
 file node_numbers.nika tree 15
+file once.nika tree 30
 file one_variant.nika tree 16
 file order.nika tree 36
 file package_graph.nika tree 47

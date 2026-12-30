@@ -290,7 +290,7 @@ pub(crate) fn numbers_fn_args(args: Vec<FnArg>, st: &mut NodeNumbersState) -> Ve
     let mut out: Vec<FnArg> = vec![];
     for a in args.into_iter() {
         let attributes = numbers_attributes(a.attributes, st);
-        out.push(FnArg { name: a.name, ty: numbers_type(a.ty, &st), mutable: a.mutable, is_ref: a.is_ref, keep: a.keep, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
+        out.push(FnArg { name: a.name, ty: numbers_type(a.ty, &st), mutable: a.mutable, is_ref: a.is_ref, keep: a.keep, once: a.once, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
     }
     out
 }

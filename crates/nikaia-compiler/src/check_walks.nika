@@ -2547,7 +2547,17 @@ impl CheckState {
 				continue
 			}
 			let from = f"{arg.caller}::{arg.handed}"
-			let kind = if arg.lambda {
+			// Run at most once, code is given away; a name used again after
+			// the call is lent on, unless a lambda is written around it.
+			let gives = arg.once
+				&& (arg.lambda
+						|| arg.once_here
+						|| arg.item
+						|| self.facts.kept_runs.contains_key(arg.node)
+						|| self.facts.fitted_run_code.contains_key(arg.node))
+			let kind = if gives {
+				7
+			} else if arg.lambda {
 				1
 			} else if arg.handed != "" && !at_once.contains(from) {
 				2

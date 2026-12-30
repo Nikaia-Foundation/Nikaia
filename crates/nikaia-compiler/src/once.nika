@@ -1,0 +1,741 @@
+// crates/nikaia-compiler/src/once.nika
+//
+// **Which code parameters a function runs at most once** (ADR-lambdas-v2 D2,
+// Part III 13.5 `once`): what the ledger says of a function with a body, so a
+// lambda handed to one may give away what it captures.
+//
+// **Total, with no `else` arm**, as `names.nika` is: a use walked past
+// silently would be a second run nobody saw. What the walk cannot follow - a
+// task, a second name, a lambda whose callee may run it again, raw text - is
+// *many*, the direction that only keeps a copy.
+
+use std::collections
+
+/// What *many* counts as.
+comptime ONCE_MANY: i64 = 2
+/// The count behind a statement nothing is reached after.
+comptime ONCE_NOWHERE: i64 = -1
+
+/// What stays the same while one parameter of one body is counted.
+struct OnceBody {
+	parameter: String,
+	view: ref ParsedView,
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: ref KeepsIndexes,
+}
+
+/// The most runs on any path so far, and the most with which a `break` left
+/// the loop the walk is in.
+struct OnceSeen {
+	most: i64,
+	broke: i64,
+	/// The most a `continue` of that loop had.
+	again: i64,
+	/// What first made the count *many*, and the statement it is in.
+	why: OnceWhy?,
+	spot: Span?,
+}
+
+/// What makes a count *many*.
+enum OnceWhy {
+	Again,
+	Loop,
+	Unseen,
+}
+
+fn once_nothing_seen() -> OnceSeen {
+	return OnceSeen { most: 0, broke: ONCE_NOWHERE, again: ONCE_NOWHERE, why: null, spot: null }
+}
+
+/// **The columns `once` of a package** (ADR-lambdas-v2 D2), callees first by
+/// repetition: a parameter handed on is run at most once only where the callee
+/// says so, so the answer starts at *many* and what calls itself stays there.
+fn keeps_once(
+	mut ledger: Ledger,
+	units: ref Vec[ParsedView],
+	library: ref Ledger,
+	indexes: ref KeepsIndexes,
+) {
+	// One on a cycle takes its lambda as `dyn`, called where it stands and
+	// never given away (`code_on_a_cycle`).
+	let cycles = emit_contracts_code_cycle_graph(units, ledger, null)
+	once_of_traits(ledger, units, library)
+	let mut settled = false
+	while !settled {
+		let mut found: Vec[(String, String)] = []
+		for view in units {
+			for item in view.items {
+				match item.node {
+					Item::Fn { .. } => once_of(
+						view,
+						item.node,
+						"",
+						ledger,
+						library,
+						indexes,
+						cycles,
+						found,
+					),
+					Item::Impl { trait_name, target, methods, .. } => {
+						// What a trait's method does with its code the trait
+						// says, not one impl (ADR-lambdas-v2 D6,
+						// `once_of_traits`).
+						if trait_name != null {
+							continue
+						}
+						let owner = f"{view.text(target.name)}::"
+						for method in methods {
+							once_of(
+								view,
+								method.node,
+								owner,
+								ledger,
+								library,
+								indexes,
+								cycles,
+								found,
+							)
+						}
+					},
+					else => {},
+				}
+			}
+		}
+		settled = found.is_empty()
+		for (key, parameter) in found {
+			let mut contract = ledger.functions[key] ?? continue
+			contract.once.push(parameter.clone())
+		}
+	}
+}
+
+/// The code parameters of one function its body runs at most once and the
+/// ledger does not say so of yet, added to `found`.
+fn once_of(
+	view: ref ParsedView,
+	item: ref Item,
+	owner: String,
+	ledger: ref Ledger,
+	library: ref Ledger,
+	indexes: ref KeepsIndexes,
+	cycles: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	mut found: Vec[(String, String)],
+) {
+	match item {
+		Item::Fn { name, args, body, .. } => {
+			let key = f"{owner}{view.text(name ?? return)}"
+			let contract = ledger.functions.get(key) ?? return
+			for a in args {
+				let parameter = view.text(a.name)
+				if a.ty.code == null
+					|| a.ty.is_nullable
+					|| a.keep
+					|| contract.keeps.contains(parameter)
+					|| contract.once.contains(parameter) {
+					continue
+				}
+				if code_on_a_cycle(cycles, ledger, key) {
+					return
+				}
+				let of = OnceBody {
+					parameter: parameter.clone(),
+					view: view,
+					own: ledger,
+					library: library,
+					indexes: indexes,
+				}
+				let mut seen = once_nothing_seen()
+				once_in_block(body, of, seen, 0)
+				if seen.most < ONCE_MANY {
+					found.push((key.clone(), parameter))
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// The larger of two counts, as where two paths meet.
+fn once_meet(a: i64, b: i64) -> i64 sync {
+	return if a > b { a } else { b }
+}
+
+/// One run more, reached with `now`.
+fn once_run(mut seen: OnceSeen, now: i64) -> i64 {
+	if now < 0 {
+		return now
+	}
+	let then = if now == 0 { 1 } else { ONCE_MANY }
+	if then == ONCE_MANY && seen.why == null {
+		seen.why = OnceWhy::Again
+	}
+	seen.most = once_meet(seen.most, then)
+	return then
+}
+
+/// A use the walk does not follow: the code may run any number of times.
+fn once_many(mut seen: OnceSeen, now: i64) -> i64 {
+	seen.most = ONCE_MANY
+	if seen.why == null {
+		seen.why = OnceWhy::Unseen
+	}
+	return now
+}
+
+/// A run that comes round again with the loop it is in.
+fn once_in_turns(mut seen: OnceSeen, now: i64) -> i64 {
+	if seen.why == null {
+		seen.why = OnceWhy::Loop
+	}
+	return once_many(seen, now)
+}
+
+/// A name written where it is not called.
+fn once_named(name: winnow_grammar::Symbol?, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	let named = name ?? return now
+	if of.view.text(named) == of.parameter {
+		return once_many(seen, now)
+	}
+	return now
+}
+
+/// What names the parameter anywhere in `expr` is *many*: a task's body, a
+/// lambda whose callee may run it again.
+fn once_unseen(expr: ref Expr, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(expr, of.view.words, named)
+	if named.contains(of.parameter) {
+		return once_many(seen, now)
+	}
+	return now
+}
+
+fn once_unseen_block(block: ref Block, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_block(block, of.view.words, named)
+	if named.contains(of.parameter) {
+		return once_many(seen, now)
+	}
+	return now
+}
+
+/// Raw text, where a name cannot be found by walking.
+fn once_unseen_text(text: String, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	words_of(text, named)
+	if named.contains(of.parameter) {
+		return once_many(seen, now)
+	}
+	return now
+}
+
+/// The runs behind `block`, reached with `now`.
+fn once_in_block(block: ref Block, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	let mut at = now
+	for stmt in block.stmts {
+		at = once_in_statement(stmt.node, of, seen, at)
+		if seen.why != null && seen.spot == null {
+			seen.spot = stmt.span.clone()
+		}
+	}
+	return at
+}
+
+fn once_maybe_block(block: ref Block?, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	return once_in_block(block ?? return now, of, seen, now)
+}
+
+fn once_maybe(expr: ref Expr?, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	return once_in(expr ?? return now, of, seen, now)
+}
+
+/// **The most runs any path had since `before` was set aside**: a handler is
+/// reached from anywhere in what it guards. `seen.most` starts again at the
+/// count the guarded part is entered with, so a run of another arm is not
+/// taken for one of this.
+fn once_most_since(mut seen: OnceSeen, before: i64) -> i64 {
+	let reached = seen.most
+	seen.most = once_meet(before, reached)
+	return reached
+}
+
+fn once_in_statement(stmt: ref Stmt, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	match stmt {
+		Stmt::Let { value, .. } => return once_in(value, of, seen, now),
+		Stmt::Comptime { value, .. } => return once_in(value, of, seen, now),
+		Stmt::Expr(value) => return once_in(value, of, seen, now),
+		Stmt::Emit(value) => return once_in(value, of, seen, now),
+		Stmt::Assign { target, value, .. } => {
+			let valued = once_in(value, of, seen, now)
+			return once_in(target, of, seen, valued)
+		},
+		Stmt::For { iter, body, handler, .. } => {
+			let entered = once_in(iter, of, seen, now)
+			let before = seen.most
+			seen.most = entered
+			let left = once_in_loop(body, of, seen, entered)
+			let reached = once_most_since(seen, before)
+			let caught = handler ?? return left
+			let handled = once_in_block(caught, of, seen, reached)
+			return once_meet(left, handled)
+		},
+		Stmt::While { cond, body } => {
+			let entered = once_in(cond, of, seen, now)
+			if entered > now {
+				// The condition is asked again with every turn.
+				return once_in_turns(seen, entered)
+			}
+			return once_in_loop(body, of, seen, entered)
+		},
+		Stmt::Return(value) => {
+			once_maybe(value, of, seen, now)
+			return ONCE_NOWHERE
+		},
+		Stmt::Break => {
+			seen.broke = once_meet(seen.broke, now)
+			return ONCE_NOWHERE
+		},
+		Stmt::Continue => {
+			seen.again = once_meet(seen.again, now)
+			return ONCE_NOWHERE
+		},
+	}
+}
+
+/// **The runs behind a loop entered with `now`**: a turn that goes round
+/// again having run the code may run it again, one that leaves may not.
+fn once_in_loop(body: ref Block, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	let outer_broke = seen.broke
+	let outer_again = seen.again
+	seen.broke = ONCE_NOWHERE
+	seen.again = ONCE_NOWHERE
+	let end = once_in_block(body, of, seen, now)
+	let again = once_meet(end, seen.again)
+	let left = once_meet(now, seen.broke)
+	seen.broke = outer_broke
+	seen.again = outer_again
+	if again > now {
+		return once_in_turns(seen, left)
+	}
+	return left
+}
+
+/// The runs behind `expr`, reached with `now`.
+fn once_in(expr: ref Expr, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	match expr {
+		Expr::Variable(name, _) => return once_named(name, of, seen, now),
+		Expr::Path(segments, _) => return once_named(segments.first(), of, seen, now),
+		Expr::Call { func, args, config, .. } => {
+			let contract = once_callee(func, of)
+			let mut at = now
+			for (k, arg) in args.iter().enumerate() {
+				at = once_argument(arg, once_position(contract, k), of, seen, at)
+			}
+			for setting in config {
+				at = once_in(setting.value, of, seen, at)
+			}
+			match func {
+				Expr::Variable(name, _) if of.view.text(name) == of.parameter => {
+					return once_run(seen, at)
+				},
+				else => return once_in(func, of, seen, at),
+			}
+		},
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			return once_method(receiver, method, args, config, of, seen, now)
+		},
+		Expr::SafeMethod { receiver, method, args, config, .. } => {
+			return once_method(receiver, method, args, config, of, seen, now)
+		},
+		Expr::Field { base, .. } => return once_in(base, of, seen, now),
+		Expr::SafeField { base, .. } => return once_in(base, of, seen, now),
+		// The right side of an `&&` may not be reached; what it adds is met
+		// with what stood before it, as an arm's is.
+		Expr::Binary { lhs, rhs, .. } => {
+			let left = once_in(lhs, of, seen, now)
+			return once_meet(left, once_in(rhs, of, seen, left))
+		},
+		Expr::Unary { expr, .. } => return once_in(expr, of, seen, now),
+		Expr::Try(inner, _) => return once_in(inner, of, seen, now),
+		Expr::Async(_, _, _, _, _) => return once_unseen(expr, of, seen, now),
+		Expr::Cast { expr, .. } => return once_in(expr, of, seen, now),
+		Expr::Index { base, index, .. } => {
+			let at = once_in(base, of, seen, now)
+			return once_in(index, of, seen, at)
+		},
+		Expr::Tuple(parts, _) => {
+			let mut at = now
+			for part in parts {
+				at = once_in(part, of, seen, at)
+			}
+			return at
+		},
+		Expr::ListRepeat { value, count, .. } => {
+			let at = once_in(value, of, seen, now)
+			return once_in(count, of, seen, at)
+		},
+		Expr::ListLit { items, .. } => {
+			let mut at = now
+			for item in items {
+				at = once_in(item, of, seen, at)
+			}
+			return at
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			let left = once_in(value, of, seen, now)
+			return once_meet(left, once_in(fallback, of, seen, left))
+		},
+		Expr::Range { start, end, .. } => {
+			let at = once_in(start, of, seen, now)
+			return once_in(end, of, seen, at)
+		},
+		Expr::StructLit { fields, .. } => return once_in_fields(fields, of, seen, now),
+		Expr::With { base, fields, .. } => {
+			let at = once_in(base, of, seen, now)
+			return once_in_fields(fields, of, seen, at)
+		},
+		Expr::Block(block, _) => return once_in_block(block, of, seen, now),
+		Expr::AsyncGroup(_, _, _, _, _) => return once_unseen(expr, of, seen, now),
+		Expr::Unsafe(block, _) => return once_in_block(block, of, seen, now),
+		// A lambda no parameter that runs at most once takes: how often it
+		// runs is not known here (`once_argument` walks the others).
+		Expr::Closure { body, .. } => return once_unseen_block(body, of, seen, now),
+		Expr::Select(_, _, _, _, _, _) => return once_unseen(expr, of, seen, now),
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let asked = once_in(cond, of, seen, now)
+			let then = once_in_block(then_branch, of, seen, asked)
+			return once_meet(then, once_maybe_block(else_branch, of, seen, asked))
+		},
+		Expr::Match { value, arms, .. } => {
+			// A guard that says no leaves its count to the arms after it.
+			let mut asked = once_in(value, of, seen, now)
+			let mut out = ONCE_NOWHERE
+			for arm in arms {
+				asked = once_maybe(arm.guard, of, seen, asked)
+				out = once_meet(out, once_in(arm.body, of, seen, asked))
+			}
+			return out
+		},
+		Expr::Spawn { .. } => return once_unseen(expr, of, seen, now),
+		Expr::Throw(thrown, _) => {
+			once_in(thrown, of, seen, now)
+			return ONCE_NOWHERE
+		},
+		Expr::Return(value, _) => {
+			once_maybe(value, of, seen, now)
+			return ONCE_NOWHERE
+		},
+		Expr::Break(_) => {
+			seen.broke = once_meet(seen.broke, now)
+			return ONCE_NOWHERE
+		},
+		Expr::Continue(_) => {
+			seen.again = once_meet(seen.again, now)
+			return ONCE_NOWHERE
+		},
+		Expr::TryCatch { expr, handler, .. } => {
+			let before = seen.most
+			seen.most = now
+			let through = once_in(expr, of, seen, now)
+			let reached = once_most_since(seen, before)
+			let handled = once_in_block(handler, of, seen, reached)
+			return once_meet(through, handled)
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			let mut at = now
+			for part in parts {
+				match part {
+					FPart::Hole { expr, .. } => {
+						at = once_in(expr, of, seen, at)
+					},
+					FPart::Text(_) => {},
+				}
+			}
+			return at
+		},
+		Expr::Dsl { context, content, .. } => {
+			let at = once_named(context, of, seen, now)
+			return once_unseen_text(content, of, seen, at)
+		},
+		Expr::Asm { bindings, code, .. } => {
+			let mut at = now
+			for binding in bindings {
+				at = once_named(binding.variable, of, seen, at)
+			}
+			return once_unseen_text(code, of, seen, at)
+		},
+		// A value with no name in it.
+		Expr::LitInt { .. } => return now,
+		Expr::LitFloat(_, _) => return now,
+		Expr::LitBool(_, _) => return now,
+		Expr::LitNull(_) => return now,
+		Expr::TypeArgument(_, _) => return now,
+		Expr::LitChar(_, _) => return now,
+		Expr::LitStr { .. } => return now,
+	}
+}
+
+fn once_in_fields(
+	fields: ref Vec[FieldInit],
+	of: ref OnceBody,
+	mut seen: OnceSeen,
+	now: i64,
+) -> i64 {
+	let mut at = now
+	for field in fields {
+		at = match field.value {
+			null => once_named(field.name, of, seen, at),
+			value => once_in(value, of, seen, at),
+		}
+	}
+	return at
+}
+
+/// **An argument whose parameter the callee runs at most once, or not**: the
+/// parameter handed on is one run where it does, and a lambda written there is
+/// walked where it stands. Anything else is an expression like any other.
+fn once_argument(arg: ref Expr, once: bool, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+	if !once {
+		return once_in(arg, of, seen, now)
+	}
+	match arg {
+		Expr::Variable(name, _) if of.view.text(name) == of.parameter => {
+			return once_run(seen, now)
+		},
+		Expr::Closure { body, .. } => {
+			// A `return` in it leaves the lambda, so what is behind the call
+			// is reached with the most any path of it ran.
+			let before = seen.most
+			seen.most = now
+			once_in_block(body, of, seen, now)
+			return once_most_since(seen, before)
+		},
+		else => return once_in(arg, of, seen, now),
+	}
+}
+
+fn once_method(
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+	of: ref OnceBody,
+	mut seen: OnceSeen,
+	now: i64,
+) -> i64 {
+	let mut at = once_in(receiver, of, seen, now)
+	for (k, arg) in args.iter().enumerate() {
+		let once = once_by_method(of, of.view.text(method), k.saturating_add(1))
+		at = once_argument(arg, once, of, seen, at)
+	}
+	for setting in config {
+		at = once_in(setting.value, of, seen, at)
+	}
+	return at
+}
+
+/// The contract of the function a plain call names, where a ledger has it.
+fn once_callee(func: ref Expr, of: ref OnceBody) -> FnContract? {
+	let key = resolved_callee(func, of.view.words, of.view, of.own, of.library) ?? return null
+	let own = of.own.functions.get(key)
+	if own != null {
+		return own.clone()
+	}
+	return of.library.functions.get(key)?.clone()
+}
+
+/// Whether a contract runs its parameter at `at`, the receiver counted where
+/// it has one, at most once.
+fn once_position(contract: ref FnContract?, at: i64) -> bool {
+	let callee = contract ?? return false
+	if callee.once.is_empty() {
+		return false
+	}
+	let signature = callee.signature ?? return false
+	let (name, _) = signature.params.get(at) ?? return false
+	return callee.once.contains(name)
+}
+
+/// **Whether every method of the name runs its parameter at `at` at most
+/// once**: the walk has no types, so one that may run it again, in either
+/// ledger, is reason enough for *many*.
+fn once_by_method(of: ref OnceBody, method: String, at: i64) -> bool {
+	let own = once_by_method_in(of.own, of.indexes.own, method, at)
+	let library = once_by_method_in(of.library, of.indexes.library, method, at)
+	if own == null {
+		return library ?? false
+	}
+	return (own ?? false) && (library ?? true)
+}
+
+/// The same of one ledger; `null` where it has no method of the name.
+fn once_by_method_in(ledger: ref Ledger, methods: ref MethodIndex, method: String, at: i64) -> bool? {
+	let mut any = false
+	for key in candidate_keys(ledger, methods, method, null, at) {
+		let contract = ledger.functions[key] ?? continue
+		any = true
+		if !once_position(contract, at) {
+			return false
+		}
+	}
+	return if any { true } else { null }
+}
+
+/// **What the traits say** (ADR-lambdas-v2 D6): a trait's `once` is the
+/// column of its method and of every `impl` of it, in any package, before a
+/// body is counted; a body that breaks it is `NK2738` (`once_marks_check`).
+fn once_of_traits(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref Ledger) {
+	for view in units {
+		for item in view.items {
+			match item.node {
+				Item::Trait { name, methods, .. } => {
+					let owner = view.text(name)
+					for method in methods {
+						for arg in method.node.args {
+							if arg.once && arg.ty.code != null {
+								once_added(
+									ledger,
+									f"{owner}::{view.text(method.node.name)}",
+									view.text(arg.name),
+								)
+							}
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for view in units {
+		for item in view.items {
+			match item.node {
+				Item::Impl { trait_name, target, methods, .. } => {
+					let owner = view.text(trait_name ?? continue)
+					for method in methods {
+						match method.node {
+							Item::Fn { name, args, .. } => {
+								let called = view.text(name ?? continue)
+								for (at, arg) in args.iter().enumerate() {
+									if once_of_trait(ledger, library, f"{owner}::{called}", at) {
+										once_added(
+											ledger,
+											f"{view.text(target.name)}::{called}",
+											view.text(arg.name),
+										)
+									}
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+}
+
+fn once_added(mut ledger: Ledger, key: String, parameter: String) {
+	let mut contract = ledger.functions[key] ?? return
+	if !contract.once.contains(parameter) {
+		contract.once.push(parameter.clone())
+	}
+}
+
+/// Whether the trait method `at_trait` says `once` of its parameter at `at`,
+/// the receiver not counted.
+fn once_of_trait(own: ref Ledger, library: ref Ledger, at_trait: String, at: i64) -> bool {
+	let contract = own.functions.get(at_trait)
+		?? library.functions.get(at_trait)
+		?? return false
+	if contract.once.is_empty() {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	let mut left = at
+	for (name, _) in signature.params {
+		if name == "self" {
+			continue
+		}
+		if left == 0 {
+			return contract.once.contains(name)
+		}
+		left = left.saturating_sub(1)
+	}
+	return false
+}
+
+/// **`NK2738`**: an `impl` method whose body may run a parameter more than
+/// once that its trait marks `once` (ADR-lambdas-v2 D6), at the statement
+/// that does it.
+fn once_marks_check(
+	view: ref ParsedView,
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: ref KeepsIndexes,
+	mut out: Vec[CheckFinding],
+) {
+	for item in view.items {
+		match item.node {
+			Item::Impl { trait_name, target, methods, .. } => {
+				let owner = view.text(trait_name ?? continue)
+				let subject = view.text(target.name)
+				for method in methods {
+					once_marks_of(view, method.node, owner, subject, own, library, indexes, out)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+fn once_marks_of(
+	view: ref ParsedView,
+	item: ref Item,
+	owner: String,
+	subject: String,
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: ref KeepsIndexes,
+	mut out: Vec[CheckFinding],
+) {
+	match item {
+		Item::Fn { name, args, body, .. } => {
+			let called = view.text(name ?? return)
+			let at_trait = f"{owner}::{called}"
+			for (at, arg) in args.iter().enumerate() {
+				if arg.ty.code == null || !once_of_trait(own, library, at_trait, at) {
+					continue
+				}
+				let parameter = view.text(arg.name)
+				let of = OnceBody {
+					parameter: parameter.clone(),
+					view: view,
+					own: own,
+					library: library,
+					indexes: indexes,
+				}
+				let mut seen = once_nothing_seen()
+				once_in_block(body, of, seen, 0)
+				let why = seen.why ?? continue
+				let does = match why {
+					OnceWhy::Again => f"runs `{parameter}` a second time",
+					OnceWhy::Loop => f"runs `{parameter}` in a loop",
+					OnceWhy::Unseen => f"keeps `{parameter}` or gives it on where it may run again",
+				}
+				let spot = seen.spot?.clone() ?? arg.span.clone()
+				out.push(check_refusal(
+					"NK2738",
+					spot,
+					f"`{subject}::{called}` {does}, which `{at_trait}` marks `once`.",
+					[
+						"A caller through the trait may give away what the function it hands over captured, so no `impl` may run it again (ADR-lambdas-v2 D6).",
+					],
+					f"Run `{parameter}` at most once on every path, or remove `once` before it in `{at_trait}`.",
+				))
+			}
+		},
+		else => {},
+	}
+}

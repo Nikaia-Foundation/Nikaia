@@ -914,9 +914,13 @@ impl EmitState {
                 walk.in_parameter = inside;
                 walk.code_parameter_runs = held;
                 if self.emit_fn_lends(world, &key, at) { reference = "&"; }
-                if walk_runs && reference == "&" && !arg.ty.is_nullable && !self.emit_fn_code_at_once(&key, &emit_text(world, arg.name)) {
+                if walk_runs && reference == "&" && !arg.ty.is_nullable && !arg.once && !self.emit_fn_code_at_once(&key, &emit_text(world, arg.name)) {
                     written = emit_fn_code_that_changes(&written);
                     reference = "&mut ";
+                }
+                if walk_runs && !arg.ty.is_nullable && arg.once {
+                    written = emit_fn_code_that_runs_once(&written);
+                    reference = "";
                 }
                 if walk_runs && !arg.ty.is_nullable && host.overlaps_user_code() && self.emit_fn_code_at_once(&key, &emit_text(world, arg.name)) { written = emit_fn_code_that_crosses(&written); }
             } else if !arg.mutable && !arg.keep && !arg.ty.is_view && arg.ty.is_tuple && !arg.ty.is_nullable && self.emit_fn_lends(world, &key, at) {
@@ -1305,8 +1309,8 @@ impl EmitRustTexts {
 #[inline(always)]
 pub(crate) fn emit_rust_texts(contract: &FnContract, option: &str) -> Option<EmitRustTexts> {
     if !contract.rust_signature.contains("String") { return None; }
-    let __keep_86010 = nikaia_std::tether::Keep::new();
-    let read = match nikaia_std::grammar::parse(&**(&__keep_86010).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
+    let __keep_86256 = nikaia_std::tether::Keep::new();
+    let read = match nikaia_std::grammar::parse(&**(&__keep_86256).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };

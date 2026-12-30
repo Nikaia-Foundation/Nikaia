@@ -37,8 +37,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let emits_bound = self.path_emits_bound(&path);
         let end_fn = self.step_name(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "__stream_{}_end", __nikaia_f0));
         let mut helpers = end_def(&end_fn, &self.end_skip(&ws), &state_bound, &emits_bound, &rt_error, &input_ty);
-        let body = self.with_plain_calls(false, &mut |c| { (*c).stream_level(&path, 0, &view, &mut helpers, false) });
-        let slice_body = self.with_plain_calls(true, &mut |c| {
+        let body = self.with_plain_calls(false, |c| { (*c).stream_level(&path, 0, &view, &mut helpers, false) });
+        let slice_body = self.with_plain_calls(true, |c| {
             let mut scratch: Vec<Tok> = vec![];
             (*c).stream_level(&path, 0, &view, &mut scratch, false)
         });
@@ -101,7 +101,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let async_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 19 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_async", __nikaia_f0));
         let reader_doc = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 224 + nikaia_std::block::room(__nikaia_f0), " [`parse_{}_reader`], reading from `source` in a task: only its reads are\n              awaited, the steps between two of them parse what has arrived. The answer\n              and the errors are those of the blocking reader.", __nikaia_f0);
         self.async_body = true;
-        let body = self.with_plain_calls(false, &mut |c| {
+        let body = self.with_plain_calls(false, |c| {
             let mut scratch: Vec<Tok> = vec![];
             (*c).stream_level(path, 0, view, &mut scratch, false)
         });
@@ -115,7 +115,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             let (buf_ty, _) = self.each_buffer(path);
             self.each_body = true;
             self.async_body = true;
-            let each_body = self.with_plain_calls(false, &mut |c| {
+            let each_body = self.with_plain_calls(false, |c| {
                 let mut scratch: Vec<Tok> = vec![];
                 (*c).stream_level(path, 0, view, &mut scratch, true)
             });
@@ -259,16 +259,16 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let slice_doc = slice_doc(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 18 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_each", __nikaia_f0));
         let (buf_ty, whole_ty) = self.each_buffer(path);
         self.each_body = true;
-        let body = self.with_plain_calls(false, &mut |c| {
+        let body = self.with_plain_calls(false, |c| {
             let mut scratch: Vec<Tok> = vec![];
             (*c).stream_level(path, 0, view, &mut scratch, true)
         });
-        let slice_body = self.with_plain_calls(true, &mut |c| {
+        let slice_body = self.with_plain_calls(true, |c| {
             let mut scratch: Vec<Tok> = vec![];
             (*c).stream_level(path, 0, view, &mut scratch, true)
         });
         self.held_body = true;
-        let held_body = self.with_plain_calls(false, &mut |c| {
+        let held_body = self.with_plain_calls(false, |c| {
             let mut scratch: Vec<Tok> = vec![];
             (*c).stream_level(path, 0, view, &mut scratch, true)
         });

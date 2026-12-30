@@ -554,7 +554,7 @@ pub fn grammar_types_take(items: &mut Vec<Spanned<Item>>, words: &winnow_grammar
     met
 }
 
-pub(crate) fn grammar_types_take_named(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarTypesWalk) {
+pub(crate) fn grammar_types_take_named(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, walk: &mut GrammarTypesWalk) {
     match expr {
         Expr::Path(segments, id) => {
             let id = *id;
@@ -1264,7 +1264,7 @@ pub(crate) fn grammar_types_patterns(parts: &[Spanned<Pattern>], bound: &collect
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn grammar_types_handed(name: winnow_grammar::Symbol, generics: &[Type], bound: &collections::BTreeMap<String, Type>, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> (winnow_grammar::Symbol, Vec<Type>) {
+pub(crate) fn grammar_types_handed(name: winnow_grammar::Symbol, generics: &[Type], bound: &collections::BTreeMap<String, Type>, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> (winnow_grammar::Symbol, Vec<Type>) {
     let mut types: Vec<Type> = vec![];
     types.reserve(generics.iter().size_hint().0); for ty in generics.iter() { types.push(grammar_types_put(ty, bound, words)); }
     let called = words.resolve(name);

@@ -1,0 +1,10 @@
+error[NK2105]: You're using `rows` again, but it was handed back by the lambda.
+  --> tests/a_captured_value_a_lambda_ends_in_is_handed_over.nika:8:2
+   |
+ 8 | 	println(rows.len())
+   |  ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `rows` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+   = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+   = help: If both need it, hand over a copy: `rows.clone()`.
+1 type error

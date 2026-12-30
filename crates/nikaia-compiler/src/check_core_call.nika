@@ -594,6 +594,8 @@ fn check_core_call_code_args(
 		let changes: String = (state.facts.changing_lambdas.get(node) ?? "").clone()
 		let runs: Vec[String] = state.facts.lambda_runs.get(node)?.clone() ?? []
 		let at_once = contract.at_once.contains(param)
+		let once = contract.once.contains(param)
+		let once_here = check_core_call_runs_once(world, caller, handed)
 		state.code_args.push(CheckCodeArg {
 			caller: caller.clone(),
 			callee: seen.clone(),
@@ -606,6 +608,8 @@ fn check_core_call_code_args(
 			bound: bound_code,
 			item: item,
 			at_once: at_once,
+			once: once,
+			once_here: once_here,
 			span: check_span_at(world, arg, span),
 		})
 	}
@@ -672,9 +676,17 @@ fn check_core_call_std_code_args(
 			bound: false,
 			item: false,
 			at_once: false,
+			once: contract.once.contains(param),
+			once_here: check_core_call_runs_once(world, caller, state.code_origin(named)),
 			span: check_span_at(world, arg, span),
 		})
 	}
+}
+
+// Whether `caller` runs its parameter of code `param` at most once.
+fn check_core_call_runs_once(world: ref CheckWorld, caller: String, param: String) -> bool sync {
+	let contract = world.own.functions.get(caller) ?? return false
+	return contract.once.contains(param)
 }
 
 // **A parameter of the function walked, not a `let` that hides one**: code
@@ -1791,6 +1803,11 @@ fn check_core_call_described[H: CheckHost](
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
 	state.a_bound_with_other_arguments(key, bound, unmet, span)
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
+	// A parameter the call writes, `opt[O, E](rule)`, is handed on as one the
+	// arguments bind is.
+	for (parameter, ty) in filled ?? collections::BTreeMap() {
+		bound.entry(parameter.clone()).or_insert(ty.clone())
+	}
 	check_core_call_on_weighed_through(state, key, bound)
 	// A constructor's type takes what the arguments tell of it as any generic
 	// call's result does: `Pair(a, 1)` is a `Pair[A]`.

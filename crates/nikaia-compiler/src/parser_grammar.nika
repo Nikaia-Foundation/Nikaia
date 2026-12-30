@@ -110,6 +110,7 @@ grammar ParserGrammar {
 	rule KW_UNSAFE = "unsafe" not(ident) -> { }
 	rule KW_REF = "ref" not(ident) -> { }
 	rule KW_KEEP = "keep" not(ident) -> { }
+	rule KW_ONCE = "once" not(ident) -> { }
 	rule KW_OPAQUE = "opaque" not(ident) -> { }
 	rule KW_TYPE = "type" not(ident) -> { }
 	rule KW_RELEASED = "released" not(ident) -> { }
@@ -981,6 +982,15 @@ grammar ParserGrammar {
 
 	rule fn_arg_def_tail -> FnArg = "," arg:fn_arg_def -> { arg }
 
+	// `keep` and `once` before a parameter's name (ADR-lambdas-v2 D6), neither
+	// a reserved word. Both together are read, so that the checker can say why
+	// they do not go together.
+	rule param_mark -> (bool, bool) =
+		KW_KEEP KW_ONCE peek(NAME) -> { (true, true) }
+		| KW_ONCE KW_KEEP peek(NAME) -> { (true, true) }
+		| KW_KEEP -> { (true, false) }
+		| KW_ONCE -> { (false, true) }
+
 	// `keep item: Item` (ADR-views-v5 D2), `comptime? n` (ADR-specialization-1
 	// D1), `comptime n` (ADR-333 D3), `ref stmt: T`, a C
 	// declaration's claim that the call only reads (ADR-c-boundary-v2 D20, the
@@ -989,13 +999,14 @@ grammar ParserGrammar {
 	// slot has the empty name no program can write. `keep` is no reserved word
 	// (D13).
 	rule fn_arg_def -> FnArg =
-		range:span(attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref) -> {
+		range:span(attributes:attribute* mark:param_mark name:NAME ":" ty:type_ref) -> {
 			FnArg {
 				name: name,
 				ty: ty,
 				mutable: false,
 				is_ref: false,
-				keep: true,
+				keep: mark.0,
+				once: mark.1,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1010,6 +1021,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: true,
 				from_param: null,
@@ -1024,6 +1036,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: true,
 				maybe_comptime: false,
 				from_param: null,
@@ -1038,6 +1051,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: true,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1053,6 +1067,7 @@ grammar ParserGrammar {
 				mutable: mutable != null,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: from_param,
@@ -1067,6 +1082,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1081,6 +1097,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1095,6 +1112,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,

@@ -1474,6 +1474,7 @@ impl CheckState {
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
+			once: false,
 			opened: -1,
 			begins: -1,
 			held: [],

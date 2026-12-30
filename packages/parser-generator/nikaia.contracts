@@ -1280,6 +1280,7 @@ signature = "(ref mut self, v: ref RuleVariant, is_lexical: bool, skip_inside: b
 [fn."Codegen::with_covering"]
 pub = true
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers", "stack"]
 maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
@@ -1288,6 +1289,7 @@ signature = "[T](ref mut self, on: bool, f: fn(mut Codegen) -> T sync) -> T"
 [fn."Codegen::with_plain_calls"]
 pub = true
 sync = true
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers", "stack"]
 maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]

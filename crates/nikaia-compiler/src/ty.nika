@@ -2175,6 +2175,10 @@ pub struct FnContract {
 	/// body with `keeps`, and written to the ledger for the callers in
 	/// another package.
 	pub copies_whole: Vec[String],
+	/// **The code parameters it runs at most once** (`once`, Part III 13.5,
+	/// ADR-lambdas-v2 D1): a lambda handed to one may give away what it
+	/// captures. Absent, it may run it more than once.
+	pub once: Vec[String],
 	/// **The result looks into nothing the call was given** (`returns = []`,
 	/// ADR-body-steps-v1 D4): a claim, where an entry without `returns` whose
 	/// result can look into something has not said into what.
@@ -2398,6 +2402,7 @@ impl FnContract {
 			attributes: [],
 			keeps: [],
 			copies_whole: [],
+			once: [],
 			returns_nothing: false,
 			views_through: false,
 			copies_run: [],

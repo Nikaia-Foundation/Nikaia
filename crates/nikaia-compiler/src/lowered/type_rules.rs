@@ -2766,7 +2766,7 @@ pub(crate) fn tr_int(n: u64) -> Expr { Expr::LitInt { value: n, negative: false,
 
 pub(crate) fn tr_binary(op: BinaryOp, lhs: Expr, rhs: Expr, at: Span) -> Expr { Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(rhs), span: at, grouped: false, id: node_id::NodeId::fresh() } }
 
-pub(crate) fn tr_named(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, text: &str) -> Expr { Expr::Variable(intern(text), node_id::NodeId::fresh()) }
+pub(crate) fn tr_named(intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, text: &str) -> Expr { Expr::Variable(intern(text), node_id::NodeId::fresh()) }
 
 pub(crate) fn tr_claimed(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, claim: Expr, message: String, at: Span) -> Spanned<Stmt> {
     let call = Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(intern("assert"), node_id::NodeId::fresh())), args: vec![claim], config: vec![ConfigArg { name: intern("message"), value: Expr::LitStr { text: message, id: node_id::NodeId::fresh() } }], id: node_id::NodeId::fresh() };
@@ -2925,10 +2925,10 @@ pub(crate) fn tr_sized_bare(words: &winnow_grammar::InternerContext, value: &Exp
     !tr_any_call(&inside)
 }
 
-pub(crate) fn tr_sized_handed(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, value: &Expr) -> Expr {
+pub(crate) fn tr_sized_handed(words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, renew: impl ::core::ops::FnOnce(&Expr) -> Expr, exit: &TrSizedExit, value: &Expr) -> Expr {
     match value {
         Expr::LitNull(_) => Expr::LitNull(node_id::NodeId::fresh()),
-        _ => if tr_sized_bare(words, value, exit) { renew(value) } else { tr_named(&mut *intern, &tr_sized_element()) },
+        _ => if tr_sized_bare(words, value, exit) { renew(value) } else { tr_named(intern, &tr_sized_element()) },
     }
 }
 

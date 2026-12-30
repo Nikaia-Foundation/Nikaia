@@ -2147,12 +2147,9 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         crate::text_tiers::refine_with(&mut parsed, &beside);
     }
     let interner = &parsed.interner;
-    modules::modules_dispatcher_as_main(
-        &mut parsed.program.items,
-        interner,
-        DISPATCH,
-        &mut |text| interner.intern_string(text),
-    );
+    modules::modules_dispatcher_as_main(&mut parsed.program.items, interner, DISPATCH, |text| {
+        interner.intern_string(text)
+    });
     let proved = std::mem::replace(&mut units[0].parsed, parsed);
     units[0].proved = Some(proved);
 
