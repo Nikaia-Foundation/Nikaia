@@ -206,13 +206,20 @@ pub fn sv_sat_xor_tuned(query: &SvQuery, max_rows: i64, gather: i64, concat: i64
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_sat_xor_sym(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64) -> Option<SvSat> { sv_sat_xor_bva(query, max_rows, gather, concat, sym, 0) }
+pub fn sv_sat_xor_sym(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64) -> Option<SvSat> { sv_sat_xor_bva(query, max_rows, gather, concat, sym, &sv_bva_none()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64, bva: i64) -> Option<SvSat> {
+pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64, plan: &SvBvaPlan) -> Option<SvSat> {
+    let mut breaks: Vec<SvBreak> = vec![];
+    if sym > 0 { breaks = sv_sym_breaks(query, sym, unsafe { nikaia_std::proven::mul::<i64>(4, query.atoms.len() as i64) } + 16); }
+    sv_sat_xor_broken(query, max_rows, gather, concat, &breaks, &plan)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sv_sat_xor_broken(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, breaks: &[SvBreak], plan: &SvBvaPlan) -> Option<SvSat> {
     let log = match sv_log(query) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let plan = sv_bva(&query.clauses, query.atoms.len() as i64, bva);
     let fresh = match u32::try_from(plan.defs.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let atoms = match log.atoms.checked_add(fresh) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut s = sv_sat(atoms, log);
@@ -224,12 +231,10 @@ pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, 
         if fresh == 0u32 { s.add_input(clause, id); }
         c += 1;
     }
-    if sym > 0 {
-        for b in sv_sym_breaks(query, sym, unsafe { nikaia_std::proven::mul::<i64>(4, query.atoms.len() as i64) } + 16) {
-            let id = s.book.log.substitute(b.lits.copy_owned(), b.witness);
-            s.add_input(&b.lits, id);
-            s.stats.breaks += 1;
-        }
+    for b in breaks.iter() {
+        let id = s.book.log.substitute(b.lits.copy_owned(), b.witness.copy_owned());
+        s.add_input(&b.lits, id);
+        s.stats.breaks += 1;
     }
     s.gauss.max_rows = max_rows;
     let mut xors: Vec<SvXor> = vec![];
@@ -1198,7 +1203,7 @@ impl SvSat {
     }
     pub(crate) fn xor_absorb(&mut self) {
         while self.gauss.head < self.trail.len() as i64 {
-            let l = *unsafe { nikaia_std::proven::read(&self.trail, (self.gauss.head) as usize) };
+            let l = *(&self.trail[nikaia_std::index::at(self.gauss.head)]);
             self.gauss.head = unsafe { nikaia_std::proven::add::<i64>(self.gauss.head, 1) };
             let v = sv_sat_var(l);
             let mut m: i64 = 0;

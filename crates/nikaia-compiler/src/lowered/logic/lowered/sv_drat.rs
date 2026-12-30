@@ -27,16 +27,20 @@ pub(crate) fn sv_cnf_unknown(why: String) -> SvCnfRun { SvCnfRun { answer: Strin
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64) -> SvCnfRun {
-    let query = match sv_dimacs_read(source) {
-        SvDimacsRead::Query(q) => q,
-        SvDimacsRead::Failed(ref why) => return sv_cnf_unknown(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0)),
+pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64, alg: i64) -> SvCnfRun {
+    let cnf = match sv_dimacs_parse(source) {
+        SvDimacsParsed::File(c) => c,
+        SvDimacsParsed::Failed(ref why) => return sv_cnf_unknown(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0)),
     };
-    if !query.xors.is_empty() { return sv_cnf_unknown(String::from("an XOR line is no clause of a CNF")); }
+    if !cnf.inputs.xors.is_empty() { return sv_cnf_unknown(String::from("an XOR line is no clause of a CNF")); }
+    let query = sv_dimacs_query(&cnf);
+    let __keep_2938 = nikaia_std::tether::Keep::new();
+    let choice = sv_choose(&cnf, sym, alg, &__keep_2938);
+    if choice.miter.answer != "" { return SvCnfRun { answer: nikaia_std::block::Text::from(choice.miter.answer.to_string()), why: String::from(""), model: choice.miter.model, conflicts: 0, rounds: 0, eliminated: 0, query, steps: choice.miter.steps }; }
     let rows: i64 = if xor { 300 } else { 0 };
     let gather: i64 = if xor { 5 } else { 0 };
     let concat: i64 = if xor { 12 } else { 0 };
-    let mut s = match sv_sat_xor_sym(&query, rows, gather, concat, sym) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_unknown(String::from("overflow")) };
+    let mut s = match sv_sat_xor_broken(&query, rows, gather, concat, &choice.breaks, &sv_bva_none()) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_unknown(String::from("overflow")) };
     match s.solve(budget) {
         SvSatAnswer::Sat => {
             let inputs = SvInputs { clauses: sv_clauses_of(&query.clauses), xors: vec![] };

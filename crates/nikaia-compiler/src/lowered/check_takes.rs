@@ -1170,6 +1170,10 @@ impl CheckState {
             self.facts.lent_concatenated.insert(node);
             return;
         }
+        if walked.is_some() && self.facts.mut_parameters.contains_key(&nikaia_std::index::or(walked.as_ref().map(|__nikaia_it| __nikaia_it.id), || -1)) {
+            self.facts.lent_concatenated.insert(node);
+            return;
+        }
         if ty.is_a_view() { return; }
         let bound = self.frame_of(&name);
         if bound < 0 {

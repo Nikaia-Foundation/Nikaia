@@ -2287,6 +2287,12 @@ impl CheckState {
 			self.facts.lent_concatenated.insert(node)
 			return
 		}
+		// **A `mut` parameter is read through its place**: its text is the
+		// caller's (ADR-views-v5 D3), so its buffer is never `+`'s to take.
+		if walked != null && self.facts.mut_parameters.contains_key(walked?.id ?? -1) {
+			self.facts.lent_concatenated.insert(node)
+			return
+		}
 		if ty.is_a_view() {
 			return
 		}

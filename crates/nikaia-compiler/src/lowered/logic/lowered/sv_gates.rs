@@ -187,7 +187,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         let mut s = match sv_sat_of(&sv_sat_test_query(9u32, clauses)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         s.inproc_reserve(9);
         s.unfold_binaries();
-        s.inproc_connect();
+        s.inproc_connect(false);
         let found = s.gate_find(0);
         if !(found) { nikaia_std::abort::assertion_failed("assert(found)", None, &[]) };
         let plain = sv_gates_test_resolvents(&mut s, false);
@@ -203,7 +203,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
         let mut s = match sv_sat_of(&sv_sat_test_query(5u32, clauses)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         s.inproc_reserve(5);
         s.unfold_binaries();
-        s.inproc_connect();
+        s.inproc_connect(false);
         let found = s.gate_find(0);
         if !(!found) { nikaia_std::abort::assertion_failed("assert(!found)", None, &[]) };
     }

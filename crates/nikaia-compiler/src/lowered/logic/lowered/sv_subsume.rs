@@ -67,7 +67,7 @@ pub(crate) fn sv_sub_fresh(arena: &[u32], glue: i64, seen: i64, fresh: &mut [boo
     newest
 }
 
-pub(crate) fn sv_sub_takes(info: u32, glue: i64) -> bool { info & 2u32 == 0u32 && (info & 1u32 == 0u32 || ((info >> 2) as i64) <= glue) }
+pub(crate) fn sv_sub_takes(info: u32, glue: i64) -> bool { info & 2u32 == 0u32 && (info & 1u32 == 0u32 || sv_glue_of(info) <= glue) }
 
 pub(crate) fn sv_sub_order(arena: &[u32], glue: i64, most: i64, fresh: &[bool]) -> Vec<i64> {
     let mut keys: Vec<i64> = vec![];
@@ -200,7 +200,7 @@ impl SvSat {
             self.assign_unit(*unsafe { nikaia_std::proven::read(&kept, (0) as usize) }, id);
             return -1;
         }
-        let glue = (info >> 2) as i64;
+        let glue = sv_glue_of(info);
         let most = unsafe { nikaia_std::proven::sub::<i64>(kept.len() as i64, 1) };
         self.attach(&kept, id, if glue < most { glue } else { most }, learned) as i64
     }
@@ -216,8 +216,8 @@ impl SvSat {
     }
     #[inline(always)]
     pub(crate) fn inproc_retry(&mut self, c: i64) {
-        for k in 0..*unsafe { nikaia_std::proven::read(&self.arena, (c) as usize) } as i64 {
-            let __nikaia_held_1 = sv_sat_var(*(&self.arena[(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), k) }) as usize]));
+        for k in 0..*(&self.arena[nikaia_std::index::at(c)]) as i64 {
+            let __nikaia_held_1 = sv_sat_var(*(&self.arena[nikaia_std::index::at(c + 3 + k)]));
             { let __nikaia_stored = false; (self.inproc.tried)[nikaia_std::index::at(__nikaia_held_1)] = __nikaia_stored; }
         }
     }
