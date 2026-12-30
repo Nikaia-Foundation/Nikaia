@@ -305,7 +305,8 @@ fn emit_tables_phantoms(
 	return out
 }
 
-/// The hidden fields of the structs of one unit, into `out`.
+/// The hidden fields of the structs of one unit, and the hidden variants of its
+/// enums (ADR-generic-enums-v1 D6), into `out`.
 fn emit_tables_phantoms_of(
 	words: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
@@ -334,9 +335,51 @@ fn emit_tables_phantoms_of(
 					out.insert(words.resolve(name).clone(), hidden)
 				}
 			},
+			Item::Enum { name, generics, variants, .. } => {
+				let mut hidden: Vec[(String, String)] = []
+				let mut at = 0
+				for g in generics {
+					let parameter = words.resolve(g.name)
+					if !emit_tables_a_variant_names(words, variants, parameter) {
+						hidden.push((f"__NikaiaPhantom{at}", parameter.clone()))
+					}
+					at += 1
+				}
+				if !hidden.is_empty() {
+					out.insert(words.resolve(name).clone(), hidden)
+				}
+			},
 			else => {},
 		}
 	}
+}
+
+/// Whether a value of one of `variants` names the type parameter `parameter`.
+fn emit_tables_a_variant_names(
+	words: ref winnow_grammar::InternerContext,
+	variants: ref Vec[EnumVariant],
+	parameter: String,
+) -> bool {
+	for variant in variants {
+		match variant.fields {
+			VariantFields::Unit => {},
+			VariantFields::Tuple(types) => {
+				for ty in types {
+					if emit_tables_type_names(words, ty, parameter) {
+						return true
+					}
+				}
+			},
+			VariantFields::Named(fields) => {
+				for field in fields {
+					if emit_tables_type_names(words, field.ty, parameter) {
+						return true
+					}
+				}
+			},
+		}
+	}
+	return false
 }
 
 /// Whether `ty` names the type parameter `parameter` anywhere: in its
@@ -409,7 +452,7 @@ fn emit_tables_declared_errors(units: ref Vec[ParsedView]) -> collections::BTree
 	return out
 }
 
-/// The structs without parameters and the enums every unit declares, by name:
+/// The structs and enums without parameters every unit declares, by name:
 /// the types the package registers as ones that cross threads
 /// (`crossing_registrations`), wherever in it they are written. The first of
 /// `units` is the file itself.
@@ -429,8 +472,10 @@ fn emit_tables_crossing_candidates(units: ref Vec[ParsedView]) -> collections::B
 						out.insert(unit.words.resolve(name).clone())
 					}
 				},
-				Item::Enum { name, .. } => {
-					out.insert(unit.words.resolve(name).clone())
+				Item::Enum { name, generics, .. } => {
+					if generics.len() == 0 {
+						out.insert(unit.words.resolve(name).clone())
+					}
 				},
 				else => {},
 			}
@@ -489,12 +534,16 @@ fn emit_tables_keeping_traits(
 		for unit in units {
 			for item in unit.items {
 				match item.node {
-					Item::Trait { name, generics, types, .. } => {
-						if generics.iter().chain(types.iter()).any(fn(param) {
-							param.bounds.iter().any(fn(one) { found.contains(unit.text(one)) })
-						}) {
-							found.insert(unit.text(name))
-						}
+					Item::Trait { name, generics, requires, types, .. } => {
+						if generics
+							.iter()
+							.chain(requires.iter())
+							.chain(types.iter())
+							.any(fn(param) {
+								param.bounds.iter().any(fn(one) { found.contains(unit.text(one)) })
+							}) {
+								found.insert(unit.text(name))
+							}
 					},
 					else => {},
 				}

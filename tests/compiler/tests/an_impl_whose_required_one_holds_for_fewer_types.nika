@@ -1,0 +1,100 @@
+// `NK1435` where the required `impl` is there and holds for fewer types than
+// the one that needs it (ADR-required-traits-v1 D3; #6223): `Report` is
+// implemented for every `Shelf[T]`, and `Show` only for a `Shelf` of what is
+// `Show` itself. With the same condition on both, `Row` is accepted. `Tray`
+// has the required trait with another argument, `Bin` with another associated
+// type.
+
+trait Show {
+	fn show(self) -> String sync
+}
+
+trait Report: Show {
+	fn report(self) -> String sync
+}
+
+struct Shelf[T] {
+	item: T,
+}
+
+impl[T: Show] Show for Shelf[T] {
+	fn show(self) -> String sync {
+		return self.item.show()
+	}
+}
+
+impl Report for Shelf[T] {
+	fn report(self) -> String sync {
+		return "a shelf"
+	}
+}
+
+struct Row[T] {
+	item: T,
+}
+
+impl[T: Show] Show for Row[T] {
+	fn show(self) -> String sync {
+		return self.item.show()
+	}
+}
+
+impl[T: Show] Report for Row[T] {
+	fn report(self) -> String sync {
+		return self.show()
+	}
+}
+
+trait Store[K] {
+	fn stored(self, key: ref K) -> i64 sync
+}
+
+trait Cache[K]: Store[K] {
+	fn room(self) -> i64 sync
+}
+
+struct Tray {
+	n: i64,
+}
+
+impl Store[String] for Tray {
+	fn stored(self, key: String) -> i64 sync {
+		return self.n
+	}
+}
+
+impl Cache[i64] for Tray {
+	fn room(self) -> i64 sync {
+		return self.n
+	}
+}
+
+trait Source {
+	type Item
+	fn next_one(mut self) -> Self.Item sync
+}
+
+trait Bytes: Source[Item = u8] {
+	fn left(self) -> i64 sync
+}
+
+struct Bin {
+	n: i64,
+}
+
+impl Source for Bin {
+	type Item = i64
+	fn next_one(mut self) -> i64 sync {
+		return self.n
+	}
+}
+
+impl Bytes for Bin {
+	fn left(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn main() throws {
+	println(Tray { n: 1 }.room())
+}

@@ -70,7 +70,10 @@ pub(crate) fn trait_paths(item: &Item, names: &winnow_grammar::InternerContext) 
     let mut out: Vec<String> = vec![];
     match item {
         Item::Fn { generics, .. } => { bounds_into(generics, names, &mut out); },
-        Item::Trait { generics, .. } => { bounds_into(generics, names, &mut out); },
+        Item::Trait { generics, requires, .. } => {
+            bounds_into(generics, names, &mut out);
+            bounds_into(requires, names, &mut out);
+        },
         Item::Impl { trait_name, bounds, generics, .. } => {
             let trait_name = *trait_name;
             match trait_name {

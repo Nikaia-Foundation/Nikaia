@@ -95,11 +95,12 @@ impl CheckState {
             Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => return out,
         };
+        let bound = self.arguments_of(world, on);
         match pattern {
             MatchPattern::Tuple { path, parts } => {
                 if !path.is_empty() {
                     let key = self.pattern_variant(world, path, &owner);
-                    let mut types: Vec<Ty> = vec![];
+                    let mut types: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) {
                         types = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &key) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -110,9 +111,10 @@ impl CheckState {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         }, || vec![].into());
-                        types.reserve(fields.iter().size_hint().0); for field in fields.iter() { types.push(field.ty.clone()); }
+                        types.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for field in fields.iter() { types.push_in(field.ty.clone(), nikaia_std::block::place::Block); }
                     }
-                    self.bind_positional(world, parts, &types, &mut out);
+                    let held: Vec<Ty> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |ty| { substitute(ty, &bound) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                    self.bind_positional(world, parts, &held, &mut out);
                 }
             },
             MatchPattern::Named { path, fields, .. } => {
@@ -122,7 +124,7 @@ impl CheckState {
                     let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
                     for field in declared.iter() {
                         if field.name == name {
-                            self.bind_a_part(world, &each.pat, &field.ty, &mut out);
+                            self.bind_a_part(world, &each.pat, &substitute(&field.ty, &bound), &mut out);
                             break;
                         }
                     }
@@ -344,10 +346,12 @@ impl CheckState {
             MatchPattern::Tuple { path, parts } => {
                 let mut types: Vec<Ty> = vec![];
                 if !path.is_empty() {
-                    types = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &(self.pattern_variant(world, path, &owner))) {
+                    let declared: Vec<Ty> = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &(self.pattern_variant(world, path, &owner))) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into());
+                    let bound = self.arguments_of(world, on);
+                    types = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |ty| { substitute(ty, &bound) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 } else {
                     match on {
                         Ty::Tuple(parts_of) => { types = parts_of.copy_owned(); },

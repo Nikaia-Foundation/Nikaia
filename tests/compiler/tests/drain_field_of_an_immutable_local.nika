@@ -4,6 +4,10 @@ struct Tally {
     counts: collections::HashMap[String, i64],
 }
 
+struct Words {
+    items: Vec[String],
+}
+
 struct Bag {
     items: collections::BTreeMap[String, i64],
 }
@@ -23,5 +27,11 @@ fn main() throws {
     let bag = Bag { items: b }
     for (k, v) in bag.items.drain() {
         println(f"{k} {v}")
+    }
+
+    // A list's too: nothing of `words` is left to read, so no `mut` is asked.
+    let words = Words { items: ["p", "q"] }
+    for w in words.items.drain() {
+        println(w)
     }
 }

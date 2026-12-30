@@ -1,0 +1,19 @@
+error[NK2106]: `self.part` is taken by its `take()`, but `self` is only borrowed here.
+   --> tests/a_keep_self_call_refuses_a_second_use_and_a_lent_part.nika:19:3
+    |
+ 19 | 		return self.part.take()
+    |   ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `self` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.
+    = note: Nikaia never makes a copy behind your back.
+    = help: Hand over a copy: `self.part.clone()`.
+error[NK2105]: You're using `b` again, but it was taken by its `take()`.
+   --> tests/a_keep_self_call_refuses_a_second_use_and_a_lent_part.nika:26:2
+    |
+ 26 | 	println(b.take())
+    |  ^
+    |
+    = note: `b` is a `Box`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `b.clone()`.
+

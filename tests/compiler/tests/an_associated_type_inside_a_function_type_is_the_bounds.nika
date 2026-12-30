@@ -1,0 +1,36 @@
+// `body: fn(mut cx: Cx[Self.State])` of a trait was not the caller's `C.State` (#5897)
+//
+// Through a bound `C: Ctx` a trait's `Self.State` is `C.State`
+// (ADR-associated-types-v1). It was replaced in names, tuples and nullables,
+// not in a function type, and the call was refused with `NK1102`.
+pub struct Cx[S] {
+	pub n: S,
+}
+
+pub trait Ctx {
+	type State
+
+	fn touch(mut self, body: fn(mut cx: Cx[Self.State]) sync) sync
+}
+
+pub struct Own {
+	pub cx: Cx[i64],
+}
+
+impl Ctx for Own {
+	type State = i64
+
+	fn touch(mut self, body: fn(mut cx: Cx[i64]) sync) sync {
+		body(self.cx)
+	}
+}
+
+fn go[C: Ctx](mut c: C, body: fn(mut cx: Cx[C.State]) sync) sync {
+	c.touch(body)
+}
+
+fn main() throws {
+	let mut o = Own { cx: Cx { n: 1, }, }
+	go(o, fn(mut cx) { cx.n += 4 })
+	println(o.cx.n)
+}

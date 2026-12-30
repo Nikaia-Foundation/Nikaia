@@ -1,0 +1,35 @@
+// Known defect: A match that binds one name at two types in two arms: a field of it drained in the body reaches rustc (NK1343) (#6261)
+struct Bag {
+	more: Vec[String],
+}
+
+struct Crate {
+	bag: Bag,
+}
+
+enum Held {
+	Full(Bag),
+	Boxed(Crate),
+}
+
+fn all(h: Held) -> String {
+	let mut said = ""
+	match h {
+		Held::Full(b) => {
+			for w in b.more.drain() {
+				said = said + w
+			}
+		}
+		Held::Boxed(b) => {
+			for w in b.bag.more.drain() {
+				said = w + said
+			}
+		}
+	}
+	return said
+}
+
+fn main() throws {
+	println(all(Held::Full(Bag { more: ["a", "b"] })))
+	println(all(Held::Boxed(Crate { bag: Bag { more: ["a", "b"] } })))
+}

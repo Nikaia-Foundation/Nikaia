@@ -756,7 +756,7 @@ impl LgDeferred {
             self.indexed.ors.push(empty);
         }
         let mut at = base;
-        for atom in alone.atoms.into_iter() {
+        for atom in alone.atoms.drain(..) {
             { let __nikaia_stored = atom; (self.indexed.atoms)[nikaia_std::index::at(at)] = __nikaia_stored; }
             at += 1;
         }

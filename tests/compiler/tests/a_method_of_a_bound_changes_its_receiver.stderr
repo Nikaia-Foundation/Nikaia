@@ -1,0 +1,11 @@
+error[NK1138]: You're changing the parameter `counter`, but it wasn't declared as mutable.
+   --> tests/a_method_of_a_bound_changes_its_receiver.nika:24:2
+    |
+ 23 | fn twice[C: Counter](counter: C) -> i64 {
+    |                      ------- declared here without `mut`
+ 24 | 	counter.step()
+    |  ^^^^^^^ changed here, by `step`
+    |
+    = note: A parameter declared `mut counter` is changed in place, so the caller sees the change too.
+    = help: Write `mut counter` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut counter_own = counter`.
+1 type error

@@ -1,0 +1,22 @@
+/// A generic enum `src/generic_enum_beside_caller.nika` and the test
+/// `a_generic_enum_of_another_file_is_built_and_matched` use from another file
+/// (#6212, ADR-generic-enums-v1 D5).
+pub enum BesideOutcome[E] {
+	Back(E),
+	Cut { why: E, at: i64 },
+	Wait,
+}
+
+impl BesideOutcome[E] {
+	pub fn waits(self) -> bool {
+		return match self {
+			BesideOutcome::Wait => true,
+			else => false,
+		}
+	}
+}
+
+/// A function that hands one back, its parameter filled from its own.
+pub fn beside_cut[E](keep why: E, at: i64) -> BesideOutcome[E] {
+	return BesideOutcome::Cut { why: why, at: at }
+}

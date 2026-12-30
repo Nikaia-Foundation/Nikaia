@@ -120,7 +120,7 @@ pub(crate) async fn project_batch_keyed<H: ProjectDriveWrapperHost>(host: &H, li
 pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, list: &std::path::Path, no_cache: bool) -> Result<(String, Vec<fs::Path>), std::boxed::Box<dyn std::error::Error>> {
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     let mut modules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-    let mut sources: Vec<fs::Path> = vec![];
+    let mut sources: Vec<fs::Path> = vec![nikaia_std::fs::path::clone(&(list))];
     for program in (match project_batch_lower(host, list, no_cache).await { __nikaia_result => __nikaia_result? }) {
         let module = match project_batch_module(&project_batch_module_name(&program.name), &program.rust) { Some(__nikaia_value) => __nikaia_value, None => continue };
         names.push(nikaia_std::block::Text::from(program.name.to_string()));

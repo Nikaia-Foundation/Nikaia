@@ -1,0 +1,15 @@
+// A variant that does not name a parameter, where nothing declares the type,
+// leaves it open: `NK1245`, as for a struct (#6212, ADR-generic-enums-v1 D2).
+
+enum Outcome[E] {
+	Cut(E),
+	Waiting,
+}
+
+fn main() {
+	let o = Outcome::Waiting
+	match o {
+		Outcome::Cut(_) => {},
+		Outcome::Waiting => {},
+	}
+}

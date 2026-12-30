@@ -3972,7 +3972,7 @@ pub mod check_flow {
 }
 pub mod check_function {
     #[allow(unused_imports)]
-    pub use super::{check_function_public_shape_walks};
+    pub use super::{check_function_public_shape_walks, check_function_bounds_said};
 }
 pub mod check_glue {
     #[allow(unused_imports)]
@@ -4167,7 +4167,7 @@ pub mod diffs {
 }
 pub mod directories {
     #[allow(unused_imports)]
-    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused, directories_is_crate, directories_crate_above, directories_units_gone};
+    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused, directories_is_crate, directories_crate_above};
 }
 pub mod dsl {
     #[allow(unused_imports)]
@@ -4756,7 +4756,7 @@ pub mod touch {
 }
 pub mod traits {
     #[allow(unused_imports)]
-    pub use super::{check_impls, described_trait, recorded_rust_impl, iterator_resumed};
+    pub use super::{check_impls, described_trait, recorded_rust_impl, iterator_resumed, required_traits, UnmetHead, unmet_impl_head, head_fits, unmet_head_said, unmet_head_of};
 }
 pub mod tree_build {
     #[allow(unused_imports)]
@@ -4772,7 +4772,7 @@ pub mod tuple_assign {
 }
 pub mod ty {
     #[allow(unused_imports)]
-    pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, after_last_path, MethodIndex, method_index};
+    pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, after_last_path, MethodIndex, method_index, RequiredTrait, required_trait, ImplHead, impl_head_read, required_text};
 }
 pub mod type_rules {
     #[allow(unused_imports)]
@@ -4916,4 +4916,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "032c71fc47ceaf6ac767815ceda00071ef1060c3350be7a7a8525a8bfb51a66c";
+pub const LOWERED_DIGEST: &str = "e1610fb4add91bd821e1263266780fff490b5676f9517e63d1f5237e99c8c578";

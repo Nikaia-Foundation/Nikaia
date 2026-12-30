@@ -1,0 +1,31 @@
+// A trait's `mut self` counts at a call through a bound: a parameter without
+// `mut` is refused as it is for a method of the type itself (#6223).
+
+trait Counter {
+	fn step(mut self) sync
+	fn read(self) -> i64 sync
+}
+
+struct Clicks {
+	n: i64,
+}
+
+impl Counter for Clicks {
+	fn step(mut self) sync {
+		self.n += 1
+	}
+
+	fn read(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn twice[C: Counter](counter: C) -> i64 {
+	counter.step()
+	counter.step()
+	return counter.read()
+}
+
+fn main() throws {
+	println(twice(Clicks { n: 1 }))
+}

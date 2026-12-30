@@ -1,0 +1,25 @@
+// A parameter of an enum that no variant names is held as a struct's is
+// (#6212, ADR-generic-enums-v1 D6), and a `match` over the enum needs no arm
+// for it.
+
+struct Metre {
+	n: i64,
+}
+
+enum Reading[U] {
+	None,
+	Some(i64),
+}
+
+fn value(r: Reading[Metre]) -> i64 {
+	return match r {
+		Reading::None => 0,
+		Reading::Some(n) => n,
+	}
+}
+
+fn main() throws {
+	let r: Reading[Metre] = Reading::Some(7)
+	println(f"{value(r)}")
+	println(f"{value(Reading::None)}")
+}

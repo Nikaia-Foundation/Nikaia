@@ -2032,6 +2032,21 @@ let d = Done                   // Done::Only
 The long form stays valid. An enum with more than one variant takes the long
 form (`NK1252`).
 
+**An enum takes type parameters as a struct does** (4.6,
+[ADR-generic-enums-v1](adr/adr-generic-enums-v1.md)): in brackets after its
+name. The arguments of the variant that is built say what they are, and a
+parameter that variant does not name comes from the type the place declares.
+
+```nika
+enum Either[A, B] { First(A), Second(B) }
+
+let e: Either[i64, String] = Either::First(3)
+match e {
+    Either::First(n) => println(f"a number, {n}"),
+    Either::Second(s) => println(f"a text, {s}"),
+}
+```
+
 ### 4.5. Collections
 The standard library provides types for groups of values.
 
@@ -2410,6 +2425,46 @@ does not declare, or one it declares that the `impl` leaves out, is refused
 with `NK1130`. A method whose implementation **pauses** where the declaration
 says `sync` is refused with `NK1129`. A trait method has no **default body**,
 and a trait is not a type: there is no `dyn` and no `fn f(x: Summarize)`.
+
+**A trait may require other traits.** They stand after a colon, several joined
+with `+`:
+
+```nika
+trait Named {
+    fn name(self) -> String sync
+}
+
+trait Greeter: Named {
+    fn greeting(self) -> String sync
+}
+
+struct Host { id: i64 }
+
+impl Named for Host {
+    fn name(self) -> String sync { return f"host {self.id}" }
+}
+
+impl Greeter for Host {
+    fn greeting(self) -> String sync { return "welcome" }
+}
+
+fn welcome[G: Greeter](g: G) -> String sync {
+    return f"{g.greeting()}, says {g.name()}"
+}
+```
+
+What a type parameter's bound may name may stand there, with its arguments
+(`trait Cache[K]: Store[K]`), except `Struct`, `Enum` and `Fn`. A bound on the
+trait gives the body everything the required traits give, through any number of
+steps, and meets a bound of each of them. A type implements each trait in an
+`impl` of its own. An `impl` for a type that lacks a required trait is refused
+with `NK1435`, which lists every missing trait with the way to it and the
+methods to write; where the `impl` has type parameters, the required trait has
+to hold for every type the `impl` holds for. A trait that requires itself,
+directly or through others, and one that requires `Struct`, `Enum` or `Fn`, is
+refused with `NK1436`. A method name stands once in a trait and everything it
+requires: a second declaration of it is refused with `NK1437`. A trait reached
+on two ways is one trait.
 
 **`Eq` and `Ord` are traits of the language**, in scope everywhere (a program that declares a trait or an enum of the same name keeps its own): `Eq` has `eq(self, other: Self) -> bool sync`, `Ord` has `compare(self, other: Self) -> Ordering sync`, and `Ordering` is the enum `Less | Equal | Greater`, with Rust's methods: `x.then(y)` is `y` only where `x` is `Equal`, `x.then_with(f)` runs `f` only there, `x.reverse()` swaps `Less` and `Greater`, and `is_eq`, `is_ne`, `is_lt`, `is_gt`, `is_le` and `is_ge` test it ([ADR-traits-order-v1](adr/adr-traits-order-v1.md) D7-D9); they are the standard library's `Eq`, `Ord` and `std::cmp::Ordering` in the Rust a program lowers to, so a type with an `impl Ord` is an `Ord` type to Rust code. A bound `[T: Eq]` gives the body `==` and `!=` on two `T`; `[T: Ord]` gives `<`, `<=`, `>`, `>=`, `compare`, and also `==` and `!=`, because an ordered type is an `Eq` one. An operator on a type parameter that no bound allows is refused with `NK1248`. A bound is answered by an `impl`, and where there is none by the language: the numbers except the floats, `bool`, `scalar`, `String` and `Bytes` are `Eq` and `Ord`, a float is neither, and a container is when what it holds is, and so is a view of a run: two views of `u8` runs are equal where their bytes are. A `struct` or an `enum` the program declares is `Eq` where its parts are, and `Ord` only where the program writes `impl Ord` for it. `impl Eq` and `impl Ord` are written for a type the program declares, and `impl Ord` only for a type that is `Eq`; any other is `NK1249`. An `impl Eq` replaces the equality the type would have had, and a body of either that can pause is `NK1129`. The laws are the program's: equality is reflexive, symmetric and transitive, the order is total, and `compare` is `Equal` exactly where `eq` is `true`. The compiler does not check them. **`Hash` is a trait of the language too**: `hash(self, mut into: Hasher) sync`, where the body hands the parts that make a value what it is to `into.add(x)`, each of a type that hashes; it is Rust's `Hash`. `impl Hash` is written for a type the program declares and that is `Eq`, any other is `NK1249`; it replaces the hash the type would have had, and a type with an `impl Eq` is a hash map's key only through one. Its law is the program's as well: two values `eq` calls equal feed `add` the same values. **`Hash` is a standard bound** beside `Eq` and `Ord` ([ADR-010](adr/adr-010.md) D13): `[T: Hash]` gives the body `==` and `!=`, as `[T: Eq]` does, and lowers to Rust's `Hash + Eq`; until a program's own type can hash, the language answers it for the types it hashes itself (the numbers except the floats, `bool`, `scalar`, `String`, `Bytes`, and a tuple, list or option of those). A type parameter in a hashed position (a hash map's key, a set's element, or an argument to a parameter bounded by `Hash`) needs `[T: Hash]`, and `[T: Eq]` alone is `NK1248`, whose help writes `[T: Hash]`. **`Clone` is a trait of the language too**: `clone(self) -> Self sync`, Rust's `Clone`. A bound `[T: Clone]` gives the body `.clone()` on a `T`. The language answers it, and an `impl Clone` is not written: a clone is always the copy of the parts. The numbers, `bool`, `scalar`, `String`, `Bytes` and a view copy; a container, a tuple and an option copy where what they hold does, and a `struct` or an `enum` the program declares where its parts do. A task's handle and a lock do not copy, and a call that passes one where `[T: Clone]` is wanted is `NK1164`.
 
@@ -3451,7 +3506,8 @@ for p in people {
 Read `people` after the loop and the loop lends again; `enrol(team, p)` is then
 `NK1102`, whose help names that read. Taking the elements out of a place - a
 field, a `mut` parameter, an entry - is written `for x in xs.drain()`, which
-leaves the place empty. A
+leaves the place empty; a list keeps its room, so filling it again to the same
+length asks for no memory. A
 `for mut` over a list or an array the function may change is a
 `let mut` view of each element in turn ([ADR-views-v5](adr/adr-views-v5.md) D25, D28),
 lowered as `iter_mut()`, and the rule above holds for each turn: a part taken
@@ -3997,7 +4053,9 @@ impl Error for ConfigError {
 
 An error **carries what belongs to it**: "not found" carries the path. A
 `match` over an `enum` (4.4) is checked for completeness. What is thrown
-implements `Error`, and the `impl` line says so. Its `message` never pauses:
+implements `Error`, and the `impl` line says so; a type with parameters may,
+`impl[E] Error for Mode[E]`, and the error set names it with its arguments
+([ADR-generic-enums-v1](adr/adr-generic-enums-v1.md) D8). Its `message` never pauses:
 one that does is refused with `NK1129`. A number, a `bool`, a
 character and text are not errors, and a `throw` of one is refused with
 `NK1161`.

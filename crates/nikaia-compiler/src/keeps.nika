@@ -3063,7 +3063,11 @@ fn keep_receiver(
 			// lowered as a `&B` whose field the body cannot give away. Only
 			// where an entry is known to take its receiver: a field's type is
 			// not asked here, so no answer is not read as a move.
-			let root = keeps_field_root(receiver, interner, context) ?? return
+			let whole = keeps_field_root(receiver, interner, context)
+			if whole == null {
+				keep_a_part_taken_whole(receiver, method, interner, context, own, library, walk)
+			}
+			let root = whole ?? return
 			if keeps_text_view(receiver, interner, context) {
 				return
 			}
@@ -3117,7 +3121,8 @@ fn keep_receiver(
 
 /// **What an arm bound of a parameter is a part of it** (ADR-views-v5 D1): a
 /// method that takes the part whole (`Tree::List(items) => items.drain()`)
-/// takes the parameter apart, as `b.xs.drain()` does for a field. Only where
+/// takes the parameter apart, as `b.xs.drain()` does for a field; so does one
+/// that takes a field of the part (`Held::Full(b) => b.xs.drain()`). Only where
 /// the part's type is known and an entry of that type takes it.
 fn keep_a_part_taken_whole(
 	receiver: ref Expr,
@@ -3435,7 +3440,7 @@ fn keeps_owner_of(
 			// of `c: C` with `[C: Count]` is `Count::count`.
 			let bounds = context.bounds[interner.resolve(ident)]
 				?? return keeps_language_compare(written, method, context)
-			for bound in bounds {
+			for bound in bounds_with_required(own, library, bounds) {
 				let by_bound = f"{bound}::{method}"
 				if own.functions.contains_key(by_bound)
 					|| library.functions.contains_key(by_bound) {
@@ -5675,6 +5680,7 @@ pub fn keeps_infer(
 	keeps_by_value(ledger, units, library)
 	keeps_lent_as_the_trait(ledger, impls_of, library)
 	keeps_copies_whole(ledger, units)
+	keeps_views_through(ledger, units)
 	keeps_copies_run(ledger, units)
 	keeps_rebuilds(ledger, units)
 	keeps_lands(ledger, units)
@@ -6019,11 +6025,85 @@ fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref L
 	}
 }
 
+/// **The methods whose result points only into what the receiver views**
+/// (`views_through`, ADR-views-v5 D5, #5897): `rest(self)` of a struct over a
+/// `text::Cursor` hands back a piece of the text the cursor stands in, and a
+/// change of the struct leaves that text alone. Asked of an own method that
+/// is lent its receiver and whose result views nothing else. The emitter
+/// writes the lifetime of such a result by the same reading of the body
+/// (`emit_lends_own_text`, #3363); what is said here it always writes so.
+fn keeps_views_through(mut ledger: Ledger, units: ref Vec[ParsedView]) {
+	let mut found: Vec[String] = []
+	for view in units {
+		for item in view.items {
+			match item.node {
+				Item::Impl { trait_name, target, methods, .. } => {
+					if trait_name == null {
+						for method in methods {
+							keeps_views_through_of(
+								view,
+								method.node,
+								view.text(target.name),
+								ledger,
+								found,
+							)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for key in found {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.views_through = true
+	}
+}
+
+fn keeps_views_through_of(
+	view: ref ParsedView,
+	item: ref Item,
+	target: String,
+	ledger: ref Ledger,
+	mut found: Vec[String],
+) {
+	match item {
+		Item::Fn { name, receiver, args, body, .. } => {
+			let lent = receiver ?? return
+			let key = f"{target}::{view.text(name ?? return)}"
+			let contract = ledger.functions.get(key) ?? return
+			if !lent.is_ref || contract.borrows.len() != 1 || !contract.borrows.contains("self") {
+				return
+			}
+			if takes_a_keep(contract) || !keeps_a_tethered_type(target, ledger) {
+				return
+			}
+			for each in args {
+				let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+				if emit_may_hold_a_view(view.words, view.items, each.ty, seen) {
+					return
+				}
+			}
+			let owner = emit_struct_named(view.words, view.items, target) ?? return
+			let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+			callers.insert(f"S|{key}#self")
+			if lent.is_mut {
+				callers.insert("|mut")
+			}
+			if !emit_lends_own_text(view.words, view.items, body, "self", owner, callers) {
+				found.push(key)
+			}
+		},
+		else => {},
+	}
+}
+
 /// **The copying parameters each `impl` lends because its trait does**
 /// (ADR-generic-traits-v1 D9, ADR-associated-types-v1 D7, #5941), for
 /// `lends_with`: `put(ref self, x: T)` of `trait Store[T]` is `x: &T` whatever
 /// `T` is, so `put(ref self, x: i64)` of `impl Store[i64] for Shelf` is `x:
-/// &i64`. A type that moves is lent by the rule every parameter has.
+/// &i64`. A type that moves is lent by the rule every parameter has; one of
+/// `std` that copies, `text::Pos`, is not and is lent here.
 fn keeps_lent_as_the_trait(
 	mut ledger: Ledger,
 	impls_of: ref collections::BTreeMap[String, collections::BTreeSet[String]],
@@ -6044,7 +6124,7 @@ fn keeps_lent_as_the_trait(
 				if name == "self"
 					|| signature.mutable.contains(name)
 					|| ours.keeps.contains(name)
-					|| moves(ty) {
+					|| (moves(ty) && !a_ledger_copies(ty, [library])) {
 					continue
 				}
 				if lends_in_own(theirs, at, [library]) && !lends_in_own(ours, at, [library]) {
@@ -6985,6 +7065,12 @@ fn keeps_uses_walked(
 				if !unkept.contains(name) && !counted.contains(name) {
 					kept.insert(name.clone())
 				}
+			}
+			// **`keep self` takes the object whatever the body does with it**
+			// (ADR-views-v5 D1, D2, #5897): the author's word decides a
+			// receiver, so a body that only reads it keeps it too.
+			if is_method && (receiver?.is_keep ?? false) {
+				kept.insert("self")
 			}
 			let mut passed: Vec[Passed] = []
 			for p in uses.passed {

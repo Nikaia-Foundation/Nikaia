@@ -103,7 +103,7 @@ fn check_program_impl[H: CheckHost](
 				}
 			}
 		}
-		outer.insert(name, traits)
+		outer.insert(name, names_with_required(world, traits))
 	}
 	// **The head's own brackets, as types.** `impl Holder[T]` writes a
 	// parameter and `impl Holder[i64]` writes a type, and `type_of` needs to
@@ -113,6 +113,7 @@ fn check_program_impl[H: CheckHost](
 		arguments.push(host.type_of(g))
 	}
 	let named: String? = world.here.text(target.name)
+	check_function_bounds_said(state, world, host, bounds)
 	for method in methods {
 		state.enclosing = outer.clone()
 		state.subject_arguments = arguments.clone()
@@ -122,6 +123,8 @@ fn check_program_impl[H: CheckHost](
 	}
 	state.enclosing.clear()
 	state.subject_arguments = []
+	state.bound_arguments.clear()
+	state.projection_fixes.clear()
 }
 
 /// **The program's items, one by one** (after the passes that are about the

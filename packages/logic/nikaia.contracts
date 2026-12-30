@@ -623,7 +623,7 @@ signature = "(ref self, node: i64) -> i64"
 
 [fn."SvDist::lower"]
 sync = true
-signature = "(ref self, node: i64, d: i64, unit: i64)"
+signature = "(ref mut self, node: i64, d: i64, unit: i64)"
 
 [fn."SvDist::pred"]
 sync = true
@@ -3783,27 +3783,27 @@ signature = "(ref self) -> i64"
 [fn."SvTh::assert"]
 pub = true
 sync = true
-signature = "(ref self, lit: u32, mut book: SvBook) -> SvChecked"
+signature = "(ref mut self, lit: u32, mut book: SvBook) -> SvChecked"
 
 [fn."SvTh::backtrack"]
 pub = true
 sync = true
-signature = "(ref self, level: i64)"
+signature = "(ref mut self, level: i64)"
 
 [fn."SvTh::check"]
 pub = true
 sync = true
-signature = "(ref self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked"
+signature = "(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked"
 
 [fn."SvTh::explain"]
 pub = true
 sync = true
-signature = "(ref self, lit: u32, mut book: SvBook) -> SvClause?"
+signature = "(ref mut self, lit: u32, mut book: SvBook) -> SvClause?"
 
 [fn."SvTh::fact"]
 pub = true
 sync = true
-signature = "(ref self, id: u32, mut book: SvBook) -> SvChecked"
+signature = "(ref mut self, id: u32, mut book: SvBook) -> SvChecked"
 
 [fn."SvTh::level"]
 pub = true
@@ -3828,12 +3828,12 @@ signature = "(ref self) -> i64"
 [fn."SvTh::propagate"]
 pub = true
 sync = true
-signature = "(ref self, book: ref SvBook) -> Vec[u32]"
+signature = "(ref mut self, book: ref SvBook) -> Vec[u32]"
 
 [fn."SvTh::push_level"]
 pub = true
 sync = true
-signature = "(ref self)"
+signature = "(ref mut self)"
 
 [fn."SvTh::real_values"]
 pub = true
@@ -3853,7 +3853,7 @@ signature = "(ref self) -> Vec[u32]"
 [fn."SvTh::stop_after"]
 pub = true
 sync = true
-signature = "(ref self, n: i64)"
+signature = "(ref mut self, n: i64)"
 
 [fn."SvTheory::assert"]
 sync = "inferred"
@@ -11901,6 +11901,7 @@ signature = "(id: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> Stri
 [impl."SvTh for SvTheory"]
 
 [impl."SvTh for SvUf"]
+holds_for = ["[T: SvTh] SvUf[$T]"]
 
 [type."LgAnswer"]
 pub = true

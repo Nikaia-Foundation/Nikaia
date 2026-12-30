@@ -1,0 +1,9 @@
+error[NK1164]: `word` needs a `Source[Item = String]` here, but `N` is a `Source[Item = i64]`.
+   --> tests/a_caller_hands_on_the_wrong_associated_type.nika:15:2
+    |
+ 15 | 	return word(n)
+    |  ^^^^^^^^^^^^^^
+    |
+    = note: `word` declares `[S: Source[Item = String]]`, and `N` is a type this function's caller picks: its bound says `Source[Item = i64]`.
+    = help: Write `[N: Source[Item = String]]` on this function, or pass another type.
+1 type error
