@@ -4,5 +4,5 @@ pigeonhole 7-into-6, subsume=0: unsat, rounds 1, subsumed 0, strengthened 0, pro
 pigeonhole 7-into-6, subsume=1: unsat, rounds 1, subsumed 145, strengthened 98, promoted 0
 random 3-SAT 150/639 seed 7, subsume=0: sat, rounds 1, subsumed 0, strengthened 0, promoted 0
 random 3-SAT 150/639 seed 7, subsume=1: sat, rounds 1, subsumed 307, strengthened 56, promoted 1
-random 3-SAT 200/852 seed 3, subsume=0: unsat, rounds 5, subsumed 0, strengthened 0, promoted 0
-random 3-SAT 200/852 seed 3, subsume=1: unsat, rounds 5, subsumed 926, strengthened 710, promoted 0
+random 3-SAT 200/852 seed 3, subsume=0: unsat, rounds 6, subsumed 0, strengthened 0, promoted 0
+random 3-SAT 200/852 seed 3, subsume=1: unsat, rounds 5, subsumed 1457, strengthened 1075, promoted 0

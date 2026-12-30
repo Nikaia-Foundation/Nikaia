@@ -62,7 +62,13 @@ pub struct SvProbsat {
 	weights: Vec[i64],
 }
 
-/// The walk, left out until it is given an effort (kissat's is 50).
+/// The effort of the walk on a CNF file, kissat's `walkeffort`: with it
+/// battleship/ed6d of the SAT Competition 2025 and three of four shuffled
+/// copies are solved within 2 s; without it the file and two copies, none
+/// under 13 s (`docs/solver-research.md` section 7.20).
+comptime SV_PROBSAT_EFFORT: i64 = 50
+
+/// The walk, left out until it is given an effort.
 fn sv_probsat() -> SvProbsat {
 	return SvProbsat {
 		effort: 0,

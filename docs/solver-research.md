@@ -2117,6 +2117,78 @@ variables that fall to equal gates, and what sweeping finds. Choosing by such
 numbers, judged on families held out, is step 4 of "The SAT solver chooses
 symmetry breaking and its algebraic engines from the file's structure" (#4731).
 
+### 7.20 Target phases kept over restarts, kissat's rephasing order and its walk (#6315)
+
+Measured on 2026-12-30, 60 s of processor time per run, vivification off, one
+seed, on 129 files of the SAT Competition 2025: 91 used in earlier sections and
+38 never used for tuning. The steps were measured in an experimental build; the
+built commit 74bc5602a2 takes the same decisions on battleship/ed6d. No answer
+was wrong.
+
+**What kissat owes its lead to**, one technique switched off at a time:
+
+| file | without this kissat 4.0.5 fails or falls behind |
+| :--- | :--- |
+| battleship/ed6d (4 seeds, 20 s) | stable mode (0 of 4 solved), rephasing (1 of 4) |
+| battleship/d88c (40 s) | stable mode; stable mode alone is the fastest (10 s) |
+| hardware-verification/d672 (40 s) | variable elimination, substitution, focused mode |
+| diagnosis/9a83 | simplification between restarts |
+| puzzle/a2fe | no single one; worst without the stable mode |
+| hardware-model-checking/5148 (40 s) | not told: 46.5 s with everything on |
+
+So its stable mode and its rephasing were read beside ours, line by line. Ours
+forgot the length of the target trail at every restart, where kissat forgets it
+only when it rephases; forgot the best trail at every rephasing, where kissat
+does so only after taking it; and had another order, with a step that flips all
+phases, which kissat does not have.
+
+| build | 91 known | 38 fresh | all 129 |
+| :--- | ---: | ---: | ---: |
+| before | 32 | 3 | 35 |
+| the three changed, `walk=50` | 34 | 4 | 38 |
+| kissat 4.0.5 | | 10 | 44 |
+
+PAR-2 on the 91 files falls from 83.0 s to 80.2 s. Won are
+argumentation/1656, crafted-cec/0876, pythagorean-triples/4c7e and
+battleship/ed6d, lost purdom-instances/e318 and edge-matching/cbd0. On files
+both solve, satisfiable ones take 1.30 times as long and refutations 1.07 times.
+The totals are within chance; battleship is not:
+
+| battleship/ed6d | file | s51 | s52 | s53 | s54 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `walk=0` | 14.4 s | 13.6 s | - | 23.9 s | - |
+| `walk=50` | 0.1 s | 0.1 s | 1.9 s | 1.8 s | - |
+
+(s51 to s54 are shuffled copies.) **The walk is on at kissat's effort of 50 for
+CNF files**: over the 57 files that some solver answered it is 38 against 37, and
+it decides battleship. Left out were kissat's Luby counter that starts anew with
+each stable mode (3 of the 38 instead of 4) and all variables true at first
+(battleship/ed6d unsolved).
+
+**The simplifications do not add to it as fixed settings.** On the 57 files:
+
+| settings | solved | PAR-2 |
+| :--- | ---: | ---: |
+| `walk=50` | 38 | 49.0 s |
+| the same, `congr=1000,subst=10,backbone=20` | 33 | 58.8 s |
+| the same, `sweep=1000` | 35 | 59.2 s |
+| the best of the three for each file | 46 | |
+| kissat 4.0.5 | 44 | 39.4 s |
+
+(The 57 were picked because some solver answers them, and a best of three gains
+from chance too.) What they win are mostly refutations of files that consist of
+gates, and those come at once: on the 39 of the 129 files with at least half
+their clauses in gates, all four simplifications together answer bitvector/9b5f
+(file and copy), hardware-model-checking/3b5d and termination-analysis/ad9e in
+at most 1.0 s and 2024 conflicts, where the search alone needs over 5 s or does
+not answer in 60 s. They cost 0.24 s on average, 2.7 s at worst. So the next
+step is a short attempt with them on such files, dropped if it does not answer
+(#4731).
+
+**Still other than kissat's**: the lengths of the modes, one glue average for
+each mode, a move-to-front queue in the focused mode, reusing the trail at a
+restart, and reducing without a restart.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

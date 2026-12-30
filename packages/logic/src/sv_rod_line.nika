@@ -288,7 +288,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// clauses (`sv_choice.nika`, #4731), products of clauses replaced by fresh atoms within `bva` work
 /// (`SV_BVA_WORK`; `0`: none, #4447), variables eliminated between restarts unless `elim=0`,
 /// and by their gate definitions unless `elim=1` (#4435), and the local
-/// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496),
+/// walk given `walk` per mille of the propagations (kissat's 50 unless given, `0`: none, #4496),
 /// clauses subsumed and strengthened between restarts unless `subsume=0` (#4437),
 /// learned clauses vivified within `vivify` per mille of the propagations
 /// (`0`, not at all, unless given; Tactix's is 70, #4438) and clauses of the
@@ -318,7 +318,7 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut alg: i64 = -1
 	let mut bva = SV_BVA_WORK
 	let mut elim: i64 = 2
-	let mut walk: i64 = 0
+	let mut walk: i64 = SV_PROBSAT_EFFORT
 	let mut subsume = true
 	let mut keep = SV_DIMACS_KEEP
 	let mut cut: i64 = 75

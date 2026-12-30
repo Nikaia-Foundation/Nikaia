@@ -5,4 +5,4 @@ pigeonhole 7-into-6, vivify=70: unsat, rounds 1, shortened 15 by 18 literals, su
 random 3-SAT 150/639 seed 7, vivify=0: sat, rounds 1, shortened 0 by 0 literals, subsumed 0, implied 0
 random 3-SAT 150/639 seed 7, vivify=70: sat, rounds 3, shortened 142 by 383 literals, subsumed 509, implied 63
 random 3-SAT 200/852 seed 3, vivify=0: unsat, rounds 5, shortened 0 by 0 literals, subsumed 0, implied 0
-random 3-SAT 200/852 seed 3, vivify=70: unsat, rounds 5, shortened 268 by 725 literals, subsumed 304, implied 216
+random 3-SAT 200/852 seed 3, vivify=70: unsat, rounds 5, shortened 353 by 855 literals, subsumed 215, implied 361
