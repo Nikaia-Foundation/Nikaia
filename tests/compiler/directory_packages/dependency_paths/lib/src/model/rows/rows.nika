@@ -1,0 +1,16 @@
+pub comptime LIMIT: i64 = 9
+
+pub struct Row { pub n: i64 }
+
+pub struct Low { pub n: i64 }
+
+impl Error for Low {
+	fn message(ref self) -> String { return f"low {self.n}" }
+}
+
+pub fn row(n: i64) -> Row { return Row { n: n } }
+
+pub fn load(n: i64) -> i64 throws {
+	if n < 1 { throw Low { n: n } }
+	return n
+}

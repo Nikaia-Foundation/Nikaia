@@ -280,7 +280,11 @@ impl CheckState {
             _ => return false,
         };
         if segments.len() < 2 { return false; }
-        let head = view.unaliased(&view.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
+        let written = view.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+        let head = nikaia_std::index::or(match *nikaia_std::index::get(&view.aliases, &written) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || written.into());
         let used = imports_exactly(view, &head);
         if !(used || self.modules.contains(nikaia_std::index::as_text(&head))) || self.std_modules.contains(nikaia_std::index::as_text(&head)) { return false; }
         let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);

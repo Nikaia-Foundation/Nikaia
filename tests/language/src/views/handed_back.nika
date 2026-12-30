@@ -1,7 +1,7 @@
 // A view handed back is handed back silently (ADR-tether-v1 D23-D24, #442): what the
 // programs compute, the view of a local, of a parameter and of an argument made
 // in the call alike. The refusal and `--tethers` are
-// `crates/nikaia/tests/views_handed_back.rs`.
+// `crates/nikaia/tests/it/views_handed_back.rs`.
 
 fn views_handed_back_d() -> String {
     let s: String = "x"

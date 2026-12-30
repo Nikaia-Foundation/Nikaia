@@ -1,6 +1,6 @@
 // Owned keys, literals where text is kept, and data used after it was handed
 // over (ADR-collections-v4): what the programs that are not refused compute. The refusals,
-// and what the lowering writes, are `crates/nikaia/tests/handed_over.rs`.
+// and what the lowering writes, are `crates/nikaia/tests/it/handed_over.rs`.
 
 use std::collections
 

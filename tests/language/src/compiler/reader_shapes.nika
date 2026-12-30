@@ -1,7 +1,7 @@
 // Shapes the ledger's reader met when it moved into Nikaia (0.0.292, ADR-294
 // step (c)), each a compiler defect a program could meet the same way: what the
 // programs compute. What the lowering writes is
-// `crates/nikaia/tests/reader_shapes.rs`.
+// `crates/nikaia/tests/it/reader_shapes.rs`.
 
 use std::collections
 

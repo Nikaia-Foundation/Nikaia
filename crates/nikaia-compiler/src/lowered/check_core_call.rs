@@ -648,8 +648,12 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
     match func {
         Expr::Path(segments, _) => {
             if segments.len() == 2 && !shadowed {
-                let head = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0));
                 let member: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                let whole = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
+                let head = nikaia_std::index::or(match whole.strip_suffix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0)) {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                }, || "".into());
                 state.a_member_nothing_writes_down(world, &head, &member, false, span);
             }
         },
@@ -1278,8 +1282,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_71960 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_71960).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_72103 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_72103).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
@@ -2466,7 +2470,7 @@ pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWo
     if lends_mut && !key.starts_with("raw::") {
         let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
         for i in 0..args.len() as i64 {
-            let taken = check_core_call_taken_by(&state, world, contract, unsafe { nikaia_std::proven::add::<i64>(i, before) }, own, unsafe { nikaia_std::proven::read(&args, (i) as usize) });
+            let taken = check_core_call_taken_by(&state, world, contract, unsafe { nikaia_std::proven::add::<i64>(i, before) }, own, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, found.get::<usize>(nikaia_std::count::of(i)));
             state.facts.handed_as.insert(id_of(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) as i64, taken);
         }
         if !vc_takes_self(contract) && !state.a_clone_that_copies(world, receiver_type) {
@@ -2476,6 +2480,7 @@ pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWo
             }
         }
     }
+    if signature.mutable.is_empty() { check_core_call_kept_beside(state, world, contract, world.own.functions.contains_key(nikaia_std::index::as_text(&key)), receiver, receiver_type, args, found); }
     match receiver {
         None => { },
         Some(on) => { if contract.mutates { changed.push((args.len() as i64, vc_lent_path(on, world.words))); } },
@@ -2483,11 +2488,39 @@ pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWo
     check_core_call_copies_ahead(state, world, &changed, args, found);
 }
 
-pub(crate) fn check_core_call_taken_by(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool, given: &Expr) -> HandedAs {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_call_kept_beside(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, own: bool, receiver: Option<&Expr>, receiver_type: &Ty, args: &[Expr], found: &[Ty]) {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let before: i64 = if receiver.is_some() && signature.takes_a_receiver() { 1 } else { 0 };
+    let subject = before == 1 && !args.is_empty() && vc_takes_self(contract) && !receiver_type.is_a_view() && !state.a_clone_that_copies(world, receiver_type);
+    let mut keeps = subject;
+    if args.len() > 1 { for i in 0..args.len() as i64 { keeps = keeps || vc_owns(contract, unsafe { nikaia_std::proven::add::<i64>(i, before) }); } }
+    if !keeps { return; }
+    for i in 0..args.len() as i64 {
+        let taken = check_core_call_taken_by(&state, world, contract, unsafe { nikaia_std::proven::add::<i64>(i, before) }, own, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, found.get::<usize>(nikaia_std::count::of(i)));
+        state.facts.handed_as.insert(id_of(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) as i64, taken);
+    }
+    if subject {
+        match receiver {
+            None => { },
+            Some(on) => { state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Kept); },
+        }
+    }
+}
+
+pub(crate) fn check_core_call_taken_by(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool, given: &Expr, found: Option<&Ty>) -> HandedAs {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return HandedAs::Copied };
     if at < 0 || ((at) as usize) >= signature.params.len() { return HandedAs::Copied; }
     if nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0) { return check_core_call_taken_mut(state, given); }
-    if vc_owns(contract, at) { return HandedAs::Kept; }
+    if vc_owns(contract, at) {
+        return match found {
+            None => HandedAs::Kept,
+            Some(Ty::OpenInteger) => HandedAs::Copied,
+            Some(ty) => if state.a_clone_that_copies(world, ty) { HandedAs::Copied } else { HandedAs::Kept },
+        };
+    }
     let lends = if own { lends_in_own(contract, at, &vec![world.library]) } else { lends_in(contract, at, &vec![world.library]) };
     if lends { HandedAs::Lent } else { HandedAs::Copied }
 }

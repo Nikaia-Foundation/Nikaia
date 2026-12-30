@@ -1,0 +1,68 @@
+// What a call is lent beside a value it takes as its own is accepted where it
+// is no view into that value (ADR-views-v5 D6): a copy, another value, another
+// field, a view the list only holds, and what copies by itself. The copy that
+// makes `keep_all(first.clone(), names)` right is not reported as needless.
+
+struct Got { names: Vec[String], shown: i64 }
+
+struct Entry { name: String, tags: Vec[String] }
+
+struct Pos { x: i64, y: i64 }
+
+fn keep_all(name: String, keep names: Vec[String]) -> Got {
+	return Got { names: names, shown: name.bytes.len() }
+}
+
+fn keep_views(name: String, keep names: Vec[ref String]) -> i64 {
+	let mut held = names
+	held.push("z")
+	return held.len() + name.bytes.len()
+}
+
+fn moved(from: Pos, keep to: Pos) -> Vec[Pos] {
+	return if from.x > 0 { [to] } else { [] }
+}
+
+fn put[T](mut out: Vec[T], _: T, keep value: T) {
+	out.push(value)
+}
+
+fn put_far(mut out: Vec[Pos], beside: Pos, keep value: Pos) {
+	if beside.x > 0 { out.push(value) }
+}
+
+fn made() -> Vec[String] {
+	let mut names: Vec[String] = []
+	for i in 0..<3 { names.push(f"n{i}") }
+	return names
+}
+
+fn first_kept() -> Got? {
+	let names = made()
+	let first = names.first() ?? return null
+	return keep_all(first.clone(), names)
+}
+
+fn main() throws {
+	println(first_kept()?.shown ?? 0)
+	let names = made()
+	println(keep_all(f"{names[0]}!", names).shown)
+	let ours = made()
+	let theirs = made()
+	println(keep_all(theirs[0], ours).shown)
+	let entry = Entry { name: "entry", tags: made() }
+	println(keep_all(entry.name, entry.tags).shown)
+	let held = made()
+	let views: Vec[ref String] = held.iter().collect()
+	println(keep_views(views[0], views))
+	let p = Pos { x: 1, y: 2 }
+	println(moved(p, p).len())
+	let n = 4
+	let mut numbers: Vec[i64] = []
+	put(numbers, n, n)
+	put(numbers, p.y, p.y)
+	println(numbers.len())
+	let mut far: Vec[Pos] = []
+	put_far(far, p, p)
+	println(far.len())
+}

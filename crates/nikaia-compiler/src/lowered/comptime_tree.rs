@@ -675,8 +675,15 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             }
         },
         Item::Extern { declarations, opaque, .. } => {
-            for declared in declarations.iter() { comptime_reach_declared(words, &declared.node, &mut reads); }
-            for kind in opaque.iter() { comptime_reach_symbol(words, kind.node.released_by, &mut reads); }
+            names.push(String::from("extern"));
+            names.reserve(declarations.iter().size_hint().0); for declared in declarations.iter() {
+                names.push(nikaia_std::block::Text::from(words.resolve(declared.node.name).to_string()));
+                comptime_reach_declared(words, &declared.node, &mut reads);
+            }
+            names.reserve(opaque.iter().size_hint().0); for kind in opaque.iter() {
+                names.push(nikaia_std::block::Text::from(words.resolve(kind.node.name).to_string()));
+                comptime_reach_symbol(words, kind.node.released_by, &mut reads);
+            }
         },
         Item::Test { name, body } => {
             names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "test {}", __nikaia_f0));

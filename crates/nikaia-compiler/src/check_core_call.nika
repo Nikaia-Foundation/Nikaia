@@ -1175,8 +1175,10 @@ fn check_core_call_unresolved[H: CheckHost](
 	match func {
 		Expr::Path(segments, _) => {
 			if segments.len() == 2 && !shadowed {
-				let head = world.here.unaliased(f"{world.words.resolve(segments[0])}")
 				let member: String = f"{world.words.resolve(segments[1])}"
+				// The whole path: a name alone is no alias's (`unaliased_in`).
+				let whole = world.here.unaliased(f"{world.words.resolve(segments[0])}::{member}")
+				let head = whole.strip_suffix(f"::{member}")?.clone() ?? ""
 				state.a_member_nothing_writes_down(world, head, member, false, span)
 			}
 		}
@@ -4128,7 +4130,15 @@ fn check_core_call_read_ahead(
 	if lends_mut && !key.starts_with("raw::") {
 		let own = world.own.functions.contains_key(key)
 		for i in 0..<args.len() {
-			let taken = check_core_call_taken_by(state, world, contract, i + before, own, args[i])
+			let taken = check_core_call_taken_by(
+				state,
+				world,
+				contract,
+				i + before,
+				own,
+				args[i],
+				found.get(i),
+			)
 			state.facts.handed_as.insert(id_of(args[i]) as i64, taken)
 		}
 		// **What it is called on is borrowed for the call** (ADR-views-v5
@@ -4143,6 +4153,18 @@ fn check_core_call_read_ahead(
 			}
 		}
 	}
+	if signature.mutable.len() == 0 {
+		check_core_call_kept_beside(
+			state,
+			world,
+			contract,
+			world.own.functions.contains_key(key),
+			receiver,
+			receiver_type,
+			args,
+			found,
+		)
+	}
 	match receiver {
 		null => {},
 		on => {
@@ -4154,7 +4176,61 @@ fn check_core_call_read_ahead(
 	check_core_call_copies_ahead(state, world, changed, args, found)
 }
 
-/// How a function or method takes the parameter at `at` (#5153).
+/// **A call that is given one value and lent another** (ADR-views-v5 D6, D11):
+/// `keep(f, xs)` takes `xs` as its own, so `f` is no view into it. How it takes
+/// each argument is said for the view check, and that it takes what it is
+/// called on.
+fn check_core_call_kept_beside(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	own: bool,
+	receiver: ref Expr?,
+	receiver_type: ref Ty,
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+) sync {
+	let signature = contract.signature ?? return
+	let before = if receiver != null && signature.takes_a_receiver() { 1 } else { 0 }
+	let subject = before == 1
+		&& args.len() > 0
+		&& vc_takes_self(contract)
+		&& !receiver_type.is_a_view()
+		&& !state.a_clone_that_copies(world, receiver_type)
+	let mut keeps = subject
+	if args.len() > 1 {
+		for i in 0..<args.len() {
+			keeps = keeps || vc_owns(contract, i + before)
+		}
+	}
+	if !keeps {
+		return
+	}
+	for i in 0..<args.len() {
+		let taken = check_core_call_taken_by(
+			state,
+			world,
+			contract,
+			i + before,
+			own,
+			args[i],
+			found.get(i),
+		)
+		state.facts.handed_as.insert(id_of(args[i]) as i64, taken)
+	}
+	if subject {
+		match receiver {
+			null => {},
+			on => {
+				state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Kept)
+			},
+		}
+	}
+}
+
+/// How a function or method takes the parameter at `at` (#5153), handed
+/// `given` of type `found`. A kept value that copies by itself stays its
+/// owner's, so the call is given a copy.
 fn check_core_call_taken_by(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -4162,6 +4238,7 @@ fn check_core_call_taken_by(
 	at: i64,
 	own: bool,
 	given: ref Expr,
+	found: ref Ty?,
 ) -> HandedAs {
 	let signature = contract.signature ?? return HandedAs::Copied
 	if at < 0 || at >= signature.params.len() {
@@ -4171,7 +4248,15 @@ fn check_core_call_taken_by(
 		return check_core_call_taken_mut(state, given)
 	}
 	if vc_owns(contract, at) {
-		return HandedAs::Kept
+		return match found {
+			null => HandedAs::Kept,
+			Ty::OpenInteger => HandedAs::Copied,
+			ty => if state.a_clone_that_copies(world, ty) {
+				HandedAs::Copied
+			} else {
+				HandedAs::Kept
+			},
+		}
 	}
 	let lends = if own { lends_in_own(contract, at, [world.library]) } else {
 		lends_in(contract, at, [world.library])

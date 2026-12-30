@@ -1,6 +1,6 @@
 // `comptime` bindings (ADR-287): what the program reads from a value worked
 // out while it was built. What is folded into the lowering and what is
-// refused is `crates/nikaia/tests/comptime.rs`.
+// refused is `crates/nikaia/tests/it/comptime.rs`.
 
 // A program with `comptime` bindings runs, which is the part no amount of
 // reading the emitted file replaces.

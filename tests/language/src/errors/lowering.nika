@@ -1,7 +1,7 @@
 // Part I 7.1: how a program declares an error, raises one, and catches it -
 // what such a program computes. What it lowers to, the ledger, and the trace
 // an environment variable switches on stay in
-// `crates/nikaia/tests/errors_lowering.rs`.
+// `crates/nikaia/tests/it/errors_lowering.rs`.
 
 enum ErrorsLoweringConfigError { NotFound(String) }
 

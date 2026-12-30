@@ -495,7 +495,8 @@ pub struct CheckFlow {
 	/// The calls of a local that is code, `f` in `f(1)`, which are no reads of
 	/// the name in `reads_on_paths` (#5724).
 	pub code_calls: Vec[CheckRead],
-	/// The `NK2105`s of a value handed over while such a name is still used,
+	/// The `NK2105`s of a value handed over while such a name is still used, or
+	/// read by the statement that takes it,
 	/// with the bytes the taking starts and ends at: said where no `NK2305`
 	/// refuses the same hand-over (#5724).
 	pub kept_moves: Vec[(i64, i64, CheckFinding)],

@@ -869,8 +869,8 @@ fn check_walked_views[P: CheckWalkedPasses](
 	// Where a view points and when it is used (`NK2305`).
 	let changes = check_walked_view_changes(state, world, passes, [])
 	check_walked_viewed_copies(state, world, passes, changes)
-	// **A value handed over while a kept lambda still reads it** (`NK2105`,
-	// #5724), once: a hand-over to a callee is `NK2305` above (Part I 6.6).
+	// **A value handed over while a kept lambda, or the statement that takes
+	// it, still reads it** (`NK2105`, #5724), once: a hand-over to a callee is `NK2305` above (Part I 6.6).
 	for (from, end, finding) in state.flow.kept_moves {
 		let said = changes.iter().any(fn(one) {
 			one.code == "NK2305"

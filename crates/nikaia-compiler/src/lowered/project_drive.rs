@@ -355,7 +355,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { nikaia_std::fs::path::cl
             for flag in found.flags.iter() { if !nikaia_std::list::contains(&static_flags, &flag) { static_flags.push(nikaia_std::block::Text::from(flag.to_string())); } }
             for archive in found.archives.iter() { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match archives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.stamp == archive.stamp }) { __nikaia_found = true; break; } } __nikaia_found } } }) { archives.push(archive.clone()); } }
             warnings.reserve_in(found.warnings.iter().size_hint().0, nikaia_std::block::place::Block); for warning in found.warnings.iter() { warnings.push_in(nikaia_std::block::Text::from(warning.to_string()), nikaia_std::block::place::Block); }
-        }
+        } ::core::mem::drop(flags);
         if writes { (match host.write_ledgers(at, locked) { __nikaia_result => __nikaia_result? }); }
         if at == 0 && !host.tests_build() { (match host.write_publishable() { __nikaia_result => __nikaia_result? }); }
         if at == 0 {

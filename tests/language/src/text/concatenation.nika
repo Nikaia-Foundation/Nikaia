@@ -1,6 +1,6 @@
 // `a + b` where one side is text (ADR-081): every shape a program can write
 // concatenates. What a `+` lowers to and what the checker says is
-// `crates/nikaia/tests/concatenation.rs`.
+// `crates/nikaia/tests/it/concatenation.rs`.
 
 // All four shapes, run. Three of them did not compile at all.
 test "every shape concatenates and prints" {

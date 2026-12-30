@@ -1336,6 +1336,10 @@ impl CheckState {
                     finding.labels.push(label);
                 },
             }
+            if used.at >= taken.from && used.at < taken.at {
+                self.flow.kept_moves.push((taken.from, taken.at, finding));
+                continue;
+            }
             found.push_in(finding, nikaia_std::block::place::Block);
         }
         for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); }
@@ -1875,7 +1879,8 @@ impl CheckState {
         if others.contains(nikaia_std::index::as_text(&root)) { return; }
         self.flow.clones.retain(|held| { held.node != node });
         let what: String = nikaia_std::index::or(dotted_path(world, receiver), || root.into());
-        self.a_needless_clone(&check_span_at(world, value, span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 73 + nikaia_std::block::room(__nikaia_f0), "`{}` is only lent to this call: `.clone()` copies it only to lend the copy.", __nikaia_f0), vec![String::from("A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).")], String::from("Delete `.clone()`."), clone_deleted(world, value, receiver));
+        let copy = CheckViewedCopy { node, bound: -1, span: check_span_at(world, value, span), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 73 + nikaia_std::block::room(__nikaia_f0), "`{}` is only lent to this call: `.clone()` copies it only to lend the copy.", __nikaia_f0), note: String::from("A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2)."), help: String::from("Delete `.clone()`."), edit: clone_deleted(world, value, receiver) };
+        if others.is_empty() { self.a_viewed_copy_said(copy); } else { self.flow.viewed_copies.push(copy); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

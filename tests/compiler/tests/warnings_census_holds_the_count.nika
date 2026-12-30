@@ -36,9 +36,9 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain(repo)
 	let script = f"{root()}/scripts/warnings.nika"
-	let one = "fn f(s: ref String) -> i64 {\n\treturn s.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\")}\")\n}\n"
-	let two = "fn f(s: ref String) -> i64 {\n\treturn s.len()\n}\n\nfn g(s: ref String) -> i64 {\n\treturn s.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\") + g(\"y\")}\")\n}\n"
-	let none = "fn f(s: String) -> i64 {\n\treturn s.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\")}\")\n}\n"
+	let one = "fn f(s: ref String) -> i64 {\n\treturn s.bytes.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\")}\")\n}\n"
+	let two = "fn f(s: ref String) -> i64 {\n\treturn s.bytes.len()\n}\n\nfn g(s: ref String) -> i64 {\n\treturn s.bytes.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\") + g(\"y\")}\")\n}\n"
+	let none = "fn f(s: String) -> i64 {\n\treturn s.bytes.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\")}\")\n}\n"
 	fs::write("b.nika", tmp, one)
 	fs::write("p.nika", tmp, one)
 	fs::write("p.stderr", tmp, "")
@@ -57,7 +57,7 @@ fn main() throws {
 	print(fs::read_to_string("docs/warnings.baseline", tmp))
 	fs::create_dir("pkg/src", tmp; recursive: true)
 	fs::write("pkg/nikaia.toml", tmp, "[package]\nname = \"pkg\"\n")
-	fs::write("pkg/src/x.nika", tmp, "pub fn f(s: ref String) -> i64 {\n\treturn s.len()\n}\n")
+	fs::write("pkg/src/x.nika", tmp, "pub fn f(s: ref String) -> i64 {\n\treturn s.bytes.len()\n}\n")
 	fs::write("pkg/src/y.nika", tmp, "pub fn g() -> i64 {\n\treturn 1\n}\n")
 	println("a package's file staged, a warning in its other file:")
 	census(nikaia, script, tmp, ["pkg/src/y.nika"])
@@ -67,7 +67,7 @@ fn main() throws {
 	fs::write("claims/src/x.nika", tmp, claim)
 	println("a package that keeps its unproved claims:")
 	census(nikaia, script, tmp, ["claims/src/x.nika"])
-	fs::write("claims/src/x.nika", tmp, claim + "\npub fn g(s: ref String) -> i64 {\n\treturn s.len()\n}\n")
+	fs::write("claims/src/x.nika", tmp, claim + "\npub fn g(s: ref String) -> i64 {\n\treturn s.bytes.len()\n}\n")
 	println("another warning in it:")
 	census(nikaia, script, tmp, ["claims/src/x.nika"])
 	fs::write("docs/warnings.baseline", tmp, "crates/nikaia-compiler/src/c.nika NK1261 2\n")

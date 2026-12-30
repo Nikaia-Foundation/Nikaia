@@ -1,6 +1,6 @@
 // A channel is `std`'s, and only bounded (ADR-149, Part II 12.5): what a
 // program reads from one. What it lowers to and what is refused is
-// `crates/nikaia/tests/channels.rs`.
+// `crates/nikaia/tests/it/channels.rs`.
 
 use std::channel
 

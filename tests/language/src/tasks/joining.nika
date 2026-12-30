@@ -1,7 +1,7 @@
 // A block that joins on the executor pauses, and its branches travel in the
 // function's own channel (ADR-292): what an `async` group and `select` compute. The
 // `sync` column, what they lower to, a failure that leaves `main` and what
-// `rustc` says stay in `crates/nikaia/tests/joining.rs`.
+// `rustc` says stay in `crates/nikaia/tests/it/joining.rs`.
 
 fn joining_twice(n: i64) -> i64 {
     return n * 2

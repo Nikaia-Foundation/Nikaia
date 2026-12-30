@@ -1,6 +1,6 @@
 // A number takes the type its uses ask for, and this compiler decides it
 // (ADR-285): what such programs compute. What the generated `let` says and what
-// is refused is `crates/nikaia/tests/numbers_by_use.rs`.
+// is refused is `crates/nikaia/tests/it/numbers_by_use.rs`.
 
 // **An index is a use** (D2): `v[i].push(x)` over a bare `let i = 0` was
 // `rustc`'s *type annotations needed* (issue #177), because `index::at` takes

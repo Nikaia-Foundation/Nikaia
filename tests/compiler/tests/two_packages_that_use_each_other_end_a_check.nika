@@ -1,0 +1,40 @@
+// Two packages that use each other, each with a directory of its own (ADR-286
+// D42): what a directory says of its dependency is asked in a circle, and
+// `nikaia check` of an app that uses one of them still ends.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn package(tmp: String, name: String, needs: String, source: String) throws {
+	let dir = f"{tmp}/{name}"
+	process::command("mkdir", ["-p", f"{dir}/src/d"]).run()
+	fs::write(
+		f"{dir}/nikaia.toml",
+		fs::Root::Anywhere,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[dependencies]\n{needs} = {{ path = \"../{needs}\" }}\n",
+	)
+	let file = if name == "app" { "main" } else { "lib" }
+	fs::write(f"{dir}/src/{file}.nika", fs::Root::Anywhere, source)
+	fs::write(
+		f"{dir}/src/d/d.nika",
+		fs::Root::Anywhere,
+		"pub fn v() -> i64 { return 1 }\n",
+	)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	package(at, "a", "b", "use d\nuse b\n\npub fn go() -> i64 { return d::v() }\n")
+	package(at, "b", "a", "use d\nuse a\n\npub fn go() -> i64 { return d::v() }\n")
+	package(at, "app", "a", "use a\nuse d\n\nfn main() throws {\n\tprintln(a::go() + d::v())\n}\n")
+	let ran = process::command(toolchain(), ["check"]).dir(f"{at}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(at, "TMP")) }
+}

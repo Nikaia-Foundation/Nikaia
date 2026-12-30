@@ -1,6 +1,6 @@
 // `else if` (ADR-132): an `else` whose block holds exactly one `if`, so the
 // chain is an `if` inside an `if` and every link answers for its own range.
-// How the chain is parsed and lowered is `crates/nikaia/tests/else_if.rs`.
+// How the chain is parsed and lowered is `crates/nikaia/tests/it/else_if.rs`.
 
 // **A three-link chain's value, run** (D1, and §5's third step).
 //

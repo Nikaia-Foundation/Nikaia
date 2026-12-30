@@ -1224,11 +1224,17 @@ fn comptime_piece(
 				comptime_reach_declared(words, method.node, reads)
 			}
 		},
+		// An `extern` block is reached by the names it declares, and a run that
+		// calls none holds no part of it (ADR-321 D14). `extern` itself, which
+		// no name can be, keeps a block that declares nothing out.
 		Item::Extern { declarations, opaque, .. } => {
+			names.push("extern")
 			for declared in declarations {
+				names.push(words.resolve(declared.node.name).clone())
 				comptime_reach_declared(words, declared.node, reads)
 			}
 			for kind in opaque {
+				names.push(words.resolve(kind.node.name).clone())
 				comptime_reach_symbol(words, kind.node.released_by, reads)
 			}
 		},
@@ -1343,8 +1349,7 @@ fn comptime_grammar_reached(
 /// **Whether a unit is part of a run** (#4202): it keeps a piece that is not
 /// a `use` line. A unit whose kept pieces are only `use` lines declares
 /// nothing the run reaches, and the files that read an import name it
-/// themselves; an `extern` block keeps its unit, since its declarations are
-/// the package's entries.
+/// themselves.
 pub fn comptime_unit_carries(pieces: ref Vec[ComptimePiece], kept: ref Vec[bool]) -> bool sync {
 	for at in 0..<pieces.len() {
 		if at < kept.len() && kept[at] && !pieces[at].import {
