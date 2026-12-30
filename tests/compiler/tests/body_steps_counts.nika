@@ -67,7 +67,7 @@ fn main() throws {
 	fs::write(
 		"scripts/body-steps.txt",
 		tmp,
-		"construct Expr::Call old\nconstruct Expr::Null old\nconstruct Stmt::Break old\nfile ast.nika none -\nfile check_facts.nika none -\nfile owns.nika tree 30\nfile types.nika tree 17\nlater moved old\nlimit construct 3\nlimit later 1\nlimit table 2\nlimit walk 1\ntable kinds old\ntable moved old\nwalk types.nika walk_all old\n",
+		"construct Expr::Call old\nconstruct Expr::Null old\nconstruct Stmt::Break old\nfile ast.nika none -\nfile check_facts.nika none -\nfile owns.nika tree 30\nfile types.nika tree 17\nlater moved old\nlimit construct 3\nlimit later 1\nlimit table 2\nlimit unproved 3\nlimit walk 1\ntable kinds old\ntable moved old\nunproved construct Expr::Call old\nunproved construct Expr::Null old\nunproved construct Stmt::Break old\nwalk types.nika walk_all old\n",
 	)
 	steps(tmp, [])
 	// The walk is gone, and with it its line and its place in the limit.

@@ -11,7 +11,7 @@
 | H. Facts the type check reads that are worked out later | 1 | 0 | 35 |
 | I. Function bodies in this repository written by the old emitter | 2 | 0 | 45 |
 | J. Traced defects of this family still open | 0 | 0 | 35 |
-| K. Table entries and emitter forms without a proof | counted from step 6 on | 0 | 51 |
+| K. Table entries and emitter forms without a proof | 3 | 0 | 51 |
 | L. Instructions of `nikaia check` on kani, spec-coverage and strategy-search | not measured | below today | 48 |
 --check -> 0
 body-steps: 2 tables, 4 files: current, 1 lines are done, --refresh drops them
@@ -29,5 +29,9 @@ later moved old
 limit construct 3
 limit later 1
 limit table 2
+limit unproved 3
 table kinds old
 table moved old
+unproved construct Expr::Call old
+unproved construct Expr::Null old
+unproved construct Stmt::Break old

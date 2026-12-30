@@ -27,12 +27,21 @@
 //                           file of steps 15 to 22 reads. H
 //     silent NAME           a line of `std` that does not say what its result
 //                           looks into. F
+//     unproved NAME         an obligation without a proof (D11). K
 //
-// and four kinds that are no pieces: `view-type NAME` (a type of `std` that is
+// The obligations are not looked up, they follow from what is there:
+// `construct ENUM::NAME` for each construct (its rows mean what the
+// specification says), `theorem accepted-never-stuck` once
+// (docs/formal-semantics.md, *The theorem*), `form KIND` for each kind of row
+// and `form proven::NAME` for each operation that drops a check (the Rust
+// written does what the row says). A new construct or form is a new obligation.
+//
+// and five kinds that are no pieces: `view-type NAME` (a type of `std` that is
 // a view though no `ref` is written in it), `defect NUMBER KIND` (J, `ownership`
 // or `types`), `measured LETTER FIGURE...` (E and L, which are too dear to count
-// on every push), `limit KIND N` (at most N lines of the kind may say `old`)
-// and `built STEP` (the step is done: no piece may name it).
+// on every push), `limit KIND N` (at most N lines of the kind may say `old`),
+// `built STEP` (the step is done: no piece may name it) and `proved NAME WHERE`
+// (the obligation is proved in the file WHERE, so it is none any more).
 //
 // `--check` compares the sources with the list and asks nothing else, no GitHub
 // either. A piece the list does not have is refused: the change either does
@@ -68,7 +77,7 @@ fn steps_list() -> String {
 
 // The kinds that name a piece of the old kind.
 fn steps_kinds() -> Vec[String] {
-	return ["construct", "file", "later", "silent", "table", "walk"]
+	return ["construct", "file", "later", "silent", "table", "unproved", "walk"]
 }
 
 // One line of the list, or one thing found in the sources.
@@ -85,6 +94,7 @@ struct Listed {
 	defects: Vec[Piece],
 	measured: Vec[Piece],
 	limits: Vec[Piece],
+	proved: Vec[Piece],
 	built: Vec[String],
 	// A line that is none of these, with what is wrong about it.
 	wrong: Vec[String],
@@ -381,6 +391,27 @@ fn steps_ledger(views: ref Vec[String]) -> Vec[String] throws {
 	return out
 }
 
+// What has to be proved (D11): one obligation for each construct, one for the
+// theorem, and one for each form the emitter writes. The forms are the kinds
+// of row and the operations that drop a check.
+fn steps_obligations(sources: ref Vec[Source]) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for name in steps_constructs(sources) { out.push(f"construct {name}") }
+	let kinds = steps_members(steps_lines_of(sources, "rows.nika"), "pub enum RowKind {")
+	if kinds.len() > 0 { out.push("theorem accepted-never-stuck") }
+	for member in kinds {
+		if steps_capital(member) { out.push(f"form {steps_word(member)}") }
+	}
+	let file = "crates/unsafe/proven-index/src/lib.rs"
+	if fs::exists(file, fs::Root::Dir(".")) {
+		for line in fs::read_to_string(file, fs::Root::Dir(".")).lines() {
+			let rest = line.strip_prefix("pub unsafe fn ") ?? continue
+			out.push(f"form proven::{steps_word(rest)}")
+		}
+	}
+	return out
+}
+
 // Every function with a body in the repository (I): all of them are written
 // by the old emitter until step 45 begins.
 fn steps_bodies() -> i64 throws {
@@ -408,6 +439,7 @@ fn steps_read_list() -> Listed throws {
 		defects: [],
 		measured: [],
 		limits: [],
+		proved: [],
 		built: [],
 		wrong: [],
 	}
@@ -440,6 +472,13 @@ fn steps_read_list() -> Listed throws {
 		}
 		if kind == "limit" {
 			list.limits.push(piece)
+			continue
+		}
+		if kind == "proved" {
+			if !path::is_below(owner) || !fs::exists(owner, fs::Root::Dir(".")) {
+				list.wrong.push(f"{line}: there is no file `{owner}` with the proof")
+			}
+			list.proved.push(piece)
 			continue
 		}
 		if !steps_kinds().contains(kind) {
@@ -480,6 +519,11 @@ fn steps_found(sources: ref Vec[Source], list: ref Listed) -> Vec[Piece] throws 
 	for name in steps_tables(sources) { names.push(("table", name)) }
 	for name in steps_later(sources, list) { names.push(("later", name)) }
 	for name in steps_ledger(list.views) { names.push(("silent", name)) }
+	for name in steps_obligations(sources) {
+		if !list.proved.iter().any(fn(piece) { piece.name == name }) {
+			names.push(("unproved", name))
+		}
+	}
 	for piece in list.pieces {
 		if piece.kind != "walk" { continue }
 		let (file, function) = piece.name.split_once(" ") ?? ("", "")
@@ -524,6 +568,7 @@ fn steps_said(piece: ref Piece) -> String {
 	if piece.kind == "silent" {
 		return f"`{name}` in std.contracts does not say what its result looks into"
 	}
+	if piece.kind == "unproved" { return f"nothing proves `{name}`" }
 	let (file, role) = name.split_once(" ") ?? (name, "")
 	if role == "tree" { return f"{file} reads a body as a tree" }
 	return f"{file} is a new source and reads no body"
@@ -577,6 +622,7 @@ fn steps_write(found: ref Vec[Piece], list: ref Listed, step: String) throws {
 	for name in list.views { lines.push(f"view-type {name}") }
 	for d in list.defects { lines.push(f"defect {d.name} {d.owner}") }
 	for m in list.measured { lines.push(f"measured {m.name} {m.owner}") }
+	for p in list.proved { lines.push(f"proved {p.name} {p.owner}") }
 	for name in list.built { lines.push(f"built {name}") }
 	for kind in steps_kinds() {
 		let old = steps_old(found, kind)
@@ -627,7 +673,7 @@ fn steps_print(found: ref Vec[Piece], list: ref Listed, sources: ref Vec[Source]
 	println(f"| H. Facts the type check reads that are worked out later | {steps_count(found, "later")} | 0 | 35 |")
 	println(f"| I. Function bodies in this repository written by the old emitter | {steps_bodies()} | 0 | 45 |")
 	println(f"| J. Traced defects of this family still open | {list.defects.len()} | 0 | 35 |")
-	println("| K. Table entries and emitter forms without a proof | counted from step 6 on | 0 | 51 |")
+	println(f"| K. Table entries and emitter forms without a proof | {steps_count(found, "unproved")} | 0 | 51 |")
 	println(f"| L. Instructions of `nikaia check` on kani, spec-coverage and strategy-search | {steps_measured(list, "L")} | below today | 48 |")
 }
 

@@ -11,7 +11,7 @@
 | H. Facts the type check reads that are worked out later | 0 | 0 | 35 |
 | I. Function bodies in this repository written by the old emitter | 0 | 0 | 45 |
 | J. Traced defects of this family still open | 2 | 0 | 35 |
-| K. Table entries and emitter forms without a proof | counted from step 6 on | 0 | 51 |
+| K. Table entries and emitter forms without a proof | 0 | 0 | 51 |
 | L. Instructions of `nikaia check` on kani, spec-coverage and strategy-search | not measured | below today | 48 |
  -> 0
 | Number | Today | Goal | Reached with step |
@@ -26,5 +26,5 @@
 | H. Facts the type check reads that are worked out later | 0 | 0 | 35 |
 | I. Function bodies in this repository written by the old emitter | 0 | 0 | 45 |
 | J. Traced defects of this family still open | 1 | 0 | 35 |
-| K. Table entries and emitter forms without a proof | counted from step 6 on | 0 | 51 |
+| K. Table entries and emitter forms without a proof | 0 | 0 | 51 |
 | L. Instructions of `nikaia check` on kani, spec-coverage and strategy-search | 7 M, 8 M, 9 M | below today | 48 |

@@ -1,0 +1,83 @@
+// scripts/body-steps.nika counts what has to be proved and is not (K): one line
+// per construct, one for the theorem, one per form of the emitter (#6162,
+// ADR-body-steps-v1 D11). A proof takes its line away, and a new construct
+// without one is refused.
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test, else the one built in the checkout.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+// One run of scripts/body-steps.nika in the folder TMP.
+fn steps(tmp: ref fs::Root, args: Vec[String]) throws {
+	let repo = root()
+	let mut all: Vec[String] = ["run", f"{repo}/scripts/body-steps.nika"]
+	if args.len() > 0 { all.push("--") }
+	for a in args { all.push(a.clone()) }
+	let ran = process::command(toolchain(repo), all).dir(tmp.path().to_text()).run()
+	println(f"{args.join(" ")} -> {ran.code}")
+	if !ran.stdout.is_empty() { println(ran.stdout.trim_end()) }
+	if !ran.stderr.is_empty() { println(ran.stderr.trim_end()) }
+}
+
+fn folder() -> fs::Root throws {
+	let tmp = fs::scratch()
+	fs::create_dir("crates/nikaia-compiler/src", tmp; recursive: true)
+	fs::create_dir("crates/nikaia-std", tmp; recursive: true)
+	fs::create_dir("scripts", tmp)
+	return tmp
+}
+
+// The lines of the list, and K in the table.
+fn shown(tmp: ref fs::Root) throws {
+	println(fs::read_to_string("scripts/body-steps.txt", tmp).trim_end())
+	let ran = process::command(
+		toolchain(root()),
+		["run", f"{root()}/scripts/body-steps.nika"],
+	).dir(tmp.path().to_text()).run()
+	for line in ran.stdout.lines() {
+		if line.starts_with("| K.") { println(line) }
+	}
+}
+
+fn main() throws {
+	let tmp = folder()
+	let src = "crates/nikaia-compiler/src"
+	fs::write(f"{src}/ast.nika", tmp, "pub enum UnaryOp {\n\tNeg,\n}\n")
+	fs::write(
+		f"{src}/rows.nika",
+		tmp,
+		"pub enum RowKind {\n\t/// A new value.\n\tMake,\n\tUse,\n}\n",
+	)
+	fs::create_dir("crates/unsafe/proven-index/src", tmp; recursive: true)
+	fs::write(
+		"crates/unsafe/proven-index/src/lib.rs",
+		tmp,
+		"pub unsafe fn mul<T: Whole>(a: T, b: T) -> T {\n}\n",
+	)
+	steps(tmp, ["--check"])
+	steps(tmp, ["--add", "51"])
+	shown(tmp)
+	// One is proved: its line goes, and the number falls.
+	let list = fs::read_to_string("scripts/body-steps.txt", tmp)
+	fs::write("scripts/body-steps.txt", tmp, f"{list}proved form Make docs/make.md\n")
+	steps(tmp, ["--check"])
+	fs::create_dir("docs", tmp)
+	fs::write("docs/make.md", tmp, "the proof")
+	steps(tmp, ["--refresh"])
+	shown(tmp)
+	// A new construct has to be proved too.
+	fs::write(f"{src}/ast.nika", tmp, "pub enum UnaryOp {\n\tNeg,\n\tNot,\n}\n")
+	steps(tmp, ["--check"])
+}
