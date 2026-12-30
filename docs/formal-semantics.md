@@ -466,7 +466,8 @@ The owner (#796, question 3, 2026-11-30): a **proof of concept** of level 2,
 for three constructs only, `*` with its stop on overflow, `while` and `match`
 (*The same three constructs, three ways*): the rules as pure Nikaia functions,
 each citing its Part I section, run against that section's examples ("A formal
-semantics in Nikaia, as a proof of concept", #3006). The prose stays normative;
-a rule that disagrees with it is a finding. Whether the work goes further, the
+semantics in Nikaia, as a proof of concept", #3006). It is the package
+`packages/semantics`, run by `nikaia test --project packages/semantics`. The prose
+stays normative; a rule that disagrees with it is a finding. Whether the work goes further, the
 other levels, a notation for `STYLE.md` and whether a proof assistant may enter
 the repository are decided after its findings.

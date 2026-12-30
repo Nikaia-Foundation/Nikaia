@@ -1,0 +1,46 @@
+// `match` with `else` (Part I 3.4): the section's first example, run by
+// Nikaia and by the rules of `packages/semantics`. The section's other
+// examples match an enum, a tuple, a text or a `T?`, which the three
+// constructs do not hold.
+use semantics
+
+fn says(text: String) -> semantics::Expr {
+	return semantics::Expr::Print([semantics::Part::Text(text)])
+}
+
+fn arm(on: i64?, body: semantics::Expr) -> semantics::Arm {
+	return semantics::Arm { on: on, body: body }
+}
+
+/// `let value = N`, then the example's `match value { … }`.
+fn example(value: i64, arms: Vec[semantics::Arm]) -> String {
+	let program = [
+		semantics::Stmt::Let { name: "value", value: semantics::Expr::Number(value) },
+		semantics::Stmt::Run(semantics::Expr::Match {
+			subject: semantics::Expr::Name("value"),
+			arms: arms,
+		}),
+	]
+	return semantics::run_shown(program).join("\n")
+}
+
+fn arms() -> Vec[semantics::Arm] {
+	return [
+		arm(1, says("One")),
+		arm(2, says("Two")),
+		arm(null, says("Something else")),
+	]
+}
+
+fn main() throws {
+	for value in [2, 1, 7] {
+		match value {
+			1 => println("One"),
+			2 => println("Two"),
+			else => println("Something else"),
+		}
+		println(f"means: {example(value, arms())}")
+	}
+	// Without its `else` the compiler refuses it (`NK1151`); no rule applies.
+	println(example(7, [arm(1, says("One"))]))
+}
