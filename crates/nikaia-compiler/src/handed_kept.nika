@@ -1,0 +1,419 @@
+// crates/nikaia-compiler/src/handed_kept.nika
+//
+// **A unit's whole proof as text** (ADR-100 D8, #5143): `lower-std` keeps it
+// with what the ledger asks of the proof (`prove_kept.nika`), so that the
+// check of a unit takes a kept proof as it takes one made in the same run
+// (`handed_proof.nika`). What the proof publishes and the result summaries
+// stand before it in the kept text and are handed in here.
+
+use std::collections
+use std::text
+
+/// **The whole proof written**: a line per answer, each word escaped
+/// (`bf_word`). "" where the check could not take it (`handed_holds`), and
+/// where it holds findings: a unit with one is rare, and its check proves it
+/// again.
+pub fn handed_whole_text(whole: ref HandedWhole) -> String {
+	let proved = whole.proved
+	if !whole.walk.settled || !proved.findings.is_empty() {
+		return ""
+	}
+	let c = whole.walk.counts
+	let mut out = f"counts {c.second_queries} {c.divisor_queries} {c.loop_claims} {c.loop_queries} {c.loops_searched} {c.loops_read} {c.loops_unfound}\n"
+	for (node, invariant) in whole.walk.invariants {
+		bf_list(out, "invariant", [f"{node}", invariant.clone()])
+	}
+	for ((a, b), how) in proved.held {
+		let mut line = [f"{a}", f"{b}"]
+		hk_held(line, how)
+		bf_list(out, "held", line)
+	}
+	for (key, checks) in proved.entries {
+		let mut line = [key.clone()]
+		hk_checks(line, checks)
+		bf_list(out, "entry", line)
+	}
+	for ((from, to), how) in proved.reaches {
+		let mut line = [from.clone(), to.clone()]
+		hk_reach(line, how)
+		bf_list(out, "reach", line)
+	}
+	for ((a, b), claim) in proved.std_claims {
+		bf_list(out, "std", [f"{a}", f"{b}", claim.clone()])
+	}
+	for ((at, name), one) in proved.outside {
+		bf_list(out, "outside", [
+			f"{at}",
+			name.clone(),
+			f"{one.at}",
+			one.written.clone(),
+			one.name.clone(),
+			one.source.clone(),
+			f"{one.proved}",
+			f"{one.guard_at}",
+			one.guard.clone(),
+			f"{one.operation}",
+			f"{one.stated}",
+			one.within.clone(),
+			f"{one.site}",
+			f"{one.base}",
+			f"{one.by_ranges}",
+		])
+	}
+	for (at, one) in proved.raw_paths {
+		let mut line = [f"{at}", f"{one.root}", f"{one.helps.len()}"]
+		for help in one.helps {
+			line.push(help.clone())
+		}
+		bf_list(out, "raw", line)
+	}
+	return out
+}
+
+/// What [`handed_whole_text`] wrote, read back, with what the proof
+/// `published` and its `summaries`; `null` where `text` is not one.
+pub fn handed_whole_of_text(
+	text: String,
+	published: ref collections::BTreeMap[String, Published],
+	summaries: ref collections::BTreeMap[String, Ensured],
+) -> HandedWhole? {
+	let mut invariants: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let mut counts: HandedCounts? = null
+	let mut out = CheckWalkedProved {
+		findings: [],
+		held: collections::BTreeMap(),
+		entries: collections::BTreeMap(),
+		reaches: collections::BTreeMap(),
+		published: published.clone(),
+		std_claims: collections::BTreeMap(),
+		outside: collections::BTreeMap(),
+		raw_paths: collections::BTreeMap(),
+		summaries: summaries.clone(),
+	}
+	for written in text.lines() {
+		let mut line = HkLine::of(written)
+		let tag = line.word() ?? return null
+		if tag == "counts" {
+			counts = HandedCounts {
+				second_queries: line.number() ?? return null,
+				divisor_queries: line.number() ?? return null,
+				loop_claims: line.number() ?? return null,
+				loop_queries: line.number() ?? return null,
+				loops_searched: line.number() ?? return null,
+				loops_read: line.number() ?? return null,
+				loops_unfound: line.number() ?? return null,
+			}
+		} else if tag == "invariant" {
+			let node = line.number() ?? return null
+			invariants.insert(node, line.word() ?? return null)
+		} else if tag == "held" {
+			let a = line.number() ?? return null
+			let b = line.number() ?? return null
+			out.held.insert((a, b), line.held() ?? return null)
+		} else if tag == "entry" {
+			let key = line.word() ?? return null
+			out.entries.insert(key, line.checks() ?? return null)
+		} else if tag == "reach" {
+			let from = line.word() ?? return null
+			let to = line.word() ?? return null
+			out.reaches.insert((from, to), line.reach() ?? return null)
+		} else if tag == "std" {
+			let a = line.number() ?? return null
+			let b = line.number() ?? return null
+			out.std_claims.insert((a, b), line.word() ?? return null)
+		} else if tag == "outside" {
+			let at = line.number() ?? return null
+			let name = line.word() ?? return null
+			out.outside.insert((at, name), line.outside() ?? return null)
+		} else if tag == "raw" {
+			let at = line.number() ?? return null
+			let root = line.number() ?? return null
+			out.raw_paths.insert(at, RawPathCheck { root: root, helps: line.words() ?? return null })
+		} else {
+			return null
+		}
+		if !line.is_over() {
+			return null
+		}
+	}
+	return HandedWhole {
+		proved: out,
+		walk: HandedWalk { settled: true, invariants: invariants, counts: counts ?? return null },
+	}
+}
+
+fn hk_held(mut line: Vec[String], how: ref ClaimHeld) {
+	match how {
+		ClaimHeld::ByTheTest => line.push("test"),
+		ClaimHeld::Proved => line.push("proved"),
+		ClaimHeld::Precondition(name, calls) => {
+			line.push("precondition")
+			line.push(name.clone())
+			line.push(f"{calls}")
+		}
+		ClaimHeld::AtRunTime(why) => {
+			line.push("run")
+			line.push(why.clone())
+		}
+		ClaimHeld::Refused => line.push("refused"),
+		ClaimHeld::ProvedThrough(through) => {
+			line.push("through")
+			line.push(through.clone())
+		}
+	}
+}
+
+fn hk_reach(mut line: Vec[String], how: ref CallReach) {
+	match how {
+		CallReach::Proved => line.push("proved"),
+		CallReach::Checked(checks) => {
+			line.push("checked")
+			hk_checks(line, checks)
+		}
+		CallReach::Through(names, checks) => {
+			line.push("through")
+			line.push(f"{names.len()}")
+			for name in names {
+				line.push(name.clone())
+			}
+			hk_checks(line, checks)
+		}
+	}
+}
+
+/// How many checks, and each: its condition, what it says, whether it has a
+/// message and that, how many operands and those.
+fn hk_checks(mut line: Vec[String], checks: ref Vec[PreconditionCheck]) {
+	line.push(f"{checks.len()}")
+	for check in checks {
+		line.push(check.rust.clone())
+		line.push(check.written.clone())
+		line.push(f"{check.message != null}")
+		line.push(check.message?.clone() ?? "")
+		line.push(f"{check.operands.len()}")
+		for (name, value) in check.operands {
+			line.push(name.clone())
+			line.push(value.clone())
+		}
+	}
+}
+
+/// A line of the text, read a word at a time.
+struct HkLine {
+	left: Vec[String],
+}
+
+impl HkLine {
+	fn of(line: String) -> HkLine {
+		let mut left: Vec[String] = line.split(" ").map(fn(word) { bf_unword(word) }).collect()
+		left.reverse()
+		return HkLine { left: left }
+	}
+
+	fn is_over(ref self) -> bool {
+		return self.left.is_empty()
+	}
+
+	fn word(ref mut self) -> String? {
+		return self.left.pop()
+	}
+
+	fn number(ref mut self) -> i64? {
+		let word = self.word() ?? return null
+		return text::parse_i64(word)
+	}
+
+	fn flag(ref mut self) -> bool? {
+		let word = self.word() ?? return null
+		return match word {
+			"true" => true,
+			"false" => false,
+			else => null,
+		}
+	}
+
+	/// A count and as many words.
+	fn words(ref mut self) -> Vec[String]? {
+		let count = self.number() ?? return null
+		let mut out: Vec[String] = []
+		for _ in 0..<count {
+			out.push(self.word() ?? return null)
+		}
+		return out
+	}
+
+	fn held(ref mut self) -> ClaimHeld? {
+		let kind = self.word() ?? return null
+		if kind == "test" {
+			return ClaimHeld::ByTheTest
+		}
+		if kind == "proved" {
+			return ClaimHeld::Proved
+		}
+		if kind == "refused" {
+			return ClaimHeld::Refused
+		}
+		let said = self.word() ?? return null
+		if kind == "run" {
+			return ClaimHeld::AtRunTime(said)
+		}
+		if kind == "through" {
+			return ClaimHeld::ProvedThrough(said)
+		}
+		if kind == "precondition" {
+			return ClaimHeld::Precondition(said, self.number() ?? return null)
+		}
+		return null
+	}
+
+	fn reach(ref mut self) -> CallReach? {
+		let kind = self.word() ?? return null
+		if kind == "proved" {
+			return CallReach::Proved
+		}
+		if kind == "checked" {
+			return CallReach::Checked(self.checks() ?? return null)
+		}
+		if kind == "through" {
+			let names = self.words() ?? return null
+			return CallReach::Through(names, self.checks() ?? return null)
+		}
+		return null
+	}
+
+	fn checks(ref mut self) -> Vec[PreconditionCheck]? {
+		let count = self.number() ?? return null
+		let mut out: Vec[PreconditionCheck] = []
+		for _ in 0..<count {
+			let rust = self.word() ?? return null
+			let written = self.word() ?? return null
+			let has_message = self.flag() ?? return null
+			let said = self.word() ?? return null
+			let mut message: String? = null
+			if has_message {
+				message = said
+			}
+			let many = self.number() ?? return null
+			let mut operands: Vec[(String, String)] = []
+			for _ in 0..<many {
+				let name = self.word() ?? return null
+				operands.push((name, self.word() ?? return null))
+			}
+			out.push(PreconditionCheck {
+				rust: rust,
+				written: written,
+				message: message,
+				operands: operands,
+			})
+		}
+		return out
+	}
+
+	fn outside(ref mut self) -> OutsideIndex? {
+		return OutsideIndex {
+			at: self.number() ?? return null,
+			written: self.word() ?? return null,
+			name: self.word() ?? return null,
+			source: self.word() ?? return null,
+			proved: self.flag() ?? return null,
+			guard_at: self.number() ?? return null,
+			guard: self.word() ?? return null,
+			operation: self.flag() ?? return null,
+			stated: self.flag() ?? return null,
+			within: self.word() ?? return null,
+			site: self.number() ?? return null,
+			base: self.number() ?? return null,
+			by_ranges: self.flag() ?? return null,
+		}
+	}
+}
+
+/// A whole proof that says nothing.
+fn hk_nothing() -> HandedWhole {
+	return HandedWhole {
+		proved: CheckWalkedProved {
+			findings: [],
+			held: collections::BTreeMap(),
+			entries: collections::BTreeMap(),
+			reaches: collections::BTreeMap(),
+			published: collections::BTreeMap(),
+			std_claims: collections::BTreeMap(),
+			outside: collections::BTreeMap(),
+			raw_paths: collections::BTreeMap(),
+			summaries: collections::BTreeMap(),
+		},
+		walk: HandedWalk {
+			settled: true,
+			invariants: collections::BTreeMap(),
+			counts: handed_counts(ProverState::fresh()),
+		},
+	}
+}
+
+test "a unit's whole proof reads back as it was written" {
+	let mut whole = hk_nothing()
+	whole.walk.counts.loops_read = 7
+	whole.walk.invariants.insert(12, "i <= xs.len()")
+	whole.proved.held.insert((1, 2), ClaimHeld::ByTheTest)
+	whole.proved.held.insert((1, 3), ClaimHeld::Proved)
+	whole.proved.held.insert((2, -1), ClaimHeld::Precondition("a::f", 3))
+	whole.proved.held.insert((3, 0), ClaimHeld::AtRunTime("a \\ b\nc"))
+	whole.proved.held.insert((4, 0), ClaimHeld::Refused)
+	whole.proved.held.insert((5, 0), ClaimHeld::ProvedThrough(""))
+	let bare = PreconditionCheck { rust: "x > 0", written: "", message: null, operands: [] }
+	let told = PreconditionCheck {
+		rust: "y > 0",
+		written: "precondition of `f`",
+		message: "",
+		operands: [("y", "(y) as i128"), ("", "")],
+	}
+	whole.proved.entries.insert("f", [bare.clone(), told.clone()])
+	whole.proved.entries.insert("g", [])
+	whole.proved.reaches.insert(("main", "f(1)"), CallReach::Proved)
+	whole.proved.reaches.insert(("main", "f(2)"), CallReach::Checked([told.clone()]))
+	whole.proved.reaches.insert(
+		("main", "g(3)"),
+		CallReach::Through(["self", "n"], [bare.clone(), told.clone()]),
+	)
+	whole.proved.std_claims.insert((8, 9), "not empty")
+	whole.proved.outside.insert((4, "month"), OutsideIndex {
+		at: 4,
+		written: "names[month]",
+		name: "month",
+		source: "io::read_to_string",
+		proved: true,
+		guard_at: -1,
+		guard: "",
+		operation: false,
+		stated: true,
+		within: "0..2^62",
+		site: -1,
+		base: 31,
+		by_ranges: false,
+	})
+	whole.proved.raw_paths.insert(6, RawPathCheck { root: 0, helps: ["a b", ""] })
+	whole.proved.published.insert("f", Published::nothing())
+	let text = handed_whole_text(whole)
+	let back = handed_whole_of_text(text, whole.proved.published, whole.proved.summaries)
+	assert(back != null)
+	match back {
+		null => {}
+		read => {
+			assert(read == whole)
+			assert(handed_whole_text(read) == text)
+		}
+	}
+}
+
+test "a proof the check could not take is not written, and a cut text is none" {
+	let mut whole = hk_nothing()
+	let text = handed_whole_text(whole)
+	let published = whole.proved.published.clone()
+	let summaries = whole.proved.summaries.clone()
+	assert(handed_whole_of_text(text, published, summaries) != null)
+	assert(handed_whole_of_text("", published, summaries) == null)
+	assert(handed_whole_of_text(f"{text}held 1 2\n", published, summaries) == null)
+	assert(handed_whole_of_text(f"{text}std 1 2 a b\n", published, summaries) == null)
+	whole.walk.settled = false
+	assert(handed_whole_text(whole) == "")
+}

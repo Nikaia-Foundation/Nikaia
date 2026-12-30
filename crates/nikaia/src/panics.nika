@@ -106,13 +106,17 @@ pub fn panics_kept_none() -> KeptSummaries {
 /// Give every function of this package its `panics`; a unit `proved_as`
 /// names is lowered as that parse, which takes the unit's proof
 /// (ADR-prover-loops-v1 D18); a unit `walked_as` names is proved as that
-/// parse, which hands it its proof (`nikaia test`, D18).
+/// parse, which hands it its proof (`nikaia test`, D18). The proofs read
+/// `dependencies` beside the package's rows and `checking` as the library, as
+/// the units' check does (#5143).
 pub fn panics_infer(
 	mut ledger: compiler::Ledger,
 	units: ref Vec[ref Parsed],
 	proved_as: ref Vec[(ref Parsed)?],
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
+	checking: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
 	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
 	checked: ref Vec[Checked],
 	kept: ref KeptSummaries,
@@ -137,11 +141,11 @@ pub fn panics_infer(
 	// thread-local state to the workers.
 	let worth = compiler::panics_worth(graph, first, walked)
 	let found = panics_prove_package(
-		ledger,
+		infer_placed(ledger, dependencies),
 		units,
 		proved_as,
 		walked_as,
-		library,
+		checking,
 		checked,
 		kept,
 		worth,
@@ -279,7 +283,7 @@ fn panics_hand_on(package: ref PanicsPackage) {
 }
 
 /// `unit`'s `proof` kept beside it, with what it was asked with; nothing for
-/// one read from the user cache, which holds no whole answer.
+/// one the user cache keeps without its whole answer (`handed_kept.nika`).
 fn panics_hand(
 	unit: ref Parsed,
 	own: Shared[compiler::Ledger],

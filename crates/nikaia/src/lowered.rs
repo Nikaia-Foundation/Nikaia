@@ -170,7 +170,7 @@ pub mod check {
 }
 pub mod contracts {
     #[allow(unused_imports)]
-    pub use super::{std_ledger_key, std_ledger_made, std_shipped, std_library, toolchain, read_beside, derived_path, shipped_key, infer, infer_package, infer_checked, infer_package_checked, infer_package_parallel, infer_package_beside, infer_package_with};
+    pub use super::{std_ledger_key, std_ledger_made, std_shipped, std_library, toolchain, read_beside, derived_path, shipped_key, infer, infer_package, infer_checked, infer_package_checked, infer_package_parallel, infer_package_beside, infer_package_with, infer_placed};
 }
 pub mod host {
     #[allow(unused_imports)]
@@ -244,4 +244,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f87510f9d131266fd54078635f42b7f72cd9d937ef303934af365ce4ab545fdd";
+pub const LOWERED_DIGEST: &str = "0f6de5861a002303eeb914b53dec19db1643a7d87ade3e40f619a1c7d2224f49";

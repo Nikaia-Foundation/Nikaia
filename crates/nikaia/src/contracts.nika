@@ -182,19 +182,34 @@ pub fn infer_package_checked(
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
 ) -> (compiler::Ledger, Vec[Checked]) sync {
-	let (ledger, checked, _) = infer_package_with(units, [], [], [], library, false, false)
+	let (ledger, checked, _) = infer_package_with(units, [], [], [], library, library, [], false, false)
 	return (ledger, checked)
 }
 
 /// **A package's ledger, its units checked on every core** (#1277):
 /// `lower-std`'s tools package. `proved_as` names the parse each unit is
 /// proved as where its lowering lowers another (ADR-prover-loops-v1 D17).
+/// `checking` and `dependencies` are the library and the dependencies' ledgers
+/// apart, as the files' check is handed them: a unit's proof is made against
+/// them, so its check can take it (#5143).
 pub fn infer_package_parallel(
 	units: ref Vec[ref Parsed],
 	proved_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
+	checking: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
 ) -> (compiler::Ledger, Vec[Checked]) sync {
-	let (ledger, checked, _) = infer_package_with(units, [], proved_as, [], library, true, true)
+	let (ledger, checked, _) = infer_package_with(
+		units,
+		[],
+		proved_as,
+		[],
+		library,
+		checking,
+		dependencies,
+		true,
+		true,
+	)
 	return (ledger, checked)
 }
 
@@ -206,7 +221,7 @@ pub fn infer_package_beside(
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
 ) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted) sync {
-	return infer_package_with(units, beside, [], walked_as, library, true, false)
+	return infer_package_with(units, beside, [], walked_as, library, library, [], true, false)
 }
 
 /// **The ledger's pass over a package**: the ledger, each unit's check and
@@ -219,6 +234,8 @@ pub fn infer_package_with(
 	proved_as: ref Vec[(ref Parsed)?],
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
+	checking: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
 	parallel: bool,
 	told: bool,
 ) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted) sync {
@@ -240,6 +257,8 @@ pub fn infer_package_with(
 		proved_as: proved_as,
 		walked_as: walked_as,
 		library: library,
+		checking: checking,
+		dependencies: dependencies,
 		found: Locked(infer_found_none()),
 		summaries: Locked(panics_kept_none()),
 		noted: Locked(compiler::modules_noted_none()),
@@ -283,6 +302,10 @@ struct InferHost {
 	/// the unit (`nikaia test`, ADR-prover-loops-v1 D18).
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
+	/// The library a unit's proof reads, and the dependencies it reads beside
+	/// the package's own rows instead ([`infer_placed`]).
+	checking: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
 	found: Locked[InferFound],
 	/// What `requires` proved of each unit, for `panics`.
 	summaries: Locked[KeptSummaries],
@@ -295,6 +318,19 @@ struct InferHost {
 	timed: bool,
 	/// The time each pass took, summed, in the order they first ran.
 	spent: Locked[Vec[(String, time::Duration)]],
+}
+
+/// **The package's ledger as its files' check reads it**: each dependency's
+/// rows beside its own, under the name the package reaches it by (#5143).
+pub fn infer_placed(
+	own: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
+) -> compiler::Ledger {
+	let mut placed = own.clone()
+	for (name, theirs) in dependencies {
+		compiler::absorb_into(placed, name, collections::BTreeMap(), theirs)
+	}
+	return placed
 }
 
 /// What the units' check found, for the passes after it.
@@ -908,6 +944,8 @@ impl compiler::LedgerInferHost for InferHost {
 			self.proved_as,
 			self.walked_as,
 			self.library,
+			self.checking,
+			self.dependencies,
 			found.resolved,
 			found.checked,
 			summaries,
@@ -926,9 +964,9 @@ impl compiler::LedgerInferHost for InferHost {
 		let mut found = self.found_out()
 		let (published, mut proofs) = panics_preconditions(
 			ats,
-			ledger,
+			infer_placed(ledger, self.dependencies),
 			self.units,
-			self.library,
+			self.checking,
 			found.checked,
 			self.parallel,
 		)

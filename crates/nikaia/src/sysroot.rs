@@ -1215,7 +1215,8 @@ fn lower_package_in_book(
     // copies is not a type `std` copies, and the package lowered its own
     // methods lending it (`a_ledger_copies` reads `library`), so a caller
     // seeing it in `library` handed `Provenance` where `&Provenance` was
-    // asked. The inference reads it in `library`, as `modules.nika` does.
+    // asked. The inference reads it in `library`, as `modules.nika` does, but
+    // for its proofs, which the check takes (#5143).
     let checking_library = library.clone();
     for (name, ledger) in &ledgers {
         nikaia_compiler::ledger_ops::absorb_into(
@@ -1285,7 +1286,13 @@ fn lower_package_in_book(
                 // the book's rules seeds are read by their file (#3399).
                 let files = paths.iter().cloned().zip(texts.iter().cloned()).collect();
                 let (inferred, checked) = crate::proofs::with_units(files, || {
-                    crate::contracts::infer_package_parallel(&units, &proved_as, &library)
+                    crate::contracts::infer_package_parallel(
+                        &units,
+                        &proved_as,
+                        &library,
+                        &checking_library,
+                        &ledgers,
+                    )
                 });
                 timer.lap("ledger");
                 // **The package's trust, asked once** (ADR-010 D9, #581): the

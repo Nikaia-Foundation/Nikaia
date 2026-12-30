@@ -124,7 +124,7 @@ pub fn prove_part_ledger(told: &ProveTold, part: &ProvePart, own: &Ledger) -> Le
 pub fn prove_reads(tree: String, checked: &str, invariants: &str, rules: &str, own: String, library: String) -> Vec<FactsRead> { vec![FactsRead { name: String::from("tree"), told: Some(tree) }, FactsRead { name: String::from("checked"), told: Some(facts_digest(checked)) }, FactsRead { name: String::from("invariants"), told: Some(facts_digest(invariants)) }, FactsRead { name: String::from("rules"), told: Some(facts_digest(rules)) }, FactsRead { name: String::from("ledger"), told: Some(own) }, FactsRead { name: String::from("library"), told: Some(library) }] }
 
 pub fn prove_ledgered_text(found: &ProveLedgered) -> String {
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.open] 24, "requires 2\nopen {}\n", __nikaia_f0);
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.open] 24, "requires 3\nopen {}\n", __nikaia_f0);
     for (name, p) in found.published.iter() {
         bf_list(&mut out, "publish", &vec![nikaia_std::block::Text::from(name.to_string())]);
         bf_list(&mut out, "requires", &p.requires);
@@ -148,10 +148,22 @@ pub fn prove_ledgered_text(found: &ProveLedgered) -> String {
             for term in condition.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}\n", pk_term(term))); }; }
         }
     }
+    out.push_str("whole\n");
+    match &found.whole {
+        None => { },
+        Some(whole) => { out.push_str(&handed_whole_text(whole)); },
+    }
     out
 }
 
 pub fn prove_ledgered_of_text(text: &str) -> Option<ProveLedgered> {
+    let (asked, whole) = match text.split_once("\nwhole\n") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut out = match pk_ledgered_of(asked) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !whole.is_empty() { out.whole = Some(match handed_whole_of_text(whole, &out.published, &out.summaries) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    Some(out)
+}
+
+pub(crate) fn pk_ledgered_of(text: &str) -> Option<ProveLedgered> {
     let mut out = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new(), open: false, whole: None };
     let mut published: String = String::from("");
     let mut p = Published::nothing();
@@ -163,7 +175,7 @@ pub fn prove_ledgered_of_text(text: &str) -> Option<ProveLedgered> {
     let mut first = true;
     for line in nikaia_std::text::text_lines(&text) {
         if first {
-            if ::core::convert::AsRef::<str>::as_ref(&(line)) != ::core::convert::AsRef::<str>::as_ref(&("requires 2")) { return None; }
+            if ::core::convert::AsRef::<str>::as_ref(&(line)) != ::core::convert::AsRef::<str>::as_ref(&("requires 3")) { return None; }
             first = false;
             continue;
         }
@@ -282,6 +294,11 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let all: Vec<logic::SolverTerm> = vec![logic::SolverTerm::Bool(true), logic::SolverTerm::Int(-7), logic::SolverTerm::Var(String::from("xs.len() - 1")), logic::SolverTerm::Add(0, 1), logic::SolverTerm::Sub(1, 2), logic::SolverTerm::Neg(3), logic::SolverTerm::Mul(1, 0), logic::SolverTerm::Quot(2, 1), logic::SolverTerm::Read(4, 5), logic::SolverTerm::Le(0, 1), logic::SolverTerm::Lt(0, 2), logic::SolverTerm::Ge(0, 3), logic::SolverTerm::Gt(0, 4), logic::SolverTerm::Eq(0, 5), logic::SolverTerm::Ne(0, 6), logic::SolverTerm::And(vec![1, 2, 3]), logic::SolverTerm::Or(vec![]), logic::SolverTerm::Not(8), logic::SolverTerm::Other];
     found.summaries.insert(String::from("f"), Ensured { params: vec![String::from("a"), String::from("result")], chars: vec![false, true], options: vec![(String::from("limit"), String::from("\"a b\""))], conditions: vec![all, vec![], vec![logic::SolverTerm::Int(1)]] });
     found.summaries.insert(String::from("g"), pk_nothing());
+    let mut whole = hk_nothing();
+    whole.proved.published = found.published.copy_owned();
+    whole.proved.summaries = found.summaries.copy_owned();
+    whole.proved.std_claims.insert((1, 2), String::from("whole"));
+    found.whole = Some(whole);
     let text = prove_ledgered_text(&found);
     let back = prove_ledgered_of_text(&text);
     if !(back.is_some()) { nikaia_std::abort::assertion_failed("assert(back != null)", None, &[("back", (&&nikaia_std::abort::Operand(&(back))).shown()), ]) };
@@ -293,7 +310,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         },
     }
     match (&(prove_ledgered_of_text("found 1\n")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(prove_ledgered_of_text(\"found 1\\n\") == null)", None, &[("prove_ledgered_of_text(\"found 1\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    match (&(prove_ledgered_of_text("requires 2\n")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(prove_ledgered_of_text(\"requires 2\\n\") == null)", None, &[("prove_ledgered_of_text(\"requires 2\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(prove_ledgered_of_text("requires 3\n")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(prove_ledgered_of_text(\"requires 3\\n\") == null)", None, &[("prove_ledgered_of_text(\"requires 3\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

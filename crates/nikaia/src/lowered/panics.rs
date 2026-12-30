@@ -106,9 +106,9 @@ impl nikaia_std::block::DeepSize for KeptProof {
 pub fn panics_kept_none() -> KeptSummaries { KeptSummaries { of: collections::BTreeMap::new(), next: 0 } }
 
 #[allow(clippy::too_many_arguments)]
-pub fn panics_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], proved_as: &[Option<&Parsed>], walked_as: &[Option<&Parsed>], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, checked: &[Checked], kept: &KeptSummaries) {
-    let mut graph = compiler::PanicsGraph { methods: resolved.iter().map(|__nikaia_tuple4372| {
-        let (key, calls) = __nikaia_tuple4372;
+pub fn panics_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], proved_as: &[Option<&Parsed>], walked_as: &[Option<&Parsed>], library: &compiler::Ledger, checking: &compiler::Ledger, dependencies: &[(String, compiler::Ledger)], resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, checked: &[Checked], kept: &KeptSummaries) {
+    let mut graph = compiler::PanicsGraph { methods: resolved.iter().map(|__nikaia_tuple4587| {
+        let (key, calls) = __nikaia_tuple4587;
         (nikaia_std::block::Text::from(key.to_string()), panics_called(calls))
     }).collect(), reaches: collections::BTreeMap::new() };
     let unproved = compiler::BoundsAllProven::none();
@@ -120,7 +120,7 @@ pub fn panics_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], proved_as:
     } } } }
     let first = compiler::panics_callees_first(&graph, &ledger);
     let worth = compiler::panics_worth(&graph, &first, &walked);
-    let found = panics_prove_package(&ledger, units, proved_as, walked_as, library, checked, kept, &worth);
+    let found = panics_prove_package(&infer_placed(&ledger, dependencies), units, proved_as, walked_as, checking, checked, kept, &worth);
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
         let facts = panics_facts(checked, at, nikaia_std::index::or(found.proofs.get(&at), || &unproved), true);
@@ -137,8 +137,8 @@ pub(crate) fn panics_walk(unit: &Parsed, facts: &compiler::PanicFacts, own: &com
 pub(crate) fn panics_facts(checked: &[Checked], at: i64, proven: &compiler::BoundsAllProven, asked: bool) -> compiler::PanicFacts {
     let empty = compiler::CheckFacts::empty();
     let facts = panics_checked(checked, at, &empty);
-    compiler::PanicFacts { checked: asked, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7042| {
-        let (key, _) = __nikaia_tuple7042; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: asked, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7286| {
+        let (key, _) = __nikaia_tuple7286; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: proven.indices.iter().copied().collect(), proven_arithmetic: proven.arithmetic.iter().copied().collect(), proven_negations: proven.negations.iter().copied().collect(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -169,9 +169,9 @@ pub(crate) fn panics_hand_on(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>
                 Some(__nikaia_it) => __nikaia_it.peek(),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let __keep_9269 = nikaia_std::tether::Keep::new();
+            let __keep_9513 = nikaia_std::tether::Keep::new();
             let __nikaia_held_1 = compiler::CheckFacts::empty();
-            let facts = panics_checked(package.checked, at, (&__keep_9269).put(__nikaia_held_1));
+            let facts = panics_checked(package.checked, at, (&__keep_9513).put(__nikaia_held_1));
             let comptimes = panics_comptimes(unit, facts);
             panics_hand(unit, own.clone(), library.clone(), panics_claims(facts), comptimes, proof);
         } } } }
@@ -211,8 +211,8 @@ pub(crate) fn panics_prove_planned(package: &PanicsPackage<'_, '_, '_, '_, '_, '
     let free = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { compiler::bounds_free_functions(&unit.program, &unit.interner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let sizes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { compiler::bounds_package_weight(&unit.program) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let tall = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { compiler::bounds_publishes_height(&unit.program, &unit.interner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let open: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, move |__nikaia_tuple12772| {
-        let (at, _) = __nikaia_tuple12772;
+    let open: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, move |__nikaia_tuple13029| {
+        let (at, _) = __nikaia_tuple13029;
         nikaia_std::index::or(package.kept.of.get(&at).map(|__nikaia_it| &__nikaia_it.proof).as_ref().map(|__nikaia_it| &__nikaia_it.proved).as_ref().map(|__nikaia_it| __nikaia_it.open), || false)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut methods: Vec<Vec<String>> = vec![];
@@ -337,8 +337,8 @@ pub(crate) fn panics_ledgers<'r>(package: &'r PanicsPackage<'r, 'r, 'r, 'r, 'r, 
 pub(crate) fn panics_found(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, hashed: &BoundsHashed<'_>, at: i64) -> compiler::BoundsFound {
     let published = panics_published(package, at);
     proofs::in_unit(at, || {
-        let __keep_20179 = nikaia_std::tether::Keep::new();
-        bounds_found_or_kept(*(&package.walking[nikaia_std::index::at(at)]), &panics_beside(package, at), panics_summed(package, at, &__keep_20179), &panics_ledgers(package, &published), hashed, package.book_written)
+        let __keep_20436 = nikaia_std::tether::Keep::new();
+        bounds_found_or_kept(*(&package.walking[nikaia_std::index::at(at)]), &panics_beside(package, at), panics_summed(package, at, &__keep_20436), &panics_ledgers(package, &published), hashed, package.book_written)
     })
 }
 
@@ -346,8 +346,8 @@ pub(crate) fn panics_proved(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>,
     let walked = *(&package.walking[nikaia_std::index::at(at)]);
     let published = panics_published(package, at);
     let proven = proofs::in_unit(at, || {
-        let __keep_20821 = nikaia_std::tether::Keep::new();
-        bounds_for_lowering(walked, &panics_beside(package, at), panics_summed(package, at, &__keep_20821), &panics_ledgers(package, &published), hashed, package.book_written)
+        let __keep_21078 = nikaia_std::tether::Keep::new();
+        bounds_for_lowering(walked, &panics_beside(package, at), panics_summed(package, at, &__keep_21078), &panics_ledgers(package, &published), hashed, package.book_written)
     });
     match panics_named(package.proved_as, at) {
         None => { },

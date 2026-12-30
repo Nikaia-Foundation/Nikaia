@@ -507,7 +507,9 @@ fn inferred_with_its_proofs(
         })
         .collect();
     let ((own, _), _) = with_book(Book::read(root), || {
-        with_units(named, || infer_package_parallel(&units, &[], library))
+        with_units(named, || {
+            infer_package_parallel(&units, &[], library, library, &[])
+        })
     });
     own
 }
