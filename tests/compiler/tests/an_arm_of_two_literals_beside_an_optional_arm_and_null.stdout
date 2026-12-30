@@ -1,0 +1,12 @@
+maybe 1: null
+maybe 3: big 3
+maybe 4: big 4
+few 1: yes
+few 3: no
+few 4: no
+first 1: null
+first 3: three
+first 4: other
+none 1: null
+none 3: null
+none 4: null
