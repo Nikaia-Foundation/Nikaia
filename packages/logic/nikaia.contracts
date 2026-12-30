@@ -7354,6 +7354,13 @@ touches = []
 views = ["clauses: borrowed"]
 signature = "(clauses: ref Vec[Vec[u32]], atoms: i64, budget: i64) -> SvBvaPlan"
 
+[fn."sv_bva_none"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> SvBvaPlan"
+
 [fn."sv_cancelling"]
 sync = "inferred"
 panics = true
@@ -10922,7 +10929,7 @@ sync = true
 panics = true
 places = true
 views = ["query: borrowed"]
-signature = "(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64, bva: i64) -> SvSat?"
+signature = "(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64, plan: SvBvaPlan) -> SvSat?"
 
 [fn."sv_sat_xor_of"]
 pub = true

@@ -444,12 +444,12 @@ pub fn sv_sat_xor_sym(
 	concat: i64,
 	sym: i64,
 ) -> SvSat? sync {
-	return sv_sat_xor_bva(query, max_rows, gather, concat, sym, 0)
+	return sv_sat_xor_bva(query, max_rows, gather, concat, sym, sv_bva_none())
 }
 
 /// `sv_sat_xor_sym` replacing, before the search, the products of clauses
-/// bounded variable addition finds within `bva` work by fresh atoms (`0`:
-/// none; #4447), each a `Define` step and the deletions of the clauses it
+/// bounded variable addition found (`plan`, `sv_bva` over the query's
+/// clauses; #4447) by fresh atoms, each a `Define` step and the deletions of the clauses it
 /// replaces, logged after the inputs, the symmetry breaks and the XORs
 /// gathered from them, so that those read the query's clauses.
 pub fn sv_sat_xor_bva(
@@ -458,10 +458,9 @@ pub fn sv_sat_xor_bva(
 	gather: i64,
 	concat: i64,
 	sym: i64,
-	bva: i64,
+	plan: SvBvaPlan,
 ) -> SvSat? sync {
 	let log = sv_log(query) ?? return null
-	let plan = sv_bva(query.clauses, query.atoms.len(), bva)
 	let fresh = plan.defs.len().checked_u32() ?? return null
 	let atoms = log.atoms.checked_add(fresh) ?? return null
 	let mut s = sv_sat(atoms, log)

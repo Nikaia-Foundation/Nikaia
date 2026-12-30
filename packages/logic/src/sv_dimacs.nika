@@ -287,13 +287,19 @@ fn sv_dimacs_file_line(
 	sweep: i64,
 	stats: bool,
 ) -> String {
+	let mut query = sv_stream_query([], [])
+	let mut plan = sv_bva_none()
+	if bva > 0 && cnf.vars < SV_BVA_ATOMS {
+		query = sv_dimacs_query(cnf)
+		plan = sv_bva(query.clauses, cnf.vars, bva)
+	}
 	// A symmetry break and a definition are steps for the whole checker,
 	// which wants the query beside its log, as `sv_check` does at the end.
-	let rich = sym > 0 || bva > 0
+	let rich = sym > 0 || plan.defs.len() > 0
 	let whole = rich || keep == 0
-	let mut query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
+	query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
 	let mut s = if whole {
-		sv_sat_xor_bva(query, max_rows, gather, concat, sym, bva) ?? return "unknown (overflow)"
+		sv_sat_xor_bva(query, max_rows, gather, concat, sym, plan) ?? return "unknown (overflow)"
 	} else {
 		sv_sat_xor_stream(cnf.inputs, cnf.vars, max_rows, gather, concat, keep)
 			?? return "unknown (overflow)"

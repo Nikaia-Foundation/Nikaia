@@ -1204,7 +1204,8 @@ clauses by 724) and slows from 1.9 s to 9.9 s. The files lost are
 at-least-two-sol/4ba2c1aa (29.7 s off) and scheduling/0e1d5620 (14.2 s
 off). The off run's 13 against §7.3's 14 is school-timetabling/1d18837c,
 solved there in 59.0 s, at the limit. On this sample, the smaller formula
-does not pay for the changed search, so BVA stays off by default. Each file's run is recorded in
+does not pay for the changed search, so BVA stayed off by default until section
+7.17 gave it kissat's limits and a larger budget. Each file's run is recorded in
 `target/research/issue-4447-{off,on}.rec`, which are not committed.
 
 ### 7.7 Multipliers proved as polynomials (#4449)
@@ -1988,6 +1989,42 @@ other probing off, solve termination-analysis with 35 600.
   stays unsolved with it.
 * **Equal literals** (#4439) and **congruence closure** (#4730) come next, both
   on bitvector.
+
+### 7.17 Variable addition on by default, with kissat's limits (#4447)
+
+Measured on 2026-12-29 and 2026-12-30, 60 s of processor time per run, three
+at once, vivification off, one seed; "off" is `bva=0`. Section 7.6 ran it with
+a hundredth of the work it needs and without limits. It is now on with
+`bva=1000000000` and three limits (`sv_bva.nika`):
+
+* **Clauses of at most five literals take part**: kissat's `factorsize`.
+* **Files of 100 000 atoms and more are searched without it.** kissat's
+  `factordelay` puts it off on such files until the search has eliminated
+  variables; ours runs only before the search.
+* **The replacements must save at least half of the clauses**, else the file
+  is left alone. This one is ours, not kissat's.
+
+| files | off: solved | off: PAR-2 | on: solved | on: PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| 59 files, size and atom limits only | 43 | 43.1 s | 45 | 38.6 s |
+| 45 shuffled copies, size and atom limits only | 30 | 50.9 s | 23 | 67.8 s |
+| 18 files that save half, and a shuffled copy of each | 2 | 114.5 s | 9 | 95.1 s |
+
+**The second row is why the third limit exists.** The files lost there are
+satisfiable (edge-matching/64cb, polynomial-multiplication,
+influence-maximization) and save at most 29 % of their clauses; the files won
+save 85 to 99 %. The third row checks the rule. Won in it are both runs of
+fpga-routing/1890, reg-n/4635 and reg-n/8285, one of oddball-weighing/1c30 and
+one of battleship/ed6d; one run of edge-matching/cbd0 is lost (satisfiable,
+19.7 s off). Of these, the originals of reg-n and oddball-weighing were in the
+first row too and are no fresh evidence; fpga-routing is. 13 of the 18 files
+gain nothing on either copy, so the rule rests on five files.
+No answer was wrong.
+
+Where nothing is replaced, the search is the same conflict for conflict
+(belpyramid-puzzle/09cd, termination-analysis/ad9e, hamiltonian/695d) and the
+proof is still checked beside the search, without a second copy of the query:
+24 MiB on termination-analysis/ad9e, 21 MiB off.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
