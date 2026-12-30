@@ -1,0 +1,81 @@
+// A parameter of a struct, an enum or a map is lent, and so is a `mut` one.
+// Handed on to a function over a type variable, which lends as well, it is the
+// reference it is already and not one more: `&&Room` has none of the traits
+// `Room` has (#5898).
+use std::collections
+
+trait Shown {
+	fn shown(self) -> i64 sync
+}
+
+struct Room {
+	pub size: i64,
+	pub kind: Kind,
+}
+
+enum Kind {
+	Small,
+	Named(String),
+}
+
+impl Shown for Room {
+	fn shown(self) -> i64 sync {
+		return self.size
+	}
+}
+
+impl Shown for Kind {
+	fn shown(self) -> i64 sync {
+		return match self {
+			Kind::Small => 7,
+			Kind::Named(_) => 9,
+		}
+	}
+}
+
+impl Room {
+	fn own(self) -> i64 sync {
+		return told(self)
+	}
+
+	fn grown(ref mut self) -> i64 sync {
+		self.size = self.size + 1
+		return told(self)
+	}
+}
+
+fn told[S: Shown](x: S) -> i64 sync {
+	return x.shown()
+}
+
+fn of_mut[S: Shown](mut x: S, other: S) -> i64 sync {
+	x = other
+	return told(x)
+}
+
+fn of_kind(kind: Kind) -> i64 sync {
+	return told(kind)
+}
+
+fn of_field(room: Room) -> i64 sync {
+	return told(room.kind)
+}
+
+fn counted[T](_x: T, y: i64) -> i64 sync {
+	return y
+}
+
+fn of_map(rooms: collections::BTreeMap[String, i64]) -> i64 sync {
+	return counted(rooms, 5)
+}
+
+fn main() throws {
+	let mut room = Room { size: 1, kind: Kind::Named("a") }
+	println(room.own())
+	println(room.grown())
+	println(of_kind(room.kind))
+	println(of_field(room))
+	println(of_map(collections::BTreeMap()))
+	let mut other = Room { size: 1, kind: Kind::Small }
+	println(of_mut(other, Room { size: 6, kind: Kind::Small }))
+}

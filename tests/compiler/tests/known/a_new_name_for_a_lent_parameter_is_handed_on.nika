@@ -1,0 +1,27 @@
+// Known defect: A `let` name for a lent parameter, handed on to a type variable, stops as an internal compiler error (NK1343) (#6306)
+trait Shown {
+	fn shown(self) -> i64 sync
+}
+
+struct Room {
+	pub size: i64,
+}
+
+impl Shown for Room {
+	fn shown(self) -> i64 sync {
+		return self.size
+	}
+}
+
+fn told[S: Shown](x: S) -> i64 sync {
+	return x.shown()
+}
+
+fn of_bound(room: Room) -> i64 sync {
+	let same = room
+	return told(same)
+}
+
+fn main() throws {
+	println(of_bound(Room { size: 4 }))
+}

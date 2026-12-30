@@ -835,7 +835,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || Ty::Unknown)));
-            if !found_here.is_a_view() || found_here == text_view || nullable || run || into_option { state.facts.lent_args.insert(id_of(value) as i64); }
+            let held_as_it_is = !found_here.is_a_view() && !state.a_reference_already(world, value, &found_here);
+            if held_as_it_is || found_here == text_view || nullable || run || into_option { state.facts.lent_args.insert(id_of(value) as i64); }
             if var == handed_back && (run || viewed_vars.contains(nikaia_std::index::as_text(&var)) || nullable && found_here.is_a_view()) { state.facts.viewed_text_calls.insert(span.start as i64); }
             if run && !nullable && !into_option && !check_arguments_a_cut(Some(value)) {
                 state.facts.lent_slot_runs.insert(id_of(value) as i64);

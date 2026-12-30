@@ -1377,7 +1377,12 @@ fn check_arguments[H: CheckHost](
 			let into_option = !nullable
 				&& (nullable_vars.contains(var)
 						|| check_arguments_nullable(state.flow.bracket_wants.get(at)?.clone() ?? Ty::Unknown))
-			if !found_here.is_a_view()
+			// **A name that is a reference already takes no second one**: a
+			// lent parameter of a struct handed on, whose `&&Room` would
+			// bind the variable to `&Room`, which has none of its bounds.
+			let held_as_it_is = !found_here.is_a_view()
+				&& !state.a_reference_already(world, value, found_here)
+			if held_as_it_is
 				|| found_here == text_view
 				|| nullable
 				|| run
