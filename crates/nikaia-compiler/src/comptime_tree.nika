@@ -1251,8 +1251,10 @@ fn comptime_piece(
 				output => comptime_reach_type(words, output.node, reads),
 				null => {},
 			}
+			// A rule's name reaches no grammar: from outside, a rule is written after
+			// its grammar's name. A local with a rule's name brought the whole grammar
+			// into a run.
 			for rule in def.rules {
-				names.push(words.resolve(rule.name).clone())
 				comptime_reach_maybe_type(words, rule.ret_type, reads)
 				comptime_reach_args(words, rule.args, reads)
 				comptime_reach_config(words, rule.config, reads)

@@ -695,8 +695,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
                 Some(output) => { comptime_reach_type(words, &output.node, &mut reads); },
                 None => { },
             }
-            names.reserve(def.rules.iter().size_hint().0); for rule in def.rules.iter() {
-                names.push(nikaia_std::block::Text::from(words.resolve(rule.name).to_string()));
+            for rule in def.rules.iter() {
                 comptime_reach_maybe_type(words, (rule.ret_type).as_ref(), &mut reads);
                 comptime_reach_args(words, &rule.args, &mut reads);
                 comptime_reach_config(words, &rule.config, &mut reads);
