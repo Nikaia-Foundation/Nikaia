@@ -1,0 +1,2 @@
+docs/briefs/compiler/qa/qa-task.md
+/home/user/Nikaia/docs/briefs/compiler/issue-6299.md
