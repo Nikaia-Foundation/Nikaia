@@ -659,6 +659,7 @@ pub(crate) fn check_core_method_copied_receiver(state: &mut CheckState, world: &
     for arg in args.iter() {
         if reread_mentions(world.words, arg, &named) {
             state.facts.copied_receivers.insert(id_of(receiver) as i64);
+            state.facts.handed_as.insert(id_of(receiver) as i64, HandedAs::Copied);
             return;
         }
     }
