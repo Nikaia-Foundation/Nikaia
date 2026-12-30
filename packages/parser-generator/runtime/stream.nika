@@ -1,0 +1,828 @@
+// packages/parser-generator/runtime/stream.nika
+//
+// **A parse over input that comes in pieces** (#5900, step 3f of #3931):
+// winnow-grammar's `winnow-grammar-rt/src/rt/stream.rs`.
+//
+// A stream parses one step at a time on a window: the bytes read so far that no
+// step has taken yet. A step whose result may have depended on where that window
+// ends is parsed again with more input; to know which one did, a rule of a
+// grammar with a `#[stream]` rule runs in one of the `edge` rules below, which
+// note it in the context (`touched`, `reach`). Between two steps the positions
+// the context holds move from the window's to the whole input's (`Origin`).
+//
+// What reads the input and walks over the items is not here yet: it needs the
+// read buffer (#6292) and the parser's core (#5899).
+
+/// The bytes left where `input` stands.
+fn left_of[I: ParserInput](input: I) -> i64 sync {
+	return input.rest_bytes().len()
+}
+
+/// Notes that this parse depended on the end of its input where `left` bytes
+/// before that end are less than the `k` a rule may look ahead.
+fn note_end[I: Ctx](mut input: I, k: i64, left: i64) sync {
+	if left < k {
+		touch(input)
+	}
+}
+
+/// Notes a failure with `left` bytes of input after it, if none got further.
+fn note_reach[I: Ctx](mut input: I, left: i64) sync {
+	input.with_context fn(mut cx) {
+		cx.reach = cx.reach.min(left)
+	}
+}
+
+/// **Runs `rule` and notes whether it may have depended on the end of its
+/// input**: it succeeded within `k` bytes of the end, or failed where it began
+/// within `k` bytes of it.
+pub fn edge[O, I: ParserInput + Ctx](
+	mut input: I,
+	k: i64,
+	rule: fn(mut input: I) -> O throws,
+) -> O sync(rule) throws {
+	let before = left_of(input)
+	let found = rule(input) catch {
+		else => {
+			note_end(input, k, before)
+			throw error
+		}
+	}
+	let left = left_of(input)
+	note_end(input, k, left)
+	return found
+}
+
+/// `edge` that also notes how far a failure got (`ParseContext::reach`): for a
+/// grammar whose items may record a failure past their own end.
+pub fn edge_reach[O, I: ParserInput + Ctx](
+	mut input: I,
+	k: i64,
+	rule: fn(mut input: I) -> O throws,
+) -> O sync(rule) throws {
+	let before = left_of(input)
+	let found = rule(input) catch {
+		else => {
+			let left = left_of(input)
+			note_reach(input, before.min(left))
+			note_end(input, k, before)
+			throw error
+		}
+	}
+	let left = left_of(input)
+	note_end(input, k, left)
+	return found
+}
+
+/// `edge` for a rule that looks at nothing past where it stops when it succeeds,
+/// as a literal does: its success holds whatever follows, so only a failure
+/// where it began within `k` bytes of the end is noted. An item that ends
+/// exactly where the input read so far ends is then taken before the next read.
+pub fn edge_exact[O, I: ParserInput + Ctx](
+	mut input: I,
+	k: i64,
+	rule: fn(mut input: I) -> O throws,
+) -> O sync(rule) throws {
+	let before = left_of(input)
+	return rule(input) catch {
+		else => {
+			note_end(input, k, before)
+			throw error
+		}
+	}
+}
+
+/// `edge_exact` that also notes how far a failure got, as `edge_reach` does.
+pub fn edge_reach_exact[O, I: ParserInput + Ctx](
+	mut input: I,
+	k: i64,
+	rule: fn(mut input: I) -> O throws,
+) -> O sync(rule) throws {
+	let before = left_of(input)
+	return rule(input) catch {
+		else => {
+			let left = left_of(input)
+			note_reach(input, before.min(left))
+			note_end(input, k, before)
+			throw error
+		}
+	}
+}
+
+/// `edge` for a quoted literal, whose search for the closing quote has no bound:
+/// a failure is the end's doing where no closing `quote` follows the opening one
+/// in the input there is. After a failure the input stands where it stood.
+pub fn edge_quoted[O, I: ParserInput + Ctx](
+	mut input: I,
+	k: i64,
+	quote: u8,
+	rule: fn(mut input: I) -> O throws,
+) -> O sync(rule) throws {
+	let start = input.kept()
+	return edge(input, k, rule) catch {
+		else => {
+			input.reset(start)
+			if opened_only(input.rest_bytes(), quote) {
+				touch(input)
+			}
+			throw error
+		}
+	}
+}
+
+/// Whether `b` begins with a `quote` that nothing after it closes. A quote after
+/// an escaped backslash counts as escaped, which only makes a failure look more
+/// like the end's doing than it is.
+fn opened_only(b: Bytes, quote: u8) -> bool sync {
+	if b.is_empty() || b[0] != quote {
+		return false
+	}
+	let mut escaped = false
+	for byte in b.iter().skip(1) {
+		if byte == quote && !escaped {
+			return false
+		}
+		escaped = byte == '\\'
+	}
+	return true
+}
+
+/// **Says that this parse depended on the end of its input**: for a hand-written
+/// rule in a grammar with a `#[stream]` rule that looks further past where it
+/// stops than the grammar's own rules do, such as a search for a closing
+/// delimiter that reached the end without finding one. Without it the reader
+/// takes a result that more input would have changed.
+///
+/// Outside a stream it changes nothing.
+pub fn touch[I: Ctx](mut input: I) sync {
+	input.with_context fn(mut cx) {
+		cx.touched = true
+	}
+}
+
+/// The span from `start` to `end` in the input of a step, moved to the positions
+/// of the whole input. Outside a stream it is the span unchanged, and a span
+/// bound with `@` is moved already.
+pub fn span_at[I: Ctx](input: I, start: i64, end: i64) -> (i64, i64) sync {
+	let origin = input.cx().origin
+	return (start.saturating_add(origin), end.saturating_add(origin))
+}
+
+/// `span_at` in a grammar that may drop bytes (`until(t; keep: n)`): a position
+/// past a drop lies further on by its length. One at a drop lies after it, since
+/// what ends there ends with the `until` that read the dropped bytes too.
+pub fn span_past[I: Ctx](input: I, start: i64, end: i64) -> (i64, i64) sync {
+	return (input.cx().pos(start), input.cx().pos(end))
+}
+
+/// **Which pass a step runs in**, and whether its input is the rest of the
+/// stream.
+pub struct Pass {
+	/// The pass that says what failed; otherwise the fast one.
+	pub diagnose: bool,
+	/// The step has the rest of the stream: then the end of its window cannot be
+	/// what a parse wrongly depended on.
+	pub last: bool,
+	/// A step that was taken, parsed again for what it records: not taken again.
+	replay: bool,
+}
+
+/// **How a step failed**, with the error of the pass that says what failed;
+/// `null` in the fast one.
+pub enum Fail {
+	Backtrack(ParseError?),
+	Cut(ParseError?),
+	/// Not a failure: the caller of an `_each` parse stopped at the item just
+	/// taken. Never diagnosed, retried or replayed.
+	Stop,
+}
+
+impl Fail {
+	/// How a rule failed, as a step's failure.
+	pub fn of[E: RtError](keep e: ErrMode[E]) -> Fail sync {
+		return match e {
+			ErrMode::Backtrack(e) => Fail::Backtrack(e.into_parse_error()),
+			ErrMode::Cut(e) => Fail::Cut(e.into_parse_error()),
+		}
+	}
+
+	/// The error it carries.
+	fn error(keep self) -> ParseError? sync {
+		return match self {
+			Fail::Backtrack(e) => e,
+			Fail::Cut(e) => e,
+			Fail::Stop => null,
+		}
+	}
+}
+
+impl Error for Fail {
+	fn message(self) -> String {
+		return match self {
+			Fail::Backtrack(e) => e?.message() ?? ParseError::undiagnosed().message(),
+			Fail::Cut(e) => e?.message() ?? ParseError::undiagnosed().message(),
+			Fail::Stop => f"stopped by the caller",
+		}
+	}
+}
+
+/// **An item parsed by the pass that says what failed.** Its decided failure
+/// counts from where the item begins, not from the start of the window, which
+/// may hold several. A backtrack is recorded in the window and counts from there.
+pub fn diagnosed_item[O, C, E: RtError](
+	mut input: ParseBytesOf[C],
+	item: fn(mut input: ParseBytesOf[C]) -> O throws,
+) -> O sync(item) throws {
+	let at = input.offset()
+	return item(input) catch {
+		match error {
+			ErrMode[E]::Cut(e) => throw ErrMode::Cut(e.counted_from(at)),
+			else => throw error,
+		}
+	}
+}
+
+/// **Whether an item just parsed is taken**: it consumed something, and did not
+/// depend on the end of its input, unless that end is the stream's. The step of
+/// a fold runs only where this holds.
+pub fn commit[I: ParserInput + Ctx](input: I, pass: Pass) -> bool sync {
+	return !pass.replay && input.offset() > 0 && (pass.last || !input.cx().touched)
+}
+
+/// **The two passes over an input that is all in memory**: `run` with nothing
+/// diagnosed and, only where that fails, once more with every step diagnosed.
+/// Under `Replay` the second starts from the user state before the first, under
+/// `ReplayInPlace` from the one the first left. `run` is told whether it is the
+/// second pass, whose items the caller has seen (`see`).
+pub fn slice_passes[S: Clone, T](
+	mut context: ParseContext[S],
+	run: fn(mut context: ParseContext[S], again: bool) -> T throws,
+) -> T sync(run) throws {
+	let mode = context.diagnose
+	if mode == Diagnose::Eager {
+		return run(context, false)
+	}
+	let before = if mode == Diagnose::Replay { context.user_state.clone() } else { null }
+	context.diagnose = Diagnose::Off
+	let fast = run(context, false) catch {
+		else => {
+			context.diagnose = mode
+			if mode == Diagnose::Off {
+				throw error
+			}
+			match before {
+				null => {}
+				state => {
+					context.user_state = state
+				}
+			}
+			return diagnosed_pass(context, run)
+		}
+	}
+	context.diagnose = mode
+	return fast
+}
+
+/// The second pass of `slice_passes`.
+fn diagnosed_pass[S, T](
+	mut context: ParseContext[S],
+	run: fn(mut context: ParseContext[S], again: bool) -> T throws,
+) -> T sync(run) throws {
+	let mode = context.diagnose
+	context.diagnose = Diagnose::Eager
+	let found = run(context, true) catch {
+		else => {
+			context.diagnose = mode
+			throw error
+		}
+	}
+	context.diagnose = mode
+	return found
+}
+
+/// Shows `each` an item unless `again`: the second pass of `slice_passes`, whose
+/// items it has seen. `each` answers `null` to go on, or the value to stop with.
+pub fn see[T, B](again: bool, item: T, each: fn(item: T) -> B?) -> B? sync(each) {
+	if again {
+		return null
+	}
+	return each(item)
+}
+
+/// **Where a step's window begins in the whole input**, and the drop in it: a
+/// position in the window moved to the stream's.
+struct Origin {
+	at: i64,
+	/// From `hole.0` on, counted from the window's start, the bytes lie `hole.1`
+	/// further on (`StepDrops::hole`).
+	hole: (i64, i64),
+}
+
+impl Origin {
+	/// A window with nothing dropped in it.
+	fn new(at: i64) -> Origin sync {
+		return Origin { at: at, hole: (i64::MAX, 0) }
+	}
+
+	fn position(self, x: i64) -> i64 sync {
+		let (hole, dropped) = self.hole
+		if x >= hole {
+			return self.at.saturating_add(x).saturating_add(dropped)
+		}
+		return self.at.saturating_add(x)
+	}
+
+	/// `e` with its positions moved.
+	fn moved(self, keep e: ParseError) -> ParseError sync {
+		if e.is_undiagnosed() {
+			return e
+		}
+		let mut core = e.into_core()
+		core.offset = self.position(core.offset)
+		core.begun_at = match core.begun_at {
+			null => null,
+			begun => self.position(begun),
+		}
+		return ParseError { core: core }
+	}
+
+	/// **What every attempt does before its step runs**: the context's positions
+	/// moved to the window's, and what earlier steps recorded taken out of it,
+	/// since it is in the stream's positions. Gives where the step's recoveries
+	/// begin.
+	fn begin[S](self, mut cx: ParseContext[S], rules: Vec[String], pass: Pass) -> i64 sync {
+		cx.touched = false
+		cx.trivia_memo = (0, i64::MAX, i64::MAX)
+		cx.last_trivia = (i64::MAX, i64::MAX)
+		cx.furthest = null
+		cx.origin = self.at
+		cx.rules.clear()
+		if pass.diagnose {
+			for rule in rules {
+				cx.rules.push(rule.clone())
+			}
+		}
+		return cx.recovered.len()
+	}
+}
+
+/// **What the steps so far recorded**, in the positions of the whole input.
+struct Noted {
+	furthest: ParseError?,
+	/// What was recorded before each cut still open.
+	cut_stash: Vec[ParseError?],
+}
+
+impl Noted {
+	fn new() -> Noted sync {
+		return Noted { furthest: null, cut_stash: [] }
+	}
+
+	/// **Takes over what a step recorded when it ends.** Where the step left a
+	/// cut open, everything recorded before that cut is set aside first, the
+	/// earlier steps' records included: in memory the cut took all of it,
+	/// wherever it came from.
+	fn end_step[S](mut self, mut cx: ParseContext[S], origin: Origin) sync {
+		if !cx.cut_stash.is_empty() {
+			let before = self.furthest
+			self.furthest = null
+			self.cut_stash.push(before)
+			for open in cx.cut_stash.drain() {
+				self.cut_stash.push(match open {
+					null => null,
+					e => origin.moved(e),
+				})
+			}
+		}
+		cx.furthest = match cx.furthest {
+			null => null,
+			e => {
+				self.add(origin.moved(e))
+				null
+			},
+		}
+	}
+
+	/// Records `e` among the furthest.
+	fn add(mut self, keep e: ParseError) sync {
+		self.furthest = match self.furthest {
+			null => e,
+			earlier => earlier.merge(e),
+		}
+	}
+}
+
+/// **What a step's failure is to the stream**: that of `item`, a number counted
+/// from 1, is recorded where it is a backtrack, and otherwise the error gets the
+/// item's number and the rules of the path.
+fn failed_step[S](
+	keep fail: Fail,
+	item: i64?,
+	rules: Vec[String],
+	mut cx: ParseContext[S],
+) -> Fail sync {
+	return match fail {
+		Fail::Stop => Fail::Stop,
+		Fail::Cut(e) => Fail::Cut(match e {
+			null => null,
+			e => in_rules(match item {
+				null => e,
+				k => e.item(k),
+			}, rules),
+		}),
+		Fail::Backtrack(e) => match e {
+			null => Fail::Backtrack(null),
+			e => match item {
+				null => Fail::Backtrack(in_rules(e, rules)),
+				k => {
+					cx.keep(e.item(k), 0)
+					Fail::Backtrack(null)
+				},
+			},
+		},
+	}
+}
+
+/// `e` inside `rules`, the outermost first.
+fn in_rules(keep e: ParseError, rules: Vec[String]) -> ParseError sync {
+	let mut said = e
+	for rule in rules.iter().rev() {
+		said.push_rule(rule)
+	}
+	return said
+}
+
+/// An input over `text`, for the rules below.
+fn window(keep text: ref Bytes) -> ParseBytesOf[ParseContext[i64]] sync {
+	let mut context = ParseContext(0)
+	context.diagnosing = true
+	return ParseBytesOf(text, context)
+}
+
+/// `ab`, and nothing past it.
+fn ab(mut input: ParseBytesOf[ParseContext[i64]]) -> i64 sync throws {
+	literal[ParseBytesOf[ParseContext[i64]], ParseError](input, "ab".bytes)
+	return input.offset()
+}
+
+/// `a`, then `b`: it fails behind the `a` where no `b` follows.
+fn a_then_b(mut input: ParseBytesOf[ParseContext[i64]]) -> i64 sync throws {
+	literal[ParseBytesOf[ParseContext[i64]], ParseError](input, "a".bytes)
+	literal[ParseBytesOf[ParseContext[i64]], ParseError](input, "b".bytes)
+	return input.offset()
+}
+
+/// A text in double quotes without an escape, closed by the next one.
+fn in_quotes(mut input: ParseBytesOf[ParseContext[i64]]) -> i64 sync throws {
+	literal[ParseBytesOf[ParseContext[i64]], ParseError](input, "\"".bytes)
+	let len = input.rest_bytes().find('"') ?? throw unmatched[
+		ParseBytesOf[ParseContext[i64]],
+		ParseError,
+	](input)
+	input.advance(len.saturating_add(1))
+	return input.offset()
+}
+
+/// What an edge rule gave, where it stands, and what it noted.
+fn noted_of(found: i64?, input: ParseBytesOf[ParseContext[i64]]) -> String sync {
+	let cx = input.cx()
+	let outcome = match found {
+		null => f"failed",
+		end => f"to {end}",
+	}
+	let reach = if cx.reach == i64::MAX { f"-" } else { f"{cx.reach}" }
+	return f"{outcome} at {input.offset()} {if cx.touched { "touched" } else { "free" }} {reach}"
+}
+
+fn edge_seen(source: String, k: i64) -> String {
+	let mut input = window(source.bytes)
+	let found: i64? = edge(input, k, ab) catch { else => null }
+	return noted_of(found, input)
+}
+
+fn edge_reach_seen(source: String, k: i64) -> String {
+	let mut input = window(source.bytes)
+	let found: i64? = edge_reach(input, k, a_then_b) catch { else => null }
+	return noted_of(found, input)
+}
+
+fn edge_exact_seen(source: String, k: i64) -> String {
+	let mut input = window(source.bytes)
+	let found: i64? = edge_exact(input, k, ab) catch { else => null }
+	return noted_of(found, input)
+}
+
+fn edge_reach_exact_seen(source: String, k: i64) -> String {
+	let mut input = window(source.bytes)
+	let found: i64? = edge_reach_exact(input, k, a_then_b) catch { else => null }
+	return noted_of(found, input)
+}
+
+fn edge_quoted_seen(source: String) -> String {
+	let mut input = window(source.bytes)
+	let found: i64? = edge_quoted(input, 1, '"', in_quotes) catch { else => null }
+	return noted_of(found, input)
+}
+
+test "a rule notes that the end of its input may have decided it" {
+	let cases = [
+		// The bytes left count behind a success and before a failure.
+		(edge_seen("abc", 1), "to 2 at 2 free -"),
+		(edge_seen("ab", 1), "to 2 at 2 touched -"),
+		(edge_seen("abc", 2), "to 2 at 2 touched -"),
+		(edge_seen("xyz", 3), "failed at 0 free -"),
+		(edge_seen("a", 2), "failed at 0 touched -"),
+		(edge_seen("", 1), "failed at 0 touched -"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "a failure is noted with how far it got" {
+	let cases = [
+		(edge_reach_seen("abc", 1), "to 2 at 2 free -"),
+		(edge_reach_seen("axyz", 2), "failed at 1 free 3"),
+		(edge_reach_seen("a", 1), "failed at 1 free 0"),
+		(edge_reach_seen("x", 2), "failed at 0 touched 1"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "a rule that looks at nothing past its end is not noted when it succeeds" {
+	let cases = [
+		(edge_exact_seen("ab", 9), "to 2 at 2 free -"),
+		(edge_exact_seen("a", 2), "failed at 0 touched -"),
+		(edge_exact_seen("xy", 2), "failed at 0 free -"),
+		(edge_reach_exact_seen("ab", 9), "to 2 at 2 free -"),
+		(edge_reach_exact_seen("ax", 2), "failed at 1 free 1"),
+		(edge_reach_exact_seen("ax", 3), "failed at 1 touched 1"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "a quote that nothing closes is the end's doing" {
+	let cases = [
+		(edge_quoted_seen("\"ab\" "), "to 4 at 4 free -"),
+		(edge_quoted_seen("\"ab"), "failed at 0 touched -"),
+		(edge_quoted_seen("ab"), "failed at 0 free -"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+	assert(!opened_only("".bytes, '"'))
+	assert(!opened_only("a\"".bytes, '"'))
+	assert(opened_only("\"".bytes, '"'))
+	assert(opened_only("\"a\\\"".bytes, '"'))
+	assert(!opened_only("\"a\\\"b\"".bytes, '"'))
+	assert(opened_only("'\"".bytes, '\''))
+}
+
+fn spans_seen(origin: i64, hole: (i64, i64)?) -> String {
+	let mut input = window("abc".bytes)
+	input.with_context fn(mut cx) {
+		cx.origin = origin
+	}
+	match hole {
+		null => {}
+		hole => {
+			input.with_context fn(mut cx) {
+				let mut drops = StepDrops()
+				drops.hole = hole
+				cx.drops = drops
+			}
+		}
+	}
+	let (start, end) = span_at(input, 1, 4)
+	let (from, to) = span_past(input, 1, 4)
+	return f"{start}-{end} {from}-{to}"
+}
+
+test "a span is moved to the whole input" {
+	let cases = [
+		(spans_seen(0, null), "1-4 1-4"),
+		(spans_seen(10, null), "11-14 11-14"),
+		// What ends at a drop ends behind it.
+		(spans_seen(10, (4, 100)), "11-14 11-114"),
+		(spans_seen(10, (5, 100)), "11-14 11-14"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+/// Whether `commit` takes an item that consumed `taken` bytes.
+fn taken_of(taken: i64, touched: bool, pass: Pass) -> String {
+	let mut input = window("abc".bytes)
+	input.advance(taken)
+	if touched {
+		touch(input)
+	}
+	return if commit(input, pass) { f"taken" } else { f"left" }
+}
+
+test "an item is taken that consumed something and did not hang on the end" {
+	let step = Pass { diagnose: false, last: false, replay: false }
+	let last = Pass { diagnose: false, last: true, replay: false }
+	let replay = Pass { diagnose: true, last: true, replay: true }
+	let cases = [
+		(taken_of(1, false, step), "taken"),
+		(taken_of(1, true, step), "left"),
+		(taken_of(0, false, step), "left"),
+		(taken_of(1, true, last), "taken"),
+		(taken_of(0, false, last), "left"),
+		(taken_of(1, false, replay), "left"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+/// Fails two bytes on, cut or not.
+fn fails(mut _input: ParseBytesOf[ParseContext[i64]], cut: bool) -> i64 sync throws {
+	let e = error_at("abcdef", 2).with_message("no").decided()
+	if cut {
+		throw ErrMode::Cut(e)
+	}
+	throw ErrMode::Backtrack(e)
+}
+
+fn item_seen(cut: bool) -> String {
+	let mut input = window("abcdef".bytes)
+	input.advance(1)
+	diagnosed_item[
+		i64,
+		ParseContext[i64],
+		ParseError,
+	](input, fn(mut input) { fails(input, cut) }) catch {
+		match error {
+			ErrMode[ParseError]::Cut(e) => return f"cut {e.core?.offset ?? -1}",
+			ErrMode[ParseError]::Backtrack(e) => return f"back {e.core?.offset ?? -1}",
+			else => return f"other",
+		}
+	}
+	return f"taken"
+}
+
+test "a decided failure counts from where its item begins" {
+	let cases = [
+		(item_seen(true), "cut 1"),
+		(item_seen(false), "back 2"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+/// Runs a parse that changes the user state and fails on every pass, or only on
+/// the first; says what each pass saw and what is left.
+fn passes_seen(mode: Diagnose, failing: i64) -> String {
+	let mut context = ParseContext(5)
+	context.diagnose = mode
+	let mut told: Vec[String] = []
+	let outcome = slice_passes(context, fn(mut context, again) {
+		told.push(f"{context.user_state}{if again { " again" } else { "" }}{if context.diagnose == Diagnose::Eager { " told" } else { "" }}")
+		context.user_state += 1
+		if told.len() <= failing {
+			throw Fail::Backtrack(null)
+		}
+		f"done"
+	}) catch {
+		else => f"failed"
+	}
+	let kept = if context.diagnose == mode { "kept" } else { "changed" }
+	return f"{told.join(", ")}: {outcome} {context.user_state} {kept}"
+}
+
+test "an input in memory is parsed again only to say what failed" {
+	let cases = [
+		(passes_seen(Diagnose::Replay, 0), "5: done 6 kept"),
+		(passes_seen(Diagnose::Replay, 1), "5, 5 again told: done 6 kept"),
+		(passes_seen(Diagnose::Replay, 2), "5, 5 again told: failed 6 kept"),
+		(passes_seen(Diagnose::ReplayInPlace, 2), "5, 6 again told: failed 7 kept"),
+		(passes_seen(Diagnose::Off, 2), "5: failed 6 kept"),
+		(passes_seen(Diagnose::Eager, 2), "5 told: failed 6 kept"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "the second pass does not show an item again" {
+	let mut seen = 0
+	let shown_item: i64 = 7
+	let stopped = see(false, shown_item, fn(item) {
+		seen += item
+		if item > 5 { item * 2 } else { null }
+	})
+	assert((stopped ?? 0) == 14)
+	let quiet = see(true, shown_item, fn(item) {
+		seen += item
+		if item > 5 { item * 2 } else { null }
+	})
+	assert(quiet == null)
+	assert(seen == 7)
+}
+
+test "a position in a window moves to the whole input" {
+	let origin = Origin { at: 100, hole: (3, 50) }
+	assert(origin.position(2) == 102)
+	assert(origin.position(3) == 153)
+	assert(shown(origin.moved(wants(1, "x"))) == shown(wants(1, "x")).replace("1 [", "101 ["))
+	assert((origin.moved(begun(wants(4, "x"), 2)).core?.begun_at ?? 0) == 102)
+	assert(origin.moved(ParseError::undiagnosed()).is_undiagnosed())
+}
+
+test "a step begins with nothing an earlier one recorded" {
+	let mut cx = ParseContext(0)
+	cx.touched = true
+	cx.last_trivia = (1, 2)
+	cx.furthest = wants(1, "x")
+	cx.rules.push("old")
+	let quiet = Pass { diagnose: false, last: false, replay: false }
+	assert(Origin(40).begin(cx, ["line"], quiet) == 0)
+	assert(!cx.touched)
+	assert(cx.last_trivia == (i64::MAX, i64::MAX))
+	assert(cx.furthest == null)
+	assert(cx.origin == 40)
+	assert(cx.rules.is_empty())
+	let told = Pass { diagnose: true, last: false, replay: false }
+	let first = Origin(41).begin(cx, ["file", "line"], told)
+	assert(first == 0)
+	assert(cx.rules.join(" ") == "file line")
+}
+
+/// An error as `shown` writes it, `-` for none.
+fn noted_as(e: ParseError?) -> String {
+	return match e {
+		null => f"-",
+		e => shown(e),
+	}
+}
+
+test "what the steps recorded is merged, and a cut sets it aside" {
+	let mut noted = Noted()
+	let mut cx = ParseContext(0)
+	cx.furthest = wants(1, "x")
+	noted.end_step(cx, Origin(10))
+	assert(cx.furthest == null)
+	assert(noted_as(noted.furthest).starts_with("11 [x]"))
+	// One further on wins over it.
+	cx.furthest = wants(2, "y")
+	noted.end_step(cx, Origin(10))
+	assert(noted_as(noted.furthest).starts_with("12 [y]"))
+	// A cut left open takes both; what follows it is recorded anew.
+	cx.cut_stash.push(wants(0, "z"))
+	cx.furthest = wants(1, "w")
+	noted.end_step(cx, Origin(10))
+	assert(cx.cut_stash.is_empty())
+	assert(noted.cut_stash.len() == 2)
+	assert(noted_as(noted.furthest).starts_with("11 [w]"))
+}
+
+/// The path of rules an error carries, `-` for none.
+fn path_of(e: ParseError?) -> String {
+	let core = e?.core?.clone() ?? return "-"
+	return core.rule_stack.join(" ")
+}
+
+/// How a step's failure reaches the stream, and what it left recorded.
+fn failed_seen(keep fail: Fail, item: i64?) -> String {
+	let mut cx = ParseContext(0)
+	let left = failed_step(fail, item, ["file", "line"], cx)
+	let how = match left {
+		Fail::Stop => f"stop",
+		Fail::Cut(e) => f"cut {path_of(e)}",
+		Fail::Backtrack(e) => f"back {path_of(e)}",
+	}
+	return f"{how}, {path_of(cx.furthest)}"
+}
+
+test "a step's failure is numbered, and a backtrack in an item is recorded" {
+	let cases = [
+		(failed_seen(Fail::Stop, 3), "stop, -"),
+		(failed_seen(Fail::Cut(null), 3), "cut -, -"),
+		(failed_seen(Fail::Cut(wants(1, "x")), 3), "cut item 3 line file, -"),
+		(failed_seen(Fail::Cut(wants(1, "x")), null), "cut line file, -"),
+		(failed_seen(Fail::Backtrack(wants(1, "x")), 3), "back -, item 3"),
+		(failed_seen(Fail::Backtrack(wants(1, "x")), null), "back line file, -"),
+		(failed_seen(Fail::Backtrack(null), 3), "back -, -"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "a rule's failure becomes the step's" {
+	let cut = Fail::of[ParseError](ErrMode::Cut(wants(1, "x")))
+	assert(cut.message() == wants(1, "x").message())
+	assert((cut.error()?.core?.offset ?? -1) == 1)
+	let quiet = Fail::of[EmptyError](ErrMode::Backtrack(EmptyError {}))
+	assert(quiet.message() == ParseError::undiagnosed().message())
+	assert(quiet.error() == null)
+	assert(Fail::Stop.message() == "stopped by the caller")
+}

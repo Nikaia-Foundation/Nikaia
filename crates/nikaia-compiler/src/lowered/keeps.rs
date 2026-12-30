@@ -19,6 +19,8 @@ pub struct KeepsBody<'a, 'a1, 'a2, 'a3> {
     pub options: collections::BTreeSet<String>,
     pub code_lends: collections::BTreeMap<String, Vec<bool>>,
     pub bounds: collections::BTreeMap<String, Vec<String>>,
+    pub arguments: collections::BTreeMap<String, Vec<Ty>>,
+    pub variables: collections::BTreeMap<String, Vec<String>>,
     pub written_keeps: collections::BTreeSet<String>,
     pub literals_lend: bool,
     pub filled: collections::BTreeMap<String, Ty>,
@@ -33,7 +35,7 @@ impl<'a, 'a1, 'a2, 'a3> KeepsBody<'a, 'a1, 'a2, 'a3> {
 #[automatically_derived]
 impl<'a, 'a1, 'a2, 'a3> nikaia_std::block::DeepSize for KeepsBody<'a, 'a1, 'a2, 'a3> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.every_parameter) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.returns_a_view) + nikaia_std::__nikaia_deep_size!(self.text_views) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.hands_back_its_last) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.cloned_keeps) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.code_lends) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.written_keeps) + nikaia_std::__nikaia_deep_size!(self.literals_lend) + nikaia_std::__nikaia_deep_size!(self.filled) + nikaia_std::__nikaia_deep_size!(self.lasting) + nikaia_std::__nikaia_deep_size!(self.lent_bytes) + nikaia_std::__nikaia_deep_size!(self.view)
+        nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.every_parameter) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.returns_a_view) + nikaia_std::__nikaia_deep_size!(self.text_views) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.hands_back_its_last) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.cloned_keeps) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.code_lends) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.arguments) + nikaia_std::__nikaia_deep_size!(self.variables) + nikaia_std::__nikaia_deep_size!(self.written_keeps) + nikaia_std::__nikaia_deep_size!(self.literals_lend) + nikaia_std::__nikaia_deep_size!(self.filled) + nikaia_std::__nikaia_deep_size!(self.lasting) + nikaia_std::__nikaia_deep_size!(self.lent_bytes) + nikaia_std::__nikaia_deep_size!(self.view)
     }
 }
 
@@ -97,7 +99,7 @@ pub(crate) fn keeps_block_from(block: &Block, from: i64, hands_back: bool, inter
     }
 }
 
-pub(crate) fn keeps_without<'r>(context: &KeepsBody<'r, 'r, 'r, 'r>, hidden: &collections::BTreeSet<String>) -> KeepsBody<'r, 'r, 'r, 'r> { KeepsBody { parameters: context.parameters.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), every_parameter: context.every_parameter.copy_owned(), lent: context.lent.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), fields: context.fields.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.copy_owned()) }).collect(), returns_a_view: context.returns_a_view, text_views: context.text_views.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), result: context.result, hands_back_its_last: context.hands_back_its_last, unresolved: context.unresolved, types: context.types.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), nikaia_std::block::Text::from(each.1.to_string())) }).collect(), own_methods: context.own_methods, library_methods: context.library_methods, cloned_keeps: context.cloned_keeps.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), code_lends: context.code_lends.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.copy_owned()) }).collect(), options: context.options.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), bounds: context.bounds.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.copy_owned()) }).collect(), written_keeps: context.written_keeps.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), literals_lend: context.literals_lend, filled: context.filled.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.clone()) }).collect(), lasting: context.lasting.copy_owned(), lent_bytes: context.lent_bytes.copy_owned(), view: context.view } }
+pub(crate) fn keeps_without<'r>(context: &KeepsBody<'r, 'r, 'r, 'r>, hidden: &collections::BTreeSet<String>) -> KeepsBody<'r, 'r, 'r, 'r> { KeepsBody { parameters: context.parameters.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), every_parameter: context.every_parameter.copy_owned(), lent: context.lent.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), fields: context.fields.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.copy_owned()) }).collect(), returns_a_view: context.returns_a_view, text_views: context.text_views.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), result: context.result, hands_back_its_last: context.hands_back_its_last, unresolved: context.unresolved, types: context.types.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), nikaia_std::block::Text::from(each.1.to_string())) }).collect(), own_methods: context.own_methods, library_methods: context.library_methods, cloned_keeps: context.cloned_keeps.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), code_lends: context.code_lends.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.copy_owned()) }).collect(), options: context.options.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), bounds: context.bounds.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.copy_owned()) }).collect(), arguments: context.arguments.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.copy_owned()) }).collect(), variables: context.variables.copy_owned(), written_keeps: context.written_keeps.iter().filter(|&name| { !hidden.contains(nikaia_std::index::as_text(&name)) }).cloned().collect(), literals_lend: context.literals_lend, filled: context.filled.iter().filter(|&each| { !hidden.contains(nikaia_std::index::as_text(&each.0)) }).map(|each| { (nikaia_std::block::Text::from(each.0.to_string()), each.1.clone()) }).collect(), lasting: context.lasting.copy_owned(), lent_bytes: context.lent_bytes.copy_owned(), view: context.view } }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
@@ -1557,7 +1559,6 @@ pub(crate) fn keeps_at_in(ledger: &Ledger, methods: &MethodIndex, method: &str, 
     asked
 }
 
-#[inline(always)]
 pub(crate) fn keeps_owner_of(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger) -> Option<String> {
     match receiver {
         Expr::Variable(ident, _) => {
@@ -1567,21 +1568,24 @@ pub(crate) fn keeps_owner_of(receiver: &Expr, method: &str, interner: &winnow_gr
                 Some(declared) => { return Some(declared); },
                 None => { },
             }
-            let bounds = match *nikaia_std::index::get(&context.bounds, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return keeps_language_compare(written, method, context) };
-            for bound in bounds_with_required(own, library, bounds) {
-                let by_bound = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
-                if own.functions.contains_key(nikaia_std::index::as_text(&by_bound)) || library.functions.contains_key(nikaia_std::index::as_text(&by_bound)) { return Some(nikaia_std::block::Text::from(bound.to_string())); }
-            }
-            return keeps_language_compare(written, method, context);
+            return nikaia_std::index::or_maybe(keeps_bound_owner((*nikaia_std::index::get(&context.bounds, interner.resolve(ident))).map(|__nikaia_run| &__nikaia_run[..]), method, own, library), || keeps_language_compare(written, method, context));
         },
         _ => return None,
     }
 }
 
+pub(crate) fn keeps_bound_owner(bounds: Option<&[String]>, method: &str, own: &Ledger, library: &Ledger) -> Option<String> {
+    for bound in bounds_with_required(own, library, match bounds { Some(__nikaia_value) => __nikaia_value, None => return None }) {
+        let by_bound = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        if own.functions.contains_key(nikaia_std::index::as_text(&by_bound)) || library.functions.contains_key(nikaia_std::index::as_text(&by_bound)) { return Some(nikaia_std::block::Text::from(bound.to_string())); }
+    }
+    None
+}
+
 pub(crate) fn keeps_field_owner(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> Option<String> {
     let ty = keeps_place_type(receiver, interner, context, own, library, &walk.parts);
     match ty {
-        Ty::Named { ref name, .. } => Some(match keeps_ledger_owner(name, method, own, library) { Some(__nikaia_value) => __nikaia_value, None => return keeps_language_compare(name, method, context) }),
+        Ty::Named { ref name, .. } => Some(match keeps_ledger_owner(name, method, own, library) { Some(__nikaia_value) => __nikaia_value, None => match keeps_bound_owner((*nikaia_std::index::get(&context.variables, name)).map(|__nikaia_run| &__nikaia_run[..]), method, own, library) { Some(__nikaia_value) => __nikaia_value, None => return keeps_language_compare(name, method, context) } }),
         Ty::Tuple(_) => keeps_language_compare("", method, context),
         _ => None,
     }
@@ -2297,7 +2301,10 @@ pub(crate) fn keeps_place_type(place: &Expr, interner: &winnow_grammar::Interner
             let name = interner.resolve(ident);
             if context.parameters.contains(nikaia_std::index::as_text(&name)) {
                 let written = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-                return Ty::Named { name: nikaia_std::block::Text::from(written.to_string()), args: vec![], view: false };
+                return Ty::Named { name: nikaia_std::block::Text::from(written.to_string()), args: nikaia_std::index::or(match *nikaia_std::index::get(&context.arguments, name) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into()), view: false };
             }
             return nikaia_std::index::or(match *nikaia_std::index::get(&parts, name) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2331,13 +2338,13 @@ pub(crate) fn keeps_field_type(ty: &Ty, field: &str, own: &Ledger, library: &Led
         let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
-        Ty::Named { name, .. } => {
+        Ty::Named { name, args, .. } => {
             let ours = own.types.contains_key(nikaia_std::index::as_text(&name));
             let contract = match *nikaia_std::index::get(&own.types, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown } };
             for one in contract.fields.iter() {
                 if one.name == field {
                     if !ours && a_ledger_copies(&one.ty, &vec![library]) { return one.ty.clone(); }
-                    return keeps_part_type(&one.ty, ours);
+                    return keeps_part_type(&one.ty, ours, contract, args);
                 }
             }
             return Ty::Unknown;
@@ -2352,9 +2359,14 @@ pub(crate) fn keeps_field_type(ty: &Ty, field: &str, own: &Ledger, library: &Led
     }
 }
 
-pub(crate) fn keeps_part_type(ty: &Ty, ours: bool) -> Ty {
-    if ours || keeps_a_copied_scalar(ty) { return ty.clone(); }
-    Ty::Unknown
+pub(crate) fn keeps_part_type(ty: &Ty, ours: bool, contract: &TypeContract, args: &[Ty]) -> Ty {
+    let a_parameter = matches!(ty, Ty::Var { .. });
+    if !ours && !a_parameter { return if keeps_a_copied_scalar(ty) { ty.clone() } else { Ty::Unknown }; }
+    let names = type_params(contract);
+    if names.is_empty() || (names.len() as i64) != args.len() as i64 { return if ours { ty.clone() } else { Ty::Unknown }; }
+    let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let names = names;
+    for (name, arg) in names.iter().zip(args.iter()) { bound.insert(nikaia_std::block::Text::from(name.to_string()), arg.clone()); }
+    substitute(ty, &bound)
 }
 
 pub(crate) fn keeps_taken_type(path: &[winnow_grammar::Symbol], ty: &Ty, field: &str, at: i64, interner: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) -> Ty {
@@ -2365,8 +2377,8 @@ pub(crate) fn keeps_taken_type(path: &[winnow_grammar::Symbol], ty: &Ty, field: 
         };
     }
     let last = interner.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
-    let owner = match ty {
-        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+    let (owner, args) = match ty {
+        Ty::Named { name, args, .. } => (nikaia_std::block::Text::from(name.to_string()), args.copy_owned()),
         _ => return Ty::Unknown,
     };
     let ours = own.types.contains_key(nikaia_std::index::as_text(&owner));
@@ -2374,12 +2386,12 @@ pub(crate) fn keeps_taken_type(path: &[winnow_grammar::Symbol], ty: &Ty, field: 
     for variant in contract.variants.iter() {
         if variant.name != last { continue; }
         if variant.positional {
-            if at >= 0 && at < variant.holds.len() as i64 { return keeps_part_type(&unsafe { nikaia_std::proven::read(&variant.holds, (at) as usize) }.ty, ours); }
+            if at >= 0 && at < variant.holds.len() as i64 { return keeps_part_type(&unsafe { nikaia_std::proven::read(&variant.holds, (at) as usize) }.ty, ours, contract, &args); }
             return Ty::Unknown;
         }
-        for one in variant.holds.iter() { if one.name == field { return keeps_part_type(&one.ty, ours); } }
+        for one in variant.holds.iter() { if one.name == field { return keeps_part_type(&one.ty, ours, contract, &args); } }
         return Ty::Unknown;
-    }
+    } ::core::mem::drop(args);
     keeps_field_type(ty, field, own, library)
 }
 
@@ -3645,6 +3657,31 @@ pub(crate) fn keeps_uses_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn keeps_uses_lending(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, ledger: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<KeepsFound> { keeps_uses_walked(view, item, target, ledger, library, &indexes, resolved, &mut *holes_of, true) }
 
+pub(crate) fn keeps_impl_variables(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &str, method: &str) -> collections::BTreeMap<String, Vec<String>> {
+    let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    if target == "" { return out; }
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Impl { target: of, methods, bounds, generics, .. } => {
+                if view.text(of.name) != target || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { keeps_named(view, &one.node, method) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+                for g in generics.iter().chain(bounds.iter()) { out.insert(view.text(g.name), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn keeps_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, named: &str) -> bool {
+    match item {
+        Item::Fn { name, .. } => { let name = *name; match name {
+            None => named == "new",
+            Some(n) => view.text(n) == named,
+        } },
+        _ => false,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, ledger: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, literals_lend: bool) -> Option<KeepsFound> {
@@ -3660,7 +3697,7 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
                 None => None,
             }, || "".into());
             let is_method = target.is_some();
-            let key = if is_method { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target_name, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) } else { own };
+            let key = if is_method { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target_name, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::block::Text::from(own.to_string()) };
             let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
             for a in args.iter() { parameters.insert(view.text(a.name)); }
             for c in config.iter() { parameters.insert(view.text(c.name)); }
@@ -3720,7 +3757,11 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
             }
             let mut types: collections::BTreeMap<String, String> = collections::BTreeMap::new();
             let mut bounds: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+            let mut arguments: collections::BTreeMap<String, Vec<Ty>> = collections::BTreeMap::new();
+            let mut variables = keeps_impl_variables(view, &target_name, &own);
+            for g in generics.iter() { variables.insert(view.text(g.name), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
             for a in args.iter() {
+                if !a.ty.is_slice && !a.ty.is_tuple && (*a.ty.code).is_none() { arguments.insert(view.text(a.name), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match a.ty.generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |one| { written_ty(view.words, view.aliases, one) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
                 if !a.ty.is_slice {
                     types.insert(view.text(a.name), view.text(a.ty.name));
                     for g in generics.iter() { if g.name == a.ty.name && !g.bounds.is_empty() { bounds.insert(view.text(a.name), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |b| { view.text(*b) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); } }
@@ -3748,7 +3789,7 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
                 for at in 0..a.ty.generics.len() as i64 { each.push(unsafe { nikaia_std::proven::read(&a.ty.generics, (at) as usize) }.is_view || code_lends_at(view.words, &a.ty, at)); }
                 code_lends.insert(view.text(a.name), each);
             }
-            let mut context = KeepsBody { parameters: parameters.copy_owned(), every_parameter: parameters, lent, fields, returns_a_view, text_views: args.iter().filter(move |&a| { a.ty.is_view && !a.ty.either && !a.ty.is_nullable && !a.ty.is_slice && !a.ty.is_tuple && (*a.ty.code).is_none() && view.text(a.ty.name) == "String" }).map(move |a| { view.text(a.name) }).collect(), result: (ret_type).as_ref(), hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, written_keeps: args.iter().filter(|&a| { a.keep }).map(move |a| { view.text(a.name) }).collect(), literals_lend, lasting: keeps_lasting(view, args), lent_bytes, filled: args.iter().filter(|&a| { a.mutable }).map(move |a| { (view.text(a.name), written_ty(view.words, view.aliases, &a.ty)) }).collect(), view };
+            let mut context = KeepsBody { parameters: parameters.copy_owned(), every_parameter: parameters, lent, fields, returns_a_view, text_views: args.iter().filter(move |&a| { a.ty.is_view && !a.ty.either && !a.ty.is_nullable && !a.ty.is_slice && !a.ty.is_tuple && (*a.ty.code).is_none() && view.text(a.ty.name) == "String" }).map(move |a| { view.text(a.name) }).collect(), result: (ret_type).as_ref(), hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, arguments, variables, written_keeps: args.iter().filter(|&a| { a.keep }).map(move |a| { view.text(a.name) }).collect(), literals_lend, lasting: keeps_lasting(view, args), lent_bytes, filled: args.iter().filter(|&a| { a.mutable }).map(move |a| { (view.text(a.name), written_ty(view.words, view.aliases, &a.ty)) }).collect(), view };
             let uses = uses_in(body, view.words, &mut *holes_of, &context, ledger, library);
             #[allow(unused_mut)] let mut counted: Vec<String> = vec![];
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match plain_bytes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { uses.kept.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {

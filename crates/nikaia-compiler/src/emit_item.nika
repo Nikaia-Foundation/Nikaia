@@ -2310,7 +2310,7 @@ impl EmitState {
 		for o in declared.config {
 			passed.push(escaped_name(emit_text(world, o.name)))
 		}
-		let awaited = if call_pauses(self.own_contracts, f"{target}::{name}") { ".await" } else {
+		let awaited = if self.lowered_pausing(f"{target}::{name}") { ".await" } else {
 			""
 		}
 		let called = f"Self::{escaped_name(name)}({passed.join(", ")}){awaited}"
@@ -2412,7 +2412,7 @@ impl EmitState {
 			let changed = if arg.mutable { "&mut " } else { "" }
 			passed.push(f"{changed}{open}{local}{close}")
 		}
-		let awaited = if call_pauses(self.own_contracts, key) { ".await" } else { "" }
+		let awaited = if self.lowered_pausing(key) { ".await" } else { "" }
 		let mut body = f"Self::{escaped_name(name)}({passed.join(", ")}){awaited}"
 		if texts.result != "" {
 			let (open, close) = emit_rust_text_crossing(texts.result != EMIT_RUST_STRING, true)
