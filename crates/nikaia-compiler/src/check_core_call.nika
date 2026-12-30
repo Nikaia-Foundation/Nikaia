@@ -1178,7 +1178,16 @@ fn check_core_call_unresolved[H: CheckHost](
 				let member: String = f"{world.words.resolve(segments[1])}"
 				// The whole path: a name alone is no alias's (`unaliased_in`).
 				let whole = world.here.unaliased(f"{world.words.resolve(segments[0])}::{member}")
-				let head = whole.strip_suffix(f"::{member}")?.clone() ?? ""
+				let mut head = whole.strip_suffix(f"::{member}")?.clone() ?? ""
+				// **A name the file gives `std` that has members of its own** is
+				// the package's Rust module beside it (`NK2507`): looked up, and
+				// named, as the file writes it.
+				let written: String = f"{world.words.resolve(segments[0])}"
+				if state.std_modules.contains(head)
+					&& (mem_under(world.own.functions, f"{written}::").len() > 0
+							|| mem_under(world.library.functions, f"{written}::").len() > 0) {
+					head = written
+				}
 				state.a_member_nothing_writes_down(world, head, member, false, span)
 			}
 		}
