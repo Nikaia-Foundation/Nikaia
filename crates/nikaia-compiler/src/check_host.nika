@@ -1207,7 +1207,8 @@ impl CheckState {
 	/// it, as an argument (#456) or as the pattern of a text method (#1178,
 	/// D28's `owned_patterns`), where `&tag` would be a `&&String`. As a
 	/// pattern it is a view, lent as the `str` it holds (`view_patterns`):
-	/// a block's `&Text` is no pattern of Rust's (#490).
+	/// a block's `&Text` is no pattern of Rust's (#490). **As a map's key** it
+	/// goes in as it is, `m[name]` as `m.get(name)` does.
 	fn a_lent_part_is_a_reference_already(
 		ref mut self,
 		named: ref collections::BTreeSet[i64],
@@ -1216,6 +1217,14 @@ impl CheckState {
 			if self.facts.owned_patterns.contains(node) {
 				self.facts.owned_patterns.remove(node)
 				self.facts.view_patterns.insert(node)
+			}
+			let lent = match self.facts.map_keys.get((node, false)) {
+				null => false,
+				FactKeyForm::Lent => true,
+				else => false,
+			}
+			if lent {
+				self.facts.map_keys.insert((node, false), FactKeyForm::AsIs)
 			}
 		}
 		self.facts.views_handed_on.extend(named)

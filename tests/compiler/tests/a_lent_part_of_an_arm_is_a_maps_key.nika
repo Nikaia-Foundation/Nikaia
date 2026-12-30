@@ -1,0 +1,83 @@
+// A part an arm lends goes into the brackets of a map as it is, as it goes into
+// `get`: text, a struct and a list. A part an arm takes out of a `mut`
+// parameter is a value there.
+use std::collections
+
+struct Place {
+	name: String,
+	line: i64,
+}
+
+enum Way {
+	Name(String),
+	At(Place),
+	Many(Vec[i64]),
+	Number(i64),
+}
+
+struct Kept {
+	way: Way,
+	last: String,
+}
+
+fn value(way: Way, names: collections::BTreeMap[String, i64]) -> i64 {
+	return match way {
+		Way::Name(name) => names[name] ?? -1,
+		Way::Number(n) => n,
+		else => 0,
+	}
+}
+
+fn in_a_block(way: Way, names: collections::BTreeMap[String, i64]) -> i64 {
+	return match way {
+		Way::Name(name) => {
+			let found = names[name] ?? -1
+			found + name.bytes.len() as i64
+		},
+		else => 0,
+	}
+}
+
+fn point(way: Way, seen: collections::HashMap[Place, i64]) -> i64 {
+	return match way {
+		Way::At(p) => (seen[p] ?? -1) + (seen.get(p) ?? -1),
+		else => 0,
+	}
+}
+
+fn many(way: Way, seen: collections::HashMap[Vec[i64], i64]) -> i64 {
+	return match way {
+		Way::Many(p) => seen[p] ?? -1,
+		else => 0,
+	}
+}
+
+fn takes(mut kept: Kept, names: collections::BTreeMap[String, i64]) -> i64 {
+	let mut found = 0
+	match kept.way {
+		Way::Name(name) => {
+			found = names[name] ?? -1
+			kept.last = name.clone()
+		},
+		else => {},
+	}
+	return found
+}
+
+fn main() throws {
+	let mut names: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	names["1a"] = 7
+	println(value(Way::Name(f"{names.len()}a"), names))
+	println(value(Way::Name("b"), names))
+	println(value(Way::Number(3), names))
+	println(in_a_block(Way::Name(f"{names.len()}a"), names))
+	let mut points: collections::HashMap[Place, i64] = collections::HashMap()
+	points[Place { name: "a0", line: 2 }] = 5
+	println(point(Way::At(Place { name: "a0", line: 2 }), points))
+	let mut lists: collections::HashMap[Vec[i64], i64] = collections::HashMap()
+	lists[[1, 2]] = 6
+	println(many(Way::Many([1, 2]), lists))
+	let mut kept = Kept { way: Way::Name("1a"), last: "" }
+	println(takes(kept, names))
+	println(kept.last)
+}

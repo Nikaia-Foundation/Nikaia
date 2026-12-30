@@ -1523,6 +1523,10 @@ impl CheckState {
         if keys.is_a_view() {
             let a_literal = matches!(index, Expr::LitStr { .. });
             if !writing && !a_literal && names_text(keys) && names_text(found) { self.facts.map_keys.insert((node_key(index), false), FactKeyForm::Viewed); }
+            if writing && names_text(keys) && names_text(found) && !self.a_key_read_as_it_is(world, found, index) {
+                let a_place = matches!(check_peeled(index), Expr::Field { .. } | Expr::Index { .. });
+                if a_place { self.facts.map_keys.insert((node_key(index), true), FactKeyForm::Viewed); } else if !check_core_call_on_a_view_given(self, world, index) { self.findings.push(check_refusal("NK1102", &check_span_at(world, index, span), spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.text(), __nikaia_f1 = keys.text()] 77 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This value is `{}`, but a map keeps its keys, and this one declares them as `{}`.", __nikaia_f0, __nikaia_f1), found, Some(keys)), vec![], Some(String::from("Declare the keys without `ref`, so that they are values of their own (ADR-views-v5 D4), or use a view of a value that outlives the map.")))); }
+            }
             return;
         }
         let mut form = FactKeyForm::Lent;

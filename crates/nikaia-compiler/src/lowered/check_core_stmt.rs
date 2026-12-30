@@ -939,6 +939,39 @@ pub(crate) fn check_core_stmt_a_part_of_an_owned_let_mut(state: &CheckState, wor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_part_of_an_arms_own(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match value {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
+            Expr::Variable(symbol, _) => {
+                let symbol = *symbol;
+                check_core_stmt_an_arms_own(state, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(symbol)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0))
+            },
+            _ => break '__nikaia_again base,
+        } },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_arms_own(state: &CheckState, name: &str) -> bool {
+    if name == "self" || state.lent_here(name) || state.got_past_a_jump.contains(nikaia_std::index::as_text(&name)) { return false; }
+    let local: CheckLocal = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    state.arm_bound.contains_key(&local.id) && !local.changing && local.view_of == "" && !state.flow.reference_names.contains(&local.id) && !state.narrowing.in_place_refs.contains(&local.id) && !state.narrowing.lent_part_refs.contains(&local.id)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_owned_let_mut(state: &CheckState, name: &str) -> bool {
     if name == "self" || state.lent_here(name) || state.got_past_a_jump.contains(nikaia_std::index::as_text(&name)) { return false; }
     let local: CheckLocal = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -2112,7 +2145,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let to = check_core_stmt_bound_to(&bound_names);
         let before = state.findings.len() as i64;
         state.hands_over(world, value, &found, &to, span);
-        let owned_root = check_core_stmt_a_part_of_an_owned_parameter(&state, world, value) || mutable && check_core_stmt_a_part_of_an_unchanged_let(&state, world, value) || mutable && names.len() == 1 && state.flow.kept_names.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && check_core_stmt_a_part_of_an_owned_let_mut(&state, world, value);
+        let owned_root = check_core_stmt_a_part_of_an_owned_parameter(&state, world, value) || mutable && check_core_stmt_a_part_of_an_unchanged_let(&state, world, value) || mutable && names.len() == 1 && state.flow.kept_names.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && (check_core_stmt_a_part_of_an_owned_let_mut(&state, world, value) || check_core_stmt_a_part_of_an_arms_own(&state, world, value));
         moved_out = a_name_or_a_field(value) && owned_root && (state.findings.len() as i64) == before;
         handing_refused = (state.findings.len() as i64) > before;
         check_core_places_give_handle(state, world, value, &found, span);
@@ -3306,6 +3339,32 @@ pub(crate) fn check_core_stmt_owns_whole(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_value_takes_what_the_target_reads<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Expr, before: i64) {
+    let taken: collections::BTreeSet<String> = state.handed.iter().skip(nikaia_std::count::of(before)).map(|each| { a_root_segment(&each.path) }).collect();
+    if taken.is_empty() { return; }
+    for part in emit_noticed_parts(target) {
+        if check_core_stmt_reads_one_of(world, host, part, &taken) {
+            state.facts.taken_after_target.insert(node_key(target));
+            return;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_reads_one_of<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, names: &collections::BTreeSet<String>) -> bool {
+    for inner in visited_in_expr(expr) {
+        match inner {
+            Expr::Variable(name, _) => { let name = *name; if names.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) { return true; }; },
+            _ => { },
+        }
+        if check_visit_has_holes(inner) { for hole in host.literal_holes(inner) { if check_core_stmt_reads_one_of(world, host, &hole, names) { return true; } } }
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Expr, op: Option<&BinaryOp>, value: &Expr, span: &Span) -> Ty {
     if check_core_stmt_no_place(state, world, target, op, span) {
@@ -3399,6 +3458,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         check_core_code_wanted(state, world, value, &into);
         state.collects_in_arms_wanted(world, value, &into);
     }
+    let taken_before = state.handed.len() as i64;
     let mut found = check_core_expr(state, world, host, value, span);
     if op.is_none() && check_core_stmt_a_name(target) && !is_text_type(&found) { state.holds_views_itself(value, &found); }
     state.flow.lambda_expected = None;
@@ -3474,6 +3534,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
             let to: String = if into.is_a_view() { String::from("lent to a name that holds a view") } else if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };
             state.hands_over(world, value, &found, &to, span);
             check_core_places_give_handle(state, world, value, &found, span);
+            check_core_stmt_value_takes_what_the_target_reads(state, world, host, target, taken_before);
             if check_core_stmt_owns_whole(&into) { state.narrowed_reads_given_back(value); }
         }
         if check_core_stmt_a_name(target) && is_text_type(&into.unseen()) {
