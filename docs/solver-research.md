@@ -2066,6 +2066,57 @@ sweeping; on the 52 others there is none. The default is decided again once
 equal literals (#4439) are replaced in the learned clauses as well, which kissat
 does right after sweeping and we do not yet.
 
+### 7.19 Equal literals, backbone and equal gates (#4439, #4730): one miter won, no default changed
+
+Measured on 2026-12-30 with 09314fbb6d (`subst`, `backbone`) and dc88e02f3f
+(`congr`), 60 s of processor time per run, two to three at once, vivification
+off, one seed, on the 159 files and shuffled copies of section 7.18 (38 of the
+usual sample, 68 copies, one file of each of 53 families not used before).
+Every refutation was accepted by `sv_check` and every model checked on the
+clauses; no answer contradicted a known one or another setting's. This is a
+sample; `compare --sat` over all 128 files runs once several steps are in
+together, as the owner decided.
+
+| settings | solved | PAR-2 | won, lost against off | conflicts, time where both refute |
+| :--- | ---: | ---: | ---: | ---: |
+| all off | 78 | 68.6 s | | |
+| `sweep=1000` | 80 | 67.6 s | 15, 13 | x0.44, x0.74 |
+| `subst=10,backbone=20` | 77 | 70.0 s | 11, 12 | x1.12, x1.09 |
+| the same, `sweep=1000` | 74 | 71.4 s | 7, 11 | x0.45, x0.74 |
+| `congr=1000` | 71 | 74.4 s | 10, 17 | x1.15, x1.19 |
+| `congr=1000,subst=10,backbone=20` | 81 | 67.2 s | 10, 7 | x1.09, x1.11 |
+| `congr=1000,sweep=1000` | 72 | 72.3 s | 12, 18 | x0.39, x0.71 |
+
+(Geometric means over the 26 to 29 files both settings refute.)
+
+* **The numbers of solved files decide nothing here.** None of the rows differs
+  from "all off" by more than chance (sign test, p from 0.25 to 1.0): with each
+  setting 14 to 25 satisfiable files change sides, in both directions, because
+  any change of the clauses starts another search. A gain has to be read from
+  refutations, or from several seeds.
+* **Equal gates refute a miter without search.** hardware-model-checking/3b5d
+  (172 500 variables) has 85 620 pairs of equal gates; merging them leaves no
+  conflict to find, 0.9 s in all. kissat refutes it as well, and not in 60 s
+  with `--congruence=false`. No other setting of ours solves it.
+* **Elsewhere merging changes little.** On 25 of the 159 more than 2 % of the
+  variables fall to equal gates, on 6 of them more than 10 %, and apart from
+  3b5d no file is refuted by it alone. On battleship/d88c, where section 7.16
+  measured kissat 1.4 times slower without congruence closure, neither solver
+  finds a gate, so that figure was not the merging.
+* **Equal literals and backbone show no gain of their own**, with or without
+  sweeping.
+* **Sweeping helps some files greatly and harms others steadily**, as in
+  section 7.18. The harm on oddball-weighing is not our added variables: with
+  `bva=0` sweeping still doubles the conflicts of 296f. Without variable
+  elimination (`elim=0`) it is 1.4 times on 296f and none on 1c30 (one run
+  each).
+
+**The defaults stay `subst=0`, `backbone=0`, `congr=0`, `sweep=0`.** Each fits
+some files only, and what decides can be counted before the search: the share of
+variables that fall to equal gates, and what sweeping finds. Choosing by such
+numbers, judged on families held out, is step 4 of "The SAT solver chooses
+symmetry breaking and its algebraic engines from the file's structure" (#4731).
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
