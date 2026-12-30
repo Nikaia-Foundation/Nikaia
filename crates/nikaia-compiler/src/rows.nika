@@ -102,6 +102,29 @@ impl Rows {
 		return number
 	}
 
+	/// **Appends the row `entry` says** (D4), made from the `parts` rows before
+	/// it, and gives its number. This is how an action of the compiler's
+	/// grammar writes.
+	pub fn write(
+		mut self,
+		entry: ConstructWrites,
+		parts: u32,
+		text: u32?,
+		at: Span,
+	) -> i64 sync throws {
+		let has = parts as i64
+		if has < entry.parts || (has > entry.parts && !entry.more) {
+			throw RowsFault::NotAsItsEntry { row: self.rows.len(), has: has, wants: entry.parts }
+		}
+		return self.append(Row {
+			kind: entry.kind,
+			construct: entry.construct,
+			parts: parts,
+			text: text,
+			at: at,
+		})
+	}
+
 	/// Takes back every row from number `to` on. A settled row stays: what
 	/// was read by a pass is not taken back.
 	pub fn cut(mut self, to: i64) sync throws {
@@ -171,6 +194,7 @@ pub enum RowsFault {
 	NothingToSettle { row: i64 },
 	TooFewParts { row: i64, has: i64, wants: i64 },
 	LeftOver { row: i64 },
+	NotAsItsEntry { row: i64, has: i64, wants: i64 },
 	FilledTwice { cell: RowCell, row: i64, pass: RowPass },
 	StillOpen { cell: RowCell, row: i64, pass: RowPass },
 	NotFilledHere { cell: RowCell, row: i64, pass: RowPass },
@@ -190,6 +214,7 @@ impl Error for RowsFault {
 			RowsFault::NothingToSettle { row } => f"no row was appended from row {row} on",
 			RowsFault::TooFewParts { row, has, wants } => f"row {row} says it has {wants} parts, and only {has} stand before it",
 			RowsFault::LeftOver { row } => f"row {row} is a part of no other row",
+			RowsFault::NotAsItsEntry { row, has, wants } => f"row {row} is written with {has} parts, and its entry says {wants}",
 			RowsFault::FilledTwice { cell, row, pass } => f"the pass `{pass.word()}` fills `{cell.word()}` of row {row} a second time",
 			RowsFault::StillOpen { cell, row, pass } => f"the pass `{pass.word()}` reads `{cell.word()}` of row {row}, which is still open",
 			RowsFault::NotFilledHere { cell, row, pass } => f"the pass `{pass.word()}` fills `{cell.word()}` of row {row}, which is not one of its columns",

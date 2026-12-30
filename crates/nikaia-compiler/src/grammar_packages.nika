@@ -152,6 +152,11 @@ pub fn grammar_packages_taken(
 				let mut copy = grammar_types_offered_only(def, words)
 				copy.name = intern(grammar_packages_copied(package, called))
 				copy.public = false
+				if copy.output != null {
+					let mut output = copy.output?.clone() ?? continue
+					grammar_packages_type(output.node, words, intern, walk)
+					copy.output = output
+				}
 				for mut rule in copy.rules {
 					grammar_packages_rule(rule, words, intern, walk)
 				}

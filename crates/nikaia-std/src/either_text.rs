@@ -381,6 +381,26 @@ impl PartialEq<EitherText<'_>> for &str {
     }
 }
 
+/// An item of a list of both kinds compared with a view, each behind the
+/// reference a walk lends (`&str == &EitherText`).
+impl PartialEq<EitherText<'_>> for str {
+    fn eq(&self, other: &EitherText<'_>) -> bool {
+        *self == *other.0
+    }
+}
+
+impl PartialEq<EitherText<'_>> for crate::block::Text {
+    fn eq(&self, other: &EitherText<'_>) -> bool {
+        **self == *other.0
+    }
+}
+
+impl PartialEq<crate::block::Text> for EitherText<'_> {
+    fn eq(&self, other: &crate::block::Text) -> bool {
+        *self.0 == **other
+    }
+}
+
 impl PartialEq<EitherText<'_>> for String {
     fn eq(&self, other: &EitherText<'_>) -> bool {
         **self == *other.0

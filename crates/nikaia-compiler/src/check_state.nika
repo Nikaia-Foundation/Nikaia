@@ -1561,6 +1561,15 @@ pub struct CheckState {
 	/// a rule that entry reaches is walked; `null` anywhere else, where an
 	/// `emit` is `NK1371`.
 	pub emitting: Ty?,
+	/// What the grammar being walked writes, the type of its line `output Row`
+	/// (ADR-grammar-syntax-v1 D23); `null` for one without the line.
+	pub grammar_output: Ty?,
+	/// The same while an action of that grammar is walked, the only place
+	/// where `append(item)` writes; `null` anywhere else.
+	pub appending: Ty?,
+	/// The `append`s met in the actions of the grammar being walked: the rule
+	/// and the place, for `grammar_appends_astray`.
+	pub appends: Vec[(String, Span)],
 	/// Whether the methods walked are an `impl Drop`'s: a `drop` cannot fail
 	/// (Part I 6.4), so `NK2605` there does not tell it to add `throws`.
 	pub inside_a_drop: bool,

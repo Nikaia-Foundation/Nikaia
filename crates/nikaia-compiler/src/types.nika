@@ -756,6 +756,14 @@ fn item_types(
 		// (ADR-grammar-actions-v1 D7): `ref` on a word says nothing there either, and on
 		// text says what plain text says.
 		Item::Grammar(def) => {
+			// What `output Row` names is what a list holds.
+			match def.output {
+				output => {
+					written_at(names, output.node, known, false, output.span, out)
+					widths_written(names, output.node, false, output.span, out)
+				},
+				null => {},
+			}
 			for rule in def.rules {
 				let mut here = known.clone()
 				for parameter in rule.generics {

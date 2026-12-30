@@ -127,6 +127,9 @@ struct LowerHost<'a> {
     /// What the emitter said where it refused a unit (#2294), the unit by
     /// its place among `units`.
     refused: RefCell<Option<tree::ComptimeRefusal>>,
+    /// The described Rust the units' types and calls are read against
+    /// (`described_beyond`).
+    described: std::sync::Arc<nikaia_compiler::ty::Ledger>,
 }
 
 impl<'a> LowerHost<'a> {
@@ -141,6 +144,7 @@ impl<'a> LowerHost<'a> {
             provenance,
             map: RefCell::new(crate::emit::SourceMap::default()),
             refused: RefCell::new(None),
+            described: std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
         }
     }
 
@@ -192,7 +196,7 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
             build,
             self.provenance,
             &std::sync::Arc::new(contracts.clone()),
-            &std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
+            &self.described,
             entry,
             // The run's own sub-program computes nothing itself (#2153).
             &crate::assets::Reads::none().building_nowhere(),
@@ -241,7 +245,11 @@ pub(crate) fn lowered_units(
         }
         None => crate::trust::trust_analyse_package(&beside, library).provenance,
     };
-    let host = LowerHost::new(units, build, provenance);
+    let mut host = LowerHost::new(units, build, provenance);
+    host.described = std::sync::Arc::new(nikaia_compiler::ledger_ops::described_beyond(
+        library,
+        crate::build_state::std_ledger(),
+    ));
     let Some(rust) = tree::comptime_lowered_units(&host, entry as i64, contracts, packages) else {
         return Err(host.refused.into_inner());
     };
@@ -638,6 +646,10 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         // exactly that, twice (#2150).
         let std = crate::build_state::std_ledger();
         let against_std = std::ptr::eq(self.library, std) || self.library == std;
+        // The described Rust beyond `std` is the emitter's too (#6163).
+        if !against_std {
+            return self.lowered_units(&[unit], 0, derived, &BTreeMap::new());
+        }
         let checked = self
             .derived_checked
             .borrow_mut()

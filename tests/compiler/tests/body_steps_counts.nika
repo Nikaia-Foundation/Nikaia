@@ -40,11 +40,12 @@ fn folder() -> fs::Root throws {
 fn main() throws {
 	let tmp = folder()
 	let src = "crates/nikaia-compiler/src"
-	// A: three constructs; the fields of a variant are none.
+	// A: three marked entries. One with its rows is none, and neither is an entry
+	// of another table or a name in quotes.
 	fs::write(
-		f"{src}/ast.nika",
+		f"{src}/construct_table.nika",
 		tmp,
-		"pub enum Expr {\n\t// Words\n\tNull(i64),\n\tCall {\n\t\tFunc: Expr,\n\t},\n}\n\npub enum Stmt {\n\tBreak,\n}\n\npub enum Item {\n\tFn,\n}\n",
+		"pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry { construct: \"Expr::Null\", says: ConstructSays::Step(8) },\n\t\tConstructEntry { construct: \"Expr::Call\", says: ConstructSays::Step(10) },\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::If\",\n\t\t\tsays: ConstructSays::Rows {\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t]\n}\n\npub fn constructs_of_a_grammar() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry { construct: \"Pattern::Lit\", says: ConstructSays::Step(12) },\n\t]\n}\n\nfn tried() -> Vec[ConstructEntry] {\n\treturn [\n\t\tConstructEntry { construct: \"Try::One\", says: ConstructSays::Step(9) },\n\t]\n}\n",
 	)
 	// B: two tables keyed by a node; one keyed by a name and a list are none.
 	fs::write(
@@ -67,7 +68,7 @@ fn main() throws {
 	fs::write(
 		"scripts/body-steps.txt",
 		tmp,
-		"construct Expr::Call old\nconstruct Expr::Null old\nconstruct Stmt::Break old\nfile ast.nika none -\nfile check_facts.nika none -\nfile owns.nika tree 30\nfile types.nika tree 17\nlater moved old\nlimit construct 3\nlimit later 1\nlimit table 2\nlimit unproved 3\nlimit walk 1\ntable kinds old\ntable moved old\nunproved construct Expr::Call old\nunproved construct Expr::Null old\nunproved construct Stmt::Break old\nwalk types.nika walk_all old\n",
+		"construct Expr::Call old\nconstruct Expr::Null old\nconstruct Pattern::Lit old\nfile check_facts.nika none -\nfile construct_table.nika none -\nfile owns.nika tree 30\nfile types.nika tree 17\nlater moved old\nlimit construct 3\nlimit later 1\nlimit table 2\nlimit unproved 4\nlimit walk 1\ntable kinds old\ntable moved old\nunproved construct Expr::Call old\nunproved construct Expr::If old\nunproved construct Expr::Null old\nunproved construct Pattern::Lit old\nwalk types.nika walk_all old\n",
 	)
 	steps(tmp, [])
 	// The walk is gone, and with it its line and its place in the limit.

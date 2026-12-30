@@ -46,7 +46,10 @@ pub fn constructs_report(program: &Program, spans: &collections::BTreeMap<u32, S
     let mut out: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
     for (line, kind) in walk.uses.iter() {
         let line = *line;
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {}\n", kind, line)); };
+        match construct_shown(kind) {
+            None => { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {}\n", kind, line)); }; },
+            Some(ref entry) => { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {} {}\n", kind, line, entry)); }; },
+        }
     }
     out
 }

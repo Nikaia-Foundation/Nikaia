@@ -2515,6 +2515,25 @@ pub(crate) fn check_core_call<H: CheckHost>(state: &mut CheckState, world: &Chec
         state.facts.action_interns.insert(id_of(func) as i64);
         return Ty::Named { name: String::from("winnow_grammar::Symbol"), args: vec![], view: false };
     }
+    if config.is_empty() && state.appending.is_some() && check_core_call_the_prelude_claim(&state, world, func, "append") {
+        if args.len() != 1 {
+            state.findings.push(check_refusal("NK2735", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = args.len() as i64] 61, "`append` writes one item, but {} are given.", __nikaia_f0), vec![String::from("It appends to the output of the `output(p)` around it (ADR-grammar-syntax-v1 D23).")], Some(String::from("Call it once for each item: `append(item)`."))));
+            for arg in args.iter() { let _ = check_core_expr(state, world, host, arg, span); }
+            return Ty::Tuple(vec![]);
+        }
+        let row: Ty = nikaia_std::index::or(match state.appending.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown);
+        let found = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
+        let given = nikaia_std::index::or(state.text_literal(world, &row, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, true), || found.into());
+        state.expect_type(world, &given, &row, span, "argument", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = wanted] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `append` writes `{}`, but the grammar's `output` holds `{}`.", __nikaia_f0, __nikaia_f1) });
+        state.appends.push((nikaia_std::index::or(match state.inside_an_action.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()), span.clone()));
+        return Ty::Tuple(vec![]);
+    }
     let ty = check_core_free_call(state, world, host, func, args, config, span);
     check_pos_handed(state, world, func, args, span);
     ty
