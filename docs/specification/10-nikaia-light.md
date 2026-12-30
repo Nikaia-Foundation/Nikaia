@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1865 (Draft)
-**Date:** 2026-12-29
+**Version:** 0.0.1866 (Draft)
+**Date:** 2026-12-30
 
 ---
 
@@ -4877,6 +4877,11 @@ project**, named by its path: `src/model/` is `model`, `src/model/rows/` is
 `[dependencies]` entry; its names are written with the last segment as their
 prefix, `rows::Row`. Packages of one project may use one another, in a cycle
 too. Part III 13.3's `[directories]` treats a directory otherwise.
+
+**A directory of a dependency** is reached the same way, with the dependency's
+name in front: `use lib::model::rows`, then `rows::Row`. `use lib` alone reaches
+the package `lib` and none of its directories. Two packages with the same last
+segment are told apart with `as`: `use lib::model::rows as lib_rows`.
 
 `use std::fs` names the standard library rather than a package. **It brings no name in either**: it names a
 module and the module's items are reached through it, as a package's prefix

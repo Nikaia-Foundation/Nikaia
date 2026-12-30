@@ -760,8 +760,10 @@ pub fn dependency_ledgers(
 	described_into(library, described)
 	let mut plain: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
 	let mut together: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
+	let mut places: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for (from, to) in groups(packages) {
 		let package = packages[from]?.clone() ?? continue
+		places.insert(package.clone(), from)
 		let module: String? = package.clone()
 		let partners = cycles[package]?.clone() ?? collections::BTreeSet()
 		if !partners.is_empty() && !together.contains_key(package) {
@@ -793,12 +795,26 @@ pub fn dependency_ledgers(
 	// is read, because the order the groups arrive in is not the order
 	// they depend on each other. Without it the type was not known, and a
 	// type nothing knows is refused.
+	//
+	// **A directory reaches the directories before it and those of its
+	// cycle** (ADR-286 D39), which are the ones it names and the ones its
+	// inference read: with a later one too, its files' proofs were asked with
+	// a ledger the inference had not, and walked again (ADR-prover-loops-v1
+	// D16, #6242).
 	let mut as_its_own: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
 	let mut lowered: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
 	for (package, own) in plain {
 		// The words and renames of a dependency are a few, and copied.
-		let words = reaches[package]?.clone() ?? collections::BTreeSet()
 		let renamed = their_renames[package]?.clone() ?? collections::BTreeMap()
+		let partners = cycles[package]?.clone() ?? collections::BTreeSet()
+		let at = places[package] ?? 0
+		let mut words = reaches[package]?.clone() ?? collections::BTreeSet()
+		if inside.contains(package) {
+			words.retain(fn(word) {
+				let ours = renamed[word] ?? word
+				!inside.contains(ours) || partners.contains(ours) || (places[ours] ?? 0) < at
+			})
+		}
 		as_its_own.insert(
 			package.clone(),
 			modules_reaching(package, own, plain, words, renamed, inside, true),

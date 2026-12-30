@@ -625,6 +625,13 @@ impl Cache {
         changed
     }
 
+    /// The lock without the records of `units`, whose files are gone (#6241).
+    pub fn forget<S: AsRef<str>>(&mut self, units: &[S]) {
+        for unit in units {
+            self.lock.units.remove(unit.as_ref());
+        }
+    }
+
     /// Records a freshly built unit: its inputs into the lockfile, everything
     /// it produced into the store. `assets` is what the build actually read -
     /// an empty map is correct for a unit that read nothing.

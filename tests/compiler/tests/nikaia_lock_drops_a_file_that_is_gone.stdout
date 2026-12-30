@@ -1,0 +1,12 @@
+built: 0
+one file lowered: 0
+[units."shapes.nika"] [units."src/bits.nika"] [units."src/main.nika"]
+locked, the file is there: 0
+built without it: 0
+[units."shapes.nika"] [units."src/main.nika"]
+locked, the file is gone: 1, untouched: true
+--locked: P/nikaia.lock does not record src/bits.nika as it is here.
+Run `nikaia build` without --locked to renew it, and commit `nikaia.lock`.
+built from the cache: 0
+[units."shapes.nika"] [units."src/main.nika"]
+locked again: 0

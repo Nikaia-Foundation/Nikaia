@@ -10,8 +10,9 @@
 // * **How long.** Reading a clause is a tick. A round spends at most the
 //   propagations of the search since the last round, and may always spend
 //   `effort`, so that it stays a bounded share of the run.
-// * **Subsumption and strengthening** of clauses come first
-//   (`sv_subsume.nika`), with an allowance of their own.
+// * **Vivification** of clauses comes first (`sv_vivify.nika`), then their
+//   **subsumption and strengthening** (`sv_subsume.nika`), each with an
+//   allowance of its own.
 // * **Elimination** of a variable `v` by clause distribution: the clauses
 //   with `v` are resolved with those with `¬v`, and where the resolvents
 //   that are no tautology number at most the clauses plus `bound`, they
@@ -54,6 +55,9 @@ pub struct SvInproc {
 	/// Rounds run, and clauses a level-zero literal satisfied dropped.
 	pub rounds: i64,
 	pub satisfied: i64,
+	/// Vivification: its knobs, what it did, what it works on
+	/// (`sv_vivify.nika`).
+	pub vivify: SvVivify,
 	/// Whether rounds subsume and strengthen clauses (`sv_subsume.nika`),
 	/// and the most glue of a learned clause that takes part.
 	pub subsume: bool,
@@ -292,6 +296,7 @@ fn sv_inproc() -> SvInproc {
 		propagated: 0,
 		rounds: 0,
 		satisfied: 0,
+		vivify: sv_vivify(),
 		subsume: true,
 		sub_glue: 6,
 		seen: -1,
@@ -357,9 +362,9 @@ impl SvSat {
 		return self.stats.conflicts >= next
 	}
 
-	/// One round, at level zero: the units propagated, then the clauses
-	/// they satisfy dropped, clauses subsumed and strengthened, and
-	/// variables eliminated.
+	/// One round, at level zero: the units propagated, clauses vivified, then
+	/// the clauses the units satisfy dropped, clauses subsumed and
+	/// strengthened, and variables eliminated.
 	fn inprocess(ref mut self) {
 		let conflict = self.propagate()
 		if self.refuted {
@@ -371,8 +376,19 @@ impl SvSat {
 		}
 		// The written explanations of XOR rows look irredundant in the
 		// arena, but are not the query's.
+		let explained = self.gauss.reasons.len() > 0
 		self.xor_purge()
 		self.inproc.rounds += 1
+		if self.inproc.vivify.learned + self.inproc.vivify.given > 0 {
+			// The lists still name the explanations just deleted.
+			if explained {
+				self.rewatch()
+			}
+			self.vivify()
+			if self.refuted {
+				return
+			}
+		}
 		self.unfold_binaries()
 		self.inproc_drop_satisfied()
 		if self.inproc.subsume {

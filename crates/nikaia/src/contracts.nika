@@ -182,7 +182,7 @@ pub fn infer_package_checked(
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
 ) -> (compiler::Ledger, Vec[Checked]) sync {
-	let (ledger, checked, _) = infer_package_with(units, [], [], [], library, false, false)
+	let (ledger, checked, _) = infer_package_with(units, [], [], [], library, false, false, true)
 	return (ledger, checked)
 }
 
@@ -194,7 +194,16 @@ pub fn infer_package_parallel(
 	proved_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
 ) -> (compiler::Ledger, Vec[Checked]) sync {
-	let (ledger, checked, _) = infer_package_with(units, [], proved_as, [], library, true, true)
+	let (ledger, checked, _) = infer_package_with(
+		units,
+		[],
+		proved_as,
+		[],
+		library,
+		true,
+		true,
+		true,
+	)
 	return (ledger, checked)
 }
 
@@ -206,13 +215,14 @@ pub fn infer_package_beside(
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
 ) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted) sync {
-	return infer_package_with(units, beside, [], walked_as, library, true, false)
+	return infer_package_with(units, beside, [], walked_as, library, true, false, true)
 }
 
 /// **The ledger's pass over a package**: the ledger, each unit's check and
 /// what the `sync` inference learned for the build to say (ADR-288 D29,
 /// D32). The units run on every core where `parallel`, and each pass's time
-/// is told where `told` (`lower-std`).
+/// is told where `told` (`lower-std`). Where not `proves`, `panics` is left
+/// out, and with it the units' proofs: for a caller that reads the checks alone.
 pub fn infer_package_with(
 	units: ref Vec[ref Parsed],
 	beside: ref Vec[ref Parsed],
@@ -221,6 +231,7 @@ pub fn infer_package_with(
 	library: ref compiler::Ledger,
 	parallel: bool,
 	told: bool,
+	proves: bool,
 ) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted) sync {
 	let mut ledger = ledger_empty()
 	// What holds a view is computed per unit here, by name (#544): a `Symbol`
@@ -245,6 +256,7 @@ pub fn infer_package_with(
 		noted: Locked(compiler::modules_noted_none()),
 		parallel: parallel,
 		told: told,
+		proves: proves,
 		timed: env::var("NIKAIA_LOWER_TIMES") != null,
 		spent: Locked([]),
 	}
@@ -291,6 +303,8 @@ struct InferHost {
 	parallel: bool,
 	/// Whether each pass's end and time go to stderr (`lower-std`'s run).
 	told: bool,
+	/// Whether `panics` is inferred, which proves the units.
+	proves: bool,
 	/// Whether `NIKAIA_LOWER_TIMES` asks for the passes' times.
 	timed: bool,
 	/// The time each pass took, summed, in the order they first ran.
@@ -803,6 +817,9 @@ impl compiler::LedgerInferHost for InferHost {
 		mut ledger: compiler::Ledger,
 		_typed: ref compiler::Ledger,
 	) sync {
+		if !self.proves {
+			return
+		}
 		let started = self.begins()
 		let mut found = self.found_out()
 		let mut summaries = panics_kept_none()

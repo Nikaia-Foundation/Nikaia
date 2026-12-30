@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1866] — 2026-12-30
+
+**Builders' changes (#6241)**
+- `nikaia build` now removes entries of files that no longer exist from `nikaia.lock`, and `--locked` refuses a lock that still names one.
+- A clean build of a program with several packages or directories no longer proves the same file again for each step, so it does less work; a few list accesses that rest on `pub` fields of a directory's types may now stay checked and be warned of (`NK1316`), and a type named without its directory is reported as `NK1135`.
+
 ## [0.0.1865] — 2026-12-29
 
 **Builders' changes (#5591, #5681, #5682)**

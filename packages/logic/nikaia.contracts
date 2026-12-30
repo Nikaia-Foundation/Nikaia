@@ -1742,6 +1742,12 @@ panics = true
 touches = []
 signature = "(ref self, l: u32) -> i64"
 
+[fn."SvSat::mark_used"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
+
 [fn."SvSat::mode_due"]
 sync = "inferred"
 panics = false
@@ -2138,6 +2144,181 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref self, v: i64) -> i64"
+
+[fn."SvSat::vivify"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self)"
+
+[fn."SvSat::vivify_arm"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref mut self, id: u32, armed: bool)"
+
+[fn."SvSat::vivify_armed"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, id: u32) -> bool"
+
+[fn."SvSat::vivify_back"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, level: i64)"
+
+[fn."SvSat::vivify_clause"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, c: i64)"
+
+[fn."SvSat::vivify_decide"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, l: u32) -> i64"
+
+[fn."SvSat::vivify_deduce"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64, implied: u32, conflict: i64)"
+
+[fn."SvSat::vivify_drop"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
+
+[fn."SvSat::vivify_each"]
+sync = "inferred"
+panics = true
+places = true
+views = ["order: borrowed"]
+signature = "(ref mut self, order: ref Vec[u32], limit: i64)"
+
+[fn."SvSat::vivify_forget"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSat::vivify_given"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self) -> Vec[u32]"
+
+[fn."SvSat::vivify_hints"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, last: u32) -> Vec[u32]"
+
+[fn."SvSat::vivify_lateness"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, l: u32) -> i64"
+
+[fn."SvSat::vivify_learned"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, low: i64, high: i64) -> Vec[u32]"
+
+[fn."SvSat::vivify_literals"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref self, c: i64) -> Vec[u32]"
+
+[fn."SvSat::vivify_meet"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32)"
+
+[fn."SvSat::vivify_meet_all"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64) -> bool"
+
+[fn."SvSat::vivify_meet_two"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, a: u32, b: u32) -> bool"
+
+[fn."SvSat::vivify_pose"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, mut lits: Vec[u32])"
+
+[fn."SvSat::vivify_promote"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, r: i64)"
+
+[fn."SvSat::vivify_retag"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32, tag: u32)"
+
+[fn."SvSat::vivify_settle"]
+sync = "inferred"
+panics = true
+places = true
+views = ["lits: borrowed"]
+signature = "(ref mut self, c: i64, lits: ref Vec[u32], implied: u32, conflict: i64, assumed: i64)"
+
+[fn."SvSat::vivify_shorten"]
+sync = "inferred"
+keeps = ["hints", "lits"]
+panics = true
+places = true
+views = ["hints: borrowed"]
+signature = "(ref mut self, c: i64, keep lits: Vec[u32], keep hints: ref Vec[u32])"
+
+[fn."SvSat::vivify_subsumed"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64, r: i64)"
+
+[fn."SvSat::vivify_turn"]
+sync = "inferred"
+panics = true
+places = true
+views = ["lits: borrowed"]
+signature = "(ref mut self, c: i64, lits: ref Vec[u32])"
+
+[fn."SvSat::vivify_two"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, a: u32, b: u32, id: u32) -> i64"
+
+[fn."SvSat::vivify_unwatch"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
+
+[fn."SvSat::vivify_watch"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
 
 [fn."SvSat::watch"]
 sync = "inferred"
@@ -7414,7 +7595,7 @@ locks = "?"
 panics = true
 places = true
 views = ["cnf: borrowed"]
-signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, stats: bool) -> String"
+signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, cut: i64, vivify: i64, vivify_irr: i64, stats: bool) -> String"
 
 [fn."sv_dimacs_line"]
 pub = true
@@ -8002,6 +8183,25 @@ panics = true
 touches = []
 signature = "(a: i64, b: i64) -> i64?"
 
+[fn."sv_glue_bits"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(glue: i64) -> u32"
+
+[fn."sv_glue_of"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(info: u32) -> i64"
+
+[fn."sv_glue_reaching"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["counts: borrowed"]
+signature = "(counts: ref Vec[i64], at: i64, share: i64, none: i64) -> i64"
+
 [fn."sv_has_unit"]
 sync = "inferred"
 panics = false
@@ -8327,6 +8527,13 @@ places = true
 reaches = ["stack"]
 views = ["arena: borrowed", "facts: borrowed", "reals: borrowed", "defs: borrowed", "lemmas: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, reals: ref collections::BTreeSet[String], defs: ref Vec[SvNl], lemmas: ref Vec[SvLemma]) -> SvCnf?"
+
+[fn."sv_levels"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["lits: borrowed", "vars: borrowed"]
+signature = "(lits: ref Array[u32], vars: ref Array[SvVar], mut stamps: Array[i64], stamp: i64, most: i64) -> i64"
 
 [fn."sv_lin"]
 sync = "inferred"
@@ -10130,6 +10337,15 @@ panics = true
 touches = []
 signature = "(vars: u32, keep book: SvBook) -> SvSat"
 
+[fn."sv_sat_glues"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 128"]
+inferred = ["result == 128"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."sv_sat_minimize_depth"]
 sync = "inferred"
 panics = false
@@ -11488,6 +11704,24 @@ panics = false
 touches = []
 signature = "(why: LgUnknown) -> String"
 
+[fn."sv_use_most"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 124"]
+inferred = ["result == 124"]
+from = ["return"]
+signature = "() -> u32"
+
+[fn."sv_use_step"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 4"]
+inferred = ["result == 4"]
+from = ["return"]
+signature = "() -> u32"
+
 [fn."sv_value_lines"]
 pub = true
 sync = true
@@ -11533,6 +11767,54 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(n: i64) -> i64"
+
+[fn."sv_viv_before"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["ranks: borrowed"]
+signature = "(ranks: ref Vec[u32], a: SvVivifyKey, b: SvVivifyKey) -> i64"
+
+[fn."sv_viv_marked"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["trail: borrowed", "marked: borrowed"]
+signature = "(trail: ref Array[u32], marked: ref Array[bool], from: i64) -> i64"
+
+[fn."sv_viv_order"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref Array[u32], literals: i64) -> Vec[u32]"
+
+[fn."sv_viv_test"]
+sync = "inferred"
+keeps = ["clauses", "hints", "lits"]
+panics = true
+places = true
+signature = "(vars: u32, keep clauses: Vec[Vec[u32]], keep lits: Vec[u32], keep hints: Vec[u32]) -> String"
+
+[fn."sv_viv_test_given"]
+sync = "inferred"
+panics = true
+places = true
+views = ["q: borrowed"]
+signature = "(q: ref SvQuery, mut s: SvSat) -> String"
+
+[fn."sv_vivified"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvVivified"
+
+[fn."sv_vivify"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvVivify"
 
 [fn."sv_walk"]
 sync = "inferred"
@@ -12725,7 +13007,7 @@ hashes = true
 
 [type."SvInproc"]
 pub = true
-fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
+fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
 compares = true
 equates = true
 hashes = true
@@ -13078,7 +13360,7 @@ hashes = true
 
 [type."SvSat"]
 pub = true
-fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "restart_unit: i64", "minimize: bool", "stable: bool", "restart_int: i64", "restart_margin: i64", "ema_fast: i64", "ema_slow: i64", "reluctant_int: i64", "reluctant_limit: i64", "mode_init: i64", "rephase_int: i64", "glue_fast: i64", "glue_slow: i64", "glue_count: i64", "mode_ticks: i64", "mode_limit: i64", "next_rephase: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watches: SvLists[SvWatch]", "loading: bool", "binaries: SvLists[SvWatch]", "moved: Vec[SvMoved]", "value: Vec[u8]", "vars: Vec[SvVar]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "target: Vec[bool]", "best: Vec[bool]", "target_len: i64", "best_len: i64", "seen: Vec[bool]", "poison: Vec[bool]", "low: Vec[u32]", "met: Vec[u32]", "path: Vec[SvTrace]", "work: SvScratch", "block: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb", "pub inproc: SvInproc", "pub walk: SvProbsat"]
+fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "reduce_cut: i64", "used_glue: Vec[i64]", "stamps: Vec[i64]", "stamp: i64", "restart_unit: i64", "minimize: bool", "stable: bool", "restart_int: i64", "restart_margin: i64", "ema_fast: i64", "ema_slow: i64", "reluctant_int: i64", "reluctant_limit: i64", "mode_init: i64", "rephase_int: i64", "glue_fast: i64", "glue_slow: i64", "glue_count: i64", "mode_ticks: i64", "mode_limit: i64", "next_rephase: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watches: SvLists[SvWatch]", "loading: bool", "binaries: SvLists[SvWatch]", "moved: Vec[SvMoved]", "value: Vec[u8]", "vars: Vec[SvVar]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "target: Vec[bool]", "best: Vec[bool]", "target_len: i64", "best_len: i64", "seen: Vec[bool]", "poison: Vec[bool]", "low: Vec[u32]", "met: Vec[u32]", "path: Vec[SvTrace]", "work: SvScratch", "block: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb", "pub inproc: SvInproc", "pub walk: SvProbsat"]
 compares = true
 equates = true
 hashes = true
@@ -13094,7 +13376,7 @@ copies = true
 
 [type."SvSatStats"]
 pub = true
-fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "learned_lits: i64", "minimized: i64", "shrinkable: i64", "shrunk: i64", "breaks: i64", "defined: i64", "replaced: i64", "added: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64"]
+fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "learned_lits: i64", "minimized: i64", "shrinkable: i64", "shrunk: i64", "breaks: i64", "defined: i64", "replaced: i64", "added: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "promoted: i64", "in_use: i64"]
 compares = true
 equates = true
 hashes = true
@@ -13388,6 +13670,28 @@ equates = true
 hashes = true
 copies = true
 
+[type."SvVivified"]
+pub = true
+fields = ["pub tried: i64", "pub shortened: i64", "pub literals: i64", "pub subsumed: i64", "pub implied: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."SvVivify"]
+pub = true
+fields = ["pub learned: i64", "pub given: i64", "pub did: Vec[SvVivified]", "pub probes: i64", "pub reused: i64", "pub propagations: i64", "order: Vec[u32]", "rank: Vec[u32]", "armed: Vec[u64]", "out: Vec[u32]", "met: Vec[u32]", "reasons: Vec[i64]", "uses_learned: bool", "by: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvVivifyKey"]
+fields = ["clause: u32", "armed: bool", "from: i64", "to: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
 [type."SvWalk"]
 fields = ["atoms: Vec[SvAtom]", "clauses: Vec[Vec[u32]]", "values: Vec[i64]", "row_value: Vec[i64]", "holds: Vec[bool]", "col_atoms: Vec[Vec[i64]]", "col_ks: Vec[Vec[i64]]", "lit_clauses: Vec[Vec[i64]]", "true_count: Vec[i64]", "weight: Vec[i64]", "unsat_at: Vec[i64]", "unsat: Vec[i64]", "scratch: Vec[i64]", "touched: Vec[i64]", "moved_at: Vec[i64]"]
 compares = true
@@ -13474,3 +13778,9 @@ type = "ref String"
 
 [const."SV_TRUE"]
 type = "u32"
+
+[const."SV_VIVIFY_GIVEN"]
+type = "i64"
+
+[const."SV_VIVIFY_LEARNED"]
+type = "i64"
