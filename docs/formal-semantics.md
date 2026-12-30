@@ -89,12 +89,10 @@ over an enum is complete when every variant is named*, the static side of
 ## The syntax is written
 
 Of the three parts of a semantics, the syntax exists already in a formal
-notation: the PEG of the `grammar!` block in `crates/nikaia/src/parser/mod.rs`
-(about 430 rules), which the compiler parses with, moving to
-`crates/nikaia-compiler/src/parser_grammar.nika`
+notation: the PEG in `crates/nikaia-compiler/src/parser_grammar.nika` (about 500
+rules), which the compiler parses with
 ([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)). What it
-lacks to be the normative syntax: the specification does not cite it, six of
-its rules are Rust outside it, and its ordered choice makes the order of its
+lacks to be the normative syntax: the specification does not cite it, and its ordered choice makes the order of its
 alternatives part of what it says. A round trip `parse(fmt(t)) == t` would tie
 it to the formatter. Everything below is about the other two parts.
 

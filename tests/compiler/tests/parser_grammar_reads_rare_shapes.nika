@@ -1,10 +1,13 @@
-// Shapes no other test's text holds, read by the compiler's Rust grammar and
-// by the Nikaia grammar that takes its place (#4032), `nikaia grammars`: the
-// brackets of `f[…](…)` that spell a type, the `async` forms, `;` between
-// statements, a grammar's forms, what a C function's result says of itself,
-// and what each refuses. The last two differ
-// on purpose (ADR-grammar-syntax-v1 D17, D19): a line break inside a block
-// comment is one, and a `///` before a statement is refused.
+// The compiler's grammar (`crates/nikaia-compiler/src/parser_grammar.nika`,
+// #4784) on shapes no other test's text holds: the brackets of `f[…](…)` that
+// spell a type, the `async` forms, `;` between statements, types, receivers
+// and what follows a function's parameters, numbers and strings, a grammar's
+// forms, what a C function's result says of itself, where a comment may stand
+// (ADR-307, ADR-337 D2), and what each refuses. `nikaia fmt` reads each case
+// and prints it, its comments put back, or says why it cannot be read. Two
+// rules a reader might not expect (ADR-grammar-syntax-v1 D17, D19): a line
+// break inside a block comment is one, and a `///` before a statement is
+// refused.
 use std::env
 use std::fs
 use std::process
@@ -22,8 +25,7 @@ fn root() -> String throws {
 }
 
 fn main() throws {
-	let repo = root()
-	let nikaia = toolchain(repo)
+	let nikaia = toolchain(root())
 	let tmp = fs::scratch()
 	let statements: Vec[String] = [
 		"make[Slot[i64]](3)",
@@ -48,7 +50,7 @@ fn main() throws {
 		"async(race: p, limit: 2) { a() }",
 		"async(on: s, within: d) f()",
 		"async a() + async b()",
-		// Refused by both.
+		// Refused.
 		"a b",
 		"if a { b } c",
 		"async let a = 1",
@@ -56,12 +58,132 @@ fn main() throws {
 		"async(limit: 2) g()",
 		"async(handle) f()",
 		"g(fn((a, mut b)) { a })",
-		// Different on purpose.
+		// The two rules named above.
 		"let a = xs /* c\n */ [0]",
 		"/// x\n\tlet a = 1",
 	]
 	for s in statements {
-		println(f"{s} => {compared(nikaia, tmp, f"fn f() {{\n\t{s}\n}}\n")}")
+		println(f"{s} => {read(nikaia, tmp, "fn f() {\n\t", s, "\n}\n")}")
+	}
+	let types: Vec[String] = [
+		"i64",
+		"ref String",
+		"ref mut Array[u8]",
+		"Vec[i64]?",
+		"Vec[i64?]",
+		"Array[f64, 3]",
+		"std :: collections :: Map[String, Vec[i64]]",
+		"Self::dsl",
+		"(i64, String)?",
+		"(i64)",
+		"(i64, String,)",
+		"(fn(i64) -> i64)?",
+		"fn(Request) -> Response sync throws",
+		"fn(s: String, n: i64) -> String from s",
+		"fn(keep r: Row, mut S)",
+		"fn(keep: i64)",
+		"fn(collections::BTreeSet[i64])",
+		"fn() -> fn(i64) -> i64 sync",
+		"18446744073709551615",
+		"let",
+	]
+	for t in types {
+		println(f"{t} => {read(nikaia, tmp, "fn f(a: ", t, ") { }\n")}")
+	}
+	let receivers: Vec[String] = [
+		"self",
+		"ref self",
+		"ref mut self",
+		"mut self",
+		"keep self",
+		"self: i64",
+	]
+	for r in receivers {
+		println(f"{r} => {read(nikaia, tmp, "impl S {\n\tfn f(", r, ") { }\n}\n")}")
+	}
+	let heads: Vec[String] = [
+		"fn f[]() { }",
+		"fn f[T: Summarize, U]() { }",
+		"fn f[T: A + http::B]() { }",
+		"fn f(a: String) -> String from a { }",
+		"fn f() { }",
+		"fn f() -> String from a | b { }",
+		"fn f() sync { }",
+		"fn f() -> String sync throws { }",
+		"fn f() sync(f, g) { }",
+		"fn f() throws sync { }",
+		"fn f() sync -> String { }",
+		"fn f() throws -> String { }",
+		"fn f() throws io::Error { }",
+		"fn f() -> String throws sync { }",
+		"async fn f() { }",
+		"async /* c */\n  fn f() { }",
+	]
+	for h in heads {
+		println(f"{h} => {read(nikaia, tmp, "", h, "\n")}")
+	}
+	let numbers: Vec[String] = [
+		"255",
+		"1_000_000",
+		"0xFF",
+		"0xff",
+		"0b1010",
+		"0o17",
+		"0",
+		"18446744073709551615",
+		"1G",
+		"4Gi",
+		"0b1210",
+		"99999999999999999999",
+		"1_",
+		"1__0",
+		"0x",
+		"1E5",
+		"-9223372036854775808",
+		"-0xFF",
+		"-5",
+		"- 5",
+		"-1.5",
+		"1.5",
+		"1_000.5",
+		"1.0e5",
+		"9.54791938424326609e-04",
+		"1e5",
+		"1.5e+3",
+		"1.5E-4",
+		"1.5G",
+		"1.5 G",
+	]
+	for n in numbers {
+		println(f"{n} => {read(nikaia, tmp, "fn f() {\n\tlet x = ", n, "\n}\n")}")
+	}
+	let texts: Vec[String] = [
+		"g(\"a\\\"b\", \"\", \"x\\\\\", \"// not a comment\", \"/* nor this\")",
+		"g(\"open",
+		"g('x', '\\n', '\\'')",
+		"g('ab')",
+		"g(' x)",
+		"g(f\"a{\u{7b}b}\u{7d}\\u{41}\\n\", f\"{b:>8}\")",
+		"g(f\"a{b\")",
+		"let let_ = _let + in2 + asx + fnord",
+		"let _ = _x + _0 + __",
+	]
+	for t in texts {
+		println(f"{t} => {read(nikaia, tmp, "fn f() {\n\t", t, "\n}\n")}")
+	}
+	let trivia: Vec[String] = [
+		"g(a // to the end\n\t)",
+		"g(a //// four slashes are a comment\n\t)",
+		"g(a /* x /* nested */ still the outer */)",
+		"g(a /** two stars */ /*! a bang */)",
+		"x /* never closed",
+		"x /* outer /* inner */ y",
+		"let b = xs\n\t[0]",
+		"let b = xs // a comment\n\t[0]",
+		"let b = xs /* a comment */ [0]",
+	]
+	for t in trivia {
+		println(f"{t} => {read(nikaia, tmp, "fn f() {\n\t", t, "\n}\n")}")
 	}
 	let rules: Vec[String] = [
 		"@frame(boundary: \"\\n\", unchecked) entry rule a[T](n: i64; c: X = 1) -> T # \"l\" = x:[ p ] y:q{1,} (a | b c)+ -> { 1 }",
@@ -73,7 +195,7 @@ fn main() throws {
 		"rule a = b { 1 }",
 	]
 	for r in rules {
-		println(f"{r} => {compared(nikaia, tmp, f"grammar G {{\n\t{r}\n}}\n")}")
+		println(f"{r} => {read(nikaia, tmp, "grammar G {\n\t", r, "\n}\n")}")
 	}
 	let externs: Vec[String] = [
 		"fn a(ref s: Stmt, @grown ref n: i64) -> ref Array[u8]? of s len b(s, n) + 1",
@@ -84,19 +206,44 @@ fn main() throws {
 		"fn a() -> i64 released f",
 	]
 	for e in externs {
-		println(f"{e} => {compared(nikaia, tmp, f"extern \"C\" {{\n\t{e}\n}}\n")}")
+		println(f"{e} => {read(nikaia, tmp, "extern \"C\" {\n\t", e, "\n}\n")}")
+	}
+	let members: Vec[String] = [
+		"trait T {\n\t/// a doc\n\ttype A: Eq\n\t/// a doc\n\tfn f(self) -> i64\n}\n",
+		"impl T for S {\n\t/// a doc\n\ttype A = i64\n\t/// a doc\n\tfn f(self) -> i64 { 1 }\n}\n",
+		"trait T {\n\ttype\n}\n",
+		"impl S {\n\tlet a = 1\n}\n",
+	]
+	for m in members {
+		println(read(nikaia, tmp, "", m, ""))
+	}
+	let commented: Vec[String] = [
+		"// before all\n\n/// a doc\nfn main() {\n\tf() // after\n}\n// last\n",
+		"fn main() {\n\tlet a = \"// text\" // one\n\tlet b = \"\\\" // text\" /* two */\n}\n",
+		"fn main() {\n\tlet a = '\"' // one\n\tlet b = '\\'' // two\n}\n",
+		f"fn main() {{\n\tf(f\"// text {{a /* hole */}} {{{{ // text }}}}\") // one\n}}\n",
+		"fn main() {\n\tf(f\"\\u{2f}/ {a:>9} // text\") // one\n}\n",
+		"fn main() {\n\t/* a /* nested // */ still */\n\tf()\n}\n",
+		"fn main() {\n\tf(a / b) // one\n} // no break after it",
+	]
+	for c in commented {
+		println(read(nikaia, tmp, "", c, ""))
 	}
 }
 
-fn compared(nikaia: String, tmp: ref fs::Root, source: String) -> String throws {
-	fs::write("case.nika", tmp, source)
-	let out = process::command(nikaia, ["grammars", "case.nika"]).dir(tmp.path().to_text()).run()
-	if out.stdout.starts_with("1 files with the same tree") {
-		return "the same tree"
+// The case and what stands around it as `nikaia fmt` writes them, or the
+// refusal.
+fn read(
+	nikaia: String,
+	tmp: ref fs::Root,
+	before: String,
+	text: String,
+	after: String,
+) -> String throws {
+	fs::write("case.nika", tmp, f"{before}{text}{after}")
+	let out = process::command(nikaia, ["fmt", "case.nika"]).dir(tmp.path().to_text()).run()
+	if out.code != 0 {
+		return f"refused: {out.stderr.trim()}"
 	}
-	if out.stdout.contains(", 1 refused by both") {
-		return "refused by both"
-	}
-	let at = out.stdout.find("\n") ?? return out.stderr
-	return out.stdout.before(at.start).clone()
+	return fs::read_to_string("case.nika", tmp).trim_end().clone()
 }

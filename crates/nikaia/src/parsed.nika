@@ -99,9 +99,6 @@ pub struct Parsed {
 	/// Whether a spread stands in the tree still: the checker has not said
 	/// how wide it is.
 	pub spread_left: bool,
-	/// **Every comment of the file, in order**, by the bytes it stands on
-	/// (ADR-337 D2): beside the tree and not in it.
-	pub comments: Vec[compiler::Span],
 	/// **The text this file was parsed from, kept only for the sweep of
 	/// accepted programs** (#705): `null` unless `NIKAIA_DUMP_ACCEPTED` names
 	/// a directory.
@@ -197,7 +194,6 @@ impl Parsed {
 				typed_rules: _,
 				spreads: _,
 				spread_left: _,
-				comments: _,
 				dumped_source: _,
 			} => {
 				let mut said: String = ""

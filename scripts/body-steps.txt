@@ -381,9 +381,7 @@ file parse_notes.nika none -
 file parse_numbers.nika none -
 file parsed_tree.nika tree 48
 file parsed_view.nika none -
-file parser_compare.nika none -
 file parser_grammar.nika tree 14
-file parser_leaves.nika none -
 file paths.nika none -
 file project_batch.nika none -
 file project_check.nika none -

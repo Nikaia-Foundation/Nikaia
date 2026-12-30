@@ -140,11 +140,10 @@ fn emit_default_ws() -> String {
 	return "multispace0"
 }
 
-/// **The function behind a grammar's `same_line`** (ADR-grammar-syntax-v1 D17, the Rust
-/// parser's `same_line` in `parser/mod.rs`): it fails where the token at the
-/// current position came right after a skipped run that held a line break,
-/// and covers nothing. One per grammar copy, so the text copy and the one over
-/// bytes, written in the same module, do not collide.
+/// **The function behind a grammar's `same_line`** (ADR-grammar-syntax-v1 D17):
+/// it fails where the token at the current position came right after a skipped
+/// run that held a line break, and covers nothing. One per grammar copy, so the
+/// text copy and the one over bytes, written in the same module, do not collide.
 ///
 /// In a grammar with a `@stream` entry the engine's rules are generic over
 /// the context, `C: Ctx` (winnow-grammar d5eb090: a stream lends its context
@@ -285,7 +284,10 @@ fn emit_writes_a_built_in(
 		Pattern::Ref { name, generics, args, .. } => (emit_text(
 			world,
 			name,
-		) == called && generics.len() == 0 && args.len() == arity && !walk.grammar_rules.contains(called))
+		) == called
+				&& generics.len() == 0
+				&& args.len() == arity
+				&& !walk.grammar_rules.contains(called))
 			|| args.iter().any(fn(arg) {
 				emit_writes_a_built_in(world, walk, arg.node, called, arity)
 			}),
