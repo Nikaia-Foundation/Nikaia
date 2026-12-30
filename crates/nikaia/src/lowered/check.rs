@@ -377,7 +377,7 @@ impl<'a> compiler::CheckHost for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn kept_call(&self, func: &compiler::Expr, arity: i64, receiver: bool) -> (Vec<winnow_grammar::Symbol>, compiler::Expr) { self.parsed.kept_function_call(func, arity, receiver) }
+    fn kept_call(&self, func: &compiler::Expr, arity: i64, receiver: bool) -> (Vec<winnow_grammar::Symbol>, compiler::Expr) { { let (t0_0, t0_1) = self.parsed.kept_function_call(func, arity, receiver); (nikaia_std::block::List::from(t0_0), t0_1) } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn intern(&self, text: &str) -> winnow_grammar::Symbol { self.parsed.interner.intern_string(text) }

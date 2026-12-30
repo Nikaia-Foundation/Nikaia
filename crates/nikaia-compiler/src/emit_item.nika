@@ -969,6 +969,7 @@ impl EmitState {
 						method.node,
 						method.node.is_sync,
 						false,
+						EmitRustTexts::none(),
 					)
 					out.record(method.span, st)
 				}
@@ -1053,7 +1054,17 @@ impl EmitState {
 				for declaration in declarations {
 					let st = out.mark()
 					out.push("    ")
-					self.emit_trait_method(world, walk, out, host, "", declaration.node, true, true)
+					self.emit_trait_method(
+						world,
+						walk,
+						out,
+						host,
+						"",
+						declaration.node,
+						true,
+						true,
+						EmitRustTexts::none(),
+					)
 					out.record(declaration.span, st)
 				}
 				out.push("}\n")
@@ -1362,8 +1373,17 @@ impl EmitState {
 			declared_by = trait_text.clone()
 		}
 		let mut wider: Vec[TraitMethod?] = []
+		// **So is one of a described Rust trait whose recorded signature owns
+		// text** (ADR-rust-traits-v1 D7, #6259): Rust's `String` is not the
+		// `Text` the method is written with.
+		let mut rust_texts: Vec[EmitRustTexts?] = []
 		let mut any_wider = false
 		for method in methods {
+			let texts = self.emit_item_rust_texts(world, trait_text, method.node)
+			if texts != null {
+				any_wider = true
+			}
+			rust_texts.push(texts)
 			let w = self.emit_declared_wider(
 				world,
 				has_trait,
@@ -1382,7 +1402,7 @@ impl EmitState {
 			out.push(f"impl{declares} {target_name}{applied} {{\n")
 			let mut i = 0
 			for method in methods {
-				if wider[i] != null {
+				if wider[i] != null || rust_texts[i] != null {
 					self.emit_item_method(
 						world,
 						walk,
@@ -1429,12 +1449,30 @@ impl EmitState {
 		let mut copied: Vec[Spanned[Item]] = []
 		for method in methods {
 			let w = wider[i]?.clone()
+			let texts = rust_texts[i]?.clone()
 			i += 1
 			// **A method that is a shape walk is written once per type**
 			// (ADR-type-kinds-v1 D11, #3575), below, not here.
 			if !has_trait && self.emit_item_method_walks(world, target_name, method.node) != "" {
 				copied.push(method.clone())
 				continue
+			}
+			match texts {
+				owned => {
+					out.push("    ")
+					self.emit_rust_text_bridge(
+						world,
+						walk,
+						out,
+						host,
+						f"{trait_text}::{emit_item_method_name(world, method.node)}",
+						target_name,
+						method.node,
+						owned,
+					)
+					continue
+				},
+				null => {},
 			}
 			match w {
 				null => {
@@ -1620,6 +1658,7 @@ impl EmitState {
 		method: ref TraitMethod,
 		is_sync: bool,
 		foreign: bool,
+		texts: ref EmitRustTexts,
 	) sync throws {
 		walk.floor = true
 		let key = f"{trait_name}::{emit_text(world, method.name)}"
@@ -1645,7 +1684,6 @@ impl EmitState {
 		}
 		let mut shares_a_lifetime = false
 		let mut params: Vec[String] = []
-		let mut at = 0
 		if method.receiver != null {
 			let mut receiver = emit_item_receiver(method.receiver)
 			if from_names.contains("self") && receiver.starts_with("&") {
@@ -1653,9 +1691,16 @@ impl EmitState {
 				shares_a_lifetime = true
 			}
 			params.push(receiver)
-			at = 1
 		}
-		for arg in method.args {
+		for (nth, arg) in method.args.iter().enumerate() {
+			// Its place, the receiver counted: one is written per turn.
+			let at = params.len()
+			// **Text the recorded Rust signature owns is Rust's** (D7).
+			let rust_text = texts.params.get(nth) ?? ""
+			if rust_text != "" {
+				params.push(f"{escaped_name(emit_text(world, arg.name))}: {rust_text}")
+				continue
+			}
 			// **`mut` lowers to `&mut T` here as it does in the impl** (ADR-views-v5 D3).
 			let mut reference = if arg.mutable && !foreign { "&mut " } else { "" }
 			let mut written: String = ""
@@ -1770,7 +1815,6 @@ impl EmitState {
 				written = f"&[{element}]"
 			}
 			params.push(f"{escaped_name(emit_text(world, arg.name))}: {reference}{written}")
-			at += 1
 		}
 		// Kap 5.1: an option is an ordinary parameter here too.
 		for option in method.config {
@@ -1802,6 +1846,9 @@ impl EmitState {
 				},
 				null => {},
 			}
+		}
+		if texts.result != "" {
+			returned = texts.result.clone()
 		}
 		let mut outcome = returned.clone()
 		if method.can_throw {
@@ -2198,6 +2245,7 @@ impl EmitState {
 			declared,
 			declared.is_sync,
 			false,
+			EmitRustTexts::none(),
 		)
 		let trimmed = written.buf.trim_end()
 		let mut signature = (trimmed.strip_suffix(";") ?? trimmed).clone()
@@ -2226,6 +2274,200 @@ impl EmitState {
 			body = f"async move {{ {body} }}"
 		}
 		out.push(f"{signature} {{ {body} }}\n")
+	}
+
+	/// The text the recorded Rust signature of the described trait's method
+	/// owns (ADR-rust-traits-v1 D7, #6259); `null` where it owns none, or the
+	/// trait is no described one.
+	fn emit_item_rust_texts(
+		ref self,
+		world: ref EmitWorld,
+		trait_name: String,
+		method: ref Item,
+	) -> EmitRustTexts? sync {
+		if !self.described.traits.contains_key(trait_name) {
+			return null
+		}
+		let key = f"{trait_name}::{emit_item_method_name(world, method)}"
+		let contract = self.described.functions.get(key) ?? return null
+		return emit_rust_texts(contract, self.rust_option())
+	}
+
+	/// The described Rust trait's half of a method that takes or answers text:
+	/// the recorded Rust signature, and a body that calls the type's own
+	/// method and turns each text into the other side's
+	/// (ADR-rust-traits-v1 D7, #6259). A received `String` is lent, or handed
+	/// over, as the own method takes it.
+	fn emit_rust_text_bridge[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		described: String,
+		target: String,
+		method: ref Item,
+		texts: ref EmitRustTexts,
+	) sync throws {
+		let contract = self.described.functions.get(described) ?? return
+		let pauses = !contract.sync_claim.is_sync()
+		let throws_ = !contract.fails_with.is_empty()
+		let mut own_throws = false
+		let mut declared: TraitMethod? = null
+		match method {
+			Item::Fn { name, generics, receiver, args, config, ret_type, ret_from, can_throw, .. } => {
+				own_throws = can_throw
+				declared = TraitMethod {
+					name: name ?? return,
+					generics: generics.clone(),
+					receiver: receiver?.clone(),
+					args: args.clone(),
+					config: config.clone(),
+					ret_type: ret_type?.clone(),
+					// Rust's own text views nothing.
+					ret_from: if texts.result == "" { ret_from.clone() } else { [] },
+					is_sync: !pauses,
+					can_throw: throws_,
+					ret_of: null,
+					ret_released: null,
+					ret_grown: null,
+					ret_len: null,
+				}
+			},
+			else => {},
+		}
+		let own = declared ?? return
+		let name = emit_text(world, own.name)
+		let key = f"{target}::{name}"
+		// What is no text is written as the type's own method has it.
+		let mut written = EmitOut::empty()
+		self.emit_trait_method(world, walk, written, host, target, own, !pauses, false, texts)
+		let trimmed = written.buf.trim_end()
+		let signature = trimmed.strip_suffix(";") ?? trimmed
+		let mut passed: Vec[String] = []
+		if own.receiver != null {
+			passed.push("self")
+		}
+		for (nth, arg) in own.args.iter().enumerate() {
+			let local = escaped_name(emit_text(world, arg.name))
+			let rust_text = texts.params.get(nth) ?? ""
+			if rust_text == "" {
+				passed.push(local)
+				continue
+			}
+			let optional = rust_text != EMIT_RUST_STRING
+			if !arg.mutable && self.emit_fn_lends(world, key, passed.len()) {
+				passed.push(if optional { f"{local}.as_deref()" } else { f"&{local}" })
+				continue
+			}
+			let (open, close) = emit_rust_text_crossing(optional, false)
+			let changed = if arg.mutable { "&mut " } else { "" }
+			passed.push(f"{changed}{open}{local}{close}")
+		}
+		let awaited = if call_pauses(self.own_contracts, key) { ".await" } else { "" }
+		let mut body = f"Self::{escaped_name(name)}({passed.join(", ")}){awaited}"
+		if texts.result != "" {
+			let (open, close) = emit_rust_text_crossing(texts.result != EMIT_RUST_STRING, true)
+			body = if own_throws { f"{body}.map(|text| {open}text{close})" } else {
+				f"{open}{body}{close}"
+			}
+		}
+		if throws_ && !own_throws {
+			body = f"Ok({body})"
+		}
+		if pauses {
+			body = f"async move {{ {body} }}"
+		}
+		out.push(f"{signature} {{ {body} }}\n")
+	}
+}
+
+/// Rust's own text, as a signature written for a crate names it.
+comptime EMIT_RUST_STRING = "::std::string::String"
+
+/// The texts a recorded Rust signature owns (ADR-rust-traits-v1 D1, D7), each
+/// as the Rust type to write, `String` or an option of it, and empty where
+/// the position owns none: one per parameter behind the receiver, and the
+/// result, inside its `Result` where it has one.
+struct EmitRustTexts {
+	params: Vec[String],
+	result: String,
+}
+
+impl EmitRustTexts {
+	fn none() -> EmitRustTexts {
+		return EmitRustTexts { params: [], result: "" }
+	}
+}
+
+/// The texts `contract`'s recorded Rust signature owns; `null` where it owns
+/// none. Text inside a list, a tuple or a map is not one of them.
+fn emit_rust_texts(contract: ref FnContract, option: String) -> EmitRustTexts? sync {
+	if !contract.rust_signature.contains("String") {
+		return null
+	}
+	let read = Rust::file(f"pub trait Read {{ {contract.rust_signature}; }}") catch { return null }
+	for item in read {
+		let group = match item {
+			RustItem::Group(g) => g,
+			else => continue,
+		}
+		for each in group.items {
+			let method = match each {
+				RustItem::Fun(f) => f,
+				else => continue,
+			}
+			let mut params: Vec[String] = []
+			for part in method.parts {
+				if part.name != "self" {
+					params.push(emit_rust_text_owned(part.ty, option))
+				}
+			}
+			let whole = method.result.trim()
+			let result = if contract.fails_with.is_empty() {
+				whole.clone()
+			} else {
+				(split_top_level(angled_text(whole)).first() ?? whole).clone()
+			}
+			let answered = emit_rust_text_owned(result, option)
+			if answered == "" && params.iter().all(fn(param) { param == "" }) {
+				return null
+			}
+			return EmitRustTexts { params: params, result: answered }
+		}
+	}
+	return null
+}
+
+/// The Rust type to write for `written`, where that is an owned `String` or an
+/// option of one; empty for any other type.
+fn emit_rust_text_owned(written: String, option: String) -> String {
+	let ty = written.trim()
+	if ty.starts_with("&") {
+		return ""
+	}
+	let outer = last_segment(before_generics(ty))
+	if outer == "String" && !ty.contains("<") {
+		return EMIT_RUST_STRING
+	}
+	if outer == "Option" && emit_rust_text_owned(angled_text(ty), option) == EMIT_RUST_STRING {
+		return f"{option}<{EMIT_RUST_STRING}>"
+	}
+	return ""
+}
+
+/// How a text, or an option of one, crosses to Rust (`toward`) or back.
+fn emit_rust_text_crossing(optional: bool, toward: bool) -> (String, String) sync {
+	let text = Ty::Named { name: "String", args: [], view: false }
+	return emit_rust_crossing(if optional { Ty::Nullable(text) } else { text }, toward, 0)
+		?? ("", "")
+}
+
+/// The name of a method of an `impl`, empty for an unnamed one.
+fn emit_item_method_name(world: ref EmitWorld, method: ref Item) -> String {
+	return match method {
+		Item::Fn { name, .. } => emit_item_text_of(world, name),
+		else => "",
 	}
 }
 

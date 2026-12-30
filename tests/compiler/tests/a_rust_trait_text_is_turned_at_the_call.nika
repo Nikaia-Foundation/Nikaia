@@ -1,0 +1,88 @@
+// **A call of a described Rust trait's method that takes or answers text**
+// (#6259): on the type itself it is the type's own method, and through a bound
+// the trait's, whose text is Rust's and is turned at the call. So is what a
+// default body of the trait answers.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The crate `shapes`, declaring `lib`, and a program beside it that
+/// depends on it.
+fn project(tmp: ref fs::Root, lib: String) throws {
+	process::command(
+		"mkdir",
+		[
+			"-p",
+			f"{tmp.path().to_text()}/rs/src",
+			f"{tmp.path().to_text()}/app/src",
+			f"{tmp.path().to_text()}/app/contracts",
+		],
+	).run()
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		lib,
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+}
+
+/// The description of `shapes`, with the hash of `src/lib.rs` it was
+/// reviewed against.
+fn described(tmp: ref fs::Root, entries: String) throws {
+	fs::write("app/contracts/shapes.contracts", tmp, entries)
+	let hash = process::command(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
+	).run().stdout.trim().clone()
+	fs::write(
+		"app/contracts/shapes.derived",
+		tmp,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+}
+
+/// `nikaia COMMAND src/main.nika` on `main`, in the program's directory.
+fn ran(tmp: ref fs::Root, command: String, case: String, main: String) throws {
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::command(
+		toolchain(),
+		[command, "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/app").run()
+	println(f"--- {case}: exit {out.code}")
+	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	project(
+		tmp,
+		"pub trait Named {\n    fn name(&self) -> String;\n    fn maybe(&self, who: Option<String>) -> Option<String>;\n    fn take(&self, who: String) -> i64;\n    fn shout(&self) -> String { self.name().to_uppercase() }\n}\n",
+	)
+	described(
+		tmp,
+		"version = 4\n\n[trait.\"shapes::Named\"]\nparams = []\n\n[fn.\"shapes::Named::name\"]\npub = true\nsync = true\nsignature = \"(ref self) -> String\"\nrust = \"fn name(&self) -> String\"\n\n[fn.\"shapes::Named::maybe\"]\npub = true\nsync = true\nkeeps = [\"who\"]\nsignature = \"(ref self, keep who: String?) -> String?\"\nrust = \"fn maybe(&self, who: Option<String>) -> Option<String>\"\n\n[fn.\"shapes::Named::take\"]\npub = true\nsync = true\nkeeps = [\"who\"]\nsignature = \"(ref self, keep who: String) -> i64\"\nrust = \"fn take(&self, who: String) -> i64\"\n\n[fn.\"shapes::Named::shout\"]\npub = true\nsync = true\ndefault = true\nsignature = \"(ref self) -> String\"\nrust = \"fn shout(&self) -> String\"\n",
+	)
+	ran(
+		tmp,
+		"run",
+		"both calls",
+		"use shapes\n\nstruct Square {\n\tside: i64,\n}\n\nimpl shapes::Named for Square {\n\tfn name(ref self) -> String { return f\"square {self.side}\" }\n\tfn maybe(ref self, who: String?) -> String? { return who?.clone() }\n\tfn take(ref self, who: String) -> i64 { return who.bytes.len() + self.side }\n}\n\nfn told[T: shapes::Named](x: ref T, n: i64) -> String {\n\tlet mut all: Vec[String] = []\n\tall.push(x.name())\n\tall.push(x.shout())\n\tall.push(x.maybe(f\"maybe {n}\") ?? \"none\")\n\tall.push(x.maybe(null) ?? \"none\")\n\tlet sum = x.take(\"hi\") + x.take(f\"hello {n}\")\n\treturn f\"{all.join(\", \")}, {sum}\"\n}\n\nfn main() throws {\n\tlet s = Square { side: 3 }\n\tprintln(s.name())\n\tprintln(s.shout())\n\tprintln(s.take(\"hi\"))\n\tprintln(s.maybe(\"here\") ?? \"none\")\n\tprintln(told(s, 12))\n}\n",
+	)
+}

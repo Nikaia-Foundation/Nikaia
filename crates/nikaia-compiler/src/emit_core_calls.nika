@@ -2737,7 +2737,11 @@ impl EmitState {
 		world: ref EmitWorld,
 		func: ref Expr,
 	) -> (String, String)? sync {
-		let name = call_written_name(world.words, func) ?? return null
+		return self.emit_rust_owner_result(call_written_name(world.words, func) ?? return null)
+	}
+
+	/// The same of the function or method the ledger names `name`.
+	fn emit_rust_owner_result(ref self, name: String) -> (String, String)? sync {
 		if self.own_contracts.functions.contains_key(name) {
 			return null
 		}
@@ -3324,6 +3328,18 @@ impl EmitState {
 		if in_scope != "" {
 			out.push(f"{{ #[allow(unused_imports)] use nikaia_std::{in_scope} as _; ")
 		}
+		// **Text a described Rust method hands back is Rust's** and crosses as
+		// a function's does (ADR-327 D8, #6259): a trait's reached through a
+		// bound, a described type's. Not where the call is still a `Result`.
+		let mut result_open: String = String()
+		let mut result_close: String = String()
+		if (flow.can_throw && !flow.caught) || !self.method_can_fail(on_node) {
+			let named = self.facts.method_callees.get(on_node) ?? ""
+			let (open, close) = self.emit_rust_owner_result(named) ?? ("", "")
+			result_open = open
+			result_close = close
+		}
+		out.push(result_open)
 		self.emit_core_method_call_placed(
 			world,
 			walk,
@@ -3338,6 +3354,7 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		out.push(result_close)
 		// **An option lent whole is the option of a view** (#4183).
 		out.push(self.facts.whole_options.get(on_node) ?? "")
 		if in_scope != "" {
