@@ -9,7 +9,7 @@ struct Shelf {
 }
 
 impl Shelf {
-	pub fn read(self, n: i64) -> ref String {
+	pub fn read(self, n: i64) -> String {
 		if n < 0 || n >= self.rows.len() {
 			panic("no such row")
 		}
