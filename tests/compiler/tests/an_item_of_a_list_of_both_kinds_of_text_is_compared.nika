@@ -1,0 +1,53 @@
+// A list that holds views and text of its own hands its items out behind a
+// reference; one compared with a view, an owned text or an item of another
+// list, on either side, compares the text (found while #6159; NK1343 before).
+
+struct Names {
+	all: Vec[String],
+}
+
+impl Names {
+	fn at(ref self, n: i64) -> String {
+		if n >= 0 && n < self.all.len() {
+			return self.all[n]
+		}
+		return "none"
+	}
+}
+
+fn way(names: ref Names, start: String) -> i64 sync {
+	let mut now: Vec[String] = [start]
+	let mut met = 0
+	while now.len() > 0 {
+		let mut next: Vec[String] = []
+		for one in now {
+			if names.at(0) == one {
+				met += 1
+			}
+			if one != names.at(1) {
+				met += 10
+			}
+			for other in names.all {
+				if other == one {
+					met += 100
+				}
+				if one != other && one == "a" {
+					next.push(other.clone())
+				}
+			}
+			for again in now {
+				if again == one {
+					met += 1000
+				}
+			}
+		}
+		now = next
+	}
+	return met
+}
+
+fn main() throws {
+	let names = Names { all: ["a", "b"] }
+	let first = "a"
+	println(f"{way(names, first)} {way(names, names.at(1))}")
+}
