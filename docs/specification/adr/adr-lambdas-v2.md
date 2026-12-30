@@ -1,7 +1,7 @@
 # ADR-lambdas-v2: A Lambda That Runs at Most Once May Give Away What It Captures; for `std` the Contract Says So, for User Code It Is Inferred; an Untyped Lambda Takes Its Type From the First Typed Place It Is Handed To
 
 **Status:** Accepted
-**Date:** November 29, 2026 (D5 added, supervisor, #1047); October 29, 2026 (owner's decision on the architect's paper, options (a) and (b), no written marker; #973)
+**Date:** December 30, 2026 (D6 added, supervisor, #6316); November 29, 2026 (D5 added, supervisor, #1047); October 29, 2026 (owner's decision on the architect's paper, options (a) and (b), no written marker; #973)
 **History:** the record this one replaces is archived in [`docs/history/adr`](../../history/adr/README.md); D1-D4 keep their numbers; read it only for how the decision was reached
 **Answers:** whether a lambda handed to a parameter that runs it at most once
 may move a captured value into something that keeps it, which is `NK2105`
@@ -9,7 +9,7 @@ today (#973); and whether a function field types an untyped lambda bound by `let
 **Supersedes / Related:**
 Part I 2.4 (*a use is anything the function does with the name*, a field it goes into among them; D5 reads a lambda's first use by it);
 Part I 5.3 (a lambda's arguments; D5 adds where their types come from);
-Part I 5.4 C (the context of a code parameter is inferred, not written; stands, extended by D3);
+Part I 5.4 C (the context of a code parameter is inferred, not written; stands, extended by D3 and, for a method without a body, by D6);
 [ADR-277](adr-277.md) (a code parameter has the type `fn(A) -> R`, lowered by that type and by whether the body keeps it; D3 adds once-ness to what the lowering reads);
 [ADR-views-v5](adr-views-v5.md) D2 (`keeps` names the parameters a body keeps; `once` sits beside it);
 [ADR-collections-v4](adr-collections-v4.md) D1 (`entry` with `or_insert_with` and `and_modify` on both maps)
@@ -102,7 +102,8 @@ loop, two calls on one path, or keeping it (a field, a `let`, a result, a
 task) makes it *many*. It is the take walk the checker already runs, with a
 call of `f` counted as handing `f` over. The answer is written to the ledger
 as `once`, beside `keeps`, and a once parameter is lowered as `impl FnOnce`.
-There is no syntax for it. A function value that is kept is never once.
+There is no syntax for it for a function with a body; a trait method without
+one says it by D6. A function value that is kept is never once.
 
 ### D4 — The refusal says why.
 
@@ -140,6 +141,38 @@ stands and names the argument.
 struct literal the one place with a declared type that does not count, against
 Part I 2.4, and costs the user an annotation the compiler can read off the
 field.
+
+### D6 — A trait method without a body writes `once` before a code parameter its impls run at most once (supervisor, 2026-12-30, by Part I 6.5 and 6.6; #6316).
+
+```nika
+trait Scoped {
+    fn with_context[R](mut self, once body: fn(mut cx: Context) -> R sync) -> R sync
+}
+```
+
+What is inferred from a body is written where there is no body: `from` on a
+result, `keep` on a parameter (`NK1264`) and the key `once` of `std.contracts`
+(D2) are the same rule. Without the word, a call through a bound must count the
+parameter as *many*, whatever every impl does.
+
+* `once` stands before a code parameter of a trait method that has no body, and
+  only there. On a function or a method with a body it is refused, and the help
+  says that it is inferred. Function types and foreign functions are not part
+  of this decision.
+* Every impl is held to it: one whose body makes the parameter *many* is
+  refused with `NK2738`, which names the second call, the loop or the keeping,
+  as D4 does. An impl that runs it at most once where the trait does not say
+  `once` is accepted, and a call through the bound counts it as *many*.
+* `once` and `keep` on one parameter are refused together: a kept function
+  value is never once (D3).
+* A call through the bound reads the trait's word. The parameter is lowered as
+  `impl FnOnce` in the trait and in each impl.
+* `once` is not reserved: it is the mark only before a parameter's name in a
+  parameter list, and a name everywhere else, as `keep` is (ADR-views-v5 D13).
+
+**Rejected:** inferring it from the impls a build sees: another package's impl
+would change what a caller may do; (b') stays rejected, since it spoke of
+functions with a body.
 
 ## 5. Consequences
 
