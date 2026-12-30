@@ -3174,7 +3174,8 @@ pub(crate) fn keeps_views_through_a_parameter(view: &ParsedView<'_, '_, '_, '_, 
             let name = *name;
             let key = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return });
             let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return };
-            if view.text(result.name) != "String" || !result.generics.is_empty() { return; }
+            let named = view.text(result.name);
+            if named != "String" && named != "Bytes" || !result.generics.is_empty() { return; }
             let contract = match ledger.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
             if contract.views_through || contract.borrows.len() != 1 || takes_a_keep(contract) { return; }
@@ -3192,27 +3193,51 @@ pub(crate) fn keeps_views_through_a_parameter(view: &ParsedView<'_, '_, '_, '_, 
             }
             if !through { return; }
             let param = unsafe { nikaia_std::proven::read(&contract.borrows, (0) as usize) };
-            if !beside || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match hb_ways_out(body).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |way| { keeps_read_past(view, way, param, &owner, ledger, library) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { found.push(key); }
+            if !beside || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match hb_ways_out(body).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |way| { keeps_read_past(view, way, param, &owner, body, body.stmts.len() as i64, ledger, library) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { found.push(key); }
         },
         _ => { },
     }
 }
 
-pub(crate) fn keeps_read_past(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, way: &Expr, param: &str, owner: &str, ledger: &Ledger, library: &Ledger) -> bool {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keeps_read_past(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, way: &Expr, param: &str, owner: &str, body: &Block, until: i64, ledger: &Ledger, library: &Ledger) -> bool {
     match way {
         Expr::LitNull(_) => true,
+        Expr::Variable(symbol, _) => {
+            let symbol = *symbol;
+            let name = view.text(symbol);
+            let mut read = false;
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
+                if at >= until { break; }
+                if !binds_in_statement(&stmt.node, &name, view.words) { continue; }
+                match &stmt.node {
+                    Stmt::Let { names, mutable, value, .. } => {
+                        let mutable = *mutable;
+                        if mutable || names.len() != 1 || view.text(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) != name || !keeps_read_past(view, value, param, owner, body, at, ledger, library) { return false; }
+                        read = true;
+                    },
+                    _ => { return false; },
+                }
+            } } } }
+            read
+        },
+        Expr::TryCatch { expr, handler, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            let mut left = keeps_read_past(view, expr, param, owner, body, until, ledger, library);
+            for tail in block_tail(handler) { for handed in hb_arms_handed(tail) { left = left && keeps_read_past(view, handed, param, owner, body, until, ledger, library); } }
+            left
+        },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if !keeps_names(view, receiver, param) { return view.text(method) == "text" && keeps_read_past(view, receiver, param, owner, body, until, ledger, library); }
             let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = view.text(method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
-            contract.views_through && keeps_names(view, receiver, param)
+            contract.views_through
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let key: String = match func {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(view.text(name).to_string()) },
-                _ => return false,
-            };
+            let key = match called_name(view.words, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
             let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
             if !contract.views_through || contract.borrows.len() != 1 { return false; }
