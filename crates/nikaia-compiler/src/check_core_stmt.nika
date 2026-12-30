@@ -4424,6 +4424,15 @@ fn check_core_stmt_let[H: CheckHost](
 	if !mutable && ty == null && check_core_stmt_a_struct_read_off_a_loan(state, world, value) {
 		state.flow.lent_elements.insert(id)
 	}
+	// **A view a call hands back of a loan** is one as well (#5962): `f.value`
+	// after `let f = self.filled(n)` is a place of `self`.
+	if !mutable
+		&& ty == null
+		&& one_name
+		&& bound.is_a_view()
+		&& state.a_lent_result(world, value) {
+		state.flow.lent_elements.insert(id)
+	}
 	let mut without_mut: CheckImmutable? = null
 	if !mutable {
 		let mut kind = CheckKind::Let

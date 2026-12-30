@@ -1833,6 +1833,13 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             lending = true;
             check_core_a_return_lent(state, world, given, span, in_an_expression);
         }
+        if !lending && !refused && !found.is_a_view() && nikaia_std::index::or(match state.expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
+            None => None,
+        }, || false) && state.a_part_of_a_lent_result(world, given) {
+            lending = true;
+            check_core_a_return_lent(state, world, given, span, in_an_expression);
+        }
         if lending && check_core_a_part_read(&state, given) && check_core_a_nullable(&found) && !found.is_a_view() && check_core_a_nullable(&nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

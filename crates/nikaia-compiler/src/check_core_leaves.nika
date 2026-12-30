@@ -2954,6 +2954,16 @@ fn check_core_returns[H: CheckHost](
 			lending = true
 			check_core_a_return_lent(state, world, given, span, in_an_expression)
 		}
+		// **A part of what a call hands back as a view is lent** (#5962), as a
+		// part of a `ref` parameter is.
+		if !lending
+			&& !refused
+			&& !found.is_a_view()
+			&& (state.expected?.is_a_view() ?? false)
+			&& state.a_part_of_a_lent_result(world, given) {
+			lending = true
+			check_core_a_return_lent(state, world, given, span, in_an_expression)
+		}
 		// **A `T?` lent into a `ref T?` result is the option of a view**
 		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
 		// map read is the option of a view already.

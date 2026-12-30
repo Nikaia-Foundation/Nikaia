@@ -2092,6 +2092,9 @@ fn check_function_handed_back[H: CheckHost](
 						value,
 					))
 					|| state.a_made_element_lent(world, value, want)
+					|| (want.is_a_view()
+							&& !tail.is_a_view()
+							&& state.a_part_of_a_lent_result(world, value))
 				if !tail_lent {
 					check_core_a_field_of_a_borrowed_subject(
 						state,
