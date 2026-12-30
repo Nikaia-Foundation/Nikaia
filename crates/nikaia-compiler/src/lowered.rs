@@ -4420,7 +4420,7 @@ pub mod fold_bound {
 }
 pub mod foreign {
     #[allow(unused_imports)]
-    pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_own_refused};
+    pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_silent_said, foreign_own_refused};
 }
 pub mod given_up {}
 pub mod grammar_decode {
@@ -4619,7 +4619,7 @@ pub mod project_lower {
 }
 pub mod project_members {
     #[allow(unused_imports)]
-    pub use super::{ProjectMembersManifest, ProjectMembersHost, project_members_program_of, ProjectMembersRefusal, ProjectMembersDependency, project_members_source_name, project_members_directories_key, project_members_packages_of, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
+    pub use super::{ProjectMembersManifest, ProjectMembersHost, project_members_program_of, ProjectMembersRefusal, ProjectMembersDependency, project_members_source_name, project_members_directories_key, project_members_packages_of, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersSilent, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
 }
 pub mod project_pins {
     #[allow(unused_imports)]
@@ -5023,4 +5023,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f6bccd4f282cd521e1821153ff307f13fbbfcd5a4448fd865127e2f4ab962278";
+pub const LOWERED_DIGEST: &str = "20c6db5f67b9e0196aabda7085ef47c77cb7bc058605a2d212afe9e0ae18bb96";

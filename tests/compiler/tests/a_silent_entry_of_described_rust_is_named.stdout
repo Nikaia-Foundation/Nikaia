@@ -1,0 +1,10 @@
+exit 0
+Checked src/demo.nika
+warning[NK2736]: The entry of `words::silent` doesn't say what its result looks into.
+   --> contracts/crate.contracts:13:1
+    |
+ 13 | [fn."words::silent"]
+    | ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Its result can look into what the call was given. Until the entry says so, a change of that value while the result is still used isn't noticed.
+    = help: Add `returns = "from NAME"`, with the parameter the result points into (`self` for the value the method is called on), or `returns = []` where it points into nothing the call was given.

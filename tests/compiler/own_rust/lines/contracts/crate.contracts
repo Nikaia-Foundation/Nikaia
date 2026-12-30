@@ -16,4 +16,5 @@ sync = true
 touches = []
 locks = false
 threads = false
+returns = []
 signature = "(table: ref Array[(u32, ref String, u32)], generated: u32) -> (ref String, u32)?"

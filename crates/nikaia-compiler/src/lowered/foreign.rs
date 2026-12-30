@@ -456,22 +456,37 @@ pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], spa
 pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {
     let mut out: Vec<CheckFinding> = vec![];
     if own.published.is_empty() { return out; }
-    let lines: Vec<String> = own.entries.split("\n").map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
     out.reserve(own.published.iter().size_hint().0); for (name, line) in own.published.iter() {
         let line = *line;
-        let mut start: i64 = 0;
-        let mut end: i64 = 0;
-        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, text) = __nikaia_item; 
-            if at as i64 + 1 == line {
-                end = start + text.trim_end().as_bytes().len() as i64;
-                break;
-            }
-            start += unsafe { nikaia_std::proven::add::<i64>(text.as_bytes().len() as i64, 1) };
-        } } } }
-        let span = Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(end).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+        let span = foreign_entry_span(&own.entries, line);
         let notes: Vec<String> = vec![String::from("What a package publishes is its Nikaia API and what its `[rust-library] root` re-exports; the entries for its own Rust are for its own code, and no dependent sees them.")];
         out.push(check_refusal("NK2508", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 82 + nikaia_std::block::room(__nikaia_f0), "`{}` is described with `pub = true`, and the package's own Rust stays the package's.", __nikaia_f0), notes, Some(String::from("Write `pub = false` in this entry."))));
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn foreign_entry_span(text: &str, line: i64) -> Span {
+    let mut start: i64 = 0;
+    let mut end: i64 = 0;
+    for (at, written) in text.split("\n").enumerate().map(|(at, item)| (at as i64, item)) {
+        if at as i64 + 1 == line {
+            end = start + written.trim_end().as_bytes().len() as i64;
+            break;
+        }
+        start += unsafe { nikaia_std::proven::add::<i64>(written.as_bytes().len() as i64, 1) };
+    }
+    Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(end).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }
+}
+
+pub fn foreign_silent_said(silent: &ProjectMembersSilent) -> Vec<CheckFinding> {
+    let mut out: Vec<CheckFinding> = vec![];
+    out.reserve(silent.entries.iter().size_hint().0); for (name, line) in silent.entries.iter() {
+        let line = *line;
+        let notes: Vec<String> = vec![String::from("Its result can look into what the call was given. Until the entry says so, a change of that value while the result is still used isn't noticed.")];
+        let mut said = check_refusal("NK2736", &foreign_entry_span(&silent.text, line), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 55 + nikaia_std::block::room(__nikaia_f0), "The entry of `{}` doesn't say what its result looks into.", __nikaia_f0), notes, Some(String::from("Add `returns = \"from NAME\"`, with the parameter the result points into (`self` for the value the method is called on), or `returns = []` where it points into nothing the call was given.")));
+        said.severity = CheckSeverity::Warning;
+        out.push(said);
     }
     out
 }

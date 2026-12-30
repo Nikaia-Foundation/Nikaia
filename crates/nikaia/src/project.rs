@@ -2727,25 +2727,33 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
 
     fn check_package(&self) -> Option<project_lower::UnitSaid> {
         let foreign = self.foreign.borrow();
-        let found = nikaia_compiler::foreign::foreign_own_published(&foreign.as_ref()?.own);
-        if found.is_empty() {
-            return None;
-        }
-        // Named as the files of the program are: from where the build runs.
-        let path = self.layout.root.join(CONTRACTS).join("crate.contracts");
+        let foreign = foreign.as_ref()?;
         let here = std::env::current_dir().unwrap_or_default();
-        let shown = path
-            .strip_prefix(&here)
-            .unwrap_or(&path)
-            .display()
-            .to_text();
-        let text = &foreign.as_ref()?.own.entries;
-        let lines: Vec<&str> = text.split('\n').collect();
-        for finding in &found {
-            let rendered = diagnostics::render_finding_in(finding, &shown, &lines);
-            if !diagnostics::is_collecting() {
-                say(&format!("{rendered}"));
-            }
+        // Named as the files of the program are: from where the build runs.
+        let told =
+            |path: &Path, text: &str, found: &[nikaia_compiler::check_state::CheckFinding]| {
+                let shown = path.strip_prefix(&here).unwrap_or(path).display().to_text();
+                let lines: Vec<&str> = text.split('\n').collect();
+                let mut all = String::new();
+                for finding in found {
+                    let rendered = diagnostics::render_finding_in(finding, &shown, &lines);
+                    if !diagnostics::is_collecting() {
+                        say(&format!("{rendered}"));
+                    }
+                    all.push_str(&rendered.to_string());
+                }
+                all
+            };
+        let mut notes = String::new();
+        for silent in &foreign.silent {
+            let found = nikaia_compiler::foreign::foreign_silent_said(silent);
+            notes.push_str(&told(&silent.file, &silent.text, &found));
+        }
+        let found = nikaia_compiler::foreign::foreign_own_published(&foreign.own);
+        let path = self.layout.root.join(CONTRACTS).join("crate.contracts");
+        told(&path, &foreign.own.entries, &found);
+        if found.is_empty() {
+            return (!notes.is_empty()).then_some(project_lower::UnitSaid::Warned(notes));
         }
         Some(project_lower::UnitSaid::Refused(
             project_check::project_check_summary(&found, 0),

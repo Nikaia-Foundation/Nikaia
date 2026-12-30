@@ -2949,6 +2949,7 @@ The `Send` rules that parallel code needs, decided the same way at every number 
 | `NK2730` | a stream of a `process::Command` sent into itself, `.stdout(process::Stream::IntoStdout)` or `.stderr(process::Stream::IntoStderr)`: it would go nowhere ([ADR-process-command-v1](adr/adr-process-command-v1.md) D2). |
 | `NK2731` | a `spawn` of a command whose chain sets a deadline with `within`: a spawned child is ended with `kill` (D3). |
 | `NK2732` | a call of `process::run` or `process::spawn`, the two functions `process::command` replaced; the help writes the edit to the chain (D6). A command the program computes is refused by its ending when it runs. |
+| `NK2736` | a note: an **entry in a description of Rust** (`contracts/*.contracts`, `[package] described`) whose result can look into what the call was given, and that does not say into what; `returns = "from NAME"` says it, and `returns = []` says that it looks into nothing. Once per entry, at its line, in the package the build is of ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D4). |
 
 Every NK code the compiler emits has a reproduction test and a worked example in the relevant chapter.
 
