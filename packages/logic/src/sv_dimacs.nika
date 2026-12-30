@@ -243,185 +243,123 @@ pub fn sv_dimacs_line_set(
 		SvDimacsParsed::File(c) => c,
 		SvDimacsParsed::Failed(why) => return f"malformed ({why})",
 	}
-	return sv_dimacs_file_line(
-		cnf,
-		budget,
-		max_rows,
-		gather,
-		concat,
-		steps,
-		minimize,
-		sym,
-		bva,
-		elim,
-		walk,
-		subsume,
-		keep,
-		75,
-		SV_VIVIFY_LEARNED,
-		SV_VIVIFY_GIVEN,
-		SV_SWEEP_EFFORT,
-		SV_SUBST_EFFORT,
-		SV_BACKBONE_EFFORT,
-		SV_CONGR_EFFORT,
-		0,
-		stats,
-	)
+	let mut set = sv_search_settings()
+	set.rows = max_rows
+	set.gather = gather
+	set.concat = concat
+	set.steps = steps
+	set.minimize = minimize
+	set.bva = bva
+	set.elim = elim
+	set.walk = walk
+	set.subsume = subsume
+	set.keep = keep
+	return sv_dimacs_file_line(cnf, budget, set, sv_choose(cnf, sym, 0, false), stats)
 }
 
 /// `sv_dimacs_line_set` on a file already read, so that its text need not be
-/// held while the search runs.
+/// held while the search runs, with `choice` made on it (`sv_choose`).
 fn sv_dimacs_file_line(
 	cnf: ref SvDimacsFile,
 	budget: i64,
-	max_rows: i64,
-	gather: i64,
-	concat: i64,
-	steps: i64,
-	minimize: bool,
-	sym: i64,
-	bva: i64,
-	elim: i64,
-	walk: i64,
-	subsume: bool,
-	keep: i64,
-	cut: i64,
-	vivify: i64,
-	vivify_irr: i64,
-	sweep: i64,
-	subst: i64,
-	backbone: i64,
-	congr: i64,
-	alg: i64,
+	set: ref SvSearch,
+	choice: ref SvChoice,
 	stats: bool,
 ) -> String {
-	// Read before variable addition: the choice is made on the file as given.
-	let choice = sv_choose(cnf, sym, alg)
 	if choice.miter.answer != "" {
 		let told = f"\nstats: by polynomials, {choice.miter.width} bits a factor; log steps {choice.miter.steps.len()}"
 		return choice.miter.answer + (if stats { told + choice.text } else { "" })
 	}
-	let mut query = sv_stream_query([], [])
-	let mut plan = sv_bva_none()
-	if bva > 0 && cnf.vars < SV_BVA_ATOMS {
-		query = sv_dimacs_query(cnf)
-		plan = sv_bva(query.clauses, cnf.vars, bva)
-	}
-	// A symmetry break and a definition are steps for the whole checker,
-	// which wants the query beside its log, as `sv_check` does at the end.
-	let rich = choice.sought || plan.defs.len() > 0
-	let whole = rich || keep == 0
-	query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
-	let mut s = if whole {
-		sv_sat_xor_broken(query, max_rows, gather, concat, choice.breaks, plan)
-			?? return "unknown (overflow)"
-	} else {
-		sv_sat_xor_stream(cnf.inputs, cnf.vars, max_rows, gather, concat, keep)
-			?? return "unknown (overflow)"
-	}
-	s.book.log.limit = steps
-	s.minimize = minimize
-	s.inproc.elim = elim
-	s.inproc.subsume = subsume
-	s.walk.effort = walk
-	s.reduce_cut = cut
-	s.inproc.vivify.learned = vivify
-	s.inproc.vivify.given = vivify_irr
-	s.inproc.sweep.effort = sweep
-	s.inproc.backbone.effort = backbone
-	s.inproc.congr.effort = congr
-	s.inproc.subst.effort = subst
-	if keep > 0 && rich {
-		s.book.log.stream_rich(query, keep)
-		// Moved into the log, not copied: the file's clauses are held once.
-		query = sv_stream_query([], [])
-	}
-	let answer = s.solve(budget)
-	let mut out = match answer {
+	let mut done = sv_search(cnf, set, choice, budget) ?? return "unknown (overflow)"
+	let out = match done.answer {
 		SvSatAnswer::Sat => {
-			if sv_dimacs_model_holds(cnf.inputs, s) { "sat" } else {
+			if sv_dimacs_model_holds(cnf.inputs, done.s) { "sat" } else {
 				"wrong (the model breaks a clause or an XOR)"
 			}
 		},
 		SvSatAnswer::Unsat => {
-			let v = if keep > 0 { s.book.log.stream_verdict() } else {
-				sv_check(query, s.book.log.steps)
-			}
+			let v = done.verdict(cnf, set.keep)
 			if v.ok { "unsat" } else { f"wrong (the log is rejected at step {v.step}: {v.reason})" }
 		},
-		SvSatAnswer::Unknown => if s.book.log.over() { "unknown (steps)" } else { "unknown" },
+		SvSatAnswer::Unknown => if done.s.book.log.over() { "unknown (steps)" } else { "unknown" },
 	}
-	if stats {
-		let a = s.stats
-		let g = s.gauss.stats
+	if !stats {
+		return out
+	}
+	return out + sv_dimacs_stats(done.s) + choice.text + done.attempt
+}
+
+/// The counters of `s`, on a line of their own.
+fn sv_dimacs_stats(s: ref SvSat) -> String {
+	let mut out = ""
+	let a = s.stats
+	let g = s.gauss.stats
+	out = out
+		+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.step_count()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}, shrinkable literals {a.shrinkable}, shrunken literals {a.shrunk}"
+	if a.promoted > 0 || a.in_use > 0 {
+		out = out + f"; glues lowered {a.promoted}, kept in use {a.in_use}, deleted {a.deleted}"
+	}
+	if a.breaks > 0 {
+		out = out + f"; symmetry breaks {a.breaks}"
+	}
+	if a.defined > 0 {
 		out = out
-			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.step_count()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}, shrinkable literals {a.shrinkable}, shrunken literals {a.shrunk}"
-		if a.promoted > 0 || a.in_use > 0 {
-			out = out + f"; glues lowered {a.promoted}, kept in use {a.in_use}, deleted {a.deleted}"
-		}
-		if a.breaks > 0 {
-			out = out + f"; symmetry breaks {a.breaks}"
-		}
-		if a.defined > 0 {
-			out = out
-				+ f"; bva definitions {a.defined}, clauses replaced {a.replaced}, clauses added {a.added}"
-		}
-		if s.inproc.rounds > 0 {
-			out = out
-				+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
-		}
-		if s.inproc.subsumed + s.inproc.strengthened > 0 {
-			out = out
-				+ f"; clauses subsumed {s.inproc.subsumed}, strengthened {s.inproc.strengthened}, promoted {s.inproc.promoted}"
-		}
-		let viv = ref s.inproc.vivify
-		if viv.did[1].tried > 0 {
-			let d = ref viv.did[1]
-			out = out
-				+ f"; learned clauses tried by vivification {d.tried}, learned clauses vivified {d.shortened}, literals removed {d.literals}, found subsumed {d.subsumed}, found implied {d.implied}"
-		}
-		if viv.did[0].tried > 0 {
-			let d = ref viv.did[0]
-			out = out
-				+ f"; query clauses tried by vivification {d.tried}, query clauses vivified {d.shortened}, literals removed {d.literals}, found subsumed {d.subsumed}, found implied {d.implied}"
-		}
-		if viv.probes > 0 {
-			out = out
-				+ f"; vivification probes {viv.probes}, reused {viv.reused}, probe propagations {viv.propagations}"
-		}
-		if s.inproc.sweep.swept > 0 {
-			let w = ref s.inproc.sweep
-			out = out
-				+ f"; variables swept {w.swept}, equivalences {w.equal}, units by sweeping {w.units}, small solver calls {w.small.solved}, small solver ticks {w.small.ticks}, sweeps completed {w.completed}"
-		}
-		if s.inproc.subst.rounds > 0 {
-			let b = ref s.inproc.subst
-			out = out
-				+ f"; substitution rounds {b.rounds}, literals substituted {b.merged}, failed roots {b.failed}, units by substitution {b.units}, substitution ticks {b.ticks}"
-		}
-		if s.inproc.congr.calls > 0 {
-			let g = ref s.inproc.congr
-			out = out
-				+ f"; congruence closures {g.calls}, gates {g.ands + g.xors + g.ites}, ANDs {g.ands}, XORs {g.xors}, if-then-elses {g.ites}, binaries added {g.binaries}, literals merged {g.merges}, by equal gates {g.matched}, variables merged {g.left}, units by gates {g.units}, steps not proved {g.missed}, clauses subsumed after merges {g.subsumed}, congruence ticks {g.ticks}"
-		}
-		if s.inproc.backbone.calls > 0 {
-			let b = ref s.inproc.backbone
-			out = out
-				+ f"; backbone rounds {b.rounds}, literals probed {b.probes}, failed literals {b.failed}, implied by them {b.implied}, backbone ticks {b.ticks}"
-		}
-		if s.inproc.eliminated > 0 {
-			out = out
-				+ f"; variables eliminated {s.inproc.eliminated}, by a gate {s.inproc.gates}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
-		}
-		if s.walk.walks > 0 {
-			out = out
-				+ f"; walks {s.walk.walks}, improved {s.walk.improved}, flips {s.walk.flips}, steps {s.walk.steps}, false clauses left {s.walk.least}"
-		}
-		if g.switched_off > 0 {
-			out = out
-				+ f"; xor switched off: {g.switched_off} of {s.xor_dense_components()} dense components, {g.checks} checks, {g.hits} propagated or conflicted"
-		}
-		out = out + choice.text
+			+ f"; bva definitions {a.defined}, clauses replaced {a.replaced}, clauses added {a.added}"
+	}
+	if s.inproc.rounds > 0 {
+		out = out
+			+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
+	}
+	if s.inproc.subsumed + s.inproc.strengthened > 0 {
+		out = out
+			+ f"; clauses subsumed {s.inproc.subsumed}, strengthened {s.inproc.strengthened}, promoted {s.inproc.promoted}"
+	}
+	let viv = ref s.inproc.vivify
+	if viv.did[1].tried > 0 {
+		let d = ref viv.did[1]
+		out = out
+			+ f"; learned clauses tried by vivification {d.tried}, learned clauses vivified {d.shortened}, literals removed {d.literals}, found subsumed {d.subsumed}, found implied {d.implied}"
+	}
+	if viv.did[0].tried > 0 {
+		let d = ref viv.did[0]
+		out = out
+			+ f"; query clauses tried by vivification {d.tried}, query clauses vivified {d.shortened}, literals removed {d.literals}, found subsumed {d.subsumed}, found implied {d.implied}"
+	}
+	if viv.probes > 0 {
+		out = out
+			+ f"; vivification probes {viv.probes}, reused {viv.reused}, probe propagations {viv.propagations}"
+	}
+	if s.inproc.sweep.swept > 0 {
+		let w = ref s.inproc.sweep
+		out = out
+			+ f"; variables swept {w.swept}, equivalences {w.equal}, units by sweeping {w.units}, small solver calls {w.small.solved}, small solver ticks {w.small.ticks}, sweeps completed {w.completed}"
+	}
+	if s.inproc.subst.rounds > 0 {
+		let b = ref s.inproc.subst
+		out = out
+			+ f"; substitution rounds {b.rounds}, literals substituted {b.merged}, failed roots {b.failed}, units by substitution {b.units}, substitution ticks {b.ticks}"
+	}
+	if s.inproc.congr.calls > 0 {
+		let g = ref s.inproc.congr
+		out = out
+			+ f"; congruence closures {g.calls}, gates {g.ands + g.xors + g.ites}, ANDs {g.ands}, XORs {g.xors}, if-then-elses {g.ites}, binaries added {g.binaries}, literals merged {g.merges}, by equal gates {g.matched}, variables merged {g.left}, units by gates {g.units}, steps not proved {g.missed}, clauses subsumed after merges {g.subsumed}, congruence ticks {g.ticks}"
+	}
+	if s.inproc.backbone.calls > 0 {
+		let b = ref s.inproc.backbone
+		out = out
+			+ f"; backbone rounds {b.rounds}, literals probed {b.probes}, failed literals {b.failed}, implied by them {b.implied}, backbone ticks {b.ticks}"
+	}
+	if s.inproc.eliminated > 0 {
+		out = out
+			+ f"; variables eliminated {s.inproc.eliminated}, by a gate {s.inproc.gates}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
+	}
+	if s.walk.walks > 0 {
+		out = out
+			+ f"; walks {s.walk.walks}, improved {s.walk.improved}, flips {s.walk.flips}, steps {s.walk.steps}, false clauses left {s.walk.least}"
+	}
+	if g.switched_off > 0 {
+		out = out
+			+ f"; xor switched off: {g.switched_off} of {s.xor_dense_components()} dense components, {g.checks} checks, {g.hits} propagated or conflicted"
 	}
 	return out
 }

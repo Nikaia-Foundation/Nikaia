@@ -106,8 +106,8 @@ impl SvSat {
 			self.inproc.backbone.left.push(false)
 		}
 		self.inproc.backbone.calls += 1
-		let limit = self.inproc.backbone.ticks
-			+ self.inproc_budget() * self.inproc.backbone.effort / 1000
+		let spent = self.inproc.backbone.ticks
+		let limit = spent + self.inproc_share(self.inproc.backbone.effort, spent)
 		let calls = self.inproc.backbone.calls * SV_BACKBONE_ROUNDS
 		let most = if calls > SV_BACKBONE_ROUNDS_MOST { SV_BACKBONE_ROUNDS_MOST } else { calls }
 		let mut probes = self.backbone_candidates()

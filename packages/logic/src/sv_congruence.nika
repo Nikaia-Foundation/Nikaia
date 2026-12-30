@@ -498,10 +498,12 @@ impl SvSat {
 		self.inproc_reserve(nvars)
 		self.inproc.merge.begin(nvars)
 		self.subst_reserve(nvars)
-		let most = self.inproc_budget() * self.inproc.congr.effort / 1000
+		let effort = self.inproc.congr.effort
+		let most = self.inproc_share(effort, self.inproc.congr.ticks)
 		let mut w = self.congr_extract(most)
 		self.inproc.congr.ticks += w.ticks
 		w.ticks = 0
+		w.most = self.inproc_share(effort, self.inproc.congr.ticks)
 		let fixed = self.trail.len()
 		w.seen = fixed
 		w.begin()
@@ -511,6 +513,7 @@ impl SvSat {
 		self.congr_close(w, f)
 		self.inproc.congr.ticks += w.ticks
 		w.ticks = 0
+		w.most = self.inproc_share(effort, self.inproc.congr.ticks)
 		let mut merged = 0
 		if w.some && !self.refuted {
 			merged = self.congr_rewrite(w)

@@ -1746,6 +1746,12 @@ panics = true
 touches = []
 signature = "(ref self) -> bool"
 
+[fn."SvProfile::is_of_gates"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> bool"
+
 [fn."SvProfile::occur"]
 sync = "inferred"
 panics = true
@@ -2498,6 +2504,12 @@ panics = true
 touches = []
 signature = "(ref mut self, w: i64)"
 
+[fn."SvSat::inproc_lasts"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, spent: i64) -> bool"
+
 [fn."SvSat::inproc_learn_made"]
 sync = "inferred"
 panics = true
@@ -2554,6 +2566,12 @@ locks = "?"
 panics = true
 places = true
 signature = "(ref mut self)"
+
+[fn."SvSat::inproc_share"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, effort: i64, spent: i64) -> i64"
 
 [fn."SvSat::inproc_strengthen"]
 sync = "inferred"
@@ -3718,6 +3736,13 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, c: i64)"
+
+[fn."SvSearched::verdict"]
+sync = "inferred"
+panics = true
+places = true
+views = ["cnf: borrowed"]
+signature = "(ref mut self, cnf: ref SvDimacsFile, keep: i64) -> SvVerdict"
 
 [fn."SvSimplex::active"]
 sync = "inferred"
@@ -8404,10 +8429,18 @@ signature = "(query: ref SvQuery, whole: bool) -> SvChecker"
 [fn."sv_choose"]
 sync = "inferred"
 returns = "from cnf"
+keeps = ["cnf"]
 panics = true
 places = true
 views = ["cnf: borrowed", "<result>: tethered"]
-signature = "(cnf: ref SvDimacsFile, sym: i64, alg: i64) -> SvChoice"
+signature = "(keep cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool) -> SvChoice"
+
+[fn."sv_choose_branch"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["p: borrowed", "out: borrowed"]
+signature = "(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String"
 
 [fn."sv_choose_breaks"]
 sync = "inferred"
@@ -8416,6 +8449,14 @@ places = true
 touches = []
 views = ["cnf: borrowed", "p: borrowed"]
 signature = "(cnf: ref SvDimacsFile, p: ref SvProfile, mut text: String) -> Vec[SvBreak]"
+
+[fn."sv_choose_miter"]
+sync = "inferred"
+returns = "from cnf"
+panics = true
+places = true
+views = ["cnf: borrowed", "p: borrowed", "<result>: tethered"]
+signature = "(cnf: ref SvDimacsFile, p: ref SvProfile, alg: i64, mut text: String) -> SvMiterRun"
 
 [fn."sv_circuit"]
 pub = true
@@ -8953,8 +8994,8 @@ locks = "?"
 panics = true
 places = true
 reaches = ["stack"]
-views = ["cnf: borrowed"]
-signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, cut: i64, vivify: i64, vivify_irr: i64, sweep: i64, subst: i64, backbone: i64, congr: i64, alg: i64, stats: bool) -> String"
+views = ["cnf: borrowed", "set: borrowed", "choice: borrowed"]
+signature = "(cnf: ref SvDimacsFile, budget: i64, set: ref SvSearch, choice: ref SvChoice, stats: bool) -> String"
 
 [fn."sv_dimacs_line"]
 pub = true
@@ -9042,6 +9083,13 @@ places = true
 touches = []
 views = ["source: borrowed"]
 signature = "(source: String) -> SvDimacsRead"
+
+[fn."sv_dimacs_stats"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["s: borrowed"]
+signature = "(s: ref SvSat) -> String"
 
 [fn."sv_domains"]
 sync = "inferred"
@@ -9534,6 +9582,21 @@ panics = true
 places = true
 views = ["g: borrowed"]
 signature = "(g: ref SvGate) -> SvPoly"
+
+[fn."sv_gates_attempt"]
+sync = "inferred"
+locks = "?"
+panics = true
+places = true
+reaches = ["stack"]
+views = ["cnf: borrowed", "set: borrowed", "choice: borrowed"]
+signature = "(cnf: ref SvDimacsFile, set: ref SvSearch, choice: ref SvChoice, plan: SvBvaPlan, budget: i64, mut spent: i64) -> SvSearched?"
+
+[fn."sv_gates_simplify"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(literals: i64) -> SvSimplify"
 
 [fn."sv_gates_test_holds"]
 sync = "inferred"
@@ -12046,6 +12109,28 @@ panics = true
 touches = []
 signature = "(l: u32, level: u32, reason: i64, mut value: Array[u8], mut vars: Array[SvVar], mut trail: Vec[u32])"
 
+[fn."sv_search"]
+sync = "inferred"
+locks = "?"
+panics = true
+places = true
+reaches = ["stack"]
+views = ["cnf: borrowed", "set: borrowed", "choice: borrowed"]
+signature = "(cnf: ref SvDimacsFile, set: ref SvSearch, choice: ref SvChoice, budget: i64) -> SvSearched?"
+
+[fn."sv_search_settings"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvSearch"
+
+[fn."sv_search_solver"]
+sync = "inferred"
+panics = true
+places = true
+views = ["cnf: borrowed", "set: borrowed", "simplify: borrowed", "choice: borrowed"]
+signature = "(cnf: ref SvDimacsFile, set: ref SvSearch, simplify: ref SvSimplify, choice: ref SvChoice, plan: SvBvaPlan) -> SvSat?"
+
 [fn."sv_side_part"]
 sync = "inferred"
 panics = false
@@ -14324,7 +14409,7 @@ equates = true
 hashes = true
 
 [type."SvChoice"]
-fields = ["breaks: Vec[SvBreak]", "sought: bool", "miter: SvMiterRun", "text: String"]
+fields = ["breaks: Vec[SvBreak]", "sought: bool", "miter: SvMiterRun", "attempt: bool", "text: String"]
 compares = true
 equates = true
 hashes = true
@@ -14667,7 +14752,7 @@ hashes = true
 
 [type."SvInproc"]
 pub = true
-fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub sweep: SvSweep", "pub subst: SvSubst", "merge: SvMerge", "pub congr: SvCongr", "pub backbone: SvBackbone", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
+fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "pub most: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub sweep: SvSweep", "pub subst: SvSubst", "merge: SvMerge", "pub congr: SvCongr", "pub backbone: SvBackbone", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
 compares = true
 equates = true
 hashes = true
@@ -15095,6 +15180,19 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvSearch"]
+fields = ["rows: i64", "gather: i64", "concat: i64", "steps: i64", "minimize: bool", "bva: i64", "elim: i64", "walk: i64", "subsume: bool", "keep: i64", "cut: i64", "vivify: i64", "vivify_irr: i64", "simplify: SvSimplify"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."SvSearched"]
+fields = ["s: SvSat", "answer: SvSatAnswer", "attempt: String"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvSide"]
 pub = true
 fields = ["pub set: bool", "pub value: SvDelta", "pub src: SvSrc", "pub scale: i64"]
@@ -15110,6 +15208,13 @@ compares = true
 equates = true
 hashes = true
 functions = ["find_var"]
+
+[type."SvSimplify"]
+fields = ["congr: i64", "subst: i64", "backbone: i64", "sweep: i64", "most: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."SvSmt"]
 pub = true

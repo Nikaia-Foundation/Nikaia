@@ -16,6 +16,14 @@
 //   `SV_CHOICE_SYM`. The breaks are taken where the first round has a unit
 //   among them: clauses of two literals alone make the search another one, but
 //   no smaller.
+// * **A short attempt** (`sv_branch.nika`) where neither of these did anything
+//   and at least `SV_GATES_SHARE` per cent of the clauses are in gates. Our own
+//   rule, from section 7.20 of `docs/solver-research.md`.
+//
+// The first of the three that holds names the file's branch, else it is the
+// general one. The stats line says which and by what numbers of the profile.
+// What a branch is set to stands together: the multiplier's in `sv_alg.nika`,
+// the symmetries' below, the gates' and the general search's in `sv_branch.nika`.
 //
 // The window and the last rule are those of Tactix, commit
 // 5634f677b660829c7864f27ad19108321927e893, MIT licence, Copyright (c) 2026
@@ -53,7 +61,9 @@ struct SvChoice {
 	sought: bool,
 	/// The answer of the multiplier's polynomials.
 	miter: SvMiterRun,
-	/// The profile and the choice, for the stats line; empty where nothing was
+	/// Whether the attempt of `sv_branch.nika` goes first.
+	attempt: bool,
+	/// The profile, the choice and the branch, for the stats line; empty where nothing was
 	/// left to choose.
 	text: String,
 }
@@ -75,6 +85,11 @@ impl SvProfile {
 			return "each literal has a colour of its own"
 		}
 		return ""
+	}
+
+	/// Whether the file is made of gates.
+	fn is_of_gates(ref self) -> bool {
+		return self.clauses > 0 && 100 * self.in_gates >= SV_GATES_SHARE * self.clauses
 	}
 
 	fn text(ref self) -> String {
@@ -110,39 +125,86 @@ fn sv_choose_breaks(cnf: ref SvDimacsFile, p: ref SvProfile, mut text: String) -
 	return breaks
 }
 
+/// The answer of the polynomials within `alg` monomials per gate, where the
+/// gates `p` counts form a multiplier's miter; what came of it goes to `text`.
+fn sv_choose_miter(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	alg: i64,
+	mut text: String,
+) -> SvMiterRun {
+	if alg == 0 {
+		text += "multiplier as set, "
+		return sv_miter_none("")
+	}
+	if cnf.inputs.xors.len() > 0 || !p.is_miter() {
+		text += "multiplier off (the gates are no miter), "
+		return sv_miter_none("")
+	}
+	let most = if alg < 0 { SV_ALG_MONOS } else { alg }
+	let run = sv_miter_run(sv_dimacs_query(cnf), cnf.inputs.clauses, most)
+	if run.answer == "" {
+		text += f"multiplier off ({run.why}), "
+	} else {
+		text += f"multiplier on ({run.width} bits), "
+	}
+	return run
+}
+
+/// The branch that `out` gives a file of the profile `p`, and the numbers that
+/// decided it. Where `gates`, that may be the attempt, which is noted.
+fn sv_choose_branch(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String {
+	if out.miter.answer != "" {
+		return f"multiplier ({p.ands} ANDs and {p.xors} XORs of two inputs in all clauses but one)"
+	}
+	if out.breaks.len() > 0 {
+		return f"symmetry ({p.colours} colours of {p.occurring} literals, {out.breaks.len()} breaks)"
+	}
+	let share = f"{p.in_gates} of {p.clauses} clauses in gates"
+	if !p.is_of_gates() {
+		return f"general ({share}, under {SV_GATES_SHARE} %)"
+	}
+	if !gates {
+		return f"general ({share}, simplifications as set)"
+	}
+	out.attempt = true
+	return f"gates ({share}, at least {SV_GATES_SHARE} %)"
+}
+
 /// **What is done about `cnf` before the search.** `sym` is the work the
 /// search for symmetries may spend and `alg` the monomials the polynomials may
-/// write per gate, `0` for neither; below 0 the profile chooses.
-fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64) -> SvChoice {
-	let mut out = SvChoice { breaks: [], sought: sym > 0, miter: sv_miter_none(""), text: "" }
-	if sym < 0 || alg != 0 {
-		let p = sv_profile(cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES)
-		let mut text = f"; profile: {p.text()}; choice: "
-		if alg == 0 {
-			text += "multiplier as set, "
-		} else if cnf.inputs.xors.len() > 0 || !p.is_miter() {
-			text += "multiplier off (the gates are no miter), "
-		} else {
-			let most = if alg < 0 { SV_ALG_MONOS } else { alg }
-			out.miter = sv_miter_run(sv_dimacs_query(cnf), cnf.inputs.clauses, most)
-			if out.miter.answer == "" {
-				text += f"multiplier off ({out.miter.why}), "
-			} else {
-				text += f"multiplier on ({out.miter.width} bits), "
-			}
-		}
-		if out.miter.answer != "" {
-			text += "symmetry off (answered)"
-		} else if sym >= 0 {
-			text += "symmetry as set"
-		} else {
-			out.breaks = sv_choose_breaks(cnf, p, text)
-			out.sought = out.breaks.len() > 0
-		}
-		out.text = if sym < 0 || alg < 0 { text } else { "" }
+/// write per gate, `0` for neither; below 0 the profile chooses, as it does
+/// about the attempt where `gates`.
+fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool) -> SvChoice {
+	let mut out = SvChoice {
+		breaks: [],
+		sought: sym > 0,
+		miter: sv_miter_none(""),
+		attempt: false,
+		text: "",
 	}
-	if sym > 0 && out.miter.answer == "" {
-		out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
+	let left = sym < 0 || alg < 0 || gates
+	if !left && alg == 0 {
+		if sym > 0 {
+			out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
+		}
+		return out
 	}
+	let p = sv_profile(cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES)
+	let mut text = f"; profile: {p.text()}; choice: "
+	out.miter = sv_choose_miter(cnf, p, alg, text)
+	if out.miter.answer != "" {
+		text += "symmetry off (answered)"
+	} else if sym >= 0 {
+		text += "symmetry as set"
+		if sym > 0 {
+			out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
+		}
+	} else {
+		out.breaks = sv_choose_breaks(cnf, p, text)
+		out.sought = out.breaks.len() > 0
+	}
+	let branch = sv_choose_branch(p, gates, out)
+	out.text = if left { text + f"; branch: {branch}" } else { "" }
 	return out
 }

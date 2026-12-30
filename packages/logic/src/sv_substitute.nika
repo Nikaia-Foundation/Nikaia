@@ -335,7 +335,7 @@ impl SvSat {
 		self.inproc_reserve(nvars)
 		self.inproc.merge.begin(nvars)
 		self.subst_reserve(nvars)
-		let most = self.inproc_budget() * self.inproc.subst.effort / 1000
+		let most = self.inproc_share(self.inproc.subst.effort, self.inproc.subst.ticks)
 		for _ in 0..<SV_SUBST_ROUNDS {
 			let before = self.inproc.subst.ticks
 			self.inproc.subst.rounds += 1

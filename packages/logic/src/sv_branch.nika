@@ -1,0 +1,235 @@
+// packages/logic/src/sv_branch.nika
+//
+// **The search a CNF gets once its branch is chosen** (`sv_choice.nika`,
+// #4731): the settings of a search in one place, and those of a branch that
+// has its own.
+//
+// * **The branch of the gates** starts with a short attempt: all four
+//   simplifications that merge what is equal, and at most
+//   `SV_GATES_CONFLICTS` conflicts. As fixed settings they lose more files than
+//   they win; on files made of gates they answer some at once, or not at all.
+//   An attempt without an answer is dropped whole, its solver freed, and the
+//   general search starts on the clauses as given. Only its conflicts stay:
+//   they count against the budget.
+// * **Every other branch** searches with the settings of the caller.
+//
+// The figures at the constants are from 2026-12-30: 129 files of the SAT
+// Competition 2025, 39 of them with at least half their clauses in gates
+// (`docs/solver-research.md` sections 7.20 and 7.21).
+
+/// The clauses in gates, per cent of all, from which on a file is made of
+/// gates. Measured at this share alone: of the 39 files over it the attempt
+/// answers four of three families that the search does not answer in 5 s
+/// (`bitvector/9b5f` and its copy, `hardware-model-checking/3b5d`,
+/// `termination-analysis/ad9e`); each has over 97 % in gates.
+comptime SV_GATES_SHARE: i64 = 50
+
+/// The conflicts of the attempt. Measured at this limit alone: the four files
+/// take 0 to 2024.
+comptime SV_GATES_CONFLICTS: i64 = 5000
+
+/// The attempt's efforts, per mille: the merging of equal gates, equal literals
+/// of the binary clauses, their backbone, and sweeping. Measured together, on
+/// the 39 files. kissat has no limit for the first, 10 and 20 for the next two
+/// and 100 for sweeping, whose 1000 is from section 7.18.
+comptime SV_GATES_CONGR: i64 = 1000
+comptime SV_GATES_SUBST: i64 = 10
+comptime SV_GATES_BACKBONE: i64 = 20
+comptime SV_GATES_SWEEP: i64 = 1000
+
+/// The ticks each of the four may spend in the attempt: so many per literal of
+/// the file, and as many as the second number in any case. Without a limit
+/// merging gates took 35 million on `independent-set-reconfiguration/2757`
+/// (19 a literal) and sweeping 43 million on `grs-fp-comm/3ef7` (62 a literal).
+/// The files the attempt answers take at most 8.7 a literal for merging gates,
+/// and up to 10.6 million for sweeping, which on `termination-analysis/ad9e` is
+/// 371 a literal: a small file needs more for each of its literals.
+/// They hold the simplifications alone: most of what a dear attempt takes is its
+/// search (section 7.21).
+comptime SV_GATES_TICKS_LITERAL: i64 = 10
+comptime SV_GATES_TICKS: i64 = 16000000
+
+/// The efforts of the simplifications that merge what is equal, per mille of the
+/// ticks a step of a round may spend, and the ticks each may spend in all
+/// (`0`: no such limit).
+struct SvSimplify {
+	congr: i64,
+	subst: i64,
+	backbone: i64,
+	sweep: i64,
+	most: i64,
+}
+
+/// The settings of a search on a CNF, as the rod's `xor` engine names them
+/// (`sv_xor_line`).
+struct SvSearch {
+	rows: i64,
+	gather: i64,
+	concat: i64,
+	steps: i64,
+	minimize: bool,
+	bva: i64,
+	elim: i64,
+	walk: i64,
+	subsume: bool,
+	keep: i64,
+	cut: i64,
+	vivify: i64,
+	vivify_irr: i64,
+	simplify: SvSimplify,
+}
+
+/// The settings where none is given: those of the general branch.
+fn sv_search_settings() -> SvSearch {
+	return SvSearch {
+		rows: 300,
+		gather: 5,
+		concat: 12,
+		steps: 0,
+		minimize: true,
+		bva: SV_BVA_WORK,
+		elim: 2,
+		walk: SV_PROBSAT_EFFORT,
+		subsume: true,
+		keep: SV_DIMACS_KEEP,
+		cut: 75,
+		vivify: SV_VIVIFY_LEARNED,
+		vivify_irr: SV_VIVIFY_GIVEN,
+		simplify: SvSimplify {
+			congr: SV_CONGR_EFFORT,
+			subst: SV_SUBST_EFFORT,
+			backbone: SV_BACKBONE_EFFORT,
+			sweep: SV_SWEEP_EFFORT,
+			most: 0,
+		},
+	}
+}
+
+/// The simplifications of the attempt on a file of `literals` literals.
+fn sv_gates_simplify(literals: i64) -> SvSimplify {
+	let by_literals = SV_GATES_TICKS_LITERAL * literals
+	return SvSimplify {
+		congr: SV_GATES_CONGR,
+		subst: SV_GATES_SUBST,
+		backbone: SV_GATES_BACKBONE,
+		sweep: SV_GATES_SWEEP,
+		most: if by_literals > SV_GATES_TICKS { by_literals } else { SV_GATES_TICKS },
+	}
+}
+
+/// A search that ended: its solver, the answer, and what came of the attempt,
+/// for the stats line, empty where there was none.
+struct SvSearched {
+	s: SvSat,
+	answer: SvSatAnswer,
+	attempt: String,
+}
+
+/// The solver for `cnf` with the settings `set`, but the simplifications
+/// `simplify`; `null` where the numbers do not fit.
+fn sv_search_solver(
+	cnf: ref SvDimacsFile,
+	set: ref SvSearch,
+	simplify: ref SvSimplify,
+	choice: ref SvChoice,
+	plan: SvBvaPlan,
+) -> SvSat? {
+	// A symmetry break and a definition are steps for the whole checker,
+	// which wants the query beside its log, as `sv_check` does at the end.
+	let rich = choice.sought || plan.defs.len() > 0
+	let whole = rich || set.keep == 0
+	let mut query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
+	let mut s = if whole {
+		sv_sat_xor_broken(query, set.rows, set.gather, set.concat, choice.breaks, plan)
+			?? return null
+	} else {
+		sv_sat_xor_stream(cnf.inputs, cnf.vars, set.rows, set.gather, set.concat, set.keep)
+			?? return null
+	}
+	s.book.log.limit = set.steps
+	s.minimize = set.minimize
+	s.walk.effort = set.walk
+	s.reduce_cut = set.cut
+	s.inproc.elim = set.elim
+	s.inproc.subsume = set.subsume
+	s.inproc.vivify.learned = set.vivify
+	s.inproc.vivify.given = set.vivify_irr
+	s.inproc.congr.effort = simplify.congr
+	s.inproc.subst.effort = simplify.subst
+	s.inproc.backbone.effort = simplify.backbone
+	s.inproc.sweep.effort = simplify.sweep
+	s.inproc.most = simplify.most
+	if set.keep > 0 && rich {
+		// Moved into the log, not copied: the file's clauses are held once.
+		s.book.log.stream_rich(query, set.keep)
+	}
+	return s
+}
+
+/// **The attempt on a file made of gates**, within `budget` conflicts: its
+/// search where it answered or spent the whole budget, else `null`, with its
+/// conflicts in `spent`. Its solver is freed with the return.
+fn sv_gates_attempt(
+	cnf: ref SvDimacsFile,
+	set: ref SvSearch,
+	choice: ref SvChoice,
+	plan: SvBvaPlan,
+	budget: i64,
+	mut spent: i64,
+) -> SvSearched? {
+	let simplify = sv_gates_simplify(cnf.inputs.clauses.words.len())
+	let mut s = sv_search_solver(cnf, set, simplify, choice, plan) ?? return null
+	let answer = s.solve(if budget < SV_GATES_CONFLICTS { budget } else { SV_GATES_CONFLICTS })
+	spent = s.stats.conflicts
+	if answer != SvSatAnswer::Unknown {
+		return SvSearched {
+			s: s,
+			answer: answer,
+			attempt: f"; attempt answered after {spent} conflicts",
+		}
+	}
+	if spent < budget {
+		return null
+	}
+	return SvSearched {
+		s: s,
+		answer: answer,
+		attempt: f"; attempt ended with the budget after {spent} conflicts",
+	}
+}
+
+/// **Searches `cnf`** within `budget` conflicts as the branch of `choice` says,
+/// where the polynomials did not answer; `null` where the numbers do not fit.
+fn sv_search(
+	cnf: ref SvDimacsFile,
+	set: ref SvSearch,
+	choice: ref SvChoice,
+	budget: i64,
+) -> SvSearched? {
+	let mut plan = sv_bva_none()
+	if set.bva > 0 && cnf.vars < SV_BVA_ATOMS {
+		plan = sv_bva(sv_dimacs_query(cnf).clauses, cnf.vars, set.bva)
+	}
+	let mut spent: i64 = 0
+	let mut attempt = ""
+	if choice.attempt {
+		let tried = sv_gates_attempt(cnf, set, choice, plan, budget, spent)
+		if tried != null {
+			return tried
+		}
+		attempt = f"; attempt dropped after {spent} conflicts"
+	}
+	let mut s = sv_search_solver(cnf, set, set.simplify, choice, plan) ?? return null
+	let answer = s.solve(budget - spent)
+	return SvSearched { s: s, answer: answer, attempt: attempt }
+}
+
+impl SvSearched {
+	/// The checker's verdict on the refutation, whose log was kept whole where
+	/// `keep` is 0.
+	fn verdict(ref mut self, cnf: ref SvDimacsFile, keep: i64) -> SvVerdict {
+		return if keep > 0 { self.s.book.log.stream_verdict() } else {
+			sv_check(sv_dimacs_query(cnf), self.s.book.log.steps)
+		}
+	}
+}

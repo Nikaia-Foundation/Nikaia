@@ -1,0 +1,19 @@
+two adders, choose=1: unsat
+  branch: gates (984 of 986 clauses in gates, at least 50 %); attempt answered after 177 conflicts
+two adders, choose=1,sweep=0: unsat
+  branch: general (984 of 986 clauses in gates, simplifications as set)
+two adders, choose=0: unsat
+  no branch
+two adders, a gate wrong, choose=1: sat
+  branch: gates (984 of 986 clauses in gates, at least 50 %); attempt answered after 65 conflicts
+multiplier of 6 bits, choose=1,alg=0: unsat
+  branch: gates (1164 of 1165 clauses in gates, at least 50 %); attempt dropped after 5000 conflicts
+multiplier of 6 bits, choose=0: unsat
+  no branch
+the same search, past the attempt's limit: true
+multiplier of 6 bits, choose=1,alg=0,budget=1000: unknown
+  branch: gates (1164 of 1165 clauses in gates, at least 50 %); attempt ended with the budget after 1000 conflicts
+two adders: unsat, a DRAT proof of 1 parts, refused: ''
+two adders: unsat and unsat, the same search: false
+multiplier of 6 bits: unsat and unsat, the same search: true
+two adders, a gate wrong: sat, 337 variables

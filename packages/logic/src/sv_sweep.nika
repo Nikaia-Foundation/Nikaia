@@ -374,8 +374,8 @@ impl SvSat {
 		self.inproc_reserve(nvars)
 		self.inproc.sweep.begin(nvars)
 		self.inproc.merge.begin(nvars)
-		self.inproc.sweep.small.limit = self.inproc.sweep.small.ticks
-			+ self.inproc_budget() * self.inproc.sweep.effort / 1000
+		let spent = self.inproc.sweep.small.ticks
+		self.inproc.sweep.small.limit = spent + self.inproc_share(self.inproc.sweep.effort, spent)
 		// What an eliminated literal stood for is no matter now.
 		for l in 0..<2 * nvars {
 			let r = self.inproc.sweep.represent(l as u32)

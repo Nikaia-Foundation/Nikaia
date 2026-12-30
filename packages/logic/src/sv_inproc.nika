@@ -57,6 +57,9 @@ pub struct SvInproc {
 	pub step: i64,
 	/// The ticks a round may always spend.
 	pub effort: i64,
+	/// The ticks that merging equal gates, substitution, the backbone and
+	/// sweeping may each spend in the whole search; `0` for no such limit.
+	pub most: i64,
 	/// The conflicts where the next round is due (`0` before `solve`), and
 	/// the propagations at the end of the last one.
 	next: i64,
@@ -323,6 +326,7 @@ fn sv_inproc() -> SvInproc {
 		first: 500,
 		step: 500,
 		effort: 10000000,
+		most: 0,
 		next: 0,
 		propagated: 0,
 		rounds: 0,
@@ -440,7 +444,8 @@ impl SvSat {
 		if self.inproc.subsume {
 			self.inproc_subsume()
 		}
-		if self.inproc.sweep.effort > 0 && !self.refuted {
+		if self.inproc.sweep.effort > 0 && !self.refuted
+			&& self.inproc_lasts(self.inproc.sweep.small.ticks) {
 			self.sweep()
 		}
 		if self.inproc_probes() && !self.refuted {
@@ -473,7 +478,7 @@ impl SvSat {
 	/// Merges equal gates where that is on, at level zero with the binary
 	/// clauses in their lists. What it propagates is not the search's.
 	fn inproc_congruence(ref mut self) {
-		if self.inproc.congr.effort == 0 {
+		if self.inproc.congr.effort == 0 || !self.inproc_lasts(self.inproc.congr.ticks) {
 			return
 		}
 		let base = self.stats.propagations
@@ -501,10 +506,11 @@ impl SvSat {
 		}
 		let base = self.stats.propagations
 		self.merge_units()
-		if self.inproc.subst.effort > 0 {
+		if self.inproc.subst.effort > 0 && self.inproc_lasts(self.inproc.subst.ticks) {
 			self.substitute()
 		}
-		if self.inproc.backbone.effort > 0 && !self.refuted {
+		if self.inproc.backbone.effort > 0 && !self.refuted
+			&& self.inproc_lasts(self.inproc.backbone.ticks) {
 			self.backbone()
 		}
 		self.stats.propagations = base
@@ -535,6 +541,23 @@ impl SvSat {
 	fn inproc_budget(ref self) -> i64 {
 		let spent = self.stats.propagations - self.inproc.propagated
 		return if spent > self.inproc.effort { spent } else { self.inproc.effort }
+	}
+
+	/// Whether a step that has spent `spent` ticks in this search may spend
+	/// more (`most`).
+	fn inproc_lasts(ref self, spent: i64) -> bool {
+		return self.inproc.most == 0 || spent < self.inproc.most
+	}
+
+	/// The ticks a step may spend in this round with `effort` per mille of the
+	/// round's, where it has spent `spent` in this search (`most`).
+	fn inproc_share(ref self, effort: i64, spent: i64) -> i64 {
+		let share = self.inproc_budget() * effort / 1000
+		let left = self.inproc.most - spent
+		if self.inproc.most == 0 || share <= left {
+			return share
+		}
+		return if left > 0 { left } else { 0 }
 	}
 
 	/// Adds to `hints` the units of the literals of clause `c` that are false
@@ -1096,4 +1119,17 @@ test "a learned clause that subsumes one of the query becomes one" {
 	s.inprocess()
 	assert(s.inproc.subsumed == 3 && s.inproc.promoted == 1)
 	assert(s.carried().len() == 0)
+}
+
+test "a step's share of a round ends where its ticks for the search do" {
+	let q = sv_sat_test_query(2, [[sv_sat_test_pos(0), sv_sat_test_pos(1)]])
+	let mut s = sv_sat_of(q) ?? return
+	assert(s.inproc_share(1000, 50000000) == s.inproc.effort)
+	assert(s.inproc_lasts(50000000))
+	s.inproc.most = 12000000
+	assert(s.inproc_share(1000, 0) == s.inproc.effort)
+	assert(s.inproc_share(1000, 5000000) == 7000000)
+	assert(s.inproc_share(20, 5000000) == 200000)
+	assert(s.inproc_share(1000, 13000000) == 0)
+	assert(s.inproc_lasts(11999999) && !s.inproc_lasts(12000000))
 }

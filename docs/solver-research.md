@@ -2189,6 +2189,35 @@ step is a short attempt with them on such files, dropped if it does not answer
 each mode, a move-to-front queue in the focused mode, reusing the trail at a
 restart, and reducing without a restart.
 
+### 7.21 A short attempt with every simplification on files made of gates (#4731)
+
+Measured on 2026-12-30, one seed, vivification off, on the 39 files of section
+7.20 less the shuffled copy of bitvector/9b5f: 38 files. Built is the attempt with
+its settings of section 7.20 and a limit of ticks for each of the four
+simplifications: 10 per literal of the file, 16 million in any case
+(`packages/logic/src/sv_branch.nika`, on where `choose=1`).
+
+| file | without a choice, 10 s | with it | conflicts |
+| :--- | ---: | ---: | ---: |
+| bitvector/9b5f | - | 0.5 s | 503 |
+| hardware-model-checking/3b5d | - | 0.9 s | 0 |
+| termination-analysis/ad9e | - | 0.4 s | 2024 |
+| belpyramid-puzzle/09cd | 1.1 s | 1.9 s | 44048 after the attempt |
+| polynomial-multiplication/557d | 5.5 s | 7.5 s | 70955 after the attempt |
+
+It also answers two files that the search answers as fast. On one file symmetries
+are broken instead.
+
+**An attempt that is dropped is dearer than section 7.20 says**: on the 32 files
+where it ends without an answer it takes 1.8 s on average, with the median at
+0.9 s, reading the file included. At worst it is 8.7 s, on
+independent-set-reconfiguration/2757. 5000 conflicts of the search alone take 1.3 s
+on the same files. The limit of ticks holds the simplifications (grs-fp-comm/3ef7
+5.2 s to 4.5 s, grs-fp-comm/5691 4.6 s to 2.6 s), but not 2757 (9.0 s): there and on
+3ef7 merging gates makes the search itself dearer, with twice to three times the
+row additions in the XOR layer and on 2757 twice the propagations. A limit of the
+attempt's own work beside that of its conflicts would hold it, and is not built.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

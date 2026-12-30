@@ -1,0 +1,139 @@
+// #4731: with `choose=1` a file with at least half its clauses in gates is
+// first searched for at most 5000 conflicts with all the simplifications that
+// merge what is equal. Two adders of different gates are refuted that way, and
+// told apart where one gate is wrong; a multiplier against its operands swapped
+// is not settled, and the search after the dropped attempt is the one without a
+// choice. A sat answer is given only where the model holds in the file's
+// clauses, an unsat one only where `sv_check` accepted the log.
+use logic
+use std::text
+
+// The clauses of `o = a & b`.
+fn both(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [f"{-o} {a} 0", f"{-o} {b} 0", f"{o} {-a} {-b} 0"]
+}
+
+// The clauses of `o = a | b`.
+fn either(o: i64, a: i64, b: i64) -> Vec[String] {
+	return both(-o, -a, -b)
+}
+
+// The clauses of `o = a ^ b`.
+fn differs(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [
+		f"{-o} {a} {b} 0",
+		f"{-o} {-a} {-b} 0",
+		f"{o} {-a} {b} 0",
+		f"{o} {a} {-b} 0",
+	]
+}
+
+// Two adders of the numbers whose bits are the variables `2 * i + 1` and
+// `2 * i + 2`, and that a bit of their sums differs. The first carries where
+// both bits are set, or one of them and the carry in; the second where both are
+// set, or they differ and the carry in is set. Twelve variables a bit: the first
+// one's six, its carry last, the second one's five, its carry last, and whether
+// the sums differ. Where `wrong`, one gate of the second is an AND for an OR.
+fn adders(width: i64, wrong: bool) -> String {
+	let mut out: Vec[String] = []
+	let zero = 2 * width + 1
+	out.push(f"{-zero} 0")
+	let mut one = zero
+	let mut two = zero
+	let mut some = ""
+	for i in 0..<width {
+		let a = 2 * i + 1
+		let b = 2 * i + 2
+		let v = zero + 12 * i
+		out.extend(both(v + 1, a, b))
+		out.extend(either(v + 2, a, b))
+		out.extend(both(v + 3, v + 2, one))
+		out.extend(differs(v + 4, b, one))
+		out.extend(differs(v + 5, a, v + 4))
+		out.extend(either(v + 6, v + 1, v + 3))
+		out.extend(differs(v + 7, a, b))
+		out.extend(differs(v + 8, v + 7, two))
+		out.extend(both(v + 9, a, b))
+		out.extend(both(v + 10, v + 7, two))
+		out.extend(if wrong && i == width / 2 {
+			both(v + 11, v + 9, v + 10)
+		} else {
+			either(v + 11, v + 9, v + 10)
+		})
+		out.extend(differs(v + 12, v + 5, v + 8))
+		some = some + f"{v + 12} "
+		one = v + 6
+		two = v + 11
+	}
+	out.push(some + "0")
+	return f"p cnf {zero + 12 * width} {out.len()}\n" + out.join("\n") + "\n"
+}
+
+// The miter of a `w`-bit array multiplier and the same with its operands
+// swapped, as a file.
+fn multiplier(w: u32) -> String {
+	let mut c = logic::sv_circuit(2 * w)
+	let mut xs: Vec[u32] = []
+	let mut ys: Vec[u32] = []
+	for i in 0..<w {
+		xs.push(i * 2)
+		ys.push((w + i) * 2)
+	}
+	let left = logic::sv_circuit_array(c, xs, ys)
+	let right = logic::sv_circuit_array(c, ys, xs)
+	return logic::sv_alg_miter(c, xs, ys, left, right).dimacs
+}
+
+// The number of conflicts in the stats line of `line`.
+fn conflicts(line: String) -> i64 {
+	for part in line.split(", ") {
+		let figure = part.strip_prefix("conflicts ") ?? continue
+		return text::parse_i64(figure) ?? -1
+	}
+	return -1
+}
+
+// The answer, and the branch with what came of its attempt.
+fn show(name: String, source: String, settings: String) -> i64 throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	let branch = match line.find("branch: ") {
+		null => "no branch",
+		at => line.after(at.start),
+	}
+	println(f"{name}, {settings}: {line.lines().next() ?? ""}")
+	println(f"  {branch}")
+	return conflicts(line)
+}
+
+fn main() throws {
+	let same = adders(24, false)
+	let _ = show("two adders", same, "choose=1")
+	let _ = show("two adders", same, "choose=1,sweep=0")
+	let _ = show("two adders", same, "choose=0")
+	let _ = show("two adders, a gate wrong", adders(24, true), "choose=1")
+
+	let hard = multiplier(6)
+	let chosen = show("multiplier of 6 bits", hard, "choose=1,alg=0")
+	let plain = show("multiplier of 6 bits", hard, "choose=0")
+	println(f"the same search, past the attempt's limit: {chosen == plain && plain > 5000}")
+	let _ = show("multiplier of 6 bits", hard, "choose=1,alg=0,budget=1000")
+
+	// Without XORs the refutation of the attempt is one that DRAT can say.
+	let run = logic::sv_cnf_run(same, 1000000, false, -1, 0)
+	let mut proof = logic::sv_drat()
+	let mut parts = 0
+	while true {
+		let _ = proof.next(run) ?? break
+		parts += 1
+	}
+	println(f"two adders: {run.answer}, a DRAT proof of {parts} parts, refused: '{proof.refused}'")
+
+	// The run for a caller that wants the proof or the model.
+	for (name, source) in [("two adders", same), ("multiplier of 6 bits", hard)] {
+		let left = logic::sv_cnf_run(source, 1000000, true, -1, 0)
+		let set = logic::sv_cnf_run(source, 1000000, true, 0, 0)
+		println(f"{name}: {left.answer} and {set.answer}, the same search: {left.conflicts == set.conflicts}")
+	}
+	let left = logic::sv_cnf_run(adders(24, true), 1000000, true, -1, 0)
+	println(f"two adders, a gate wrong: {left.answer}, {left.model.len()} variables")
+}

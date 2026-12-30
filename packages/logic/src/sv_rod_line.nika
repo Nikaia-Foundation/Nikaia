@@ -285,7 +285,9 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `minimize=0` (#4436), symmetries broken within `sym` work (#4448), a
 /// multiplier's miter proved by polynomials of at most `alg` monomials a gate
 /// (#4449), neither unless given or, with `choose=1`, called for by the
-/// clauses (`sv_choice.nika`, #4731), products of clauses replaced by fresh atoms within `bva` work
+/// clauses (`sv_choice.nika`, #4731), which then also say whether a short attempt
+/// with `congr`, `subst`, `backbone` and `sweep` goes first, unless one of these is
+/// given (`sv_branch.nika`), products of clauses replaced by fresh atoms within `bva` work
 /// (`SV_BVA_WORK`; `0`: none, #4447), variables eliminated between restarts unless `elim=0`,
 /// and by their gate definitions unless `elim=1` (#4435), and the local
 /// walk given `walk` per mille of the propagations (kissat's 50 unless given, `0`: none, #4496),
@@ -305,29 +307,15 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
 fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
-	let mut rows: i64 = 300
+	let mut set = sv_search_settings()
 	let mut budget: i64 = 10000000
-	let mut gather: i64 = 5
-	let mut concat: i64 = 12
-	let mut steps: i64 = 0
-	let mut minimize = true
 	// Off: symmetry breaks cost a satisfiable file of the usual sample its
 	// answer (`edge-matching/64cb3656`: 41 s without them, none in 400 s with).
 	let mut choose = false
 	let mut sym: i64 = -1
 	let mut alg: i64 = -1
-	let mut bva = SV_BVA_WORK
-	let mut elim: i64 = 2
-	let mut walk: i64 = SV_PROBSAT_EFFORT
-	let mut subsume = true
-	let mut keep = SV_DIMACS_KEEP
-	let mut cut: i64 = 75
-	let mut vivify = SV_VIVIFY_LEARNED
-	let mut vivify_irr = SV_VIVIFY_GIVEN
-	let mut sweep = SV_SWEEP_EFFORT
-	let mut subst = SV_SUBST_EFFORT
-	let mut backbone = SV_BACKBONE_EFFORT
-	let mut congr = SV_CONGR_EFFORT
+	// Whether a simplification of the attempt is as given.
+	let mut simplify = false
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -335,17 +323,17 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				?? return f"unknown (settings {settings})"
 			let name = item.before(at.start)
 			if name == "rows" {
-				rows = value
+				set.rows = value
 			} else if name == "budget" {
 				budget = value
 			} else if name == "gather" {
-				gather = value
+				set.gather = value
 			} else if name == "concat" {
-				concat = value
+				set.concat = value
 			} else if name == "steps" {
-				steps = value
+				set.steps = value
 			} else if name == "minimize" {
-				minimize = value != 0
+				set.minimize = value != 0
 			} else if name == "choose" {
 				choose = value != 0
 			} else if name == "sym" {
@@ -353,29 +341,33 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 			} else if name == "alg" {
 				alg = value
 			} else if name == "bva" {
-				bva = value
+				set.bva = value
 			} else if name == "elim" {
-				elim = value
+				set.elim = value
 			} else if name == "walk" {
-				walk = value
+				set.walk = value
 			} else if name == "subsume" {
-				subsume = value != 0
+				set.subsume = value != 0
 			} else if name == "keep" {
-				keep = value
+				set.keep = value
 			} else if name == "cut" {
-				cut = value
+				set.cut = value
 			} else if name == "vivify" {
-				vivify = value
+				set.vivify = value
 			} else if name == "vivify_irr" {
-				vivify_irr = value
+				set.vivify_irr = value
 			} else if name == "sweep" {
-				sweep = value
+				set.simplify.sweep = value
+				simplify = true
 			} else if name == "subst" {
-				subst = value
+				set.simplify.subst = value
+				simplify = true
 			} else if name == "backbone" {
-				backbone = value
+				set.simplify.backbone = value
+				simplify = true
 			} else if name == "congr" {
-				congr = value
+				set.simplify.congr = value
+				simplify = true
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -397,30 +389,8 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		SvDimacsParsed::Failed(why) => return f"malformed ({why})",
 	}
 	source = ""
-	let out = sv_dimacs_file_line(
-		cnf,
-		budget,
-		rows,
-		gather,
-		concat,
-		steps,
-		minimize,
-		sym,
-		bva,
-		elim,
-		walk,
-		subsume,
-		keep,
-		cut,
-		vivify,
-		vivify_irr,
-		sweep,
-		subst,
-		backbone,
-		congr,
-		alg,
-		stats,
-	)
+	let choice = sv_choose(cnf, sym, alg, choose && !simplify)
+	let out = sv_dimacs_file_line(cnf, budget, set, choice, stats)
 	if (out.starts_with("sat") && expect == "unsat")
 		|| (out.starts_with("unsat") && expect == "sat") {
 		return f"wrong (answered against the stated {expect}) " + out
