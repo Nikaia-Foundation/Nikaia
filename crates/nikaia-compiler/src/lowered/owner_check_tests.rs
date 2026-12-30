@@ -5,7 +5,7 @@
 pub(crate) struct OwnerCase {
     pub(crate) body: RowsBody<nikaia_std::hash::Keyed>,
     pub(crate) root: i64,
-    pub(crate) given: Vec<i64>,
+    pub(crate) given: Vec<(i64, bool)>,
     pub(crate) lines: collections::BTreeMap<i64, OwnerLine>,
 }
 #[automatically_derived]
@@ -87,11 +87,13 @@ pub(crate) fn owner_case(text: &str) -> Result<OwnerCase, __NikaiaThrows_RowsFau
     for name in ["+", "==", "<", "is", "say", "len", "fail"] { lines.insert(body.texts.number(name), OwnerLine { changes: vec![], borrows: vec![], keeps: vec![] }); }
     lines.insert(body.texts.number("itself"), OwnerLine { changes: vec![], borrows: vec![0], keeps: vec![] });
     lines.insert(body.texts.number("push"), OwnerLine { changes: vec![0], borrows: vec![], keeps: vec![1] });
-    let mut given: Vec<i64> = vec![];
-    given.reserve(params.iter().size_hint().0); for name in params.iter() {
-        let name = *name;
-        given.push(body.texts.number(name));
-    } ::core::mem::drop(params);
+    let append = OwnerLine { changes: vec![0, 1], borrows: vec![], keeps: vec![1] };
+    lines.insert(body.texts.number("append"), append);
+    let mut given: Vec<(i64, bool)> = vec![];
+    for param in params {
+        let (name, _) = nikaia_std::index::or(param.split_once(' '), || (::core::convert::AsRef::<str>::as_ref(&*param), ""));
+        given.push((body.texts.number(name), param.ends_with(" own")));
+    }
     Ok(OwnerCase { body, root, given, lines })
 }
 
@@ -692,7 +694,7 @@ pub(crate) fn __nikaia_test_19() -> Result<(), std::boxed::Box<dyn std::error::E
 	");
     let ran = owner_runs(&body)?;
     if !(ran == "0; ended a b a") { nikaia_std::abort::assertion_failed("assert(ran == \"0; ended a b a\")", None, &[("ran", (&&nikaia_std::abort::Operand(&(ran))).shown()), ]) };
-    let others = owner_refuses(&body, &vec![(5, "use/field t=0 p=1 how=re", "row 5: its cell `how` says less than the row does"), (5, "use/field t=0 p=1", "row 5: its cell `how` is open"), (5, "use/field t=0 p=1 how=mo own=yes", "row 5: its cell `how` says less than the row does"), (4, "use x=c", "row 7: `c` is not set on any way here"), (10, "set x=b p=1 on=a\nuse x=a\nuse/field t=0 p=1 how=ch\nmake/text t=z\nset p=2\n@13 block p=5", "row 14: the value of `a` moved or ended before")]);
+    let others = owner_refuses(&body, &vec![(5, "use/field t=0 p=1 how=re", "row 5: its cell `how` says less than the row does"), (5, "use/field t=0 p=1", "row 5: its cell `how` is open"), (5, "use/field t=0 p=1 how=mo own=yes", "row 5: its cell `how` says less than the row does"), (4, "use x=c", "row 7: `c` is not set on any way here")]);
     if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
     Ok(())
 }
@@ -716,6 +718,135 @@ pub(crate) fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::E
     let ran = owner_runs(&body)?;
     if !(ran == "0; ended v a") { nikaia_std::abort::assertion_failed("assert(ran == \"0; ended v a\")", None, &[("ran", (&&nikaia_std::abort::Operand(&(ran))).shown()), ]) };
     let others = owner_refuses(&body, &vec![(4, "use x=v how=re", "row 4: its cell `how` says less than the row does"), (6, "call fn=other p=2", "row 6: its cell `looks into` is open"), (7, "use x=v how=lo looks=v", "row 7: its cell `looks into` says less than the row does"), (10, "leave/return p=1 out=a,v", "row 10: the view in `v` looks into what row 10 changed"), (10, "leave/return p=1 out=v", "row 10: the value of `a` is left and never ends"), (9, "use x=v how=mo looks=a\n@10 leave/return p=1 out=a", "row 10: the view in the place of row 9 looks into what row 10 changed")]);
+    if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_21() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let body: String = String::from("
+		make/text t=x
+		make/text t=y
+		make t=Pair p=2
+		set x=a p=1
+		use x=a
+		use/field t=0 p=1 how=mo own=yes
+		set x=b p=1
+		use x=a
+		use/field t=0 p=1 how=ch
+		make/text t=z
+		set p=2
+		use x=a how=mo
+		leave/return p=1 out=b
+		block p=4
+		--
+	");
+    let others = owner_refuses(&body, &vec![(8, "use/field t=1 p=1 how=ch", "row 11: the value of `a` moved or ended before"), (10, "set fn=+ p=2", "row 10: the value of `a` moved or ended before"), (9, "make/text t=z on=a", "row 10: the value of `a` moved or ended before"), (12, "leave/return p=1", "row 12: the value of `b` is left and never ends")]);
+    if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_22() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let body: String = String::from("
+		make/text t=x
+		set x=a p=1
+		use x=a how=lo looks=a
+		set x=v p=1
+		use x=v how=lo looks=a
+		call fn=say p=1
+		make/text t=y
+		set x=a p=1
+		use x=a how=mo
+		leave/return p=1
+		block p=5
+		--
+	");
+    let ran = owner_runs(&body)?;
+    if !(ran == "y; said x; ended a") { nikaia_std::abort::assertion_failed("assert(ran == \"y; said x; ended a\")", None, &[("ran", (&&nikaia_std::abort::Operand(&(ran))).shown()), ]) };
+    let others = owner_refuses(&body, &vec![(6, "make/text t=y on=a\n@7 set x=b p=1", "row 8: the value of `a` moved or ended before"), (6, "make/text t=y\n@7 set x=b p=1\n@8 use x=b how=mo", "row 9: the value of `a` is left and never ends"), (8, "use x=v how=lo looks=a", "row 8: the view in `v` looks into what row 7 changed")]);
+    if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_23() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let body: String = String::from("
+		make t=Vec
+		set x=l p=1
+		use x=l how=ch
+		use x=l how=lo looks=l
+		call fn=len p=1
+		call fn=push p=2
+		use x=l how=mo
+		leave/return p=1
+		block p=3
+		--
+	");
+    let ran = owner_runs(&body)?;
+    if !(ran == "Vec(0)") { nikaia_std::abort::assertion_failed("assert(ran == \"Vec(0)\")", None, &[("ran", (&&nikaia_std::abort::Operand(&(ran))).shown()), ]) };
+    let others = owner_refuses(&body, &vec![(4, "call fn=itself p=1 looks=l own=no", "row 5: the view in the place of row 4 looks into what row 5 changed"), (3, "make t=Vec\nset x=l p=1\nmake/number t=1\n@4 block p=2\n@8 block p=3", "row 7: the view in the place of row 2 looks into what row 4 changed"), (3, "use x=l how=mo", "row 5: the view in the place of row 2 looks into what row 3 changed"), (4, "call fn=len p=1 on=l", "row 5: the view in the place of row 2 looks into what row 4 changed")]);
+    if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_24() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let body: String = String::from("
+		make/text t=hi
+		set x=a p=1
+		make t=Vec
+		set x=w p=1
+		use x=w how=ch
+		use x=a how=lo looks=a
+		call fn=push p=2
+		make t=Vec
+		set x=v p=1
+		use x=v how=ch
+		use x=w how=ch
+		call fn=append p=2
+		use x=v how=lo looks=v,w,a
+		call fn=len p=1
+		make/number t=0
+		leave/return p=1 out=v,w,a
+		block p=7
+		--
+	");
+    let others = owner_refuses(&body, &vec![(12, "use x=v how=lo looks=v,w", "row 12: its cell `looks into` says less than the row does"), (15, "leave/return p=1 out=w,a,v", "row 15: the view in `v` looks into what row 15 changed"), (10, "use x=w how=lo looks=w,a", "row 10: its cell `how` says less than the row does")]);
+    if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_25() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let body: String = String::from("
+		make/text t=hi
+		set x=a p=1
+		use x=a how=lo looks=a
+		start fn=say p=1 looks=a
+		set x=t p=1
+		make/text t=no
+		call fn=fail p=1 fails=yes out=t,a own=no
+		use x=t how=mo looks=a
+		wait p=1
+		use x=a how=mo
+		leave/return p=1
+		block p=5
+		--
+	");
+    let ran = owner_runs(&body)?;
+    if !(ran == "fails with no; ended t a") { nikaia_std::abort::assertion_failed("assert(ran == \"fails with no; ended t a\")", None, &[("ran", (&&nikaia_std::abort::Operand(&(ran))).shown()), ]) };
+    let others = owner_refuses(&body, &vec![(6, "call fn=fail p=1 fails=yes out=a,t own=no", "row 6: a task that nobody waited for borrows `a`"), (6, "call fn=fail p=1 fails=yes out=a own=no", "row 6: a task that nobody waited for borrows `a`"), (6, "call fn=fail p=1 fails=yes own=no", "row 6: the value of `a` is left and never ends"), (6, "call fn=fail p=1 fails=yes out=t own=no", "row 6: the value of `a` is left and never ends"), (6, "call fn=fail p=1 fails=yes out=t,a own=no on=t", "row 6: a task that nobody waited for borrows `a`"), (6, "call fn=fail p=1 fails=yes out=t,t,a own=no", "row 6: `t` ends here, and has nothing to end on every way")]);
+    if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_26() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let body: String = String::from("
+		given a own
+		use x=a how=lo looks=a
+		call fn=say p=1
+		make/number t=1
+		leave/return p=1 out=a
+		block p=2
+		--
+	");
+    let others = owner_refuses(&body, &vec![(4, "leave/return p=1", "row 3: the value of `a` is left and never ends"), (3, "use x=a how=lo looks=a", "row 3: the view in the place of row 2 looks into what row 3 changed"), (3, "use x=a how=lo looks=a\n@4 leave/return p=1", "row 3: the view in the place of row 2 looks into what row 3 changed"), (3, "use x=a how=mo\n@4 leave/return p=1", "confirmed"), (3, "use x=a how=mo\n@4 leave/return p=1 out=a", "row 3: `a` ends here, and has nothing to end on every way")]);
     if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
     Ok(())
 }
@@ -745,5 +876,11 @@ pub(crate) fn owner_check_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Res
         ("owner_check_tests::owner_check_a_task_in_a_turn", __nikaia_test_18),
         ("owner_check_tests::owner_check_a_part_that_is_set_again", __nikaia_test_19),
         ("owner_check_tests::owner_check_a_call_that_keeps_a_view", __nikaia_test_20),
+        ("owner_check_tests::owner_check_a_part_that_moved_out_and_is_set_again", __nikaia_test_21),
+        ("owner_check_tests::owner_check_a_place_that_is_set_a_second_time", __nikaia_test_22),
+        ("owner_check_tests::owner_check_a_place_kept_for_its_call", __nikaia_test_23),
+        ("owner_check_tests::owner_check_a_list_that_takes_what_another_holds", __nikaia_test_24),
+        ("owner_check_tests::owner_check_a_task_given_up_on_the_way_out", __nikaia_test_25),
+        ("owner_check_tests::owner_check_a_value_of_its_own_given_to_the_function", __nikaia_test_26),
     ]
 }
