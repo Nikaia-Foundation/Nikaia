@@ -159,12 +159,49 @@ fn handed_types_alike(before: ref Ledger, now: ref Ledger) -> bool {
 }
 
 /// Two contracts of a type, but for the columns the prover does not read; it
-/// reads the fields and the rules. A column not named here counts.
+/// reads the fields and the rules. The pattern names every column.
 fn handed_type_alike(old: ref TypeContract, new: ref TypeContract) -> bool {
-	let mut same = old.clone()
-	same.touches = new.touches.clone()
-	same.tethered = new.tethered.clone()
-	return same == new
+	return match old {
+		TypeContract {
+			public,
+			params,
+			fields,
+			variants,
+			crosses,
+			iterates_fallibly,
+			compares,
+			orders,
+			equates,
+			hashes,
+			copies,
+			touches: _,
+			tethered: _,
+			mixed,
+			constant,
+			mark,
+			attributes,
+			rules,
+			operators,
+			functions,
+		} => public == new.public
+			&& params == new.params
+			&& fields == new.fields
+			&& variants == new.variants
+			&& crosses == new.crosses
+			&& iterates_fallibly == new.iterates_fallibly
+			&& compares == new.compares
+			&& orders == new.orders
+			&& equates == new.equates
+			&& hashes == new.hashes
+			&& copies == new.copies
+			&& mixed == new.mixed
+			&& constant == new.constant
+			&& mark == new.mark
+			&& attributes == new.attributes
+			&& rules == new.rules
+			&& operators == new.operators
+			&& functions == new.functions,
+	}
 }
 
 fn handed_functions_alike(
@@ -201,44 +238,112 @@ fn handed_failures_alike(old: ref FnContract, new: ref FnContract) -> bool {
 }
 
 /// **Two contracts of a function, but for the columns the prover does not
-/// read** (#5143), each left out by its name, so that a column added later
-/// counts as a difference. `sync_claim`, `touches` and `touches_known` it
-/// reads as `prover_called_properties` alone, `fails_with` as
-/// `handed_failures_alike` says, and the claims only of a function a call
-/// `asked` for (`prover_foreign_contract`).
+/// read** (#5143), each left out by its name; the pattern names every column,
+/// so one added later is refused here until it is compared or left out. The
+/// inference writes most of those left out after the proof. `sync_claim`,
+/// `touches` and `touches_known` it reads as `prover_called_properties`
+/// alone, `fails_with` as `handed_failures_alike` says, and the claims only
+/// of a function a call `asked` for (`prover_foreign_contract`).
 fn handed_function_alike(old: ref FnContract, new: ref FnContract, asked: bool) -> bool {
-	let mut same = old.clone()
-	same.fails_with = new.fails_with.clone()
-	same.sync_claim = new.sync_claim.clone()
-	same.touches = new.touches.clone()
-	same.touches_known = new.touches_known
-	// The columns the inference writes after the proof.
-	same.panics = new.panics.clone()
-	same.places = new.places
-	same.reaches = new.reaches.clone()
-	same.touches_a_lock = new.touches_a_lock.clone()
-	same.borrows = new.borrows.clone()
-	same.returns = new.returns.clone()
-	same.stores = new.stores.clone()
-	same.by_value = new.by_value.clone()
-	same.keeps = new.keeps.clone()
-	same.copies_whole = new.copies_whole.clone()
-	same.copies_run = new.copies_run.clone()
-	same.rebuilds = new.rebuilds.clone()
-	same.lands = new.lands.clone()
-	same.held_whole = new.held_whole.clone()
-	same.views = new.views.clone()
-	same.sharing = new.sharing.clone()
-	same.maps = new.maps.clone()
-	same.height = new.height.clone()
-	same.adds_up = new.adds_up
-	same.trusted = new.trusted.clone()
-	if !asked {
-		same.requires = new.requires.clone()
-		same.ensures = new.ensures.clone()
-		same.from = new.from.clone()
+	return match old {
+		FnContract {
+			public,
+			twin_of,
+			twin,
+			rust_signature,
+			default_body,
+			sync_claim: _,
+			pauses_on,
+			pauses_here,
+			fails_with: _,
+			throws_from,
+			touches: _,
+			touches_known: _,
+			provenance,
+			trusted: _,
+			provenance_by,
+			trusted_by,
+			trusted_below,
+			signature,
+			borrows: _,
+			returns: _,
+			stores: _,
+			by_value: _,
+			lends,
+			keeps: _,
+			copies_whole: _,
+			copies_run: _,
+			rebuilds: _,
+			lands: _,
+			held_whole: _,
+			at_once,
+			in_nikaia,
+			par_iter,
+			os_text,
+			mixed,
+			mutates,
+			touches_a_lock: _,
+			panics: _,
+			places: _,
+			reaches: _,
+			adds_up: _,
+			threads,
+			views: _,
+			sharing: _,
+			maps: _,
+			ends_by_length,
+			pieces,
+			interns,
+			height: _,
+			streams,
+			step_throws,
+			throws_sum,
+			resumes,
+			consumers,
+			requires,
+			ensures,
+			ensures_each,
+			inferred,
+			parameter_attributes,
+			attributes,
+			from,
+			described,
+		} => public == new.public
+			&& twin_of == new.twin_of
+			&& twin == new.twin
+			&& rust_signature == new.rust_signature
+			&& default_body == new.default_body
+			&& pauses_on == new.pauses_on
+			&& pauses_here == new.pauses_here
+			&& throws_from == new.throws_from
+			&& provenance == new.provenance
+			&& provenance_by == new.provenance_by
+			&& trusted_by == new.trusted_by
+			&& trusted_below == new.trusted_below
+			&& signature == new.signature
+			&& lends == new.lends
+			&& at_once == new.at_once
+			&& in_nikaia == new.in_nikaia
+			&& par_iter == new.par_iter
+			&& os_text == new.os_text
+			&& mixed == new.mixed
+			&& mutates == new.mutates
+			&& threads == new.threads
+			&& ends_by_length == new.ends_by_length
+			&& pieces == new.pieces
+			&& interns == new.interns
+			&& streams == new.streams
+			&& step_throws == new.step_throws
+			&& throws_sum == new.throws_sum
+			&& resumes == new.resumes
+			&& consumers == new.consumers
+			&& ensures_each == new.ensures_each
+			&& inferred == new.inferred
+			&& parameter_attributes == new.parameter_attributes
+			&& attributes == new.attributes
+			&& described == new.described
+			&& (!asked || (requires == new.requires && ensures == new.ensures && from == new.from)),
 	}
-	return same == new
 }
 
 test "a column the prover does not read leaves a contract alike" {

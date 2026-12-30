@@ -843,6 +843,7 @@ fn keep_plans_on(
 	own_methods: ref compiler::MethodIndex,
 	library_methods: ref compiler::MethodIndex,
 ) -> Vec[compiler::BufferPlan] {
+	let kept_params = compiler::kept_params_of(parsed.interner, parsed.program.items)
 	let ask = compiler::BufferAsk {
 		names: parsed.interner,
 		own: ledger,
@@ -855,6 +856,7 @@ fn keep_plans_on(
 		viewed: parsed.viewed_arms,
 		given: parsed.given_pushes,
 		grown: parsed.grown_lets,
+		kept_params: kept_params,
 	}
 	return compiler::buffer_plans(parsed.program, ask, fn(expr) {
 		return emit::literal_expressions(parsed, expr)

@@ -400,13 +400,13 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple17660| {
     pub(crate) fn columns_of(&self, ats: &[i64], own: &compiler::Ledger, package: &compiler::ResultPackage, checked: &[Checked]) -> Vec<compiler::ResultColumns> {
         #[allow(unused_mut)] let mut ask = |at: i64| { compiler::ResultColumns { sources: self.sources_of(at, own, package, (&checked[nikaia_std::index::at(at)])), stored: if ats.len() == 1 { None } else { Some(self.stored_of(at, own, package, (&checked[nikaia_std::index::at(at)]))) } } };
         if !self.parallel || ats.len() < 2 { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ats.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { ask(at) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
-        let mut answers: Vec<(i64, compiler::ResultColumns)> = proofs::in_parallel(&self.largest_first(ats), |at| { (at, ask(at)) });
-        answers.sort_by_key(|__nikaia_tuple21457| {
-            let (at, _) = __nikaia_tuple21457; let at = nikaia_std::num::value(at);
+        let mut answers: Vec<(i64, compiler::ResultColumns)> = proofs::apart(|| { proofs::in_parallel(&self.largest_first(ats), |at| { (at, ask(at)) }) });
+        answers.sort_by_key(|__nikaia_tuple21596| {
+            let (at, _) = __nikaia_tuple21596; let at = nikaia_std::num::value(at);
             at
         });
-        answers.into_iter().map(|__nikaia_tuple21506| {
-            let (_, answer) = __nikaia_tuple21506;
+        answers.into_iter().map(|__nikaia_tuple21645| {
+            let (_, answer) = __nikaia_tuple21645;
             answer
         }).collect::<Vec<_>>()
     }
@@ -415,13 +415,13 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple17660| {
     pub(crate) fn sharing_of(&self, ats: &[i64], ledger: &compiler::Ledger) -> Vec<collections::BTreeMap<String, Vec<compiler::Class>>> {
         #[allow(unused_mut)] let mut ask = |at: i64| { sharing_summed(ledger, *(&self.units[nikaia_std::index::at(at)]), self.library) };
         if !self.parallel || ats.len() < 2 { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ats.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { ask(at) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
-        let mut answers: Vec<(i64, collections::BTreeMap<String, Vec<compiler::Class>>)> = proofs::in_parallel(&self.largest_first(ats), |at| { (at, ask(at)) });
-        answers.sort_by_key(|__nikaia_tuple22174| {
-            let (at, _) = __nikaia_tuple22174; let at = nikaia_std::num::value(at);
+        let mut answers: Vec<(i64, collections::BTreeMap<String, Vec<compiler::Class>>)> = proofs::apart(|| { proofs::in_parallel(&self.largest_first(ats), |at| { (at, ask(at)) }) });
+        answers.sort_by_key(|__nikaia_tuple22452| {
+            let (at, _) = __nikaia_tuple22452; let at = nikaia_std::num::value(at);
             at
         });
-        answers.into_iter().map(|__nikaia_tuple22223| {
-            let (_, answer) = __nikaia_tuple22223;
+        answers.into_iter().map(|__nikaia_tuple22501| {
+            let (_, answer) = __nikaia_tuple22501;
             answer
         }).collect::<Vec<_>>()
     }
@@ -455,8 +455,8 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     fn check_units(&self, ledger: &compiler::Ledger) {
         let started = self.begins();
         let mut answers = self.checked_units(ledger, &self.places());
-        let mut checked: Vec<Checked> = answers.into_iter().map(|__nikaia_tuple23779| {
-            let (_, one) = __nikaia_tuple23779;
+        let mut checked: Vec<Checked> = answers.into_iter().map(|__nikaia_tuple24057| {
+            let (_, one) = __nikaia_tuple24057;
             one
         }).collect::<Vec<_>>();
         self.checked_kept(&mut checked);

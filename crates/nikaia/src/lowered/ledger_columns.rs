@@ -380,7 +380,8 @@ pub(crate) fn keep_given_up(parsed: &Parsed, ledger: &compiler::Ledger, library:
 }
 
 pub(crate) fn keep_plans_on(parsed: &Parsed, context: &compiler::KeepContext, given_up: &collections::BTreeMap<i64, String>, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> Vec<compiler::BufferPlan> {
-    let ask = compiler::BufferAsk { names: &parsed.interner, own: ledger, own_methods, library, library_methods, items: &parsed.program.items, context, given_up, viewed: &parsed.viewed_arms, given: &parsed.given_pushes, grown: &parsed.grown_lets };
+    let kept_params = compiler::kept_params_of(&parsed.interner, &parsed.program.items);
+    let ask = compiler::BufferAsk { names: &parsed.interner, own: ledger, own_methods, library, library_methods, items: &parsed.program.items, context, given_up, viewed: &parsed.viewed_arms, given: &parsed.given_pushes, grown: &parsed.grown_lets, kept_params: &kept_params };
     compiler::buffer_plans(&parsed.program, &ask, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |path| { parsed.unaliased(path) })
 }
 

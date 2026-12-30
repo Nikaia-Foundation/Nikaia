@@ -878,6 +878,7 @@ impl compiler::CheckWalkedPasses for Host {
 			facts.unfit_numbers,
 			facts.map_indices,
 			compiler::prove_failures(facts),
+			self.library,
 		)
 		let claims: collections::BTreeSet[(i64, i64)] = facts.claims.keys().cloned().collect()
 		// The ledger's proof of this parse, where it answers (#5143).

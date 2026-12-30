@@ -263,7 +263,7 @@ fn panics_hand_on(package: ref PanicsPackage) {
 		for (at, unit) in package.walking.iter().enumerate() {
 			let proof = package.afresh.get(at)?.peek() ?? continue
 			let facts = panics_checked(package.checked, at, compiler::CheckFacts::empty())
-			let comptimes = panics_comptimes(unit, facts)
+			let comptimes = panics_comptimes(unit, facts, package.library)
 			panics_hand(unit, own, library, panics_claims(facts), comptimes, proof)
 		}
 	}
@@ -682,7 +682,7 @@ fn panics_kept_holds(
 		},
 	}
 	let unit = package.walking[at]
-	let mut comptimes = panics_comptimes(unit, facts)
+	let mut comptimes = panics_comptimes(unit, facts, package.library)
 	let results = kept.comptimes.outside.results
 	if compiler::outside_alike_where_named(
 		results,
@@ -709,7 +709,11 @@ fn panics_claims(facts: ref compiler::CheckFacts) -> collections::BTreeSet[(i64,
 }
 
 /// What else that proof is asked with.
-fn panics_comptimes(unit: ref Parsed, facts: ref compiler::CheckFacts) -> compiler::ProveComptimes {
+fn panics_comptimes(
+	unit: ref Parsed,
+	facts: ref compiler::CheckFacts,
+	library: ref compiler::Ledger,
+) -> compiler::ProveComptimes {
 	return compiler::prove_comptimes_of(
 		unit.program,
 		unit.interner,
@@ -724,6 +728,7 @@ fn panics_comptimes(unit: ref Parsed, facts: ref compiler::CheckFacts) -> compil
 		facts.unfit_numbers,
 		facts.map_indices,
 		compiler::prove_failures(facts),
+		library,
 	)
 }
 
@@ -741,7 +746,7 @@ fn panics_ledger_proof(
 		own,
 		library,
 		panics_claims(facts),
-		panics_comptimes(unit, facts),
+		panics_comptimes(unit, facts, library),
 	)
 }
 
@@ -770,7 +775,7 @@ pub fn panics_preconditions(
 				library,
 				told,
 				panics_claims(facts),
-				panics_comptimes(units[at], facts),
+				panics_comptimes(units[at], facts, library),
 			)
 			ProvedAfresh { proved: proved, recorded: proofs::recorded() }
 		})
@@ -795,7 +800,7 @@ pub fn panics_preconditions(
 			round: 0,
 			own: own,
 			claims: panics_claims(facts),
-			comptimes: panics_comptimes(units[at], facts),
+			comptimes: panics_comptimes(units[at], facts, library),
 			proof: one,
 		}))
 	}

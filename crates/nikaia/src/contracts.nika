@@ -627,10 +627,11 @@ impl InferHost {
 		if !self.parallel || ats.len() < 2 {
 			return ats.iter().map(fn(at) { ask(at) }).collect()
 		}
-		let mut answers: Vec[(i64, compiler::ResultColumns)] = proofs::in_parallel(
-			self.largest_first(ats),
-			fn(at) { (at, ask(at)) },
-		)
+		// It asks the prover nothing, so no worker is handed the open book,
+		// whose copy costs more than the work (#5143).
+		let mut answers: Vec[(i64, compiler::ResultColumns)] = proofs::apart(fn() {
+			proofs::in_parallel(self.largest_first(ats), fn(at) { (at, ask(at)) })
+		})
 		answers.sort_by_key(fn((at, _)) { at })
 		return answers.drain().map(fn((_, answer)) { answer }).collect()
 	}
@@ -648,10 +649,11 @@ impl InferHost {
 		if !self.parallel || ats.len() < 2 {
 			return ats.iter().map(fn(at) { ask(at) }).collect()
 		}
-		let mut answers: Vec[(i64, collections::BTreeMap[String, Vec[compiler::Class]])] = proofs::in_parallel(
-			self.largest_first(ats),
-			fn(at) { (at, ask(at)) },
-		)
+		// It asks the prover nothing, so no worker is handed the open book,
+		// whose copy costs more than the work (#5143).
+		let mut answers: Vec[(i64, collections::BTreeMap[String, Vec[compiler::Class]])] = proofs::apart(fn() {
+			proofs::in_parallel(self.largest_first(ats), fn(at) { (at, ask(at)) })
+		})
 		answers.sort_by_key(fn((at, _)) { at })
 		return answers.drain().map(fn((_, answer)) { answer }).collect()
 	}

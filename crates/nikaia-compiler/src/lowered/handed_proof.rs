@@ -107,10 +107,9 @@ pub(crate) fn handed_types_alike(before: &Ledger, now: &Ledger) -> bool {
 }
 
 pub(crate) fn handed_type_alike(old: &TypeContract, new: &TypeContract) -> bool {
-    let mut same = old.clone();
-    same.touches = new.touches.copy_owned();
-    same.tethered = new.tethered.copy_owned();
-    same == *new
+    match old {
+        TypeContract { public, params, fields, variants, crosses, iterates_fallibly, compares, orders, equates, hashes, copies, touches: _, tethered: _, mixed, constant, mark, attributes, rules, operators, functions } => { let compares = *compares; let copies = *copies; let equates = *equates; let hashes = *hashes; let iterates_fallibly = *iterates_fallibly; let orders = *orders; let public = *public; public == new.public && *params == new.params && *fields == new.fields && *variants == new.variants && *crosses == new.crosses && iterates_fallibly == new.iterates_fallibly && compares == new.compares && orders == new.orders && equates == new.equates && hashes == new.hashes && copies == new.copies && *mixed == new.mixed && *constant == new.constant && *mark == new.mark && *attributes == new.attributes && *rules == new.rules && *operators == new.operators && *functions == new.functions },
+    }
 }
 
 pub(crate) fn handed_functions_alike(before: &Ledger, now: &Ledger, contracts: &collections::BTreeSet<String>, methods: &collections::BTreeMap<i64, String>, words: &mut impl ::core::ops::FnMut() -> collections::BTreeSet<String>) -> bool {
@@ -128,37 +127,9 @@ pub(crate) fn handed_functions_alike(before: &Ledger, now: &Ledger, contracts: &
 pub(crate) fn handed_failures_alike(old: &FnContract, new: &FnContract) -> bool { old.fails_with.is_empty() == new.fails_with.is_empty() && fails_by_the_program(&old.fails_with) == fails_by_the_program(&new.fails_with) }
 
 pub(crate) fn handed_function_alike(old: &FnContract, new: &FnContract, asked: bool) -> bool {
-    let mut same = old.clone();
-    same.fails_with = new.fails_with.copy_owned();
-    same.sync_claim = new.sync_claim.clone();
-    same.touches = new.touches.copy_owned();
-    same.touches_known = new.touches_known;
-    same.panics = new.panics.clone();
-    same.places = new.places;
-    same.reaches = new.reaches.copy_owned();
-    same.touches_a_lock = new.touches_a_lock.clone();
-    same.borrows = new.borrows.copy_owned();
-    same.returns = nikaia_std::block::Text::from(new.returns.to_string());
-    same.stores = new.stores.copy_owned();
-    same.by_value = new.by_value.copy_owned();
-    same.keeps = new.keeps.copy_owned();
-    same.copies_whole = new.copies_whole.copy_owned();
-    same.copies_run = new.copies_run.copy_owned();
-    same.rebuilds = new.rebuilds.copy_owned();
-    same.lands = new.lands.copy_owned();
-    same.held_whole = new.held_whole.copy_owned();
-    same.views = new.views.copy_owned();
-    same.sharing = new.sharing.copy_owned();
-    same.maps = new.maps.copy_owned();
-    same.height = new.height.copy_owned();
-    same.adds_up = new.adds_up;
-    same.trusted = new.trusted.copy_owned();
-    if !asked {
-        same.requires = new.requires.copy_owned();
-        same.ensures = new.ensures.copy_owned();
-        same.from = new.from.copy_owned();
+    match old {
+        FnContract { public, twin_of, twin, rust_signature, default_body, sync_claim: _, pauses_on, pauses_here, fails_with: _, throws_from, touches: _, touches_known: _, provenance, trusted: _, provenance_by, trusted_by, trusted_below, signature, borrows: _, returns: _, stores: _, by_value: _, lends, keeps: _, copies_whole: _, copies_run: _, rebuilds: _, lands: _, held_whole: _, at_once, in_nikaia, par_iter, os_text, mixed, mutates, touches_a_lock: _, panics: _, places: _, reaches: _, adds_up: _, threads, views: _, sharing: _, maps: _, ends_by_length, pieces, interns, height: _, streams, step_throws, throws_sum, resumes, consumers, requires, ensures, ensures_each, inferred, parameter_attributes, attributes, from, described } => { let default_body = *default_body; let described = *described; let ends_by_length = *ends_by_length; let in_nikaia = *in_nikaia; let interns = *interns; let mutates = *mutates; let pieces = *pieces; let public = *public; let streams = *streams; public == new.public && *twin_of == new.twin_of && *twin == new.twin && *rust_signature == new.rust_signature && default_body == new.default_body && *pauses_on == new.pauses_on && *pauses_here == new.pauses_here && *throws_from == new.throws_from && (match (&(provenance), &(new.provenance)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ({ let [__q, __p] = [__y0, __x0]; __p == __q }), (None, None) => true, _ => false }) }) && *provenance_by == new.provenance_by && *trusted_by == new.trusted_by && *trusted_below == new.trusted_below && (match (&(signature), &(new.signature)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ({ let [__q, __p] = [__y0, __x0]; __p == __q }), (None, None) => true, _ => false }) }) && *lends == new.lends && *at_once == new.at_once && in_nikaia == new.in_nikaia && *par_iter == new.par_iter && *os_text == new.os_text && *mixed == new.mixed && mutates == new.mutates && *threads == new.threads && ends_by_length == new.ends_by_length && pieces == new.pieces && interns == new.interns && streams == new.streams && *step_throws == new.step_throws && *throws_sum == new.throws_sum && *resumes == new.resumes && *consumers == new.consumers && *ensures_each == new.ensures_each && *inferred == new.inferred && *parameter_attributes == new.parameter_attributes && *attributes == new.attributes && described == new.described && (!asked || *requires == new.requires && *ensures == new.ensures && *from == new.from) },
     }
-    same == *new
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

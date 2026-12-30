@@ -282,6 +282,9 @@ pub struct BufferAsk {
 	/// their own, since the body grows them (`grown_lets`, #3135): each
 	/// local is a buffer of this frame (#3632).
 	pub grown: ref collections::BTreeSet[i64],
+	/// The parameters each function of the file keeps (`kept_params_of`), the
+	/// same for every body walked.
+	pub kept_params: ref collections::BTreeMap[String, Vec[i64]],
 }
 
 // One local, as far as this walk needs it: the statement that binds it, the
@@ -520,10 +523,8 @@ struct BufferWalk {
 	/// elements is asked before the next walk (`takes_its_elements`, #5574).
 	asks_takes: bool,
 	/// Each `for` over a name with whether something reads the list after it,
-	/// by its start, and the parameters each function keeps (ADR-views-v5
-	/// D34); null until a loop asks.
+	/// by its start (ADR-views-v5 D34); null until a loop asks.
 	last_walks: collections::BTreeMap[i64, CheckLastWalk]?,
-	kept_params: collections::BTreeMap[String, Vec[i64]],
 }
 
 // The uses of a pointer into a local after its `let` (#4282): each by the
@@ -2537,7 +2538,6 @@ fn walked_body(
 		made_structs: collections::BTreeMap(),
 		asks_takes: false,
 		last_walks: null,
-		kept_params: collections::BTreeMap(),
 		made_loans: collections::BTreeMap(),
 	}
 	open_scope(walk)
@@ -2630,7 +2630,6 @@ fn walked_body(
 		// loops take their elements, and is then walked twice with the answer.
 		if walk.asks_takes && walk.last_walks == null {
 			walk.last_walks = check_last_walks(ask.names, body)
-			walk.kept_params = kept_params_of(ask.names, ask.items)
 			turns = 2
 		}
 	}
@@ -7274,7 +7273,7 @@ fn takes_its_elements(
 		return false
 	}
 	let lending = body_lending_fields(body, ask, unaliased, walk)
-	return a_walked_name_handed_whole(ask.names, walk.kept_params, bindings, body, lending)
+	return a_walked_name_handed_whole(ask.names, ask.kept_params, bindings, body, lending)
 }
 
 // **The fields of the body's literals and `with`s that hold a view**, each by
