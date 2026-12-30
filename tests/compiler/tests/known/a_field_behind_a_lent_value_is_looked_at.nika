@@ -1,0 +1,20 @@
+// Known defect: a field read with `?.` out of a lent value is moved (#6301)
+struct Core { offset: i64, words: Vec[String] }
+struct Far { core: Core? }
+struct State { furthest: Far? }
+struct In { held: State }
+
+impl In {
+	fn state(self) -> ref State sync { return self.held }
+}
+
+fn reached(input: In) -> i64 sync {
+	return input.state().furthest?.core?.offset ?? -1
+}
+
+fn main() throws {
+	println(reached(In {
+		held: State { furthest: Far { core: Core { offset: 4, words: ["x"] } } }
+	}))
+	println(reached(In { held: State { furthest: null } }))
+}
