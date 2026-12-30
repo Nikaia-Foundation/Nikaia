@@ -1,0 +1,3 @@
+Fact: Core | A change to `MatchPattern` in `ast.nika` touches `bounds_*` and `prover_*` files, so raise `WALK_VERSION` before the last build, or pre-push goes red on walk-version and costs another lowering and build (2026-12-30, `55d861752b`).
+Fact: Core | A new compiler file that reads a body as a tree needs a line in `scripts/body-steps.txt`, written by `nikaia run scripts/body-steps.nika -- --add STEP` (2026-12-30, `55d861752b`).
+Fact: Core | In a test that depends on which type a type parameter is bound to, give the number a type with `let one: i64 = 1`, since a bare `1` as an argument is an `i32` (ADR-285 D21; 2026-12-30, `55d861752b`).
