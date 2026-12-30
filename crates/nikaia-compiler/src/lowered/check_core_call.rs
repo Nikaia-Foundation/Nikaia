@@ -909,6 +909,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     state.a_bound_the_argument_does_not_meet(world, key, &bound, span);
     state.a_bound_with_other_arguments(key, &bound, &unmet, span);
     check_crossings_a_standard_bound_not_met(state, world, key, &bound, span);
+    let mut __nikaia_slot_1 = None; for (parameter, ty) in match filled { Some(__nikaia_value) => __nikaia_value, None => &*__nikaia_slot_1.insert(collections::BTreeMap::new()) } { bound.entry(nikaia_std::block::Text::from(parameter.to_string())).or_insert(ty.clone()); }
     check_core_call_on_weighed_through(state, key, &bound);
     let typed: Ty = substitute(nikaia_std::index::or(constructed.as_ref(), || &result), &bound);
     state.stamped_through(contract, found, false, typed)
@@ -1473,7 +1474,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     let mut found: Vec<Ty> = vec![];
     let mut printed: Vec<(i64, (String, Span))> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if check_arguments_a_print(&key) { printed.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { printed.push_in(check_core_holes_an_empty_element(&state, world, arg), nikaia_std::block::place::Block); } }
-    if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) { found = check_core_arguments_to_code(state, world, host, args, &code_params, name, span); } else { let mut __nikaia_slot_1 = None; found = check_core_arguments_given(state, world, host, args, &expected, in_nikaia, (callee).as_ref(), match filled { Some(__nikaia_value) => __nikaia_value, None => &*__nikaia_slot_1.insert(collections::BTreeMap::new()) }, span); }
+    if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) { found = check_core_arguments_to_code(state, world, host, args, &code_params, name, span); } else { let mut __nikaia_slot_2 = None; found = check_core_arguments_given(state, world, host, args, &expected, in_nikaia, (callee).as_ref(), match filled { Some(__nikaia_value) => __nikaia_value, None => &*__nikaia_slot_2.insert(collections::BTreeMap::new()) }, span); }
     for mark in printed { if mark.0 >= 0 { state.flow.empty_lists.insert(mark.0, mark.1.clone()); } }
     if declared_here && !args.is_empty() && !found.is_empty() && key.contains("::") { check_core_grammar_entered_beside(state, world, &key, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span); }
     for (slot, ty) in typed.iter() {
@@ -1553,7 +1554,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         let lanes_written = check_simd_count_of(&check_simd_made(None, name, args));
         if lanes_wanted > 0 && lanes_written > 0 && lanes_wanted != lanes_written { state.findings.push(a_list_the_wrong_length_for_its_array(lanes_written, lanes_wanted, span, false)); }
     }
-    let made = if widened.is_some() { nikaia_std::index::or(widened, || Ty::Unknown) } else if lanes && described.is_unknown() { check_simd_made((wanted).as_ref(), name, args) } else if place.is_some() { let mut __nikaia_slot_2 = None; check_core_call_of_its_place(state, world, &key, &contract, nikaia_std::index::or(place.as_ref(), || &Ty::Unknown), match filled { Some(__nikaia_value) => __nikaia_value, None => &*__nikaia_slot_2.insert(collections::BTreeMap::new()) }, described, span) } else { described };
+    let made = if widened.is_some() { nikaia_std::index::or(widened, || Ty::Unknown) } else if lanes && described.is_unknown() { check_simd_made((wanted).as_ref(), name, args) } else if place.is_some() { let mut __nikaia_slot_3 = None; check_core_call_of_its_place(state, world, &key, &contract, nikaia_std::index::or(place.as_ref(), || &Ty::Unknown), match filled { Some(__nikaia_value) => __nikaia_value, None => &*__nikaia_slot_3.insert(collections::BTreeMap::new()) }, described, span) } else { described };
     if lanes && name == "simd::splat" && args.len() == 1 && !check_simd_kind(&made).is_empty() {
         let lane = match made {
             Ty::Named { args: ref lane_args, .. } => if !lane_args.is_empty() { (*unsafe { nikaia_std::proven::read(&lane_args, (0) as usize) }).clone() } else { Ty::Unknown },
