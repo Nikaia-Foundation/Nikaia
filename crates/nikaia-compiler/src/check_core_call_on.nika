@@ -3422,18 +3422,19 @@ fn check_core_call_on_described[H: CheckHost](
 	// text as kept.
 	if key.starts_with("str::") {
 		for (at, given) in args.iter().enumerate() {
-			if at < expected.len()
-				&& expected[at].is_unknown()
-				&& check_core_call_on_one_param(world, given) != null {
+			let open = expected.get(at)?.is_unknown() ?? false
+			if open && check_core_call_on_one_param(world, given) != null {
 				// Its type is written in the closure: nothing of the text's
 				// search says it to `rustc`.
 				state.facts.lambda_params_by_use.insert(id_of(given) as i64, [pattern_scalar()])
-				expected[at] = Ty::Fn {
-					params: [pattern_scalar()],
-					result: Ty::Named { name: "bool", args: [], view: false },
-					is_sync: false,
-					can_throw: false,
-					spelled: CodeNames::none(),
+				if at < expected.len() {
+					expected[at] = Ty::Fn {
+						params: [pattern_scalar()],
+						result: Ty::Named { name: "bool", args: [], view: false },
+						is_sync: false,
+						can_throw: false,
+						spelled: CodeNames::none(),
+					}
 				}
 			}
 		}
