@@ -3580,6 +3580,15 @@ fn check_core_index_of(
 			}
 			// A view into `b` below (#1345).
 			state.facts.bytes_cuts.insert(id_of(expr) as i64)
+			// **What a call hands back as a view of a `Bytes` is a run with
+			// no owner to count** (ADR-views-v5 D8, D35, #6265), as a field
+			// that views one is. **So is a name bound to such a run**, noted
+			// at its read: the cut may be the last value of a block, asked
+			// for once the block's names are gone.
+			if (first.is_a_view() && check_core_places_a_call(base))
+				|| state.a_lent_cut_name(world, base) {
+				state.facts.lent_bytes_fields.insert(node_key(base))
+			}
 			return check_core_places_named("Bytes")
 		}
 		return Ty::Unknown

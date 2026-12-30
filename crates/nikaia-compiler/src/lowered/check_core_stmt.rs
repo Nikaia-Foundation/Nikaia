@@ -656,6 +656,15 @@ pub(crate) fn check_core_stmt_a_viewed_held_value(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_bytes_view(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; name == "Bytes" && args.is_empty() && view },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_name_or_field(value: &Expr) -> bool { matches!(value, Expr::Variable(_, _) | Expr::Field { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2528,6 +2537,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let changed: Option<String> = state.flow.lambda_outer_changes.remove(&(id_of(value) as i64));
         if changed.is_some() { state.a_kept_lambda_changes_a_capture(nikaia_std::index::or(changed.as_deref(), || ""), &check_span_at(world, value, span)); }
     }
+    if check_core_stmt_a_call(value) && check_core_stmt_a_bytes_view(&found) { state.facts.lent_bytes_fields.insert(node_key(value)); }
     let lent_run = !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_lent_cut_name(world, value);
     if lent_cut || lent_run { state.facts.lent_cut_names.insert(id); }
     if bytes_view {
@@ -2649,6 +2659,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if !mutable && ty.is_none() && check_core_stmt_a_struct_read_off_a_loan(&state, world, value) { state.flow.lent_elements.insert(id); }
     if !mutable && ty.is_none() && one_name && bound.is_a_view() && state.a_lent_result(world, value) { state.flow.lent_elements.insert(id); }
+    if !mutable && lent_cut && (state.a_place_of_a_lent_parameter(world, value) || state.a_part_of_a_lent_result(world, value)) { state.flow.lent_elements.insert(id); }
     let mut without_mut: Option<CheckImmutable> = None;
     if !mutable {
         let mut kind = CheckKind::Let;

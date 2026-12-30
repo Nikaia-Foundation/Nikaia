@@ -1001,6 +1001,14 @@ fn check_core_stmt_a_viewed_held_value(
 	}
 }
 
+/// Whether `ty` is a view of a `Bytes`.
+fn check_core_stmt_a_bytes_view(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => name == "Bytes" && args.len() == 0 && view,
+		else => false,
+	}
+}
+
 /// A name or a field, the values a `let` may see through.
 fn check_core_stmt_a_name_or_field(value: ref Expr) -> bool sync {
 	return match value {
@@ -4129,6 +4137,10 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	// **So is a name bound to a field that views a `Bytes`, or to such a
 	// name** (#3932): the run the field views, with no owner to count.
+	// **So is one bound to what a call hands back as such a view** (#6265).
+	if check_core_stmt_a_call(value) && check_core_stmt_a_bytes_view(found) {
+		state.facts.lent_bytes_fields.insert(node_key(value))
+	}
 	let lent_run = !mutable
 		&& ty == null
 		&& names.len() == 1
@@ -4435,6 +4447,15 @@ fn check_core_stmt_let[H: CheckHost](
 		&& one_name
 		&& bound.is_a_view()
 		&& state.a_lent_result(world, value) {
+		state.flow.lent_elements.insert(id)
+	}
+	// **So is a cut of a lent `Bytes`** (ADR-views-v5 D23, D35, #6265):
+	// `h[..<n]` after `let h = b[1..]` or `let h = head(b)[1..]` is a place
+	// of `b`, through any cuts between.
+	if !mutable
+		&& lent_cut
+		&& (state.a_place_of_a_lent_parameter(world, value)
+				|| state.a_part_of_a_lent_result(world, value)) {
 		state.flow.lent_elements.insert(id)
 	}
 	let mut without_mut: CheckImmutable? = null

@@ -862,7 +862,10 @@ impl CheckState {
 			// **A place of any type read through a borrowed parameter is a view
 			// of it where the result is declared one** (#1524), as `self.p`
 			// alone is (`hands_back_a_view_of_the_subject`).
+			// So is a part of what a call hands back as a view of a loan
+			// (#5962, #6265).
 			if ((ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf))
+				|| (view && self.a_part_of_a_lent_result(world, leaf))
 				|| world.here.viewed_arms.contains(node_key(check_peeled(leaf)))
 				|| made {
 				lent.push(node_key(leaf))
@@ -2275,14 +2278,21 @@ impl CheckState {
 
 	/// Whether `value` names a binding a `let` bound to a cut of a lent
 	/// `Bytes` (`lent_cut_names`, ADR-views-v5 D23, D35, #4144), or reads a
-	/// struct's field that is a view of a `Bytes` (`lent_bytes_fields`, #3932).
+	/// struct's field that is a view of a `Bytes` (`lent_bytes_fields`, #3932),
+	/// or is a call that hands one back (#6265).
 	fn a_lent_cut_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
 		return match value {
 			Expr::Variable(name, _) => {
+				// Noted at its read, for once its block's names are gone.
+				if self.facts.lent_bytes_fields.contains(node_key(value)) {
+					return true
+				}
 				let local = self.binding(world.words.resolve(name)) ?? return false
 				self.facts.lent_cut_names.contains(local.id)
 			},
-			Expr::Field { .. } => self.facts.lent_bytes_fields.contains(node_key(value)),
+			Expr::Field { .. } | Expr::Call { .. } | Expr::MethodCall { .. } => {
+				self.facts.lent_bytes_fields.contains(node_key(value))
+			},
 			else => false,
 		}
 	}
