@@ -12,11 +12,11 @@ two/src/other.nika
 == shape/src/main.nika: exit 0
 shape/src/main.nika
 	ledger: 7
-	instantiations: 4
+	instantiations: 7
 	check: 7
 	instantiations: 7
 shape/src/shape.nika
-	ledger: 8
+	ledger: 24
 	check: 24
 == app/src/main.nika: exit 0
 app/src/main.nika

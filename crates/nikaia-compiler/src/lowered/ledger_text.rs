@@ -206,6 +206,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     if !contract.mixed.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("mixed = [{}]\n", quoted_all(&contract.mixed))); }; }
     if !contract.lends.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("lends = [{}]\n", quoted_all(&contract.lends))); }; }
     if !contract.copies_whole.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("copies_whole = [{}]\n", quoted_all(&contract.copies_whole))); }; }
+    if !contract.once.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("once = [{}]\n", quoted_all(&contract.once))); }; }
     if contract.views_through { out.push_str("views_through = true\n"); }
     if !contract.copies_run.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("copies_run = [{}]\n", quoted_all(&contract.copies_run))); }; }
     if contract.mutates && !mutates_said { out.push_str("mutates = true\n"); }
@@ -258,6 +259,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     if contract.streams { out.push_str("iterates = \"stream\"\n"); }
     if !contract.step_throws.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("step_throws = [{}]\n", quoted_all(&contract.step_throws))); }; }
     if !contract.throws_sum.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("throws_sum = [{}]\n", quoted_all(&contract.throws_sum))); }; }
+    if !contract.boxes.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("boxes = [{}]\n", quoted_all(&contract.boxes))); }; }
     if !contract.resumes.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("resumes = [{}]\n", quoted_all(&contract.resumes))); }; }
     if !contract.consumers.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("consumers = [{}]\n", quoted_all(&contract.consumers))); }; }
     out.push_str(&claims_text("requires", &contract.requires));

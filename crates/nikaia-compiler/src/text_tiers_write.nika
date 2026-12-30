@@ -17,7 +17,9 @@ use std::node_id
 /// the functions one file declares and another calls (`tier_beside_calls`,
 /// #1831), those declared to hand back a list of text of its own
 /// (`tier_beside_lists`, #1510), and the methods that hand back a view of
-/// their receiver only (`tier_beside_views`, #585), the structs a grammar's
+/// their receiver only (`tier_beside_views`, #585), those that hand back a view
+/// another file hands on (`tier_beside_texts`, #5899), those that lend bytes
+/// (`tier_beside_bytes`, #5898), the structs a grammar's
 /// `members[S]` fills (`tier_beside_members`, #4619), what the methods of the
 /// packages it depends on hand back (`TierAsk.beneath`, #4656), and the
 /// function fields, with what each parameter takes
@@ -28,6 +30,8 @@ pub struct TierBeside {
 	pub calls: collections::BTreeSet[String],
 	pub lists: collections::BTreeSet[String],
 	pub views: collections::BTreeSet[String],
+	pub texts: collections::BTreeSet[String],
+	pub bytes: collections::BTreeSet[String],
 	pub beneath: collections::BTreeMap[String, bool],
 	pub members: collections::BTreeSet[String],
 	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
@@ -35,20 +39,101 @@ pub struct TierBeside {
 
 /// What `files` read of each other, read before any of them is decided, so
 /// the answer does not hang on the order. `beneath` is what the packages they
-/// depend on declare.
+/// depend on declare, `library` and `methods` what `std` does.
 pub fn tier_beside(
 	files: ref Vec[ParsedView],
 	keep beneath: collections::BTreeMap[String, bool],
+	library: ref Ledger,
+	methods: ref MethodIndex,
 ) -> TierBeside {
-	return TierBeside {
+	let mut out = TierBeside {
 		fields: tier_beside_fields(files),
 		fills: tier_slice_fills(files),
 		calls: tier_beside_calls(files),
 		lists: tier_beside_lists(files),
 		views: tier_beside_views(files),
+		texts: collections::BTreeSet(),
+		bytes: tier_beside_bytes(files),
 		beneath: beneath,
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
+	}
+	tier_beside_texts(files, library, methods, out)
+	return out
+}
+
+/// **Which of the package's functions and methods hand back a view of text
+/// that another file hands on** (`TierAsk.beside_texts`; ADR-views-v5 D8,
+/// ADR-text-representation-v2 D22, #5899). The file that declares one is
+/// decided to know: only where another file hands its text on and it may be
+/// a view, so most packages decide no file twice. A view found may make
+/// another file's result one, which is then decided again.
+fn tier_beside_texts(
+	files: ref Vec[ParsedView],
+	library: ref Ledger,
+	methods: ref MethodIndex,
+	mut beside: TierBeside,
+) {
+	let found = tier_texts_asked(files)
+	let mut views = found.views.clone()
+	beside.texts = tier_texts_by_name(files, views)
+	let mut due: Vec[bool] = found.open.iter().map(fn(keys) { !keys.is_empty() }).collect()
+	for _ in 0..<16 {
+		let mut grown: collections::BTreeSet[String] = collections::BTreeSet()
+		for ((file, open), now) in files.iter().zip(found.open.iter()).zip(due.iter()) {
+			if now {
+				let mut program = Program {
+					items: file.items.clone(),
+					set_aside: [],
+					bare_ranges: [],
+				}
+				tier_separate_repeated_ids(program)
+				tier_comptime_text_is_a_view(program, file.words)
+				let ask = tier_ask(file.words, file.aliases, library, methods, beside)
+				for key in tier_texts_lent(text_tiers(program, ask), open) {
+					if views.insert(key.clone()) {
+						grown.insert((key.rsplit("::").next() ?? continue).clone())
+					}
+				}
+			}
+		}
+		if grown.is_empty() {
+			return
+		}
+		beside.texts = tier_texts_by_name(files, views)
+		due = found
+			.open
+			.iter()
+			.zip(found.asked.iter())
+			.map(fn(pair) {
+				!pair.0.is_empty() && grown.iter().any(fn(name) { pair.1.contains(name) })
+			})
+			.collect()
+	}
+}
+
+/// What the decision of one file is handed.
+fn tier_ask(
+	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	library: ref Ledger,
+	methods: ref MethodIndex,
+	beside: ref TierBeside,
+) -> TierAsk {
+	return TierAsk {
+		names: names,
+		aliases: aliases,
+		library: library,
+		methods: methods,
+		beside: beside.fields,
+		beside_calls: beside.calls,
+		beside_lists: beside.lists,
+		beside_views: beside.views,
+		beside_texts: beside.texts,
+		beside_bytes: beside.bytes,
+		beneath: beside.beneath,
+		members: beside.members,
+		code_fields: beside.code_fields,
 	}
 }
 
@@ -61,6 +146,8 @@ pub fn tier_alone(file: ParsedView) -> TierBeside {
 		calls: collections::BTreeSet(),
 		lists: collections::BTreeSet(),
 		views: collections::BTreeSet(),
+		texts: collections::BTreeSet(),
+		bytes: collections::BTreeSet(),
 		beneath: collections::BTreeMap(),
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
@@ -99,19 +186,7 @@ pub fn tier_refine(
 ) -> TierRefined {
 	tier_separate_repeated_ids(program)
 	tier_comptime_text_is_a_view(program, names)
-	let ask = TierAsk {
-		names: names,
-		aliases: aliases,
-		library: library,
-		methods: methods,
-		beside: beside.fields,
-		beside_calls: beside.calls,
-		beside_lists: beside.lists,
-		beside_views: beside.views,
-		beneath: beside.beneath,
-		members: beside.members,
-		code_fields: beside.code_fields,
-	}
+	let ask = tier_ask(names, aliases, library, methods, beside)
 	let decided = text_tiers(program, ask)
 	// A parameter handed back is a view of it, of any type (ADR-views-v5 D12, #1239).
 	// Its text views in an impl of a trait were written `String` (#1250).

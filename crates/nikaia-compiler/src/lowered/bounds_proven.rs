@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "107.1";
+pub const WALK_VERSION: &str = "107.3";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = WALK_VERSION, __nikaia_f1 = recorded] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "v {}\n{}", __nikaia_f0, __nikaia_f1) }
 
@@ -109,7 +109,7 @@ impl nikaia_std::block::DeepSize for BpProvenRun {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], shared: std::sync::Arc<BoundsShared>, at: i64, foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, handed: bool, found: &BoundsFound, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, measures: &MeasuresAsked, trace: &[i64], rules_asked: bool, opened: bool, file: &str, seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> ProofsAsked, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), folded: &mut impl ::core::ops::FnMut(&collections::BTreeMap<String, collections::BTreeMap<String, FbGiven>>) -> (collections::BTreeSet<i64>, collections::BTreeMap<i64, u64>)) -> BpProvenRun {
+pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], shared: std::sync::Arc<BoundsShared>, at: i64, foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, handed: bool, found: &BoundsFound, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, measures: &MeasuresAsked, trace: &[i64], rules_asked: bool, opened: bool, file: &str, seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> ProofsAsked, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), folded: impl ::core::ops::FnOnce(&collections::BTreeMap<String, collections::BTreeMap<String, FbGiven>>) -> (collections::BTreeSet<i64>, collections::BTreeMap<i64, u64>)) -> BpProvenRun {
     #[allow(unused_mut)] let mut out = BoundsAllProven::none();
     if opened && !rules_may_open(program, beside, words) {
         let none = BpWork { walks: 0, asks: 0, worst: String::from("-"), most: 0 };

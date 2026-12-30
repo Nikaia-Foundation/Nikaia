@@ -81,11 +81,12 @@ pub struct CheckPromises {
     pub may_pause: bool,
     pub may_fail: bool,
     pub met_at_call: bool,
+    pub once: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckPromises {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.may_pause) + nikaia_std::__nikaia_deep_size!(self.may_fail) + nikaia_std::__nikaia_deep_size!(self.met_at_call)
+        nikaia_std::__nikaia_deep_size!(self.may_pause) + nikaia_std::__nikaia_deep_size!(self.may_fail) + nikaia_std::__nikaia_deep_size!(self.met_at_call) + nikaia_std::__nikaia_deep_size!(self.once)
     }
 }
 
@@ -109,16 +110,27 @@ pub struct CheckGuarded {
     pub unanswered: bool,
     pub thrown: collections::BTreeSet<String>,
     pub unnamed_fatal: bool,
+    pub at: i64,
+    pub fails_once: bool,
+    pub fails_twice: bool,
+    pub whole: String,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckGuarded {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fallible) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.thrown) + nikaia_std::__nikaia_deep_size!(self.unnamed_fatal)
+        nikaia_std::__nikaia_deep_size!(self.fallible) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.thrown) + nikaia_std::__nikaia_deep_size!(self.unnamed_fatal) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.fails_once) + nikaia_std::__nikaia_deep_size!(self.fails_twice) + nikaia_std::__nikaia_deep_size!(self.whole)
     }
 }
 
 impl CheckGuarded {
-    pub fn nothing() -> CheckGuarded { CheckGuarded { fallible: false, unanswered: false, thrown: collections::BTreeSet::new(), unnamed_fatal: false } }
+    pub fn nothing() -> CheckGuarded { CheckGuarded { fallible: false, unanswered: false, thrown: collections::BTreeSet::new(), unnamed_fatal: false, at: 0, fails_once: false, fails_twice: false, whole: String::from("") } }
+    pub fn within(around: Option<&CheckGuarded>) -> CheckGuarded { CheckGuarded { at: nikaia_std::index::or(around.as_ref().map(|__nikaia_it| __nikaia_it.at), || 0), ..CheckGuarded::nothing() } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn fails_beside(&mut self, once: bool, twice: bool) {
+        self.fails_twice = self.fails_twice || twice || self.fails_once && once;
+        self.fails_once = self.fails_once || once;
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -412,6 +424,7 @@ pub struct CheckRepeats {
     pub revived: collections::BTreeSet<String>,
     pub revived_parts: collections::BTreeSet<String>,
     pub leaves: bool,
+    pub once: bool,
     pub opened: i64,
     pub begins: i64,
     pub held: Vec<CheckHeldTaking>,
@@ -419,7 +432,7 @@ pub struct CheckRepeats {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckRepeats {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.revived) + nikaia_std::__nikaia_deep_size!(self.revived_parts) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.begins) + nikaia_std::__nikaia_deep_size!(self.held)
+        nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.revived) + nikaia_std::__nikaia_deep_size!(self.revived_parts) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.once) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.begins) + nikaia_std::__nikaia_deep_size!(self.held)
     }
 }
 
@@ -496,12 +509,12 @@ impl CheckTurnEvent {
 
 impl CheckRepeats {
     pub(crate) fn a_loop(words: &winnow_grammar::InternerContext, frame: i64, opened: i64, begins: i64, body: &Block) -> CheckRepeats {
-        let mut found = CheckRepeats { frame, what: String::from("loop"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened, begins, held: vec![] };
+        let mut found = CheckRepeats { frame, what: String::from("loop"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, once: false, opened, begins, held: vec![] };
         what_a_loop_does(words, body, &mut found, &vec![]);
         found
     }
-    pub(crate) fn a_lambda(frame: i64) -> CheckRepeats { CheckRepeats { frame, what: String::from("lambda"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened: -1, begins: -1, held: vec![] } }
-    pub(crate) fn takes_again(&self, path: &str) -> bool { !(self.leaves || self.revives(path)) }
+    pub(crate) fn a_lambda(frame: i64, once: bool) -> CheckRepeats { CheckRepeats { frame, what: String::from("lambda"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, once, opened: -1, begins: -1, held: vec![] } }
+    pub(crate) fn takes_again(&self, path: &str) -> bool { !(self.once || self.leaves || self.revives(path)) }
     pub fn revives(&self, path: &str) -> bool { self.revived.contains(nikaia_std::index::as_text(&(a_root_segment(path)))) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.revived_parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_path_revives(part, path) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 }
 
@@ -808,11 +821,12 @@ pub struct CheckMethodCalls {
     pub joined: collections::BTreeSet<String>,
     pub unchecked_pointer: bool,
     pub lent_bytes: collections::BTreeSet<i64>,
+    pub catches_its_own: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckMethodCalls {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer) + nikaia_std::__nikaia_deep_size!(self.lent_bytes)
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer) + nikaia_std::__nikaia_deep_size!(self.lent_bytes) + nikaia_std::__nikaia_deep_size!(self.catches_its_own)
     }
 }
 
@@ -829,7 +843,7 @@ impl nikaia_std::block::DeepSize for CheckCodeCalled {
 }
 
 impl CheckMethodCalls {
-    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), code_called: collections::BTreeMap::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), bound: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false, lent_bytes: collections::BTreeSet::new() } }
+    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), code_called: collections::BTreeMap::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), bound: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false, lent_bytes: collections::BTreeSet::new(), catches_its_own: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -845,12 +859,14 @@ pub struct CheckCodeArg {
     pub bound: bool,
     pub item: bool,
     pub at_once: bool,
+    pub once: bool,
+    pub once_here: bool,
     pub span: Span,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckCodeArg {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.lambda) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.runs) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.at_once) + nikaia_std::__nikaia_deep_size!(self.span)
+        nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.lambda) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.runs) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.at_once) + nikaia_std::__nikaia_deep_size!(self.once) + nikaia_std::__nikaia_deep_size!(self.once_here) + nikaia_std::__nikaia_deep_size!(self.span)
     }
 }
 

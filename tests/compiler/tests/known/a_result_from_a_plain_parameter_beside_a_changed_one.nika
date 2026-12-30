@@ -1,0 +1,34 @@
+// Known defect: A result declared `from` a plain parameter takes the lifetime of a changeable one beside it (NK1343) (#6314)
+struct Input {
+	source: Bytes,
+	at: i64,
+}
+
+impl Input {
+	fn new(source: Bytes) -> Input {
+		return Input { source: source, at: 0 }
+	}
+
+	fn take(mut self, n: i64) -> Bytes from self {
+		let start = self.at
+		self.at += n
+		return self.source[start..<start + n]
+	}
+}
+
+fn checked(mut input: Input, taken: Bytes) -> String from taken throws {
+	return taken.text() catch {
+		else => {
+			input.at = 0
+			throw error
+		}
+	}
+}
+
+fn main() throws {
+	let source = "abcd".bytes
+	let mut input = Input(source)
+	let taken = input.take(2)
+	let text = checked(input, taken)
+	println(f"{text} at {input.at}")
+}

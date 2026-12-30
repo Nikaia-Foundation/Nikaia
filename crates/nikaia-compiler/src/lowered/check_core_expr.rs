@@ -151,7 +151,7 @@ pub(crate) fn check_core_expr_hold_a_task(state: &mut CheckState) -> CheckHeldTa
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, probing: state.flow.task_probe, held: state.flow.task_held };
-    state.flow.guarded = Some(CheckGuarded::nothing());
+    state.flow.guarded = Some(CheckGuarded::within((saved.guarded).as_ref()));
     state.flow.caught = true;
     state.flow.swallowed = Some(collections::BTreeSet::new());
     state.handed_over = None;
@@ -208,7 +208,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
     };
     let probing = state.flow.task_probe;
     let caught = state.flow.caught;
-    state.flow.guarded = Some(CheckGuarded::nothing());
+    state.flow.guarded = Some(CheckGuarded::within((enclosing).as_ref()));
     state.flow.task_probe = enclosing.is_none() || probing || past.is_some();
     if past.is_some() { state.flow.caught = nikaia_std::index::or(past, || caught); }
     let ty = check_core_value_of(state, world, host, expr, span);
@@ -239,6 +239,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
             merged.unanswered = merged.unanswered || found.unanswered;
             merged.unnamed_fatal = merged.unnamed_fatal || found.unnamed_fatal;
             merged.thrown.extend(found.thrown);
+            merged.fails_beside(found.fails_once, found.fails_twice);
             state.flow.guarded = Some(merged);
         },
         None => { state.flow.guarded = None; },
@@ -1029,8 +1030,15 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
             if args.is_empty() && !view && !state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { state.facts.thrown_types.insert(id_of(inner) as i64, nikaia_std::block::Text::from(name.to_string())); } else if !args.is_empty() && !view && several_errors_of(&thrown).is_empty() {
                 let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for (parameter, _) in state.type_parameters.iter() { own.insert(nikaia_std::block::Text::from(parameter.to_string())); }
-                let settled = error_named(&thrown.text());
+                let settled = error_named(&check_core_expr_all_owned(&thrown).text());
                 let raised = if settled.holds_unknown() { String::from("?") } else { settled.parameterise(&own).text() };
+                if raised.contains('$') && check_fails_in_the_box(&state, -1) {
+                    let current = nikaia_std::index::or(match state.current.as_ref() {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || "".into());
+                    state.facts.boxed_errors.entry(String::from(current)).or_insert_with(|| { collections::BTreeSet::new() }).insert(nikaia_std::block::Text::from(raised.to_string()));
+                }
                 state.facts.thrown_types.insert(id_of(inner) as i64, raised);
             }
         },
@@ -1062,7 +1070,7 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
             _ => {
                 let several = several_errors_of(&thrown);
                 for each in several.iter() { guarded.thrown.insert(each.text()); }
-                if several.is_empty() { guarded.thrown.insert(thrown.text()); }
+                if several.is_empty() { guarded.thrown.insert(check_core_expr_all_owned(&thrown).text()); }
             },
         }
         state.flow.guarded = Some(guarded);
@@ -1091,8 +1099,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_64541 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_64541);
+        let __keep_65060 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_65060);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

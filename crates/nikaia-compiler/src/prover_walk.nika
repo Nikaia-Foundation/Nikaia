@@ -6804,7 +6804,7 @@ fn prover_bool_literal(pattern: ref MatchPattern) -> bool? sync {
 fn prover_catch_all(pattern: ref MatchPattern) -> bool sync {
 	return match pattern {
 		MatchPattern::Otherwise => true,
-		MatchPattern::Path(segments) => segments.len() == 1,
+		MatchPattern::Path(segments, ..) => segments.len() == 1,
 		else => false,
 	}
 }
@@ -6876,7 +6876,7 @@ fn prover_pattern_names(
 	mut out: collections::BTreeSet[String],
 ) sync {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				out.insert(words.resolve(segments[0]).clone())
 			}
@@ -11976,7 +11976,7 @@ fn mut_scan_pattern(
 				mut_scan_pattern(scan, part, words)
 			}
 		},
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			for segment in segments {
 				mut_scan_bind(scan, words.resolve(segment))
 			}

@@ -985,7 +985,7 @@ fn frame_pattern_names(
 	mut out: Vec[String],
 ) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			for s in segments {
 				out.push(words.resolve(s).clone())
 			}
@@ -2042,7 +2042,7 @@ fn fields_pattern_name(
 	words: ref winnow_grammar::InternerContext,
 ) -> String {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 && !names_a_type(words.resolve(segments[0])) {
 				return words.resolve(segments[0]).clone()
 			}

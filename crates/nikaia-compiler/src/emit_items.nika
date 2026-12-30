@@ -116,6 +116,32 @@ fn declared_errors(
 	return out
 }
 
+/// The structs and enums of a unit with a bound on a parameter of their own
+/// (`struct Slow[T: Diag]`): whoever names one with a parameter has to write
+/// that bound again.
+fn bounded_types(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Struct { name, generics, .. } => {
+				if generics.iter().any(fn(generic) { !generic.bounds.is_empty() }) {
+					out.insert(words.resolve(name).clone())
+				}
+			},
+			Item::Enum { name, generics, .. } => {
+				if generics.iter().any(fn(generic) { !generic.bounds.is_empty() }) {
+					out.insert(words.resolve(name).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
 /// What a generated error sum is called (ADR-280 D15). A program never writes
 /// it: a `catch` matches on the **members'** variants (ADR-023 D4), so the name
 /// exists only in the generated file, spelled so that nothing a program
@@ -133,6 +159,7 @@ fn sum_name(members: ref Vec[String]) -> String {
 /// each bracket is spelled, so no two members share a name.
 fn sum_variant(member: String) -> String {
 	return member
+		.replace("$", "param_")
 		.replace("::", "_")
 		.replace("[", "_of_")
 		.replace("]", "_")
@@ -286,7 +313,7 @@ fn member_of(
 
 fn match_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
 	match pattern {
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			return path.clone()
 		},
 		MatchPattern::Tuple { path, .. } => {

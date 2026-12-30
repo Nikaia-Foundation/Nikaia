@@ -1,0 +1,101 @@
+// Over an open set of errors an arm says which `Mode[E]` it takes
+// (ADR-generic-enums-v1 D9, #6299): a variant, one without parts, a struct, one
+// by its fields and one whole, in a generic body and beside `|`. The error with
+// other arguments goes to `else`.
+enum Mode[E] {
+	Back(E),
+	Cut(E),
+	Quiet,
+}
+
+impl[E] Error for Mode[E] {
+	fn message(self) -> String {
+		return match self {
+			Mode::Back(_) => "back",
+			Mode::Cut(_) => "cut",
+			Mode::Quiet => "quiet",
+		}
+	}
+}
+
+struct Slow[E] { n: E }
+
+impl[E] Error for Slow[E] {
+	fn message(self) -> String {
+		return "slow"
+	}
+}
+
+struct In { at: i64 }
+
+fn alternative[O, E](
+	mut input: In,
+	rule: fn(mut input: In) -> O sync throws,
+	_like: E,
+) -> O? sync throws {
+	let start = input.at
+	return rule(input) catch {
+		match error {
+			Mode[E]::Back(_) => {
+				input.at = start
+				null
+			}
+			else => throw error
+		}
+	}
+}
+
+fn number(mut input: In) -> i64 sync throws {
+	input.at = 7
+	throw Mode::Back(3)
+}
+
+fn text(mut input: In) -> i64 sync throws {
+	input.at = 8
+	throw Mode::Back(f"no key {input.at}")
+}
+
+fn told(rule: fn() -> i64 sync throws) -> String sync {
+	let got = rule() catch {
+		match error {
+			Mode[i64]::Back(n) | Mode[i64]::Cut(n) => { return f"number {n + 1}" },
+			Mode[String]::Back(why) => { return f"text {why.bytes.len()}" },
+			Mode[String]::Quiet => { return "quiet text" },
+			Slow[i64] { n } => { return f"slow {n + 1}" },
+			Slow[String] => { return "slow text" },
+			else => { return f"other: {error.message()}" },
+		}
+	}
+	return f"{got}"
+}
+
+fn begins_with_an_arm(rule: fn() -> i64 sync throws) -> i64 sync {
+	return rule() catch {
+		Mode[i64]::Back(n) => n
+		else => -1
+	}
+}
+
+fn main() throws {
+	let mut input = In { at: 2 }
+	let one: i64 = 1
+	let empty: String = ""
+	let first = alternative(input, number, one)
+	println(f"{first == null} {input.at}")
+	let second = alternative(input, text, empty)
+	println(f"{second == null} {input.at}")
+	let third = alternative(input, text, one) catch {
+		println(f"passed on: {error.message()}")
+		null
+	}
+	println(f"{third == null} {input.at}")
+	println(told(fn() { 5 }))
+	println(told(fn() { throw Mode::Back(3) }))
+	println(told(fn() { throw Mode::Cut(4) }))
+	println(told(fn() { throw Mode::Back("four") }))
+	println(told(fn() { throw Mode::Cut("four") }))
+	println(told(fn() { throw Slow { n: 6 } }))
+	println(told(fn() { throw Slow { n: "six" } }))
+	println(begins_with_an_arm(fn() { throw Mode::Back(11) }))
+	println(begins_with_an_arm(fn() { throw Mode::Back("eleven") }))
+}

@@ -56,12 +56,13 @@
 10-nikaia-light.md #111 compiles
 10-nikaia-light.md #113 compiles
 10-nikaia-light.md #121 compiles
-10-nikaia-light.md #126 compiles
-10-nikaia-light.md #129 compiles
-10-nikaia-light.md #131 compiles
+10-nikaia-light.md #122 compiles
+10-nikaia-light.md #127 compiles
+10-nikaia-light.md #130 compiles
 10-nikaia-light.md #132 compiles
 10-nikaia-light.md #133 compiles
-10-nikaia-light.md #136 compiles
+10-nikaia-light.md #134 compiles
+10-nikaia-light.md #137 compiles
 20-nikaia-advance.md #4 compiles
 20-nikaia-advance.md #5 compiles
 20-nikaia-advance.md #7 compiles

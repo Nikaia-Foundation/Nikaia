@@ -367,7 +367,7 @@ pub trait Ctx {
 	/// The context.
 	fn cx(self) -> ParseContext[Self.State] from self sync
 	/// Runs `body` on the context, which it may change.
-	fn with_context[R](mut self, body: fn(mut cx: ParseContext[Self.State]) -> R sync) -> R sync
+	fn with_context[R](mut self, once body: fn(mut cx: ParseContext[Self.State]) -> R sync) -> R sync
 }
 
 impl[S] Ctx for ParseContext[S] {

@@ -13,6 +13,18 @@ pub(crate) fn check_core_args_runs(callee: Option<&FnContract>, at: i64) -> bool
 }
 
 #[inline(always)]
+pub(crate) fn check_core_args_once(callee: Option<&FnContract>, at: i64) -> bool {
+    let contract = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if contract.once.is_empty() { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call_arguments(signature).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, (name, _)) = __nikaia_item; 
+        if i == at { return nikaia_std::list::contains(&contract.once, &name); }
+    } } } }
+    false
+}
+
+#[inline(always)]
 pub(crate) fn check_core_args_keepers(state: &CheckState, callee: Option<&FnContract>, at: i64) -> String {
     let general: String = String::from("a function kept for later");
     let contract = match callee { Some(__nikaia_value) => __nikaia_value, None => return general };
@@ -287,7 +299,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     if result.is_none() { check_core_stmt_tail_catches_unused(state, body); }
                     let outer_std = state.flow.at_a_std_lambda;
                     state.flow.at_a_std_lambda = !declared_here && callee.is_some();
-                    let (came_to, paused) = ({ let __nikaia_arg8 = &CheckPromises { may_pause: pauses, may_fail: fails, met_at_call: fails && !state.flow.through_lambdas.contains(&id) }; check_core_lambda(state, world, host, id, params, mutable, body, given, __nikaia_arg8, span) });
+                    let (came_to, paused) = ({ let __nikaia_arg8 = &CheckPromises { may_pause: pauses, may_fail: fails, met_at_call: fails && !state.flow.through_lambdas.contains(&id), once: runs && check_core_args_once(callee, at) }; check_core_lambda(state, world, host, id, params, mutable, body, given, __nikaia_arg8, span) });
                     state.flow.at_a_std_lambda = outer_std;
                     if runs { check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from); } else {
                         let outer: Option<String> = state.an_outer_binding_changed(bound_from, floor);
@@ -659,7 +671,7 @@ pub(crate) fn check_core_argument_written_out(state: &mut CheckState, world: &Ch
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_argument_fits<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, arg: &Expr, given_type: &Ty, want: &Ty, name: &str, slot: &str, declared: Option<String>, span: &Span) {
-    if want.is_unknown() || state.an_open_number_where_none_fits(world, given_type, want, arg, span, "argument", &mut |found_text, want_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = slot, __nikaia_f2 = want_text, __nikaia_f3 = found_text] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` expects {} to be `{}`, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }) { return; }
+    if want.is_unknown() || state.an_open_number_where_none_fits(world, given_type, want, arg, span, "argument", |found_text, want_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = slot, __nikaia_f2 = want_text, __nikaia_f3 = found_text] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` expects {} to be `{}`, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }) { return; }
     let mut found = given_type.clone();
     if found.is_open() && an_integer_literal(arg) && state.no_integer_is(world, want) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
     if check_arguments_nullable(want) && !check_arguments_nullable(&found) && !ends_in_null(arg) {
@@ -904,7 +916,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = writing;
     let outer_inside = state.inside_a_door;
     state.inside_a_door = true;
-    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true, met_at_call: false }, span); ::core::mem::drop(held);
+    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true, met_at_call: false, once: false }, span); ::core::mem::drop(held);
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }

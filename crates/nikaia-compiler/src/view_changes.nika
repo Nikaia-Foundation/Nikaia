@@ -4045,6 +4045,22 @@ fn vc_view_of(
 			let key = vc_key(callee, ask)
 			let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return null
 			let signature = contract.signature ?? return null
+			// **What a function reads out of the text its parameter views**
+			// (`views_through`, #5899), as a method does of its receiver.
+			if contract.views_through && contract.borrows.len() == 1 {
+				let index = vc_param_index(signature, contract.borrows[0])
+				if index >= 0 && index < args.len() {
+					match args[index] {
+						Expr::Variable(given, _) => return vc_kept_past(
+							at,
+							name,
+							ask.names.resolve(given),
+							outer,
+						),
+						else => {},
+					}
+				}
+			}
 			let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut way_out: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -4189,12 +4205,7 @@ fn vc_view_of(
 			// the receiver: `let r = c.rest()` is as `let r = c` for a change.
 			let past = vc_past_receiver(value, ask)
 			if past != "" {
-				let mut kept = vc_all_named(past, outer) ?? return null
-				kept.from = f"`{name}` keeps the views of `{past}` here"
-				kept.help = f"Use `{name}` before this change."
-				kept.name = name.clone()
-				kept.made = at.clone()
-				return kept
+				return vc_kept_past(at, name, past, outer)
 			}
 			let mut view = vc_text_view(at, name, receiver, outer, ask) ?? return null
 			view.unsure = view.unsure || ask.view_holders.contains(id_of(receiver) as i64)
@@ -6014,6 +6025,18 @@ fn vc_stored_in(
 	}
 }
 
+/// The view `name` is of what the variable `past` views and not of `past`
+/// itself (`views_through`, #5897): `let r = c.rest()` is as `let r = c` for a
+/// change. None where `past` views nothing the body holds.
+fn vc_kept_past(at: ref Span, name: String, past: String, outer: ref Vec[VcView]) -> VcView? {
+	let mut kept = vc_all_named(past, outer) ?? return null
+	kept.from = f"`{name}` keeps the views of `{past}` here"
+	kept.help = f"Use `{name}` before this change."
+	kept.name = name.clone()
+	kept.made = at.clone()
+	return kept
+}
+
 /// The variable a method call reads past (`views_through`, #5897): `c` of
 /// `c.rest()` and of `c.rest().trim()`, whose result points into what `c`
 /// views and not into `c`. Empty for any other value.
@@ -6350,7 +6373,12 @@ fn vc_block_from(
 				null
 			}
 			let whole = !views[v].exclusive && !views[v].pointer
-			let (read, replaced) = vc_read_after(block, j + 1, name, whole, ask, holes_of)
+			// A `let` of the same name here: what follows reads that one.
+			let (read, replaced) = if vc_lets_name(stmt.node, name, ask) {
+				(null, false)
+			} else {
+				vc_read_after(block, j + 1, name, whole, ask, holes_of)
+			}
 			let mut used = if replaced { null } else { read ?? around }
 			if used == null && !replaced && here && !bound.contains(name) {
 				used = vc_read_beyond(block, name, walk.later)
@@ -7245,7 +7273,7 @@ fn vc_arm_view(
 	ask: ref VcAsk,
 ) -> VcView? {
 	let name = match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() != 1 {
 				return null
 			}

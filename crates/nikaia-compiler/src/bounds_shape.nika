@@ -475,7 +475,7 @@ fn bind_pattern(
 	mut seen: ShapeSeen,
 ) {
 	match pattern {
-		MatchPattern::Path(segments) => bind_all(segments, words, seen),
+		MatchPattern::Path(segments, ..) => bind_all(segments, words, seen),
 		MatchPattern::Tuple { parts, .. } => {
 			for p in parts {
 				bind_pattern(p, words, seen)

@@ -517,7 +517,7 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     // this was written - see `contracts::sync`.
     fn infer_keeps(&self, ledger: &mut compiler::Ledger) {
         let started = self.begins();
-        let column = self.found.access(|found| { keeps_infer(ledger, self.units, self.library, &found.resolved, &mut |ledger, own, theirs| { self.keeps_bodies(ledger, own, theirs, &found.resolved) }) });
+        let column = self.found.access(|found| { keeps_infer(ledger, self.units, self.library, &found.resolved, |ledger, own, theirs| { self.keeps_bodies(ledger, own, theirs, &found.resolved) }) });
         self.noted.update(|held| { (*held).column = column.clone(); });
         self.ended("keeps", started);
     }
@@ -546,7 +546,7 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     // this was written - see `contracts::sync`.
     fn infer_tether(&self, ledger: &mut compiler::Ledger) {
         let started = self.begins();
-        tether_infer(ledger, self.units, self.library, &mut |ground, ledger| { self.given_up(ground, ledger) }, &mut |ground, ledger| { self.buffer_plans(ground, ledger) });
+        tether_infer(ledger, self.units, self.library, |ground, ledger| { self.given_up(ground, ledger) }, &mut |ground, ledger| { self.buffer_plans(ground, ledger) });
         self.ended("tether", started);
         let recursing = self.begins();
         self.recursion(ledger);

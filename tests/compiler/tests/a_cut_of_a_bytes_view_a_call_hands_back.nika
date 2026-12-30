@@ -1,0 +1,113 @@
+// A cut of a `Bytes` view a call hands back is a view of the same loan, and
+// owned where the result is a `Bytes` of its own (#6265).
+struct Run {
+	b: Bytes,
+}
+
+impl Run {
+	fn tail(ref self) -> Bytes from self {
+		return self.b[1..]
+	}
+
+	fn piece(ref self, n: i64) -> Bytes from self {
+		return self.tail()[..<n]
+	}
+}
+
+struct Held {
+	b: Bytes,
+}
+
+fn head(b: Bytes) -> Bytes from b {
+	return b[1..]
+}
+
+fn piece(b: Bytes, n: i64) -> Bytes from b {
+	return head(b)[..<n]
+}
+
+fn twice(b: Bytes, n: i64) -> Bytes from b {
+	return head(b)[1..][..<n]
+}
+
+fn bound(b: Bytes, n: i64) -> Bytes from b {
+	let h = head(b)
+	return h[..<n]
+}
+
+fn cut_bound(b: Bytes, n: i64) -> Bytes from b {
+	let h = head(b)[..<n]
+	return h
+}
+
+fn own(b: Bytes, n: i64) -> Bytes {
+	return head(b)[..<n]
+}
+
+fn own_bound(b: Bytes, n: i64) -> Bytes {
+	let h = head(b)
+	return h[..<n]
+}
+
+fn stored(b: Bytes, n: i64) -> Held {
+	return Held { b: head(b)[..<n] }
+}
+
+fn read(b: Bytes, n: i64) -> i64 {
+	let h = head(b)[..<n]
+	return h.len() + head(b)[1..].len()
+}
+
+fn viewed(b: Bytes, n: i64) -> Bytes from b {
+	let h = b[1..]
+	return h[..<n]
+}
+
+fn viewed2(b: Bytes, n: i64) -> Bytes from b {
+	let h = head(b)[1..]
+	let g = h[0..]
+	return g[..<n]
+}
+
+fn arms(b: Bytes, n: i64) -> Bytes from b {
+	let h = head(b)
+	return if n > 1 { h[..<n] } else { head(b)[1..] }
+}
+
+fn arms_last(b: Bytes, n: i64) -> Bytes from b {
+	if n > 1 { head(b)[..<n] } else { b[1..] }
+}
+
+fn arms_own(b: Bytes, n: i64) -> Bytes {
+	let h = head(b)
+	if n > 1 { h[..<n] } else { head(b)[1..] }
+}
+
+fn tail(b: Bytes, n: i64) -> Bytes {
+	let h = head(b)
+	h[..<n]
+}
+
+fn inner(b: Bytes, n: i64) -> Bytes {
+	if n > 1 {
+		let h = head(b)
+		h[..<n]
+	} else {
+		let g = b[1..]
+		g[1..]
+	}
+}
+
+fn main() throws {
+	let b = "abcdef".bytes
+	println(f"{piece(b, 2).text_lossy()} {twice(b, 2).text_lossy()} {bound(b, 2).text_lossy()} {cut_bound(b, 3).text_lossy()}")
+	println(f"{own(b, 2).text_lossy()} {own_bound(b, 2).text_lossy()} {stored(b, 3).b.text_lossy()} {read(b, 2)}")
+	let run = Run { b: Bytes([97, 98, 99, 100]) }
+	println(f"{run.piece(2).text_lossy()} {run.tail()[1..].text_lossy()}")
+	println(f"{viewed(b, 2).text_lossy()} {viewed2(b, 2).text_lossy()} {arms(b, 2).text_lossy()} {arms(b, 1).text_lossy()}")
+	println(f"{tail(b, 2).text_lossy()} {arms_last(b, 2).text_lossy()} {arms_own(b, 2).text_lossy()} {arms_own(b, 1).text_lossy()}")
+	println(f"{inner(b, 2).text_lossy()} {inner(b, 1).text_lossy()}")
+	let made = Bytes([97, 98, 99])
+	let cut = head(made)[1..]
+	println(f"{cut.text_lossy()}")
+}

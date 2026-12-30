@@ -8,6 +8,8 @@ pub struct TierBeside {
     pub calls: collections::BTreeSet<String>,
     pub lists: collections::BTreeSet<String>,
     pub views: collections::BTreeSet<String>,
+    pub texts: collections::BTreeSet<String>,
+    pub bytes: collections::BTreeSet<String>,
     pub beneath: collections::BTreeMap<String, bool>,
     pub members: collections::BTreeSet<String>,
     pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>>,
@@ -15,15 +17,43 @@ pub struct TierBeside {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TierBeside {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fills) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.code_fields)
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fills) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.texts) + nikaia_std::__nikaia_deep_size!(self.bytes) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.code_fields)
     }
 }
 
-pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
+pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>, library: &Ledger, methods: &MethodIndex) -> TierBeside {
+    let mut out = TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), texts: collections::BTreeSet::new(), bytes: tier_beside_bytes(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files) };
+    tier_beside_texts(files, library, methods, &mut out);
+    out
+}
+
+pub(crate) fn tier_beside_texts(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, methods: &MethodIndex, beside: &mut TierBeside) {
+    let found = tier_texts_asked(files);
+    let mut views = found.views.copy_owned();
+    beside.texts = tier_texts_by_name(files, &views);
+    let mut due: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.open.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |keys| { !keys.is_empty() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    for _ in 0..16 {
+        let mut grown: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for ((file, open), now) in files.iter().zip(found.open.iter()).zip(due.iter().copied()) {
+            if now {
+                let mut program = Program { items: file.items.copy_owned(), set_aside: vec![], bare_ranges: vec![] };
+                tier_separate_repeated_ids(&mut program);
+                tier_comptime_text_is_a_view(&mut program, file.words);
+                let ask = tier_ask(file.words, file.aliases, library, methods, &beside);
+                for key in tier_texts_lent(&text_tiers(&program, &ask), open) { if views.insert(nikaia_std::block::Text::from(key.to_string())) { grown.insert(nikaia_std::block::Text::from(match key.rsplit("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string())); } }
+            }
+        }
+        if grown.is_empty() { return; }
+        beside.texts = tier_texts_by_name(files, &views);
+        due = found.open.iter().zip(found.asked.iter()).map(|pair| { !pair.0.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match grown.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { pair.1.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }).collect::<Vec<_>>();
+    }
+}
+
+pub(crate) fn tier_ask<'r, 'r1, 'r2, 'r3, 'r4>(names: &'r winnow_grammar::InternerContext, aliases: &'r1 collections::BTreeMap<String, String>, library: &'r2 Ledger, methods: &'r3 MethodIndex, beside: &'r4 TierBeside) -> TierAsk<'r, 'r1, 'r2, 'r3, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4> { TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beside_texts: &beside.texts, beside_bytes: &beside.bytes, beneath: &beside.beneath, members: &beside.members, code_fields: &beside.code_fields } }
 
 pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
     let files = vec![file];
-    TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), beneath: collections::BTreeMap::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
+    TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), texts: collections::BTreeSet::new(), bytes: collections::BTreeSet::new(), beneath: collections::BTreeMap::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -47,7 +77,7 @@ impl nikaia_std::block::DeepSize for TierRefined {
 pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, library: &Ledger, methods: &MethodIndex, beside: &TierBeside) -> TierRefined {
     tier_separate_repeated_ids(program);
     tier_comptime_text_is_a_view(program, names);
-    let ask = TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beneath: &beside.beneath, members: &beside.members, code_fields: &beside.code_fields };
+    let ask = tier_ask(names, aliases, library, methods, beside);
     let decided = text_tiers(&program, &ask);
     let handed = tier_hand_back(program, names, &beside.fills, &decided.tiers);
     let mut refined = TierRefined { viewed_arms: decided.viewed_arms.copy_owned(), given_pushes: decided.given_pushes.copy_owned(), grown_lets: decided.grown_lets.copy_owned(), dropped_views: decided.dropped_views.copy_owned(), refused_moves: decided.refused_moves.copy_owned(), hole_wraps: collections::BTreeMap::new(), said: None, views: handed.copy_owned() };
@@ -103,11 +133,13 @@ pub fn tier_hole_wrapped(hole: &Expr, wraps: &[(i64, winnow_grammar::Symbol)]) -
     wrapped
 }
 
+#[inline(always)]
 pub(crate) fn tier_separate_repeated_ids(program: &mut Program) {
     let mut job = tier_job(TIER_IDS);
     for item in program.items.iter_mut() { tier_walk_item(&mut (*item).node, &mut job); }
 }
 
+#[inline(always)]
 pub(crate) fn tier_comptime_text_is_a_view(program: &mut Program, names: &winnow_grammar::InternerContext) {
     let mut job = tier_job(TIER_COMPTIME);
     job.text = Some(names.intern_string("String"));

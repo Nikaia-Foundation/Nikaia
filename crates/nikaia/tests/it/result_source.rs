@@ -198,17 +198,6 @@ fn trait_decl_is_accepted() {
     let source = r#"trait Chooses {
     fn choose(a: ref String, b: ref String) -> ref String
 }
-
-// --- the one behaviour change the owner has not confirmed -----------------------
-
-/// **OPEN POINT of the review of #580, kept apart so it can be reverted.**
-///
-/// `fn longest(a: String, b: String) -> ref String` compiled before D25: two
-/// parameters lowered as views (ADR-tether-v1 D24) shared one lifetime in the
-/// emitter, which is the union tethering D25 rejects, while the same function
-/// written with `ref` was refused. D25 as written refuses both. The owner has
-/// not yet confirmed that a program that compiled is refused; to keep it, delete
-/// this test and make D24 parameters count only when written `ref`.
 "#;
     let found = result_findings(source);
     assert!(found.is_empty(), "{found:#?}");
@@ -232,10 +221,6 @@ fn plain_string_longest_is_accepted_since_adr353() {
     }
     return ref b
 }
-
-// --- the lowering and the ledger: #580 steps 5 and 6 ---------------------------
-
-/// The signature names the lifetime on the source only.
 "#;
     let found = result_findings(source);
     assert!(found.is_empty(), "{found:#?}");

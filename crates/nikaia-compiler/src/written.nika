@@ -191,6 +191,31 @@ fn unary_word(op: ref UnaryOp) -> String {
 	}
 }
 
+/// A pattern's path with the types it writes in brackets
+/// (ADR-generic-enums-v1 D9): `lib::Mode[E]::Back`.
+fn written_pattern_path(
+	names: ref winnow_grammar::InternerContext,
+	path: ref Vec[winnow_grammar::Symbol],
+	args: ref PatternArguments?,
+) -> String {
+	let written = args ?? return path_written(names, path)
+	let types: Vec[String] = written.types.iter().map(fn(ty) { written_type(names, ty) }).collect()
+	let mut out = ""
+	for (at, segment) in path.iter().enumerate() {
+		if at as i64 == written.after {
+			out.push_str(ref f"[{types.join(", ")}]")
+		}
+		if at > 0 {
+			out.push_str("::")
+		}
+		out.push_str(names.resolve(segment))
+	}
+	if written.after == path.len() {
+		out.push_str(ref f"[{types.join(", ")}]")
+	}
+	return out
+}
+
 /// A pattern's path as the source wrote it, with `(…)` or `{ … }` where it
 /// takes a variant apart; a literal, and the alternatives of an `|`, as
 /// written.
@@ -199,9 +224,9 @@ fn written_pattern(
 	pattern: ref MatchPattern,
 ) -> String {
 	return match pattern {
-		MatchPattern::Path(path) => path_written(names, path),
-		MatchPattern::Tuple { path, .. } => f"{path_written(names, path)}(…)",
-		MatchPattern::Named { path, .. } => f"{path_written(names, path)} {{ … }}",
+		MatchPattern::Path(path, args) => written_pattern_path(names, path, args),
+		MatchPattern::Tuple { path, args, .. } => f"{written_pattern_path(names, path, args)}(…)",
+		MatchPattern::Named { path, args, .. } => f"{written_pattern_path(names, path, args)} {{ … }}",
 		MatchPattern::Literal(literal) => written_expression(names, literal),
 		MatchPattern::Or(alternatives) => {
 			let mut parts: Vec[String] = []

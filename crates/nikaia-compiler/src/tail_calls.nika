@@ -253,7 +253,7 @@ fn tail_pattern_names(
 				tail_pattern_names(part, out)
 			}
 		},
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				out.push(segments[0])
 			}

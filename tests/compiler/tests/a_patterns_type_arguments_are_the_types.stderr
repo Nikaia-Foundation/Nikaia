@@ -1,0 +1,65 @@
+error[NK1399]: `Mode` has 1 type parameter, but the pattern `Mode[i64, String]::Back(…)` writes 2.
+   --> tests/a_patterns_type_arguments_are_the_types.nika:23:3
+    |
+ 23 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: A type in a pattern is written as everywhere else, with one argument for each of its parameters.
+    = help: Write one type for each parameter: `Mode[E]`.
+error[NK1399]: `Plain` has no type parameters, but the pattern `Plain[i64] { … }` writes 1.
+   --> tests/a_patterns_type_arguments_are_the_types.nika:23:3
+    |
+ 23 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: A type in a pattern is written as everywhere else, with one argument for each of its parameters.
+    = help: Write `Plain` without brackets.
+error[NK1399]: The type arguments of `Mode::Cut[i64](…)` stand after the variant `Cut`.
+   --> tests/a_patterns_type_arguments_are_the_types.nika:23:3
+    |
+ 23 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: The type has the parameters, and its variants have none of their own.
+    = help: Write them after the type: `Mode[E]::Cut`.
+error[NK1103]: `error` is one of `Mode[String]`, `Mode[i64]`, so the pattern `Mode[bool]::Back(…)` can't match it.
+   --> tests/a_patterns_type_arguments_are_the_types.nika:52:3
+    |
+ 52 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: Over `error`, an arm's pattern names a type that can arrive at this `catch`, or one of its variants.
+    = help: Name a type that can arrive, or `else => …` for the rest.
+error[NK1151]: This `match` doesn't handle `Mode[String]::Cut`.
+   --> tests/a_patterns_type_arguments_are_the_types.nika:61:3
+    |
+ 61 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: A `match` has to handle every case, so that adding a variant to a type shows you every place that needs to know.
+    = help: Add an arm for it, or `else => …` for everything else.
+error[NK1103]: The value is a `Mode[i64]`, so the pattern `Mode[String]::Back(…)` can't match it.
+   --> tests/a_patterns_type_arguments_are_the_types.nika:70:3
+    |
+ 70 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: Two types with other arguments are two types, also where the name is the same.
+    = help: Write the arguments of the value's type, or leave the brackets out: the value's type gives them.
+error[NK1103]: The value is a `Mode[i64]`, so the pattern `Mode[String]::Back(…)` can't match it.
+   --> tests/a_patterns_type_arguments_are_the_types.nika:78:2
+    |
+ 78 | 	let first = match mode {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Two types with other arguments are two types, also where the name is the same.
+    = help: Write the arguments of the value's type, or leave the brackets out: the value's type gives them.
+error[NK1103]: The pattern `Slow[i64]` names a type and no value of it.
+   --> tests/a_patterns_type_arguments_are_the_types.nika:82:2
+    |
+ 82 | 	return match slow {
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Only a `match` over `error` takes a type by its name alone.
+    = help: Take a struct apart with `Slow[i64] { .. }`, or name a variant of an `enum`.
+8 type errors

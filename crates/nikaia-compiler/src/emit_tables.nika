@@ -444,10 +444,19 @@ fn emit_tables_prelude_taken(units: ref Vec[ParsedView]) -> collections::BTreeSe
 }
 
 /// The types the units declare an `impl Error for …` for (`declared_errors`).
-fn emit_tables_declared_errors(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+pub fn emit_tables_declared_errors(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for unit in units {
 		out.extend(declared_errors(unit.words, unit.items))
+	}
+	return out
+}
+
+/// The types of the units with a bound on a parameter (`bounded_types`).
+pub fn emit_tables_bounded_types(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for unit in units {
+		out.extend(bounded_types(unit.words, unit.items))
 	}
 	return out
 }

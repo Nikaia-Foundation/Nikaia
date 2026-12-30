@@ -76,7 +76,7 @@ pub(crate) fn trimmed_len(c: &[scalar], to: i64) -> i64 {
     end
 }
 
-pub(crate) fn parses_further(input: &str, past: i64, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> bool {
+pub(crate) fn parses_further(input: &str, past: i64, stops_at: impl ::core::ops::FnOnce(&str) -> i64) -> bool {
     let stop = stops_at(input);
     stop < 0 || stop > past
 }
@@ -223,7 +223,7 @@ pub(crate) fn alternatives_grouped(c: &[scalar], at: i64) -> Option<String> {
     Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = rest, __nikaia_f2 = action] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "({} | {}) -> {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))
 }
 
-pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Option<String> {
+pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: impl ::core::ops::FnOnce(&str) -> i64) -> Option<String> {
     if !last_line_to(c, at).trim().is_empty() || unclosed_bracket(before) >= 0 { return None; }
     let mut end = at;
     while end < c.len() as i64 && *(&c[nikaia_std::index::at(end)]) != '\n' { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
@@ -235,11 +235,11 @@ pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mu
     }
     let constant = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rest] 9 + nikaia_std::block::room(__nikaia_f0), "comptime {}", __nikaia_f0);
     let changed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = upto(c, at), __nikaia_f1 = constant, __nikaia_f2 = slice(c, end, c.len() as i64)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-    if !parses_further(&changed, at + constant.as_bytes().len() as i64, &mut *stops_at) { return None; }
+    if !parses_further(&changed, at + constant.as_bytes().len() as i64, stops_at) { return None; }
     Some(constant)
 }
 
-pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at: i64, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Option<String> {
+pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at: i64, stops_at: impl ::core::ops::FnOnce(&str) -> i64) -> Option<String> {
     if !has_found { return None; }
     let token = nikaia_std::block::Text::from(found.to_string());
     let mut listed = false;
@@ -260,7 +260,7 @@ pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at:
         placed = unsafe { nikaia_std::proven::add::<i64>(placed, 1) };
     }
     with_a_name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = with_a_name, __nikaia_f1 = slice(c, at + width, c.len() as i64)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
-    if parses_further(&with_a_name, at + width, &mut *stops_at) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = token] 58 + nikaia_std::block::room(__nikaia_f0), "`{}` is a reserved word, so it can't be used as a name here.", __nikaia_f0)); }
+    if parses_further(&with_a_name, at + width, stops_at) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = token] 58 + nikaia_std::block::room(__nikaia_f0), "`{}` is a reserved word, so it can't be used as a name here.", __nikaia_f0)); }
     None
 }
 

@@ -166,7 +166,7 @@ pub(crate) fn dotted_field(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn variants_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, out: &mut collections::BTreeSet<String>) {
     match pattern {
-        MatchPattern::Path(path) => { a_last_segment(world, path, out); },
+        MatchPattern::Path(path, ..) => { a_last_segment(world, path, out); },
         MatchPattern::Tuple { path, .. } => { a_last_segment(world, path, out); },
         MatchPattern::Named { path, .. } => { a_last_segment(world, path, out); },
         MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { variants_named(world, alternative, out); } },

@@ -85,7 +85,7 @@ pub(crate) fn kind_a_count_fits(folded: Option<&CheckConstant>, room: Option<i64
 
 pub(crate) fn kind_names_a_variant(pattern: &MatchPattern) -> bool {
     match pattern {
-        MatchPattern::Path(path) => path.len() >= 2,
+        MatchPattern::Path(path, ..) => path.len() >= 2,
         MatchPattern::Tuple { path, .. } => path.len() >= 2,
         MatchPattern::Named { path, .. } => path.len() >= 2,
         _ => false,
@@ -104,7 +104,7 @@ pub(crate) fn kind_names_a_value_of_the_inner(pattern: &MatchPattern) -> bool {
 pub(crate) fn kind_some_or_none(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Option<&'static str> {
     match pattern {
         MatchPattern::Tuple { path, .. } => { if path.len() == 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "Some" { return Some("Some"); } },
-        MatchPattern::Path(path) => { if path.len() == 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "None" { return Some("None"); } },
+        MatchPattern::Path(path, ..) => { if path.len() == 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "None" { return Some("None"); } },
         MatchPattern::Or(alternatives) => {
             for alternative in alternatives.iter() {
                 let found = kind_some_or_none(world, alternative);
@@ -294,7 +294,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_type_that_cannot_arrive(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
         let mut members: Vec<String> = vec![];
-        for member in several_errors_of(on) {
+        let arriving = several_errors_of(on);
+        for member in arriving.iter() {
             let named = without_arguments(&member.text());
             if !nikaia_std::list::contains(&members, &named) { members.push(named); }
         }
@@ -308,11 +309,22 @@ impl CheckState {
         let known = self.kind_of_the_matched(on).is_some();
         for arm in arms.iter() {
             let mut whole = self.types_named_whole(world, &arm.pattern);
-            if whole.is_empty() && !known { whole.push(match self.a_struct_pattern_names(world, &arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+            if whole.is_empty() && !known {
+                match self.a_struct_pattern_names(world, &arm.pattern) {
+                    None => { },
+                    Some(each) => { whole.push(each); },
+                }
+            }
             whole.retain(|each| { !nikaia_std::list::contains(&members, &each) });
-            let named = match whole.first() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            #[allow(unused_mut)] let mut could: Vec<String> = members.copy_owned();
+            let mut named = nikaia_std::block::Text::from(nikaia_std::index::or(whole.first(), || "").to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut could = could;
+            if named == "" {
+                if arriving.is_empty() { continue; }
+                named = match check_pattern_cannot_arrive(world, &arriving, &arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                could = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arriving.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |member| { pattern_type_text(member) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            }
             let written = written_expression(world.words, value);
-            let shown = if members.len() == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&members, (0) as usize) }] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(members.join("`, `"))] 9 + nikaia_std::block::room(__nikaia_f0), "one of `{}`", __nikaia_f0) };
+            let shown = if could.len() == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(could.join(""))] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(could.join("`, `"))] 9 + nikaia_std::block::room(__nikaia_f0), "one of `{}`", __nikaia_f0) };
             self.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = shown, __nikaia_f2 = named] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is {}, so the pattern `{}` can't match it.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("Over `error`, an arm's pattern names a type that can arrive at this `catch`, or one of its variants.")], Some(String::from("Name a type that can arrive, or `else => …` for the rest."))));
             return;
         }
@@ -351,7 +363,7 @@ impl CheckState {
             MatchPattern::Literal(literal) => { return kind_a_literal_misfit(literal, kind); },
             MatchPattern::Range { start, .. } => { return kind_a_literal_misfit(start, kind); },
             MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { if self.kind_a_misfit(world, alternative, kind) { return true; } } },
-            MatchPattern::Path(path) => { return self.kind_a_variant_misfit(world, path, kind); },
+            MatchPattern::Path(path, ..) => { return self.kind_a_variant_misfit(world, path, kind); },
             MatchPattern::Tuple { path, .. } => { return self.kind_a_variant_misfit(world, path, kind); },
             MatchPattern::Named { path, .. } => {
                 let named = self.a_struct_pattern_names(world, pattern);
@@ -451,7 +463,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn kind_an_undeclared_call(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Option<String> {
         match pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 if path.len() == 1 {
                     let name = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
                     if !self.enums.contains_key(nikaia_std::index::as_text(&name)) && !self.structs.contains_key(nikaia_std::index::as_text(&name)) { return Some(name); }

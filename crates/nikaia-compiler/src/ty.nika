@@ -2175,6 +2175,10 @@ pub struct FnContract {
 	/// body with `keeps`, and written to the ledger for the callers in
 	/// another package.
 	pub copies_whole: Vec[String],
+	/// **The code parameters it runs at most once** (`once`, Part III 13.5,
+	/// ADR-lambdas-v2 D1): a lambda handed to one may give away what it
+	/// captures. Absent, it may run it more than once.
+	pub once: Vec[String],
 	/// **The result looks into nothing the call was given** (`returns = []`,
 	/// ADR-body-steps-v1 D4): a claim, where an entry without `returns` whose
 	/// result can look into something has not said into what.
@@ -2182,8 +2186,9 @@ pub struct FnContract {
 	/// **The method's result points only into what its receiver views**
 	/// (ADR-views-v5 D5, #5897), never into the receiver itself: `rest(self)`
 	/// of a struct over a `text::Cursor`. A caller may change the receiver
-	/// while it holds the result. Worked out from the body with `keeps`, and
-	/// written to the ledger for the callers in another package.
+	/// while it holds the result. A function's `mut` parameter is meant the same
+	/// way (#5899), the one `borrows` names. Worked out from the body with
+	/// `keeps`, and written to the ledger for the callers in another package.
 	pub views_through: bool,
 	/// **The parameters its result is a copy of a run of** (ADR-views-v5
 	/// D35, #4059): `t,A,B,K` where the body copies `t[A..<B]` into a list
@@ -2318,6 +2323,10 @@ pub struct FnContract {
 	/// `process::ProcessError` of `throws`. Empty where the Rust around it
 	/// hands out an enum of its own (`io::ReadFailed`).
 	pub throws_sum: Vec[String],
+	/// **The type parameters whose error the function puts into the box**
+	/// (#6290, `boxes = [...]`): its Rust asks `Debug + 'static` of them, and
+	/// a generic caller's of what it binds them to.
+	pub boxes: Vec[String],
 	/// **The step errors after which the walk goes on**
 	/// (ADR-loop-failure-v2 D8, `resumes = [...]`): `Type::Variant` names of a
 	/// type in `step_throws`, carried into the result's `Ty::Seq`.
@@ -2393,6 +2402,7 @@ impl FnContract {
 			attributes: [],
 			keeps: [],
 			copies_whole: [],
+			once: [],
 			returns_nothing: false,
 			views_through: false,
 			copies_run: [],
@@ -2421,6 +2431,7 @@ impl FnContract {
 			streams: false,
 			step_throws: [],
 			throws_sum: [],
+			boxes: [],
 			resumes: [],
 			consumers: [],
 			requires: [],

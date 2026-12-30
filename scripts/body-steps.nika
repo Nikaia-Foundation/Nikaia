@@ -51,6 +51,13 @@
 // read no body, and lowers the limits; no limit ever rises. A walk is found by
 // its line only: a new one shows as a file that reads the tree.
 //
+// `--check` also refuses a checker of the owners (`owner_check.nika`, D8) that
+// is not a part of its own: one that calls a function or names a type of a
+// source other than the table's (`rows.nika`, `rows_cells.nika`,
+// `rows_run.nika`), and a source that calls a function of the checker other
+// than `owner_check`. What it shares with the computation it could not find
+// wrong. A call is a name before a bracket; a method is found by its type.
+//
 // `--measure` works out E and writes its `measured` line: it lets the toolchain
 // it runs in check the compiler with `std` and every package, each with
 // `--walk` into `target/body-steps/`, and has `tools/check_json.nika --unknown`
@@ -297,6 +304,83 @@ fn steps_has_function(sources: ref Vec[Source], file: String, function: String) 
 		if steps_after(line, "fn ").contains(function) { return true }
 	}
 	return false
+}
+
+// The checker of the owners, and the sources of the table it reads.
+fn steps_checker() -> String {
+	return "owner_check.nika"
+}
+
+fn steps_table() -> Vec[String] {
+	return ["rows.nika", "rows_cells.nika", "rows_run.nika"]
+}
+
+// The name LINE declares for all sources, a function's or a type's; "" for
+// none. What a type declares stands one tab deep and is its own.
+fn steps_declared(line: String) -> String throws {
+	let bare = line.strip_prefix("pub ") ?? line
+	for word in ["fn ", "struct ", "enum ", "trait ", "type "] {
+		let rest = bare.strip_prefix(word) ?? continue
+		return steps_word(rest)
+	}
+	return ""
+}
+
+// The functions LINE calls and the types it names: no methods, no variants.
+fn steps_named(line: String) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	let mut at = 0
+	while at < line.bytes.len() {
+		if !steps_in_word(line, at) {
+			at += 1
+			continue
+		}
+		let word = steps_word(line.bytes[at..].text())
+		let end = at + word.bytes.len()
+		let before = line.bytes[0..<at].text()
+		let own = before.ends_with(".") || before.ends_with("::") || before.ends_with("fn ")
+		let called = end < line.bytes.len() && line.bytes[end] as scalar == '('
+		if !own && (called || steps_capital(word)) { out.push(word) }
+		at = end
+	}
+	return out
+}
+
+// What the checker of the owners shares with the rest of the compiler (D8).
+fn steps_shared(sources: ref Vec[Source]) -> Vec[String] throws {
+	let mut where: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut mine: Vec[String] = []
+	let table = steps_table()
+	for source in sources {
+		if table.contains(source.name) { continue }
+		for line in source.lines {
+			let name = steps_declared(line)
+			if name.is_empty() { continue }
+			if source.name != steps_checker() {
+				where.insert(name, source.name.clone())
+			} else if name != "owner_check" && !steps_capital(name) {
+				mine.push(name)
+			}
+		}
+	}
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for line in steps_lines_of(sources, steps_checker()) {
+		for name in steps_named(line) {
+			let source = where.get(name) ?? continue
+			out.insert(f"{steps_checker()} uses `{name}` of {source}: the checker of the owners shares nothing with what it checks")
+		}
+	}
+	for source in sources {
+		if source.name == steps_checker() || source.name == "owner_check_tests.nika" { continue }
+		for line in source.lines {
+			if !mine.iter().any(fn(name) { line.contains(name) }) { continue }
+			for name in steps_named(line) {
+				if !mine.contains(name) { continue }
+				out.insert(f"{source.name} uses `{name}` of {steps_checker()}: the checker of the owners shares nothing with what it checks")
+			}
+		}
+	}
+	return out.iter().cloned().collect()
 }
 
 // Whether TAIL, what follows a field, writes it.
@@ -809,7 +893,8 @@ fn main() throws {
 		list = steps_read_list()
 		found = steps_found(sources, list)
 	}
-	let faults = steps_faults(found, list)
+	let mut faults = steps_faults(found, list)
+	for fault in steps_shared(sources) { faults.push(fault) }
 	for fault in faults { println(f"body-steps: {fault}") }
 	if mode.is_empty() {
 		steps_print(found, list, sources)

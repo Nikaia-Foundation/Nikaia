@@ -206,7 +206,7 @@ pub(crate) fn grammar_packages_third(path: &[winnow_grammar::Symbol], thirds: &c
     }
 }
 
-pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     if path.is_empty() { return; }
     let head = *unsafe { nikaia_std::proven::read(&path, (0) as usize) };
     if !walk.theirs(head, words) {
@@ -326,7 +326,7 @@ pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_gra
 
 pub(crate) fn grammar_packages_bind(pattern: &MatchPattern, walk: &mut GrammarPackagesWalk) {
     match pattern {
-        MatchPattern::Path(path) => { if path.len() == 1 { walk.bound.push(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }); } },
+        MatchPattern::Path(path, ..) => { if path.len() == 1 { walk.bound.push(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }); } },
         MatchPattern::RestNamed(name) => { let name = *name; walk.bound.push(name); },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { grammar_packages_bind(part, walk); } },
         MatchPattern::List(parts) => { for part in parts.iter() { grammar_packages_bind(part, walk); } },
@@ -336,15 +336,27 @@ pub(crate) fn grammar_packages_bind(pattern: &MatchPattern, walk: &mut GrammarPa
     }
 }
 
+pub(crate) fn grammar_packages_pattern_path(path: &mut Vec<winnow_grammar::Symbol>, args: &mut Option<PatternArguments>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+    let before = path.len() as i64;
+    grammar_packages_path(path, words, &mut *intern, walk);
+    let mut written: PatternArguments = match match args.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    if (path.len() as i64) > before && written.after < path.len() as i64 { written.after = unsafe { nikaia_std::proven::add::<i64>(written.after, 1) }; }
+    for ty in written.types.iter_mut() { grammar_packages_type(&mut *ty, words, &mut *intern, walk); }
+    *args = Some(written);
+}
+
 pub(crate) fn grammar_packages_matched(pattern: &mut MatchPattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     match pattern {
-        MatchPattern::Path(path) => { if path.len() > 1 { grammar_packages_path(&mut *path, words, &mut &mut *intern, walk); } },
-        MatchPattern::Tuple { path, parts } => {
-            grammar_packages_path(&mut *path, words, &mut &mut *intern, walk);
+        MatchPattern::Path(path, args) => { if path.len() > 1 || args.is_some() { grammar_packages_pattern_path(&mut *path, &mut *args, words, &mut &mut *intern, walk); } },
+        MatchPattern::Tuple { path, args, parts } => {
+            grammar_packages_pattern_path(&mut *path, &mut *args, words, &mut &mut *intern, walk);
             for part in parts.iter_mut() { grammar_packages_matched(&mut *part, words, &mut &mut *intern, walk); }
         },
-        MatchPattern::Named { path, fields, .. } => {
-            grammar_packages_path(&mut *path, words, &mut &mut *intern, walk);
+        MatchPattern::Named { path, args, fields, .. } => {
+            grammar_packages_pattern_path(&mut *path, &mut *args, words, &mut &mut *intern, walk);
             for field in fields.iter_mut() { grammar_packages_matched(&mut (*field).pat, words, &mut &mut *intern, walk); }
         },
         MatchPattern::List(parts) => { for part in parts.iter_mut() { grammar_packages_matched(&mut *part, words, &mut &mut *intern, walk); } },

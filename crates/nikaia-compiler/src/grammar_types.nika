@@ -3032,6 +3032,9 @@ fn grammar_types_walk_expr(
 		Expr::Match { value, arms, .. } => {
 			grammar_types_walk_expr(value, words, intern, walk)
 			for mut arm in arms {
+				if walk.putting {
+					grammar_types_put_in_pattern(arm.pattern, words, walk)
+				}
 				grammar_types_walk_maybe(arm.guard, words, intern, walk)
 				grammar_types_walk_expr(arm.body, words, intern, walk)
 			}
@@ -3080,6 +3083,55 @@ fn grammar_types_put_written(
 ) {
 	if ty != null {
 		ty = grammar_types_put(ty, bound, words)
+	}
+}
+
+/// A pattern with the copy's types put into the brackets after a type's name
+/// (ADR-generic-enums-v1 D9).
+fn grammar_types_put_in_pattern(
+	mut pattern: MatchPattern,
+	words: ref winnow_grammar::InternerContext,
+	walk: ref GrammarTypesWalk,
+) {
+	match pattern {
+		MatchPattern::Path(_, args) => grammar_types_put_in_arguments(args, words, walk),
+		MatchPattern::Tuple { args, parts, .. } => {
+			grammar_types_put_in_arguments(args, words, walk)
+			for mut part in parts {
+				grammar_types_put_in_pattern(part, words, walk)
+			}
+		},
+		MatchPattern::Named { args, fields, .. } => {
+			grammar_types_put_in_arguments(args, words, walk)
+			for mut field in fields {
+				grammar_types_put_in_pattern(field.pat, words, walk)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for mut part in parts {
+				grammar_types_put_in_pattern(part, words, walk)
+			}
+		},
+		MatchPattern::Or(parts) => {
+			for mut part in parts {
+				grammar_types_put_in_pattern(part, words, walk)
+			}
+		},
+		else => {},
+	}
+}
+
+fn grammar_types_put_in_arguments(
+	mut args: PatternArguments?,
+	words: ref winnow_grammar::InternerContext,
+	walk: ref GrammarTypesWalk,
+) {
+	let written: PatternArguments = args?.clone() ?? return
+	args = PatternArguments {
+		after: written.after,
+		types: written.types.iter().map(fn(ty) {
+			grammar_types_put(ty, walk.bound, words)
+		}).collect(),
 	}
 }
 

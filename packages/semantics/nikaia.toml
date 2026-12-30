@@ -8,3 +8,6 @@
 [package]
 name = "semantics"
 version = "0.1.0"
+
+[build]
+artifact = "rust-library"

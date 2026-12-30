@@ -2,7 +2,8 @@
 // names in crates/nikaia-std/src (#3647): a parameter the ledger lends (no
 // `keeps`) that the Rust takes whole, one the ledger hands over that the Rust
 // takes as `&T`, code the Rust takes `&mut` (a method written in Nikaia, #3837)
-// where the entry has no `in_nikaia`, or the reverse, and a parameter count or
+// where the entry has no `in_nikaia`, or the reverse, code that Nikaia runs once
+// (`impl FnOnce`) where the entry has no `once`, and a parameter count or
 // name that differs. An entry inferred
 // from a `src/*.nika` module is left to
 // `contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources`, and one
@@ -28,6 +29,7 @@ struct Entry {
 	receiver: bool,
 	returns: String,
 	keeps: Vec[String],
+	once: Vec[String],
 	in_nikaia: bool,
 }
 
@@ -144,7 +146,13 @@ fn param(text: String) -> Param {
 
 // --- The ledger ---------------------------------------------------------
 
-fn entry(key: String, signature: String, keeps: Vec[String], in_nikaia: bool) -> Entry {
+fn entry(
+	key: String,
+	signature: String,
+	keeps: Vec[String],
+	once: Vec[String],
+	in_nikaia: bool,
+) -> Entry {
 	let mut vars: Vec[String] = Vec()
 	let mut rest = signature.clone()
 	if signature.starts_with("[") {
@@ -176,6 +184,7 @@ fn entry(key: String, signature: String, keeps: Vec[String], in_nikaia: bool) ->
 		receiver: receiver,
 		returns: returns.clone(),
 		keeps: keeps,
+		once: once,
 		in_nikaia: in_nikaia,
 	}
 }
@@ -198,15 +207,23 @@ fn ledger_entries(ledger: String) -> Vec[Entry] {
 	let mut key = String()
 	let mut signature = String()
 	let mut keeps: Vec[String] = Vec()
+	let mut once: Vec[String] = Vec()
 	let mut in_nikaia = false
 	for raw in ledger.split("\n") {
 		let line = raw.trim()
 		if line.starts_with("[") {
 			if !key.is_empty() && !signature.is_empty() {
-				out.push(entry(key.clone(), signature.clone(), keeps.clone(), in_nikaia))
+				out.push(entry(
+					key.clone(),
+					signature.clone(),
+					keeps.clone(),
+					once.clone(),
+					in_nikaia,
+				))
 			}
 			signature = String()
 			keeps = Vec()
+			once = Vec()
 			in_nikaia = false
 			let rest = line.strip_prefix("[fn.\"") ?? ""
 			let (name, _) = rest.split_once("\"") ?? ("", "")
@@ -217,9 +234,13 @@ fn ledger_entries(ledger: String) -> Vec[Entry] {
 		if !s.is_empty() { signature = (s.strip_suffix("\"") ?? s).replace("\\\"", "\"") }
 		let k = line.strip_prefix("keeps = ") ?? ""
 		if !k.is_empty() { keeps = words(k) }
+		let o = line.strip_prefix("once = ") ?? ""
+		if !o.is_empty() { once = words(o) }
 		if line == "in_nikaia = true" { in_nikaia = true }
 	}
-	if !key.is_empty() && !signature.is_empty() { out.push(entry(key, signature, keeps, in_nikaia)) }
+	if !key.is_empty() && !signature.is_empty() {
+		out.push(entry(key, signature, keeps, once, in_nikaia))
+	}
 	return out
 }
 
@@ -604,6 +625,13 @@ fn disagreements(e: Entry, f: RustFn, copying: Vec[String]) -> Vec[String] {
 			continue
 		}
 		if p.ty.starts_with("fn(") && e.in_nikaia {
+			// Code it runs at most once goes whole (ADR-lambdas-v2 D2).
+			let whole = r.ty.starts_with("impl ::core::ops::FnOnce(")
+			if whole && e.once.contains(p.name) { continue }
+			if whole {
+				out.push(f"`{e.key}` runs the code `{p.name}` once in its Rust ({f.place}), and std.contracts does not say so: add `once = [\"{p.name}\"]`")
+				continue
+			}
 			out.push(f"`{e.key}` is `in_nikaia` in std.contracts, and its Rust ({f.place}) takes `{r.ty}`")
 			continue
 		}

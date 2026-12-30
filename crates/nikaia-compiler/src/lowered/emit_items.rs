@@ -79,13 +79,31 @@ pub(crate) fn declared_errors(words: &winnow_grammar::InternerContext, items: &[
     out
 }
 
+pub(crate) fn bounded_types(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in items.iter() {
+        match &item.node {
+            Item::Struct { name, generics, .. } => {
+                let name = *name;
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { !generic.bounds.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+            },
+            Item::Enum { name, generics, .. } => {
+                let name = *name;
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { !generic.bounds.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
 pub(crate) fn sum_name(members: &[String]) -> String {
     let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     spelled.reserve_in(members.iter().size_hint().0, nikaia_std::block::place::Block); for member in members.iter() { spelled.push_in(sum_variant(member), nikaia_std::block::place::Block); }
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(spelled.join("__"))] 15 + nikaia_std::block::room(__nikaia_f0), "__NikaiaThrows_{}", __nikaia_f0)
 }
 
-pub(crate) fn sum_variant(member: &str) -> String { nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(member.replace("::", "_")), &"[", &"_of_"), &"]", &"_"), &"(", &"_tuple_"), &")", &"_"), &", ", &"_and_"), &"?", &"_opt"), &" ", &"_") }
+pub(crate) fn sum_variant(member: &str) -> String { nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(member.replace('$', "param_")), &"::", &"_"), &"[", &"_of_"), &"]", &"_"), &"(", &"_tuple_"), &")", &"_"), &", ", &"_and_"), &"?", &"_opt"), &" ", &"_") }
 
 pub(crate) fn variant_slot(owner: &str, variant: &str, at: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = variant, __nikaia_f2 = at] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}#{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
 
@@ -152,7 +170,7 @@ pub(crate) fn member_of(words: &winnow_grammar::InternerContext, declared: &coll
 
 pub(crate) fn match_path(pattern: &MatchPattern) -> Option<Vec<winnow_grammar::Symbol>> {
     match pattern {
-        MatchPattern::Path(path) => { return Some(path.copy_owned()); },
+        MatchPattern::Path(path, ..) => { return Some(path.copy_owned()); },
         MatchPattern::Tuple { path, .. } => { return Some(path.copy_owned()); },
         MatchPattern::Named { path, .. } => { return Some(path.copy_owned()); },
         _ => { },

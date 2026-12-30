@@ -461,6 +461,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		borrowing: borrowing,
 		tethered: tethered,
 		declared_errors: emit_tables_declared_errors(units),
+		bounded_types: emit_tables_bounded_types(units),
 		crossing_candidates: emit_tables_crossing_candidates(units),
 		carries_input: host.carries_input(own_contracts),
 		fold_callees: fold_callees,

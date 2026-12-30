@@ -432,6 +432,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
     }
     if state.a_text_bytes_view(world, value) { return; }
     if !handed_back && state.facts.bytes_cuts.contains(&node_key(value)) { return; }
+    if handed_back && state.flow.lambda_returns.is_empty() && state.a_cut_of_a_lent_bytes(world, value) { return; }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = path, __nikaia_f2 = ty.shown()] 196 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)];
     let copy = check_core_clone_word(&ty);
     let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = copy] 115 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}{}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
@@ -1451,7 +1452,7 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.at_a_std_lambda = false;
     let first = if !frame.is_empty() { unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id } else { -1 };
     let depth = state.scope.len() as i64;
-    state.repeats.push(CheckRepeats::a_lambda(depth));
+    state.repeats.push(CheckRepeats::a_lambda(depth, promised.once));
     state.scope.push(frame);
     let saved = state.enter_boundary("lambda");
     let outer_handed: Option<CheckHanded> = match state.handed_over.as_ref() {

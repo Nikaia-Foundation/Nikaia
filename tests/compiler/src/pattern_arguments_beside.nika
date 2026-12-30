@@ -1,0 +1,38 @@
+/// Errors with a type parameter and a combinator that takes one of them out of
+/// code handed in (ADR-generic-enums-v1 D9, #6299), for callers in another
+/// file and in another package.
+pub enum BesideMode[E] {
+	Back(E),
+	Cut(E),
+}
+
+impl[E] Error for BesideMode[E] {
+	fn message(self) -> String {
+		return "no match"
+	}
+}
+
+pub struct BesideSlow[E] {
+	pub n: E,
+}
+
+impl[E] Error for BesideSlow[E] {
+	fn message(self) -> String {
+		return "slow"
+	}
+}
+
+/// `null` where `rule` went back with an `E`; every other failure passes on.
+pub fn beside_alternative[O, E](rule: fn() -> O sync throws, _like: E) -> O? sync throws {
+	return rule() catch {
+		match error {
+			BesideMode[E]::Back(_) => null,
+			else => throw error,
+		}
+	}
+}
+
+/// Hands its own parameter on: which `BesideMode` is caught is its caller's.
+pub fn beside_through[K](rule: fn() -> i64 sync throws, like: K) -> i64 sync throws {
+	return beside_alternative(rule, like) ?? 20
+}

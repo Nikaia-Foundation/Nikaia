@@ -1,0 +1,33 @@
+error[NK2737]: The pattern `Mode::Back(…)` doesn't say which `Mode` it takes.
+   --> tests/the_bare_name_over_an_open_set_is_refused.nika:28:3
+    |
+ 28 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: What arrives here is not known before the call: code handed in can fail with a `Mode` of any type.
+    = help: Write the type's arguments: `Mode[E]::Back(_)`.
+error[NK2737]: The pattern `Slow { … }` doesn't say which `Slow` it takes.
+   --> tests/the_bare_name_over_an_open_set_is_refused.nika:37:3
+    |
+ 37 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: What arrives here is not known before the call: code handed in can fail with a `Slow` of any type.
+    = help: Write the type's arguments: `Slow[K] { … }`.
+error[NK2737]: The pattern `Slow` doesn't say which `Slow` it takes.
+   --> tests/the_bare_name_over_an_open_set_is_refused.nika:46:3
+    |
+ 46 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: What arrives here is not known before the call: code handed in can fail with a `Slow` of any type.
+    = help: Write the type's arguments: `Slow[T]`.
+error[NK2737]: The pattern `Mode::Back(…)` doesn't say which `Mode` it takes.
+   --> tests/the_bare_name_over_an_open_set_is_refused.nika:46:3
+    |
+ 46 | 		match error {
+    |   ^^^^^^^^^^^^^
+    |
+    = note: What arrives here is not known before the call: code handed in can fail with a `Mode` of any type.
+    = help: Write the type's arguments: `Mode[E]::Back(_)`.
+4 other errors

@@ -1852,12 +1852,7 @@ fn check_function_grammar[H: CheckHost](
 						f"{named}::{world.words.resolve(rule.name)}#{alt_at - 1}",
 					)
 					let met: CheckGuarded = state.flow.guarded?.clone()
-						?? CheckGuarded {
-							fallible: true,
-							unanswered: true,
-							thrown: collections::BTreeSet(),
-							unnamed_fatal: false,
-						}
+						?? CheckGuarded::nothing() with { fallible: true, unanswered: true }
 					state.flow.guarded = outer_guarded
 					fails.push(met.fallible || met.unanswered)
 					state.inside_an_action = outer_action

@@ -1546,6 +1546,7 @@ fn check_core_call_on_failed_through(
 			guarded.unanswered = guarded.unanswered || seen.unanswered
 			guarded.unnamed_fatal = guarded.unnamed_fatal || seen.unnamed_fatal
 			guarded.thrown.extend(seen.thrown.clone())
+			guarded.fails_beside(seen.fails_once, seen.fails_twice)
 			state.flow.guarded = guarded
 		}
 	}
@@ -3252,7 +3253,8 @@ fn check_core_call_on_described[H: CheckHost](
 		// **A caller replaces `from(p)` with what it passed** (ADR-351 D4),
 		// as at a function's call.
 		if contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
-			let given = check_core_call_from_given(state, world, host, contract, args)
+			let given = check_core_call_from_given(state, world, host, contract, args, node)
+			check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
 			state.may_fail_here(world, host, key, given, span)
 			check_core_call_from_newly(state, world, host, contract, args, span)
 		} else {
@@ -3452,7 +3454,7 @@ fn check_core_call_on_described[H: CheckHost](
 	let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
 	let outer_caught = state.flow.caught
 	if through.len() > 0 {
-		state.flow.guarded = CheckGuarded::nothing()
+		state.flow.guarded = CheckGuarded::within(outer_guarded)
 		state.flow.last_lambda_fails = false
 		// **A step that hands back a walk fails where the walk is taken**
 		// (ADR-loop-failure-v2 D1), not here: the lambda's failure is the walk's.
@@ -3496,7 +3498,17 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.extended_by = outer_extended
 	if feeds {
 		let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
-		check_core_call_feed_params(state, world, host, key, contract, args, frame)
+		check_core_call_feed_params(
+			state,
+			world,
+			host,
+			key,
+			contract,
+			args,
+			frame,
+			node,
+			true,
+		)
 	}
 	// **An open number's method is the one of the type its argument has**
 	// (ADR-285 D2, #4126): from here on the call is `u8::wrapping_add`, and
@@ -3893,6 +3905,7 @@ fn check_core_call_on_described[H: CheckHost](
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
 	check_core_call_on_weighed_through(state, key, bound)
 	if joined_set == null && check_errors_are_bound(world, key, contract) {
+		check_arguments_thrown_literals(state, contract, args, bound)
 		check_errors_bound(state, key, node, bound, true)
 		if state.flow.guarded != null {
 			let mut guarded = state.flow.guarded?.clone() ?? CheckGuarded::nothing()

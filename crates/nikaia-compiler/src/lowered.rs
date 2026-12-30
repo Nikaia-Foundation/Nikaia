@@ -1201,6 +1201,17 @@ mod check_parts_lowered {
 pub use check_parts_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_pattern_arguments_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_pattern_arguments.rs");
+}
+#[allow(unused_imports)]
+pub use check_pattern_arguments_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_patterns_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2752,6 +2763,17 @@ mod node_numbers_lowered {
 pub use node_numbers_lowered::*;
 
 #[allow(unsafe_code)]
+mod once_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/once.rs");
+}
+#[allow(unused_imports)]
+pub use once_lowered::*;
+
+#[allow(unsafe_code)]
 mod one_variant_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2772,6 +2794,39 @@ mod order_lowered {
 }
 #[allow(unused_imports)]
 pub use order_lowered::*;
+
+#[allow(unsafe_code)]
+mod owner_check_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owner_check.rs");
+}
+#[allow(unused_imports)]
+pub use owner_check_lowered::*;
+
+#[allow(unsafe_code)]
+mod owner_check_tests_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owner_check_tests.rs");
+}
+#[allow(unused_imports)]
+pub use owner_check_tests_lowered::*;
+
+#[allow(unsafe_code)]
+mod owner_report_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owner_report.rs");
+}
+#[allow(unused_imports)]
+pub use owner_report_lowered::*;
 
 #[allow(unsafe_code)]
 mod package_graph_lowered {
@@ -3824,7 +3879,7 @@ pub mod assets {
 }
 pub mod ast {
     #[allow(unused_imports)]
-    pub use super::{Span, Spanned, Attribute, Program, Item, Block, Stmt, Expr, id_of, fresh_id, FPart, Type, ExternMember, OpaqueType, Code, EnumVariant, VariantFields, SelectArm, MatchArm, PatternField, MatchPattern, GenericParam, FixedType, TraitMethod, FnArg, ConfigArg, ConfigParam, FieldDef, FieldDefault, AsmBinding, FieldInit, UnaryOp, BinaryOp, GrammarDef, GrammarRule, FrameAttr, GrammarAlt, Pattern, GrammarMember, GrammarArm, Repeat, FoldSpec, Receiver, FnParams, ConfigZone, LONGEST_SOURCE, offset};
+    pub use super::{Span, Spanned, Attribute, Program, Item, Block, Stmt, Expr, id_of, fresh_id, FPart, Type, ExternMember, OpaqueType, Code, EnumVariant, VariantFields, SelectArm, MatchArm, PatternField, PatternArguments, MatchPattern, GenericParam, FixedType, TraitMethod, FnArg, ConfigArg, ConfigParam, FieldDef, FieldDefault, AsmBinding, FieldInit, UnaryOp, BinaryOp, GrammarDef, GrammarRule, FrameAttr, GrammarAlt, Pattern, GrammarMember, GrammarArm, Repeat, FoldSpec, Receiver, FnParams, ConfigZone, LONGEST_SOURCE, offset};
 }
 pub mod boundaries {
     #[allow(unused_imports)]
@@ -4102,6 +4157,7 @@ pub mod check_numbers5 {
 }
 pub mod check_overflow {}
 pub mod check_parts {}
+pub mod check_pattern_arguments {}
 pub mod check_patterns {
     #[allow(unused_imports)]
     pub use super::{check_patterns_bare_ranges};
@@ -4364,10 +4420,13 @@ pub mod emit_state {
     pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitLent, EmitWalk, EmitCopied};
 }
 pub mod emit_stmt {}
-pub mod emit_sums {}
+pub mod emit_sums {
+    #[allow(unused_imports)]
+    pub use super::{BOXED, HELD, ENTERING, boxes_record};
+}
 pub mod emit_tables {
     #[allow(unused_imports)]
-    pub use super::{emit_tables_borrowing_structs_beside, EmitTablesItems, emit_tables_described_maps, emit_tables_lent_elsewhere, emit_tables_package_borrowing};
+    pub use super::{emit_tables_borrowing_structs_beside, EmitTablesItems, emit_tables_declared_errors, emit_tables_bounded_types, emit_tables_described_maps, emit_tables_lent_elsewhere, emit_tables_package_borrowing};
 }
 pub mod emit_tail_adds {
     #[allow(unused_imports)]
@@ -4540,6 +4599,7 @@ pub mod node_numbers {
     #[allow(unused_imports)]
     pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again, NodeNumbersItemAgain, node_numbers_item_again, node_numbers_moved};
 }
+pub mod once {}
 pub mod one_variant {
     #[allow(unused_imports)]
     pub use super::{OvRefusal, ov_expand};
@@ -4547,6 +4607,15 @@ pub mod one_variant {
 pub mod order {
     #[allow(unused_imports)]
     pub use super::{Operation, Accounted, Verdict, verdict, verdict_beside, meeting_status, race_level, streams_in_any_order, group_verdict, group_of, named_by_binding, bound_owner, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
+}
+pub mod owner_check {
+    #[allow(unused_imports)]
+    pub use super::{OwnerLine, OwnerRefused, OwnerWhy, owner_check};
+}
+pub mod owner_check_tests {}
+pub mod owner_report {
+    #[allow(unused_imports)]
+    pub use super::{owner_finding};
 }
 pub mod package_graph {
     #[allow(unused_imports)]
@@ -4833,7 +4902,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_private_structs, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beside_bytes, TextsBeside, tier_texts_asked, tier_texts_lent, tier_texts_by_name, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_private_structs, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4845,7 +4914,7 @@ pub mod threads {
 }
 pub mod throws {
     #[allow(unused_imports)]
-    pub use super::{AS_VALUE, SUPERVISED, throws_supervised, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, edge_callee, bound_edge, bound_errors, error_named, error_type, Thrown, Contribution, raw_sink_error};
+    pub use super::{AS_VALUE, SUPERVISED, throws_supervised, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, handed_place, edge_handing, edge_handed, edge_callee, bound_edge, bound_errors, error_named, error_type, Thrown, Contribution, raw_sink_error};
 }
 pub mod tiers {}
 pub mod toml {
@@ -4956,6 +5025,8 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(manifest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(modules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(owner_check_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(owner_report_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(package_plan_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5025,4 +5096,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "461bef4b0af0139bbccdc795c233b96195f6216f3327ce3e8706f59a6f834bee";
+pub const LOWERED_DIGEST: &str = "2337469e289fa0f3c8f12ac96f01c4b3c705fc6adda69c7c82ca2cc6c3678aa9";

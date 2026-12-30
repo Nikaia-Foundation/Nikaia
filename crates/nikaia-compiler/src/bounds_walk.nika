@@ -1482,6 +1482,7 @@ fn walked_params(args: ref Vec[FnArg], config: ref Vec[ConfigParam]) -> Vec[FnAr
 			mutable: false,
 			is_ref: false,
 			keep: false,
+			once: false,
 			is_comptime: false,
 			maybe_comptime: false,
 			from_param: null,
@@ -17149,7 +17150,7 @@ fn bounding_choice_facts(
 				// more than one segment (`Kind::Size`) binds none.
 				let mut bound: Vec[String] = []
 				match arm.pattern {
-					MatchPattern::Path(segments) => {
+					MatchPattern::Path(segments, ..) => {
 						if segments.len() == 1 {
 							return []
 						}
@@ -19702,7 +19703,7 @@ fn bounding_expr_walked(
 				// call's nullable result, the value it holds, of which what
 				// the callee is found to return holds.
 				match arm.pattern {
-					MatchPattern::Path(segments) => {
+					MatchPattern::Path(segments, ..) => {
 						if segments.len() == 1
 							&& bounding_found_whole(walk, value, context, words) {
 							let name = words.resolve(segments[0]).clone()

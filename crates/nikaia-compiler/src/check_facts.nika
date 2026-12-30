@@ -269,6 +269,14 @@ pub struct CheckFacts {
 	/// (ADR-generic-enums-v1 D8, `bound_edge`), by the called name's node:
 	/// what the errors it throws have for arguments.
 	pub call_edges: collections::BTreeMap[i64, String],
+	/// **The places of what a call hands its callee's code parameters**, by
+	/// its node: the lines `edge_handing` adds to the call's edge.
+	pub handed_code: collections::BTreeMap[i64, String],
+	/// **What a call that is handed code fails with** (ADR-error-sets-1 D1),
+	/// by its node, where the emitter may give it to the callee as a type: each
+	/// piece of code is a closure, a named function or a parameter of the
+	/// function around it. A call without an entry is given the box.
+	pub handed_sets: collections::BTreeMap[i64, Vec[String]],
 	/// **The generic errors, with their arguments, that can arrive at an arm
 	/// of a `match error`** (ADR-generic-enums-v1 D8), by the arm's body: a
 	/// box is opened by its whole type, and the arm names only `Mode`.
@@ -1490,7 +1498,7 @@ pub struct CheckFacts {
 	/// as `&mut *` (`&mut &mut *` where it is `dyn`), `3` one lowered to `Fn`
 	/// as `&mut &*`, `4` any other code `&mut` before the lambda it is written
 	/// as, `5` a lambda a `let` bound, `&mut` itself, `6` a function named, as
-	/// `4`.
+	/// `4`, `7` given away to a parameter run at most once (`FnContract.once`).
 	pub changing_code_args: collections::BTreeMap[i64, i64],
 	pub sync_functions_run_async: collections::BTreeMap[i64, i64],
 	/// A declared function that throws, named where a parameter of a
@@ -1911,6 +1919,15 @@ pub struct CheckFacts {
 	/// the callee, the callee's parameter, and the caller's parameter in the
 	/// type it is bound to. Where the callee weighs it, the caller does.
 	pub weighed_through: collections::BTreeMap[String, collections::BTreeSet[(String, String, String)]],
+	/// **The generic errors thrown in code that fails through a function
+	/// value**, whose failure travels in the box (#6290), by the function
+	/// around it: `Slow[$E]`, as `thrown_types` names one; and the parameters
+	/// (`$E`) of an error a pattern takes out of such a box
+	/// (ADR-generic-enums-v1 D9).
+	pub boxed_errors: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// The calls there whose callee's errors the call binds, as `bound_edge`
+	/// writes one: what they fail with is known once the sets are.
+	pub boxed_calls: collections::BTreeMap[String, collections::BTreeSet[String]],
 	pub settle_lets: collections::BTreeMap[i64, bool],
 	pub lent_lets: collections::BTreeSet[i64],
 	pub lent_returns: collections::BTreeSet[i64],
@@ -1984,7 +2001,9 @@ pub struct CheckFacts {
 	pub lent_cut_names: collections::BTreeSet[i64],
 	/// The reads of a struct's field that is a view of a `Bytes`: a run of
 	/// bytes somebody else keeps, so a cut of it kept is copied, as one of
-	/// a lent `Bytes` is (ADR-views-v5 D5, D35, #3932).
+	/// a lent `Bytes` is (ADR-views-v5 D5, D35, #3932). So are the calls
+	/// that hand such a view back, and the reads, at a cut, of a name in
+	/// `lent_cut_names` (D8, #6265).
 	pub lent_bytes_fields: collections::BTreeSet[i64],
 	/// **The uses of a given name where its text leaves** (returned, pushed,
 	/// stored in a place, the body's last value): the emitter shrinks the
@@ -2278,6 +2297,8 @@ impl CheckFacts {
 			with_types: collections::BTreeMap(),
 			thrown_types: collections::BTreeMap(),
 			call_edges: collections::BTreeMap(),
+			handed_code: collections::BTreeMap(),
+			handed_sets: collections::BTreeMap(),
 			caught_arms: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
 			walks_fields: collections::BTreeMap(),
@@ -2756,6 +2777,8 @@ impl CheckFacts {
 			settle_fns: collections::BTreeMap(),
 			weighed: collections::BTreeMap(),
 			weighed_through: collections::BTreeMap(),
+			boxed_errors: collections::BTreeMap(),
+			boxed_calls: collections::BTreeMap(),
 			settle_lets: collections::BTreeMap(),
 			lent_lets: collections::BTreeSet(),
 			lent_returns: collections::BTreeSet(),

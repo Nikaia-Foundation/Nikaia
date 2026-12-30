@@ -1494,13 +1494,13 @@ fn parts_pattern(
 	mut bound: collections::BTreeSet[String],
 ) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			// A bare name is the value itself.
 			if segments.len() == 1 {
 				parts_named(walk, words.resolve(segments.first() ?? return), on, roots, env, bound)
 			}
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			let mut inside = parts_within(on, !path.is_empty())
 			// **A type taken apart**: what a list, a map or an option is of is
 			// smaller, and a struct's name hands no part out, since its fields
@@ -2141,7 +2141,7 @@ fn parts_expr(
 				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 				parts_pattern(walk, arm.pattern, on, lent, kind, words, inside, bound)
 				match arm.pattern {
-					MatchPattern::Path(segments) => {
+					MatchPattern::Path(segments, ..) => {
 						if segments.len() == 1 {
 							let found = seen_value(
 								walk,

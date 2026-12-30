@@ -26,6 +26,37 @@ fn check_errors_are_bound(
 	return !signature_type_variables(signature).is_empty()
 }
 
+/// **The node a guarded call's own failure is filed under**: a call's by what
+/// it calls, a method's by its receiver, as `check_errors_bound` is given it.
+/// One through `?.` is inside the option it is reached through (#5063), so it
+/// leaves as a nested call does.
+fn check_fails_as_a_whole(guarded: ref Expr) -> i64 sync {
+	return match guarded {
+		Expr::Call { func, .. } => node_key(func),
+		Expr::MethodCall { receiver, .. } => node_key(receiver),
+		else => node_key(guarded),
+	}
+}
+
+/// **Whether the failure of `node` leaves in the box** (#6290): in a lambda's
+/// body, where no `catch` in it holds the failure, and inside what a `catch`
+/// guards, the guarded expression itself not counted
+/// (`emit_catch_nests_a_failure`).
+fn check_fails_in_the_box(state: ref CheckState, node: i64) -> bool sync {
+	let caught = state.handed_over?.caught ?? true
+	let at = state.flow.guarded?.at ?? 0
+	return !caught || (at != 0 && at != node)
+}
+
+/// **A call that fails with a parameter of the function around it leaves in
+/// the box** (#6290): the function's own `boxes` follow the callee's.
+fn check_errors_boxed(mut state: CheckState, edge: String) sync {
+	let current = state.current?.clone() ?? return
+	state.facts.boxed_calls.entry(current).or_insert_with(fn() {
+		collections::BTreeSet()
+	}).insert(edge.clone())
+}
+
 /// **What a call binds, filed for the sets of the function around it**
 /// (`bound_edge`): as a method's where `as_a_method`, else by the call's
 /// node.
@@ -40,10 +71,37 @@ fn check_errors_bound(
 	for (name, _) in state.type_parameters {
 		own.insert(name.clone())
 	}
-	let edge = bound_edge(key, bound, own)
+	let handed = state.facts.handed_code.get(node) ?? ""
+	let edge = f"{bound_edge(key, bound, own)}{handed}"
+	if edge.contains("$") {
+		if check_fails_in_the_box(state, node) {
+			check_errors_boxed(state, edge)
+		} else if state.flow.guarded != null {
+			let held: CheckGuarded? = state.flow.guarded?.clone()
+			let mut guarded = held ?? CheckGuarded::nothing()
+			guarded.whole = edge.clone()
+			state.flow.guarded = guarded
+		}
+	}
+	check_errors_filed(state, key, node, edge, as_a_method)
+}
+
+/// **The edge of one call, filed for the sets** of the function around it and
+/// of the code around it that is handed on.
+fn check_errors_filed(
+	mut state: CheckState,
+	key: String,
+	node: i64,
+	edge: String,
+	as_a_method: bool,
+) sync {
 	if !as_a_method {
-		state.facts.call_edges.insert(node, edge)
-		return
+		state.facts.call_edges.insert(node, edge.clone())
+		// A lambda's call of a function is named by its key alone, which says
+		// nothing of what the call hands on.
+		if !state.facts.handed_code.contains_key(node) {
+			return
+		}
 	}
 	let mut i = 0
 	while i < state.stored_frames.len() as i64 {
@@ -51,6 +109,9 @@ fn check_errors_bound(
 			collections::BTreeSet()
 		}).insert(edge.clone())
 		i += 1
+	}
+	if !as_a_method {
+		return
 	}
 	let current = state.current?.clone() ?? return
 	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
@@ -254,6 +315,7 @@ impl CheckState {
 				let held: CheckGuarded? = self.flow.guarded?.clone()
 				let mut guarded = held ?? CheckGuarded::nothing()
 				guarded.fallible = true
+				guarded.fails_beside(true, false)
 				for error in contract.fails_with {
 					// One whose arguments the call has yet to bind is added
 					// where it has.

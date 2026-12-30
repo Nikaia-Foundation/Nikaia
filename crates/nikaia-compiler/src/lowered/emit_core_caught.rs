@@ -58,7 +58,7 @@ pub(crate) fn emit_caught_reads<'r>(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn emit_caught_binds(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, pattern: &MatchPattern) -> bool {
     match pattern {
-        MatchPattern::Path(parts) => parts.len() == 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) == name,
+        MatchPattern::Path(parts, ..) => parts.len() == 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) == name,
         MatchPattern::RestNamed(symbol) => { let symbol = *symbol; emit_text(world, symbol) == name },
         MatchPattern::Tuple { parts, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_caught_binds(world, name, part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         MatchPattern::List(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_caught_binds(world, name, part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
@@ -343,7 +343,7 @@ impl EmitState {
         let mut name: String = String::from("error");
         match &arm.pattern {
             MatchPattern::Otherwise => { },
-            MatchPattern::Path(parts) => {
+            MatchPattern::Path(parts, ..) => {
                 if parts.len() != 1 { return None; }
                 name = emit_text(world, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
             },

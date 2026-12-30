@@ -244,7 +244,7 @@ pub(crate) fn a_method_buffer(method: &str, receiver: &Expr) -> Buffer {
     Buffer::None
 }
 
-pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Buffer {
+pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Buffer {
     let name = match func {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
         Expr::Path(segments, _) => unaliased(&joined_segments(segments, asked.names)),
@@ -526,7 +526,7 @@ pub(crate) fn tether_test_fn(words: &winnow_grammar::InternerContext, name: &str
         let call = Expr::Call { func: nikaia_std::block::Boxed::new(called), args: vec![], config: vec![], id: node_id::NodeId::fresh() };
         stmts.push(Spanned { node: Stmt::Expr(call), span: Span::nowhere(), doc: None, attributes: vec![] });
     }
-    let args: Vec<FnArg> = vec![FnArg { name: words.intern_string(param), ty: text, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::nowhere(), attributes: vec![] }];
+    let args: Vec<FnArg> = vec![FnArg { name: words.intern_string(param), ty: text, mutable: false, is_ref: false, keep: false, once: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::nowhere(), attributes: vec![] }];
     let item = Item::Fn { name: Some(words.intern_string(name)), generics: vec![], receiver: None, args, config: vec![], spread: None, ret_type, body: Block { stmts }, is_sync: false, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] };
     Spanned { node: item, span: Span::nowhere(), doc: None, attributes: vec![] }
 }

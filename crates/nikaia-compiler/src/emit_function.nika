@@ -560,6 +560,12 @@ impl EmitState {
 		return c.borrows.clone()
 	}
 
+	/// Whether the result points only into what a parameter views.
+	fn emit_fn_views_through(ref self, key: String) -> bool {
+		let c = self.own_contracts.functions.get(key) ?? return false
+		return c.views_through
+	}
+
 	fn emit_fn_returns(ref self, key: String) -> String? {
 		let c = self.own_contracts.functions.get(key) ?? return null
 		return c.returns.clone()
@@ -811,7 +817,9 @@ impl EmitState {
 		for each in visited_in_block(body) {
 			match each {
 				Expr::MethodCall { method, args, .. } => {
-					if !args.iter().any(fn(a) { emit_rooted_at(world.words, world.items, a, param) }) {
+					if !args.iter().any(fn(a) {
+						emit_rooted_at(world.words, world.items, a, param)
+					}) {
 						continue
 					}
 					for key in method_keys(world.own_methods, world.words.resolve(method)) {
@@ -827,7 +835,9 @@ impl EmitState {
 					match func {
 						Expr::Variable(callee, _) => {
 							if params.iter().any(fn(p) { p.name == callee })
-								&& args.iter().any(fn(a) { emit_rooted_at(world.words, world.items, a, param) }) {
+								&& args.iter().any(fn(a) {
+									emit_rooted_at(world.words, world.items, a, param)
+								}) {
 								return true
 							}
 						},
@@ -1130,6 +1140,20 @@ impl EmitState {
 										&& !own_text
 										&& (lent || changed) {
 										inner_views.push(args[one].name)
+									}
+								} else if carrying.len() > 1
+									&& receiver == null
+									&& self.emit_fn_views_through(key) {
+									// **One changed parameter the result reads past
+									// beside others that hold views** (#5899): the
+									// ledger says every way out is text of what it
+									// views (`keeps_views_through`), so it is over
+									// `'a` as one alone is, and not over its loan.
+									let from = self.emit_fn_borrows(key) ?? []
+									for each in args {
+										if from.contains(emit_text(world, each.name)) {
+											inner_views.push(each.name)
+										}
 									}
 								} else if carrying.len() > 1 {
 									// **Several lent parameters that hold views**
@@ -1941,6 +1965,8 @@ impl EmitState {
 						let runs = !self.emit_fn_keeps(key, pname)
 						let held = walk.code_parameter_runs
 						walk.code_parameter_runs = runs
+						let passes = self.passes_in(world, key, pname)
+						walk.code_parameter_fails = if passes { HELD.clone() } else { "" }
 						let inside = walk.in_parameter
 						walk.in_parameter = true
 						let mut position = how
@@ -2000,6 +2026,16 @@ impl EmitState {
 							let bound = (spelled.strip_prefix("impl ") ?? "").clone()
 							spelled = f"dyn {bound}"
 						}
+						// **Code run at most once is given to the function**
+						// (ADR-lambdas-v2 D2): `impl FnOnce`.
+						if runs
+							&& ty.code != null
+							&& !ty.is_nullable
+							&& !on_a_cycle
+							&& self.emit_fn_code_once(key, pname) {
+							spelled = emit_fn_code_that_runs_once(spelled)
+							reference = ""
+						}
 						// **Code run one call at a time changes what it
 						// captures** (ADR-views-v5 D17), whoever calls:
 						// `&mut impl FnMut`, `&mut impl AsyncFnMut`. Code run
@@ -2025,6 +2061,7 @@ impl EmitState {
 						}
 						walk.in_parameter = inside
 						walk.code_parameter_runs = held
+						walk.code_parameter_fails = ""
 					}
 					// **A `String` the body only reads is a `&str`**
 					// (ADR-text-representation-v2 D5), a list a slice, a `Bytes` a `&[u8]`
@@ -2218,6 +2255,11 @@ impl EmitState {
 				for each in open {
 					declared.push(each.clone())
 				}
+				// **What the code it is handed fails with** (#6300): the one
+				// hidden type parameter its caller settles.
+				if !self.passing_params(world, key).is_empty() {
+					declared.push(f"{HELD}: nikaia_std::error::Held")
+				}
 				if has_kept && emit_is_kept(kept_lt) {
 					// **What the body made and what it was lent, kept in one
 					// place** (#5128, ADR-tether-v1 D9, D27): the place views
@@ -2318,7 +2360,10 @@ impl EmitState {
 								result = EmitLifetimes::Static
 							} else if !inner_views.is_empty() || self_views {
 								result = EmitLifetimes::Named
-							} else if emit_is_elided(lifetimes) && receiver == null && publishes_either && !lifetimes_of_args {
+							} else if emit_is_elided(lifetimes)
+								&& receiver == null
+								&& publishes_either
+								&& !lifetimes_of_args {
 								// **A published parameter's `'e` is the one
 								// lifetime there is** (ADR-text-representation-v2 D23).
 								result = EmitLifetimes::Each
@@ -2474,6 +2519,19 @@ impl EmitState {
 				for each in weighed {
 					if !substitutes || walk.specialised_for(each) == null {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
+					}
+				}
+				// **A type parameter whose error goes into the box shows itself
+				// and views nothing** (#6290). A method of a trait may not ask
+				// more than its declaration: its `impl` asks (`emit_item_boxes`).
+				let at_the_impl = self.answers_a_trait(world, key)
+				for each in self.own_contracts.functions.get(key)?.boxes?.clone() ?? [] {
+					let its_own = generics.iter().any(fn(one) {
+						world.words.resolve(one.name) == each
+					})
+					if (!at_the_impl || its_own)
+						&& (!substitutes || walk.specialised_for(each) == null) {
+						clauses.push(f"{each}: ::core::fmt::Debug + 'static")
 					}
 				}
 				if !clauses.is_empty() {
@@ -3744,7 +3802,7 @@ fn emit_arm_lends_own_text(
 	mut callers: collections::BTreeSet[String],
 ) -> bool {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable {
 				return false
 			}
@@ -3761,7 +3819,7 @@ fn emit_arm_lends_own_text(
 											let mut at = 0
 											while at < parts.len() && at < types.len() {
 												match parts[at] {
-													MatchPattern::Path(segments) => {
+													MatchPattern::Path(segments, ..) => {
 														if segments.len() == 1 {
 															let bound = words
 																.resolve(segments[0])
@@ -3977,9 +4035,6 @@ pub fn emit_may_hold_a_view(
 	return true
 }
 
-/// **The trait of code that may change what it captures** (ADR-views-v5 D17):
-/// `impl Fn(..)` is `impl FnMut(..)`, `impl AsyncFn(..)` `impl AsyncFnMut(..)`,
-/// and the same behind `dyn` or `for<'call>`.
 impl EmitState {
 	/// **Whether a function runs its parameter of code `param` from tasks at
 	/// once** (ADR-views-v5 D17): the file's own walk, or the function's ledger
@@ -3990,6 +4045,13 @@ impl EmitState {
 		}
 		let contract = self.own_contracts.functions.get(key) ?? return false
 		return contract.at_once.contains(param)
+	}
+
+	/// **Whether a function runs its parameter of code `param` at most once**
+	/// (ADR-lambdas-v2 D2): it takes the code whole, as `impl FnOnce`.
+	fn emit_fn_code_once(ref self, key: String, param: String) -> bool {
+		let contract = self.own_contracts.functions.get(key) ?? return false
+		return contract.once.contains(param)
 	}
 }
 
@@ -4131,18 +4193,31 @@ fn emit_fn_code_that_crosses(spelled: String) -> String {
 	return f"({spelled} + std::marker::Send + std::marker::Sync)"
 }
 
+/// **The trait of code that may change what it captures** (ADR-views-v5 D17):
+/// `impl Fn(..)` is `impl FnMut(..)`, `impl AsyncFn(..)` `impl AsyncFnMut(..)`,
+/// and the same behind `dyn` or `for<'call>`.
 fn emit_fn_code_that_changes(spelled: String) -> String {
+	return emit_fn_code_as(spelled, "FnMut")
+}
+
+/// **The trait of code run at most once** (ADR-lambdas-v2 D2), which may give
+/// away what it captures: `impl FnOnce(..)`, `impl AsyncFnOnce(..)`.
+fn emit_fn_code_that_runs_once(spelled: String) -> String {
+	return emit_fn_code_as(spelled, "FnOnce")
+}
+
+fn emit_fn_code_as(spelled: String, kind: String) -> String {
 	let async_at = spelled.find("AsyncFn(")
 	if async_at != null {
 		let at = async_at ?? return spelled.clone()
 		let before = spelled.before(at.start)
 		let after = spelled.after(at.end)
-		return f"{before}AsyncFnMut({after}"
+		return f"{before}Async{kind}({after}"
 	}
 	let at = spelled.find("Fn(") ?? return spelled.clone()
 	let before = spelled.before(at.start)
 	let after = spelled.after(at.end)
-	return f"{before}FnMut({after}"
+	return f"{before}{kind}({after}"
 }
 
 /// **A `text::Match` taken by value has a lifetime of its own** (#3166): below

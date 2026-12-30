@@ -2235,6 +2235,7 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
         if b == "Bytes" && args.is_empty() {
             if written_range { state.facts.list_indices.insert(id_of(base) as i64); }
             state.facts.bytes_cuts.insert(id_of(expr) as i64);
+            if first.is_a_view() && check_core_places_a_call(base) || state.a_lent_cut_name(world, base) { state.facts.lent_bytes_fields.insert(node_key(base)); }
             return check_core_places_named("Bytes");
         }
         return Ty::Unknown;

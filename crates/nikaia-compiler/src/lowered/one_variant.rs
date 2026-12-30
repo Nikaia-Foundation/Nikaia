@@ -401,7 +401,7 @@ pub(crate) fn ov_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_unit_at_the_value(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums) -> Option<Expr> {
+pub(crate) fn ov_unit_at_the_value(expr: &Expr, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums) -> Option<Expr> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; match ov_read(enums, aliases, &vec![nikaia_std::block::Text::from(words.resolve(name).to_string())]) {
             OvReading::One(ref variant, unit) => if unit { Some(Expr::Path(vec![name, intern(variant)], node_id::NodeId::fresh())) } else { None },
@@ -486,7 +486,7 @@ pub(crate) fn ov_call_head(expr: &Expr, words: &winnow_grammar::InternerContext,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_literal_name(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>, id: u32) -> Option<winnow_grammar::Symbol> {
+pub(crate) fn ov_literal_name(expr: &Expr, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>, id: u32) -> Option<winnow_grammar::Symbol> {
     let text: String = match expr {
         Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         _ => return None,
@@ -506,7 +506,7 @@ pub(crate) fn ov_literal_name(expr: &Expr, words: &winnow_grammar::InternerConte
 // this was written - see `contracts::sync`.
 pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match pat {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             for part in parts.iter_mut() { ov_pattern(&mut *part, id, words, &mut &mut *intern, aliases, enums, found); }
             if !path.is_empty() { ov_widen(&mut *path, id, words, &mut &mut *intern, aliases, enums, found); }
             ov_unalias(&mut *path, words, &mut &mut *intern, aliases);
@@ -516,7 +516,7 @@ pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar
             ov_widen(&mut *path, id, words, &mut &mut *intern, aliases, enums, found);
             ov_unalias(&mut *path, words, &mut &mut *intern, aliases);
         },
-        MatchPattern::Path(path) => {
+        MatchPattern::Path(path, ..) => {
             if path.len() >= 2 {
                 match ov_read(enums, aliases, &ov_texts(words, &path)) {
                     OvReading::One(ref variant, unit) => { if unit { path.push(intern(variant)); } },
@@ -533,7 +533,7 @@ pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_unalias(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>) {
+pub(crate) fn ov_unalias(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>) {
     if path.len() < 2 { return; }
     let module = match aliases.get(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { Some(__nikaia_value) => __nikaia_value, None => return };
     { let __nikaia_stored = intern(module); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
@@ -541,7 +541,7 @@ pub(crate) fn ov_unalias(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_widen(path: &mut Vec<winnow_grammar::Symbol>, id: u32, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+pub(crate) fn ov_widen(path: &mut Vec<winnow_grammar::Symbol>, id: u32, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match ov_read(enums, aliases, &ov_texts(words, &path)) {
         OvReading::One(ref variant, _) => { path.push(intern(variant)); },
         OvReading::Several(head, help) => { ov_refuse(found, id, head, help); },

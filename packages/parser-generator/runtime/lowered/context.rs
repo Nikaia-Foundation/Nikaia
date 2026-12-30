@@ -253,7 +253,7 @@ impl<S> ParseContext<S> {
 pub trait Ctx {
     type State;
     fn cx<'r>(&'r self) -> &'r ParseContext<Self::State>;
-    fn with_context<R>(&mut self, body: &mut impl ::core::ops::FnMut(&mut ParseContext<Self::State>) -> R) -> R;
+    fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<Self::State>) -> R) -> R;
 }
 
 impl<S> Ctx for ParseContext<S> {
@@ -261,7 +261,7 @@ impl<S> Ctx for ParseContext<S> {
     #[inline]
     fn cx(&self) -> &ParseContext<S> { self }
     #[inline]
-    fn with_context<R>(&mut self, body: &mut impl ::core::ops::FnMut(&mut ParseContext<S>) -> R) -> R { body(&mut *self) }
+    fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<S>) -> R) -> R { body(&mut *self) }
 }
 
 pub trait Emits<T> {
@@ -446,7 +446,7 @@ impl<C: Ctx, E, H> Ctx for Emitting<C, E, H> {
     #[inline]
     fn cx(&self) -> &ParseContext<C::State> { self.cx.cx() }
     #[inline]
-    fn with_context<R>(&mut self, body: &mut impl ::core::ops::FnMut(&mut ParseContext<C::State>) -> R) -> R { self.cx.with_context(&mut *body) }
+    fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<C::State>) -> R) -> R { self.cx.with_context(body) }
 }
 
 impl<'a, C: Ctx> Ctx for ParseInputOf<'a, C> {
@@ -454,7 +454,7 @@ impl<'a, C: Ctx> Ctx for ParseInputOf<'a, C> {
     #[inline]
     fn cx(&self) -> &ParseContext<C::State> { self.state.cx() }
     #[inline]
-    fn with_context<R>(&mut self, body: &mut impl ::core::ops::FnMut(&mut ParseContext<C::State>) -> R) -> R { self.state.with_context(&mut *body) }
+    fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<C::State>) -> R) -> R { self.state.with_context(body) }
 }
 
 impl<'a, C: Ctx> Ctx for ParseBytesOf<'a, C> {
@@ -462,7 +462,7 @@ impl<'a, C: Ctx> Ctx for ParseBytesOf<'a, C> {
     #[inline]
     fn cx(&self) -> &ParseContext<C::State> { self.state.cx() }
     #[inline]
-    fn with_context<R>(&mut self, body: &mut impl ::core::ops::FnMut(&mut ParseContext<C::State>) -> R) -> R { self.state.with_context(&mut *body) }
+    fn with_context<R>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<C::State>) -> R) -> R { self.state.with_context(body) }
 }
 
 impl<C, E, H> Emits<E> for Emitting<C, E, H> {
@@ -726,7 +726,7 @@ pub(crate) fn depth<C: Ctx>(c: &C) -> i64 { c.cx().rules.len() as i64 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn enter<C: Ctx>(c: &mut C, rule: &str) { c.with_context(&mut |cx| { (*cx).rules.push(nikaia_std::block::Text::from(rule.to_string())) }); }
+pub(crate) fn enter<C: Ctx>(c: &mut C, rule: &str) { c.with_context(|cx| { (*cx).rules.push(nikaia_std::block::Text::from(rule.to_string())) }); }
 
 pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut cx = ParseContext::new(0);

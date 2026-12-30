@@ -334,7 +334,7 @@ impl RowsCells {
 pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let passes = rows_passes();
     let mut cells = RowsCells::new();
-    let got = rows_said(&mut async || { let __nikaia_done = { (match cells.type_of.fill(0, 1, 0) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match cells.type_of.fill(0, 1, 0) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "the pass `names` fills `type` of row 0, which is not one of its columns") { nikaia_std::abort::assertion_failed("assert(got == \"the pass `names` fills `type` of row 0, which is not one of its columns\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     cells.turn((&passes[0]));
     (match cells.name.fill(2, RowMeans::Place(7), 3) { __nikaia_result => __nikaia_result? });
@@ -342,19 +342,19 @@ pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::err
     if !(got == 3) { nikaia_std::abort::assertion_failed("assert(got == 3)", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     let got = (match cells.name.read(2) { __nikaia_result => __nikaia_result? });
     match (&(RowMeans::Place(7)), ) { (__nikaia_right, ) => if !(*got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == RowMeans::Place(7))", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("RowMeans::Place(7)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match cells.name.fill(2, RowMeans::Place(8), 3) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match cells.name.fill(2, RowMeans::Place(8), 3) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "the pass `names` fills `name` of row 2 a second time") { nikaia_std::abort::assertion_failed("assert(got == \"the pass `names` fills `name` of row 2 a second time\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match cells.name.read(1) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match cells.name.read(1) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "the pass `names` reads `name` of row 1, which is still open") { nikaia_std::abort::assertion_failed("assert(got == \"the pass `names` reads `name` of row 1, which is still open\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match cells.type_of.read(2) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match cells.type_of.read(2) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "the pass `names` reads `type` of row 2, which it does not name") { nikaia_std::abort::assertion_failed("assert(got == \"the pass `names` reads `type` of row 2, which it does not name\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     cells.turn((&passes[1]));
     let got = (match cells.name.read(2) { __nikaia_result => __nikaia_result? });
     match (&(RowMeans::Place(7)), ) { (__nikaia_right, ) => if !(*got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == RowMeans::Place(7))", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("RowMeans::Place(7)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match cells.name.fill(3, RowMeans::Place(8), 3) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match cells.name.fill(3, RowMeans::Place(8), 3) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "the pass `types` fills `name` of row 3, which is not one of its columns") { nikaia_std::abort::assertion_failed("assert(got == \"the pass `types` fills `name` of row 3, which is not one of its columns\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     (match cells.type_of.fill(0, 1, 0) { __nikaia_result => __nikaia_result? });
-    let got = rows_said(&mut async || { let __nikaia_done = { (match cells.owned.read(0) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match cells.owned.read(0) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "the pass `types` reads `owned` of row 0, which it does not name") { nikaia_std::abort::assertion_failed("assert(got == \"the pass `types` reads `owned` of row 0, which it does not name\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     match (&(cells.type_of.first_open(&vec![0])), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(cells.type_of.first_open([0]) == null)", None, &[("cells.type_of.first_open([0])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match ((nikaia_std::index::or(cells.type_of.first_open(&vec![0, 1, 2]), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert((cells.type_of.first_open([0, 1, 2]) ?? -1) == 1)", None, &[("cells.type_of.first_open([0, 1, 2]) ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };

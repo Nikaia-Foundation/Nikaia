@@ -140,7 +140,7 @@ impl EmitState {
 	/// whole of it.
 	fn looks_inside_a_box(ref self, world: ref EmitWorld, pattern: ref MatchPattern) -> bool {
 		return match pattern {
-			MatchPattern::Tuple { path, parts } => self.looks_inside_parts(world, path, parts),
+			MatchPattern::Tuple { path, parts, .. } => self.looks_inside_parts(world, path, parts),
 			MatchPattern::Named { path, fields, .. } => self.looks_inside_fields(
 				world,
 				path,

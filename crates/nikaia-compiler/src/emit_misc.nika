@@ -827,7 +827,7 @@ impl EmitState {
 	fn boxed_bindings(ref self, world: ref EmitWorld, pattern: ref MatchPattern) -> Vec[String] {
 		let mut out: Vec[String] = []
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				let (owner, variant) = self.boxed_owner(world, path)
 				for at in 0..<parts.len() {
 					let boxed = !variant.is_empty()
@@ -869,14 +869,14 @@ impl EmitState {
 
 	fn binds_one_name(ref self, pattern: ref MatchPattern) -> bool {
 		return match pattern {
-			MatchPattern::Path(one) => one.len() == 1,
+			MatchPattern::Path(one, ..) => one.len() == 1,
 			else => false,
 		}
 	}
 
 	fn single_binding(ref self, world: ref EmitWorld, pattern: ref MatchPattern) -> Vec[String] {
 		return match pattern {
-			MatchPattern::Path(one) => self.binding_if_named(world, one),
+			MatchPattern::Path(one, ..) => self.binding_if_named(world, one),
 			else => [],
 		}
 	}

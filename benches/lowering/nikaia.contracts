@@ -1119,6 +1119,7 @@ signature = "(input: ref Bytes, ds: ref Vec[Dir], mut n: Node)"
 sync = true
 returns = "from s"
 mixed = ["<result>"]
+views_through = true
 panics = true
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]

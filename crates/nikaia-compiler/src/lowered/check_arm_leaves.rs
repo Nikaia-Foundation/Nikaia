@@ -567,7 +567,7 @@ impl CheckState {
             if ends_in_null(check_peeled(leaf)) { continue; }
             let ty = nikaia_std::index::or(self.arm_type_of(leaf), || Ty::Unknown);
             let made = view && ty == text && self.flow.made_element_reads.contains(&node_key(check_peeled(leaf)));
-            if (ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf) || world.here.viewed_arms.contains(&node_key(check_peeled(leaf))) || made { lent.push_in(node_key(leaf), nikaia_std::block::place::Block); } else if arm_leaves_a_text_literal(leaf) { literals.push_in(node_key(check_peeled(leaf)), nikaia_std::block::place::Block); } else if !views_into_text(&ty, &text) && !(view && ty.is_a_view()) { others_view = false; }
+            if (ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf) || view && self.a_part_of_a_lent_result(world, leaf) || world.here.viewed_arms.contains(&node_key(check_peeled(leaf))) || made { lent.push_in(node_key(leaf), nikaia_std::block::place::Block); } else if arm_leaves_a_text_literal(leaf) { literals.push_in(node_key(check_peeled(leaf)), nikaia_std::block::place::Block); } else if !views_into_text(&ty, &text) && !(view && ty.is_a_view()) { others_view = false; }
         }
         if lent.is_empty() || !either && !others_view { return false; }
         if !either {
@@ -1437,10 +1437,11 @@ impl CheckState {
         match value {
             Expr::Variable(name, _) => {
                 let name = *name;
+                if self.facts.lent_bytes_fields.contains(&node_key(value)) { return true; }
                 let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.facts.lent_cut_names.contains(&local.id)
             },
-            Expr::Field { .. } => self.facts.lent_bytes_fields.contains(&node_key(value)),
+            Expr::Field { .. } | Expr::Call { .. } | Expr::MethodCall { .. } => { self.facts.lent_bytes_fields.contains(&node_key(value)) },
             _ => false,
         }
     }
@@ -1462,6 +1463,39 @@ impl CheckState {
                 value = __nikaia_next;
             }
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_bytes_choice(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        if !is_a_choice(value) { return false; }
+        let leaves = self.value_leaves(world, value);
+        !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |leaf| { self.a_cut_of_a_lent_bytes(world, leaf) || self.a_lent_cut_name(world, leaf) || self.a_lent_bytes_parameter(world, leaf) && !self.keeps_the_parameter(world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn keeps_the_parameter(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let name = match value {
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            _ => return false,
+        };
+        let current: String = match match self.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let c = match world.own.functions.get(nikaia_std::index::as_text(&current)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        nikaia_std::list::contains(&c.keeps, &name)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_bytes_choice_bound(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, name: &str) -> bool {
+        if !self.a_lent_bytes_choice(world, value) { return false; }
+        if !self.flow.kept_names.contains(nikaia_std::index::as_text(&name)) { return true; }
+        let current: String = match match self.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let c = match world.own.functions.get(nikaia_std::index::as_text(&current)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        !c.borrows.is_empty()
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

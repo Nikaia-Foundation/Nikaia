@@ -1172,6 +1172,11 @@ impl EmitState {
 		}
 		let mut declares = emit_angled(head_parts)
 		let mut applied = emit_angled(target_parts)
+		let boxes = if has_trait {
+			self.emit_item_boxes(world, target_name, methods, declares_names)
+		} else {
+			""
+		}
 		// Kap 7.1: `Error` is the one trait the compiler reads rather than
 		// relays: `Display` plus `Error` from the `message` the author wrote.
 		// The methods land in the type's own `impl`, so a public type's are
@@ -1282,7 +1287,7 @@ impl EmitState {
 		// `ExactSizeIterator` where it says `sized`.
 		if has_trait && trait_text == "Iterator" && !emit_item_declares_trait(world, trait_text) {
 			let public = emit_item_public_type(world, target_name)
-			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			out.push(f"impl{declares} {target_name}{applied}{boxes} {{\n")
 			let mut item: String = "()"
 			let mut throws_ = false
 			for method in methods {
@@ -1346,12 +1351,12 @@ impl EmitState {
 				item = f"{self.rust_result()}<{item}, {channel}>"
 				stepped = ".transpose()"
 			}
-			out.push(f"impl{declares} ::core::iter::Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
+			out.push(f"impl{declares} ::core::iter::Iterator for {me}{boxes} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
 			if words.contains("ends") {
-				out.push(f"impl{declares} ::core::iter::DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
+				out.push(f"impl{declares} ::core::iter::DoubleEndedIterator for {me}{boxes} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
 			}
 			if sized {
-				out.push(f"impl{declares} ::core::iter::ExactSizeIterator for {me} {{}}\n")
+				out.push(f"impl{declares} ::core::iter::ExactSizeIterator for {me}{boxes} {{}}\n")
 			}
 			return
 		}
@@ -1402,7 +1407,7 @@ impl EmitState {
 		}
 		if any_wider {
 			let public = emit_item_public_type(world, target_name)
-			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			out.push(f"impl{declares} {target_name}{applied}{boxes} {{\n")
 			let mut i = 0
 			for method in methods {
 				if wider[i] != null || rust_texts[i] != null {
@@ -1439,14 +1444,14 @@ impl EmitState {
 			} else {
 				trait_text.clone()
 			}
-			out.push(f"impl{declares} {rust_trait}{emit_angled(given)} for {target_name}{applied} {{\n")
+			out.push(f"impl{declares} {rust_trait}{emit_angled(given)} for {target_name}{applied}{boxes} {{\n")
 			// `type Item = i64` is `type Item = i64;` (ADR-associated-types-v1 D7).
 			for fixed in types {
 				let ty = self.emit_item_ty(world, walk, host, fixed.ty, EmitLifetimes::Elided)
 				out.push(f"    type {escaped_name(emit_text(world, fixed.name))} = {ty};\n")
 			}
 		} else {
-			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			out.push(f"impl{declares} {target_name}{applied}{boxes} {{\n")
 		}
 		let mut i = 0
 		let mut copied: Vec[Spanned[Item]] = []
@@ -1527,6 +1532,33 @@ impl EmitState {
 				hidden,
 			)
 		}
+	}
+
+	/// **What an `impl` of a trait asks of its parameters** (#6290): that one
+	/// whose error a method of it puts into the box shows itself and views
+	/// nothing, which the method may not ask where the trait does not.
+	fn emit_item_boxes(
+		ref self,
+		world: ref EmitWorld,
+		target_name: String,
+		methods: ref Vec[Spanned[Item]],
+		parameters: ref Vec[String],
+	) -> String {
+		let mut asked: collections::BTreeSet[String] = collections::BTreeSet()
+		for method in methods {
+			let key = f"{target_name}::{emit_item_method_name(world, method.node)}"
+			let contract = self.own_contracts.functions.get(key) ?? continue
+			for each in contract.boxes {
+				if parameters.contains(each) {
+					asked.insert(f"{each}: ::core::fmt::Debug + 'static")
+				}
+			}
+		}
+		if asked.is_empty() {
+			return ""
+		}
+		let clauses: Vec[String] = asked.iter().cloned().collect()
+		return f" where {clauses.join(", ")}"
 	}
 
 	/// **The views a method keeps by its trait's signature** (#5050): the
@@ -1760,9 +1792,16 @@ impl EmitState {
 				if walk_runs
 					&& reference == "&"
 					&& !arg.ty.is_nullable
+					&& !arg.once
 					&& !self.emit_fn_code_at_once(key, emit_text(world, arg.name)) {
 					written = emit_fn_code_that_changes(written)
 					reference = "&mut "
+				}
+				// **Run at most once, it is given to the impl**
+				// (ADR-lambdas-v2 D6): `impl FnOnce`.
+				if walk_runs && !arg.ty.is_nullable && arg.once {
+					written = emit_fn_code_that_runs_once(written)
+					reference = ""
 				}
 				// **Run from tasks at once, it is shared between threads**
 				// where user code overlaps, as the impls' is (ADR-292 D6).

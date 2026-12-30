@@ -1,0 +1,1077 @@
+// packages/parser-generator/runtime/basic.nika
+//
+// **The plain rules of a generated parser** (#5903, step 3g of #3931): what
+// the generator took from the winnow crate itself, on the inputs of
+// `input.nika`. Each gives the results and the error offsets of its winnow
+// counterpart.
+//
+// What stands at the start of some bytes is a function of those bytes alone
+// (`float_end`, `escaped_end`); the rules are built on them: they move the
+// input, and a rule that does not match throws. None adds an expectation but
+// the quoted characters: `expecting` adds one to a rule that has none. The
+// rules that take a rule (`opt`, `not`, `alt`, `text_until`) stand after them.
+
+use std::text
+
+/// The error of a rule that does not match where `input` stands.
+fn unmatched[I: ParserInput + Ctx, E: RtError](input: I) -> ErrMode[E] sync {
+	return ErrMode::Backtrack(E::from_parse_error(ParseError::from_input(input)))
+}
+
+/// How far a pattern goes through some bytes.
+pub enum Reached {
+	/// It matches the first bytes, this many.
+	End(i64),
+	/// It does not match, which shows at this byte.
+	Not(i64),
+}
+
+/// Whether `b` has at `at` one of the bytes `these`.
+fn stands_at(b: Bytes, at: i64, these: Bytes) -> bool sync {
+	return at >= 0 && at < b.len() && these.iter().any(fn(one) { one == b[at] })
+}
+
+/// Where the decimal digits from `at` on end; null where none stands there.
+fn digits_end(b: Bytes, at: i64) -> i64? sync {
+	if at < 0 || at >= b.len() {
+		return null
+	}
+	let rest = b[at..]
+	let n = DIGIT.run(rest)
+	if n < 1 || n > rest.len() {
+		return null
+	}
+	return b.len() - (rest.len() - n)
+}
+
+/// The place after `at`, and the end of `b` where that is none in it.
+fn after(b: Bytes, at: i64) -> i64 sync {
+	if at < 0 || at >= b.len() {
+		return b.len()
+	}
+	return b.len() - (b[at..].len() - 1)
+}
+
+/// The end of an exponent at `at`, which may be missing. An `e` that no digits
+/// follow is no end of the number but a failure.
+fn exponent_end(b: Bytes, at: i64) -> Reached sync {
+	if !stands_at(b, at, "eE".bytes) {
+		return Reached::End(at)
+	}
+	let mut from = after(b, at)
+	if stands_at(b, from, "+-".bytes) {
+		from = after(b, from)
+	}
+	let end = digits_end(b, from) ?? return Reached::Not(from)
+	return Reached::End(end)
+}
+
+/// Whether the bytes from `at` on begin with `word`, in any case; `word` is in
+/// small letters.
+fn word_at(b: Bytes, at: i64, word: Bytes) -> bool sync {
+	if at < 0 || at > b.len() {
+		return false
+	}
+	let rest = b[at..]
+	return rest.len() >= word.len()
+		&& rest.iter().zip(word.iter()).all(fn((have, want)) { (have | 0x20) == want })
+}
+
+/// **How far a number with an optional fraction and exponent goes**: `1`,
+/// `1.`, `.5`, `1.5e-3`, `inf`, `infinity`, each with an optional sign, and
+/// `nan` without one, the words in any case.
+pub fn float_end(b: Bytes) -> Reached sync {
+	if stands_at(b, 0, "nN".bytes) {
+		return if word_at(b, 0, "nan".bytes) { Reached::End(3) } else { Reached::Not(0) }
+	}
+	let start = if stands_at(b, 0, "+-".bytes) { 1 } else { 0 }
+	if stands_at(b, start, "iI".bytes) {
+		if word_at(b, start, "infinity".bytes) {
+			return Reached::End(if start == 1 { 9 } else { 8 })
+		}
+		if word_at(b, start, "inf".bytes) {
+			return Reached::End(if start == 1 { 4 } else { 3 })
+		}
+		return Reached::Not(start)
+	}
+	if stands_at(b, start, ".".bytes) {
+		let from = after(b, start)
+		let end = digits_end(b, from) ?? return Reached::Not(from)
+		return exponent_end(b, end)
+	}
+	let whole = digits_end(b, start) ?? return Reached::Not(start)
+	if !stands_at(b, whole, ".".bytes) {
+		return exponent_end(b, whole)
+	}
+	let from = after(b, whole)
+	return exponent_end(b, digits_end(b, from) ?? from)
+}
+
+/// **How far a text goes in which a backslash hides the byte after it**: up to
+/// the first of `stops` that no backslash hides, or to the end. Only one of
+/// `escapes` may follow a backslash.
+pub fn escaped_end(b: Bytes, stops: FindBytes2, escapes: Bytes) -> Reached sync {
+	let mut at = 0
+	while at >= 0 && at < b.len() {
+		let rest = b[at..]
+		let hit = stops.find(rest) ?? break
+		if hit < 0 || hit >= rest.len() {
+			break
+		}
+		let here = b.len() - (rest.len() - hit)
+		if rest[hit] != '\\' {
+			return Reached::End(here)
+		}
+		let hidden = after(b, here)
+		if !stands_at(b, hidden, escapes) {
+			return Reached::Not(hidden)
+		}
+		at = after(b, hidden)
+	}
+	return Reached::End(b.len())
+}
+
+/// `number` as `text::parse_f64` wants it where it refuses what `float_end`
+/// lets through: with the digits it leaves out before or after its point, and
+/// `inf` for `infinity`.
+fn float_written(number: String) -> String sync {
+	let sign = if number.starts_with("-") { "-" } else { "" }
+	let digits = number.strip_prefix("-") ?? number.strip_prefix("+") ?? number
+	let (whole, part) = digits.split_once(".") ?? return f"{sign}inf"
+	let zero = if whole.is_empty() { "0" } else { "" }
+	let more = if stands_at(part.bytes, 0, "0123456789".bytes) { "" } else { "0" }
+	return f"{sign}{whole}{zero}.{more}{part}"
+}
+
+/// Moves on by what `reached` says and gives how far that was, or fails at the
+/// byte where the pattern does not go on.
+fn move_to[I: ParserInput + Ctx, E: RtError](mut input: I, reached: Reached) -> i64 throws {
+	match reached {
+		Reached::End(n) => {
+			input.advance(n)
+			return n
+		}
+		Reached::Not(at) => {
+			input.advance(at)
+			throw unmatched[I, E](input)
+		}
+	}
+}
+
+/// The first `n` bytes of `b` as text.
+fn text_before(b: Bytes, n: i64) -> String from b sync {
+	if n < 0 || n > b.len() {
+		return ""
+	}
+	return b[0..<n].text_lossy()
+}
+
+/// The text of the number that `float_end` found in `b`; empty where it found
+/// none.
+fn number_in(b: Bytes, reached: Reached) -> String from b sync {
+	return match reached {
+		Reached::End(n) => text_before(b, n),
+		Reached::Not(_) => "",
+	}
+}
+
+/// How many bytes `c` takes in a text.
+@inline
+fn written_width(c: scalar) -> i64 sync {
+	if c < '\u{80}' {
+		return 1
+	}
+	if c < '\u{800}' {
+		return 2
+	}
+	return if c < '\u{10000}' { 3 } else { 4 }
+}
+
+/// The next character of a text.
+@inline
+pub fn any_char[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> scalar sync throws {
+	let c = input.rest().scalars.next() ?? throw unmatched[ParseInputOf[C], E](input)
+	input.advance(written_width(c))
+	return c
+}
+
+/// The next character of a text, if it is none of the ASCII bytes `except`.
+@inline
+pub fn none_of[C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	except: Bytes,
+) -> scalar sync throws {
+	if stands_at(input.rest_bytes(), 0, except) {
+		throw unmatched[ParseInputOf[C], E](input)
+	}
+	return any_char[C, E](input)
+}
+
+/// The next byte of the input.
+@inline
+pub fn any_byte[C: Ctx, E: RtError](mut input: ParseBytesOf[C]) -> u8 sync throws {
+	let rest = input.rest_bytes()
+	if rest.is_empty() {
+		throw unmatched[ParseBytesOf[C], E](input)
+	}
+	let byte = rest[0]
+	input.advance(1)
+	return byte
+}
+
+/// All of the text that is left.
+pub fn rest_text[C: Ctx](mut input: ParseInputOf[C]) -> String from input sync {
+	return input.take(input.rest_bytes().len())
+}
+
+/// All of the bytes that are left.
+pub fn rest_all[C: Ctx](mut input: ParseBytesOf[C]) -> Bytes from input sync {
+	return input.take(input.rest_bytes().len())
+}
+
+/// Moves past `what`, which stands next.
+@inline
+pub fn literal[I: ParserInput + Ctx, E: RtError](mut input: I, what: Bytes) sync throws {
+	if !input.rest_bytes().starts_with(what) {
+		throw unmatched[I, E](input)
+	}
+	input.advance(what.len())
+}
+
+/// Moves past a line feed, or a carriage return and a line feed, and gives
+/// them.
+pub fn line_ending[I: ParserInput + Ctx, E: RtError](mut input: I) -> String sync throws {
+	if input.rest_bytes().starts_with("\n".bytes) {
+		input.advance(1)
+		return "\n"
+	}
+	literal[I, E](input, "\r\n".bytes)
+	return "\r\n"
+}
+
+/// The word `true` or `false`.
+pub fn bool_word[I: ParserInput + Ctx, E: RtError](mut input: I) -> bool sync throws {
+	if input.rest_bytes().starts_with("true".bytes) {
+		input.advance(4)
+		return true
+	}
+	literal[I, E](input, "false".bytes)
+	return false
+}
+
+/// Nothing is left of the input.
+@inline
+pub fn eof[I: ParserInput + Ctx, E: RtError](mut input: I) sync throws {
+	if !input.rest_bytes().is_empty() {
+		throw unmatched[I, E](input)
+	}
+}
+
+/// A number as an `f64`: what `float_end` describes, rounded to the nearest.
+pub fn float_64[I: ParserInput + Ctx, E: RtError](mut input: I) -> f64 sync throws {
+	let rest = input.rest_bytes()
+	let reached = float_end(rest)
+	let number = number_in(rest, reached)
+	let value = text::parse_f64(number) ?? text::parse_f64(float_written(number))
+	move_to[I, E](input, reached)
+	return value ?? throw unmatched[I, E](input)
+}
+
+/// A number as an `f32`: what `float_end` describes, rounded to the nearest.
+pub fn float_32[I: ParserInput + Ctx, E: RtError](mut input: I) -> f32 sync throws {
+	let rest = input.rest_bytes()
+	let reached = float_end(rest)
+	let number = number_in(rest, reached)
+	let value = text::parse_f32(number) ?? text::parse_f32(float_written(number))
+	move_to[I, E](input, reached)
+	return value ?? throw unmatched[I, E](input)
+}
+
+/// The text up to the quote `"` that no backslash hides, its escapes as they
+/// are written; the input then stands at the quote.
+pub fn quoted_text[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> String from input sync throws {
+	let start = input.kept()
+	let n = move_to[ParseInputOf[C], E](input, quoted_end(input.rest_bytes()))
+	input.reset(start)
+	return input.take(n)
+}
+
+/// `quoted_text` over bytes, not checked: where it lies in the input.
+pub fn quoted_bytes[C: Ctx, E: RtError](mut input: ParseBytesOf[C]) -> (i64, i64) sync throws {
+	let start = input.kept()
+	move_to[ParseBytesOf[C], E](input, quoted_end(input.rest_bytes()))
+	return (start, input.kept())
+}
+
+/// `escaped_end` of what stands between two quotes `"`.
+fn quoted_end(b: Bytes) -> Reached sync {
+	return escaped_end(b, FindBytes2('\\', '"'), "\\\"".bytes)
+}
+
+/// Tries `rule`: its value, or null where it does not match, with the input
+/// back where it began. A cut goes out.
+pub fn opt[O, I: ParserInput, E: RtError](
+	mut input: I,
+	rule: fn(mut input: I) -> O throws,
+) -> O? sync(rule) throws {
+	let start = input.kept()
+	return rule(input) catch {
+		match error {
+			ErrMode[E]::Backtrack(_) => {
+				input.reset(start)
+				return null
+			}
+			else => throw error,
+		}
+	}
+}
+
+/// What `rule` finds, or its failure; the input stands where it stood.
+pub fn peek[O, I: ParserInput](
+	mut input: I,
+	rule: fn(mut input: I) -> O throws,
+) -> O sync(rule) throws {
+	let start = input.kept()
+	let found = rule(input) catch {
+		else => {
+			input.reset(start)
+			throw error
+		}
+	}
+	input.reset(start)
+	return found
+}
+
+/// Matches where `rule` does not, and moves nothing. A cut goes out.
+pub fn not[O, I: ParserInput + Ctx, E: RtError](
+	mut input: I,
+	rule: fn(mut input: I) -> O throws,
+) sync(rule) throws {
+	if peek(input, fn(mut i) { opt[O, I, E](i, rule) }) != null {
+		throw unmatched[I, E](input)
+	}
+}
+
+/// Makes a miss of `rule` a cut: no other alternative is tried after it.
+pub fn cut_err[O, I, E: RtError](
+	mut input: I,
+	rule: fn(mut input: I) -> O throws,
+) -> O sync(rule) throws {
+	return rule(input) catch {
+		match error {
+			ErrMode[E]::Backtrack(e) => throw ErrMode::Cut(e),
+			else => throw error,
+		}
+	}
+}
+
+/// What `first` finds, or `second` where that does not match; the failure of
+/// both is the one that says more. A longer choice is a choice as `first`: the
+/// failures then join in the order they were tried.
+pub fn alt[O, I: ParserInput, E: RtError](
+	mut input: I,
+	first: fn(mut input: I) -> O throws,
+	second: fn(mut input: I) -> O throws,
+) -> O sync(first, second) throws {
+	let start = input.kept()
+	return first(input) catch {
+		match error {
+			ErrMode[E]::Backtrack(missed) => {
+				input.reset(start)
+				return second(input) catch {
+					match error {
+						ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(missed.or(e)),
+						else => throw error,
+					}
+				}
+			}
+			else => throw error,
+		}
+	}
+}
+
+/// Runs `rule`, whose failures then expect `what` too, as it is shown.
+pub fn expecting[O, I, E: RtError](
+	mut input: I,
+	rule: fn(mut input: I) -> O throws,
+	what: String,
+) -> O sync(rule) throws {
+	return rule(input) catch {
+		match error {
+			ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(expected_too(e, what)),
+			ErrMode[E]::Cut(e) => throw ErrMode::Cut(expected_too(e, what)),
+			else => throw error,
+		}
+	}
+}
+
+/// Runs the body of the rule `name`, whose failures then name it.
+pub fn within_rule[O, I, E: RtError](
+	mut input: I,
+	rule: fn(mut input: I) -> O throws,
+	name: String,
+) -> O sync(rule) throws {
+	return rule(input) catch {
+		match error {
+			ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(named_too(e, name)),
+			ErrMode[E]::Cut(e) => throw ErrMode::Cut(named_too(e, name)),
+			else => throw error,
+		}
+	}
+}
+
+/// `e` with one more expectation, where its type holds any.
+fn expected_too[E: RtError](keep e: E, what: String) -> E sync {
+	if !E::recording() {
+		return e
+	}
+	let told = e.into_parse_error() ?? ParseError { core: null }
+	return E::from_parse_error(told.add_expected(what))
+}
+
+/// `e` with one more rule around it, where its type holds any.
+fn named_too[E: RtError](keep e: E, name: String) -> E sync {
+	if !E::recording() {
+		return e
+	}
+	let mut told = e.into_parse_error() ?? ParseError { core: null }
+	told.push_rule(name)
+	return E::from_parse_error(told)
+}
+
+/// The text before the first character `rule` matches at, or all that is left.
+/// A cut of `rule` goes out.
+pub fn text_until[O, C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	rule: fn(mut input: ParseInputOf[C]) -> O throws,
+) -> String from input sync(rule) throws {
+	let start = input.kept()
+	let from = input.offset()
+	while !input.rest_bytes().is_empty() {
+		if peek(input, fn(mut i) { opt[O, ParseInputOf[C], E](i, rule) }) != null {
+			break
+		}
+		any_char[C, E](input)
+	}
+	let n = input.offset().saturating_sub(from)
+	input.reset(start)
+	return input.take(n)
+}
+
+/// The bytes before the first one `rule` matches at, or all that are left. A
+/// cut of `rule` goes out.
+pub fn bytes_until[O, C: Ctx, E: RtError](
+	mut input: ParseBytesOf[C],
+	rule: fn(mut input: ParseBytesOf[C]) -> O throws,
+) -> Bytes from input sync(rule) throws {
+	let start = input.kept()
+	while !input.rest_bytes().is_empty() {
+		if peek(input, fn(mut i) { opt[O, ParseBytesOf[C], E](i, rule) }) != null {
+			break
+		}
+		input.advance(1)
+	}
+	let n = input.offset().saturating_sub(start)
+	input.reset(start)
+	return input.take(n)
+}
+
+/// What a backslash and `c` stand for: `c` itself, where it is no escape.
+fn meant(c: scalar) -> scalar sync {
+	return match c {
+		'n' => '\n',
+		'r' => '\r',
+		't' => '\t',
+		'0' => '\0',
+		else => c,
+	}
+}
+
+/// A character between two quotes `'`, a backslash before it read as an escape.
+pub fn quoted_char[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> scalar sync throws {
+	literal[ParseInputOf[C], E](input, "'".bytes)
+	let c = alt[scalar, ParseInputOf[C], E](
+		input,
+		fn(mut i) {
+			literal[ParseInputOf[C], E](i, "\\".bytes)
+			meant(any_char[C, E](i))
+		},
+		fn(mut i) { none_of[C, E](i, "\\'".bytes) },
+	)
+	closing_quote[ParseInputOf[C], E](input)
+	return c
+}
+
+/// `quoted_char` over bytes, the character decoded from them.
+pub fn quoted_char_bytes[C: Ctx, E: RtError](mut input: ParseBytesOf[C]) -> scalar sync throws {
+	literal[ParseBytesOf[C], E](input, "'".bytes)
+	let c = alt[scalar, ParseBytesOf[C], E](
+		input,
+		fn(mut i) {
+			literal[ParseBytesOf[C], E](i, "\\".bytes)
+			meant(bytes_char_except[C, E](i, "".bytes))
+		},
+		fn(mut i) { bytes_char_except[C, E](i, "\\'".bytes) },
+	)
+	closing_quote[ParseBytesOf[C], E](input)
+	return c
+}
+
+/// The quote that ends a character, expected where it is missing.
+fn closing_quote[I: ParserInput + Ctx, E: RtError](mut input: I) sync throws {
+	literal[I, E](input, "'".bytes) catch {
+		ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(expected_too(e, "`'`")),
+		else => throw error,
+	}
+}
+
+/// What `reached` says, in words.
+fn reached_seen(reached: Reached) -> String sync {
+	return match reached {
+		Reached::End(n) => f"{n}",
+		Reached::Not(at) => f"not at {at}",
+	}
+}
+
+test "a number ends where no part of it follows" {
+	let cases = [
+		("1", "1"), ("12.5e-3x", "7"), ("1.", "2"), ("1.e5", "4"), (".5", "2"),
+		("+.5E+2", "6"), ("-1", "2"), ("1-", "1"), ("1..2", "2"),
+		("nan", "3"), ("NaNs", "3"), ("inf", "3"), ("-Infinity", "9"), ("infinite", "3"),
+	]
+	for (text, end) in cases {
+		let seen = reached_seen(float_end(text.bytes))
+		assert(seen == end; message: f"{text}: {seen}")
+	}
+}
+
+test "what is no number fails at the byte that shows it" {
+	let cases = [
+		("", "not at 0"), ("x", "not at 0"), ("+", "not at 1"), ("+nan", "not at 1"),
+		(".", "not at 1"), ("-.e", "not at 2"), ("1e", "not at 2"), ("1e+", "not at 3"),
+		("1em", "not at 2"), ("na", "not at 0"), ("-in", "not at 1"),
+	]
+	for (text, end) in cases {
+		let seen = reached_seen(float_end(text.bytes))
+		assert(seen == end; message: f"{text}: {seen}")
+	}
+}
+
+test "a backslash hides the quote after it" {
+	let cases = [
+		("ab\"c", "2"), ("a\\\"b\"", "4"), ("\\\\\"", "2"), ("ab", "2"), ("", "0"),
+		("a\\n", "not at 2"), ("a\\", "not at 2"),
+	]
+	for (text, end) in cases {
+		let seen = reached_seen(quoted_end(text.bytes))
+		assert(seen == end; message: f"{text}: {seen}")
+	}
+}
+
+test "a number is written as std reads it" {
+	let cases = [
+		("1.", "1.0"), ("1.e5", "1.0e5"), (".5", "0.5"), ("-.5", "-0.5"),
+		("+.5e3", "0.5e3"), ("-Infinity", "-inf"), ("infinity", "inf"),
+	]
+	for (number, want) in cases {
+		let seen = float_written(number)
+		assert(seen == want; message: f"{number}: {seen}")
+	}
+}
+
+/// A context that keeps what a failure needs to be told.
+fn telling() -> ParseContext[i64] sync {
+	let mut context = ParseContext(0)
+	context.diagnosing = true
+	return context
+}
+
+/// Whether a failure cuts, and its offset.
+fn failed_at(e: ErrMode[ParseError]) -> String {
+	return match e {
+		ErrMode::Backtrack(e) => f"back {e.core?.offset ?? -1}",
+		ErrMode::Cut(e) => f"cut {e.core?.offset ?? -1}",
+	}
+}
+
+fn any_char_seen(keep source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let c = any_char[ParseContext[i64], ParseError](input) catch { else => return failed_at(error) }
+	return f"{c} at {input.offset()}"
+}
+
+fn none_of_seen(keep source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let c = none_of[ParseContext[i64], ParseError](input, "\\'".bytes) catch {
+		else => return failed_at(error)
+	}
+	return f"{c} at {input.offset()}"
+}
+
+fn any_byte_seen(keep source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	let b = any_byte[ParseContext[i64], ParseError](input) catch { else => return failed_at(error) }
+	return f"{b} at {input.offset()}"
+}
+
+test "one character or one byte is taken" {
+	let wide = any_char_seen("-äb")
+	assert(wide == "ä at 3"; message: wide)
+	let no_char = any_char_seen("-")
+	assert(no_char == "back 1"; message: no_char)
+	let other = none_of_seen("-äb")
+	assert(other == "ä at 3"; message: other)
+	let quote = none_of_seen("-'b")
+	assert(quote == "back 1"; message: quote)
+	let none = none_of_seen("-")
+	assert(none == "back 1"; message: none)
+	let byte = any_byte_seen("-ä")
+	assert(byte == "195 at 2"; message: byte)
+	let no_byte = any_byte_seen("-")
+	assert(no_byte == "back 1"; message: no_byte)
+}
+
+fn literal_text_seen(keep source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	literal[ParseInputOf[ParseContext[i64]], ParseError](input, "ab".bytes) catch {
+		else => return failed_at(error)
+	}
+	return f"at {input.offset()}"
+}
+
+fn literal_bytes_seen(keep source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	literal[ParseBytesOf[ParseContext[i64]], ParseError](input, "ab".bytes) catch {
+		else => return failed_at(error)
+	}
+	return f"at {input.offset()}"
+}
+
+test "a literal matches whole or not at all" {
+	let cases = [("-abc", "at 3"), ("-ac", "back 1"), ("-a", "back 1"), ("-", "back 1")]
+	for (source, want) in cases {
+		let text = literal_text_seen(source.clone())
+		assert(text == want; message: f"text {source}: {text}")
+		let bytes = literal_bytes_seen(source.clone())
+		assert(bytes == want; message: f"bytes {source}: {bytes}")
+	}
+}
+
+fn line_ending_seen(keep source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let found = line_ending[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found.bytes.len()} at {input.offset()}"
+}
+
+test "a line ends with a line feed or with both" {
+	let cases = [("-\na", "1 at 2"), ("-\r\na", "2 at 3"), ("-\ra", "back 1"), ("-", "back 1")]
+	for (source, want) in cases {
+		let seen = line_ending_seen(source.clone())
+		assert(seen == want; message: f"{source}: {seen}")
+	}
+}
+
+fn bool_seen(keep source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let found = bool_word[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found} at {input.offset()}"
+}
+
+test "true and false are words" {
+	let cases = [
+		("-true", "true at 5"),
+		("-falsey", "false at 6"),
+		("-tru", "back 1"),
+		("-", "back 1"),
+	]
+	for (source, want) in cases {
+		let seen = bool_seen(source.clone())
+		assert(seen == want; message: f"{source}: {seen}")
+	}
+}
+
+fn eof_seen(keep source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	eof[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"at {input.offset()}"
+}
+
+test "the end matches only at the end" {
+	let end = eof_seen("-")
+	assert(end == "at 1"; message: end)
+	let more = eof_seen("-a")
+	assert(more == "back 1"; message: more)
+}
+
+fn float_seen(keep source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let found = float_64[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found} at {input.offset()}"
+}
+
+fn float_32_seen(keep source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	let found = float_32[ParseBytesOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found} at {input.offset()}"
+}
+
+test "a number is read and the input stands behind it" {
+	let cases = [
+		("-1.5;", "1.5 at 4"), ("-.5", "0.5 at 3"), ("--Infinity", "-inf at 10"),
+		("-1e;", "back 3"), ("-x", "back 1"), ("-", "back 1"),
+	]
+	for (source, want) in cases {
+		let seen = float_seen(source.clone())
+		assert(seen == want; message: f"{source}: {seen}")
+		let small = float_32_seen(source.clone())
+		assert(small == want; message: f"f32 {source}: {small}")
+	}
+}
+
+fn quoted_text_seen(keep source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let found = quoted_text[ParseContext[i64], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found} at {input.offset()}"
+}
+
+fn quoted_bytes_seen(keep source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	let (from, to) = quoted_bytes[ParseContext[i64], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{from} {to} at {input.offset()}"
+}
+
+test "what stands between quotes keeps its escapes" {
+	let text = quoted_text_seen("\"ä\\\"b\"c")
+	assert(text == "ä\\\"b at 6"; message: text)
+	let bytes = quoted_bytes_seen("\"ä\\\"b\"c")
+	assert(bytes == "1 6 at 6"; message: bytes)
+	let wrong = quoted_text_seen("\"a\\n\"")
+	assert(wrong == "back 3"; message: wrong)
+	let end = quoted_text_seen("\"")
+	assert(end == " at 1"; message: end)
+}
+
+test "the rest is all that is left" {
+	let mut text = ParseInputOf("-ab", telling())
+	text.advance(1)
+	let words = rest_text(text)
+	assert(words == "ab")
+	let none = rest_text(text)
+	assert(none == "")
+	let mut bytes = ParseBytesOf("-ab".bytes, telling())
+	bytes.advance(1)
+	let left = rest_all(bytes)
+	assert(left == "ab".bytes)
+	assert(bytes.offset() == 3)
+}
+
+/// A failure in full, as the tests below write it.
+fn told_in_full(e: ErrMode[ParseError]) -> String {
+	return match e {
+		ErrMode::Backtrack(e) => f"back {e.core?.offset ?? 0} {e.headline()}{named(e)}",
+		ErrMode::Cut(e) => f"cut {e.core?.offset ?? 0} {e.headline()}{named(e)}",
+	}
+}
+
+/// The rules an error names.
+fn named(e: ParseError) -> String {
+	let mut out = ""
+	match e.core {
+		null => {}
+		core => {
+			for rule in core.rule_stack {
+				out = f"{out}, in {rule}"
+			}
+		}
+	}
+	return out
+}
+
+/// The word `what`, expected where it is missing.
+fn word(mut input: ParseInputOf[ParseContext[i64]], what: String) -> String throws {
+	expecting[bool, ParseInputOf[ParseContext[i64]], ParseError](
+		input,
+		fn(mut i) {
+			literal[ParseInputOf[ParseContext[i64]], ParseError](i, what.bytes)
+			true
+		},
+		f"`{what}`",
+	)
+	return what.clone()
+}
+
+/// An `a` and a `b`.
+fn pair(mut input: ParseInputOf[ParseContext[i64]]) -> String throws {
+	word(input, "a")
+	word(input, "b")
+	return "ab".clone()
+}
+
+/// An `a`, which no other choice follows, and a `b`.
+fn sure_pair(mut input: ParseInputOf[ParseContext[i64]]) -> String throws {
+	word(input, "a")
+	cut_err[String, ParseInputOf[ParseContext[i64]], ParseError](input, fn(mut i) { word(i, "b") })
+	return "ab".clone()
+}
+
+/// What `rule` says of `source` after its first byte, and where the input then
+/// stands.
+fn run_on(
+	keep source: String,
+	rule: fn(mut input: ParseInputOf[ParseContext[i64]]) -> String throws,
+) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let said = rule(input) catch {
+		match error {
+			ErrMode[ParseError]::Backtrack(e) => told_in_full(ErrMode::Backtrack(e)),
+			ErrMode[ParseError]::Cut(e) => told_in_full(ErrMode::Cut(e)),
+			else => "another failure",
+		}
+	}
+	return f"{said} at {input.offset()}"
+}
+
+fn opt_said(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> String throws {
+	return opt[String, ParseInputOf[ParseContext[i64]], ParseError](
+		i,
+		fn(mut i) { if sure { sure_pair(i) } else { pair(i) } },
+	) ?? "none"
+}
+
+test "a rule that may be missing leaves the input where it was" {
+	let cases = [
+		("-ab", "ab at 3", "ab at 3"),
+		("-ac", "none at 1", "cut 2 expected `b`; found unexpected token `c` at 2"),
+		("-x", "none at 1", "none at 1"),
+		("-", "none at 1", "none at 1"),
+	]
+	for (source, want, sure) in cases {
+		let seen = run_on(source.clone(), fn(mut i) { opt_said(i, false) })
+		assert(seen == want; message: f"{source}: {seen}")
+		let cut = run_on(source.clone(), fn(mut i) { opt_said(i, true) })
+		assert(cut == sure; message: f"cut {source}: {cut}")
+	}
+}
+
+test "a look ahead moves nothing" {
+	let cases = [
+		("-ab", "ab at 1"),
+		("-ac", "back 2 expected `b`; found unexpected token `c` at 1"),
+		("-x", "back 1 expected `a`; found unexpected token `x` at 1"),
+		("-", "back 1 unexpected end of input, expected `a` at 1"),
+	]
+	for (source, want) in cases {
+		let seen = run_on(source.clone(), fn(mut i) { peek(i, fn(mut i) { pair(i) }) })
+		assert(seen == want; message: f"{source}: {seen}")
+	}
+}
+
+fn not_said(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> String throws {
+	not[String, ParseInputOf[ParseContext[i64]], ParseError](
+		i,
+		fn(mut i) { if sure { sure_pair(i) } else { pair(i) } },
+	)
+	return "absent".clone()
+}
+
+test "what must not follow fails where it does" {
+	let there = "back 1 unexpected token `ab` at 1"
+	let cases = [
+		("-ab", there, there),
+		("-ac", "absent at 1", "cut 2 expected `b`; found unexpected token `c` at 1"),
+		("-x", "absent at 1", "absent at 1"),
+		("-", "absent at 1", "absent at 1"),
+	]
+	for (source, want, sure) in cases {
+		let seen = run_on(source.clone(), fn(mut i) { not_said(i, false) })
+		assert(seen == want; message: f"{source}: {seen}")
+		let cut = run_on(source.clone(), fn(mut i) { not_said(i, true) })
+		assert(cut == sure; message: f"cut {source}: {cut}")
+	}
+}
+
+test "a miss made a cut says the same" {
+	let cases = [
+		("-ab", "ab at 3"),
+		("-ac", "cut 2 expected `b`; found unexpected token `c` at 2"),
+		("-", "cut 1 unexpected end of input, expected `a` at 1"),
+	]
+	for (source, want) in cases {
+		let seen = run_on(source.clone(), fn(mut i) {
+			cut_err[String, ParseInputOf[ParseContext[i64]], ParseError](i, fn(mut i) { pair(i) })
+		})
+		assert(seen == want; message: f"{source}: {seen}")
+	}
+}
+
+fn in_pair(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> String throws {
+	return within_rule[String, ParseInputOf[ParseContext[i64]], ParseError](
+		i,
+		fn(mut i) { if sure { sure_pair(i) } else { pair(i) } },
+		"pair",
+	)
+}
+
+test "a failure names the rule it left" {
+	let cases = [
+		("-ab", "ab at 3"),
+		("-ac", "2 expected `b`; found unexpected token `c`, in pair at 2"),
+	]
+	for (source, want) in cases {
+		let seen = run_on(source.clone(), fn(mut i) { in_pair(i, false) })
+		assert(seen == want || seen == f"back {want}"; message: f"{source}: {seen}")
+		let cut = run_on(source.clone(), fn(mut i) { in_pair(i, true) })
+		assert(cut == want || cut == f"cut {want}"; message: f"cut {source}: {cut}")
+	}
+	let end = run_on("-".clone(), fn(mut i) { in_pair(i, false) })
+	assert(end == "back 1 unexpected end of input, expected `a`, in pair at 1"; message: end)
+}
+
+/// `ab`, `x` or `ac`, in this order.
+fn alt_said(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> String throws {
+	return alt[String, ParseInputOf[ParseContext[i64]], ParseError](
+		i,
+		fn(mut i) {
+			alt[String, ParseInputOf[ParseContext[i64]], ParseError](
+				i,
+				fn(mut i) { if sure { sure_pair(i) } else { pair(i) } },
+				fn(mut i) { word(i, "x") },
+			)
+		},
+		fn(mut i) { word(i, "ac") },
+	)
+}
+
+test "a choice takes the first that matches and fails with all they expected" {
+	let none = "back 1 expected one of: `a`, `ac`, `x`; found unexpected token `c` at 1"
+	let end = "back 1 unexpected end of input, expected one of: `a`, `ac`, `x` at 1"
+	let cases = [
+		("-ab", "ab at 3", "ab at 3"),
+		("-x", "x at 2", "x at 2"),
+		("-ac", "ac at 3", "cut 2 expected `b`; found unexpected token `c` at 2"),
+		("-c", none, none),
+		("-", end, end),
+		(
+			"-az",
+			"back 2 expected `b`; found unexpected token `z` at 1",
+			"cut 2 expected `b`; found unexpected token `z` at 2",
+		),
+	]
+	for (source, want, sure) in cases {
+		let seen = run_on(source.clone(), fn(mut i) { alt_said(i, false) })
+		assert(seen == want; message: f"{source}: {seen}")
+		let cut = run_on(source.clone(), fn(mut i) { alt_said(i, true) })
+		assert(cut == sure; message: f"cut {source}: {cut}")
+	}
+}
+
+fn until_said(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> String throws {
+	return text_until[String, ParseContext[i64], ParseError](
+		i,
+		fn(mut i) { if sure { sure_pair(i) } else { pair(i) } },
+	).clone()
+}
+
+test "text goes up to where a rule matches" {
+	let cases = [
+		("-äbab", "äb at 4", "äb at 4"),
+		("-äaab", "äa at 4", "cut 4 expected `b`; found unexpected token `ab` at 3"),
+		("-xx", "xx at 3", "xx at 3"),
+		("-", " at 1", " at 1"),
+		("-ab", " at 1", " at 1"),
+	]
+	for (source, want, sure) in cases {
+		let seen = run_on(source.clone(), fn(mut i) { until_said(i, false) })
+		assert(seen == want; message: f"{source}: {seen}")
+		let cut = run_on(source.clone(), fn(mut i) { until_said(i, true) })
+		assert(cut == sure; message: f"cut {source}: {cut}")
+	}
+}
+
+fn bytes_until_seen(keep source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	let found = bytes_until[u8, ParseContext[i64], ParseError](input, fn(mut i) {
+		literal[ParseBytesOf[ParseContext[i64]], ParseError](i, ";".bytes)
+		any_byte[ParseContext[i64], ParseError](i)
+	}) catch {
+		match error {
+			ErrMode[ParseError]::Backtrack(e) => return failed_at(ErrMode::Backtrack(e)),
+			ErrMode[ParseError]::Cut(e) => return failed_at(ErrMode::Cut(e)),
+			else => return "another failure",
+		}
+	}
+	return f"{found.len()} at {input.offset()}"
+}
+
+test "bytes go up to where a rule matches" {
+	let cases = [("-ä;x", "2 at 3"), ("-ä;", "3 at 4"), ("-;;", "0 at 1"), ("-", "0 at 1")]
+	for (source, want) in cases {
+		let seen = bytes_until_seen(source.clone())
+		assert(seen == want; message: f"{source}: {seen}")
+	}
+}
+
+fn quoted_char_seen(keep source: String) -> String {
+	return run_on(source, fn(mut i) { f"{quoted_char[ParseContext[i64], ParseError](i)}" })
+}
+
+fn quoted_char_bytes_seen(keep source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	let c = quoted_char_bytes[ParseContext[i64], ParseError](input) catch {
+		match error {
+			ErrMode[ParseError]::Backtrack(e) => return f"{told_in_full(ErrMode::Backtrack(e))} at {input.offset()}",
+			ErrMode[ParseError]::Cut(e) => return f"{told_in_full(ErrMode::Cut(e))} at {input.offset()}",
+			else => return "another failure",
+		}
+	}
+	return f"{c} at {input.offset()}"
+}
+
+test "a character between quotes, its escape read" {
+	let cases = [
+		("-'a'", "a at 4"), ("-'\\n'", "\n at 5"), ("-'\\0'", "\0 at 5"),
+		("-'\\''", "' at 5"), ("-'\\q'", "q at 5"), ("-'ä'", "ä at 5"), ("-'\\ä'x", "ä at 6"),
+		("-''", "back 2 unexpected token `'` at 2"),
+		("-'", "back 2 unexpected end of input at 2"),
+		("-'\\", "back 3 unexpected end of input at 2"),
+		("-'ab'", "back 3 expected `'`; found unexpected token `b` at 3"),
+		("-'a", "back 3 unexpected end of input, expected `'` at 3"),
+		("-a", "back 1 unexpected token `a` at 1"),
+		("-", "back 1 unexpected end of input at 1"),
+	]
+	for (source, want) in cases {
+		let seen = quoted_char_seen(source.clone())
+		assert(seen == want; message: f"{source}: {seen}")
+		let bytes = quoted_char_bytes_seen(source.clone())
+		assert(bytes == want; message: f"bytes {source}: {bytes}")
+	}
+}

@@ -862,7 +862,10 @@ impl CheckState {
 			// **A place of any type read through a borrowed parameter is a view
 			// of it where the result is declared one** (#1524), as `self.p`
 			// alone is (`hands_back_a_view_of_the_subject`).
+			// So is a part of what a call hands back as a view of a loan
+			// (#5962, #6265).
 			if ((ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf))
+				|| (view && self.a_part_of_a_lent_result(world, leaf))
 				|| world.here.viewed_arms.contains(node_key(check_peeled(leaf)))
 				|| made {
 				lent.push(node_key(leaf))
@@ -2275,14 +2278,21 @@ impl CheckState {
 
 	/// Whether `value` names a binding a `let` bound to a cut of a lent
 	/// `Bytes` (`lent_cut_names`, ADR-views-v5 D23, D35, #4144), or reads a
-	/// struct's field that is a view of a `Bytes` (`lent_bytes_fields`, #3932).
+	/// struct's field that is a view of a `Bytes` (`lent_bytes_fields`, #3932),
+	/// or is a call that hands one back (#6265).
 	fn a_lent_cut_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
 		return match value {
 			Expr::Variable(name, _) => {
+				// Noted at its read, for once its block's names are gone.
+				if self.facts.lent_bytes_fields.contains(node_key(value)) {
+					return true
+				}
 				let local = self.binding(world.words.resolve(name)) ?? return false
 				self.facts.lent_cut_names.contains(local.id)
 			},
-			Expr::Field { .. } => self.facts.lent_bytes_fields.contains(node_key(value)),
+			Expr::Field { .. } | Expr::Call { .. } | Expr::MethodCall { .. } => {
+				self.facts.lent_bytes_fields.contains(node_key(value))
+			},
 			else => false,
 		}
 	}
@@ -2306,6 +2316,56 @@ impl CheckState {
 			},
 			else => false,
 		}
+	}
+
+	/// Whether every value the `if` or `match` `value` comes to is a run of
+	/// `Bytes` lent to this function, whole or cut (ADR-views-v5 D23, D35,
+	/// #6264): each arm is a view of the run, so the choice is one.
+	fn a_lent_bytes_choice(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		if !is_a_choice(value) {
+			return false
+		}
+		let leaves = self.value_leaves(world, value)
+		return leaves.len() > 0
+			&& leaves.iter().all(fn(leaf) {
+				self.a_cut_of_a_lent_bytes(world, leaf)
+					|| self.a_lent_cut_name(world, leaf)
+					|| (self.a_lent_bytes_parameter(world, leaf)
+							&& !self.keeps_the_parameter(world, leaf))
+			})
+	}
+
+	/// Whether this function keeps the parameter `value` names, as its
+	/// contract says: it is handed over to it, so it is no run lent.
+	fn keeps_the_parameter(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let name = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let current: String = self.current?.clone() ?? return false
+		let c = world.own.functions.get(current) ?? return false
+		return c.keeps.contains(name)
+	}
+
+	/// **A choice a `let` binds to `name` stays a view of the runs lent**
+	/// (ADR-views-v5 D23, #6264): the name is only read, or this function's
+	/// result points into a parameter. Kept otherwise, it is a `Bytes` of its
+	/// own.
+	fn a_lent_bytes_choice_bound(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		name: String,
+	) -> bool sync {
+		if !self.a_lent_bytes_choice(world, value) {
+			return false
+		}
+		if !self.flow.kept_names.contains(name) {
+			return true
+		}
+		let current: String = self.current?.clone() ?? return false
+		let c = world.own.functions.get(current) ?? return false
+		return c.borrows.len() > 0
 	}
 
 	/// Whether `value` names a `Bytes` parameter of this function that it

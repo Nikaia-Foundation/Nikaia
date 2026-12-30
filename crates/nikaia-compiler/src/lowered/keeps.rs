@@ -1618,7 +1618,7 @@ pub(crate) fn method_keys_of(methods: &MethodIndex, method: &str, owner: Option<
 
 pub(crate) fn has_position(contract: &FnContract, at: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
-    ((at) as usize) < signature.params.len()
+    at < signature.params.len() as i64
 }
 
 pub(crate) fn takes_self(contract: &FnContract) -> bool {
@@ -2395,8 +2395,8 @@ pub(crate) fn keeps_bound_types(pattern: &MatchPattern, ty: &Ty, interner: &winn
         _ => { },
     }
     match pattern {
-        MatchPattern::Path(segments) => { if segments.len() == 1 && !names_a_type(interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { keeps_note_part(interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), &ty.clone(), into); } },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Path(segments, ..) => { if segments.len() == 1 && !names_a_type(interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { keeps_note_part(interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), &ty.clone(), into); } },
+        MatchPattern::Tuple { path, parts, .. } => {
             for at in 0..parts.len() as i64 {
                 let part = keeps_taken_type(path, ty, "", at, interner, own, library);
                 keeps_bound_types(unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, &part, interner, own, library, into);
@@ -2426,7 +2426,7 @@ pub(crate) fn keeps_bound_types(pattern: &MatchPattern, ty: &Ty, interner: &winn
 
 pub(crate) fn names_a_pattern_moves(pattern: &MatchPattern, interner: &winnow_grammar::InternerContext, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bound: &mut collections::BTreeSet<String>) {
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             for at in 0..parts.len() as i64 {
                 if !path.is_empty() && a_part_that_copies(view, interner.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 20, "{}", __nikaia_f0)) { continue; }
                 names_a_pattern_moves(unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, interner, view, bound);
@@ -2486,7 +2486,7 @@ pub(crate) fn a_variant_part_copies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn names_a_pattern_binds(pattern: &MatchPattern, interner: &winnow_grammar::InternerContext, bound: &mut collections::BTreeSet<String>) {
     match pattern {
-        MatchPattern::Path(segments) => {
+        MatchPattern::Path(segments, ..) => {
             if segments.len() == 1 {
                 let name = interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
                 if !names_a_type(name) { bound.insert(nikaia_std::block::Text::from(name.to_string())); }
@@ -2798,7 +2798,7 @@ pub fn keeps_unit_bodies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
     out
 }
 
-pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>, bodies_of: &mut impl ::core::ops::FnMut(&Ledger, &MethodIndex, &MethodIndex) -> Vec<Vec<Vec<Option<KeepsFound>>>>) -> KeepsColumn {
+pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>, bodies_of: impl ::core::ops::FnOnce(&Ledger, &MethodIndex, &MethodIndex) -> Vec<Vec<Vec<Option<KeepsFound>>>>) -> KeepsColumn {
     let own_methods = method_index(&ledger);
     let library_methods = method_index(library);
     let indexes = KeepsIndexes { own: &own_methods, library: &library_methods };
@@ -2931,11 +2931,12 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
     keeps_by_value(ledger, units, library);
     keeps_lent_as_the_trait(ledger, &impls_of, library);
     keeps_copies_whole(ledger, units);
-    keeps_views_through(ledger, units);
+    keeps_views_through(ledger, units, library);
     keeps_copies_run(ledger, units);
     keeps_rebuilds(ledger, units);
     keeps_lands(ledger, units);
-    keeps_held_whole(ledger, units, library, &indexes, resolved, &mut *holes_of, &graph, &counted);
+    keeps_held_whole(ledger, units, library, &indexes, resolved, &mut *holes_of, &graph, &counted); ::core::mem::drop(counted);
+    keeps_once(ledger, units, library, &indexes);
     column
 }
 
@@ -3115,7 +3116,7 @@ pub(crate) fn keeps_by_value(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_
     }
 }
 
-pub(crate) fn keeps_views_through(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) {
+pub(crate) fn keeps_views_through(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
     let mut found: Vec<String> = vec![];
     for view in units.iter() {
         for item in view.items.iter() {
@@ -3131,6 +3132,15 @@ pub(crate) fn keeps_views_through(ledger: &mut Ledger, units: &[ParsedView<'_, '
     for key in found.iter() {
         let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.views_through = true;
+    }
+    loop {
+        let mut more: Vec<String> = vec![];
+        for view in units.iter() { for item in view.items.iter() { keeps_views_through_a_parameter(view, &item.node, &ledger, library, &mut more); } }
+        if more.is_empty() { return; }
+        for key in more.iter() {
+            let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            contract.views_through = true;
+        }
     }
 }
 
@@ -3155,6 +3165,94 @@ pub(crate) fn keeps_views_through_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
             if !emit_lends_own_text(view.words, view.items, body, "self", &owner, &mut callers) { found.push(key); }
         },
         _ => { },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn keeps_views_through_a_parameter(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, ledger: &Ledger, library: &Ledger, found: &mut Vec<String>) {
+    match item {
+        Item::Fn { name, args, ret_type, body, .. } => {
+            let name = *name;
+            let key = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return });
+            let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return };
+            let named = view.text(result.name);
+            if named != "String" && named != "Bytes" || !result.generics.is_empty() { return; }
+            let contract = match ledger.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+            if contract.views_through || contract.borrows.len() != 1 || takes_a_keep(contract) { return; }
+            let mut through = false;
+            let mut beside = false;
+            let mut owner: String = String::from("");
+            for each in args.iter() {
+                if nikaia_std::list::contains(&contract.borrows, &view.text(each.name)) {
+                    owner = nikaia_std::block::Text::from(view.text(each.ty.name).to_string());
+                    through = nikaia_std::list::contains(&signature.mutable, &view.text(each.name)) && !each.ty.is_view && !each.ty.either && !each.ty.is_nullable && keeps_a_tethered_type(&view.text(each.ty.name), ledger);
+                    continue;
+                }
+                let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+                beside = beside || emit_may_hold_a_view(view.words, view.items, &each.ty, &mut seen);
+            }
+            if !through { return; }
+            let param = unsafe { nikaia_std::proven::read(&contract.borrows, (0) as usize) };
+            if !beside || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match hb_ways_out(body).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |way| { keeps_read_past(view, way, param, &owner, body, body.stmts.len() as i64, ledger, library) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { found.push(key); }
+        },
+        _ => { },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keeps_read_past(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, way: &Expr, param: &str, owner: &str, body: &Block, until: i64, ledger: &Ledger, library: &Ledger) -> bool {
+    match way {
+        Expr::LitNull(_) => true,
+        Expr::Variable(symbol, _) => {
+            let symbol = *symbol;
+            let name = view.text(symbol);
+            let mut read = false;
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
+                if at >= until { break; }
+                if !binds_in_statement(&stmt.node, &name, view.words) { continue; }
+                match &stmt.node {
+                    Stmt::Let { names, mutable, value, .. } => {
+                        let mutable = *mutable;
+                        if mutable || names.len() != 1 || view.text(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) != name || !keeps_read_past(view, value, param, owner, body, at, ledger, library) { return false; }
+                        read = true;
+                    },
+                    _ => { return false; },
+                }
+            } } } }
+            read
+        },
+        Expr::TryCatch { expr, handler, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            let mut left = keeps_read_past(view, expr, param, owner, body, until, ledger, library);
+            for tail in block_tail(handler) { for handed in hb_arms_handed(tail) { left = left && keeps_read_past(view, handed, param, owner, body, until, ledger, library); } }
+            left
+        },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if !keeps_names(view, receiver, param) { return view.text(method) == "text" && keeps_read_past(view, receiver, param, owner, body, until, ledger, library); }
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = view.text(method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+            contract.views_through
+        },
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let key = match called_name(view.words, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if !contract.views_through || contract.borrows.len() != 1 { return false; }
+            let at = vc_param_index(signature, unsafe { nikaia_std::proven::read(&contract.borrows, (0) as usize) });
+            at >= 0 && at < args.len() as i64 && keeps_names(view, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, param)
+        },
+        _ => false,
+    }
+}
+
+pub(crate) fn keeps_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, name: &str) -> bool {
+    match value {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; view.text(symbol) == name },
+        _ => false,
     }
 }
 

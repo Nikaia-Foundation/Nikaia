@@ -43,8 +43,8 @@ pub(crate) fn emit_match_else_unreachable(world: &EmitWorld<'_, '_, '_, '_, '_, 
 #[inline(always)]
 pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<&[winnow_grammar::Symbol]> {
     (match pattern {
-        MatchPattern::Path(path) => Some(path),
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Path(path, ..) => Some(path),
+        MatchPattern::Tuple { path, parts, .. } => {
             for part in parts.iter() { if !emit_match_binds_whole(part) { return None; } }
             Some(path)
         },
@@ -61,7 +61,7 @@ pub(crate) fn emit_match_binds_whole(pattern: &MatchPattern) -> bool {
         MatchPattern::Otherwise => true,
         MatchPattern::Rest => true,
         MatchPattern::RestNamed(_) => true,
-        MatchPattern::Path(path) => path.len() == 1,
+        MatchPattern::Path(path, ..) => path.len() == 1,
         _ => false,
     }
 }
@@ -159,7 +159,7 @@ pub(crate) fn emit_match_subject<H: EmitHost>(state: &EmitState, world: &EmitWor
     if reference != "" {
         for arm in arms.iter() {
             let whole = match &arm.pattern {
-                MatchPattern::Path(path) => path.len() == 1,
+                MatchPattern::Path(path, ..) => path.len() == 1,
                 _ => false,
             };
             if whole {
@@ -188,7 +188,7 @@ pub(crate) fn emit_match_is_list(pattern: &MatchPattern) -> bool {
 
 pub(crate) fn emit_match_list_positions(pattern: &MatchPattern, sliced: &mut Vec<bool>) {
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             if path.is_empty() && (parts.len() as i64) == sliced.len() as i64 {
                 let mut k: i64 = 0;
                 for part in parts.iter() {
@@ -287,7 +287,7 @@ impl EmitState {
                 out.push("]");
             },
             MatchPattern::Literal(value) => { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; },
-            MatchPattern::Path(p) => {
+            MatchPattern::Path(p, ..) => {
                 let named = emit_match_path(world, p);
                 if p.len() == 1 && error_kind(&self.declared_errors, world.library, &named) != 0 { out.push("_"); } else if p.len() == 1 {
                     for one in p.iter() {
@@ -303,7 +303,7 @@ impl EmitState {
                     out.push(&if whole { String::from("_") } else { integer_limit_below(&named) });
                 }
             },
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 out.push(&emit_match_path(world, path));
                 out.push("(");
                 let mut i: i64 = 0;
@@ -320,7 +320,7 @@ impl EmitState {
                 }
                 out.push(")");
             },
-            MatchPattern::Named { path, fields, rest } => {
+            MatchPattern::Named { path, fields, rest, .. } => {
                 let rest = *rest;
                 out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_match_path(world, path)] 3 + nikaia_std::block::room(__nikaia_f0), "{} {{ ", __nikaia_f0));
                 let mut first = true;
@@ -411,7 +411,7 @@ impl EmitState {
     #[inline(always)]
     pub(crate) fn emit_core_set_pattern_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, set: &[i64], wild: bool, lent_key: i64, collect: bool, before: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<Option<i64>, nikaia_std::error::Thrown<EmitRefused>> {
         match pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 out.push(&emit_match_path(world, path));
                 out.push("(");
                 let mut n = before;
@@ -433,7 +433,7 @@ impl EmitState {
                 out.push(")");
                 return Ok(Some(n));
             },
-            MatchPattern::Named { path, fields, rest } => {
+            MatchPattern::Named { path, fields, rest, .. } => {
                 let rest = *rest;
                 out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_match_path(world, path)] 3 + nikaia_std::block::room(__nikaia_f0), "{} {{ ", __nikaia_f0));
                 let mut n = before;
@@ -480,7 +480,7 @@ impl EmitState {
     pub(crate) fn emit_core_nest_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, wanted: i64, before: i64, wild: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<i64, nikaia_std::error::Thrown<EmitRefused>> {
         let mut n = before;
         match pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 let mut i: i64 = 0;
                 for part in parts.iter() {
                     let nests = self.boxed_part(world, path, i) && !binds_a_part(part);
@@ -517,7 +517,7 @@ impl EmitState {
         let mut n = before;
         let mut found = false;
         match pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 let mut i: i64 = 0;
                 for part in parts.iter() {
                     let nests = self.boxed_part(world, path, i) && !binds_a_part(part);
@@ -840,9 +840,10 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             let member = member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern);
             if member.is_some() {
                 let named = match member { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                let written_type = emit_pattern_error(world, &arm.pattern);
                 let mut k: i64 = 0;
                 for each in members.iter() {
-                    if without_arguments(each) == named {
+                    if without_arguments(each) == named && nikaia_std::index::or(written_type.as_deref(), || std::convert::AsRef::<str>::as_ref(&each)) == *each {
                         arms.push_in(arm.clone(), nikaia_std::block::place::Block);
                         home.push_in(k, nikaia_std::block::place::Block);
                         found = true;
@@ -905,7 +906,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 },
             };
             let mut homes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            homes.reserve_in(alternatives.iter().size_hint().0, nikaia_std::block::place::Block); for alternative in alternatives.iter() { homes.push_in(nikaia_std::index::or(member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, alternative), || "".into()), nikaia_std::block::place::Block); }
+            homes.reserve_in(alternatives.iter().size_hint().0, nikaia_std::block::place::Block); for alternative in alternatives.iter() { homes.push_in(nikaia_std::index::or(emit_pattern_error(world, alternative), || nikaia_std::index::or(member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, alternative), || "".into()).into()), nikaia_std::block::place::Block); }
             let mut done: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for home in homes.iter() {
                 if nikaia_std::list::contains(&done, &home) { continue; }
@@ -922,11 +923,15 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         split
     }
     #[inline(always)]
-    pub(crate) fn caught_members(&self, arm: &MatchArm, named: &str) -> Vec<String> {
+    pub(crate) fn caught_members(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, arm: &MatchArm, named: &str) -> Vec<String> {
+        let written = emit_pattern_error(world, &arm.pattern);
         #[allow(unused_mut)] let mut out: Vec<String> = vec![];
-        let arriving = match self.facts.caught_arms.get(&node_key(&arm.body)) { Some(__nikaia_value) => __nikaia_value, None => return vec![nikaia_std::block::Text::from(named.to_string())] }; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
-        for each in arriving.iter() { if without_arguments(each) == named { out.push(nikaia_std::block::Text::from(each.to_string())); } }
-        if out.is_empty() { out.push(nikaia_std::block::Text::from(named.to_string())); }
+        let arriving = match self.facts.caught_arms.get(&node_key(&arm.body)) { Some(__nikaia_value) => __nikaia_value, None => return vec![nikaia_std::block::Text::from(nikaia_std::index::or(written.as_deref(), || std::convert::AsRef::<str>::as_ref(&named)).to_string())] }; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+        for each in arriving.iter() {
+            let spelled = nikaia_std::block::Text::from(each.replace('$', ""));
+            if without_arguments(each) == named && nikaia_std::index::or(written.as_deref(), || std::convert::AsRef::<str>::as_ref(&spelled)) == spelled { out.push(nikaia_std::block::Text::from(each.to_string())); }
+        }
+        if out.is_empty() { out.push(nikaia_std::block::Text::from(nikaia_std::index::or(written.as_deref(), || std::convert::AsRef::<str>::as_ref(&named)).to_string())); }
         out
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -944,7 +949,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             if member.is_some() {
                 let named = match member { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 let whole = arm.guard.is_none() && emit_pattern_names_whole(world, &arm.pattern, &named);
-                for each in self.caught_members(arm, &named) {
+                for each in self.caught_members(world, arm, &named) {
                     let mut at: i64 = -1;
                     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, other) = __nikaia_item; 
@@ -1008,14 +1013,15 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 inside = EmitFlow { caught_named: own, ..flow };
                 let named_member: Option<String> = Some(member);
                 inside_scope = EmitScope { caught_member: named_member, caught_boxed: vec![], caught_slot: 0, ..scope.clone() };
-                let opened = if own { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 60 + nikaia_std::block::room(__nikaia_f0), "let (error, __nikaia_site) = nikaia_std::error::reopened::<{}>", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 41 + nikaia_std::block::room(__nikaia_f0), "let error = nikaia_std::error::opened::<{}>", __nikaia_f0) };
+                let holds = if scope.caught_held { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 42 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::error::holds_in::<{}, _>(&error)", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 37 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::error::holds::<{}>(&*error)", __nikaia_f0) };
+                let opened = if scope.caught_held && own { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 60 + nikaia_std::block::room(__nikaia_f0), "let (error, __nikaia_site) = nikaia_std::error::taken::<{}, _>", __nikaia_f0) } else if scope.caught_held { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 86 + nikaia_std::block::room(__nikaia_f0), "let error = nikaia_std::error::boxed(error); let error = nikaia_std::error::opened::<{}>", __nikaia_f0) } else if own { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 60 + nikaia_std::block::room(__nikaia_f0), "let (error, __nikaia_site) = nikaia_std::error::reopened::<{}>", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 41 + nikaia_std::block::room(__nikaia_f0), "let error = nikaia_std::error::opened::<{}>", __nikaia_f0) };
                 let split = if own { ".split()" } else { "" };
                 if slotted {
                     let next = if m == 0 { "" } else { " else " };
                     out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = next, __nikaia_f1 = bare, __nikaia_f2 = opened, __nikaia_f3 = split] 195 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{{ let (__nikaia_held, __nikaia_caught) = {{ let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<{}>(&*error); (__nikaia_held, error) }}; if __nikaia_held {{ {}(__nikaia_caught){}; ", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
                 } else {
                     let ask = if m == 0 { "if" } else { " else if" };
-                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ask, __nikaia_f1 = bare, __nikaia_f2 = opened, __nikaia_f3 = split] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} nikaia_std::error::holds::<{}>(&*error) {{ {}(error){}; ", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ask, __nikaia_f1 = holds, __nikaia_f2 = opened, __nikaia_f3 = split] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} {} {{ {}(error){}; ", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
                 }
                 out.push("match error {\n");
             } else if slotted { out.push("match error {\n"); } else if count == 0 { out.push("{ match error {\n"); } else { out.push(" else { match error {\n"); }
@@ -1028,7 +1034,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                     let mut arm_scope = inside_scope.clone();
                     if m == count {
                         match &arm.pattern {
-                            MatchPattern::Path(parts) => {
+                            MatchPattern::Path(parts, ..) => {
                                 if parts.len() == 1 {
                                     let mut names = inside_scope.caught_boxed.copy_owned();
                                     names.push(emit_text(world, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }));
@@ -1285,8 +1291,8 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
     }
     pub(crate) fn emit_match_names_a_hiding_enum(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
         match pattern {
-            MatchPattern::Path(path) => self.emit_match_hides(world, path),
-            MatchPattern::Tuple { path, parts } => { self.emit_match_hides(world, path) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { self.emit_match_names_a_hiding_enum(world, p) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+            MatchPattern::Path(path, ..) => self.emit_match_hides(world, path),
+            MatchPattern::Tuple { path, parts, .. } => { self.emit_match_hides(world, path) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { self.emit_match_names_a_hiding_enum(world, p) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
             MatchPattern::Named { path, fields, .. } => { self.emit_match_hides(world, path) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { self.emit_match_names_a_hiding_enum(world, &f.pat) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
             MatchPattern::Or(parts) => { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { self.emit_match_names_a_hiding_enum(world, p) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
             MatchPattern::List(parts) => { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { self.emit_match_names_a_hiding_enum(world, p) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
@@ -1354,13 +1360,13 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
 pub(crate) fn emit_match_only(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, name: &str) -> String {
     let mut out: String = String::from("");
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             each.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
                 let one: String = match part {
                     MatchPattern::Rest => String::from(".."),
                     MatchPattern::RestNamed(_) => String::from(".."),
-                    MatchPattern::Path(p) => if p.len() == 1 && emit_match_path(world, p) == name { escaped_name(name) } else { String::from("_") },
+                    MatchPattern::Path(p, ..) => if p.len() == 1 && emit_match_path(world, p) == name { escaped_name(name) } else { String::from("_") },
                     _ => String::from("_"),
                 };
                 each.push_in(one, nikaia_std::block::place::Block);
@@ -1370,7 +1376,7 @@ pub(crate) fn emit_match_only(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         MatchPattern::Named { path, fields, .. } => {
             for field in fields.iter() {
                 let bound = match &field.pat {
-                    MatchPattern::Path(p) => p.len() == 1 && emit_match_path(world, p) == name,
+                    MatchPattern::Path(p, ..) => p.len() == 1 && emit_match_path(world, p) == name,
                     _ => false,
                 };
                 if bound {
@@ -1386,7 +1392,7 @@ pub(crate) fn emit_match_only(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
 
 pub(crate) fn emit_match_shorthand(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, field: &PatternField) -> bool {
     match &field.pat {
-        MatchPattern::Path(one) => one.len() == 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&one, (0) as usize) }) == emit_text(world, field.name),
+        MatchPattern::Path(one, ..) => one.len() == 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&one, (0) as usize) }) == emit_text(world, field.name),
         _ => false,
     }
 }
@@ -1463,9 +1469,14 @@ impl EmitState {
     }
 }
 
+pub(crate) fn emit_pattern_error(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Option<String> {
+    let own = match pattern_own_type(world.words, world.aliases, pattern) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(pattern_type_text(&own))
+}
+
 pub(crate) fn emit_pattern_names_whole(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, member: &str) -> bool {
     match pattern {
-        MatchPattern::Path(path) => {
+        MatchPattern::Path(path, ..) => {
             let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             whole.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
                 let symbol = *symbol;
@@ -1481,11 +1492,17 @@ pub(crate) fn emit_pattern_names_whole(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
 
 pub(crate) fn emit_match_binding_only(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, names: &[String], only: bool) -> MatchPattern {
     match pattern {
-        MatchPattern::Path(one) => if one.len() == 1 && nikaia_std::list::contains(&names, &emit_text(world, *unsafe { nikaia_std::proven::read(&one, (0) as usize) })) != only { MatchPattern::Otherwise } else { pattern.clone() },
+        MatchPattern::Path(one, ..) => if one.len() == 1 && nikaia_std::list::contains(&names, &emit_text(world, *unsafe { nikaia_std::proven::read(&one, (0) as usize) })) != only { MatchPattern::Otherwise } else { pattern.clone() },
         MatchPattern::RestNamed(name) => { let name = *name; if nikaia_std::list::contains(&names, &emit_text(world, name)) == only { pattern.clone() } else { MatchPattern::Rest } },
-        MatchPattern::Tuple { path, parts } => MatchPattern::Tuple { path: path.copy_owned(), parts: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { emit_match_binding_only(world, part, names, only) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) },
+        MatchPattern::Tuple { path, args, parts } => MatchPattern::Tuple { path: path.copy_owned(), args: match args {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        }, parts: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { emit_match_binding_only(world, part, names, only) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) },
         MatchPattern::List(parts) => MatchPattern::List(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { emit_match_binding_only(world, part, names, only) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        MatchPattern::Named { path, fields, rest } => { let rest = *rest; MatchPattern::Named { path: path.copy_owned(), fields: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |field| { PatternField { name: field.name, pat: emit_match_binding_only(world, &field.pat, names, only) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), rest } },
+        MatchPattern::Named { path, args, fields, rest } => { let rest = *rest; MatchPattern::Named { path: path.copy_owned(), args: match args {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        }, fields: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |field| { PatternField { name: field.name, pat: emit_match_binding_only(world, &field.pat, names, only) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), rest } },
         MatchPattern::Or(parts) => MatchPattern::Or(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { emit_match_binding_only(world, part, names, only) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         _ => pattern.clone(),
     }

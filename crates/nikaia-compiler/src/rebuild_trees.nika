@@ -824,7 +824,7 @@ fn rebuild_plan_arm(
 	let mut takes: Vec[(i64, i64, String)] = []
 	let mut kept = ""
 	match arm.pattern {
-		MatchPattern::Tuple { path, parts: written } => {
+		MatchPattern::Tuple { path, parts: written, .. } => {
 			// The emitter binds each part by its own name, or by none.
 			let boxes = rebuild_own_parts_at(world.here, tree, path)
 			for at in 0..<written.len() {
@@ -847,7 +847,7 @@ fn rebuild_plan_arm(
 				}
 				let part = written[at]
 				let name = match part {
-					MatchPattern::Path(one) => if one.len() == 1 {
+					MatchPattern::Path(one, ..) => if one.len() == 1 {
 						f"{world.words.resolve(one[0])}"
 					} else {
 						""
@@ -886,7 +886,7 @@ fn rebuild_plan_arm(
 		},
 		// **The node of a struct** (#5019), whose own fields hold the boxes. What
 		// the arm reads of it whole could look into any of them.
-		MatchPattern::Path(one) => {
+		MatchPattern::Path(one, ..) => {
 			let own = rebuild_own_fields(world.here, tree)
 			let node = f"{world.words.resolve(one.first() ?? return)}"
 			if moved || own.is_empty() || !rebuild_only_fields(world.words, exprs, node) {
@@ -1533,7 +1533,7 @@ impl EmitState {
 	) sync throws {
 		let used = self.facts.tree_arms.get(node_key(arm.body)) ?? return
 		match arm.pattern {
-			MatchPattern::Path(one) => {
+			MatchPattern::Path(one, ..) => {
 				let node = emit_text(world, one.first() ?? return)
 				self.emit_owned_node(world, walk, out, host, value, node, arm, depth, flow, scope)
 				return
@@ -1575,7 +1575,7 @@ impl EmitState {
 		let mut taken = EmitOut::empty()
 		let mut views = ""
 		match arm.pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				taken.push(emit_match_path(world, path))
 				taken.push("(")
 				let mut nest = 0
@@ -1615,7 +1615,7 @@ impl EmitState {
 						)
 					}
 					match part {
-						MatchPattern::Path(one) => {
+						MatchPattern::Path(one, ..) => {
 							if one.len() == 1 {
 								let name = emit_text(world, one[0])
 								let from = if used.contains(at) { held } else { name.clone() }
@@ -1709,7 +1709,7 @@ impl EmitState {
 		let mut lead: String = ""
 		let mut looked: Vec[String] = []
 		match arm.pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				out.push(emit_match_path(world, path))
 				out.push("(")
 				for at in 0..<parts.len() {
@@ -1751,7 +1751,7 @@ impl EmitState {
 					}
 					let mut name: String = ""
 					match part {
-						MatchPattern::Path(one) => {
+						MatchPattern::Path(one, ..) => {
 							name = emit_text(world, one.first() ?? continue)
 						},
 						else => {},

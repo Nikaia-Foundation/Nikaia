@@ -181,6 +181,9 @@ pub fn throws_infer(
 		}, ledger, library, build_state::raw_sinks_are_warn(), graph)
 	}
 	compiler::throws_record(ledger, graph, places)
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let facts: Vec[ref compiler::CheckFacts] = checked.iter().map(fn(one) { one.facts }).collect()
+	compiler::boxes_record(ledger, library, views, facts)
 }
 
 /// **What the checker learned that the panic walk of a task reads**: its
@@ -281,7 +284,7 @@ fn contribution(
 	let declared = callee?.signature?.result?.text()
 	let result = if declared?.contains("$") ?? false { typed ?? "?" } else { declared ?? typed }
 	let edge = match expr {
-		compiler::Expr::Call { func, .. } => edges[compiler::id_of(func) as i64]?.clone() ?? "",
+		compiler::Expr::Call { func, .. } => edges[called_node(func)]?.clone() ?? "",
 		else => "",
 	}
 	let mut call: String? = null
@@ -323,6 +326,15 @@ fn contribution(
 		errors: errors,
 		fatal: fatal_errors,
 		result: result,
+	}
+}
+
+/// The node a call's edge is filed by (`check_errors_bound`): its callee's
+/// name, which stands inside the brackets of `leaf[E](n)` (#5899).
+fn called_node(func: ref compiler::Expr) -> i64 sync {
+	return match func {
+		compiler::Expr::Index { base, .. } => compiler::id_of(base) as i64,
+		else => compiler::id_of(func) as i64,
 	}
 }
 

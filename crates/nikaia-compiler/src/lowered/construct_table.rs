@@ -433,7 +433,7 @@ pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::err
     if !(got == 3) { nikaia_std::abort::assertion_failed("assert(got == 3)", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     let kind = (match rows.row(3) { __nikaia_result => __nikaia_result? }).kind;
     if !(kind == RowKind::Block) { nikaia_std::abort::assertion_failed("assert(kind == RowKind::Block)", None, &[("kind", (&&nikaia_std::abort::Operand(&(kind))).shown()), ("RowKind::Block", (&&nikaia_std::abort::Operand(&(RowKind::Block))).shown()), ]) };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match rows.write(&sum, 1u32, None, at) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match rows.write(&sum, 1u32, None, at) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "row 4 is written with 1 parts, and its entry says 2") { nikaia_std::abort::assertion_failed("assert(got == \"row 4 is written with 1 parts, and its entry says 2\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     Ok(())
 }

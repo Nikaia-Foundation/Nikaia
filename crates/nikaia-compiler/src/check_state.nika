@@ -154,6 +154,9 @@ pub struct CheckPromises {
 	/// **What the code fails with is met where it is called** (ADR-351 D2):
 	/// the function its lambda is written in does not fail with it.
 	pub met_at_call: bool,
+	/// **The callee runs the code at most once** (ADR-lambdas-v2 D1): its
+	/// lambda may give away what it captures.
+	pub once: bool,
 }
 
 /// What a lambda's body was seen to do (ADR-277 D7), kept beside what the type
@@ -181,6 +184,16 @@ pub struct CheckGuarded {
 	/// **A supervisor whose children's errors cannot all be named** (ADR-351
 	/// D5, D7): of those only a fatal one arrives, and it passes every handler.
 	pub unnamed_fatal: bool,
+	/// What the guarded expression's own failure is filed under
+	/// (`check_fails_as_a_whole`), `0` where no `catch` stands around.
+	pub at: i64,
+	/// Whether it holds a failing call, and whether a second one, and what
+	/// the guarded expression itself reaches with a parameter of the function
+	/// in it (`bound_edge`): beside another failure it leaves in the box too
+	/// (#6290).
+	pub fails_once: bool,
+	pub fails_twice: bool,
+	pub whole: String,
 }
 
 impl CheckGuarded {
@@ -190,7 +203,22 @@ impl CheckGuarded {
 			unanswered: false,
 			thrown: collections::BTreeSet(),
 			unnamed_fatal: false,
+			at: 0,
+			fails_once: false,
+			fails_twice: false,
+			whole: "",
 		}
+	}
+
+	/// An empty one for a part of what `around` guards.
+	pub fn within(around: ref CheckGuarded?) -> CheckGuarded {
+		return CheckGuarded::nothing() with { at: around?.at ?? 0 }
+	}
+
+	/// What fails in a part of it fails in it, beside what already did.
+	fn fails_beside(ref mut self, once: bool, twice: bool) sync {
+		self.fails_twice = self.fails_twice || twice || (self.fails_once && once)
+		self.fails_once = self.fails_once || once
 	}
 }
 
@@ -571,6 +599,10 @@ pub struct CheckRepeats {
 	/// the direction that refuses less: what such a body takes is held until
 	/// the loop ends, and asked then (`held`).
 	pub leaves: bool,
+	/// Whether the body runs at most once each time it is reached
+	/// (ADR-lambdas-v2 D1) - a lambda only. What it takes is gone behind it,
+	/// and only a loop around it takes it again.
+	pub once: bool,
 	/// Where the loop opens, which names it in a way out; -1 for the others.
 	pub opened: i64,
 	/// Where the body begins in `flow.turns`.
@@ -666,6 +698,7 @@ impl CheckRepeats {
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
+			once: false,
 			opened: opened,
 			begins: begins,
 			held: [],
@@ -674,13 +707,14 @@ impl CheckRepeats {
 		return found
 	}
 
-	fn a_lambda(frame: i64) -> CheckRepeats {
+	fn a_lambda(frame: i64, once: bool) -> CheckRepeats {
 		return CheckRepeats {
 			frame: frame,
 			what: "lambda",
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
+			once: once,
 			opened: -1,
 			begins: -1,
 			held: [],
@@ -689,7 +723,7 @@ impl CheckRepeats {
 
 	/// Whether the body surely takes `path` again on its next turn.
 	fn takes_again(ref self, path: String) -> bool {
-		return !(self.leaves || self.revives(path))
+		return !(self.once || self.leaves || self.revives(path))
 	}
 
 	/// Whether the body gives `path`, or what it is part of, a new value
@@ -1145,6 +1179,10 @@ pub struct CheckMethodCalls {
 	/// `Bytes` for `extend`, which only its type tells from a list, so the
 	/// walk of `keeps.nika` is told here.
 	pub lent_bytes: collections::BTreeSet[i64],
+	/// **Whether a pattern over `error` names one of its own type parameters**
+	/// (ADR-generic-enums-v1 D9), `Mode[E]::Back(_)`: which error that is, each
+	/// call says, so the code handed in has no set for all of them.
+	pub catches_its_own: bool,
 }
 
 /// **One call of a name that holds code**: whether the code's type lets it
@@ -1172,6 +1210,7 @@ impl CheckMethodCalls {
 			joined: collections::BTreeSet(),
 			unchecked_pointer: false,
 			lent_bytes: collections::BTreeSet(),
+			catches_its_own: false,
 		}
 	}
 }
@@ -1198,6 +1237,10 @@ pub struct CheckCodeArg {
 	/// Whether the callee's ledger entry says it runs `param` from tasks at
 	/// once (`FnContract.at_once`): a callee in another file or package.
 	pub at_once: bool,
+	/// Whether the callee runs `param` at most once (ADR-lambdas-v2 D2).
+	pub once: bool,
+	/// Whether the argument is a parameter `caller` runs at most once.
+	pub once_here: bool,
 	pub span: Span,
 }
 

@@ -939,6 +939,7 @@ fn check_tree_args(mut walk: CheckTreeWalk, up: ref CheckTreeParent, args: ref V
 				check_tree_mark("mutable", arg.mutable),
 				check_tree_mark("is_ref", arg.is_ref),
 				check_tree_mark("keep", arg.keep),
+				check_tree_mark("once", arg.once),
 				check_tree_mark("is_comptime", arg.is_comptime),
 				check_tree_mark("maybe_comptime", arg.maybe_comptime),
 				check_tree_word(walk, "from_param", arg.from_param),
@@ -1597,14 +1598,16 @@ fn check_tree_pattern(
 			let here = walk.pattern(up, role, "Literal", null, null)
 			check_tree_expr(walk, here, "value", value)
 		},
-		MatchPattern::Path(path) => {
-			walk.pattern(up, role, "Path", walk.texts(path, "::"), null)
+		MatchPattern::Path(path, args) => {
+			let here = walk.pattern(up, role, "Path", walk.texts(path, "::"), null)
+			check_tree_pattern_arguments(walk, here, args)
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, args, parts } => {
 			let here = walk.pattern(up, role, "Tuple", check_tree_path(walk, path), null)
+			check_tree_pattern_arguments(walk, here, args)
 			check_tree_patterns(walk, here, "parts", parts)
 		},
-		MatchPattern::Named { path, fields, rest } => {
+		MatchPattern::Named { path, args, fields, rest } => {
 			let here = walk.pattern(
 				up,
 				role,
@@ -1612,6 +1615,7 @@ fn check_tree_pattern(
 				check_tree_path(walk, path),
 				check_tree_more([check_tree_mark("rest", rest)]),
 			)
+			check_tree_pattern_arguments(walk, here, args)
 			for field in fields {
 				let at = walk.other(
 					here,
@@ -1643,6 +1647,18 @@ fn check_tree_path(walk: ref CheckTreeWalk, path: ref Vec[winnow_grammar::Symbol
 		return null
 	}
 	return walk.texts(path, "::")
+}
+
+/// The types a pattern writes in brackets after its type's name
+/// (ADR-generic-enums-v1 D9).
+fn check_tree_pattern_arguments(
+	mut walk: CheckTreeWalk,
+	up: ref CheckTreeParent,
+	args: ref PatternArguments?,
+) {
+	for ty in args?.types ?? [] {
+		check_tree_type(walk, up, "args", ty)
+	}
 }
 
 fn check_tree_patterns(

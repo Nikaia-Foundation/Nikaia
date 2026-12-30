@@ -182,7 +182,7 @@ pub(crate) fn choice_binds(pattern: &MatchPattern) -> bool {
     match pattern {
         MatchPattern::Otherwise | MatchPattern::Rest => false,
         MatchPattern::Literal(_) | MatchPattern::Range { .. } => false,
-        MatchPattern::Path(path) => path.len() < 2,
+        MatchPattern::Path(path, ..) => path.len() < 2,
         MatchPattern::RestNamed(_) => true,
         MatchPattern::List(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { choice_binds(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         MatchPattern::Or(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { choice_binds(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),

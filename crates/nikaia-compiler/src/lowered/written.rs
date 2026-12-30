@@ -52,6 +52,7 @@ pub(crate) fn hole_written(names: &winnow_grammar::InternerContext, expr: &Expr,
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(names, expr), __nikaia_f1 = format] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{{{}:{}}}", __nikaia_f0, __nikaia_f1)
 }
 
+#[inline(always)]
 pub(crate) fn path_written(names: &winnow_grammar::InternerContext, segments: &[winnow_grammar::Symbol]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
@@ -148,11 +149,25 @@ pub(crate) fn unary_word(op: &UnaryOp) -> &'static str {
     }
 }
 
+pub(crate) fn written_pattern_path(names: &winnow_grammar::InternerContext, path: &[winnow_grammar::Symbol], args: Option<&PatternArguments>) -> String {
+    let written = match args { Some(__nikaia_value) => __nikaia_value, None => return path_written(names, path) };
+    let types: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match written.types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |ty| { written_type(names, ty) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let types = types;
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, segment) = __nikaia_item; 
+        if (at as i64) == written.after { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(types.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0)); }
+        if at > 0 { out.push_str("::"); }
+        out.push_str(names.resolve(*segment));
+    } } } }
+    if written.after == path.len() as i64 { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(types.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0)); }
+    out
+}
+
 pub(crate) fn written_pattern(names: &winnow_grammar::InternerContext, pattern: &MatchPattern) -> String {
     match pattern {
-        MatchPattern::Path(path) => path_written(names, path),
-        MatchPattern::Tuple { path, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path_written(names, path)] 5 + nikaia_std::block::room(__nikaia_f0), "{}(…)", __nikaia_f0),
-        MatchPattern::Named { path, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path_written(names, path)] 8 + nikaia_std::block::room(__nikaia_f0), "{} {{ … }}", __nikaia_f0),
+        MatchPattern::Path(path, args) => written_pattern_path(names, path, (args).as_ref()),
+        MatchPattern::Tuple { path, args, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_pattern_path(names, path, (args).as_ref())] 5 + nikaia_std::block::room(__nikaia_f0), "{}(…)", __nikaia_f0),
+        MatchPattern::Named { path, args, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_pattern_path(names, path, (args).as_ref())] 8 + nikaia_std::block::room(__nikaia_f0), "{} {{ … }}", __nikaia_f0),
         MatchPattern::Literal(literal) => written_expression(names, literal),
         MatchPattern::Or(alternatives) => {
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

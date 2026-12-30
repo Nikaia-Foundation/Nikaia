@@ -9,12 +9,51 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."BesideMode::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[E](self: ref BesideMode[E]) -> String"
+
 [fn."BesideOutcome::waits"]
 pub = true
 sync = "inferred"
 panics = false
 touches = []
 signature = "[E](self: ref BesideOutcome[E]) -> bool"
+
+[fn."BesideSlow::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[E](self: ref BesideSlow[E]) -> String"
+
+[fn."BytesBeside::bytes_beside_copied"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["self: borrowed"]
+signature = "[C](mut self: ref BytesBeside[C], n: i64) -> Bytes"
+
+[fn."BytesBeside::bytes_beside_cut"]
+pub = true
+sync = true
+views_through = true
+panics = true
+touches = []
+views = ["self: borrowed", "<result>: borrowed"]
+signature = "[C](mut self: ref BytesBeside[C], n: i64) -> Bytes from self"
+
+[fn."BytesBeside::new"]
+pub = true
+sync = true
+returns = "source: from source"
+keeps = ["state"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](source: Bytes, keep state: C) -> BytesBeside[C]"
 
 [fn."CopyShelf::opt"]
 lends = ["x"]
@@ -288,6 +327,16 @@ touches = []
 views = ["word: borrowed"]
 signature = "(ref self, word: String) -> bool"
 
+[fn."beside_alternative"]
+pub = true
+sync = true
+throws = ["from(rule)"]
+once = ["rule"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+boxes = ["E"]
+signature = "[O, E](rule: fn() -> O sync throws, _like: E) -> O?"
+
 [fn."beside_cut"]
 pub = true
 sync = "inferred"
@@ -308,6 +357,61 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(o: BesideOutcome[i64]) -> i64"
+
+[fn."beside_through"]
+pub = true
+sync = true
+throws = ["from(rule)"]
+once = ["rule"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+boxes = ["K"]
+signature = "[K](rule: fn() -> i64 sync throws, like: K) -> i64"
+
+[fn."bytes_beside_at_once"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+views_through = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](mut input: BytesBeside[C], n: i64) -> String from input"
+
+[fn."bytes_beside_by_name"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+views_through = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](mut input: BytesBeside[C], n: i64) -> String from input"
+
+[fn."bytes_beside_counted"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+signature = "[C](mut input: BytesBeside[C], n: i64) -> i64"
+
+[fn."bytes_beside_head"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["b: borrowed", "<result>: borrowed"]
+signature = "(b: ref Bytes, n: i64) -> Bytes from b"
+
+[fn."bytes_beside_of_head"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(b: Bytes, n: i64) -> String from b"
 
 [fn."code_beside_each"]
 pub = true
@@ -508,6 +612,7 @@ signature = "(ty: KeepsBesideType) -> KeepsBesidePointer?"
 [fn."lent_beside_all"]
 pub = true
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["xs: borrowed", "f: borrowed"]
@@ -516,6 +621,7 @@ signature = "(xs: ref Vec[LentItem], f: fn(ref Vec[LentItem]) -> i64 sync) -> i6
 [fn."lent_beside_one"]
 pub = true
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["x: borrowed", "f: borrowed"]
@@ -613,6 +719,7 @@ reaches = ["readiness", "tasks", "timers"]
 signature = "() -> String"
 
 [fn."method_beside_run"]
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(ref MethodBeside, ref String) -> String) -> String"
@@ -1095,6 +1202,10 @@ types = ["Item"]
 
 [impl."CopyStore[i64] for CopyShelf"]
 
+[impl."Error for BesideMode"]
+
+[impl."Error for BesideSlow"]
+
 [impl."Made for Fieldless"]
 
 [impl."Made for Numbered"]
@@ -1121,10 +1232,25 @@ types = ["Item = i64"]
 pub = true
 fields = ["pub held: $T", "pub change: fn(mut String) sync"]
 
+[type."BesideMode"]
+pub = true
+params = ["E"]
+variants = ["Back($E)", "Cut($E)"]
+compares = true
+equates = true
+hashes = true
+
 [type."BesideOutcome"]
 pub = true
 params = ["E"]
 variants = ["Back($E)", "Cut { why: $E, at: i64 }", "Wait"]
+compares = true
+equates = true
+hashes = true
+
+[type."BesideSlow"]
+pub = true
+fields = ["pub n: $E"]
 compares = true
 equates = true
 hashes = true
@@ -1139,6 +1265,15 @@ variants = ["Leaf(i64)", "Fork { left: Branching, right: Branching, id: i64 }"]
 compares = true
 equates = true
 hashes = true
+
+[type."BytesBeside"]
+pub = true
+fields = ["source: ref Bytes", "at: i64", "pub state: $C"]
+compares = true
+equates = true
+hashes = true
+functions = ["bytes_beside_cut", "bytes_beside_copied"]
+tethered = ["source"]
 
 [type."CopyShelf"]
 pub = true

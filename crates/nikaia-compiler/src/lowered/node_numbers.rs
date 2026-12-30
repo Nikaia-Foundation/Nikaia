@@ -290,7 +290,7 @@ pub(crate) fn numbers_fn_args(args: Vec<FnArg>, st: &mut NodeNumbersState) -> Ve
     let mut out: Vec<FnArg> = vec![];
     for a in args.into_iter() {
         let attributes = numbers_attributes(a.attributes, st);
-        out.push(FnArg { name: a.name, ty: numbers_type(a.ty, &st), mutable: a.mutable, is_ref: a.is_ref, keep: a.keep, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
+        out.push(FnArg { name: a.name, ty: numbers_type(a.ty, &st), mutable: a.mutable, is_ref: a.is_ref, keep: a.keep, once: a.once, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
     }
     out
 }
@@ -589,15 +589,22 @@ pub(crate) fn numbers_field_inits(fields: Vec<FieldInit>, st: &mut NodeNumbersSt
     out
 }
 
+pub(crate) fn numbers_pattern_arguments(args: Option<PatternArguments>, st: &mut NodeNumbersState) -> Option<PatternArguments> {
+    let written = match args { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(PatternArguments { after: written.after, types: written.types.into_iter().map(|ty| { numbers_type(ty, &st) }).collect::<Vec<_>>() })
+}
+
 pub(crate) fn numbers_match_pattern(pattern: MatchPattern, st: &mut NodeNumbersState) -> MatchPattern {
     match pattern {
+        MatchPattern::Path(path, args) => { return MatchPattern::Path(path, numbers_pattern_arguments(args, st)); },
         MatchPattern::List(parts) => { return MatchPattern::List(numbers_match_patterns(parts, st)); },
         MatchPattern::Literal(value) => { return MatchPattern::Literal(numbers_expr(value, st)); },
-        MatchPattern::Tuple { path, parts } => { return MatchPattern::Tuple { path, parts: numbers_match_patterns(parts, st) }; },
-        MatchPattern::Named { path, fields, rest } => {
+        MatchPattern::Tuple { path, args, parts } => { return MatchPattern::Tuple { path, args: numbers_pattern_arguments(args, st), parts: numbers_match_patterns(parts, st) }; },
+        MatchPattern::Named { path, args, fields, rest } => {
+            let args2 = numbers_pattern_arguments(args, st);
             let mut fields2: Vec<PatternField> = vec![];
             for f in fields.into_iter() { fields2.push(PatternField { name: f.name, pat: numbers_match_pattern(f.pat, st) }); }
-            return MatchPattern::Named { path, fields: fields2, rest };
+            return MatchPattern::Named { path, args: args2, fields: fields2, rest };
         },
         MatchPattern::Or(parts) => { return MatchPattern::Or(numbers_match_patterns(parts, st)); },
         MatchPattern::Range { start, end, inclusive, dots } => {

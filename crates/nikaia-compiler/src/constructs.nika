@@ -552,7 +552,7 @@ fn constructs_pattern(
 			walk.found("MatchPattern::Literal", line)
 			constructs_expr(walk, spans, value, line)
 		},
-		MatchPattern::Path(_) => walk.found("MatchPattern::Path", line),
+		MatchPattern::Path(_, ..) => walk.found("MatchPattern::Path", line),
 		MatchPattern::Tuple { parts, .. } => {
 			walk.found("MatchPattern::Tuple", line)
 			for part in parts {

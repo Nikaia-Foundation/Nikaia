@@ -229,6 +229,7 @@ file check_numbers4.nika tree 18
 file check_numbers5.nika tree 18
 file check_overflow.nika tree 18
 file check_parts.nika tree 21
+file check_pattern_arguments.nika tree 20
 file check_patterns.nika tree 20
 file check_pauses.nika none -
 file check_places.nika tree 22
@@ -323,7 +324,7 @@ file emit_reach.nika tree 45
 file emit_seeds.nika tree 45
 file emit_state.nika none -
 file emit_stmt.nika tree 45
-file emit_sums.nika none -
+file emit_sums.nika tree 21
 file emit_tables.nika none -
 file emit_tail_adds.nika tree 45
 file emit_tail_calls.nika tree 45
@@ -370,8 +371,12 @@ file modules.nika tree 17
 file named_steps.nika tree 15
 file names.nika tree 17
 file node_numbers.nika tree 15
+file once.nika tree 30
 file one_variant.nika tree 16
 file order.nika tree 36
+file owner_check.nika none -
+file owner_check_tests.nika none -
+file owner_report.nika none -
 file package_graph.nika tree 47
 file package_plan.nika tree 17
 file panics.nika tree 36
@@ -635,7 +640,9 @@ table grown_views old
 table guards_inside_boxes old
 table guards_reading_boxes old
 table handed_as old
+table handed_code 21
 table handed_joins old
+table handed_sets 21
 table hasher_adds old
 table held_across_a_pause old
 table held_copies old

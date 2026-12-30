@@ -532,7 +532,7 @@ pub(crate) fn frame_source(expr: &Expr, roots: &collections::BTreeMap<String, St
 
 pub(crate) fn frame_pattern_names(pattern: &MatchPattern, words: &winnow_grammar::InternerContext, out: &mut Vec<String>) {
     match pattern {
-        MatchPattern::Path(segments) => {
+        MatchPattern::Path(segments, ..) => {
             out.reserve(segments.iter().size_hint().0); for s in segments.iter() {
                 let s = *s;
                 out.push(nikaia_std::block::Text::from(words.resolve(s).to_string()));
@@ -1182,7 +1182,7 @@ pub(crate) fn fields_binds(pattern: &MatchPattern, words: &winnow_grammar::Inter
 
 pub(crate) fn fields_pattern_name(pattern: &MatchPattern, words: &winnow_grammar::InternerContext) -> String {
     match pattern {
-        MatchPattern::Path(segments) => { if segments.len() == 1 && !names_a_type(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { return nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()); } },
+        MatchPattern::Path(segments, ..) => { if segments.len() == 1 && !names_a_type(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { return nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()); } },
         _ => { },
     }
     String::from("")

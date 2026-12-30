@@ -525,7 +525,7 @@ fn grammar_packages_pattern(
 /// The names a pattern of a `match` binds, put in scope.
 fn grammar_packages_bind(pattern: ref MatchPattern, mut walk: GrammarPackagesWalk) {
 	match pattern {
-		MatchPattern::Path(path) => if path.len() == 1 {
+		MatchPattern::Path(path, ..) => if path.len() == 1 {
 			walk.bound.push(path[0])
 		},
 		MatchPattern::RestNamed(name) => walk.bound.push(name),
@@ -553,6 +553,28 @@ fn grammar_packages_bind(pattern: ref MatchPattern, mut walk: GrammarPackagesWal
 	}
 }
 
+/// A pattern's path, with the types it writes in brackets
+/// (ADR-generic-enums-v1 D9), which stand one segment further on where the
+/// package's name is put in front.
+fn grammar_packages_pattern_path(
+	mut path: Vec[winnow_grammar::Symbol],
+	mut args: PatternArguments?,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	let before = path.len()
+	grammar_packages_path(path, words, intern, walk)
+	let mut written: PatternArguments = args?.clone() ?? return
+	if path.len() > before && written.after < path.len() {
+		written.after += 1
+	}
+	for mut ty in written.types {
+		grammar_packages_type(ty, words, intern, walk)
+	}
+	args = written
+}
+
 /// The types and variants a pattern of a `match` names, by their path.
 fn grammar_packages_matched(
 	mut pattern: MatchPattern,
@@ -562,17 +584,17 @@ fn grammar_packages_matched(
 ) {
 	match pattern {
 		// One word binds, `Op::Times` names.
-		MatchPattern::Path(path) => if path.len() > 1 {
-			grammar_packages_path(path, words, intern, walk)
+		MatchPattern::Path(path, args) => if path.len() > 1 || args != null {
+			grammar_packages_pattern_path(path, args, words, intern, walk)
 		},
-		MatchPattern::Tuple { path, parts } => {
-			grammar_packages_path(path, words, intern, walk)
+		MatchPattern::Tuple { path, args, parts } => {
+			grammar_packages_pattern_path(path, args, words, intern, walk)
 			for mut part in parts {
 				grammar_packages_matched(part, words, intern, walk)
 			}
 		},
-		MatchPattern::Named { path, fields, .. } => {
-			grammar_packages_path(path, words, intern, walk)
+		MatchPattern::Named { path, args, fields, .. } => {
+			grammar_packages_pattern_path(path, args, words, intern, walk)
 			for mut field in fields {
 				grammar_packages_matched(field.pat, words, intern, walk)
 			}

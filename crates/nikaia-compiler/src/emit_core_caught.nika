@@ -94,7 +94,7 @@ fn emit_caught_reads(world: ref EmitWorld, name: String, nodes: Vec[ref Expr]) -
 /// Whether `pattern` binds `name`.
 fn emit_caught_binds(world: ref EmitWorld, name: String, pattern: ref MatchPattern) -> bool {
 	return match pattern {
-		MatchPattern::Path(parts) => parts.len() == 1 && emit_text(world, parts[0]) == name,
+		MatchPattern::Path(parts, ..) => parts.len() == 1 && emit_text(world, parts[0]) == name,
 		MatchPattern::RestNamed(symbol) => emit_text(world, symbol) == name,
 		MatchPattern::Tuple { parts, .. } => parts.iter().any(fn(part) {
 			emit_caught_binds(world, name, part)
@@ -583,7 +583,7 @@ impl EmitState {
 		let mut name: String = "error"
 		match arm.pattern {
 			MatchPattern::Otherwise => {},
-			MatchPattern::Path(parts) => {
+			MatchPattern::Path(parts, ..) => {
 				if parts.len() != 1 {
 					return null
 				}

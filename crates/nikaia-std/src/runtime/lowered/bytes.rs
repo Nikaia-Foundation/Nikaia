@@ -93,20 +93,10 @@ impl nikaia_std::error::Full for __NikaiaThrows_io_IoError__task_TimedOut {
     }
 }
 
-impl nikaia_std::error::Members for __NikaiaThrows_io_IoError__task_TimedOut {
-    fn member(&self) -> &(dyn std::error::Error + 'static) {
-        match self {
-            __NikaiaThrows_io_IoError__task_TimedOut::io_IoError(e) => e.held() as &(dyn std::error::Error + 'static),
-            __NikaiaThrows_io_IoError__task_TimedOut::task_TimedOut(e) => e.held() as &(dyn std::error::Error + 'static),
-        }
-    }
-    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
-        match *self {
-            __NikaiaThrows_io_IoError__task_TimedOut::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-            __NikaiaThrows_io_IoError__task_TimedOut::task_TimedOut(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-        }
-    }
-}
+nikaia_std::__nikaia_held_sum! { __NikaiaThrows_io_IoError__task_TimedOut {
+    io_IoError: nikaia_std::error::Thrown<nikaia_std::io::IoError>,
+    task_TimedOut: nikaia_std::error::Thrown<nikaia_std::task::TimedOut>,
+} }
 
 
 

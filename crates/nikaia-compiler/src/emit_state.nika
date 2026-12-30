@@ -159,6 +159,8 @@ pub struct EmitState {
 	pub code_cycle_graph: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 	/// The types this unit and the ones beside it declare an `impl Error` for.
 	pub declared_errors: collections::BTreeSet[String],
+	/// The types of the package with a bound on a parameter of their own.
+	pub bounded_types: collections::BTreeSet[String],
 	/// The structs without parameters and the enums of the package, by name
 	/// (`crossing_registrations`: `main` is in one file, its types in any).
 	pub crossing_candidates: collections::BTreeSet[String],
@@ -488,6 +490,12 @@ pub struct EmitWalk {
 	pub projections: collections::BTreeMap[String, String],
 	/// A parameter that is code runs.
 	pub code_parameter_runs: bool,
+	/// The type a parameter that is code and runs fails with (`HELD`), or
+	/// empty for the box.
+	pub code_parameter_fails: String,
+	/// What each piece of code handed to a call fails with (`handed_error`),
+	/// by its node, and the members of that type.
+	pub handed_args: collections::BTreeMap[i64, (String, Vec[String])],
 	/// The held values of the statement, by node, and the name each is bound to.
 	pub held: collections::BTreeMap[i64, String],
 	/// The held arguments whose binding is the option made for the call
@@ -856,6 +864,8 @@ impl EmitWalk {
 			type_names: collections::BTreeMap(),
 			projections: collections::BTreeMap(),
 			code_parameter_runs: false,
+			code_parameter_fails: "",
+			handed_args: collections::BTreeMap(),
 			held: collections::BTreeMap(),
 			held_options: collections::BTreeSet(),
 			boxed_args: null,

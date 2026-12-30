@@ -520,7 +520,7 @@ impl RowsRun {
 		}
 		// Only now the place: its bounds, the old value for `+=`, the write.
 		let spot = self.real(n, spot)
-		if !spot.steps.is_empty() && self.held(n, spot) == null {
+		if !spot.steps.is_empty() && self.standing(n, spot) == null {
 			return RowWay::Stop("the index is outside the list")
 		}
 		let mut put = value.clone()
@@ -545,7 +545,7 @@ impl RowsRun {
 	/// What stands at `spot`, also where nothing was set yet or it moved.
 	fn stands(self, n: i64, spot: ref RowSpot) -> RowValue? throws {
 		if spot.steps.is_empty() { return self.places.get(spot.place)?.clone() }
-		return self.held(n, spot)
+		return self.standing(n, spot)
 	}
 
 	/// A name of a pattern: it says yes, or no where the list has no such part.
@@ -1176,6 +1176,17 @@ impl RowsRun {
 
 	/// What stands at `spot`, or `null` where its index is outside the list.
 	fn held(self, n: i64, spot: ref RowSpot) -> RowValue? throws {
+		match self.standing(n, spot) {
+			RowValue::Gone => throw RowsStuck::Gone { row: n, place: spot.place }
+			null => return null
+			value => return value
+		}
+	}
+
+	/// As `held`, but what stands there may have moved out: a part that moved
+	/// is set again, and with it the value is whole. On the way to it nothing
+	/// may be missing.
+	fn standing(self, n: i64, spot: ref RowSpot) -> RowValue? throws {
 		let mut value = match self.places.get(spot.place) {
 			null => throw RowsStuck::Gone { row: n, place: spot.place }
 			value => value.clone()
@@ -1198,7 +1209,6 @@ impl RowsRun {
 				}
 			}
 		}
-		if value == RowValue::Gone { throw RowsStuck::Gone { row: n, place: spot.place } }
 		return value
 	}
 
@@ -1981,6 +1991,48 @@ test "set: its parts run as written, and its place is reached last" {
 		{given}
 	")
 	assert(got == "Vec(11)")
+	// `let mut p = P(a: "hi"); let b = p.a; p.a = b; p.a`: a part that moved out is
+	// set again, and the value has it.
+	let whole = "
+		make/text t=hi
+		set/part t=a p=1
+		make t=P p=1
+		set x=p p=1
+		use x=p
+		use/field t=a p=1 how=mo
+		set x=b p=1
+	"
+	let got = rows_tried(f"{whole}
+		use x=p
+		use/field t=a p=1
+		use x=b how=mo
+		set p=2
+		use x=p how=mo
+		leave/return p=1
+		block p=5
+		--
+	")
+	assert(got == "P(a: hi)")
+	// Without the write it is not there.
+	let got = rows_stuck(f"{whole}
+		use x=p
+		use/field t=a p=1 how=mo
+		call fn=say p=1
+		block p=4 on=b
+		--
+	")
+	assert(got.ends_with("whose value moved or ended"))
+	// Nor is a part of what moved out.
+	let got = rows_stuck(f"{whole}
+		use x=p
+		use/field t=a p=1
+		use/field t=c p=1
+		make/number t=1
+		set p=2
+		block p=4 on=b
+		--
+	")
+	assert(got.ends_with("whose value moved or ended"))
 	// `a = "new"` ends the old text by itself, and the block the new one.
 	let got = rows_tried("make/text t=old\nset x=a p=1\nmake/text t=new\nset x=a p=1\nblock p=2 on=a\n--")
 	assert(got == "nothing; ended a a")

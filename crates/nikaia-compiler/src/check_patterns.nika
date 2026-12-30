@@ -68,8 +68,8 @@ impl CheckState {
 		// language below: `other => other` is of the type matched, unless the
 		// name is one of the type's own variants.
 		match pattern {
-			MatchPattern::Path(one) => {
-				if one.len() == 1 && !on.is_open() {
+			MatchPattern::Path(one, args) => {
+				if one.len() == 1 && args == null && !on.is_open() {
 					let word = world.words.resolve(one[0]).clone()
 					let mut a_variant = false
 					match on {
@@ -92,7 +92,7 @@ impl CheckState {
 		match on {
 			Ty::Tuple(types) => {
 				match pattern {
-					MatchPattern::Tuple { path, parts } => {
+					MatchPattern::Tuple { path, parts, .. } => {
 						if path.len() == 0 {
 							self.bind_positional(world, parts, types, out)
 							return out
@@ -132,7 +132,7 @@ impl CheckState {
 		// (ADR-generic-enums-v1 D3).
 		let bound = self.arguments_of(world, on)
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				if path.len() > 0 {
 					let key = self.pattern_variant(world, path, owner)
 					let mut types: Vec[Ty] = []
@@ -254,7 +254,7 @@ impl CheckState {
 		mut out: collections::BTreeMap[String, Ty],
 	) sync {
 		match part {
-			MatchPattern::Path(one) => {
+			MatchPattern::Path(one, ..) => {
 				if one.len() == 1 {
 					out.insert(world.words.resolve(one[0]).clone(), ty.clone())
 				}
@@ -292,7 +292,7 @@ impl CheckState {
 /// the finding rather than a scope this guessed at.
 fn pattern_names(world: ref CheckWorld, pattern: ref MatchPattern) -> Vec[String] sync {
 	return match pattern {
-		MatchPattern::Path(segments) => if segments.len() == 1 {
+		MatchPattern::Path(segments, ..) => if segments.len() == 1 {
 			[world.words.resolve(segments[0]).clone()]
 		} else {
 			[]
@@ -451,6 +451,7 @@ impl CheckState {
 			}
 			else => {}
 		}
+		self.a_pattern_with_other_arguments(world, pattern, on, span)
 		let owner = match on {
 			Ty::Named { name, .. } => name.clone(),
 			else => "",
@@ -467,7 +468,7 @@ impl CheckState {
 					self.a_struct_pattern_against_its_fields(world, part, element, span)
 				}
 			}
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				let mut types: Vec[Ty] = []
 				if path.len() > 0 {
 					let declared: Vec[Ty] = self.variant_parts[self.pattern_variant(world, path, owner)]?.clone()
@@ -486,7 +487,7 @@ impl CheckState {
 					self.a_struct_pattern_against_its_fields(world, part, ty, span)
 				}
 			}
-			MatchPattern::Named { path, fields, rest } => {
+			MatchPattern::Named { path, fields, rest, .. } => {
 				let target = self.pattern_target(world, path, owner)
 				let declared = target?.fields?.clone() ?? []
 				let bound = self.arguments_of(world, on)

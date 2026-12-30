@@ -309,7 +309,7 @@ impl CheckState {
                 if !a_name || arms.len() < 2 || body.stmts.len() != 1 { return 0; }
                 let arm = unsafe { nikaia_std::proven::read(&arms, (0) as usize) };
                 let a_unit = match &arm.pattern {
-                    MatchPattern::Path(segments) => segments.len() == 2,
+                    MatchPattern::Path(segments, ..) => segments.len() == 2,
                     _ => false,
                 };
                 let a_null = matches!(arm.body, Expr::LitNull(_));

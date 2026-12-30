@@ -28,7 +28,7 @@ impl std::fmt::Display for ProjectWriteRefusal {
 }
 impl std::error::Error for ProjectWriteRefusal {}
 
-pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: bool, whole: &mut impl ::core::ops::FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
+pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: bool, whole: impl ::core::ops::FnOnce(&std::path::Path, &str) -> Option<String>) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
     if !locked {
         let failed = match whole(path, ledger) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(failed), &"project_write_ledger"));

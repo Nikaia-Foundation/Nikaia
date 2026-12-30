@@ -1934,7 +1934,7 @@ fn bounding_height_pattern(
 	let of = tall_named(context.tall, plain)
 	let step = tall_step(context.tall, plain)
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				// The value itself, which is one past a `null` arm.
 				let name = words.resolve(segments[0]).clone()
@@ -1952,7 +1952,7 @@ fn bounding_height_pattern(
 			let held = context.tall.parts.get(of ?? return)?.get(variant) ?? return
 			bounding_height_leaf(walk, facts, whole, step, held)
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			let (_, variant) = bounding_height_variant(path, context, words) ?? return
 			let held = context.tall.parts.get(of ?? return)?.get(variant) ?? return
 			bounding_height_leaf(walk, facts, whole, step, held)

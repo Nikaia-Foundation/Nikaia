@@ -2052,6 +2052,11 @@ match e {
 }
 ```
 
+A pattern may write the arguments too, after the type's name and one for each
+parameter: `Either[i64, String]::First(n)`, `Page[i64] { n, .. }`. The value's
+type gives them where they are left out; over `error`, code handed in can make
+them part of the question (7.1).
+
 ### 4.5. Collections
 The standard library provides types for groups of values.
 
@@ -2792,9 +2797,25 @@ In `std` these parameters are `Entry::or_insert_with`'s and
 code parameter of user code the answer is **inferred**, as the context is (C):
 it is *once* when the body calls it at most once on every path and hands it on
 only to a parameter that is once. A call in a loop, a second call, or keeping
-it makes it *many*. Nothing is written in the source. Where `NK2105` refuses a
+it makes it *many*. For a function with a body nothing is written in the source. Where `NK2105` refuses a
 hand-over inside a lambda, it names the parameter that may run it again, or
 the second call in the callee that made it *many*.
+
+**A trait method without a body writes `once`** before such a parameter, as it
+writes `keep` before one it keeps (6.5), because there is no body to infer it
+from ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D6):
+
+```nika
+trait Scoped {
+    fn with_it[R](mut self, once body: fn(mut n: i64) -> R sync) -> R sync
+}
+```
+
+A call through a bound reads the word, and every impl is held to it: one whose
+body makes the parameter *many* is refused with `NK2738`. `once` before a
+parameter of a function with a body is refused with `NK2739`, and so is `once`
+beside `keep` or before a parameter that takes no function.
+Everywhere else `once` is an ordinary name.
 
 ### 5.5. `main`'s Parameters Are the Command Line
 
@@ -4194,6 +4215,38 @@ A `match` over `error` is **complete when it names every type that can arrive**:
 a file hands its failure on as an `io::IoError`. No `throw` in the program
 raised it, so it has no site, and `error.full()` says so; the failures that
 joined it travel with it through every caller that hands it on.
+
+**Where code handed in decides what arrives, an arm writes its error's type
+arguments** ([ADR-generic-enums-v1](adr/adr-generic-enums-v1.md) D9):
+`Mode[E]::Back(_)`, `Slow[E] { n }`, or `Slow[E]` for the whole type. The arm
+takes that type and no other, so with `E` bound to `i64` a `Mode[String]` goes
+to `else`; the bare name is refused there (`NK2737`).
+
+```nika
+pub enum Mode[E] { Back(E), Cut(E) }
+
+impl[E] Error for Mode[E] {
+    fn message(self) -> String { return "no match" }
+}
+
+pub struct In { at: i64 }
+
+pub fn alternative[O, E](mut input: In, rule: fn(mut input: In) -> O sync throws) -> O? sync throws {
+    let start = input.at
+    return rule(input) catch {
+        match error {
+            Mode[E]::Back(_) => {
+                input.at = start
+                null
+            }
+            else => throw error
+        }
+    }
+}
+```
+
+Where the compiler knows the set, the bare name stays and its arguments come
+from the set; one written with arguments is that member alone.
 
 **A `catch` block that begins with an arm is that `match`** ([ADR-catch-1](adr/adr-catch-1.md)):
 `f() catch { regex::Error => { … } else => throw error }` means `f() catch {

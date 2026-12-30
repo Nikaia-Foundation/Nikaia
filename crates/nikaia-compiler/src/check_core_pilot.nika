@@ -2331,7 +2331,7 @@ fn check_reflect_arm(
 			let names: Vec[String] = []
 			(case, names)
 		},
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			if path.len() == 0 {
 				return null
 			}
@@ -2339,7 +2339,7 @@ fn check_reflect_arm(
 			let names: Vec[String] = []
 			(case, names)
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() == 0 {
 				return null
 			}
@@ -2347,7 +2347,7 @@ fn check_reflect_arm(
 			let mut names: Vec[String] = []
 			for part in parts {
 				match part {
-					MatchPattern::Path(written) => {
+					MatchPattern::Path(written, ..) => {
 						if written.len() != 1 {
 							return null
 						}

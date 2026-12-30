@@ -258,7 +258,9 @@ first is the target, a `use`, and its spot is worked out in its turn; the last
 is the value. **The place is reached last** (D14): both parts have run, and now,
 in one step,
 
-1. the way is `stop` where the spot is `outside`;
+1. the way is `stop` where the spot is `outside`. What stood at `s` itself may be
+   `gone`: a part that moved out is set again, and the value is whole with it; a
+   value on the way to `s` may not;
 2. with a callee (`+=` and its like) the old value is read, `hold(s)`, and what
    is written is what the callee gives for the old and the new value; where the
    callee stops, the place is as it was;

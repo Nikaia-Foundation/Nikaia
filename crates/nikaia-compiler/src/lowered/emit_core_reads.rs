@@ -722,7 +722,7 @@ impl EmitState {
         inner.push("(");
         if reached { inner.push("__nikaia_it"); } else { self.emit_core_postfix_base(world, walk, &mut inner, host, receiver, depth, flow, scope)?; }
         inner.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&emit_text(world, method))] 3 + nikaia_std::block::room(__nikaia_f0), ".{})(", __nikaia_f0));
-        let hoisted = if reached { self.emit_method_hoisted(world, host, None, args) } else { self.emit_method_hoisted(world, host, Some(receiver), args) };
+        let hoisted = if reached { self.emit_method_hoisted(world, host, None, args, false) } else { self.emit_method_hoisted(world, host, Some(receiver), args, false) };
         if !hoisted.is_empty() { walk.hoisted_args = Some(hoisted); }
         walk.hoisted_lets = None;
         self.emit_code_args(world, walk, &mut inner, host, args, depth, flow, scope)?;

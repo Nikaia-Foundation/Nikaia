@@ -184,7 +184,7 @@ pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut impl ::core::ops::FnMut(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
+pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: impl ::core::ops::FnOnce(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
     let mut slots: Vec<CheckUnsignedSlot> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (_, held) in state.flow.unsigned_slots.iter() { slots.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for slot in held.iter() { slots.push_in(slot.clone(), nikaia_std::block::place::Block); } }
     state.flow.unsigned_slots.clear();
@@ -516,7 +516,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     check_program_unroll(state, world, host);
     check_core_place_returned(state, world);
     check_core_place_params(state, world);
-    check_walked_unsigned_slots(state, &mut |facts, nodes| { passes.nonnegative(facts, nodes) });
+    check_walked_unsigned_slots(state, |facts, nodes| { passes.nonnegative(facts, nodes) });
     state.walls_a_refusal_explains();
     state.facts.walks_fields = state.walks_fields.copy_owned();
     state.facts.public_shape_walks = check_function_public_shape_walks(&world.here, &state.walks_fields);

@@ -696,7 +696,7 @@ fn ov_pattern(
 	mut found: Vec[OvFound],
 ) sync {
 	match pat {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			for mut part in parts {
 				ov_pattern(part, id, words, intern, aliases, enums, found)
 			}
@@ -714,7 +714,7 @@ fn ov_pattern(
 		},
 		// A bare name binds (ADR-patterns-v1 D32); only a path with `::` can name a
 		// unit variant's enum.
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			if path.len() >= 2 {
 				match ov_read(enums, aliases, ov_texts(words, path)) {
 					OvReading::One(variant, unit) => if unit {

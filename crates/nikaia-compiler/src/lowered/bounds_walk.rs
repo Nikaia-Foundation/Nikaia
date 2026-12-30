@@ -667,7 +667,7 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
 #[inline(always)]
 pub(crate) fn walked_params(args: &[FnArg], config: &[ConfigParam]) -> Vec<FnArg> {
     let mut out = args.copy_owned();
-    out.reserve(config.iter().size_hint().0); for setting in config.iter() { out.push(FnArg { name: setting.name, ty: setting.ty.clone(), mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: setting.default_span, attributes: vec![] }); }
+    out.reserve(config.iter().size_hint().0); for setting in config.iter() { out.push(FnArg { name: setting.name, ty: setting.ty.clone(), mutable: false, is_ref: false, keep: false, once: false, is_comptime: false, maybe_comptime: false, from_param: None, span: setting.default_span, attributes: vec![] }); }
     out
 }
 
@@ -1956,9 +1956,9 @@ pub(crate) fn bounding_proves_asked<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
     ({ let __nikaia_arg4 = check || walk.own_check; bounding_asked(walk, wider, goal, &mut *ask, __nikaia_arg4) })
 }
 
-pub(crate) fn bounding_asked<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: Vec<i64>, goal: i64, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, check: bool) -> bool {
+pub(crate) fn bounding_asked<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: Vec<i64>, goal: i64, ask: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> ProofsAsked, check: bool) -> bool {
     let before = walk.asks;
-    let number = bounding_put(walk, facts, goal, &mut *ask, check);
+    let number = bounding_put(walk, facts, goal, ask, check);
     let proved = bounding_answer(walk, number);
     if walk.made.began >= 0 { walk.made.questioned(walk.asks > before, proved); }
     proved
@@ -1970,7 +1970,7 @@ pub(crate) fn bounding_answer<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
     asked.proved
 }
 
-pub(crate) fn bounding_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: Vec<i64>, goal: i64, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, check: bool) -> i64 {
+pub(crate) fn bounding_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: Vec<i64>, goal: i64, ask: impl ::core::ops::FnOnce(&logic::TermArena, &[i64], i64) -> ProofsAsked, check: bool) -> i64 {
     let mut key = facts;
     key.push(goal);
     let held = walk.answers.get(&key);
@@ -10153,7 +10153,7 @@ pub(crate) fn bounding_choice_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
             for arm in arms.iter() {
                 let mut bound: Vec<String> = vec![];
                 match &arm.pattern {
-                    MatchPattern::Path(segments) => { if segments.len() == 1 { return vec![]; } },
+                    MatchPattern::Path(segments, ..) => { if segments.len() == 1 { return vec![]; } },
                     _ => { frame_pattern_names(&arm.pattern, words, &mut bound); },
                 }
                 if !bound.is_empty() { return vec![]; }
@@ -11687,7 +11687,7 @@ pub(crate) fn bounding_expr_walked<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
                     _ => { },
                 }
                 match &arm.pattern {
-                    MatchPattern::Path(segments) => {
+                    MatchPattern::Path(segments, ..) => {
                         if segments.len() == 1 && bounding_found_whole(walk, value, context, words) {
                             let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
                             let held = nikaia_std::index::or(bounding_arm_facts(walk, &facts, &name, value, context, program, words, &mut &mut *ask), || vec![].into());

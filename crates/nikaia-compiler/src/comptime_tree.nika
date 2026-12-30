@@ -240,6 +240,7 @@ fn comptime_turn_function(
 			mutable: false,
 			is_ref: false,
 			keep: false,
+			once: false,
 			is_comptime: false,
 			maybe_comptime: false,
 			from_param: null,
@@ -1913,6 +1914,17 @@ fn comptime_reach_text(text: String, mut out: collections::BTreeSet[String]) {
 	}
 }
 
+// The types a pattern writes in brackets (ADR-generic-enums-v1 D9).
+fn comptime_reach_arguments(
+	words: ref winnow_grammar::InternerContext,
+	args: ref PatternArguments?,
+	mut out: collections::BTreeSet[String],
+) {
+	for ty in args?.types ?? [] {
+		comptime_reach_type(words, ty, out)
+	}
+}
+
 // What a match pattern reads: every segment of a path it names, and its
 // literals; a name it binds is not read.
 fn comptime_reach_pattern(
@@ -1930,23 +1942,26 @@ fn comptime_reach_pattern(
 			}
 		},
 		MatchPattern::Literal(value) => comptime_reach_expr(words, value, out),
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, args) => {
 			for segment in path {
 				comptime_reach_symbol(words, segment, out)
 			}
+			comptime_reach_arguments(words, args, out)
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, args, parts } => {
 			for segment in path {
 				comptime_reach_symbol(words, segment, out)
 			}
+			comptime_reach_arguments(words, args, out)
 			for part in parts {
 				comptime_reach_pattern(words, part, out)
 			}
 		},
-		MatchPattern::Named { path, fields, .. } => {
+		MatchPattern::Named { path, args, fields, .. } => {
 			for segment in path {
 				comptime_reach_symbol(words, segment, out)
 			}
+			comptime_reach_arguments(words, args, out)
 			for field in fields {
 				comptime_reach_pattern(words, field.pat, out)
 			}

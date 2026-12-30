@@ -1,0 +1,25 @@
+error[NK2738]: `Twice::with_it` runs `body` a second time, which `Scoped::with_it` marks `once`.
+   --> tests/an_impl_that_runs_a_once_code_again.nika:15:3
+    |
+ 15 | 		return first + body(self.n)
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A caller through the trait may give away what the function it hands over captured, so no `impl` may run it again (ADR-lambdas-v2 D6).
+    = help: Run `body` at most once on every path, or remove `once` before it in `Scoped::with_it`.
+error[NK2738]: `Looped::with_it` runs `body` in a loop, which `Scoped::with_it` marks `once`.
+   --> tests/an_impl_that_runs_a_once_code_again.nika:26:3
+    |
+ 26 | 		for i in 0..<self.n {
+    |   ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A caller through the trait may give away what the function it hands over captured, so no `impl` may run it again (ADR-lambdas-v2 D6).
+    = help: Run `body` at most once on every path, or remove `once` before it in `Scoped::with_it`.
+error[NK2738]: `Held::with_it` keeps `body` or gives it on where it may run again, which `Scoped::with_it` marks `once`.
+   --> tests/an_impl_that_runs_a_once_code_again.nika:39:3
+    |
+ 39 | 		self.run = body
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: A caller through the trait may give away what the function it hands over captured, so no `impl` may run it again (ADR-lambdas-v2 D6).
+    = help: Run `body` at most once on every path, or remove `once` before it in `Scoped::with_it`.
+3 other errors
