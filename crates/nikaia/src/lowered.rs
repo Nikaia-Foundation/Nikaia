@@ -178,7 +178,7 @@ pub mod host {
 }
 pub mod ledger_columns {
     #[allow(unused_imports)]
-    pub use super::{touch_infer, keeps_infer, keeps_unit_bodies, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse_beside, sharing_outside_of, sharing_analyse, sharing_infer, sharing_report, sharing_report_beside, tether_infer, KeepGround, keep_unit_given_up, keep_unit_plans, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
+    pub use super::{touch_infer, keeps_infer, keeps_unit_bodies, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse_beside, sharing_outside_of, sharing_analyse, sharing_summed, sharing_written, sharing_report, sharing_report_beside, tether_infer, KeepGround, keep_unit_given_up, keep_unit_plans, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -244,4 +244,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ed120d8bb0ffe2ac03a4f7f49883bdf1d3e15f9b99ec2ca9dbc6ba229d78f5d0";
+pub const LOWERED_DIGEST: &str = "f87510f9d131266fd54078635f42b7f72cd9d937ef303934af365ce4ab545fdd";

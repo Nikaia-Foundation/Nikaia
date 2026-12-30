@@ -341,6 +341,11 @@ fn panics_named(named: ref Vec[(ref Parsed)?], at: i64) -> (ref Parsed)? {
 /// then its files proved.
 fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> PanicsProofs {
 	let walking = package.walking
+	// Read on every core first (#2154): each file keeps its own answer.
+	let every: Vec[i64] = (0..<walking.len()).collect()
+	proofs::in_parallel(every, fn(at) {
+		let _read = walking[at].bounds_beside()
+	})
 	let besides = walking.iter().map(fn(unit) { unit.bounds_beside() }).collect()
 	let mentions = compiler::bounds_mentions(besides)
 	let offered = walking.iter().map(fn(unit) {

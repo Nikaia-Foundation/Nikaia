@@ -388,6 +388,48 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple16510| {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn columns_of(&self, ats: &[i64], own: &compiler::Ledger, package: &compiler::ResultPackage, checked: &[Checked]) -> Vec<compiler::ResultColumns> {
+        #[allow(unused_mut)] let mut ask = |at: i64| { compiler::ResultColumns { sources: self.sources_of(at, own, package, (&checked[nikaia_std::index::at(at)])), stored: if ats.len() == 1 { None } else { Some(self.stored_of(at, own, package, (&checked[nikaia_std::index::at(at)]))) } } };
+        if !self.parallel || ats.len() < 2 { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ats.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { ask(at) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
+        let mut answers: Vec<(i64, compiler::ResultColumns)> = proofs::in_parallel(&self.largest_first(ats), |at| { (at, ask(at)) });
+        answers.sort_by_key(|__nikaia_tuple20307| {
+            let (at, _) = __nikaia_tuple20307; let at = nikaia_std::num::value(at);
+            at
+        });
+        answers.into_iter().map(|__nikaia_tuple20356| {
+            let (_, answer) = __nikaia_tuple20356;
+            answer
+        }).collect::<Vec<_>>()
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn sharing_of(&self, ats: &[i64], ledger: &compiler::Ledger) -> Vec<collections::BTreeMap<String, Vec<compiler::Class>>> {
+        #[allow(unused_mut)] let mut ask = |at: i64| { sharing_summed(ledger, *(&self.units[nikaia_std::index::at(at)]), self.library) };
+        if !self.parallel || ats.len() < 2 { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ats.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { ask(at) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
+        let mut answers: Vec<(i64, collections::BTreeMap<String, Vec<compiler::Class>>)> = proofs::in_parallel(&self.largest_first(ats), |at| { (at, ask(at)) });
+        answers.sort_by_key(|__nikaia_tuple21024| {
+            let (at, _) = __nikaia_tuple21024; let at = nikaia_std::num::value(at);
+            at
+        });
+        answers.into_iter().map(|__nikaia_tuple21073| {
+            let (_, answer) = __nikaia_tuple21073;
+            answer
+        }).collect::<Vec<_>>()
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn sources_of(&self, at: i64, own: &compiler::Ledger, package: &compiler::ResultPackage, checked: &Checked) -> Vec<compiler::ResultSource> {
+        let parsed = *(&self.units[nikaia_std::index::at(at)]);
+        compiler::result_sources_in(&self.asked(parsed, own), package, &checked.facts.let_types, &parsed.program.items, &mut |value| { own_buffer(parsed, value, own, self.library) })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn stored_of(&self, at: i64, own: &compiler::Ledger, package: &compiler::ResultPackage, checked: &Checked) -> Vec<compiler::PlacesStored> {
+        let parsed = *(&self.units[nikaia_std::index::at(at)]);
+        compiler::places_stored_in(&self.asked(parsed, own), package, &checked.facts.let_types, &parsed.program.items, &mut |value| { own_buffer(parsed, value, own, self.library) })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn items_of(&self, at: i64) -> i64 {
         let unit = match self.units.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
         unit.program.items.len() as i64
@@ -404,8 +446,8 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     fn check_units(&self, ledger: &compiler::Ledger) {
         let started = self.begins();
         let mut answers = self.checked_units(ledger, &self.places());
-        let mut checked: Vec<Checked> = answers.into_iter().map(|__nikaia_tuple20099| {
-            let (_, one) = __nikaia_tuple20099;
+        let mut checked: Vec<Checked> = answers.into_iter().map(|__nikaia_tuple22629| {
+            let (_, one) = __nikaia_tuple22629;
             one
         }).collect::<Vec<_>>();
         self.checked_kept(&mut checked);
@@ -495,19 +537,20 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn result_sources(&self, unit: i64, own: &compiler::Ledger, package: &compiler::ResultPackage) -> Vec<compiler::ResultSource> {
+    fn batch_units(&self) -> i64 { if self.parallel { self.units.len() as i64 } else { 1 } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn result_columns(&self, ats: &[i64], own: &compiler::Ledger, package: &compiler::ResultPackage) -> Vec<compiler::ResultColumns> {
         let started = self.begins();
-        let parsed = *(&self.units[nikaia_std::index::at(unit)]);
-        let sources = self.found.access(|found| { compiler::result_sources_in(&self.asked(parsed, own), package, &(&found.checked[nikaia_std::index::at(unit)]).facts.let_types, &parsed.program.items, &mut |value| { own_buffer(parsed, value, own, self.library) }) });
-        self.ended("result_sources", started);
-        sources
+        let columns = self.found.access(|found| { self.columns_of(ats, own, package, &found.checked) });
+        self.ended("result_columns", started);
+        columns
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn places_stored(&self, unit: i64, own: &compiler::Ledger, package: &compiler::ResultPackage) -> Vec<compiler::PlacesStored> {
         let started = self.begins();
-        let parsed = *(&self.units[nikaia_std::index::at(unit)]);
-        let places = self.found.access(|found| { compiler::places_stored_in(&self.asked(parsed, own), package, &(&found.checked[nikaia_std::index::at(unit)]).facts.let_types, &parsed.program.items, &mut |value| { own_buffer(parsed, value, own, self.library) }) });
+        let places = self.found.access(|found| { self.stored_of(unit, own, package, (&found.checked[nikaia_std::index::at(unit)])) });
         self.ended("places_stored", started);
         places
     }
@@ -521,9 +564,23 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn infer_sharing(&self, ledger: &mut compiler::Ledger, unit: i64) {
+    fn infer_sharing(&self, ledger: &mut compiler::Ledger) {
         let started = self.begins();
-        sharing_infer(ledger, *(&self.units[nikaia_std::index::at(unit)]), self.library);
+        let units = self.units.len() as i64;
+        let whole = self.batch_units();
+        let mut size: i64 = 1;
+        let mut unit: i64 = 0;
+        while unit < units {
+            let ats = compiler::ledger_batch(unit, size, units);
+            let answers = self.sharing_of(&ats, &ledger);
+            let mut changed = false;
+            for classes in answers.iter() {
+                changed = sharing_written(ledger, classes);
+                unit += 1;
+                if changed { break; }
+            }
+            size = compiler::ledger_batch_next(size, changed, whole);
+        }
         self.ended("sharing", started);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

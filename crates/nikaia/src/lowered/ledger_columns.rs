@@ -216,12 +216,18 @@ pub fn sharing_outside_of(units: &[&Parsed], own: &compiler::Ledger, library: &c
 
 pub fn sharing_analyse(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::Decision> { sharing_analyse_program(parsed, own, library, true, None).decisions }
 
-pub fn sharing_infer(ledger: &mut compiler::Ledger, parsed: &Parsed, library: &compiler::Ledger) {
-    let summaries = sharing_analyse_program(parsed, &ledger, library, true, None).summaries;
-    for (key, classes) in summaries.iter() {
+pub fn sharing_summed(own: &compiler::Ledger, parsed: &Parsed, library: &compiler::Ledger) -> collections::BTreeMap<String, Vec<compiler::Class>> { sharing_analyse_program(parsed, own, library, true, None).summaries }
+
+pub fn sharing_written(ledger: &mut compiler::Ledger, summed: &collections::BTreeMap<String, Vec<compiler::Class>>) -> bool {
+    let mut changed = false;
+    for (key, classes) in summed.iter() {
         let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        contract.sharing = classes.copy_owned();
+        if contract.sharing != *classes {
+            changed = true;
+            contract.sharing = classes.copy_owned();
+        }
     }
+    changed
 }
 
 pub fn sharing_report(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>) -> String { sharing_report_beside(parsed, own, library, crossings_are_possible, facts, &collections::BTreeSet::new()) }

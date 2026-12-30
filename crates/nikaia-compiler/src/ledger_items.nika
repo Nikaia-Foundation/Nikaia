@@ -1398,12 +1398,15 @@ pub trait LedgerInferHost {
 	fn infer_touch(ref self, mut ledger: Ledger) sync
 	/// What every unit reads alike in the rounds of `write_result_sources`.
 	fn result_package(ref self, own: ref Ledger) -> ResultPackage sync
-	fn result_sources(
+	/// How many units a batch may ask at once: one where they run on one core.
+	fn batch_units(ref self) -> i64 sync
+	/// The units `ats`, each asked against `own`, in their order.
+	fn result_columns(
 		ref self,
-		unit: i64,
+		ats: ref Vec[i64],
 		own: ref Ledger,
 		package: ref ResultPackage,
-	) -> Vec[ResultSource] sync
+	) -> Vec[ResultColumns] sync
 	fn places_stored(
 		ref self,
 		unit: i64,
@@ -1411,7 +1414,8 @@ pub trait LedgerInferHost {
 		package: ref ResultPackage,
 	) -> Vec[PlacesStored] sync
 	fn infer_keeps(ref self, mut ledger: Ledger) sync
-	fn infer_sharing(ref self, mut ledger: Ledger, unit: i64) sync
+	/// The `sharing` of each unit's functions, a unit at a time, in order.
+	fn infer_sharing(ref self, mut ledger: Ledger) sync
 	fn infer_maps(ref self, mut ledger: Ledger) sync
 	fn infer_locks(ref self, mut ledger: Ledger) sync
 	fn infer_tether(ref self, mut ledger: Ledger) sync
@@ -1639,9 +1643,7 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	}
 	// ADR-037 D7: which count each `Shared` class gets, after `keeps` (#532),
 	// a unit at a time against the package's ledger.
-	for unit in 0..<units.len() {
-		host.infer_sharing(ledger, unit)
-	}
+	host.infer_sharing(ledger)
 	// **The `maps` key** (ADR-010 D9, #581 step 6).
 	host.infer_maps(ledger)
 	// Beside `keeps`: it reads the checker's method answers and the entries
@@ -1670,8 +1672,9 @@ fn ledger_result_sources[H: LedgerInferHost](mut ledger: Ledger, units: i64, hos
 	write_result_sources(
 		ledger,
 		units,
+		host.batch_units(),
 		fn(own) { host.result_package(own) },
-		fn(unit, own, package) { host.result_sources(unit, own, package) },
+		fn(ats, own, package) { host.result_columns(ats, own, package) },
 		fn(unit, own, package) { host.places_stored(unit, own, package) },
 	)
 }
