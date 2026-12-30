@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "99.2"
+pub comptime WALK_VERSION: ref String = "100.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -234,6 +234,101 @@ pub fn bounds_body_key(body: ref Block) -> (u32, u32, i64)? {
 /// `returned` is what the other files' functions are found to return
 /// (ADR-prover-found-facts-v1 D4, #3840).
 pub fn bounds_proven(
+	program: ref Program,
+	moved: collections::BTreeSet[i64],
+	words: ref winnow_grammar::InternerContext,
+	beside: ref Vec[ref BoundsBeside],
+	shared: Shared[BoundsShared],
+	at: i64,
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
+	handed: bool,
+	found: ref BoundsFound,
+	returned: ref collections::BTreeMap[String, BoundsReturns],
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	nonnegative: ref collections::BTreeSet[i64],
+	through_loops: bool,
+	kani: bool,
+	measures: ref MeasuresAsked,
+	trace: ref Vec[i64],
+	rules_asked: bool,
+	opened: bool,
+	file: String,
+	seeds: ref collections::BTreeMap[String, String],
+	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> (collections::BTreeSet[i64], collections::BTreeMap[i64, u64]) sync,
+) -> BoundsAllProven {
+	// **An assignment whose order the walks would get wrong** is rewritten for
+	// them (ADR-body-steps-v1 D14, `bounds_order.nika`).
+	return match bounds_ordered(program, moved) {
+		null => bounds_proven_in(
+			program,
+			words,
+			beside,
+			shared,
+			at,
+			foreign,
+			taken,
+			handed,
+			found,
+			returned,
+			facts,
+			ledgers,
+			nonnegative,
+			through_loops,
+			kani,
+			measures,
+			trace,
+			rules_asked,
+			opened,
+			file,
+			seeds,
+			read,
+			ask,
+			ask_in,
+			keep,
+			passes,
+			folded,
+		),
+		ordered => bounds_proven_in(
+			ordered,
+			words,
+			beside,
+			shared,
+			at,
+			foreign,
+			taken,
+			handed,
+			found,
+			returned,
+			facts,
+			ledgers,
+			nonnegative,
+			through_loops,
+			kani,
+			measures,
+			trace,
+			rules_asked,
+			opened,
+			file,
+			seeds,
+			read,
+			ask,
+			ask_in,
+			keep,
+			passes,
+			folded,
+		),
+	}
+}
+
+/// [`bounds_proven`], over the program as the walks read it.
+fn bounds_proven_in(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
@@ -1023,6 +1118,65 @@ fn bf_unword(word: String) -> String {
 /// (ADR-prover-found-facts-v1 D4, #3840): what [`bounds_proven`] would
 /// find of them first, with its questions kept in the file's book.
 pub fn bounds_found(
+	program: ref Program,
+	moved: collections::BTreeSet[i64],
+	words: ref winnow_grammar::InternerContext,
+	beside: ref Vec[ref BoundsBeside],
+	shared: Shared[BoundsShared],
+	at: i64,
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
+	returned: ref collections::BTreeMap[String, BoundsReturns],
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	seeds: ref collections::BTreeMap[String, String],
+	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
+) -> BoundsFound {
+	// **An assignment whose order the walks would get wrong** is rewritten for
+	// them (ADR-body-steps-v1 D14, `bounds_order.nika`).
+	return match bounds_ordered(program, moved) {
+		null => bounds_found_in(
+			program,
+			words,
+			beside,
+			shared,
+			at,
+			foreign,
+			taken,
+			returned,
+			facts,
+			ledgers,
+			seeds,
+			read,
+			ask_in,
+			keep,
+			passes,
+		),
+		ordered => bounds_found_in(
+			ordered,
+			words,
+			beside,
+			shared,
+			at,
+			foreign,
+			taken,
+			returned,
+			facts,
+			ledgers,
+			seeds,
+			read,
+			ask_in,
+			keep,
+			passes,
+		),
+	}
+}
+
+/// [`bounds_found`], over the program as the walks read it.
+fn bounds_found_in(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	beside: ref Vec[ref BoundsBeside],

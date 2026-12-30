@@ -4073,7 +4073,14 @@ fn let_statement(
 		local.roots = roots.clone()
 		if names.len() == 1 {
 			local.made = match ty {
-				null => type_of_place(value, ask, walk),
+				null => match type_of_place(value, ask, walk) {
+					// `let file = fs::open(p)` is a `fs::File`.
+					Ty::Unknown => match std_chain_type(value, ask, unaliased) {
+						null => Ty::Unknown,
+						name => Ty::Named { name: name.clone(), args: [], view: false },
+					},
+					known => known,
+				},
 				written => type_written(untethered_types(ask), written),
 			}
 			// `let w = v[0]` is text, so a `.clone()` of it is a copy.
@@ -6085,7 +6092,21 @@ fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 			walk,
 		) != null
 			|| reads_own_text(receiver, ask, walk),
+		// `opt?.clone()` and `list.get(0)?.name?.clone()`: a copy of a text that
+		// may be missing (ADR-body-steps-v1 D12, #6158).
+		Expr::SafeField { .. } => is_text_or_null(type_of_place(receiver, ask, walk)),
+		Expr::Variable(..) => copies_text(receiver, ask, walk)
+			|| is_text_or_null(type_of_place(receiver, ask, walk)),
 		else => copies_text(receiver, ask, walk),
+	}
+}
+
+// Text, its own or a view, that may be missing.
+fn is_text_or_null(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { .. } => a_text_type(ty),
+		Ty::Nullable(inner) => is_text_or_null(inner),
+		else => false,
 	}
 }
 
@@ -7957,6 +7978,7 @@ fn method_origins(
 	// `text.split(" ").next()` is `Seq::next`, whatever `next` this package
 	// declares, so the package's methods by that name say nothing of it.
 	let on_std = buffers_on_std(receiver, ask)
+	let judged = judged_type(receiver, ask, walk)
 	let keeping = if on_std { null } else {
 		let owner = receiver_written_type(receiver, ask, walk)
 		keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method, owner)
@@ -7984,7 +8006,8 @@ fn method_origins(
 		|| (keeping == null && !on_std && !method_borrows_self(
 			ask,
 			method,
-		) && owned_by_every_method(ask.own, ask.own_methods, method)) {
+			judged,
+		) && owned_by_every_method(ask, method, judged)) {
 			let mut each: Vec[collections::BTreeSet[(i64, String)]] = []
 			let mut position = 0
 			for arg in args {
@@ -8004,13 +8027,13 @@ fn method_origins(
 	// method by that name names its result's sources (`returns = "from self"`,
 	// `-> T from self`, Part III 13.5), a key handed to `m.get(key)` is not
 	// one; where any names none, every argument is.
-	let named = method_sources(ask, method)
+	let named = method_sources(ask, method, judged)
 	let of_receiver = lent_origins(receiver, ask, holes_of, unaliased, walk)
 	if named == null || (named?.contains(-1) ?? true) {
 		add_all(of_receiver, out)
 		// A struct of this frame's own whose method hands back a view of
 		// `self` is pointed into as an argument a call borrows from is.
-		if !on_std && method_borrows_self(ask, method) {
+		if !on_std && method_borrows_self(ask, method, judged) {
 			let root = held_at_the_root(receiver, ask, walk)
 			if root != null {
 				out.insert(root?.clone() ?? (0, ""))
@@ -8041,10 +8064,31 @@ fn method_origins(
 	return out
 }
 
-// Whether a method of this package by that name hands back a view of its
-// receiver.
-fn method_borrows_self(ask: ref BufferAsk, method: String) -> bool {
-	for key in method_keys(ask.own_methods, method) {
+/// **The type a method is asked of**, as far as the source says it: a program's
+/// `Shelf::read` says nothing of `file.read(piece)` on a `fs::File`, nor does
+/// `mem::Room::take` of `items.iter().take(n)`. Null where the source does not
+/// say it, and every method by the name is asked.
+fn judged_type(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
+	let made = made_name(type_of_place(receiver, ask, walk))
+	if made != "" {
+		return made
+	}
+	return match receiver {
+		Expr::MethodCall { method, .. } => {
+			let called = ask.names.resolve(method)
+			if method_keys(ask.own_methods, called).len() > 0 {
+				return null
+			}
+			std_method_result_type(ask.library, ask.library_methods, called)
+		},
+		else => null,
+	}
+}
+
+// Whether a method of this package by that name, of the type `owner` where it
+// is known, hands back a view of its receiver.
+fn method_borrows_self(ask: ref BufferAsk, method: String, owner: String?) -> bool {
+	for key in methods_judged(ask.own_methods, method, owner, ask) {
 		if borrowed_positions(key, ask).contains(0) {
 			return true
 		}
@@ -8245,11 +8289,16 @@ fn made_method_arguments(
 
 /// The arguments the result of a method named `method` is from, by position
 /// (`-1` the receiver), over every method of both ledgers by that name; null
-/// where there is none, or one names no sources and is no removal.
-fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i64]? {
+/// where there is none, or one names no sources and is no removal. Where the
+/// receiver's type `owner` is known, its method alone is asked.
+fn method_sources(
+	ask: ref BufferAsk,
+	method: String,
+	owner: String?,
+) -> collections::BTreeSet[i64]? {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut any = false
-	for key in method_keys(ask.own_methods, method) {
+	for key in methods_judged(ask.own_methods, method, owner, ask) {
 		let contract = ask.own.functions[key] ?? return null
 		if a_free_function(contract) {
 			continue
@@ -8259,7 +8308,7 @@ fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i
 			return null
 		}
 	}
-	for key in method_keys(ask.library_methods, method) {
+	for key in methods_judged(ask.library_methods, method, owner, ask) {
 		let contract = ask.library.functions[key] ?? return null
 		if a_free_function(contract) {
 			continue
@@ -8343,8 +8392,6 @@ fn sources_of_a_method(contract: ref FnContract, mut into: collections::BTreeSet
 	return true
 }
 
-/// Whether every method of `ledger` named `method` hands back a result that
-/// holds no view - and there is one.
 /// Whether a receiver is a call of a method of `std` this package does not
 /// declare, whose result is of one type of `std`'s (`std_method_result_type`).
 fn buffers_on_std(receiver: ref Expr, ask: ref BufferAsk) -> bool {
@@ -8358,10 +8405,12 @@ fn buffers_on_std(receiver: ref Expr, ask: ref BufferAsk) -> bool {
 	return std_method_result_type(ask.library, ask.library_methods, called) != null
 }
 
-fn owned_by_every_method(ledger: ref Ledger, methods: ref MethodIndex, method: String) -> bool {
+/// Whether every method of this package named `method`, of the type `owner`
+/// where it is known, hands back a result that holds no view - and there is one.
+fn owned_by_every_method(ask: ref BufferAsk, method: String, owner: String?) -> bool {
 	let mut any = false
-	for key in method_keys(methods, method) {
-		let contract = ledger.functions[key] ?? continue
+	for key in methods_judged(ask.own_methods, method, owner, ask) {
+		let contract = ask.own.functions[key] ?? continue
 		{
 			let signature = contract.signature ?? return false
 			any = true

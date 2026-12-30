@@ -1,0 +1,384 @@
+// crates/nikaia-compiler/src/bounds_order.nika
+//
+// **The order of an assignment, as the walks see it** (ADR-body-steps-v1 D14,
+// #6273). What stands inside the target (an index, both ends of a cut, a value
+// made there) is worked out first and its value kept; then the right side
+// runs, and the target is reached last. The walks of `bounds_walk.nika` take
+// the right side first and the target after it, which finds the same facts
+// where neither side changes what the other reads.
+//
+// Where one does, a fact about `i` after the right side says nothing of the
+// `i` the index was worked out with, and a proof resting on it would drop a
+// check the program needs: `v[i] = { i = 0; 7 }`. Such an assignment is handed
+// to the walks as `v[{}] = { i; i = 0; 7 }`: the parts run first, in their
+// order, and the position written to is one nobody knows anything about
+// (`node_numbers_moved`). The check stays, and nothing is learnt of it.
+//
+// The answer goes by names, so it is `true` too often rather than too seldom.
+
+use std::collections
+use std::winnow_grammar
+
+/// What one side of an assignment does.
+struct BoundsOrderSide {
+	/// The names it reads.
+	reads: collections::BTreeSet[String],
+	/// The names whose value, or a part of it, it can change.
+	changes: collections::BTreeSet[String],
+	/// Whether it can change any name: a template, whose code is not read here.
+	anything: bool,
+	/// Whether it calls something, which a lambda bound to a name may be.
+	calls: bool,
+	/// Whether it does something seen from outside, by its contract or because
+	/// no ledger describes what it calls.
+	acts: bool,
+	/// Whether a check can stop the program in it that a proof could drop: an
+	/// index, a division, a shift.
+	checks: bool,
+}
+
+fn bounds_order_side() -> BoundsOrderSide {
+	return BoundsOrderSide {
+		reads: collections::BTreeSet(),
+		changes: collections::BTreeSet(),
+		anything: false,
+		calls: false,
+		acts: false,
+		checks: false,
+	}
+}
+
+/// What the walk over a program asks, and the targets it found.
+struct BoundsOrderWalk {
+	/// The names a lambda of the program changes: a call may be one of it.
+	by_lambdas: collections::BTreeSet[String],
+	/// The assignments with a part to work out inside their target.
+	asked: Vec[(i64, BoundsOrderSide, BoundsOrderSide)],
+}
+
+/// **The program the walks read**: `program` itself, `null` here, where no
+/// assignment's order can matter to them, else a copy with the assignments of
+/// `moved` ([`bounds_moved`]) rewritten.
+fn bounds_ordered(program: ref Program, moved: collections::BTreeSet[i64]) -> Program? sync {
+	if moved.is_empty() {
+		return null
+	}
+	return node_numbers_moved(program, moved)
+}
+
+/// **The targets whose parts a walk has to read in front of the right side**,
+/// by their node keys. `ledgers` are the whole ones, not what a view cut out
+/// of them for the walk: what a call touches is in no view. The answer is part
+/// of what a proof is kept under (`bounds_facts_read`).
+pub fn bounds_moved(
+	program: ref Program,
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[i64] sync {
+	let mut walk = BoundsOrderWalk { by_lambdas: collections::BTreeSet(), asked: [] }
+	for item in program.items {
+		bounds_order_item(walk, item.node, facts, ledgers, words)
+	}
+	for item in program.set_aside {
+		bounds_order_item(walk, item.node, facts, ledgers, words)
+	}
+	let mut moved: collections::BTreeSet[i64] = collections::BTreeSet()
+	for (target, inside, right) in walk.asked {
+		if bounds_order_matters(inside, right, walk.by_lambdas) {
+			moved.insert(target)
+		}
+	}
+	return moved
+}
+
+/// Whether a proof about the parts inside a target, made after the right side,
+/// may be wrong of the values they were worked out with: a side changes what
+/// the other reads, a part does more than read, or a check in a part, which
+/// then runs in front of a right side seen from outside, could rest on what
+/// only the right side shows.
+fn bounds_order_matters(
+	inside: ref BoundsOrderSide,
+	right: ref BoundsOrderSide,
+	by_lambdas: ref collections::BTreeSet[String],
+) -> bool {
+	if inside.anything || inside.acts || !inside.changes.is_empty() {
+		return true
+	}
+	if right.anything || (inside.checks && right.acts) {
+		return true
+	}
+	for name in inside.reads {
+		if right.changes.contains(name) || (right.calls && by_lambdas.contains(name)) {
+			return true
+		}
+	}
+	return false
+}
+
+fn bounds_order_item(
+	mut walk: BoundsOrderWalk,
+	item: ref Item,
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	words: ref winnow_grammar::InternerContext,
+) sync {
+	let mut unread = bounds_order_side()
+	match item {
+		Item::Fn { body, .. } => bounds_order_block(walk, body, unread, facts, ledgers, words),
+		Item::Test { body, .. } => bounds_order_block(walk, body, unread, facts, ledgers, words),
+		Item::Bench { body, .. } => bounds_order_block(walk, body, unread, facts, ledgers, words),
+		Item::Impl { methods, .. } => {
+			for method in methods {
+				bounds_order_item(walk, method.node, facts, ledgers, words)
+			}
+		},
+		else => {},
+	}
+}
+
+/// What `block` does, onto `side`, and each assignment in it onto `walk`.
+fn bounds_order_block(
+	mut walk: BoundsOrderWalk,
+	block: ref Block,
+	mut side: BoundsOrderSide,
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	words: ref winnow_grammar::InternerContext,
+) sync {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Assign { target, value, .. } => {
+				bounds_order_assign(walk, target, value, side, facts, ledgers, words)
+				continue
+			},
+			Stmt::For { iter, mutable, body, handler, .. } => {
+				if mutable {
+					bounds_order_change(iter, side, words)
+				}
+				bounds_order_block(walk, body, side, facts, ledgers, words)
+				match handler {
+					null => {},
+					caught => bounds_order_block(walk, caught, side, facts, ledgers, words),
+				}
+			},
+			Stmt::While { body, .. } => bounds_order_block(walk, body, side, facts, ledgers, words),
+			Stmt::Emit(_) => { side.acts = true },
+			else => {},
+		}
+		for root in emit_holes_stmt_roots(stmt.node) {
+			bounds_order_expr(walk, root, side, facts, ledgers, words)
+		}
+	}
+}
+
+/// One assignment: what its parts do and what its right side does, each on its
+/// own where the target has a part, and both onto `side`.
+fn bounds_order_assign(
+	mut walk: BoundsOrderWalk,
+	target: ref Expr,
+	value: ref Expr,
+	mut side: BoundsOrderSide,
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	words: ref winnow_grammar::InternerContext,
+) sync {
+	bounds_order_change(target, side, words)
+	let parts = emit_noticed_parts(target)
+	let mut right = bounds_order_side()
+	bounds_order_expr(walk, value, right, facts, ledgers, words)
+	bounds_order_onto(right, side)
+	let mut inside = bounds_order_side()
+	for part in parts {
+		bounds_order_expr(walk, part, inside, facts, ledgers, words)
+	}
+	bounds_order_onto(inside, side)
+	match root_of(words, target) {
+		null => {},
+		root => side.reads.insert(root),
+	}
+	if !parts.is_empty() {
+		walk.asked.push((node_key(target), inside, right))
+	}
+}
+
+/// `from`'s doings onto `side`.
+fn bounds_order_onto(from: ref BoundsOrderSide, mut side: BoundsOrderSide) {
+	side.reads.extend(from.reads.clone())
+	side.changes.extend(from.changes.clone())
+	side.anything = side.anything || from.anything
+	side.calls = side.calls || from.calls
+	side.acts = side.acts || from.acts
+	side.checks = side.checks || from.checks
+}
+
+/// `place` is changed: the name it is rooted in, and nothing where it is a
+/// value made here, which nobody else reads.
+fn bounds_order_change(
+	place: ref Expr,
+	mut side: BoundsOrderSide,
+	words: ref winnow_grammar::InternerContext,
+) {
+	side.changes.insert(root_of(words, place) ?? return)
+}
+
+/// What `expr` does, its holes and the statements of its blocks included.
+fn bounds_order_expr(
+	mut walk: BoundsOrderWalk,
+	expr: ref Expr,
+	mut side: BoundsOrderSide,
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	words: ref winnow_grammar::InternerContext,
+) sync {
+	bounds_order_node(expr, side, facts, ledgers, words)
+	match expr {
+		// What a lambda changes is changed where it is called, wherever that is.
+		Expr::Closure { body, .. } => {
+			let mut held = bounds_order_side()
+			bounds_order_block(walk, body, held, facts, ledgers, words)
+			walk.by_lambdas.extend(held.changes.clone())
+			bounds_order_onto(held, side)
+			return
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr: hole, .. } => bounds_order_expr(
+						walk,
+						hole,
+						side,
+						facts,
+						ledgers,
+						words,
+					),
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+	for child in check_visit_children(expr) {
+		bounds_order_expr(walk, child, side, facts, ledgers, words)
+	}
+	let mut blocks: Vec[ref Block] = []
+	check_visit_own_blocks_into(expr, blocks)
+	for block in blocks {
+		bounds_order_block(walk, block, side, facts, ledgers, words)
+	}
+}
+
+/// What this one node does, without what it holds.
+fn bounds_order_node(
+	expr: ref Expr,
+	mut side: BoundsOrderSide,
+	facts: ref CheckFacts,
+	ledgers: ref Vec[ref Ledger],
+	words: ref winnow_grammar::InternerContext,
+) sync {
+	let key = node_key(expr)
+	if facts.mut_args.contains(key)
+		|| facts.relent_args.contains(key)
+		|| facts.mut_receivers.contains(key) {
+		bounds_order_change(expr, side, words)
+	}
+	// `m.entry(k)` holds `m` as a changed receiver does (#4928).
+	match vc_entry_map(expr, facts.entry_views, words) {
+		null => {},
+		map => bounds_order_change(map, side, words),
+	}
+	match expr {
+		Expr::Variable(name, _) => side.reads.insert(words.resolve(name).clone()),
+		// A shorthand field reads its name.
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				if field.value == null {
+					side.reads.insert(words.resolve(field.name).clone())
+				}
+			}
+		},
+		Expr::Index { .. } => { side.checks = true },
+		Expr::Binary { op, rhs, .. } => match op {
+			BinaryOp::Div | BinaryOp::Rem => {
+				side.checks = side.checks || !bounds_order_by_number(rhs, null)
+			},
+			BinaryOp::Shl | BinaryOp::Shr => {
+				side.checks = side.checks || !bounds_order_by_number(rhs, 8)
+			},
+			else => {},
+		},
+		Expr::Call { func, .. } => {
+			side.calls = true
+			let bound: String? = facts.bound_calls[node_key(func)]?.clone()
+			bounds_order_call(bound ?? call_written_name(words, func), side, ledgers)
+		},
+		Expr::MethodCall { receiver, .. } | Expr::SafeMethod { receiver, .. } => {
+			side.calls = true
+			bounds_order_call(facts.method_callees[node_key(receiver)]?.clone(), side, ledgers)
+		},
+		Expr::Spawn { .. } => { side.acts = true },
+		Expr::Async(_, _, _, _, _) => { side.acts = true },
+		Expr::AsyncGroup(_, _, _, _, _) => { side.acts = true },
+		Expr::Select(_, _, _, _, _, _) => { side.acts = true },
+		Expr::Dsl { .. } => { side.anything = true },
+		else => {},
+	}
+}
+
+/// Whether `by` is a positive number written out, below `below` where that is
+/// given: a division or a remainder by one stops for no value on its left, and
+/// so does a shift by one below 8, the width of the narrowest type.
+fn bounds_order_by_number(by: ref Expr, below: u64?) -> bool {
+	return match by {
+		Expr::LitInt { value, negative, .. } => {
+			!negative && value > 0 && (below == null || value < (below ?? 0))
+		},
+		else => false,
+	}
+}
+
+/// What a call of `callee` does beside changing what it is lent. The last
+/// ledger is the library's; the ones before it are the program's own, in which
+/// one function may stand twice, once with only what was proved of it
+/// (`published_only`), and which hide a function of the library.
+fn bounds_order_call(
+	callee: String?,
+	mut side: BoundsOrderSide,
+	ledgers: ref Vec[ref Ledger],
+) sync {
+	let name = callee ?? {
+		side.acts = true
+		return
+	}
+	let constructed = f"{name}::new"
+	let last = ledgers.len() - 1
+	for key in [name.clone(), constructed] {
+		let mut known = false
+		for (at, ledger) in ledgers.iter().enumerate() {
+			if known && at as i64 == last {
+				break
+			}
+			match ledger.functions.get(key) {
+				null => {},
+				contract => {
+					if bounds_order_quiet(contract) {
+						return
+					}
+					known = true
+				},
+			}
+		}
+		if known {
+			break
+		}
+	}
+	side.acts = true
+}
+
+/// Whether a contract says that a call does nothing seen from outside.
+fn bounds_order_quiet(contract: ref FnContract) -> bool {
+	return contract.sync_claim.is_sync()
+		&& contract.touches_known
+		&& contract.touches.is_empty()
+		&& !contract.touches_a_lock.holds()
+}

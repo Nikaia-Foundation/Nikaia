@@ -2648,6 +2648,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         };
     }
     if !mutable && ty.is_none() && check_core_stmt_a_struct_read_off_a_loan(&state, world, value) { state.flow.lent_elements.insert(id); }
+    if !mutable && ty.is_none() && one_name && bound.is_a_view() && state.a_lent_result(world, value) { state.flow.lent_elements.insert(id); }
     let mut without_mut: Option<CheckImmutable> = None;
     if !mutable {
         let mut kind = CheckKind::Let;

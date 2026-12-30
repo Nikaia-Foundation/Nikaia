@@ -1,0 +1,1 @@
+tests/a_right_side_that_shortens_the_list_leaves_the_index_checked.nika:11: the program stopped: index out of bounds: the len is 0 but the index is 1

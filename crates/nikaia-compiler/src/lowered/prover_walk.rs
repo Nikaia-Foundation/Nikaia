@@ -591,6 +591,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
             false
         },
         Stmt::Assign { target, op, value } => {
+            prover_reached_last(walk, target, value, words);
             prover_expr(walk, target, span, &scope, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
             let given = nikaia_std::index::or(path_of(target, words), || "".into());
             if !nikaia_std::list::contains(&prover_changed_by(walk, value, &scope, false, program, words), &given) && prover_changed_by(walk, target, &scope, false, program, words).is_empty() { prover_choosing(walk, value, &span, &scope, program, words); }
@@ -3416,6 +3417,29 @@ pub(crate) fn prover_reshaped_reads(walk: &mut ProverWalk, expr: &Expr, words: &
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     prover_indexed_lists(expr, words, &mut *holes_of, &mut read);
     for list in read.iter() { if changes_length_in_expr(expr, list, &walk.state.readers, words) { prover_reshaped_in(walk, expr, list, false, words, &mut *holes_of); } }
+}
+
+pub(crate) fn prover_reached_last(walk: &mut ProverWalk, target: &Expr, value: &Expr, words: &winnow_grammar::InternerContext) {
+    let mut target = target;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match target {
+        Expr::Index { base, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            prover_reached_last(walk, base, value, words);
+            let list = nikaia_std::index::or(path_of(base, words), || "".into());
+            if list == "" || changes_length_in_expr(value, &list, &walk.state.readers, words) || assigned_in_expr(value, words).contains(nikaia_std::index::as_text(&(path_root(&list)))) { walk.reshaped.insert(id_of(target) as i64); }
+        },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            target = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn prover_indexed_lists(expr: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut collections::BTreeSet<String>) {

@@ -1395,7 +1395,7 @@ pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, w
                     },
                     _ => { },
                 }
-                tail_lent = state.hands_back_a_view_of_the_subject(world, value) || state.flow.expected_either && plain && state.a_place_of_a_lent_parameter(world, value) || state.a_made_element_lent(world, value, &want);
+                tail_lent = state.hands_back_a_view_of_the_subject(world, value) || state.flow.expected_either && plain && state.a_place_of_a_lent_parameter(world, value) || state.a_made_element_lent(world, value, &want) || want.is_a_view() && !tail.is_a_view() && state.a_part_of_a_lent_result(world, value);
                 if !tail_lent {
                     check_core_a_field_of_a_borrowed_subject(state, world, host, value, &at, "handed back");
                     check_core_a_field_of_a_lent_place_handed_back(state, world, host, value, &at, Some(tail));

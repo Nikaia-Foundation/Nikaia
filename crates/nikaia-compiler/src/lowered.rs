@@ -189,6 +189,17 @@ mod bounds_matched_lowered {
 pub use bounds_matched_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_order_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_order.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_order_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_proven_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2103,6 +2114,17 @@ mod emit_needs_lowered {
 pub use emit_needs_lowered::*;
 
 #[allow(unsafe_code)]
+mod emit_noticed_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/emit_noticed.rs");
+}
+#[allow(unused_imports)]
+pub use emit_noticed_lowered::*;
+
+#[allow(unsafe_code)]
 mod emit_ops_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3291,6 +3313,61 @@ mod reuse_report_lowered {
 pub use reuse_report_lowered::*;
 
 #[allow(unsafe_code)]
+mod rows_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows.rs");
+}
+#[allow(unused_imports)]
+pub use rows_lowered::*;
+
+#[allow(unsafe_code)]
+mod rows_cells_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_cells.rs");
+}
+#[allow(unused_imports)]
+pub use rows_cells_lowered::*;
+
+#[allow(unsafe_code)]
+mod rows_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_kept.rs");
+}
+#[allow(unused_imports)]
+pub use rows_kept_lowered::*;
+
+#[allow(unsafe_code)]
+mod rows_print_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_print.rs");
+}
+#[allow(unused_imports)]
+pub use rows_print_lowered::*;
+
+#[allow(unsafe_code)]
+mod rows_run_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_run.rs");
+}
+#[allow(unused_imports)]
+pub use rows_run_lowered::*;
+
+#[allow(unsafe_code)]
 mod rust_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3786,6 +3863,10 @@ pub mod bounds_matched {
     #[allow(unused_imports)]
     pub use super::{BmMatched, bm_text_twins_agree, bm_names_text, bm_key_reads};
 }
+pub mod bounds_order {
+    #[allow(unused_imports)]
+    pub use super::{bounds_moved};
+}
 pub mod bounds_proven {
     #[allow(unused_imports)]
     pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_body_key, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, bp_facts_text, WORK_LOG, bounds_work_again};
@@ -4248,6 +4329,7 @@ pub mod emit_needs {
     #[allow(unused_imports)]
     pub use super::{EmitNeeds, emit_needs_abort_table, emit_needs_errors};
 }
+pub mod emit_noticed {}
 pub mod emit_ops {
     #[allow(unused_imports)]
     pub use super::{precedence, unary_op, pointing, jumps};
@@ -4452,7 +4534,7 @@ pub mod names {
 }
 pub mod node_numbers {
     #[allow(unused_imports)]
-    pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again, NodeNumbersItemAgain, node_numbers_item_again};
+    pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again, NodeNumbersItemAgain, node_numbers_item_again, node_numbers_moved};
 }
 pub mod one_variant {
     #[allow(unused_imports)]
@@ -4655,6 +4737,26 @@ pub mod render {
 pub mod reuse_report {
     #[allow(unused_imports)]
     pub use super::{reuse_report};
+}
+pub mod rows {
+    #[allow(unused_imports)]
+    pub use super::{RowKind, Row, Rows, RowsFault};
+}
+pub mod rows_cells {
+    #[allow(unused_imports)]
+    pub use super::{RowCell, RowPass, RowsPass, rows_passes, rows_passes_fault, RowsColumn, RowMeans, RowHow, RowEnd, RowTurn, RowsCells};
+}
+pub mod rows_kept {
+    #[allow(unused_imports)]
+    pub use super::{RowsTexts, RowType, RowsTypes};
+}
+pub mod rows_print {
+    #[allow(unused_imports)]
+    pub use super::{RowShown, rows_column_named, rows_shown, rows_type_text, rows_text, rows_json};
+}
+pub mod rows_run {
+    #[allow(unused_imports)]
+    pub use super::{RowForm, RowsBody, RowValue, RowPart, RowWay, RowStep, RowSpot, RowCalled, RowsStuck, RowsTry, RowsRan, rows_run, rows_value_text};
 }
 pub mod rust {
     #[allow(unused_imports)]
@@ -4861,6 +4963,11 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(project_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(proofs_answers_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(prove_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_cells_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_print_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_run_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(specbook_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4916,4 +5023,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b779b33b938e85fb256b609f2d42593384baf5da8603b85054263187b484aea8";
+pub const LOWERED_DIGEST: &str = "e2ed5214c76a81cd2112b830e824f578b2be6f63dd8068c2113b4b8f5d91e9fc";

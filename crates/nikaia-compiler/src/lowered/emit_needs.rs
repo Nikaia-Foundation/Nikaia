@@ -90,7 +90,7 @@ impl EmitNeeds {
     }
 }
 
-pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], checks: &[EmitCheck], paths: &[String], sources: &[&str], beside: &[String], has_main: bool) -> String {
+pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64, i64)], checks: &[EmitCheck], paths: &[String], sources: &[&str], beside: &[String], has_main: bool) -> String {
     let mut out: String = String::from("\n// ADR-300 D9: the generated file and line, the `.nika` line it came from,\n// and the tables of the packages it uses (#1351).\n");
     out.push_str("#[doc(hidden)]\npub const __NIKAIA_PLACES: nikaia_std::abort::Places = nikaia_std::abort::Places {\n");
     let mut files: Vec<String> = vec![];
@@ -123,7 +123,7 @@ pub fn emit_needs_errors(modules: &[String], beside: &[String]) -> String {
     out
 }
 
-pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str], files: &mut Vec<String>) -> String {
+pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64, i64)], paths: &[String], sources: &[&str], files: &mut Vec<String>) -> String {
     let starts = emit_needs_line_starts(rust);
     let mut nika: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     nika.reserve_in(sources.iter().size_hint().0, nikaia_std::block::place::Block); for source in sources.iter() {
@@ -131,12 +131,26 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
         nika.push_in(emit_needs_line_starts(source), nikaia_std::block::place::Block);
     }
     let mut lines: collections::BTreeMap<i64, (i64, i64)> = collections::BTreeMap::new();
-    for (generated_at, source_at, unit) in rows.iter() {
+    for (generated_at, _, source_at, unit) in rows.iter() {
         let generated_at = *generated_at;let source_at = *source_at;let unit = *unit;
         let generated = emit_needs_line_at(&starts, generated_at);
         if unit < 0 || unit >= nika.len() as i64 { continue; }
         let line = emit_needs_line_at(unsafe { nikaia_std::proven::read(&nika, (unit) as usize) }, source_at);
         lines.entry(generated).or_insert((unit, line));
+    }
+    let goes_on = emit_needs_behind_blocks(rust);
+    let behind: Vec<i64> = goes_on.iter().copied().filter(|&line| { !lines.contains_key(&line) }).collect::<Vec<_>>();
+    for (generated_at, ends, source_at, unit) in rows.iter() {
+        let generated_at = *generated_at;let ends = *ends;let source_at = *source_at;let unit = *unit;
+        if unit < 0 || unit >= nika.len() as i64 { continue; }
+        let last = emit_needs_line_at(&starts, ends);
+        let from = emit_needs_line_at(&behind, emit_needs_line_at(&starts, generated_at));
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match behind.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = *__nikaia_item; let generated = __nikaia_item; 
+            if generated > last { break; }
+            let line = emit_needs_line_at(unsafe { nikaia_std::proven::read(&nika, (unit) as usize) }, source_at);
+            lines.entry(generated).or_insert((unit, line));
+        } } } }
     }
     let mut out: String = String::from("");
     let mut indices: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
@@ -196,6 +210,18 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
 }
 
 pub(crate) fn emit_needs_check_kind(what: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(what.split(' ').next(), || std::convert::AsRef::<str>::as_ref(what)).to_string()) }
+
+pub(crate) fn emit_needs_behind_blocks(rust: &str) -> Vec<i64> {
+    let mut found: Vec<i64> = vec![];
+    for (at, line) in nikaia_std::text::text_lines(&rust).enumerate().map(|(at, item)| (at as i64, item)) {
+        let said = line.trim();
+        if !(said.starts_with('}') || said.starts_with(')') || said.starts_with(']')) { continue; }
+        let ending = vec![32, 41, 44, 59, 63, 93, 125];
+        let more = said.bytes().any(|b| { !ending.contains(&(b as i64)) });
+        if more && said != "} else {" { found.push(at as i64 + 1); }
+    }
+    found
+}
 
 pub(crate) fn emit_needs_line_starts(text: &str) -> Vec<i64> {
     let mut starts: Vec<i64> = vec![0];

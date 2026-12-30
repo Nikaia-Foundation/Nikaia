@@ -1,0 +1,9 @@
+error[NK1205]: `at(2)` may be `null`, so `(Means::Place(…), rule)` can't be matched on it directly.
+   --> tests/a_tuple_matched_on_a_nullable_asks_for_a_null_arm.nika:15:2
+    |
+ 15 | 	let got = match at(2) {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `at(2)` is a `(Means, i64)?`: a `(Means, i64)` or nothing, and a pattern of the `(Means, i64)` says nothing about the nothing.
+    = help: Say what `null` stands for first: `let value = at(2) ?? …`, and `match value`.
+1 type error

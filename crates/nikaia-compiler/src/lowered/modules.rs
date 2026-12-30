@@ -1602,10 +1602,10 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         units.push((begin, rust.as_bytes().len() as i64, at));
     }
     for _ in open.iter() { rust.push_str("}\n"); }
-    let mut rows: Vec<(i64, i64, i64)> = vec![];
+    let mut rows: Vec<(i64, i64, i64, i64)> = vec![];
     rows.reserve(entries.iter().size_hint().0); for entry in entries.iter() {
         let entry = *entry;
-        rows.push((entry.start, entry.source.start as i64, entry.unit));
+        rows.push((entry.start, entry.end, entry.source.start as i64, entry.unit));
     }
     let mut beside: Vec<String> = vec![];
     for package in packages.iter() {

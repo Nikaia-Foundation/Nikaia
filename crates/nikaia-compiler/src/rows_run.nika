@@ -1,0 +1,1664 @@
+// crates/nikaia-compiler/src/rows_run.nika
+//
+// **What the ten kinds of row mean, as a program** (ADR-body-steps-v1 D3, D11):
+// it runs the rows of one body and says what the body gives. The same text in
+// words, line by line, is in `docs/formal-semantics.md`, *The meaning of a
+// row*. For tests only: no pass reads it, and a program is never run by it.
+//
+// **What is accepted must never get stuck.** Beside the ways a program can go
+// (on, out, stop) a run can end with a `RowsStuck`: a value is used after it
+// moved or ended, a view is read after what it looks into changed, a value is
+// left that nobody ends. Each names the row. That the checker of D8 refuses
+// every body that gets stuck is the theorem of D11; here one run can be tried.
+//
+// `RowForm` is what the entry of a construct (D4) adds to the kind: a `leave`
+// is a `break` or a `return`. The meaning of a row is its kind, its form and
+// its cells, and nothing else.
+
+use std::collections
+use std::text
+
+/// Which of the things its kind can mean a row means, as its construct says.
+pub enum RowForm {
+	/// The kind has one meaning, or this is the plain one.
+	Plain,
+	/// make: the text is a number.
+	Number,
+	/// make: the text is the value.
+	Text,
+	/// make: the text is `true` or `false`.
+	Truth,
+	/// make: `null`.
+	Null,
+	/// make: the error that was thrown, first in the block that catches it.
+	Caught,
+	/// use: a part of the place before it, by the name in the text.
+	Field,
+	/// use: an element of the first part, by the number the second part gives.
+	Index,
+	/// set: a part of the value the next `make` puts together, by its name.
+	Part,
+	/// set: a name of a pattern, in a condition. A value it takes moves when
+	/// the arm is taken.
+	Pattern,
+	/// branch: the second block where the first one fails.
+	Failure,
+	/// branch, as a condition: the first of its parts that says yes. The
+	/// alternatives of a pattern.
+	Either,
+	/// leave: out of a loop, the one with the text as its label or the inmost.
+	Break,
+	/// leave: to the next turn of a loop.
+	Continue,
+	/// leave: out of the function, with a value.
+	Return,
+	/// leave: to the block that catches it, or out of the function.
+	Throw,
+}
+
+/// One body with its cells, and the form of each construct by its number.
+pub struct RowsBody {
+	pub rows: Rows,
+	pub cells: RowsCells,
+	pub texts: RowsTexts,
+	pub forms: Vec[RowForm],
+}
+
+/// A value while a body runs.
+pub enum RowValue {
+	/// What a step without a result gives.
+	Nothing,
+	/// It moved, or it ended.
+	Gone,
+	Null,
+	Truth(bool),
+	Number(i64),
+	Text(String),
+	/// A struct, a case of an enum, a tuple or a list.
+	Made { name: String, parts: Vec[RowPart] },
+	/// It looks into a place: the number of the view.
+	View(i64),
+	/// A task, by its number.
+	Task(i64),
+}
+
+pub struct RowPart {
+	pub name: String,
+	pub value: RowValue,
+}
+
+/// Where a run goes on from a row.
+pub enum RowWay {
+	On(RowValue),
+	Break(String),
+	Continue(String),
+	Return(RowValue),
+	Throw(RowValue),
+	/// The program stops, with its message.
+	Stop(String),
+}
+
+/// One step from a value to a part of it.
+pub enum RowStep {
+	Field(String),
+	Index(i64),
+}
+
+/// A place, or a part of one. The place of a value nobody named is `-1 - row`.
+pub struct RowSpot {
+	pub place: i64,
+	pub steps: Vec[RowStep],
+}
+
+/// A view. It is dead once what it looks into changed, moved or ended.
+struct RowView {
+	spot: RowSpot,
+	alive: bool,
+}
+
+/// A task between its `start` and its `wait`.
+struct RowTask {
+	callee: String,
+	given: Vec[RowGiven],
+	/// Its result, where it ran at its `start`.
+	ran: RowCalled?,
+}
+
+/// What a call got for one part: a value, and the place it may change.
+struct RowGiven {
+	value: RowValue,
+	changes: RowSpot?,
+}
+
+/// What a callee did.
+pub struct RowCalled {
+	/// What it gives, or fails with.
+	pub value: RowValue,
+	pub fails: bool,
+	/// Why the program stops in it.
+	pub stops: String?,
+	/// What the places it may change hold now, in the order it got them.
+	pub changed: Vec[RowValue],
+	/// What it wrote.
+	pub said: String?,
+}
+
+/// Where a part of a row led.
+enum RowReached {
+	Spot(RowSpot),
+	Out(RowWay),
+}
+
+/// What a row's parts gave, or the way out one of them took.
+enum RowsGiven {
+	All(Vec[RowGiven]),
+	Out(RowWay),
+}
+
+/// **A run that has no meaning**: the rows or their cells are wrong.
+pub enum RowsStuck {
+	Open { row: i64, cell: RowCell },
+	Gone { row: i64, place: i64 },
+	DeadView { row: i64, place: i64 },
+	EndsTwice { row: i64, place: i64 },
+	NeverEnds { place: i64 },
+	Turn { row: i64, place: i64 },
+	NoSuchPart { row: i64 },
+	NotFit { row: i64, wants: String },
+	TooLong,
+}
+
+impl Error for RowsStuck {
+	fn message(self) -> String {
+		return match self {
+			RowsStuck::Open { row, cell } => f"row {row} runs with `{cell.word()}` open"
+			RowsStuck::Gone { row, place } => f"row {row} uses place {place}, whose value moved or ended"
+			RowsStuck::DeadView { row, place } => f"row {row} reads a view into place {place}, which changed, moved or ended since"
+			RowsStuck::EndsTwice { row, place } => f"at row {row} place {place} ends, and has nothing to end"
+			RowsStuck::NeverEnds { place } => f"the value of place {place} is never ended"
+			RowsStuck::Turn { row, place } => f"the loop at row {row} says otherwise of place {place} than what holds at its turn"
+			RowsStuck::NoSuchPart { row } => f"row {row} uses a part its value does not have"
+			RowsStuck::NotFit { row, wants } => f"row {row} wants {wants}"
+			RowsStuck::TooLong => "the run takes too long"
+		}
+	}
+}
+
+/// How a run is made.
+pub struct RowsTry {
+	/// Whether the cells of D7 are there. Without them each use reads the
+	/// value, but for a place its callee declares to change, and nothing ends:
+	/// what a body gives does not depend on them.
+	pub owners: bool,
+	/// Whether a task runs at its `wait`, not at its `start`. A body means the
+	/// same with both.
+	pub late: bool,
+}
+
+/// What a run gave.
+pub struct RowsRan {
+	/// What the body returns, with nothing left that looks into a place.
+	pub value: RowValue,
+	pub fails: bool,
+	pub stops: String?,
+	/// What its calls wrote.
+	pub said: Vec[String],
+	/// The places that ended, in the order they did.
+	pub ended: Vec[i64],
+}
+
+/// The state of a run.
+struct RowsRun {
+	how: RowsTry,
+	places: collections::BTreeMap[i64, RowValue],
+	views: Vec[RowView],
+	tasks: Vec[RowTask],
+	/// The names of patterns whose value moves when the arm is taken.
+	taking: Vec[(i64, RowSpot)],
+	caught: RowValue,
+	said: Vec[String],
+	ended: Vec[i64],
+	steps: i64,
+}
+
+/// Runs the body whose last row is `root`, with `given` as its parameters:
+/// each a place and what it holds.
+pub fn rows_run(
+	body: ref RowsBody,
+	root: i64,
+	given: ref Vec[(i64, RowValue)],
+	how: RowsTry,
+) -> RowsRan throws {
+	let mut run = RowsRun {
+		how: how,
+		places: collections::BTreeMap(),
+		views: [],
+		tasks: [],
+		taking: [],
+		caught: RowValue::Nothing,
+		said: [],
+		ended: [],
+		steps: 0,
+	}
+	for (place, value) in given {
+		run.places.insert(place, value.clone())
+	}
+	let way = run.run(body, root)
+	let mut fails = false
+	let mut stops: String? = null
+	let value = match way {
+		RowWay::On(value) => value
+		RowWay::Return(value) => value
+		RowWay::Throw(value) => {
+			fails = true
+			value
+		}
+		RowWay::Stop(why) => {
+			stops = why
+			RowValue::Nothing
+		}
+		RowWay::Break(_) => throw RowsStuck::NotFit { row: root, wants: "a loop to leave" }
+		RowWay::Continue(_) => throw RowsStuck::NotFit { row: root, wants: "a loop to go on with" }
+	}
+	let value = run.seen(root, value)
+	if run.how.owners && stops == null {
+		for (place, held) in run.places {
+			let is_given = given.iter().any(fn(entry) { entry.0 == place })
+			if !is_given && rows_has_own(held) { throw RowsStuck::NeverEnds { place: place } }
+		}
+	}
+	return RowsRan {
+		value: value,
+		fails: fails,
+		stops: stops,
+		said: run.said,
+		ended: run.ended,
+	}
+}
+
+impl RowsRun {
+	/// Row `n` with everything it is made from.
+	fn run(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		self.steps += 1
+		if self.steps > 100000 { throw RowsStuck::TooLong }
+		// A block that stands for the row runs in its place.
+		match body.cells.read_as.at(n) {
+			null => {}
+			(block, _) => return self.run(body, block)
+		}
+		match body.cells.built.at(n) {
+			null => {}
+			(block, _) => return self.run(body, block)
+		}
+		let way = match body.rows.row(n).kind {
+			RowKind::Make => self.make(body, n)
+			RowKind::Use => self.use_place(body, n)
+			RowKind::Set => self.set(body, n)
+			RowKind::Call => self.call(body, n)
+			RowKind::Branch => self.branch(body, n)
+			RowKind::Loop => self.turns(body, n)
+			RowKind::Leave => self.leave(body, n)
+			RowKind::Start => self.start(body, n)
+			RowKind::Wait => self.wait(body, n)
+			RowKind::Block => self.block(body, n)
+		}
+		match way {
+			RowWay::On(value) => {
+				let value = match body.cells.conversion.at(n) {
+					null => value
+					// A conversion is a call with one argument that cannot fail.
+					(callee, _) => rows_call(body.texts.text(callee), [self.seen(n, value)]).value
+				}
+				self.end(n, body.cells.ends_on.at(n))
+				return RowWay::On(value)
+			}
+			else => return way
+		}
+	}
+
+	/// **make**: a new value, from its text or from its parts.
+	fn make(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let text = rows_word(body, n)
+		match rows_form(body, n) {
+			RowForm::Number => {
+				let number = text::parse_i64(text)
+					?? { throw RowsStuck::NotFit { row: n, wants: "a number" } }
+				return RowWay::On(RowValue::Number(number))
+			}
+			RowForm::Text => return RowWay::On(RowValue::Text(text))
+			RowForm::Truth => return RowWay::On(RowValue::Truth(text == "true"))
+			RowForm::Null => return RowWay::On(RowValue::Null)
+			RowForm::Caught => return RowWay::On(self.caught.clone())
+			else => {}
+		}
+		let mut parts: Vec[RowPart] = []
+		for part in body.rows.parts(n) {
+			let value = match self.run(body, part) {
+				RowWay::On(value) => value
+				way => return way
+			}
+			let name = match rows_form(body, part) {
+				RowForm::Part => rows_word(body, part)
+				else => f"{parts.len()}"
+			}
+			parts.push(RowPart { name: name, value: value })
+		}
+		return RowWay::On(RowValue::Made { name: text, parts: parts })
+	}
+
+	/// **use**: the place is worked out, then the cell *how* says what happens
+	/// to what is there.
+	fn use_place(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let spot = match self.reach(body, n) {
+			RowReached::Spot(spot) => spot
+			RowReached::Out(way) => return way
+		}
+		let spot = self.real(n, spot)
+		let there = match self.held(n, spot) {
+			null => return RowWay::Stop("the index is outside the list")
+			there => there
+		}
+		let how = match body.cells.how.at(n) {
+			null => {
+				if !self.how.owners { return RowWay::On(there) }
+				throw RowsStuck::Open { row: n, cell: RowCell::How }
+			}
+			(how, _) => how
+		}
+		// That a callee changes a place is its declaration's, not the owners'.
+		if !self.how.owners && how != RowHow::Change { return RowWay::On(there) }
+		match how {
+			RowHow::Read => return RowWay::On(self.seen(n, there))
+			RowHow::Copy => return RowWay::On(there)
+			RowHow::Move => {
+				self.store(n, spot, RowValue::Gone)
+				return RowWay::On(there)
+			}
+			// A view of a view looks into what that one looks into. A place
+			// that is to be changed is reserved: a view that has to live until
+			// the change.
+			RowHow::Look => return RowWay::On(self.look(there, spot))
+			RowHow::Change => return RowWay::On(self.look(RowValue::Nothing, spot))
+		}
+	}
+
+	/// The place a `use` row stands for. Its index is worked out here, and
+	/// nothing is asked of the place yet.
+	fn reach(mut self, body: ref RowsBody, n: i64) -> RowReached throws {
+		if body.rows.row(n).kind == RowKind::Use {
+			let parts = body.rows.parts(n)
+			match rows_form(body, n) {
+				RowForm::Field => {
+					let base = parts.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+					let mut spot = match self.reach(body, base) {
+						RowReached::Spot(spot) => spot
+						out => return out
+					}
+					spot.steps.push(RowStep::Field(rows_word(body, n)))
+					return RowReached::Spot(spot)
+				}
+				RowForm::Index => {
+					let base = parts.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+					let index = parts.get(1) ?? throw RowsStuck::NoSuchPart { row: n }
+					let mut spot = match self.reach(body, base) {
+						RowReached::Spot(spot) => spot
+						out => return out
+					}
+					match self.run(body, index) {
+						RowWay::On(RowValue::Number(at)) => spot.steps.push(RowStep::Index(at))
+						RowWay::On(_) => throw RowsStuck::NotFit { row: index, wants: "a number" }
+						way => return RowReached::Out(way)
+					}
+					return RowReached::Spot(spot)
+				}
+				else => return RowReached::Spot(RowSpot { place: rows_place(body, n), steps: [] })
+			}
+		}
+		// A value nobody named gets a place, so that it can be looked into.
+		match self.run(body, n) {
+			RowWay::On(value) => {
+				self.places.insert(-1 - n, value)
+				return RowReached::Spot(RowSpot { place: -1 - n, steps: [] })
+			}
+			way => return RowReached::Out(way)
+		}
+	}
+
+	/// **set**: its parts run as written, and the place is reached last (D14).
+	fn set(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let parts = body.rows.parts(n)
+		let last = parts.last() ?? throw RowsStuck::NoSuchPart { row: n }
+		match rows_form(body, n) {
+			RowForm::Part => return self.run(body, last)
+			RowForm::Pattern => return self.pattern(body, n, last)
+			else => {}
+		}
+		// The target, worked out as far as its index.
+		let mut spot = RowSpot { place: 0, steps: [] }
+		if parts.len() == 1 {
+			spot.place = rows_place(body, n)
+		} else {
+			let target = parts.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+			match self.reach(body, target) {
+				RowReached::Spot(reached) => spot = reached
+				RowReached::Out(way) => return way
+			}
+		}
+		let value = match self.run(body, last) {
+			RowWay::On(value) => value
+			way => return way
+		}
+		// Only now the place: its bounds, the old value for `+=`, the write.
+		let spot = self.real(n, spot)
+		if !spot.steps.is_empty() && self.held(n, spot) == null {
+			return RowWay::Stop("the index is outside the list")
+		}
+		let mut put = value.clone()
+		match body.cells.callee.at(n) {
+			null => {}
+			(callee, _) => {
+				let old = self.held(n, spot) ?? throw RowsStuck::Gone { row: n, place: spot.place }
+				let seen = [self.seen(n, old), self.seen(n, value)]
+				let called = rows_call(body.texts.text(callee), seen)
+				if called.stops != null { return RowWay::Stop(called.stops ?? "") }
+				put = called.value
+			}
+		}
+		// What stood there ends with the write; it needs no cell.
+		if self.how.owners && rows_has_own(self.stands(n, spot) ?? RowValue::Gone) {
+			self.ended.push(spot.place)
+		}
+		self.store(n, spot, put)
+		return RowWay::On(RowValue::Nothing)
+	}
+
+	/// What stands at `spot`, also where nothing was set yet or it moved.
+	fn stands(self, n: i64, spot: ref RowSpot) -> RowValue? throws {
+		if spot.steps.is_empty() { return self.places.get(spot.place)?.clone() }
+		return self.held(n, spot)
+	}
+
+	/// A name of a pattern: it looks into its part until the arm is taken.
+	fn pattern(mut self, body: ref RowsBody, n: i64, part: i64) -> RowWay throws {
+		let place = rows_place(body, n)
+		let how = match body.cells.how.at(part) {
+			null => RowHow::Copy
+			(how, _) => how
+		}
+		if !self.how.owners || how != RowHow::Move {
+			match self.run(body, part) {
+				RowWay::On(value) => self.places.insert(place, value)
+				way => return way
+			}
+			return RowWay::On(RowValue::Nothing)
+		}
+		let spot = match self.reach(body, part) {
+			RowReached::Spot(spot) => spot
+			RowReached::Out(way) => return way
+		}
+		let spot = self.real(n, spot)
+		let view = self.look(RowValue::Nothing, spot.clone())
+		self.places.insert(place, view)
+		self.taking.push((place, spot))
+		return RowWay::On(RowValue::Nothing)
+	}
+
+	/// **call**: its parts in turn, then the callee, then what it changed.
+	fn call(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let given = match self.given(body, n) {
+			RowsGiven::All(given) => given
+			RowsGiven::Out(way) => return way
+		}
+		let called = self.callee(n, rows_callee(body, n), given)
+		return self.called(body, n, given, called)
+	}
+
+	/// What the parts of a call or a `start` give, and those of the block with
+	/// what the program left out.
+	fn given(mut self, body: ref RowsBody, n: i64) -> RowsGiven throws {
+		let mut parts = body.rows.parts(n)
+		match body.cells.filled_in.at(n) {
+			null => {}
+			(block, _) => {
+				for part in body.rows.parts(block) {
+					parts.push(part)
+				}
+			}
+		}
+		let mut given: Vec[RowGiven] = []
+		for part in parts {
+			let value = match self.run(body, part) {
+				RowWay::On(value) => value
+				way => return RowsGiven::Out(way)
+			}
+			let changes = match body.cells.how.at(part) {
+				null => null
+				(RowHow::Change, _) => self.spot_of(value)
+				else => null
+			}
+			given.push(RowGiven { value: value, changes: changes })
+		}
+		return RowsGiven::All(given)
+	}
+
+	/// Runs the callee on what it got.
+	fn callee(self, n: i64, callee: String, given: ref Vec[RowGiven]) -> RowCalled throws {
+		let mut args: Vec[RowValue] = []
+		for part in given {
+			args.push(self.seen(n, part.value.clone()))
+		}
+		let called = rows_call(callee, args)
+		// What it hands back of a view it got is that view.
+		if callee == "itself" {
+			let first = given.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+			return RowCalled {
+				value: first.value.clone(),
+				fails: false,
+				stops: null,
+				changed: [],
+				said: null,
+			}
+		}
+		return called
+	}
+
+	/// What a call leaves behind: the changes, then its way.
+	fn called(
+		mut self,
+		body: ref RowsBody,
+		n: i64,
+		given: ref Vec[RowGiven],
+		called: ref RowCalled,
+	) -> RowWay throws {
+		let mut at = 0
+		for part in given {
+			match part.changes {
+				null => {}
+				spot => {
+					// An earlier change of this call may have ended it.
+					self.seen(n, part.value.clone())
+					let now = called.changed.get(at)?.clone()
+						?? self.held(n, spot)
+						?? RowValue::Gone
+					self.store(n, spot, now.clone())
+					at += 1
+				}
+			}
+		}
+		// What the call only looked into it saw until its end.
+		for part in given {
+			if part.changes == null { self.seen(n, part.value.clone()) }
+		}
+		match called.said {
+			null => {}
+			line => self.said.push(line.clone())
+		}
+		if called.stops != null { return RowWay::Stop((called.stops ?? "").clone()) }
+		if called.fails {
+			self.end(n, body.cells.ends_out.at(n))
+			return RowWay::Throw(called.value.clone())
+		}
+		return RowWay::On(called.value.clone())
+	}
+
+	/// **branch**: pairs of a condition and a block, and perhaps a last block
+	/// alone. The first pair whose condition says yes runs its block.
+	fn branch(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let parts = body.rows.parts(n)
+		if rows_form(body, n) == RowForm::Failure { return self.failure(body, n, parts) }
+		let mut at = 0
+		while at + 1 < parts.len() {
+			let yes = match self.condition(body, parts.get(at) ?? n) {
+				RowWay::On(RowValue::Truth(yes)) => yes
+				RowWay::On(_) => throw RowsStuck::NotFit { row: n, wants: "a condition" }
+				way => return way
+			}
+			let taken = self.taking.clone()
+			self.taking.clear()
+			for (place, spot) in taken {
+				// Now, and not before, the value of a pattern's name moves.
+				let there = self.held(n, spot) ?? throw RowsStuck::NoSuchPart { row: n }
+				self.store(n, spot, RowValue::Gone)
+				self.places.insert(place, there)
+			}
+			if yes { return self.gives(body, n, self.run(body, parts.get(at + 1) ?? n)) }
+			at += 2
+		}
+		if at < parts.len() { return self.gives(body, n, self.run(body, parts.get(at) ?? n)) }
+		return RowWay::On(RowValue::Nothing)
+	}
+
+	/// **A condition** is a value that says yes or no, or a block of tests: its
+	/// parts run in turn, the first that says no decides, and what gives nothing
+	/// (a name of a pattern gets its value) goes on. What the names of a pattern
+	/// that did not fit hold is gone.
+	fn condition(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let either = rows_form(body, n) == RowForm::Either
+		if !either && body.rows.row(n).kind != RowKind::Block { return self.run(body, n) }
+		let outer = self.taking.clone()
+		for part in body.rows.parts(n) {
+			let yes = match self.condition(body, part) {
+				RowWay::On(RowValue::Truth(yes)) => yes
+				RowWay::On(_) => continue
+				way => return way
+			}
+			if either && yes { return RowWay::On(RowValue::Truth(true)) }
+			if !either && !yes {
+				for (place, _) in self.taking[outer.len()..] {
+					self.places.insert(place, RowValue::Gone)
+				}
+				self.taking = outer
+				return RowWay::On(RowValue::Truth(false))
+			}
+		}
+		return RowWay::On(RowValue::Truth(!either))
+	}
+
+	/// A branch by a failure: the second block runs where the first one fails.
+	fn failure(mut self, body: ref RowsBody, n: i64, parts: ref Vec[i64]) -> RowWay throws {
+		match self.run(body, parts.get(0) ?? n) {
+			RowWay::Throw(error) => {
+				self.caught = error
+				return self.gives(body, n, self.run(body, parts.get(1) ?? n))
+			}
+			way => return self.gives(body, n, way)
+		}
+	}
+
+	/// The value of a block, a branch or a loop: what the place it names holds.
+	fn gives(mut self, body: ref RowsBody, n: i64, way: RowWay) -> RowWay throws {
+		match way {
+			RowWay::On(_) => {}
+			way => return way
+		}
+		match body.cells.name.at(n) {
+			null => return RowWay::On(RowValue::Nothing)
+			(RowMeans::Place(place), _) => {
+				let value = self.places.remove(place)
+					?? throw RowsStuck::Gone { row: n, place: place }
+				return RowWay::On(value)
+			}
+			else => return RowWay::On(RowValue::Nothing)
+		}
+	}
+
+	/// **loop**: its block again, until a `leave` goes out of it.
+	fn turns(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let label = rows_word(body, n)
+		let block = body.rows.parts(n).last() ?? throw RowsStuck::NoSuchPart { row: n }
+		while true {
+			self.turn(n, body.cells.at_turn.at(n))
+			match self.run(body, block) {
+				RowWay::On(_) => {}
+				RowWay::Break(to) => {
+					if to == "" || to == label {
+						return self.gives(body, n, RowWay::On(RowValue::Nothing))
+					}
+					return RowWay::Break(to)
+				}
+				RowWay::Continue(to) => {
+					if to != "" && to != label { return RowWay::Continue(to) }
+				}
+				way => return way
+			}
+		}
+		return RowWay::On(RowValue::Nothing)
+	}
+
+	/// What the loop's cell says holds at the start of each turn.
+	fn turn(self, n: i64, says: (RowTurn, i64)?) throws {
+		match says {
+			null => {}
+			(turn, _) => {
+				for place in turn.set {
+					if !rows_is_there(self.places.get(place)) {
+						throw RowsStuck::Turn { row: n, place: place }
+					}
+				}
+				for place in turn.moved {
+					if rows_is_there(self.places.get(place)) {
+						throw RowsStuck::Turn { row: n, place: place }
+					}
+				}
+			}
+		}
+	}
+
+	/// **leave**: its value, then what ends on the way out, then it is gone.
+	fn leave(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let mut value = RowValue::Nothing
+		for part in body.rows.parts(n) {
+			match self.run(body, part) {
+				RowWay::On(given) => value = given
+				way => return way
+			}
+		}
+		self.end(n, body.cells.ends_out.at(n))
+		return match rows_form(body, n) {
+			RowForm::Break => RowWay::Break(rows_word(body, n))
+			RowForm::Continue => RowWay::Continue(rows_word(body, n))
+			RowForm::Return => RowWay::Return(value)
+			RowForm::Throw => RowWay::Throw(value)
+			else => throw RowsStuck::NotFit { row: n, wants: "a place to leave to" }
+		}
+	}
+
+	/// **start**: the task takes its parts. What it may change is out of its
+	/// place until the `wait`, and what it looks into has to stay as it is.
+	fn start(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let given = match self.given(body, n) {
+			RowsGiven::All(given) => given
+			RowsGiven::Out(way) => return way
+		}
+		let callee = rows_callee(body, n)
+		let mut ran: RowCalled? = null
+		if !self.how.late { ran = self.callee(n, callee, given) }
+		let mut kept: Vec[RowGiven] = []
+		for part in given {
+			match part.changes {
+				null => kept.push(part.clone())
+				spot => {
+					let there = self.held(n, spot) ?? RowValue::Gone
+					self.store(n, spot, RowValue::Gone)
+					kept.push(RowGiven { value: there, changes: spot.clone() })
+				}
+			}
+		}
+		self.tasks.push(RowTask { callee: callee, given: kept, ran: ran })
+		return RowWay::On(RowValue::Task(self.tasks.len() - 1))
+	}
+
+	/// **wait**: the task's result is there, and what it borrowed is back.
+	fn wait(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let part = body.rows.parts(n).last() ?? throw RowsStuck::NoSuchPart { row: n }
+		let task = match self.run(body, part) {
+			RowWay::On(RowValue::Task(task)) => self.tasks.get(task)
+				?? throw RowsStuck::NoSuchPart { row: n }
+			RowWay::On(_) => throw RowsStuck::NotFit { row: n, wants: "a task" }
+			way => return way
+		}
+		let given = task.given.clone()
+		let ran = task.ran?.clone()
+		let callee = task.callee
+		let called = ran ?? self.callee(n, callee, given)
+		return self.called(body, n, given, called)
+	}
+
+	/// **block**: its parts in turn, then its value, then what ends with it.
+	fn block(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		for part in body.rows.parts(n) {
+			match self.run(body, part) {
+				RowWay::On(_) => {}
+				way => return way
+			}
+		}
+		return self.gives(body, n, RowWay::On(RowValue::Nothing))
+	}
+
+	/// Ends the values a cell lists, in its order.
+	fn end(mut self, n: i64, ends: (Vec[RowEnd], i64)?) throws {
+		if !self.how.owners { return }
+		let ends = match ends {
+			null => return
+			(ends, _) => ends
+		}
+		for end in ends {
+			if !rows_is_there(self.places.get(end.place)) {
+				if end.perhaps { continue }
+				throw RowsStuck::EndsTwice { row: n, place: end.place }
+			}
+			self.store(n, RowSpot { place: end.place, steps: [] }, RowValue::Gone)
+			self.ended.push(end.place)
+		}
+	}
+
+	/// The spot behind every view on the way to it.
+	fn real(self, n: i64, spot: RowSpot) -> RowSpot throws {
+		let mut found = RowSpot { place: spot.place, steps: [] }
+		for step in spot.steps {
+			found = self.behind(n, found)
+			found.steps.push(step.clone())
+		}
+		return found
+	}
+
+	/// The spot a view that stands at `spot` looks into, or `spot`.
+	fn behind(self, n: i64, spot: RowSpot) -> RowSpot throws {
+		match self.held(n, spot) ?? RowValue::Nothing {
+			RowValue::View(view) => return self.view(n, view)
+			else => return spot
+		}
+	}
+
+	/// What the view looks into, which has to be as it was.
+	fn view(self, n: i64, view: i64) -> RowSpot throws {
+		let view = self.views.get(view) ?? throw RowsStuck::NoSuchPart { row: n }
+		if !view.alive { throw RowsStuck::DeadView { row: n, place: view.spot.place } }
+		return view.spot.clone()
+	}
+
+	fn spot_of(self, value: ref RowValue) -> RowSpot? {
+		match value {
+			RowValue::View(view) => {
+				let view = self.views.get(view)
+				if view == null { return null }
+				return view.spot.clone()
+			}
+			else => return null
+		}
+	}
+
+	/// What stands at `spot`, or `null` where its index is outside the list.
+	fn held(self, n: i64, spot: ref RowSpot) -> RowValue? throws {
+		let mut value = match self.places.get(spot.place) {
+			null => throw RowsStuck::Gone { row: n, place: spot.place }
+			value => value.clone()
+		}
+		for step in spot.steps {
+			let parts = match value {
+				RowValue::Made { parts, .. } => parts
+				RowValue::Gone => throw RowsStuck::Gone { row: n, place: spot.place }
+				else => throw RowsStuck::NoSuchPart { row: n }
+			}
+			match step {
+				RowStep::Index(at) => {
+					let part = parts.get(at)
+					if part == null { return null }
+					value = part.value.clone()
+				}
+				RowStep::Field(name) => {
+					let part = parts.iter().find(fn(part) { part.name == name })
+					value = (part ?? throw RowsStuck::NoSuchPart { row: n }).value.clone()
+				}
+			}
+		}
+		if value == RowValue::Gone { throw RowsStuck::Gone { row: n, place: spot.place } }
+		return value
+	}
+
+	/// Puts `value` at `spot`. Every view into it, or into what it is a part
+	/// of, is dead.
+	fn store(mut self, n: i64, spot: ref RowSpot, value: RowValue) throws {
+		for mut view in self.views {
+			if rows_meet(view.spot, spot) { view.alive = false }
+		}
+		let old = self.places.remove(spot.place) ?? RowValue::Gone
+		self.places.insert(spot.place, rows_with(n, old, spot.steps, 0, value))
+	}
+
+	/// A view of `spot`, or the one that stands there already.
+	fn look(mut self, there: RowValue, spot: RowSpot) -> RowValue {
+		match there {
+			RowValue::View(view) => return RowValue::View(view)
+			else => {}
+		}
+		self.views.push(RowView { spot: spot, alive: true })
+		return RowValue::View(self.views.len() - 1)
+	}
+
+	/// `value` with everything it looks into in place of its views.
+	fn seen(self, n: i64, value: RowValue) -> RowValue throws {
+		match value {
+			RowValue::View(view) => {
+				let there = self.held(n, self.view(n, view))
+					?? throw RowsStuck::NoSuchPart { row: n }
+				return self.seen(n, there)
+			}
+			RowValue::Made { name, parts } => {
+				let mut seen: Vec[RowPart] = []
+				for part in parts {
+					seen.push(RowPart {
+						name: part.name.clone(),
+						value: self.seen(n, part.value.clone()),
+					})
+				}
+				return RowValue::Made { name: name, parts: seen }
+			}
+			else => return value
+		}
+	}
+}
+
+/// `whole` with `value` where `steps` lead from step `at` on.
+fn rows_with(
+	n: i64,
+	whole: RowValue,
+	steps: ref Vec[RowStep],
+	at: i64,
+	value: RowValue,
+) -> RowValue throws {
+	let step = match steps.get(at) {
+		null => return value
+		step => step
+	}
+	match whole {
+		RowValue::Made { name, parts } => {
+			let mut put: Vec[RowPart] = []
+			for (number, part) in parts.iter().enumerate() {
+				let hit = match step {
+					RowStep::Index(index) => index == number
+					RowStep::Field(field) => field == part.name
+				}
+				let now = if hit {
+					rows_with(n, part.value.clone(), steps, at + 1, value.clone())
+				} else { part.value.clone() }
+				put.push(RowPart { name: part.name.clone(), value: now })
+			}
+			return RowValue::Made { name: name, parts: put }
+		}
+		else => throw RowsStuck::NoSuchPart { row: n }
+	}
+}
+
+/// Whether one of the two is the other or a part of it.
+fn rows_meet(a: ref RowSpot, b: ref RowSpot) -> bool {
+	if a.place != b.place { return false }
+	for (left, right) in a.steps.iter().zip(b.steps.iter()) {
+		if left != right { return false }
+	}
+	return true
+}
+
+fn rows_is_there(value: ref RowValue?) -> bool {
+	return match value {
+		null => false
+		RowValue::Gone => false
+		else => true
+	}
+}
+
+/// Whether a value is one somebody has to end: a number or a view is not.
+fn rows_has_own(value: ref RowValue) -> bool {
+	return match value {
+		RowValue::Text(_) => true
+		RowValue::Task(_) => true
+		RowValue::Made { parts, .. } => parts.is_empty()
+			|| parts.iter().any(fn(part) { rows_has_own(part.value) })
+		else => false
+	}
+}
+
+fn rows_form(body: ref RowsBody, n: i64) -> RowForm throws {
+	let construct = body.rows.row(n).construct as i64
+	return body.forms.get(construct) ?? RowForm::Plain
+}
+
+/// The text of a row, or an empty one.
+fn rows_word(body: ref RowsBody, n: i64) -> String throws {
+	return match body.rows.row(n).text {
+		null => ""
+		text => body.texts.text(text as i64).clone()
+	}
+}
+
+/// The place a row names.
+fn rows_place(body: ref RowsBody, n: i64) -> i64 throws {
+	return match body.cells.name.at(n) {
+		null => throw RowsStuck::Open { row: n, cell: RowCell::Name }
+		(RowMeans::Place(place), _) => place
+		else => throw RowsStuck::NotFit { row: n, wants: "a place in its name" }
+	}
+}
+
+fn rows_callee(body: ref RowsBody, n: i64) -> String throws {
+	return match body.cells.callee.at(n) {
+		null => throw RowsStuck::Open { row: n, cell: RowCell::Callee }
+		(callee, _) => body.texts.text(callee).clone()
+	}
+}
+
+/// **The callees a body can be tried with.** What a call does is its callee's
+/// matter: here each is given by what it does to values.
+fn rows_call(callee: String, args: Vec[RowValue]) -> RowCalled throws {
+	let mut called = RowCalled {
+		value: RowValue::Nothing,
+		fails: false,
+		stops: null,
+		changed: [],
+		said: null,
+	}
+	let a = args.get(0)?.clone() ?? RowValue::Nothing
+	let b = args.get(1)?.clone() ?? RowValue::Nothing
+	match callee {
+		"itself" => called.value = a
+		"told" => {
+			called.said = rows_value_text(a)
+			called.value = a
+		}
+		"==" => called.value = RowValue::Truth(a == b)
+		"+" | "-" | "*" | "<" => match (a, b) {
+			(RowValue::Number(a), RowValue::Number(b)) => match callee {
+				"<" => called.value = RowValue::Truth(a < b)
+				"+" => called.value = rows_number(a.checked_add(b), called)
+				"-" => called.value = rows_number(a.checked_sub(b), called)
+				else => called.value = rows_number(a.checked_mul(b), called)
+			}
+			else => throw RowsStuck::NotFit { row: 0, wants: "two numbers" }
+		}
+		"len" => called.value = match a {
+			RowValue::Made { parts, .. } => RowValue::Number(parts.len())
+			RowValue::Text(text) => RowValue::Number(text.bytes.len())
+			else => throw RowsStuck::NotFit { row: 0, wants: "a list or a text" }
+		}
+		"push" => match a {
+			RowValue::Made { name, parts } => {
+				let mut now = parts
+				now.push(RowPart { name: f"{now.len()}", value: b })
+				called.changed.push(RowValue::Made { name: name, parts: now })
+			}
+			else => throw RowsStuck::NotFit { row: 0, wants: "a list" }
+		}
+		"say" => called.said = rows_value_text(a)
+		"fail" => {
+			called.fails = true
+			called.value = a
+		}
+		"is" => called.value = match (a, b) {
+			(RowValue::Made { name, .. }, RowValue::Text(wants)) => RowValue::Truth(name == wants)
+			else => RowValue::Truth(false)
+		}
+		else => throw RowsStuck::NotFit { row: 0, wants: f"a callee `{callee}`" }
+	}
+	return called
+}
+
+/// A result that does not fit stops the program (Part I 2.2).
+fn rows_number(sum: i64?, mut called: ref RowCalled) -> RowValue {
+	match sum {
+		null => {
+			called.stops = "the result does not fit"
+			return RowValue::Nothing
+		}
+		sum => return RowValue::Number(sum)
+	}
+}
+
+/// A value as a test writes it.
+pub fn rows_value_text(value: ref RowValue) -> String {
+	return match value {
+		RowValue::Nothing => "nothing"
+		RowValue::Gone => "gone"
+		RowValue::Null => "null"
+		RowValue::Truth(yes) => f"{yes}"
+		RowValue::Number(number) => f"{number}"
+		RowValue::Text(text) => text.clone()
+		RowValue::Made { name, parts } => {
+			let inside = parts.iter().map(fn(part) { rows_value_text(part.value) }).join(", ")
+			f"{name}({inside})"
+		}
+		RowValue::View(view) => f"view {view}"
+		RowValue::Task(task) => f"task {task}"
+	}
+}
+
+/// A body as a test writes it: a line for each row, its kind (with its form
+/// behind a `/`), then what is not empty of
+///
+/// * `t` its text, `p` how many parts it has, `x` the place it names, `fn` its
+///   callee, `to` the callee of its conversion, `more` the row of the block
+///   with what is filled in, `as` the row of the block that stands for it;
+/// * `how` the first two letters of the word for it;
+/// * `on` and `out` the places that end, `?` behind one that is perhaps gone;
+/// * `set` and `moved`, what a loop says of the start of its turn.
+///
+/// A line `--` ends the body, and each block put in later.
+fn rows_written(text: String) -> RowsBody throws {
+	let mut body = RowsBody { rows: Rows(), cells: RowsCells(), texts: RowsTexts(), forms: [] }
+	let every = RowsPass {
+		pass: RowPass::Owners,
+		fills: [
+			RowCell::Name,
+			RowCell::ReadAs,
+			RowCell::Callee,
+			RowCell::Conversion,
+			RowCell::FilledIn,
+			RowCell::How,
+			RowCell::EndsOn,
+			RowCell::EndsOut,
+			RowCell::Turn,
+		],
+		reads: [],
+	}
+	body.cells.turn(every)
+	for line in text.lines() {
+		let words: Vec[String] = line.trim().split(" ").filter(fn(word) {
+			!word.is_empty()
+		}).collect()
+		let first = words.get(0) ?? continue
+		if first == "--" {
+			body.rows.settle()
+			continue
+		}
+		let n = body.rows.len()
+		let mut parts = 0
+		let mut name: u32? = null
+		let mut turn = RowTurn { set: [], moved: [], perhaps: [], looks: [], read: [] }
+		let mut turns = false
+		for word in words[1..] {
+			let (key, value) = word.split_once("=") ?? continue
+			match key {
+				"t" => name = body.texts.number(value) as u32
+				"p" => parts = text::parse_i64(value) ?? 0
+				"x" => body.cells.name.fill(n, RowMeans::Place(body.texts.number(value)), 0)
+				"fn" => body.cells.callee.fill(n, body.texts.number(value), 0)
+				"to" => body.cells.conversion.fill(n, body.texts.number(value), 0)
+				"more" => body.cells.filled_in.fill(n, text::parse_i64(value) ?? 0, 0)
+				"as" => body.cells.read_as.fill(n, text::parse_i64(value) ?? 0, 0)
+				"how" => body.cells.how.fill(n, rows_how(value), 0)
+				"on" => body.cells.ends_on.fill(n, rows_ends(body.texts, value), 0)
+				"out" => body.cells.ends_out.fill(n, rows_ends(body.texts, value), 0)
+				"set" => {
+					turns = true
+					turn.set.push(body.texts.number(value))
+				}
+				"moved" => {
+					turns = true
+					turn.moved.push(body.texts.number(value))
+				}
+				else => throw RowsStuck::NotFit { row: n, wants: f"a cell `{key}`" }
+			}
+		}
+		if turns { body.cells.at_turn.fill(n, turn, 0) }
+		let (kind, form) = first.split_once("/") ?? (first, "plain")
+		body.forms.push(rows_form_of(form))
+		body.rows.append(Row {
+			kind: rows_kind_of(kind),
+			construct: n as u32,
+			parts: parts as u32,
+			text: name,
+			at: Span { start: 0, end: 0 },
+		})
+	}
+	return body
+}
+
+fn rows_kind_of(word: String) -> RowKind throws {
+	for kind in [
+		RowKind::Make,
+		RowKind::Use,
+		RowKind::Set,
+		RowKind::Call,
+		RowKind::Branch,
+		RowKind::Loop,
+		RowKind::Leave,
+		RowKind::Start,
+		RowKind::Wait,
+		RowKind::Block,
+	] {
+		if kind.word() == word { return kind }
+	}
+	throw RowsStuck::NotFit { row: 0, wants: f"a kind `{word}`" }
+}
+
+fn rows_form_of(word: String) -> RowForm throws {
+	return match word {
+		"plain" => RowForm::Plain
+		"number" => RowForm::Number
+		"text" => RowForm::Text
+		"truth" => RowForm::Truth
+		"null" => RowForm::Null
+		"caught" => RowForm::Caught
+		"field" => RowForm::Field
+		"index" => RowForm::Index
+		"part" => RowForm::Part
+		"pattern" => RowForm::Pattern
+		"failure" => RowForm::Failure
+		"either" => RowForm::Either
+		"break" => RowForm::Break
+		"continue" => RowForm::Continue
+		"return" => RowForm::Return
+		"throw" => RowForm::Throw
+		else => throw RowsStuck::NotFit { row: 0, wants: f"a form `{word}`" }
+	}
+}
+
+fn rows_how(word: String) -> RowHow throws {
+	return match word {
+		"re" => RowHow::Read
+		"co" => RowHow::Copy
+		"mo" => RowHow::Move
+		"lo" => RowHow::Look
+		"ch" => RowHow::Change
+		else => throw RowsStuck::NotFit { row: 0, wants: f"a word for how `{word}`" }
+	}
+}
+
+fn rows_ends(mut texts: ref RowsTexts, word: String) -> Vec[RowEnd] {
+	let mut ends: Vec[RowEnd] = []
+	for name in word.split(",") {
+		let perhaps = name.ends_with("?")
+		let place = texts.number(name.trim_end_matches("?"))
+		ends.push(RowEnd { place: place, perhaps: perhaps })
+	}
+	return ends
+}
+
+/// What the body gives in one line: its value, what it wrote, which places
+/// ended. It gives the same with a task run early or late, and the same but
+/// for the ends without the cells of the owners.
+fn rows_tried(text: String) -> String throws {
+	let early = rows_told(text, true, false)
+	let late = rows_told(text, true, true)
+	if late != early { return f"early: {early}, late: {late}" }
+	let without = rows_told(text, false, false)
+	if !early.starts_with(without) { return f"with owners: {early}, without: {without}" }
+	return early
+}
+
+fn rows_told(text: String, owners: bool, late: bool) -> String throws {
+	let body = rows_written(text)
+	return rows_told_of(body, body.rows.settled() - 1, owners, late)
+}
+
+/// The same with the root's row named: a block put in later stands behind it.
+fn rows_told_of(body: ref RowsBody, root: i64, owners: bool, late: bool) -> String throws {
+	let ran = rows_run(body, root, [], RowsTry { owners: owners, late: late })
+	let mut told = rows_value_text(ran.value)
+	if ran.fails { told = f"fails with {told}" }
+	if ran.stops != null { told = f"stops: {ran.stops ?? ""}" }
+	if !ran.said.is_empty() { told = f"{told}; said {ran.said.join(" ")}" }
+	let mut ended: Vec[String] = []
+	for place in ran.ended {
+		ended.push(if place < 0 { f"row {-1 - place}" } else { body.texts.text(place).clone() })
+	}
+	if !ended.is_empty() { told = f"{told}; ended {ended.join(" ")}" }
+	return told
+}
+
+/// How a run gets stuck.
+fn rows_stuck(text: String) -> String {
+	let told = rows_told(text, true, false) catch { return error.message() }
+	return told
+}
+
+test "make: a value from its text or from its parts" {
+	let got = rows_tried("make/number t=5\nleave/return p=1\nblock p=1\n--")
+	assert(got == "5")
+	let got = rows_tried("make/text t=hi\nleave/return p=1\nblock p=1\n--")
+	assert(got == "hi")
+	let got = rows_tried("make/truth t=true\nmake/null\nmake t=Pair p=2\nleave/return p=1\nblock p=1\n--")
+	assert(got == "Pair(true, null)")
+	// `Point { y: told(2), x: told(1) }`: the parts run as written.
+	let got = rows_tried("
+		make/number t=2
+		call fn=told p=1
+		set/part t=y p=1
+		make/number t=1
+		call fn=told p=1
+		set/part t=x p=1
+		make t=Point p=2
+		set x=a p=1
+		use x=a how=lo
+		use/field t=x p=1 how=co
+		leave/return p=1
+		block p=2
+		--
+	")
+	assert(got == "1; said 2 1")
+}
+
+test "use: read, copied, moved, looked into or changed" {
+	// `let a = "hi"; let b = a; b`
+	let got = rows_tried("
+		make/text t=hi
+		set x=a p=1
+		use x=a how=mo
+		set x=b p=1
+		use x=b how=mo
+		leave/return p=1
+		block p=3
+		--
+	")
+	assert(got == "hi")
+	// `let a = "hi"; let b = a; say(a)`
+	let used = rows_stuck("
+		make/text t=hi
+		set x=a p=1
+		use x=a how=mo
+		set x=b p=1
+		use x=a how=re
+		call fn=say p=1 on=b
+		block p=3
+		--
+	")
+	assert(used.ends_with("whose value moved or ended"))
+	// `let v = [1]; let w = v; v = [2]; say(w)`, where `w` looks into `v`.
+	let looked = rows_stuck("
+		make/number t=1
+		make t=Vec p=1
+		set x=v p=1
+		use x=v how=lo
+		set x=w p=1
+		make/number t=2
+		make t=Vec p=1
+		set x=v p=1
+		use x=w how=re
+		call fn=say p=1
+		block p=4 on=v
+		--
+	")
+	assert(looked.ends_with("which changed, moved or ended since"))
+	let open = rows_stuck("make/number t=1\nset x=a p=1\nuse x=a\nleave/return p=1\nblock p=2\n--")
+	assert(open == "row 2 runs with `how` open")
+}
+
+test "set: its parts run as written, and its place is reached last" {
+	// `v[told(0)] = told(5)`
+	let list = "make/number t=1\nmake t=Vec p=1\nset x=v p=1\n"
+	let given = "use x=v how=mo\nleave/return p=1\nblock p=3\n--"
+	let got = rows_tried(f"{list}
+		use x=v
+		make/number t=0
+		call fn=told p=1
+		use/index p=2
+		make/number t=5
+		call fn=told p=1
+		set p=2
+		{given}
+	")
+	assert(got == "Vec(5); said 0 5")
+	// `v[told(3)] = told(5)` stops, and only after the right side ran.
+	let got = rows_tried(f"{list}
+		use x=v
+		make/number t=3
+		call fn=told p=1
+		use/index p=2
+		make/number t=5
+		call fn=told p=1
+		set p=2
+		{given}
+	")
+	assert(got == "stops: the index is outside the list; said 3 5")
+	// `v[0] += { v[0] = 10; 1 }` adds to the 10.
+	let got = rows_tried(f"{list}
+		use x=v
+		make/number t=0
+		use/index p=2
+		use x=v
+		make/number t=0
+		use/index p=2
+		make/number t=10
+		set p=2
+		make/number t=1
+		set x=r p=1
+		block x=r p=2
+		set fn=+ p=2
+		{given}
+	")
+	assert(got == "Vec(11)")
+	// `a = "new"` ends the old text by itself, and the block the new one.
+	let got = rows_tried("make/text t=old\nset x=a p=1\nmake/text t=new\nset x=a p=1\nblock p=2 on=a\n--")
+	assert(got == "nothing; ended a a")
+}
+
+test "call: its parts in turn, and what it changes it changes at the call" {
+	// `v.push(v.len())`
+	let got = rows_tried("
+		make/number t=7
+		make t=Vec p=1
+		set x=v p=1
+		use x=v how=ch
+		use x=v how=re
+		call fn=len p=1
+		call fn=push p=2
+		use x=v how=mo
+		leave/return p=1
+		block p=3
+		--
+	")
+	assert(got == "Vec(7, 1)")
+	// `v.push({ v = []; 1 })`: the reserved place changes before the call.
+	let changed = rows_stuck("
+		make/number t=7
+		make t=Vec p=1
+		set x=v p=1
+		use x=v how=ch
+		make t=Vec
+		set x=v p=1
+		make/number t=1
+		set x=r p=1
+		block x=r p=2
+		call fn=push p=2
+		block p=2 on=v
+		--
+	")
+	assert(changed.ends_with("which changed, moved or ended since"))
+	// What the program leaves out is a further part, and a number is made wide.
+	let got = rows_told_of(rows_written("
+		make/number t=4 to=itself
+		call fn=+ p=1 more=5
+		leave/return p=1
+		block p=1
+		--
+		make/number t=3
+		block p=1
+		--
+	"), 3, true, false)
+	assert(got == "7")
+}
+
+test "call: one that fails is a way out with ends of its own" {
+	// `let a = "hi"; let b = fail("no") catch { "yes" }`, `a` ending in the end.
+	let got = rows_tried("
+		make/text t=hi
+		set x=a p=1
+		make/text t=no
+		call fn=fail p=1
+		set x=b p=1
+		block p=1
+		make/text t=yes
+		set x=b p=1
+		block p=1
+		branch/failure x=b p=2
+		set x=c p=1
+		use x=c how=mo
+		leave/return p=1 out=a
+		block p=3
+		--
+	")
+	assert(got == "yes; ended a")
+	// Without a `catch` the function fails, and `a` ends on that way.
+	let out = "make/text t=hi\nset x=a p=1\nmake/text t=no\ncall fn=fail p=1"
+	let got = rows_tried(f"{out} out=a on=a\nblock p=2\n--")
+	assert(got == "fails with no; ended a")
+	let kept = rows_stuck(f"{out}\nblock p=2\n--")
+	assert(kept.ends_with("is never ended"))
+	let twice = rows_stuck(f"{out} out=a,a\nblock p=2\n--")
+	assert(twice.contains(" ends, and has nothing to end"))
+}
+
+/// Three blocks, the first two with a condition.
+fn rows_three(first: String, second: String) -> String {
+	return f"
+		make/truth t={first}
+		make/number t=1
+		set x=r p=1
+		block p=1
+		make/truth t={second}
+		make/number t=2
+		set x=r p=1
+		block p=1
+		make/number t=3
+		set x=r p=1
+		block p=1
+		branch x=r p=5
+		leave/return p=1
+		block p=1
+		--
+	"
+}
+
+test "branch: the first condition that says yes, and its value" {
+	let got = rows_tried(rows_three("true", "true"))
+	assert(got == "1")
+	let got = rows_tried(rows_three("false", "true"))
+	assert(got == "2")
+	let got = rows_tried(rows_three("false", "false"))
+	assert(got == "3")
+}
+
+/// One alternative of `Full(A(v) | B(v))`, with the guard.
+fn rows_alternative(name: String, guard: String) -> String {
+	return f"
+		use x=p how=lo
+		use/field t=0 p=1 how=lo
+		make/text t={name}
+		call fn=is p=2
+		use x=p
+		use/field t=0 p=1
+		use/field t=0 p=1 how=mo
+		set/pattern x=v p=1
+		make/truth t={guard}
+		block p=3
+	"
+}
+
+/// `match p { Full(A(v) | B(v)) if guard => v, else => "none" }`, where `p` is
+/// `Full(kind("hi"))`.
+fn rows_match(kind: String, guard: String) -> String {
+	return f"
+		make/text t=hi
+		make t={kind} p=1
+		make t=Full p=1
+		set x=p p=1
+		{rows_alternative("A", guard)}
+		{rows_alternative("B", guard)}
+		branch/either p=2
+		use x=v how=mo
+		set x=r p=1
+		block p=1
+		make/text t=none
+		set x=r p=1
+		block p=1
+		branch x=r p=3
+		set x=out p=1
+		use x=out how=mo
+		leave/return p=1 out=p?
+		block p=3
+		--
+	"
+}
+
+test "branch: a pattern tests, names, asks its guard, and only then moves" {
+	let got = rows_tried(rows_match("A", "true"))
+	assert(got == "hi; ended p")
+	let got = rows_tried(rows_match("B", "true"))
+	assert(got == "hi; ended p")
+	let got = rows_tried(rows_match("C", "true"))
+	assert(got == "none; ended p")
+	// The guard says no: nothing moved, and `p` ends as a whole.
+	let got = rows_tried(rows_match("A", "false"))
+	assert(got == "none; ended p")
+}
+
+/// `let i = 0; let r = while true { i += 1; if i == 3 { break i } say(i) }`.
+fn rows_counting(says: String) -> String {
+	return f"
+		make/number t=0
+		set x=i p=1
+		make/number t=1
+		set x=i fn=+ p=1
+		use x=i how=re
+		make/number t=3
+		call fn=== p=2
+		use x=i how=co
+		set x=r p=1
+		leave/break
+		block p=2
+		branch p=2
+		use x=i how=re
+		call fn=say p=1
+		block p=3
+		loop x=r p=1 {says}
+		leave/return p=1
+		block p=2
+		--
+	"
+}
+
+test "loop: its block again, until a leave goes out of it" {
+	// `let i = 0; let r = while true { i += 1; if i == 3 { break i } }`
+	let got = rows_tried(rows_counting("set=i"))
+	assert(got == "3; said 1 2")
+	let wrong = rows_stuck(rows_counting("moved=i"))
+	assert(wrong.contains("says otherwise of place"))
+	// `a` moves in the first turn and is not there in the second.
+	let moved = rows_stuck("
+		make/text t=hi
+		set x=a p=1
+		use x=a how=mo
+		call fn=say p=1
+		block p=1
+		loop p=1 set=a
+		block p=2
+		--
+	")
+	assert(moved.contains("says otherwise of place"))
+}
+
+test "leave: to the loop its label names, and what ends on the way" {
+	let got = rows_tried("
+		make/text t=hi
+		set x=a p=1
+		leave/break t=outer out=a
+		block p=2 on=a
+		loop t=inner p=1
+		block p=1
+		loop t=outer p=1
+		make/number t=1
+		leave/return p=1
+		block p=2
+		--
+	")
+	assert(got == "1; ended a")
+	let got = rows_tried("make/text t=no\nleave/throw p=1\nblock p=1\n--")
+	assert(got == "fails with no")
+	let nowhere = rows_stuck("leave/break\nblock p=1\n--")
+	assert(nowhere.ends_with("wants a loop to leave"))
+}
+
+test "start and wait: a task may run at either, and holds what it borrows" {
+	// `let t = start push(v, 2); let n = 5; wait t; v`
+	let got = rows_tried("
+		make t=Vec
+		set x=v p=1
+		use x=v how=ch
+		make/number t=2
+		start fn=push p=2
+		set x=t p=1
+		make/number t=5
+		set x=n p=1
+		use x=t how=mo
+		wait p=1
+		use x=v how=mo
+		leave/return p=1
+		block p=5
+		--
+	")
+	assert(got == "Vec(2)")
+	let between = rows_stuck("
+		make t=Vec
+		set x=v p=1
+		use x=v how=ch
+		make/number t=2
+		start fn=push p=2
+		set x=t p=1
+		use x=v how=re
+		call fn=say p=1
+		use x=t how=mo
+		wait p=1
+		block p=4 on=v
+		--
+	")
+	assert(between.ends_with("whose value moved or ended"))
+}
+
+test "block: its values end with it, each once" {
+	let two = "make/text t=a\nset x=a p=1\nmake/text t=b\nset x=b p=1\nblock p=2"
+	let got = rows_tried(f"{two} on=b,a\n--")
+	assert(got == "nothing; ended b a")
+	let kept = rows_stuck(f"{two} on=b\n--")
+	assert(kept.ends_with("is never ended"))
+	let twice = rows_stuck(f"{two} on=b,a,b\n--")
+	assert(twice.contains(" ends, and has nothing to end"))
+}

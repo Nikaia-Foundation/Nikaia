@@ -1388,11 +1388,11 @@ pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr
                 },
                 _ => { },
             }
-            let owner = made_name(&of);
-            let declared = match *nikaia_std::index::get(&asked.own.types, &owner) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.types, &owner) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown } };
-            let field = asked.names.resolve(name);
-            for each in declared.fields.iter() { if each.name == field { return each.ty.clone(); } }
-            Ty::Unknown
+            field_made(asked, &of, asked.names.resolve(name))
+        },
+        Expr::SafeField { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            or_null(field_made(asked, &type_made(asked, here, base), asked.names.resolve(name)))
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -1430,18 +1430,43 @@ pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr
         } },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let on = type_made(asked, here, receiver);
-            let signature = match method_of(asked, &on, method) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-            let itself = &match signature.params.first() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-            let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-            bind(&itself.1, &on, &mut bound);
-            substitute(&match match signature.result.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown }, &bound)
+            answer_made(asked, &type_made(asked, here, receiver), method)
+        },
+        Expr::SafeMethod { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let on = match type_made(asked, here, receiver) {
+                Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+                whole => whole,
+            };
+            or_null(answer_made(asked, &on, method))
         },
         _ => Ty::Unknown,
     }
+}
+
+pub(crate) fn answer_made(asked: &Asked<'_, '_, '_>, on: &Ty, method: winnow_grammar::Symbol) -> Ty {
+    let signature = match method_of(asked, on, method) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let itself = &match signature.params.first() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+    bind(&itself.1, on, &mut bound);
+    substitute(&match match signature.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown }, &bound)
+}
+
+pub(crate) fn or_null(ty: Ty) -> Ty {
+    match ty {
+        Ty::Unknown | Ty::Nullable(_) => ty,
+        _ => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(ty)),
+    }
+}
+
+pub(crate) fn field_made(asked: &Asked<'_, '_, '_>, of: &Ty, field: &str) -> Ty {
+    let owner = made_name(of);
+    let declared = match *nikaia_std::index::get(&asked.own.types, &owner) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.types, &owner) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown } };
+    for each in declared.fields.iter() { if each.name == field { return each.ty.clone(); } }
+    Ty::Unknown
 }
 
 pub(crate) fn made_name(ty: &Ty) -> String {

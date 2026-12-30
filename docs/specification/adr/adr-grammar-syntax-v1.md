@@ -267,6 +267,50 @@ twin of the element, not a new element, so D8 stands. Outside a grammar's
 action `intern` is no function (`NK1117`), and a grammar entered without an
 interner table is refused where an action interns, as one using `intern(p)` is.
 
+### D23 — A grammar writes into an output with `append(item)`, and never reads it.
+
+*(Supervisor, December 29, 2026, on #6159, from
+[ADR-body-steps-v1](adr-body-steps-v1.md) D4: the compiler's own grammar
+writes the rows of a body while it parses. A rule that can only return a value
+can only build a tree.)*
+
+The line `output Row` in a grammar names the type of what it writes, once. In
+an action, `append(item)` puts one `Row` at the end of the output. The element
+`output(p)` begins an empty output, matches `p` and yields what was written
+meanwhile, a `Vec[Row]`:
+
+```nika
+grammar Sums {
+    output Step
+    entry rule sum -> Vec[Step] = steps:output(terms) eof -> { steps }
+    rule terms = number plus* -> { }
+    rule plus = "+" number -> { append(Step::Add) }
+    rule number = d:text(digit+) -> { append(Step::Number(d)) }
+}
+```
+
+* **What fails leaves nothing behind.** Where a pattern fails, the output is
+  cut back to its length before that pattern, wherever the parse then goes on:
+  the next alternative, the end of a repetition, a `p?` that is absent, a
+  `recover`. An action that fails after an `append` is such a failure. A
+  pattern that is only tried, in `not(p)`, `peek(p)` or `until(p)`, leaves
+  nothing behind either, matched or not.
+* **Nothing reads it.** `append(item)` has no value: it gives neither the
+  item's place nor the length. The output is no name, and a rule sees it only
+  as the finished list `output(p)` yields. So what a rule accepts depends on
+  the input alone (D18 stands), and trying a rule again gives the same.
+* **An output within an output** is its own: what is written in the inner
+  `output(p)` is not in the outer one.
+* **An `append` that a rule can reach from an entry without an `output(p)`
+  around it is refused**, at the `append`, with the rules on the way. The
+  same holds from the rule of a `par_fold`, whose pieces are parsed side by
+  side: it needs an `output(p)` of its own. A grammar without the line `output`
+  has neither the element nor the `append`.
+
+Not taken: the place of the item as the value of `append`. A guard could
+compare it, a `peek` could hand out the place of an item that is cut back, and
+a row does not need it: its parts stand directly before it.
+
 ### D20 — Hardware instructions leave the language core.
 
 `unsafe asm`, its register-constraint table and `clobber` are removed.

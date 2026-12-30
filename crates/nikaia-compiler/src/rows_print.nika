@@ -1,0 +1,352 @@
+// crates/nikaia-compiler/src/rows_print.nika
+//
+// **The rows of a body, to look at** (#6161): for `nikaia check --rows`, and for
+// the tests of every pass that fills cells. `rows_shown` makes one record of each
+// row, and the text and the JSON are both written from the records.
+//
+// Which cells a row has to have is said by the table of constructs (D4), not
+// here: a row shows the cells that are filled, and `open` only for a column
+// that was asked for.
+
+/// One row, with the texts in place of the numbers it holds.
+pub struct RowShown {
+	number: i64,
+	kind: String,
+	/// How many blocks it stands in.
+	depth: i64,
+	parts: Vec[i64],
+	text: String?,
+	start: i64,
+	end: i64,
+	cells: Vec[RowCellShown],
+}
+
+/// One cell: its value and the rule it follows from, or `null` where it is
+/// open.
+struct RowCellShown {
+	cell: RowCell,
+	filled: (String, String)?,
+}
+
+/// The columns of the rows, in the order they are shown.
+fn rows_columns() -> Vec[RowCell] sync {
+	return [
+		RowCell::Name,
+		RowCell::ReadAs,
+		RowCell::Callee,
+		RowCell::Type,
+		RowCell::Conversion,
+		RowCell::FilledIn,
+		RowCell::Built,
+		RowCell::Fails,
+		RowCell::Pauses,
+		RowCell::How,
+		RowCell::Owned,
+		RowCell::Looks,
+		RowCell::EndsOn,
+		RowCell::EndsOut,
+		RowCell::Turn,
+	]
+}
+
+/// The column with the word `word`, or `null`.
+pub fn rows_column_named(word: String) -> RowCell? sync {
+	for cell in rows_columns() {
+		if cell.word() == word { return cell }
+	}
+	return null
+}
+
+/// The settled rows, each with its filled cells, or with the cell of the
+/// column `only`, filled or open.
+pub fn rows_shown(
+	rows: ref Rows,
+	cells: ref RowsCells,
+	texts: ref RowsTexts,
+	types: ref RowsTypes,
+	only: RowCell?,
+) -> Vec[RowShown] sync throws {
+	let depths = rows_depths(rows)
+	let mut shown: Vec[RowShown] = []
+	for (n, depth) in depths.iter().enumerate() {
+		let row = rows.row(n)
+		let mut held: Vec[RowCellShown] = []
+		for cell in rows_columns() {
+			if only != null && only != cell { continue }
+			let filled = rows_cell_text(cells, texts, types, cell, n)
+			if filled == null && only == null { continue }
+			held.push(RowCellShown { cell: cell, filled: filled })
+		}
+		let text = match row.text {
+			null => null
+			number => texts.text(number as i64).clone()
+		}
+		shown.push(RowShown {
+			number: n,
+			kind: row.kind.word(),
+			depth: depth,
+			parts: rows.parts(n),
+			text: text,
+			start: row.at.start as i64,
+			end: row.at.end as i64,
+			cells: held,
+		})
+	}
+	return shown
+}
+
+/// How many blocks each settled row stands in.
+fn rows_depths(rows: ref Rows) -> Vec[i64] sync throws {
+	let mut depths: Vec[i64] = []
+	let mut begins: Vec[i64] = []
+	let mut n = rows.settled() - 1
+	while n >= 0 {
+		while (begins.last() ?? -1) > n { begins.pop() }
+		depths.push(begins.len())
+		if rows.row(n).kind == RowKind::Block && rows.first(n) < n { begins.push(rows.first(n)) }
+		n -= 1
+	}
+	depths.reverse()
+	return depths
+}
+
+/// The cell `cell` of row `n`: its value and its rule, or `null` where it is
+/// open.
+fn rows_cell_text(
+	cells: ref RowsCells,
+	texts: ref RowsTexts,
+	types: ref RowsTypes,
+	cell: RowCell,
+	n: i64,
+) -> (String, String)? sync throws {
+	let (value, rule) = match cell {
+		RowCell::Name => {
+			let (means, rule) = cells.name.at(n) ?? return null
+			(match means {
+				RowMeans::Place(place) => f"place {place}"
+				RowMeans::Declared(path) => texts.text(path).clone()
+			}, rule)
+		}
+		RowCell::ReadAs => rows_block_text(cells.read_as.at(n) ?? return null)
+		RowCell::Callee => rows_named_text(texts, cells.callee.at(n) ?? return null)
+		RowCell::Type => {
+			let (type, rule) = cells.type_of.at(n) ?? return null
+			(rows_type_text(texts, types, type), rule)
+		}
+		RowCell::Conversion => rows_named_text(texts, cells.conversion.at(n) ?? return null)
+		RowCell::FilledIn => rows_block_text(cells.filled_in.at(n) ?? return null)
+		RowCell::Built => rows_block_text(cells.built.at(n) ?? return null)
+		RowCell::Fails => rows_yes_text(cells.fails.at(n) ?? return null)
+		RowCell::Pauses => rows_yes_text(cells.pauses.at(n) ?? return null)
+		RowCell::How => {
+			let (how, rule) = cells.how.at(n) ?? return null
+			(how.word(), rule)
+		}
+		RowCell::Owned => rows_yes_text(cells.owned.at(n) ?? return null)
+		RowCell::Looks => {
+			let (places, rule) = cells.looks.at(n) ?? return null
+			(rows_places_text(places), rule)
+		}
+		RowCell::EndsOn => rows_ends_text(cells.ends_on.at(n) ?? return null)
+		RowCell::EndsOut => rows_ends_text(cells.ends_out.at(n) ?? return null)
+		RowCell::Turn => {
+			let (turn, rule) = cells.at_turn.at(n) ?? return null
+			(rows_turn_text(turn), rule)
+		}
+		else => return null
+	}
+	return (value, texts.text(rule).clone())
+}
+
+fn rows_block_text(filled: (i64, i64)) -> (String, i64) sync {
+	return (f"row {filled.0}", filled.1)
+}
+
+fn rows_named_text(texts: ref RowsTexts, filled: (i64, i64)) -> (String, i64) sync throws {
+	return (texts.text(filled.0).clone(), filled.1)
+}
+
+fn rows_yes_text(filled: (bool, i64)) -> (String, i64) sync {
+	return (if filled.0 { "yes" } else { "no" }, filled.1)
+}
+
+fn rows_places_text(places: ref Vec[i64]) -> String sync {
+	return if places.is_empty() { "nothing" } else {
+		places.iter().map(fn(place) { f"place {place}" }).join(", ")
+	}
+}
+
+fn rows_ends_text(filled: (Vec[RowEnd], i64)) -> (String, i64) sync {
+	if filled.0.is_empty() { return ("nothing", filled.1) }
+	let ends = filled.0.iter().map(fn(end) {
+		if end.perhaps { f"place {end.place} perhaps" } else { f"place {end.place}" }
+	}).join(", ")
+	return (ends, filled.1)
+}
+
+fn rows_turn_text(turn: ref RowTurn) -> String sync {
+	let looks = if turn.looks.is_empty() {
+		"nothing"
+	} else {
+		turn.looks.iter().map(fn(pair) { f"place {pair.0} into place {pair.1}" }).join(", ")
+	}
+	return f"set: {rows_places_text(turn.set)}; moved: {rows_places_text(turn.moved)}; perhaps moved: {rows_places_text(turn.perhaps)}; looks: {looks}; read: {rows_places_text(turn.read)}"
+}
+
+/// The type `n` as the program would write it, an open part as `?`.
+pub fn rows_type_text(texts: ref RowsTexts, types: ref RowsTypes, n: i64) -> String sync throws {
+	match types.type_of(n) {
+		RowType::Named { name, takes } => {
+			let mut parts: Vec[String] = []
+			for part in takes {
+				parts.push(rows_type_text(texts, types, part))
+			}
+			let name = texts.text(name)
+			if name == "()" { return f"({parts.iter().join(", ")})" }
+			if name == "fn" {
+				let result = parts.pop() ?? "()"
+				return f"fn({parts.iter().join(", ")}) -> {result}"
+			}
+			return if parts.is_empty() { name.clone() } else {
+				f"{name}[{parts.iter().join(", ")}]"
+			}
+		}
+		RowType::Open(cell) => {
+			return match types.filled(cell) {
+				null => "?"
+				is => rows_type_text(texts, types, is)
+			}
+		}
+	}
+}
+
+/// The rows as text: one line each, a block's rows one step further in than
+/// the block.
+pub fn rows_text(shown: ref Vec[RowShown]) -> String sync {
+	let mut out = ""
+	for row in shown {
+		out.push_str(f"{row.number}: {"  ".repeat(row.depth)}{row.kind}")
+		if !row.parts.is_empty() { out.push_str(f"({row.parts.iter().join(", ")})") }
+		match row.text {
+			null => {}
+			text => out.push_str(f" {project_check_json(text)}")
+		}
+		out.push_str(f" at {row.start}..{row.end}")
+		for held in row.cells {
+			match held.filled {
+				null => out.push_str(f"; {held.cell.word()} is open")
+				(value, rule) => out.push_str(f"; {held.cell.word()}: {value} [{rule}]")
+			}
+		}
+		out.push_str("\n")
+	}
+	return out
+}
+
+/// The rows as JSON: a list of one object each, an open cell as `null`.
+pub fn rows_json(shown: ref Vec[RowShown]) -> String sync {
+	let mut rows: Vec[String] = []
+	for row in shown {
+		let mut cells: Vec[String] = []
+		for held in row.cells {
+			let filled = match held.filled {
+				null => "null"
+				(value, rule) => f"{{\"value\": {project_check_json(value)}, \"rule\": {project_check_json(rule)}}}"
+			}
+			cells.push(f"{project_check_json(held.cell.word())}: {filled}")
+		}
+		let text = match row.text {
+			null => "null"
+			text => project_check_json(text)
+		}
+		rows.push(
+			f"{{\"row\": {row.number}, \"kind\": \"{row.kind}\", \"depth\": {row.depth}, \"parts\": [{row.parts.iter().join(", ")}], \"text\": {text}, \"start\": {row.start}, \"end\": {row.end}, \"cells\": {{{cells.iter().join(", ")}}}}}",
+		)
+	}
+	return f"[{rows.iter().join(",\n ")}]\n"
+}
+
+/// `if a { f(1) }` with a few cells filled, for the tests.
+fn rows_try_shown(only: RowCell?) -> Vec[RowShown] throws {
+	let passes = rows_passes()
+	let mut texts = RowsTexts()
+	let mut types = RowsTypes()
+	let mut rows = Rows()
+	let named = fn(kind: RowKind, parts: u32, text: i64, start: u32, end: u32) {
+		Row {
+			kind: kind,
+			construct: 0,
+			parts: parts,
+			text: text as u32,
+			at: Span { start: start, end: end },
+		}
+	}
+	rows.append(named(RowKind::Use, 0, texts.number("a"), 3, 4))
+	rows.append(named(RowKind::Make, 0, texts.number("1"), 9, 10))
+	rows.append(named(RowKind::Call, 1, texts.number("f"), 7, 11))
+	rows.append(Row {
+		kind: RowKind::Block,
+		construct: 0,
+		parts: 1,
+		text: null,
+		at: Span { start: 5, end: 13 },
+	})
+	rows.append(Row {
+		kind: RowKind::Branch,
+		construct: 0,
+		parts: 2,
+		text: null,
+		at: Span { start: 0, end: 13 },
+	})
+	rows.append(Row {
+		kind: RowKind::Block,
+		construct: 0,
+		parts: 1,
+		text: null,
+		at: Span { start: 0, end: 13 },
+	})
+	rows.settle()
+	let literal = texts.number("a literal")
+	let lookup = texts.number("lookup")
+	let mut cells = RowsCells()
+	cells.turn(passes[0])
+	cells.name.fill(0, RowMeans::Place(0), lookup)
+	cells.name.fill(2, RowMeans::Declared(texts.number("main::f")), lookup)
+	cells.turn(passes[1])
+	cells.type_of.fill(0, types.named(texts.number("bool"), []), lookup)
+	let part = types.open()
+	cells.type_of.fill(1, types.named(texts.number("Vec"), [part]), literal)
+	return rows_shown(rows, cells, texts, types, only)
+}
+
+test "the rows print one line each, a block's rows one step in" {
+	let got = rows_text(rows_try_shown(null))
+	assert(got == "0:   use \"a\" at 3..4; name: place 0 [lookup]; type: bool [lookup]\n1:     make \"1\" at 9..10; type: Vec[?] [a literal]\n2:     call(1) \"f\" at 7..11; name: main::f [lookup]\n3:   block(2) at 5..13\n4:   branch(0, 3) at 0..13\n5: block(4) at 0..13\n")
+}
+
+test "one column prints with its open cells" {
+	let got = rows_text(rows_try_shown(rows_column_named("type")))
+	assert(got == "0:   use \"a\" at 3..4; type: bool [lookup]\n1:     make \"1\" at 9..10; type: Vec[?] [a literal]\n2:     call(1) \"f\" at 7..11; type is open\n3:   block(2) at 5..13; type is open\n4:   branch(0, 3) at 0..13; type is open\n5: block(4) at 0..13; type is open\n")
+	assert(rows_column_named("tyqe") == null)
+}
+
+test "the rows as JSON" {
+	let got = rows_json(rows_try_shown(rows_column_named("name")))
+	assert(got.starts_with("[{\"row\": 0, \"kind\": \"use\", \"depth\": 1, \"parts\": [], \"text\": \"a\", \"start\": 3, \"end\": 4, \"cells\": {\"name\": {\"value\": \"place 0\", \"rule\": \"lookup\"}}},\n {\"row\": 1,"))
+	assert(got.contains("\"cells\": {\"name\": null}}"))
+}
+
+test "a type is written as the program writes it" {
+	let mut texts = RowsTexts()
+	let mut types = RowsTypes()
+	let int = types.named(texts.number("i64"), [])
+	let pair = types.named(texts.number("()"), [int, int])
+	let run = types.named(texts.number("fn"), [pair, int])
+	let got = rows_type_text(texts, types, run)
+	assert(got == "fn((i64, i64)) -> i64")
+	let part = types.open()
+	types.fill(part, pair)
+	let list = types.named(texts.number("Vec"), [part])
+	let got = rows_type_text(texts, types, list)
+	assert(got == "Vec[(i64, i64)]")
+}
