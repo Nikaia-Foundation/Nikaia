@@ -94,6 +94,99 @@ impl nikaia_std::error::Members for __NikaiaThrows_RowsFault__RowsStuck {
     }
 }
 
+// The failure channel of every function in this file that fails in exactly
+// these ways ([ADR-280](docs/specification/adr/adr-280.md) D15). A program never
+// writes this name: a `catch` matches on the **members'** variants.
+//
+// `non_camel_case_types` is allowed rather than avoided: the name is spelled
+// so that nothing a program declares collides with it, and a warning about
+// this file is a defect here ([Part III C.1](docs/specification/30-nikaia-tooling.md)).
+#[allow(non_camel_case_types)]
+pub enum __NikaiaThrows_RowsFault__RowsUnwritten {
+    RowsFault(nikaia_std::error::Thrown<RowsFault>),
+    RowsUnwritten(nikaia_std::error::Thrown<RowsUnwritten>),
+}
+impl ::core::convert::From<nikaia_std::error::Thrown<RowsFault>> for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn from(error: nikaia_std::error::Thrown<RowsFault>) -> __NikaiaThrows_RowsFault__RowsUnwritten { __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(error) }
+}
+impl ::core::convert::From<nikaia_std::error::Thrown<RowsUnwritten>> for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn from(error: nikaia_std::error::Thrown<RowsUnwritten>) -> __NikaiaThrows_RowsFault__RowsUnwritten { __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(error) }
+}
+impl std::fmt::Display for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => e.fmt(f),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => e.fmt(f),
+        }
+    }
+}
+impl std::error::Error for __NikaiaThrows_RowsFault__RowsUnwritten {}
+impl std::fmt::Debug for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => std::fmt::Debug::fmt(e, f),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => std::fmt::Debug::fmt(e, f),
+        }
+    }
+}
+impl nikaia_std::error::Joined for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn joined_by(&mut self, later: Self) {
+        #[allow(unreachable_patterns)]
+        match (self, later) {
+            (__NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(first), __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(first), __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(first), __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            (__NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(first), __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            _ => {}
+        }
+    }
+}
+impl nikaia_std::error::Crossed for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn started_at(&mut self, site: nikaia_std::error::Origin) {
+        #[allow(unreachable_patterns)]
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => nikaia_std::error::Crossed::started_at(e, site),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => nikaia_std::error::Crossed::started_at(e, site),
+            _ => {}
+        }
+    }
+    fn arrived_at(&mut self, site: nikaia_std::error::Origin) {
+        #[allow(unreachable_patterns)]
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => nikaia_std::error::Crossed::arrived_at(e, site),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => nikaia_std::error::Crossed::arrived_at(e, site),
+            _ => {}
+        }
+    }
+}
+impl __NikaiaThrows_RowsFault__RowsUnwritten {
+    #[allow(dead_code)]
+    pub(crate) fn message(&self) -> String { self.to_string().into() }
+}
+impl nikaia_std::error::Full for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn full(&self) -> String {
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => e.full(),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => e.full(),
+        }
+    }
+}
+
+impl nikaia_std::error::Members for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn member(&self) -> &(dyn std::error::Error + 'static) {
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => e.held() as &(dyn std::error::Error + 'static),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => e.held() as &(dyn std::error::Error + 'static),
+        }
+    }
+    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
+        match *self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RowKind {
     Make,
