@@ -2304,6 +2304,7 @@ pub(crate) fn element_field(element: &Expr, field: &str, ask: &TierAsk<'_, '_, '
 pub(crate) fn views_dropped_text(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool { views_a_temporary(value, ask, walk) || a_side_views_a_temporary(value, ask, walk) || unkept_root(value, ask, walk) && !walked_part(value, ask, walk) }
 
 pub(crate) fn receiver_is_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    if builds_a_text(value) { return true; }
     let sides = choice_sides(value);
     if sides.is_empty() { return views_a_temporary(value, ask, walk) || safe_part_of_a_temporary(value, ask, walk); }
     for side in sides.iter() {
@@ -2311,6 +2312,14 @@ pub(crate) fn receiver_is_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_
         if receiver_is_a_temporary(side, ask, walk) { return true; }
     }
     false
+}
+
+pub(crate) fn builds_a_text(value: &Expr) -> bool {
+    match value {
+        Expr::LitInterpolated { .. } => true,
+        Expr::Binary { op, .. } => matches!(op, BinaryOp::Add),
+        _ => false,
+    }
 }
 
 pub(crate) fn choice_sides(value: &Expr) -> Vec<&Expr> {

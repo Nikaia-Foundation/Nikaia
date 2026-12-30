@@ -3609,9 +3609,13 @@ fn views_dropped_text(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 }
 
 /// **Whether a method is called on text the statement drops**: on a
-/// temporary, or on a choice with one among its sides,
+/// temporary, on a text built where it stands, `f"{a} ".trim()` or
+/// `(a + " ").trim()`, or on a choice with one among its sides,
 /// `(name(n) ?? "").trim()` (#5409).
 fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	if builds_a_text(value) {
+		return true
+	}
 	let sides = choice_sides(value)
 	if sides.len() == 0 {
 		return views_a_temporary(value, ask, walk) || safe_part_of_a_temporary(value, ask, walk)
@@ -3622,6 +3626,19 @@ fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk
 		}
 	}
 	return false
+}
+
+/// Whether an expression builds a new text where it stands: an `f"…"` or a
+/// `+`, which a method that views text is only called on where it joins text.
+fn builds_a_text(value: ref Expr) -> bool {
+	return match value {
+		Expr::LitInterpolated { .. } => true,
+		Expr::Binary { op, .. } => match op {
+			BinaryOp::Add => true,
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// The values a choice hands on: both sides of a `??`, the call and the
