@@ -265,6 +265,14 @@ pub struct CheckFacts {
 	/// I 7.1, #3478): `throw e` with `let e = Bad { .. }` raises `Bad`, which
 	/// the error sets read where the expression names no type itself.
 	pub thrown_types: collections::BTreeMap[i64, String],
+	/// **What each call of a function binds its type parameters to**
+	/// (ADR-generic-enums-v1 D8, `bound_edge`), by the called name's node:
+	/// what the errors it throws have for arguments.
+	pub call_edges: collections::BTreeMap[i64, String],
+	/// **The generic errors, with their arguments, that can arrive at an arm
+	/// of a `match error`** (ADR-generic-enums-v1 D8), by the arm's body: a
+	/// box is opened by its whole type, and the arm names only `Mode`.
+	pub caught_arms: collections::BTreeMap[i64, Vec[String]],
 	pub unrolled: collections::BTreeMap[(String, String), Vec[FieldContract]],
 	pub walks_fields: collections::BTreeMap[String, String],
 	pub unrolled_calls: collections::BTreeMap[i64, String],
@@ -2262,6 +2270,8 @@ impl CheckFacts {
 			dsl_refused: collections::BTreeMap(),
 			with_types: collections::BTreeMap(),
 			thrown_types: collections::BTreeMap(),
+			call_edges: collections::BTreeMap(),
+			caught_arms: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
 			walks_fields: collections::BTreeMap(),
 			unrolled_calls: collections::BTreeMap(),
@@ -2677,7 +2687,10 @@ impl CheckFacts {
 			opened_fields: collections::BTreeMap(),
 			lookup_keys: collections::BTreeSet(),
 			boxed_members: collections::BTreeMap(),
-			constant_boxes: ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() },
+			constant_boxes: ConstantBoxes {
+				members: collections::BTreeMap(),
+				types: collections::BTreeSet(),
+			},
 			boxed_reads: collections::BTreeSet(),
 			boxed_moves: collections::BTreeSet(),
 			opened_arms: collections::BTreeMap(),

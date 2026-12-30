@@ -154,12 +154,12 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn named_pattern_key(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], on: &Ty) -> String {
-        let (owner, plain) = match on {
-            Ty::Named { name, args, .. } => (nikaia_std::block::Text::from(name.to_string()), args.is_empty()),
+        let owner = match on {
+            Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => return String::from(""),
         };
         let key = self.pattern_variant(world, path, &owner);
-        if plain && path.len() == 1 && !self.structs.contains_key(nikaia_std::index::as_text(&key)) && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == owner { return owner; }
+        if path.len() == 1 && !self.structs.contains_key(nikaia_std::index::as_text(&key)) && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == owner { return owner; }
         key
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

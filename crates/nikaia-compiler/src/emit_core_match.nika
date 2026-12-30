@@ -1621,7 +1621,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		sum: String,
-		arms: ref Vec[MatchArm],
+		written: ref Vec[MatchArm],
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1639,10 +1639,15 @@ impl EmitState {
 		// Which member each arm belongs to, `-1` for the catch-all. A variant of a
 		// type that is **not** in this set cannot arrive here; it stays with the
 		// catch-all rather than being dropped.
+		//
+		// **One generic error with two sets of arguments is two members**
+		// (ADR-generic-enums-v1 D8), and an arm that names it is written in
+		// the half of each.
+		let mut arms: Vec[MatchArm] = []
 		let mut home: Vec[i64] = []
 		let mut catch_all = 0
-		for arm in arms {
-			let mut at = -1
+		for arm in written {
+			let mut found = false
 			let member = member_of(
 				world.words,
 				self.declared_errors,
@@ -1654,16 +1659,19 @@ impl EmitState {
 				let named = member ?? return
 				let mut k = 0
 				for each in members {
-					if each == named && at < 0 {
-						at = k
+					if without_arguments(each) == named {
+						arms.push(arm.clone())
+						home.push(k)
+						found = true
 					}
 					k += 1
 				}
 			}
-			if at < 0 {
+			if !found {
 				catch_all += 1
+				arms.push(arm.clone())
+				home.push(-1)
 			}
-			home.push(at)
 		}
 		// **The set of error types is open** (ADR-023 D4), so no `match` over it can
 		// be exhaustive and every one of them needs a catch-all.
@@ -1702,10 +1710,8 @@ impl EmitState {
 			}
 			// The member's own arms, then the catch-all.
 			for pass in 0..<2 {
-				let mut k = 0
-				for arm in arms {
-					let mine = if pass == 0 { home[k] == m } else { home[k] < 0 }
-					k += 1
+				for (arm, at) in arms.iter().zip(home.iter()) {
+					let mine = if pass == 0 { at == m } else { at < 0 }
 					if !mine {
 						continue
 					}
@@ -1838,6 +1844,22 @@ impl EmitState {
 		return split
 	}
 
+	/// The errors an arm over a box takes: the type it names, and a generic one
+	/// once for each set of arguments the checker saw arrive (`caught_arms`).
+	fn caught_members(ref self, arm: ref MatchArm, named: String) -> Vec[String] {
+		let mut out: Vec[String] = []
+		let arriving = self.facts.caught_arms.get(node_key(arm.body)) ?? return [named.clone()]
+		for each in arriving {
+			if without_arguments(each) == named {
+				out.push(each.clone())
+			}
+		}
+		if out.is_empty() {
+			out.push(named.clone())
+		}
+		return out
+	}
+
 	/// **`match error { .. }` over the box a `join` hands on** (ADR-346 D5): one
 	/// arm per error type the patterns name, opened by that type, and the
 	/// catch-all for the rest, as over a sum.
@@ -1852,17 +1874,18 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		arms: ref Vec[MatchArm],
+		written: ref Vec[MatchArm],
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
 		let mut members: Vec[String] = []
+		let mut arms: Vec[MatchArm] = []
 		let mut home: Vec[i64] = []
-		let mut covered: Vec[bool] = []
+		let mut covered: Vec[i64] = []
 		let mut catch_all = 0
-		for arm in arms {
-			let mut at = -1
+		for arm in written {
+			let mut found = false
 			let member = member_of(
 				world.words,
 				self.declared_errors,
@@ -1872,29 +1895,36 @@ impl EmitState {
 			)
 			if member != null {
 				let named = member ?? return
-				let mut k = 0
-				for each in members {
-					if each == named && at < 0 {
-						at = k
-					}
-					k += 1
-				}
-				if at < 0 {
-					at = k
-					members.push(named.clone())
-					covered.push(false)
-				}
 				// **A member an unguarded arm takes whole leaves nothing to
 				// the catch-all in its block** (#3727): written there, a
 				// `throw error` of that member would not fit the channel.
-				if arm.guard == null && emit_pattern_names_whole(world, arm.pattern, named) {
-					covered[at] = true
+				let whole = arm.guard == null && emit_pattern_names_whole(world, arm.pattern, named)
+				// A generic error's arm opens the box once for each set of
+				// arguments that can arrive (ADR-generic-enums-v1 D8).
+				for each in self.caught_members(arm, named) {
+					let mut at = -1
+					for (k, other) in members.iter().enumerate() {
+						if other == each {
+							at = k as i64
+						}
+					}
+					if at < 0 {
+						at = members.len() as i64
+						members.push(each.clone())
+					}
+					if whole {
+						covered.push(at)
+					}
+					arms.push(arm.clone())
+					home.push(at)
+					found = true
 				}
 			}
-			if at < 0 {
+			if !found {
 				catch_all += 1
+				arms.push(arm.clone())
+				home.push(-1)
 			}
-			home.push(at)
 		}
 		// **No catch-all where the checker proved the arms cover the set**
 		// (ADR-351 D2): the box holds one of the named members, and nothing
@@ -1996,11 +2026,9 @@ impl EmitState {
 				out.push(" else { match error {\n")
 			}
 			for pass in 0..<2 {
-				let mut k = 0
-				for arm in arms {
-					let mine = if pass == 0 { home[k] == m && m < count } else { home[k] < 0 }
-					k += 1
-					if !mine || (pass == 1 && m < count && covered[m]) {
+				for (arm, at) in arms.iter().zip(home.iter()) {
+					let mine = if pass == 0 { at == m && m < count } else { at < 0 }
+					if !mine || (pass == 1 && m < count && covered.contains(m)) {
 						continue
 					}
 					out.push(inner)

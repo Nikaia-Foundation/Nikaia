@@ -300,7 +300,7 @@ pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let at = find_text(&c, 0, " for ");
     if at < 0 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = name] 57 + nikaia_std::block::room(__nikaia_f1), "line {}: an `impl` entry is `A for T`: {}", __nikaia_f0, __nikaia_f1)), &"implemented")); }
-    Ok((without_arguments(trimmed(&slice(&c, 0, at))), without_arguments(trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64)))))
+    Ok((without_arguments(&trimmed(&slice(&c, 0, at))), without_arguments(&trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64)))))
 }
 
 pub fn impl_key_brackets(written: &str) -> (Vec<String>, String) {
@@ -310,9 +310,11 @@ pub fn impl_key_brackets(written: &str) -> (Vec<String>, String) {
     (names, nikaia_std::block::Text::from(rest.to_string()))
 }
 
-pub(crate) fn without_arguments(written: String) -> String {
-    let (name, _) = match written.split_once('[') { Some(__nikaia_value) => __nikaia_value, None => return written };
-    nikaia_std::block::Text::from(name.to_string())
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn without_arguments(written: &str) -> String {
+    let parts: Vec<&str> = written.splitn(2, '[').collect::<Vec<_>>();
+    nikaia_std::block::Text::from(nikaia_std::index::or(parts.first().copied(), || "").to_string())
 }
 
 pub(crate) fn trait_params_of(value: &str, n: i64) -> Result<Vec<(String, Vec<String>)>, nikaia_std::error::Thrown<Refused>> {

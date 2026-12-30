@@ -4384,7 +4384,7 @@ pub mod landed {
 pub mod leaves {}
 pub mod ledger {
     #[allow(unused_imports)]
-    pub use super::{LedgerLine, Refused, LedgerText, LedgerValue, list, read, impl_key_brackets, ledger_paused_on, ledger_pauses_on_any, ledger_level_without_pause, returns_sources, touch_of, class_of, variant_of, signature_of, Spelling, SignatureText, Spelled, spell, type_params};
+    pub use super::{LedgerLine, Refused, LedgerText, LedgerValue, list, read, impl_key_brackets, without_arguments, ledger_paused_on, ledger_pauses_on_any, ledger_level_without_pause, returns_sources, touch_of, class_of, variant_of, signature_of, Spelling, SignatureText, Spelled, spell, type_params};
 }
 pub mod ledger_defaults {
     #[allow(unused_imports)]
@@ -4743,7 +4743,7 @@ pub mod threads {
 }
 pub mod throws {
     #[allow(unused_imports)]
-    pub use super::{AS_VALUE, SUPERVISED, throws_supervised, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, error_type, Thrown, Contribution, raw_sink_error};
+    pub use super::{AS_VALUE, SUPERVISED, throws_supervised, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, edge_callee, bound_edge, bound_errors, error_named, error_type, Thrown, Contribution, raw_sink_error};
 }
 pub mod tiers {}
 pub mod toml {
@@ -4916,4 +4916,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "fb37a5c9463eecca7b27d83a5a3979400e3ce373c9fce17fc19b76cdadf3df83";
+pub const LOWERED_DIGEST: &str = "b779b33b938e85fb256b609f2d42593384baf5da8603b85054263187b484aea8";

@@ -707,6 +707,7 @@ pub fn ledger_items_stored(codes: &mut Vec<collections::BTreeMap<String, CheckSt
             entry.unresolved |= code.unresolved;
             entry.free.extend(code.free);
             entry.thrown.extend(code.thrown);
+            for (callee, edges) in code.bound.iter() { entry.bound.entry(nikaia_std::block::Text::from(callee.to_string())).or_insert_with(|| { collections::BTreeSet::new() }).extend(edges.iter().cloned()); }
         }
     }
     all

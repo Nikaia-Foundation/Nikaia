@@ -10217,6 +10217,12 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			if hands_itself_back(expr, tier_callee(func, ask), walk) {
 				return no_kinds()
 			}
+			// **A call that never returns gives no text** (Part I 7.1, #6266),
+			// as a `throw` does: `b.text() catch { else => panic("no text") }`
+			// is the view it guards.
+			if a_never_call(expr, ask, walk) {
+				return no_kinds()
+			}
 			kinds
 		},
 		Expr::Field { base, .. } => field_kinds(expr, base, ask, walk),

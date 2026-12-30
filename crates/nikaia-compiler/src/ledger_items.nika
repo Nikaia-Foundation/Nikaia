@@ -1363,6 +1363,11 @@ pub fn ledger_items_stored(mut codes: Vec[collections::BTreeMap[String, CheckSto
 			entry.unresolved |= code.unresolved
 			entry.free.extend(code.free)
 			entry.thrown.extend(code.thrown)
+			for (callee, edges) in code.bound {
+				entry.bound.entry(callee.clone()).or_insert_with(fn() {
+					collections::BTreeSet()
+				}).extend(edges.clone())
+			}
 		}
 	}
 	return all

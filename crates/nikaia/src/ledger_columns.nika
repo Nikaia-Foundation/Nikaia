@@ -168,7 +168,15 @@ pub fn throws_infer(
 				compiler::Expr::MethodCall { args, .. } if args.iter().any(fn(arg) {
 					return facts.budgeted_lambdas.contains(compiler::id_of(arg) as i64)
 				}) => over_budget(parsed, args, tasks, ledger, library),
-				else => contribution(parsed, expr, ledger, library, fatal, facts.thrown_types),
+				else => contribution(
+					parsed,
+					expr,
+					ledger,
+					library,
+					fatal,
+					facts.thrown_types,
+					facts.call_edges,
+				),
 			}
 		}, ledger, library, build_state::raw_sinks_are_warn(), graph)
 	}
@@ -249,6 +257,7 @@ fn contribution(
 	library: ref compiler::Ledger,
 	fatal: ref collections::BTreeSet[String],
 	thrown: ref collections::BTreeMap[i64, String],
+	edges: ref collections::BTreeMap[i64, String],
 ) -> compiler::Contribution sync {
 	// **A value no call made raises the type the checker gave it** (Part I
 	// 7.1, #3478): `throw e` after `let e = Bad { .. }`.
@@ -267,15 +276,29 @@ fn contribution(
 		compiler::Callee::Library { key, .. } => library.functions[key],
 		else => null,
 	}
-	let result = callee?.signature?.result?.text() ?? typed
+	// What a call's result has for arguments the checker says, a signature
+	// only names its parameters (ADR-generic-enums-v1 D8).
+	let declared = callee?.signature?.result?.text()
+	let result = if declared?.contains("$") ?? false { typed ?? "?" } else { declared ?? typed }
+	let edge = match expr {
+		compiler::Expr::Call { func, .. } => edges[compiler::id_of(func) as i64]?.clone() ?? "",
+		else => "",
+	}
 	let mut call: String? = null
 	let mut errors: Vec[String] = []
 	match reach {
-		compiler::Callee::Own(name) => call = name.clone(),
+		compiler::Callee::Own(name) => call = if compiler::edge_callee(edge) == name {
+			edge.clone()
+		} else {
+			name.clone()
+		},
 		compiler::Callee::Library { key, .. } => match library.functions[key] {
 			null => {},
 			contract => {
-				errors = from_given(parsed, expr, contract, own, library, given)
+				errors = compiler::bound_errors(
+					edge,
+					from_given(parsed, expr, contract, own, library, given),
+				)
 				// **Its children's fatal errors are the package's to say**
 				// (ADR-351 D5): their place of the graph, which `call` reaches.
 				if key == compiler::SUPERVISED {
@@ -291,7 +314,9 @@ fn contribution(
 		},
 		else => {},
 	}
-	let fatal_errors = errors.iter().filter(fn(e) { return fatal.contains(e) }).cloned().collect()
+	let fatal_errors = errors.iter().filter(fn(e) {
+		return fatal.contains(compiler::without_arguments(e))
+	}).cloned().collect()
 	return compiler::Contribution {
 		call: call,
 		given: given,

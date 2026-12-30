@@ -1127,6 +1127,11 @@ pub struct CheckMethodCalls {
 	/// caught** (#725), with the fatal types its handler names: what they
 	/// throw reaches the function only where it is fatal and not named.
 	pub swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The edges of those whose type parameters a call binds**
+	/// (ADR-generic-enums-v1 D8, `bound_edge`): what they throw names the
+	/// arguments the call puts in. By the call's node, so that a call walked
+	/// again says it once.
+	pub bound: collections::BTreeMap[String, collections::BTreeMap[i64, String]],
 	/// **What the handles it joins outside a `catch` throw** (ADR-async-v7
 	/// D40): the sets their types carry, which the `join`'s contract does not;
 	/// and what the sequences it walks fail with (#3996).
@@ -1163,6 +1168,7 @@ impl CheckMethodCalls {
 			code_called: collections::BTreeMap(),
 			in_a_task: CheckCallsInATask { resolved: collections::BTreeSet(), unresolved: false },
 			swallowed: collections::BTreeMap(),
+			bound: collections::BTreeMap(),
 			joined: collections::BTreeSet(),
 			unchecked_pointer: false,
 			lent_bytes: collections::BTreeSet(),
@@ -1232,6 +1238,8 @@ pub struct CheckStoredCode {
 	/// **What a stored lambda throws itself** (Part I 7.1, #1627): the types
 	/// its `throw`s name, `?` for one nobody can name.
 	pub thrown: collections::BTreeSet[String],
+	/// What its calls bind, by the entry reached (`bound_edge`).
+	pub bound: collections::BTreeMap[String, collections::BTreeSet[String]],
 }
 
 impl CheckStoredCode {
@@ -1241,6 +1249,7 @@ impl CheckStoredCode {
 			unresolved: false,
 			free: collections::BTreeSet(),
 			thrown: collections::BTreeSet(),
+			bound: collections::BTreeMap(),
 		}
 	}
 
@@ -1250,6 +1259,11 @@ impl CheckStoredCode {
 		self.unresolved = self.unresolved || given.unresolved
 		self.free.extend(given.free.clone())
 		self.thrown.extend(given.thrown.clone())
+		for (callee, edges) in given.bound {
+			self.bound.entry(callee.clone()).or_insert_with(fn() {
+				collections::BTreeSet()
+			}).extend(edges.clone())
+		}
 	}
 }
 

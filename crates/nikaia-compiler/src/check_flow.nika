@@ -312,6 +312,9 @@ pub struct CheckFlow {
 	pub expected_either: bool,
 	/// The same for the field whose value is being checked.
 	pub field_either: bool,
+	/// The struct literal being thrown, or the callee of the variant that is
+	/// (`id_of`); `-1` where neither is.
+	pub thrown_literal: i64,
 	/// Whether it declared `throws`.
 	pub throwing: bool,
 	/// Whether the expression being walked is the guarded half of a `catch`.
@@ -1323,6 +1326,7 @@ impl CheckFlow {
 			literal_receivers: Vec(),
 			expected_either: false,
 			field_either: false,
+			thrown_literal: -1,
 			throwing: false,
 			caught: false,
 			swallowed: null,

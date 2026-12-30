@@ -4,8 +4,21 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+!k~LK=47b+nHTKAf^gh6}mms8aYDRJRjNSf=x#@g unknown fourier-motzkin-3+sv-1
+-?{JA@iV28CabjpGu:`F7r[]$amWR{7K#8$`$5v% unknown fourier-motzkin-3+sv-1
 @f=e4.$4I0@vj/05H]N#Vq5uH86?8Ay.Vb{mmn(o unknown fourier-motzkin-3+sv-1
 @pm+^Eh4~lpv%:PRl@=jv8lV0y@^[:O@-93_ES}] unknown fourier-motzkin-3+sv-1
+LEoPVJMpY.gQ1j2(y#WJNLUTE4k#nkdSjmO``AgQ unknown fourier-motzkin-3+sv-1
+LczWA9g8z?Q{+Y=}CTw.US1sn1e7Y1o(_+4JiL)N unknown fourier-motzkin-3+sv-1
+trace Pt6WV365lEA)i$oVicVXy?zJ0suNAhkrKlC[ppD1
 Y%BzW6[G^-1ZEhd48e/{84P`ESDR=KhkDmkClCC3 unknown fourier-motzkin-3+sv-1
+Yp6Jy!2![s5qlj$@`Q({]=2Yf6`avoMF_.Zxh)Ys unknown fourier-motzkin-3+sv-1
+[[JG6QG-{):*~^7t%_*}Hp{~FIi9zxV9?kNJnEq# unknown fourier-motzkin-3+sv-1
+_E:qWyseMC?3#^$r))Tkf.@CT25wv]m9/QkhpLM2 refuted d4611686018427387906,4611686018427387907,4611686018427387906
+cqJwc~HAs8epUX(sdA(5j-Wd+_+@5F7?!Z]Y1QVR unknown fourier-motzkin-3+sv-1
 i}fz(m*XAee_dDn{/![rZeZ8E[5)CzGj4VuC?clp unknown fourier-motzkin-3+sv-1
+lhm`Khy]qwL{v*AZp:LJBG+uKmKd:}`tf_z{atp% unknown fourier-motzkin-3+sv-1
 q_z@iILeOA6~d3i`b!vY)w]oL.Nr]iplRj:bq4@d unknown fourier-motzkin-3+sv-1
+y2t-x=]?ax4Wa7[xSDq~)pQ[.zt@YJ9j^TKsF1VD unknown fourier-motzkin-3+sv-1
+yGirmnMnE=Q(U9$BZ9KPv$v^%JOZFi`u_s[k[3!L unknown fourier-motzkin-3+sv-1
+trace z0-.Y`$rg^h8HS7(vV*K^9d?rfV-6MT@=Kr1N)@8

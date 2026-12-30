@@ -9905,6 +9905,39 @@ sync = true
 touches = []
 signature = "(bytes: Vec[u8]) -> bytes::ByteSet"
 
+# **The first of two or of three bytes in `hay`** (#5896): platform primitives
+# (ADR-platform-layer-v1 D2), one `memchr2` or `memchr3` each, whose search at
+# the machine's width is chosen when the program runs. Not `std`'s surface: the
+# parser runtime's (`parser_runtime`, `find.nika`), whose sets are `comptime`
+# values, which a `bytes::ByteSet` cannot be; a program searches with that one.
+[fn."bytes::first_of_two"]
+pub = false
+panics = false
+sync = true
+touches = []
+ensures = ["result == null || (0 <= result && result < hay.len())"]
+signature = "(hay: ref Bytes, a: u8, b: u8) -> i64?"
+
+[fn."bytes::first_of_three"]
+pub = false
+panics = false
+sync = true
+touches = []
+ensures = ["result == null || (0 <= result && result < hay.len())"]
+signature = "(hay: ref Bytes, a: u8, b: u8, c: u8) -> i64?"
+
+# **Where the bytes of `needle` first stand in `hay`** (#5898): a platform
+# primitive (ADR-platform-layer-v1 D2), one `memmem::find`, whose search at the
+# machine's width is chosen when the program runs. Not `std`'s surface: the
+# parser runtime's (`parser_runtime`, `bytes.nika`).
+[fn."bytes::first_run"]
+pub = false
+panics = false
+sync = true
+touches = []
+ensures = ["result == null || (0 <= result && result <= hay.len())"]
+signature = "(hay: ref Bytes, needle: ref Bytes) -> i64?"
+
 # A `Bytes` made from a `Vec[u8]`, which is handed over (ADR-373 D2): the
 # vector's memory becomes the buffer and nothing is copied.
 [fn."Bytes"]

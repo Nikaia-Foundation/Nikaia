@@ -1,0 +1,12 @@
+// Known defect: A cut of a `Bytes` view a call hands back is refused as a `Bytes` of its own (NK1104) (#6265)
+fn head(b: Bytes) -> Bytes from b {
+	return b[1..]
+}
+
+fn piece(b: Bytes, n: i64) -> Bytes from b {
+	return head(b)[..<n]
+}
+
+fn main() throws {
+	println(piece("abcd".bytes, 2).text_lossy())
+}

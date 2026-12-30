@@ -294,10 +294,13 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_type_that_cannot_arrive(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
         let mut members: Vec<String> = vec![];
-        for member in several_errors_of(on) { members.push(member.text()); }
+        for member in several_errors_of(on) {
+            let named = without_arguments(&member.text());
+            if !nikaia_std::list::contains(&members, &named) { members.push(named); }
+        }
         if members.is_empty() {
             match on {
-                Ty::Named { name, args, .. } => { if args.is_empty() { members.push(nikaia_std::block::Text::from(name.to_string())); } },
+                Ty::Named { name, args, .. } => { if args.is_empty() || self.flow.caught_one.is_some() { members.push(nikaia_std::block::Text::from(name.to_string())); } },
                 _ => { },
             }
         }

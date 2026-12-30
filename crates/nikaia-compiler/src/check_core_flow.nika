@@ -366,12 +366,12 @@ fn check_core_flow_part_meets(
 		} else if part.ty.is_open()
 			&& integer_named(typed) != null
 			&& state.number_shaped(world, tail) {
-				if builds {
-					check_core_flow_number_open(state, world, typed, part.tail, span)
-				}
-			} else {
-				meets = false
+			if builds {
+				check_core_flow_number_open(state, world, typed, part.tail, span)
 			}
+		} else {
+			meets = false
+		}
 	}
 	if meets {
 		return typed
@@ -823,12 +823,59 @@ fn check_core_flow_member(
 		whole.push(world.words.resolve(symbol).clone())
 	}
 	let written = whole.join("::")
+	let mut arriving: Ty? = null
 	for member in members {
-		if member.text() == owner || member.text() == written {
-			return member.clone()
+		let named = without_arguments(member.text())
+		if named != owner && named != written {
+			continue
+		}
+		arriving = if arriving == null {
+			member.clone()
+		} else {
+			check_core_flow_either(arriving ?? Ty::Unknown, member)
 		}
 	}
-	return Ty::Unknown
+	return arriving ?? Ty::Unknown
+}
+
+/// **One generic error with other arguments each time is one arm**
+/// (ADR-generic-enums-v1 D8): an argument both have is the arm's, and one they
+/// differ in is known to neither.
+fn check_core_flow_either(one: ref Ty, other: ref Ty) -> Ty sync {
+	return match one {
+		Ty::Named { name, args, view } => match other {
+			Ty::Named { args: others, .. } => {
+				let mut both: Vec[Ty] = []
+				for (mine, theirs) in args.iter().zip(others.iter()) {
+					both.push(if mine == theirs { mine.clone() } else { Ty::Unknown })
+				}
+				Ty::Named { name: name.clone(), args: both, view: view }
+			},
+			else => Ty::Unknown,
+		},
+		else => Ty::Unknown,
+	}
+}
+
+/// Whether the package or a library says `impl Error for` the type.
+fn check_core_flow_an_error(world: ref CheckWorld, ty: ref Ty) -> bool sync {
+	let name = match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => return false,
+	}
+	let own = world.own.implementations.get("Error")
+	let library = world.library.implementations.get("Error")
+	return (own?.contains(name) ?? false) || (library?.contains(name) ?? false)
+}
+
+/// The one error caught, where it is a generic one: its arguments are the
+/// call's to say, not the callee's contract's.
+fn check_core_flow_one_generic(caught: ref Ty) -> Ty? sync {
+	let generic = match caught {
+		Ty::Named { args, .. } => args.len() > 0 && several_errors_of(caught).is_empty(),
+		else => false,
+	}
+	return if generic { caught.clone() } else { null }
 }
 
 /// **A field reached through a view is matched as the view it is**, and so is
@@ -1856,8 +1903,12 @@ fn check_core_flow_binds_nothing(pattern: ref MatchPattern) -> bool sync {
 	return match pattern {
 		MatchPattern::RestNamed(_) => false,
 		MatchPattern::Path(segments) => segments.len() > 1,
-		MatchPattern::List(parts) => parts.iter().all(fn(part) { check_core_flow_binds_nothing(part) }),
-		MatchPattern::Or(parts) => parts.iter().all(fn(part) { check_core_flow_binds_nothing(part) }),
+		MatchPattern::List(parts) => parts.iter().all(fn(part) {
+			check_core_flow_binds_nothing(part)
+		}),
+		MatchPattern::Or(parts) => parts.iter().all(fn(part) {
+			check_core_flow_binds_nothing(part)
+		}),
 		MatchPattern::Tuple { parts, .. } => parts
 			.iter()
 			.all(fn(part) { check_core_flow_binds_nothing(part) }),
@@ -2645,8 +2696,8 @@ fn check_core_flow_arm[H: CheckHost](
 				|| listed
 				|| got_subject
 				|| read_by_reference) {
-					check_core_flow_read_only_parts(state, world, value, arm.body, frame)
-				}
+		check_core_flow_read_only_parts(state, world, value, arm.body, frame)
+	}
 	if out_of_a_place {
 		state.flow.in_place_parts.extend(in_place.clone())
 		let subject = dotted_path(world, value) ?? ""
@@ -3316,7 +3367,21 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	let outer_null = state.flow.matched_null
 	state.flow.matched_null = if untyped_null.0 >= 0 { untyped_null.0 } else { null }
+	let mut generic: Vec[String] = []
+	let arriving: Vec[Ty] = if several.len() > 0 { several.clone() } else { [on.clone()] }
+	for member in arriving {
+		let known = match member {
+			Ty::Named { args, .. } => args.len() > 0 && !member.holds_unknown(),
+			else => false,
+		}
+		if known && check_core_flow_an_error(world, member) {
+			generic.push(member.text())
+		}
+	}
 	for arm in arms {
+		if generic.len() > 0 {
+			state.facts.caught_arms.insert(id_of(arm.body) as i64, generic.clone())
+		}
 		// **An error, one of several, is taken apart by member** (ADR-280 D30).
 		let mut arm_typed = typed.clone()
 		if several.len() > 0 {
@@ -3605,12 +3670,12 @@ fn check_core_flow_caught_type(guarded: ref CheckGuarded) -> Ty sync {
 		return Ty::Unknown
 	}
 	if thrown.len() == 1 {
-		return check_core_flow_named(thrown[0])
+		return error_named(thrown[0])
 	}
 	if thrown.len() >= 2 {
 		let mut args: Vec[Ty] = []
 		for name in thrown {
-			args.push(check_core_flow_named(name))
+			args.push(error_named(name))
 		}
 		return Ty::Named { name: "Error", args: args, view: false }
 	}
@@ -4035,6 +4100,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 	}
 	let id = state.a_new_binding()
 	state.flow.caught_names.insert(id)
+	let one_generic = check_core_flow_one_generic(caught)
 	state.scope.push([CheckLocal::free("error", caught, id)])
 	// **A set that cannot be named is open** (ADR-351 D4): a `match` over it
 	// covers nothing without `else`, as one over several types does.
@@ -4048,7 +4114,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 		|| open
 		|| supervised && guarded.thrown.len() > 1
 	let one: Ty? = if supervised && guarded.thrown.len() != 1 { null } else {
-		state.the_one_error(world, guarded_expr)
+		state.the_one_error(world, guarded_expr) ?? one_generic
 	}
 	let several = state.flow.caught_several
 	state.flow.caught_several = arriving

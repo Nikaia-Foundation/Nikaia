@@ -1,0 +1,409 @@
+// packages/parser-generator/runtime/bytes.nika
+//
+// **The scans of a byte grammar** (#5898, step 2b of #3931): winnow-grammar's
+// `winnow-grammar-rt/src/rt/bytes.rs` in Nikaia. Nothing calls it yet.
+//
+// What a scan decides is a function over the bytes left: where it ends, and
+// which character stands there. None of them moves an input or fails; the
+// rules over an input, which do both, are built on them.
+//
+// A needle has at least one byte: the grammar refuses an empty literal.
+use std::bytes
+use std::io
+
+/// `at`, or the place before it where `at` is the `\n` of a `\r\n`.
+fn before_return(b: Bytes, at: i64) -> i64 sync {
+	if at > 0 && at < b.len() && b[at] == '\n' && b[at - 1] == '\r' {
+		return at - 1
+	}
+	return at
+}
+
+/// Where the line ends: at its `\n` or `\r\n`, or where `b` does.
+pub fn line_end(b: Bytes) -> i64 sync {
+	let at = b.find('\n') ?? return b.len()
+	return before_return(b, at)
+}
+
+/// Where the first `needle` begins, or where `b` ends.
+pub fn literal_end(b: Bytes, needle: Bytes) -> i64 sync {
+	return bytes::first_run(b, needle) ?? b.len()
+}
+
+/// The first byte of the needle at `at`, or `spare` where there is none.
+fn head_of(needles: ref Array[Bytes], at: i64, spare: u8) -> u8 sync {
+	if at >= needles.len() {
+		return spare
+	}
+	let needle = needles[at]
+	return if needle.is_empty() { spare } else { needle[0] }
+}
+
+/// Where the first of `needles` begins, with `line_ending` also a `\n` or
+/// `\r\n`, or where `b` ends. At one place the needle listed first counts.
+///
+/// **At most three needles**, the line ending counted: the code generator
+/// limits a scan set to them, and `memchr3` finds their first bytes.
+pub fn any_end(b: Bytes, needles: ref Array[Bytes], line_ending: bool) -> i64 sync {
+	let extra = if line_ending { 1 } else { 0 }
+	if needles.len() + extra > 3 {
+		panic("the code generator limits a scan set to three needles")
+	}
+	if needles.len() + extra == 0 {
+		return b.len()
+	}
+	let one = head_of(needles, 0, '\n')
+	let newline: u8 = '\n'
+	let spare = if line_ending { newline } else { one }
+	let two = head_of(needles, 1, spare)
+	let three = head_of(needles, 2, spare)
+	let mut from = 0
+	while from >= 0 && from < b.len() {
+		let rest = b[from..]
+		let hit = bytes::first_of_three(rest, one, two, three) ?? break
+		if hit < 0 || hit >= rest.len() {
+			break
+		}
+		let tail = rest[hit..]
+		let at = b.len() - tail.len()
+		for needle in needles {
+			if tail.starts_with(needle) {
+				return if line_ending && needle.len() == 1 { before_return(b, at) } else { at }
+			}
+		}
+		if line_ending && rest[hit] == '\n' {
+			return before_return(b, at)
+		}
+		from = at + 1
+	}
+	return b.len()
+}
+
+/// `any_end` where every needle is one byte: the set of the scan site.
+@inline
+pub fn set_end[F: FindBytes](b: Bytes, find: F, line_ending: bool) -> i64 sync {
+	let at = find.find(b) ?? return b.len()
+	return if line_ending { before_return(b, at) } else { at }
+}
+
+/// What stands at the start of some bytes.
+pub enum Decoded {
+	/// Nothing: they are at their end.
+	End,
+	/// A character and how many bytes it has.
+	Char(scalar, i64),
+	/// No UTF-8, from this byte on.
+	Bad(i64),
+}
+
+/// How many bytes the character has that begins with `first`; 0 where none
+/// does.
+fn width_of(first: u8) -> i64 sync {
+	return match first {
+		0xc2..=0xdf => 2,
+		0xe0..=0xef => 3,
+		0xf0..=0xf4 => 4,
+		else => 0,
+	}
+}
+
+/// The character at the start of `b`, checked.
+pub fn decode_char(b: Bytes) -> Decoded sync {
+	if b.is_empty() {
+		return Decoded::End
+	}
+	let first = b[0]
+	if first < 0x80 {
+		return Decoded::Char(first as scalar, 1)
+	}
+	let width = width_of(first)
+	if width == 0 {
+		return Decoded::Bad(0)
+	}
+	let end = if b.len() < width { b.len() } else { width }
+	let text = b[..<end].text() catch {
+		io::IoError::NotText(bad) => return Decoded::Bad(bad.offset),
+		else => return Decoded::Bad(0),
+	}
+	let c = text.scalars.next() ?? return Decoded::End
+	return Decoded::Char(c, width)
+}
+
+/// Where a run ends that also goes through characters beyond ASCII.
+pub enum WideEnd {
+	/// After this many bytes, all of them text.
+	At(i64),
+	/// At this byte, which begins no character.
+	Bad(i64),
+}
+
+/// **`AsciiClass.run_or_wide` over bytes**: from a byte that is not ASCII one
+/// character is decoded, checked, and asked of `wide`.
+pub fn wide_end(class: ref AsciiClass, b: Bytes, wide: fn(scalar) -> bool sync) -> WideEnd sync {
+	let mut at = 0
+	while at >= 0 && at < b.len() {
+		let rest = b[at..]
+		let n = class.run(rest)
+		if n < 0 || n >= rest.len() {
+			break
+		}
+		let tail = rest[n..]
+		let start = b.len() - tail.len()
+		if rest[n] < 0x80 {
+			return WideEnd::At(start)
+		}
+		match decode_char(tail) {
+			Decoded::Char(c, width) => {
+				if !wide(c) {
+					return WideEnd::At(start)
+				}
+				if width < 1 || width > tail.len() {
+					return WideEnd::Bad(start)
+				}
+				at = b.len() - (tail.len() - width)
+			}
+			Decoded::End => return WideEnd::At(start),
+			Decoded::Bad(bad) => {
+				return WideEnd::Bad(if bad < 0 || bad > tail.len() { start } else {
+					b.len() - (tail.len() - bad)
+				})
+			},
+		}
+	}
+	return WideEnd::At(b.len())
+}
+
+/// The first place at or after `from` that begins a piece.
+fn piece_start(input: Bytes, boundary: Bytes, from: i64) -> i64 sync {
+	if from < 0 || from > input.len() {
+		return input.len()
+	}
+	let rest = input[from..]
+	let hit = bytes::first_run(rest, boundary) ?? return input.len()
+	let after = rest.len() - hit - boundary.len()
+	return input.len() - after
+}
+
+/// `at + by`, and `len` where that is further.
+fn moved(at: i64, by: i64, len: i64) -> i64 sync {
+	if at < 0 || by < 0 || at > len || by > len - at {
+		return len
+	}
+	return len - (len - at - by)
+}
+
+/// `(carry + over) % n`, both below `n`: smaller than `carry` where a whole
+/// `n` is full.
+fn carried(carry: i64, over: i64, n: i64) -> i64 sync {
+	if carry < 0 || over < 0 || carry >= n || over >= n {
+		return 0
+	}
+	if over >= n - carry {
+		return over - (n - carry)
+	}
+	return n - (n - carry - over)
+}
+
+/// **The ranges of `pieces` pieces of `input`**, each beginning right after a
+/// `boundary`: the split behind `frames_<rule>()` of a `#[frame]` rule.
+///
+/// The input is divided into equal ranges without looking at it. Every piece
+/// but the first then begins just past the first boundary at or after that
+/// point and ends where the next one begins; the last runs to the end. So
+/// every frame lies in the one piece that finds its end, a frame longer than a
+/// piece leaves the pieces after it empty, and input that does not end in a
+/// boundary keeps its last frame in the last piece. Fewer than one piece is
+/// one.
+pub fn frames(input: Bytes, boundary: Bytes, pieces: i64) -> Vec[(i64, i64)] sync {
+	let n = if pieces < 1 { 1 } else { pieces }
+	let len = input.len()
+	let mut found: Vec[(i64, i64)] = []
+	let mut from = 0
+	// `len * k / n`, counted up: the product may not fit.
+	let step = len / n
+	let over = len % n
+	let mut nominal = 0
+	let mut carry = 0
+	for _ in 1..<n {
+		nominal = moved(nominal, step, len)
+		let next = carried(carry, over, n)
+		if next < carry {
+			nominal = moved(nominal, 1, len)
+		}
+		carry = next
+		let start = piece_start(input, boundary, nominal)
+		found.push((from, start))
+		from = start
+	}
+	found.push((from, len))
+	return found
+}
+
+/// What `any_end` finds, a place at a time.
+fn any_by_loop(b: Bytes, needles: ref Array[Bytes], line_ending: bool) -> i64 {
+	for at in 0..<b.len() {
+		for needle in needles {
+			if b[at..].starts_with(needle) {
+				return if needle.len() == 1 && line_ending { before_return(b, at) } else { at }
+			}
+		}
+		if line_ending && b[at] == '\n' {
+			return before_return(b, at)
+		}
+	}
+	return b.len()
+}
+
+/// What `wide_end` says, in words.
+fn wide_at(b: Bytes) -> String sync {
+	return match wide_end(IDENT, b, fn(c) { return c.is_alphanumeric() }) {
+		WideEnd::At(n) => f"{n}",
+		WideEnd::Bad(n) => f"bad at {n}",
+	}
+}
+
+/// What `decode_char` says, in words.
+fn decoded(b: Bytes) -> String sync {
+	return match decode_char(b) {
+		Decoded::End => "end",
+		Decoded::Char(c, width) => f"{c} of {width}",
+		Decoded::Bad(at) => f"bad at {at}",
+	}
+}
+
+/// The pieces of `input` by `frames`, as text.
+fn pieces_of(input: String, boundary: String, n: i64) -> Vec[String] sync {
+	let all = input.bytes
+	let mut out: Vec[String] = []
+	for (from, to) in frames(all, boundary.bytes, n) {
+		if from < 0 || from > to || to > all.len() {
+			panic(f"{from}..<{to} is no piece of {all.len()} bytes")
+		}
+		out.push(all[from..<to].text_lossy())
+	}
+	return out
+}
+
+test "a line ends at its line feed, before a carriage return, or at the end" {
+	assert(line_end("ab\ncd".bytes) == 2)
+	assert(line_end("ab\r\ncd".bytes) == 2)
+	assert(line_end("a\rb".bytes) == 3)
+	assert(line_end("\n".bytes) == 0)
+	assert(line_end("".bytes) == 0)
+}
+
+test "a literal is found where it first begins" {
+	assert(literal_end("a-->b-->".bytes, "-->".bytes) == 1)
+	assert(literal_end("a--b".bytes, "-->".bytes) == 4)
+	assert(literal_end("ab-->".bytes, "-->".bytes) == 2)
+	assert(literal_end("".bytes, "-->".bytes) == 0)
+}
+
+test "any needle is found where the first of them begins" {
+	assert(any_end("a;b,c".bytes, [",".bytes, ";".bytes], false) == 1)
+	assert(any_end("abc".bytes, [",".bytes, ";".bytes], false) == 3)
+	assert(any_end("".bytes, [",".bytes, ";".bytes], true) == 0)
+	assert(any_end("ab\r\n".bytes, [";".bytes], true) == 2)
+	assert(any_end("ab\r\n".bytes, [";".bytes], false) == 4)
+}
+
+/// The step back before a `\r` is for a hit of one byte: a needle that begins
+/// with the line feed keeps its place.
+test "a needle that begins with a line feed keeps its place" {
+	assert(any_end("ab\r\n--".bytes, ["\n--".bytes], true) == 3)
+	assert(any_end("ab\r\n-".bytes, ["\n--".bytes], true) == 2)
+}
+
+test "any needle agrees with a place at a time" {
+	let hays = [
+		"",
+		"a",
+		"ab",
+		"aab",
+		"abab",
+		"xaabab",
+		"a\nab",
+		"b\r\nab",
+		"aaaaaaaaaaaaaaaaaaaaaaab",
+		"\r\n",
+	]
+	for hay in hays {
+		for line_ending in [false, true] {
+			let found = any_end(hay.bytes, ["ab".bytes, "b".bytes], line_ending)
+			let defined = any_by_loop(hay.bytes, ["ab".bytes, "b".bytes], line_ending)
+			assert(found == defined; message: f"{hay}: {found}, not {defined}")
+		}
+	}
+}
+
+test "a set of bytes ends a scan as its needles do" {
+	let find = FindBytes2(';', '\n')
+	let ends = [
+		set_end("ab;c".bytes, find, true),
+		set_end("ab\r\n".bytes, find, true),
+		set_end("ab\r\n".bytes, find, false),
+		set_end("abc".bytes, find, true),
+		set_end("".bytes, find, true),
+	]
+	assert(ends == [2, 2, 3, 3, 0])
+}
+
+test "a character is decoded and checked" {
+	assert(decoded("ab".bytes) == "a of 1")
+	assert(decoded("üb".bytes) == "ü of 2")
+	assert(decoded("€".bytes) == "€ of 3")
+	assert(decoded("𝄞".bytes) == "𝄞 of 4")
+	assert(decoded("".bytes) == "end")
+	assert(decoded(Bytes([0xbc, 0x61])) == "bad at 0")
+	assert(decoded(Bytes([0xc3, 0x61])) == "bad at 0")
+	assert(decoded(Bytes([0xc3])) == "bad at 0")
+	assert(decoded(Bytes([0xed, 0xa0, 0x80])) == "bad at 0")
+}
+
+test "a wide run goes through the characters it accepts" {
+	let ends = [
+		wide_at("über ".bytes),
+		wide_at("a_über_b!".bytes),
+		wide_at("a€".bytes),
+		wide_at("!".bytes),
+		wide_at("".bytes),
+		wide_at(Bytes([0x61, 0x62, 0xff])),
+		wide_at(Bytes([0x61, 0xc3])),
+	]
+	assert(ends == ["5", "9", "1", "0", "0", "bad at 2", "bad at 1"])
+}
+
+test "a frame lies in the piece that finds its end" {
+	assert(pieces_of("aa\nbb\ncc\n", "\n", 3) == ["aa\nbb\n", "cc\n", ""])
+	assert(pieces_of("abcdef", "\n", 3) == ["abcdef", "", ""])
+	assert(pieces_of("a\nb", "\n", 1) == ["a\nb"])
+	assert(pieces_of("a\nb", "\n", 0) == ["a\nb"])
+	assert(pieces_of("", "\n", 3) == ["", "", ""])
+}
+
+/// The ranges are equal to the byte, as `len * k / n` says.
+test "pieces without a boundary near begin at equal ranges" {
+	for len in 0..<40 {
+		for n in 1..<50 {
+			let mut at = 0
+			let mut carry = 0
+			for k in 1..<n {
+				at = moved(at, len / n, len)
+				let next = carried(carry, len % n, n)
+				if next < carry {
+					at = moved(at, 1, len)
+				}
+				carry = next
+				assert(at == len * k / n; message: f"piece {k} of {n} in {len}")
+			}
+		}
+	}
+}
+
+/// The pieces joined are the input, whatever the split.
+test "the pieces of any split are the whole input" {
+	let input = "a\nbb\n\nccc\ndddddddddd\ne"
+	for n in 1..<30 {
+		assert(pieces_of(input, "\n", n).join("") == input; message: f"{n} pieces")
+	}
+}

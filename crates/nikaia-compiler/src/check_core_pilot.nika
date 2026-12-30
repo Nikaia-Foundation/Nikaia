@@ -1609,8 +1609,10 @@ fn check_core_type_argument(
 			if state.type_parameters.contains_key(name) {
 				return Ty::Unknown
 			}
-			// A type another file of the package declares is one too (#3583).
+			// A type another file of the package declares is one too (#3583), a
+			// struct without fields included, which has no shape (#6262).
 			let a_type = check_reflect_a_type(state, name)
+				|| world.own.types.contains_key(name)
 				|| state.shape_of(world.here, world, name) != null
 			if state.lookup(name) == null && a_type {
 				return Ty::Named { name: name, args: [], view: false }

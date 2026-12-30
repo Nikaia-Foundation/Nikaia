@@ -1640,6 +1640,50 @@ fn check_core_expr_unary[H: CheckHost](
 	}
 }
 
+/// A type with no view left in it: what each part would be as its own value.
+fn check_core_expr_all_owned(ty: ref Ty) -> Ty {
+	return match ty.owned() {
+		Ty::Named { name, args, view } => Ty::Named {
+			name: name,
+			args: args.iter().map(fn(part) { check_core_expr_all_owned(part) }).collect(),
+			view: view,
+		},
+		Ty::Nullable(inner) => Ty::Nullable(check_core_expr_all_owned(inner)),
+		Ty::Tuple(parts) => Ty::Tuple(
+			parts.iter().map(fn(part) { check_core_expr_all_owned(part) }).collect(),
+		),
+		other => other,
+	}
+}
+
+/// **An error owns what it carries** (ADR-generic-enums-v1 D8): it goes past
+/// the function whose value it would view, so a generic error made around a
+/// view is `NK1104`, as one handed back is.
+fn check_core_expr_thrown_owns(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	thrown: ref Ty,
+	span: ref Span,
+) sync {
+	let generic = match thrown {
+		Ty::Named { args, view, .. } => !view && args.len() > 0,
+		else => false,
+	}
+	if !generic || !thrown.holds_views() || !several_errors_of(thrown).is_empty() {
+		return
+	}
+	state.expect_type(
+		world,
+		thrown,
+		check_core_expr_all_owned(thrown),
+		span,
+		"returns",
+		fn(was, wanted) {
+			f"An error owns what it carries: it has to be `{wanted}`, but it is `{was}`."
+		},
+	)
+}
+
 /// `throw`: what it throws is walked, and it leaves the function (Kap 7.1).
 fn check_core_expr_throw[H: CheckHost](
 	mut state: CheckState,
@@ -1648,7 +1692,14 @@ fn check_core_expr_throw[H: CheckHost](
 	inner: ref Expr,
 	span: ref Span,
 ) -> Ty sync {
+	let around = state.flow.thrown_literal
+	state.flow.thrown_literal = match inner {
+		Expr::Call { func, .. } => id_of(func) as i64,
+		else => id_of(inner) as i64,
+	}
 	let thrown = check_core_expr(state, world, host, inner, span)
+	state.flow.thrown_literal = around
+	check_core_expr_thrown_owns(state, world, thrown, span)
 	// **A proved error is thrown whole** (ADR-382, #4749), as `return` hands
 	// one back: `if failed != null { throw failed }`.
 	state.narrowed_reads_given_back(inner)
@@ -1661,6 +1712,20 @@ fn check_core_expr_throw[H: CheckHost](
 		Ty::Named { name, args, view } => {
 			if args.len() == 0 && !view && !state.type_parameters.contains_key(name) {
 				state.facts.thrown_types.insert(id_of(inner) as i64, name.clone())
+			} else if args.len() > 0 && !view && several_errors_of(thrown).is_empty() {
+				// A generic error is named with its arguments, this function's
+				// own parameters as such (ADR-generic-enums-v1 D8).
+				let mut own: collections::BTreeSet[String] = collections::BTreeSet()
+				for (parameter, _) in state.type_parameters {
+					own.insert(parameter.clone())
+				}
+				// A number nothing gave a type is an `i64` (Part I 2.2), as
+				// its text says: `throw Slow { n: 3 }` raises a `Slow[i64]`.
+				let settled = error_named(thrown.text())
+				let raised = if settled.holds_unknown() { "?" } else {
+					settled.parameterise(own).text()
+				}
+				state.facts.thrown_types.insert(id_of(inner) as i64, raised)
 			}
 		},
 		else => {},

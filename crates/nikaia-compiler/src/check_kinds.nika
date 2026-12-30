@@ -472,12 +472,15 @@ impl CheckState {
 	) sync {
 		let mut members: Vec[String] = []
 		for member in several_errors_of(on) {
-			members.push(member.text())
+			let named = without_arguments(member.text())
+			if !members.contains(named) {
+				members.push(named)
+			}
 		}
 		if members.len() == 0 {
 			match on {
 				Ty::Named { name, args, .. } => {
-					if args.len() == 0 {
+					if args.len() == 0 || self.flow.caught_one != null {
 						members.push(name.clone())
 					}
 				},
@@ -527,8 +530,8 @@ impl CheckState {
 					|| name == "char"
 					|| self.structs.contains_key(name)
 					|| self.enums.contains_key(name) {
-						return name.clone()
-					}
+					return name.clone()
+				}
 			},
 			Ty::Pointed { item, slice, .. } => {
 				if !slice {

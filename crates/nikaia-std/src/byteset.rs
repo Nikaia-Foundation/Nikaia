@@ -265,6 +265,28 @@ impl Needle for &ByteSet {
     }
 }
 
+/// The first position in `hay` of either byte, a platform primitive
+/// (ADR-platform-layer-v1 D2): one `memchr2`.
+#[inline]
+pub fn first_of_two(hay: &[u8], a: u8, b: u8) -> Option<i64> {
+    memchr::memchr2(a, b, hay).map(|at| at as i64)
+}
+
+/// The first position in `hay` of any of the three bytes, a platform
+/// primitive (ADR-platform-layer-v1 D2): one `memchr3`.
+#[inline]
+pub fn first_of_three(hay: &[u8], a: u8, b: u8, c: u8) -> Option<i64> {
+    memchr::memchr3(a, b, c, hay).map(|at| at as i64)
+}
+
+/// The first position in `hay` where the bytes of `needle` stand one after
+/// the other, a platform primitive (ADR-platform-layer-v1 D2): one
+/// `memmem::find`, which finds an empty `needle` at 0.
+#[inline]
+pub fn first_run(hay: &[u8], needle: &[u8]) -> Option<i64> {
+    memchr::memmem::find(hay, needle).map(|at| at as i64)
+}
+
 /// **How `find_all` goes from one hit to the next** (ADR-375 D6): both
 /// yield the same positions; which costs less depends on how far apart the
 /// hits lie.

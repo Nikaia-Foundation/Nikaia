@@ -6730,6 +6730,7 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
             std_option_lists(func, config, ask, walk);
             program_option_texts(func, config, ask, walk);
             if hands_itself_back(expr, (tier_callee(func, ask)).as_deref(), &walk) { return no_kinds(); }
+            if a_never_call(expr, ask, &walk) { return no_kinds(); }
             kinds
         },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); field_kinds(expr, base, ask, walk) },

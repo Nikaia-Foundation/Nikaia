@@ -515,8 +515,58 @@ pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         whole.push_in(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
     }
     let written = nikaia_std::block::Text::from(whole.join("::"));
-    for member in members.iter() { if member.text() == owner || member.text() == written { return member.clone(); } }
-    Ty::Unknown
+    let mut arriving: Option<Ty> = None;
+    for member in members.iter() {
+        let named = without_arguments(&member.text());
+        if named != owner && named != written { continue; }
+        arriving = Some(if arriving.is_none() { member.clone() } else { check_core_flow_either(nikaia_std::index::or(arriving.as_ref(), || &Ty::Unknown), member) });
+    }
+    nikaia_std::index::or(arriving, || Ty::Unknown)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_flow_either(one: &Ty, other: &Ty) -> Ty {
+    match one {
+        Ty::Named { name, args, view } => { let view = *view; match other {
+            Ty::Named { args: others, .. } => {
+                let mut both: Vec<Ty> = vec![];
+                for (mine, theirs) in args.iter().zip(others.iter()) { both.push(if mine == theirs { mine.clone() } else { Ty::Unknown }); }
+                Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: both, view }
+            },
+            _ => Ty::Unknown,
+        } },
+        _ => Ty::Unknown,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_an_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    let name = match ty {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return false,
+    };
+    let own = world.own.implementations.get("Error");
+    let library = world.library.implementations.get("Error");
+    nikaia_std::index::or(match own {
+        Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
+        None => None,
+    }, || false) || nikaia_std::index::or(match library {
+        Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
+        None => None,
+    }, || false)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_one_generic(caught: &Ty) -> Option<Ty> {
+    let generic = match caught {
+        Ty::Named { args, .. } => !args.is_empty() && several_errors_of(caught).is_empty(),
+        _ => false,
+    };
+    if generic { Some(caught.clone()) } else { None }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1923,7 +1973,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let mut any = false;
     let mut agree = true;
     let mut answered: Vec<CheckArm<'_>> = vec![];
-    let mut arms_seen: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut arms_seen: Vec<String> = vec![];
     let choice = state.flow.next_choice;
     state.flow.next_choice += 1;
     state.flow.choice_arms.insert(choice, arms.len() as i64);
@@ -1932,7 +1982,17 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     if state.discarded.contains(&(id_of(expr) as i64)) { for arm in arms.iter() { check_core_flow_arm_discarded(state, &arm.body); } }
     let outer_null = state.flow.matched_null;
     state.flow.matched_null = if untyped_null.0 >= 0 { Some(untyped_null.0) } else { None };
+    let mut generic: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut arms_seen = arms_seen;
+    let arriving: Vec<Ty> = if !several.is_empty() { several.copy_owned() } else { vec![on.clone()] };
+    for member in arriving.iter() {
+        let known = match member {
+            Ty::Named { args, .. } => !args.is_empty() && !member.holds_unknown(),
+            _ => false,
+        };
+        if known && check_core_flow_an_error(world, member) { generic.push(member.text()); }
+    } ::core::mem::drop(arriving);
     for arm in arms.iter() {
+        if !generic.is_empty() { state.facts.caught_arms.insert(id_of(&arm.body) as i64, generic.copy_owned()); }
         let mut arm_typed = typed.clone();
         if !several.is_empty() { arm_typed = check_core_flow_member(world, &several, &arm.pattern); }
         let set_tuple: Option<Ty> = check_core_flow_set_tuple(state, world, arms, taken, &arm_typed);
@@ -2115,10 +2175,10 @@ pub(crate) fn check_core_flow_caught_type(guarded: &CheckGuarded) -> Ty {
         thrown.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
     }
     if unknown { return Ty::Unknown; }
-    if thrown.len() == 1 { return check_core_flow_named(unsafe { nikaia_std::proven::read(&thrown, (0) as usize) }); }
+    if thrown.len() == 1 { return error_named(unsafe { nikaia_std::proven::read(&thrown, (0) as usize) }); }
     if thrown.len() >= 2 {
         let mut args: Vec<Ty> = vec![];
-        args.reserve(thrown.iter().size_hint().0); for name in thrown.iter() { args.push(check_core_flow_named(name)); }
+        args.reserve(thrown.iter().size_hint().0); for name in thrown.iter() { args.push(error_named(name)); }
         return Ty::Named { name: String::from("Error"), args, view: false };
     }
     Ty::Unknown
@@ -2410,11 +2470,12 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(guarded_expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |each| { emit_a_listed_call(&state.facts, each) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.nothing_here_can_fail(&guarded, (task).as_deref(), (per_task).as_deref(), &grouped, span); }
     let id = state.a_new_binding();
     state.flow.caught_names.insert(id);
+    let one_generic = check_core_flow_one_generic(&caught);
     state.scope.push(vec![CheckLocal::free(String::from("error"), caught, id)]);
     let mut open = false;
     for thrown in guarded.thrown.iter() { if thrown == "?" || throws_given(thrown) { open = true; } }
     let arriving = state.several_arrive(world, guarded_expr) || open || supervised && guarded.thrown.len() > 1;
-    let one: Option<Ty> = if supervised && guarded.thrown.len() != 1 { None } else { state.the_one_error(world, guarded_expr) };
+    let one: Option<Ty> = if supervised && guarded.thrown.len() != 1 { None } else { nikaia_std::index::or_maybe(state.the_one_error(world, guarded_expr), || one_generic) };
     let several = state.flow.caught_several;
     state.flow.caught_several = arriving;
     let single: Option<Ty> = match state.flow.caught_one.as_ref() {

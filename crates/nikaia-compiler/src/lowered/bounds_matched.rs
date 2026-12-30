@@ -176,6 +176,7 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], types: &collections::BTreeSet<Stri
             }
             let mut names: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
             names.extend(params.iter().cloned());
+            names.extend(params.iter().map(|name| { length_of(name) }));
             names.insert(String::from("result"));
             names.insert(String::from("self"));
             names.insert(String::from("self.len()"));

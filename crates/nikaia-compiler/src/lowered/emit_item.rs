@@ -588,12 +588,8 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam], trait_args: &[Type], generics: &[GenericParam], types: &[FixedType]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let borrows = self.borrows(world, target.name);
-        let mut params = "";
         let mut lifetimes = EmitLifetimes::Elided;
-        if borrows {
-            params = "<'a>";
-            lifetimes = EmitLifetimes::Inner;
-        }
+        if borrows { lifetimes = EmitLifetimes::Inner; }
         let keeping = trait_name.is_some() && self.keeping_traits.contains(nikaia_std::index::as_text(&(emit_item_text_of(world, std::convert::identity(trait_name)))));
         let feeds = !walk.feeding.is_empty() || keeping && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| {
             match &method.node {
@@ -606,15 +602,6 @@ impl EmitState {
         let target_name = emit_text(world, target.name);
         let trait_text = emit_item_text_of(world, trait_name);
         let has_trait = trait_name.is_some();
-        if has_trait && trait_text == "Error" {
-            let public = emit_item_public_type(world, &target_name);
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = params, __nikaia_f1 = target_name, __nikaia_f2 = params] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "impl{} {}{} {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
-            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, None, Some(public))?; }
-            out.push("}\n");
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = params, __nikaia_f1 = target_name, __nikaia_f2 = params] 153 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "impl{} std::fmt::Display for {}{} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.write_str(&self.message())\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = params, __nikaia_f1 = target_name, __nikaia_f2 = params] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "impl{} std::error::Error for {}{} {{}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
-            return Ok(());
-        }
         let declared = types_declared_in(world.items, world.words);
         let declares_names = impl_declared_parameters(world.words, generics, target, &declared);
         #[allow(unused_mut)] let mut head_parts: Vec<String> = vec![];
@@ -629,6 +616,16 @@ impl EmitState {
         target_parts.reserve(target.generics.iter().size_hint().0); for g in target.generics.iter() { target_parts.push(self.emit_item_ty(world, walk, host, g, &EmitLifetimes::Elided)); }
         let mut declares = emit_angled(&head_parts); #[allow(unused_mut, clippy::redundant_locals)] let mut target_parts = target_parts;
         let mut applied = emit_angled(&target_parts);
+        if has_trait && trait_text == "Error" {
+            let public = emit_item_public_type(world, &target_name);
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declares, __nikaia_f1 = target_name, __nikaia_f2 = applied] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "impl{} {}{} {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, None, Some(public))?; }
+            out.push("}\n");
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declares, __nikaia_f1 = target_name, __nikaia_f2 = applied] 153 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "impl{} std::fmt::Display for {}{} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.write_str(&self.message())\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            let shown = if target.generics.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target_name, __nikaia_f1 = applied] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), " where {}{}: std::fmt::Debug", __nikaia_f0, __nikaia_f1) };
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declares, __nikaia_f1 = target_name, __nikaia_f2 = applied, __nikaia_f3 = shown] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "impl{} std::error::Error for {}{}{} {{}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+            return Ok(());
+        }
         if has_trait && trait_text == "Fatal" && !emit_item_declares_trait(world, "Fatal") {
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declares, __nikaia_f1 = target_name, __nikaia_f2 = applied, __nikaia_f3 = self.rust_option(), __nikaia_f4 = self.rust_option()] 164 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "impl{} nikaia_std::process::Ending for {}{} {{\n    fn exit_code(&self) -> {}<i32> {{\n        None\n    }}\n    fn fatal_code(&self) -> {}<i32> {{\n        Some(1)\n    }}\n}}\n\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
             return Ok(());

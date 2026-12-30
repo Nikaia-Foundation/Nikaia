@@ -61,6 +61,17 @@ impl[C] ParseInputOf[C] {
 	pub fn rest(self) -> String from self sync {
 		return self.text.rest()
 	}
+
+	/// The next `n` bytes as text, and moves past them: a view of the source,
+	/// not of the input, so it stays while the parse goes on. It stops the
+	/// program where `advance` does.
+	pub fn take(mut self, n: i64) -> String sync {
+		let start = self.text.at()
+		let end = start.forward(bytes: n) ??
+			panic(f"cannot take {n} bytes: past the end or inside a character")
+		self.text.go(end)
+		return self.text.text().between(start, end)
+	}
 }
 
 impl[C] ParserInput for ParseInputOf[C] {
@@ -104,6 +115,20 @@ impl[C] ParseBytesOf[C] {
 	/// `source` from its start.
 	pub fn new(source: Bytes, keep state: C) -> ParseBytesOf[C] sync {
 		return ParseBytesOf { source: source, at: 0, state: state }
+	}
+
+	/// The next `n` bytes, and moves past them: a view of the source, not of
+	/// the input, so it stays while the parse goes on. It stops the program
+	/// where `advance` does.
+	pub fn take(mut self, n: i64) -> Bytes sync {
+		let start = self.at
+		let end = self.source.len() as i64
+		if n < 0 || start < 0 || start > end || n > end - start {
+			panic(f"cannot take {n} bytes: past the end")
+		}
+		let to = start + n
+		self.at = to
+		return self.source[start..<to]
 	}
 }
 
@@ -182,6 +207,20 @@ impl[E] ErrMode[E] {
 pub trait RtError: Diagnostics {
 	/// The error of a choice whose alternatives failed with `self` and `other`.
 	fn or(keep self, keep other: Self) -> Self sync
+
+	/// The error in words, which a rule that throws it shows.
+	fn told(self) -> String sync
+}
+
+/// A rule throws its failure (ADR-generic-enums-v1 D8), and what it says is
+/// what the error in it says.
+impl[E: RtError] Error for ErrMode[E] {
+	fn message(self) -> String {
+		return match self {
+			ErrMode::Backtrack(e) => e.told(),
+			ErrMode::Cut(e) => e.told(),
+		}
+	}
 }
 
 impl RtError for ParseError {
@@ -190,11 +229,20 @@ impl RtError for ParseError {
 	fn or(keep self, keep other: ParseError) -> ParseError {
 		return self.undecided().merge(other.undecided())
 	}
+
+	fn told(self) -> String {
+		return self.message()
+	}
 }
 
 impl RtError for EmptyError {
 	fn or(keep self, keep _other: EmptyError) -> EmptyError {
 		return self
+	}
+
+	/// The fast pass keeps nothing it could say.
+	fn told(self) -> String {
+		return "the input does not match"
 	}
 }
 
@@ -230,6 +278,29 @@ test "an input over bytes moves on and shows what is left" {
 	assert(input.rest_bytes().is_empty())
 }
 
+test "what is taken from bytes stays while the input goes on" {
+	let mut input = ParseBytesOf("ab;cd".bytes, 0)
+	let first = input.take(2)
+	input.advance(1)
+	let second = input.take(2)
+	assert(first == "ab".bytes)
+	assert(second == "cd".bytes)
+	assert(input.offset() == 5)
+	let none = input.take(0)
+	assert(none.is_empty())
+}
+
+test "what is taken from text stays while the input goes on" {
+	let mut input = ParseInputOf("hällo", 0)
+	let first = input.take(3)
+	let second = input.take(3)
+	assert(first == "hä")
+	assert(second == "llo")
+	assert(input.offset() == 6)
+	let none = input.take(0)
+	assert(none == "")
+}
+
 test "both inputs go back to a kept place" {
 	let text = there_and_back(ParseInputOf("hallo", 0))
 	let bytes = there_and_back(ParseBytesOf("hallo".bytes, 0))
@@ -255,6 +326,51 @@ test "a failure is turned into a decided one and back" {
 	let again = decided.backtrack()
 	assert(again.is_backtrack())
 	assert(again.into_inner() == 4)
+}
+
+// A rule that throws, over either error type.
+fn refuses[E: RtError](cut: bool, message: String) -> i64 throws {
+	let e = E::fail(2, "c".bytes, message)
+	if cut {
+		throw ErrMode::Cut(e)
+	}
+	throw ErrMode::Backtrack(e)
+}
+
+// Both error types out of one function, and past it.
+fn refuses_either(fast: bool, cut: bool) -> i64 throws {
+	if fast {
+		return refuses[EmptyError](cut, "fast")
+	}
+	return refuses[ParseError](cut, "told")
+}
+
+// What a caller sees of the failure: the mode, and the error in it.
+fn seen_of(fast: bool, cut: bool) -> String {
+	return refuses_either(fast, cut).to_string() catch {
+		f"{error.message()}"
+	}
+}
+
+test "a rule throws its failure and a rule around it passes it on" {
+	let offset = refuses[ParseError](false, "told") catch {
+		match error {
+			ErrMode::Backtrack(e) => e.core?.offset ?? -1,
+			ErrMode::Cut(_) => -2,
+		}
+	}
+	assert(offset == 2)
+	let decided = refuses[EmptyError](true, "fast") catch {
+		match error {
+			ErrMode::Backtrack(_) => 1,
+			ErrMode::Cut(e) => if e.into_parse_error() == null { 2 } else { 3 },
+		}
+	}
+	assert(decided == 2)
+	let diagnosed = seen_of(false, true)
+	assert(diagnosed.contains("told"))
+	let fast = seen_of(true, false)
+	assert(fast == "the input does not match")
 }
 
 test "a choice reports the alternative that got further" {

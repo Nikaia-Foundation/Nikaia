@@ -962,6 +962,7 @@ fn check_core_call_variant_parts[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
+	func: ref Expr,
 	args: ref Vec[Expr],
 	name: String,
 	span: ref Span,
@@ -979,7 +980,7 @@ fn check_core_call_variant_parts[H: CheckHost](
 		span,
 	)
 	let own = check_core_call_owner(name)
-	let bound = check_core_call_parts_bind(state, world, name, args, declared, found)
+	let bound = check_core_call_parts_bind(state, world, name, func, args, declared, found)
 	let parts: Vec[Ty] = declared.iter().map(fn(part) { substitute(part, bound) }).collect()
 	let mut i = -1
 	for arg in args {
@@ -1070,12 +1071,18 @@ fn check_core_call_parts_bind(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	name: String,
+	func: ref Expr,
 	args: ref Vec[Expr],
 	declared: ref Vec[Ty],
 	found: ref Vec[Ty],
 ) -> collections::BTreeMap[String, Ty] sync {
 	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	for ((part, value), arg) in declared.iter().zip(found.iter()).zip(args.iter()) {
+		let kept_text = check_core_places_thrown_text(state, id_of(func) as i64, part, value)
+		if kept_text != null {
+			bind(part, kept_text ?? continue, bound)
+			continue
+		}
 		let var = check_arguments_var_name(part)
 		if var != null
 			&& a_text_literal_expr(arg)
@@ -1483,6 +1490,8 @@ fn check_core_call_described[H: CheckHost](
 	found: ref Vec[Ty],
 	config: ref Vec[ConfigArg],
 	passed: ref Vec[(String, Ty)],
+	node: i64,
+	filled: ref collections::BTreeMap[String, Ty]?,
 	span: ref Span,
 ) -> Ty sync {
 	state.reachable(world, name, !world.own.functions.contains_key(key), contract, span)
@@ -1515,6 +1524,20 @@ fn check_core_call_described[H: CheckHost](
 			guarded.unnamed_fatal = true
 			state.flow.guarded = guarded
 		}
+	}
+	if check_errors_are_bound(world, key, contract) {
+		let mut bound = argument_bindings(contract, found)
+		check_arguments_owned_literals_bind(state, contract, args, bound)
+		bindings_read_off_impls(state, world, key, bound)
+		for (parameter, ty) in filled ?? collections::BTreeMap() {
+			bound.entry(parameter.clone()).or_insert(ty.clone())
+		}
+		let through_a_bound = state.facts.bound_calls.contains_key(node)
+		check_errors_bound(state, key, node, bound, through_a_bound)
+		given.fails_with = bound_errors(
+			bound_edge(key, bound, collections::BTreeSet()),
+			given.fails_with,
+		)
 	}
 	state.may_fail_here(world, host, key, given, span)
 	check_core_call_from_newly(state, world, host, contract, args, span)
@@ -2615,6 +2638,8 @@ fn check_core_call_named_call[H: CheckHost](
 		found,
 		config,
 		passed,
+		id_of(func) as i64,
+		filled,
 		span,
 	)
 	state.flow.bracket_wants = []
@@ -3161,7 +3186,7 @@ fn check_core_free_call[H: CheckHost](
 		}
 	}
 	if state.variant_parts.contains_key(name) {
-		return check_core_call_variant_parts(state, world, host, args, name, span)
+		return check_core_call_variant_parts(state, world, host, func, args, name, span)
 	}
 	return check_core_call_named_call(state, world, host, func, name, args, config, span, null)
 }

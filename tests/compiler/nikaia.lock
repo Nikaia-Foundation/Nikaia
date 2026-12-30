@@ -17,7 +17,7 @@ source = "24d519b69f78d5fc11bf0e673a56111ed87089fcc3f9556a0b5c90ab8a08f809"
 source = "8f1d3c067204a0f89424dfcad078c356859c17d177b3c7a7bdb92a8799d9d1d8"
 
 [units."src/main.nika"]
-source = "f05f74f8cc857068e18e9ab4b8ea9486d3f4529778c6653665c9c0cf4709a7c4"
+source = "a3dcc6bb1464692e52df6edd63a8e90c5e57232d9ea45a68a87244e596a9cf61"
 
 [units."src/nest_beside.nika"]
 source = "910250a34f7ed8ecb7cfbfae03802ddcf6dc8c2359680b8ffc957a61cf69c333"

@@ -36,6 +36,18 @@ signature = "(ref self, x: T?) -> i64"
 pub = true
 signature = "(ref self, x: T) -> i64"
 
+[fn."Fieldless::made"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(_n: i64) -> Fieldless"
+
+[fn."Fieldless::told"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
 [fn."FieldsInterner::resolve"]
 pub = true
 sync = "inferred"
@@ -51,6 +63,16 @@ panics = false
 touches = []
 views = ["a: borrowed"]
 signature = "(ref self, a: String) -> Vec[String]"
+
+[fn."Made::made"]
+pub = true
+sync = true
+signature = "(n: i64) -> Self"
+
+[fn."Made::told"]
+pub = true
+sync = true
+signature = "(ref self) -> i64"
 
 [fn."MethodBeside::plus"]
 pub = true
@@ -112,6 +134,18 @@ reaches = ["stack"]
 touches = ["file('/dev/null') read"]
 provenance = "untrusted"
 signature = "(ref mut self, k: i64) -> String"
+
+[fn."Numbered::made"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64) -> Numbered"
+
+[fn."Numbered::told"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
 
 [fn."OptionBeside::counted"]
 pub = true
@@ -366,6 +400,14 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "() -> StoreShelf[String]"
+
+[fn."fieldless_beside"]
+pub = true
+sync = "inferred"
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(n: i64) -> i64"
 
 [fn."fields_beside_first"]
 pub = true
@@ -936,6 +978,12 @@ touches = []
 views = ["found: borrowed"]
 signature = "(found: String) -> String?"
 
+[fn."told_of"]
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "[E: Made](n: i64) -> i64"
+
 [fn."toolchain"]
 sync = "inferred"
 throws = ["?"]
@@ -1018,6 +1066,8 @@ signature = "(text: String) -> Vec[String]"
 [trait."CopyStore"]
 params = ["T"]
 
+[trait."Made"]
+
 [trait."PackageCounted"]
 
 [trait."PackageShow"]
@@ -1044,6 +1094,10 @@ types = ["Item"]
 [trait."TraitViewBesideSink"]
 
 [impl."CopyStore[i64] for CopyShelf"]
+
+[impl."Made for Fieldless"]
+
+[impl."Made for Numbered"]
 
 [impl."PackageShow for PackageCrate"]
 holds_for = ["PackageCrate[i64]"]
@@ -1089,6 +1143,13 @@ hashes = true
 [type."CopyShelf"]
 pub = true
 fields = ["pub s: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."Fieldless"]
+pub = true
 compares = true
 equates = true
 hashes = true
@@ -1219,6 +1280,14 @@ equates = true
 hashes = true
 copies = true
 functions = ["open", "close"]
+
+[type."Numbered"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."OptionBeside"]
 pub = true

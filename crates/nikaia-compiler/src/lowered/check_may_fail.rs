@@ -3,14 +3,46 @@
 
 pub(crate) fn check_is_fatal(ledger: &Ledger, error: &str) -> bool {
     let types = match ledger.implementations.get("Fatal") { Some(__nikaia_value) => __nikaia_value, None => return false };
-    types.contains(nikaia_std::index::as_text(&error))
+    types.contains(nikaia_std::index::as_text(&(without_arguments(error))))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_errors_are_bound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract) -> bool {
+    if contract.fails_with.is_empty() && !world.newly_throws.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !signature_type_variables(signature).is_empty()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_errors_bound(state: &mut CheckState, key: &str, node: i64, bound: &collections::BTreeMap<String, Ty>, as_a_method: bool) {
+    let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (name, _) in state.type_parameters.iter() { own.insert(nikaia_std::block::Text::from(name.to_string())); }
+    let edge = bound_edge(key, bound, &own);
+    if !as_a_method {
+        state.facts.call_edges.insert(node, edge);
+        return;
+    }
+    let mut i: i64 = 0;
+    while i < state.stored_frames.len() as i64 {
+        (*unsafe { nikaia_std::proven::slot(&mut state.stored_frames, (i) as usize) }).bound.entry(nikaia_std::block::Text::from(key.to_string())).or_insert_with(|| { collections::BTreeSet::new() }).insert(nikaia_std::block::Text::from(edge.to_string()));
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    let current = match match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
+    calls.bound.entry(nikaia_std::block::Text::from(key.to_string())).or_insert_with(|| { collections::BTreeMap::new() }).insert(node, edge);
+    state.methods.insert(current, calls);
 }
 
 impl CheckState {
     pub(crate) fn a_fatal_error_passes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, guarded: &CheckGuarded, handler: &Block, span: &Span, at: i64) {
         let named = fatal_named(handler, world.words);
         let mut passing: Vec<String> = vec![];
-        for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(nikaia_std::index::as_text(&error)) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
+        for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(nikaia_std::index::as_text(&(without_arguments(error)))) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
         if guarded.unnamed_fatal { passing.push(String::from("?")); }
         if passing.is_empty() { return; }
         self.facts.fatal_passing.insert(at, passing.copy_owned());
@@ -110,7 +142,7 @@ impl CheckState {
                 };
                 let mut guarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
                 guarded.fallible = true;
-                guarded.thrown.extend(contract.fails_with.iter().cloned());
+                for error in contract.fails_with.iter() { if !error.contains('$') { guarded.thrown.insert(nikaia_std::block::Text::from(error.to_string())); } }
                 self.flow.guarded = Some(guarded);
             }
             if world.newly_throws.contains_key(nikaia_std::index::as_text(&key)) {

@@ -804,6 +804,7 @@ pub struct CheckMethodCalls {
     pub code_called: collections::BTreeMap<i64, CheckCodeCalled>,
     pub in_a_task: CheckCallsInATask,
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub bound: collections::BTreeMap<String, collections::BTreeMap<i64, String>>,
     pub joined: collections::BTreeSet<String>,
     pub unchecked_pointer: bool,
     pub lent_bytes: collections::BTreeSet<i64>,
@@ -811,7 +812,7 @@ pub struct CheckMethodCalls {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckMethodCalls {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer) + nikaia_std::__nikaia_deep_size!(self.lent_bytes)
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer) + nikaia_std::__nikaia_deep_size!(self.lent_bytes)
     }
 }
 
@@ -828,7 +829,7 @@ impl nikaia_std::block::DeepSize for CheckCodeCalled {
 }
 
 impl CheckMethodCalls {
-    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), code_called: collections::BTreeMap::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false, lent_bytes: collections::BTreeSet::new() } }
+    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), code_called: collections::BTreeMap::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), bound: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false, lent_bytes: collections::BTreeSet::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -902,21 +903,23 @@ pub struct CheckStoredCode {
     pub unresolved: bool,
     pub free: collections::BTreeSet<String>,
     pub thrown: collections::BTreeSet<String>,
+    pub bound: collections::BTreeMap<String, collections::BTreeSet<String>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckStoredCode {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.free) + nikaia_std::__nikaia_deep_size!(self.thrown)
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.free) + nikaia_std::__nikaia_deep_size!(self.thrown) + nikaia_std::__nikaia_deep_size!(self.bound)
     }
 }
 
 impl CheckStoredCode {
-    pub fn empty() -> CheckStoredCode { CheckStoredCode { resolved: collections::BTreeSet::new(), unresolved: false, free: collections::BTreeSet::new(), thrown: collections::BTreeSet::new() } }
+    pub fn empty() -> CheckStoredCode { CheckStoredCode { resolved: collections::BTreeSet::new(), unresolved: false, free: collections::BTreeSet::new(), thrown: collections::BTreeSet::new(), bound: collections::BTreeMap::new() } }
     pub fn meet(&mut self, given: &CheckStoredCode) {
         self.resolved.extend(given.resolved.iter().cloned());
         self.unresolved = self.unresolved || given.unresolved;
         self.free.extend(given.free.iter().cloned());
         self.thrown.extend(given.thrown.iter().cloned());
+        for (callee, edges) in given.bound.iter() { self.bound.entry(nikaia_std::block::Text::from(callee.to_string())).or_insert_with(|| { collections::BTreeSet::new() }).extend(edges.iter().cloned()); }
     }
 }
 
