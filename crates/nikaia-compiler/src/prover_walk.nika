@@ -1393,6 +1393,7 @@ fn prover_stmt(
 			false
 		},
 		Stmt::Assign { target, op, value } => {
+			prover_reached_last(walk, target, value, words)
 			prover_expr(
 				walk,
 				target,
@@ -7521,6 +7522,32 @@ fn prover_reshaped_reads(
 		if changes_length_in_expr(expr, list, walk.state.readers, words) {
 			prover_reshaped_in(walk, expr, list, false, words, holes_of)
 		}
+	}
+}
+
+/// **A target is reached after its right side** (ADR-body-steps-v1 D14,
+/// #6273): `v[1] = grow(v)` is checked against the list the call leaves, of
+/// which the facts of the statement's start say nothing, so its index goes
+/// into `walk.reshaped` too. So does one whose list is based on what the right
+/// side assigns.
+fn prover_reached_last(
+	mut walk: ProverWalk,
+	target: ref Expr,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) {
+	match target {
+		Expr::Index { base, .. } => {
+			prover_reached_last(walk, base, value, words)
+			let list = path_of(base, words) ?? ""
+			if list == ""
+				|| changes_length_in_expr(value, list, walk.state.readers, words)
+				|| assigned_in_expr(value, words).contains(path_root(list)) {
+				walk.reshaped.insert(id_of(target) as i64)
+			}
+		},
+		Expr::Field { base, .. } => prover_reached_last(walk, base, value, words),
+		else => {},
 	}
 }
 

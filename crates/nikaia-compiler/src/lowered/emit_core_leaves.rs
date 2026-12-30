@@ -93,7 +93,8 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        if kind == 0 || kind == 2 && (self.emit_match_lent_subject(world, index) == "*" || self.emit_stmt_a_kept_name(world, &walk, index)) {
+        let named_ahead = walk.held.contains_key(&node_key(index));
+        if kind == 0 || kind == 2 && !named_ahead && (self.emit_match_lent_subject(world, index) == "*" || self.emit_stmt_a_kept_name(world, &walk, index)) {
             self.emit_expr(world, walk, out, host, index, depth, flow, scope)?;
             return Ok(());
         }

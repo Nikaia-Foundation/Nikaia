@@ -160,8 +160,10 @@ impl EmitState {
 		}
 		// **A name an enclosing arm lent** (#1355) is a reference already.
 		// And a name put into a keep (#99).
+		// A key bound in front of its assignment (#6273) is a value.
+		let named_ahead = walk.held.contains_key(node_key(index))
 		if kind == 0
-			|| (kind == 2 && (self.emit_match_lent_subject(
+			|| (kind == 2 && !named_ahead && (self.emit_match_lent_subject(
 				world,
 				index,
 			) == "*" || self.emit_stmt_a_kept_name(world, walk, index))) {

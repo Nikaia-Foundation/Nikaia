@@ -137,6 +137,7 @@ file bounds_height.nika tree 46
 file bounds_interval.nika none -
 file bounds_kept.nika none -
 file bounds_matched.nika none -
+file bounds_order.nika tree 46
 file bounds_proven.nika tree 46
 file bounds_reasons.nika tree 46
 file bounds_report.nika tree 46
@@ -311,6 +312,7 @@ file emit_kinds.nika none -
 file emit_locals.nika tree 45
 file emit_misc.nika tree 45
 file emit_needs.nika none -
+file emit_noticed.nika tree 45
 file emit_ops.nika tree 45
 file emit_order.nika tree 45
 file emit_out.nika none -

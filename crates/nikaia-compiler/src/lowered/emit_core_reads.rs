@@ -162,8 +162,14 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_hold_temporaries<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, stmt: &Stmt, span: &Span, depth: i64, tail: &EmitTail, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let noticed = match stmt {
+            Stmt::Assign { target, value, .. } => self.emit_order_noticed(world, host, target, value),
+            _ => false,
+        };
+        if noticed { self.emit_core_hold_indices_read_from_the_target(world, walk, out, host, stmt, noticed, depth, flow, scope)?; }
         self.emit_core_hold_owned_receiver(world, walk, out, host, stmt, depth, flow, scope)?;
-        self.emit_core_hold_indices_read_from_the_target(world, walk, out, host, stmt, depth, flow, scope)?;
+        if !noticed { self.emit_core_hold_indices_read_from_the_target(world, walk, out, host, stmt, noticed, depth, flow, scope)?; }
+        self.emit_core_hold_added(world, walk, out, host, stmt, span, depth, flow, scope)?;
         if self.facts.held_reaches.is_empty() { return Ok(()); }
         match stmt {
             Stmt::Let { value, .. } => { self.emit_core_hold_found(world, walk, out, host, value, true, span, depth, flow, scope)?; },
@@ -204,11 +210,21 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_hold_indices_read_from_the_target<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, stmt: &Stmt, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_hold_added<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, stmt: &Stmt, span: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match stmt {
-            Stmt::Assign { target, .. } => {
-                let root = match emit_read_root(world, target) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                self.emit_core_hold_chain(world, walk, out, host, target, &root, depth, flow, scope)?;
+            Stmt::Assign { target, op, value } => {
+                let at = span.start as i64;
+                let text = self.facts.appended_texts.contains(&at);
+                if op.is_none() || !text && !self.facts.span_arithmetic.contains(&at) { return Ok(()); }
+                if !self.emit_noticed_changes_target(world, host, target, value) { return Ok(()); }
+                let key = node_key(value);
+                walk.held.remove(&key);
+                let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.held.len() as i64] 34, "__nikaia_held_{}", __nikaia_f0);
+                if text { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 47 + nikaia_std::block::room(__nikaia_f0), "let {} = ::core::convert::AsRef::<str>::as_ref(&(", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "let {} = ", __nikaia_f0)); }
+                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                if text { out.push(")).to_owned()"); }
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))] 3 + nikaia_std::block::room(__nikaia_f0), ";\n{}", __nikaia_f0));
+                walk.held.insert(key, name);
             },
             _ => { },
         }
@@ -217,29 +233,74 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_hold_chain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: &Expr, root: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_hold_indices_read_from_the_target<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, stmt: &Stmt, noticed: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        match stmt {
+            Stmt::Assign { target, .. } => {
+                if noticed {
+                    for part in emit_noticed_parts(target) {
+                        walk.held.remove(&node_key(part));
+                        match part {
+                            Expr::Range { start, end, .. } => {
+                                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+                                walk.held.remove(&node_key(start));
+                                walk.held.remove(&node_key(end));
+                            },
+                            _ => { },
+                        }
+                    }
+                }
+                let root = nikaia_std::index::or(emit_read_root(world, target), || "".into());
+                if root == "" && !noticed { return Ok(()); }
+                self.emit_core_hold_chain(world, walk, out, host, target, &root, noticed, depth, flow, scope)?;
+            },
+            _ => { },
+        }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_hold_chain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: &Expr, root: &str, noticed: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut at = at;
         loop {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
             let __nikaia_next: &Expr = '__nikaia_again: { return {
         match at {
+            Expr::Variable(_, _) => { },
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-                self.emit_core_hold_chain(world, walk, out, host, base, root, depth, flow, scope)?;
-                if only_literals(index) || self.map_key(index, true).is_some() { return Ok(()); }
-                let mut mentions = false;
-                for name in self.emit_holes_names_read(world, host, index) { if name == root { mentions = true; } }
-                if !mentions { return Ok(()); }
-                let key = node_key(index);
+                self.emit_core_hold_chain(world, walk, out, host, base, root, noticed, depth, flow, scope)?;
+                if only_literals(index) { return Ok(()); }
+                let keyed = self.map_key(index, true).is_some();
+                if !noticed {
+                    if keyed { return Ok(()); }
+                    let mut mentions = false;
+                    for name in self.emit_holes_names_read(world, host, index) { if name == root { mentions = true; } }
+                    if !mentions { return Ok(()); }
+                }
+                if keyed {
+                    self.emit_core_hold_key(world, walk, out, host, index, depth, flow, scope)?;
+                    return Ok(());
+                }
+                match index {
+                    Expr::Range { start, end, .. } if noticed => {
+                        let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+                        for part in [start, end] { if !only_literals(part) { self.emit_core_hold_index(world, walk, out, host, part, depth, flow, scope)?; } }
+                    },
+                    _ => { self.emit_core_hold_index(world, walk, out, host, index, depth, flow, scope)?; },
+                }
+            },
+            _ => {
+                if !noticed { return Ok(()); }
+                let key = node_key(at);
                 walk.held.remove(&key);
                 let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.held.len() as i64] 34, "__nikaia_held_{}", __nikaia_f0);
-                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "let {} = ", __nikaia_f0));
-                self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 11 + nikaia_std::block::room(__nikaia_f0), "let mut {} = ", __nikaia_f0));
+                self.emit_expr(world, walk, out, host, at, depth, flow, scope)?;
                 out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))] 3 + nikaia_std::block::room(__nikaia_f0), ";\n{}", __nikaia_f0));
                 walk.held.insert(key, name);
             },
-            _ => { },
         }
         Ok(())
     } };
@@ -248,6 +309,35 @@ impl EmitState {
                 at = __nikaia_next;
             }
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_hold_index<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let key = node_key(index);
+        walk.held.remove(&key);
+        let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.held.len() as i64] 34, "__nikaia_held_{}", __nikaia_f0);
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "let {} = ", __nikaia_f0));
+        self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))] 3 + nikaia_std::block::room(__nikaia_f0), ";\n{}", __nikaia_f0));
+        walk.held.insert(key, name);
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_hold_key<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let key = node_key(index);
+        walk.held.remove(&key);
+        let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.held.len() as i64] 34, "__nikaia_held_{}", __nikaia_f0);
+        let of_a_place = check_arm_is_a_place(index);
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "let {} = ", __nikaia_f0));
+        if of_a_place { out.push("("); }
+        self.emit_expr(world, walk, out, host, index, depth, flow, scope)?;
+        if of_a_place { out.push(").clone()"); }
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))] 3 + nikaia_std::block::room(__nikaia_f0), ";\n{}", __nikaia_f0));
+        walk.held.insert(key, name);
+        Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

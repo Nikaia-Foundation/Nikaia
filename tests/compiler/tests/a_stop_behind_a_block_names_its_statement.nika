@@ -1,0 +1,12 @@
+//! A statement that goes on behind a block inside it stops the program with
+//! its own line, not with the one of the generated Rust (ADR-300, #6273).
+
+fn main() throws {
+	let v = [1]
+	let i = "ninety".bytes.len()
+	let a = {
+		let b = i + 1
+		b * 2
+	} + v[i]
+	println(f"{a}")
+}

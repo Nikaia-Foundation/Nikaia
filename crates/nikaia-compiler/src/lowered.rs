@@ -189,6 +189,17 @@ mod bounds_matched_lowered {
 pub use bounds_matched_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_order_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_order.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_order_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_proven_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2103,6 +2114,17 @@ mod emit_needs_lowered {
 pub use emit_needs_lowered::*;
 
 #[allow(unsafe_code)]
+mod emit_noticed_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/emit_noticed.rs");
+}
+#[allow(unused_imports)]
+pub use emit_noticed_lowered::*;
+
+#[allow(unsafe_code)]
 mod emit_ops_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3786,6 +3808,10 @@ pub mod bounds_matched {
     #[allow(unused_imports)]
     pub use super::{BmMatched, bm_text_twins_agree, bm_names_text, bm_key_reads};
 }
+pub mod bounds_order {
+    #[allow(unused_imports)]
+    pub use super::{bounds_moved};
+}
 pub mod bounds_proven {
     #[allow(unused_imports)]
     pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_body_key, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, bp_facts_text, WORK_LOG, bounds_work_again};
@@ -4248,6 +4274,7 @@ pub mod emit_needs {
     #[allow(unused_imports)]
     pub use super::{EmitNeeds, emit_needs_abort_table, emit_needs_errors};
 }
+pub mod emit_noticed {}
 pub mod emit_ops {
     #[allow(unused_imports)]
     pub use super::{precedence, unary_op, pointing, jumps};
@@ -4452,7 +4479,7 @@ pub mod names {
 }
 pub mod node_numbers {
     #[allow(unused_imports)]
-    pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again, NodeNumbersItemAgain, node_numbers_item_again};
+    pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again, NodeNumbersItemAgain, node_numbers_item_again, node_numbers_moved};
 }
 pub mod one_variant {
     #[allow(unused_imports)]
@@ -4916,4 +4943,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "772e4bac486d5cc553f8ad1fe1636633008a1e8ebe3b4ea51644c94b7906e67f";
+pub const LOWERED_DIGEST: &str = "ec9812fea8786000e8a0884eb137deeac69a058b05e140acc6f4baee562e4904";
