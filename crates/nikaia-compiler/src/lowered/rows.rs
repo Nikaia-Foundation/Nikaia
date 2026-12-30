@@ -342,27 +342,27 @@ pub(crate) async fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::err
     let mut short = Rows::new();
     short.append(rows_try(RowKind::Use, 0u32));
     short.append(rows_try(RowKind::Call, 2u32));
-    let got = rows_said(&mut async || { let __nikaia_done = { (match short.settle() { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match short.settle() { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "row 1 says it has 2 parts, and only 1 stand before it") { nikaia_std::abort::assertion_failed("assert(got == \"row 1 says it has 2 parts, and only 1 stand before it\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     let mut left = Rows::new();
     left.append(rows_try(RowKind::Use, 0u32));
     left.append(rows_try(RowKind::Use, 0u32));
     left.append(rows_try(RowKind::Block, 1u32));
-    let got = rows_said(&mut async || { let __nikaia_done = { (match left.settle() { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match left.settle() { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "row 0 is a part of no other row") { nikaia_std::abort::assertion_failed("assert(got == \"row 0 is a part of no other row\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     let mut rows = Rows::new();
-    let got = rows_said(&mut async || { let __nikaia_done = { (match rows.settle() { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match rows.settle() { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "no row was appended from row 0 on") { nikaia_std::abort::assertion_failed("assert(got == \"no row was appended from row 0 on\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     rows.append(rows_try(RowKind::Use, 0u32));
     (match rows.settle() { __nikaia_result => __nikaia_result? });
-    let got = rows_said(&mut async || { let __nikaia_done = { (match rows.cut(0) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match rows.cut(0) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "row 0 is settled and cannot be taken back") { nikaia_std::abort::assertion_failed("assert(got == \"row 0 is settled and cannot be taken back\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match rows.row(1) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match rows.row(1) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "there is no settled row 1") { nikaia_std::abort::assertion_failed("assert(got == \"there is no settled row 1\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     Ok(())
 }
 
-pub(crate) async fn rows_said(run: &mut impl ::core::ops::AsyncFnMut() -> Result<(), std::boxed::Box<dyn std::error::Error>>) -> String {
+pub(crate) async fn rows_said(run: impl ::core::ops::AsyncFnOnce() -> Result<(), std::boxed::Box<dyn std::error::Error>>) -> String {
     match run().await { __nikaia_result => match __nikaia_result {
         Ok(_) => {},
         Err(error) => {

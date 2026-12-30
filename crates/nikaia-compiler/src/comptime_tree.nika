@@ -240,6 +240,7 @@ fn comptime_turn_function(
 			mutable: false,
 			is_ref: false,
 			keep: false,
+			once: false,
 			is_comptime: false,
 			maybe_comptime: false,
 			from_param: null,

@@ -318,6 +318,7 @@ signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
 
 [fn."compiler::DefectsTally::one"]
 sync = "inferred"
+once = ["ask"]
 locks = "?"
 panics = true
 reaches = ["readiness", "tasks", "timers"]
@@ -352,6 +353,7 @@ signature = "(input: ?) -> Vec[compiler::SelfHostingLet]"
 [fn."compiler::defects_apply"]
 pub = true
 sync = true
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64 sync, x: i64) -> i64"
@@ -668,6 +670,7 @@ signature = "(xs: ref Vec[i64]) -> i64"
 
 [fn."compiler::defects_through"]
 sync = "inferred"
+once = ["read"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["xs: borrowed", "read: borrowed"]
@@ -1060,6 +1063,7 @@ signature = "(f: fn(i64) -> i64) -> i64"
 
 [fn."functions::function_types_ask"]
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(ref String) -> i64 sync) -> i64"
@@ -1078,6 +1082,7 @@ signature = "(mut xs: Vec[i64])"
 
 [fn."functions::function_types_has"]
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 views = ["s: borrowed"]
@@ -1122,6 +1127,7 @@ signature = "(n: i64) -> fn(i64) -> i64 sync"
 
 [fn."functions::kept_functions_apply"]
 sync = "inferred"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64 sync, x: i64) -> i64"
@@ -1207,6 +1213,7 @@ signature = "(w: String) -> i64"
 
 [fn."functions::shadowed_callee_apply"]
 sync = "inferred"
+once = ["shadowed_callee_twice"]
 panics = true
 touches = []
 signature = "(shadowed_callee_twice: fn(i64) -> i64 sync) -> i64"
@@ -1222,6 +1229,7 @@ signature = "(a: i64, b: i64, c: i64) -> i64"
 
 [fn."functions::sync_of_a_lambda_apply"]
 sync = "sync(f)"
+once = ["f"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64, x: i64) -> i64"

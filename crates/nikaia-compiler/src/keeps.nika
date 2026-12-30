@@ -5729,6 +5729,7 @@ pub fn keeps_infer(
 	keeps_rebuilds(ledger, units)
 	keeps_lands(ledger, units)
 	keeps_held_whole(ledger, units, library, indexes, resolved, holes_of, graph, counted)
+	keeps_once(ledger, units, library, indexes)
 	return column
 }
 

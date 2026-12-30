@@ -2752,6 +2752,17 @@ mod node_numbers_lowered {
 pub use node_numbers_lowered::*;
 
 #[allow(unsafe_code)]
+mod once_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/once.rs");
+}
+#[allow(unused_imports)]
+pub use once_lowered::*;
+
+#[allow(unsafe_code)]
 mod one_variant_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4540,6 +4551,7 @@ pub mod node_numbers {
     #[allow(unused_imports)]
     pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again, NodeNumbersItemAgain, node_numbers_item_again, node_numbers_moved};
 }
+pub mod once {}
 pub mod one_variant {
     #[allow(unused_imports)]
     pub use super::{OvRefusal, ov_expand};
@@ -5024,4 +5036,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "805b116293812211921debe98559838f90eb0136ed889a0a40dd2dec9896304a";
+pub const LOWERED_DIGEST: &str = "5b5801a12d8a2554cc0f53a37ba354e1519048e2952cbc798e9dd8f2c72fe004";

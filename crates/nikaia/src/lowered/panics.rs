@@ -335,7 +335,7 @@ pub(crate) fn panics_kept_holds(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, 
     let unit = *(&package.walking[(at) as usize]);
     let mut comptimes = panics_comptimes(unit, facts);
     let results = &kept.comptimes.outside.results;
-    if compiler::outside_alike_where_named(results, &comptimes.outside.results, &comptimes.method_callees, &mut || { panics_words(unit) }) { comptimes.outside.results = results.copy_owned(); }
+    if compiler::outside_alike_where_named(results, &comptimes.outside.results, &comptimes.method_callees, || { panics_words(unit) }) { comptimes.outside.results = results.copy_owned(); }
     panics_claims(facts) == kept.claims && comptimes == kept.comptimes
 }
 

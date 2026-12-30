@@ -274,9 +274,9 @@ pub(crate) fn whole_type(ty: Option<&Type>, words: &winnow_grammar::InternerCont
     t.generics.is_empty() && is_whole_number(words.resolve(t.name))
 }
 
-pub(crate) fn may_throw(call: &Expr, in_throwing: bool, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
+pub(crate) fn may_throw(call: &Expr, in_throwing: bool, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> bool {
     if !in_throwing { return false; }
-    let name = match thrower_named(call, words, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let name = match thrower_named(call, words, unaliased) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let function = free_function(program, words, &name);
     if function.is_some() {
         let found = match function { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -297,7 +297,7 @@ pub(crate) fn fails_by_the_program(fails_with: &[String]) -> bool {
     false
 }
 
-pub(crate) fn thrower_named(call: &Expr, words: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
+pub(crate) fn thrower_named(call: &Expr, words: &winnow_grammar::InternerContext, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<String> {
     match call {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
@@ -1084,7 +1084,7 @@ pub(crate) fn prover_start(value: &Expr, tainted: &collections::BTreeSet<String>
             if args.is_empty() && words.resolve(method) == "path" {
                 let base = prover_root_base(receiver);
                 if raw_sink_scratch(base, words) { return Some(-1); }
-                if raw_sink_anywhere(base, words, &mut |e| { String::from("") }) {
+                if raw_sink_anywhere(base, words, |e| { String::from("") }) {
                     let mut joins: Vec<Expr> = vec![];
                     proof_root_base(receiver, words, &mut joins);
                     if joins.is_empty() { return Some(-1); }
@@ -1525,7 +1525,7 @@ impl OutsideProof {
         let mut joins: Vec<Expr> = vec![];
         let base = proof_root_base(&receiver, words, &mut joins);
         if raw_sink_scratch(&base, words) { return true; }
-        if raw_sink_anywhere(&base, words, &mut |e| { String::from("") }) {
+        if raw_sink_anywhere(&base, words, |e| { String::from("") }) {
             if joins.is_empty() { return true; }
             return self.operand_proved(unsafe { nikaia_std::proven::read(&joins, (0) as usize) }, outside, words);
         }

@@ -34,7 +34,7 @@ pub(crate) fn buckets_for(cap: i64, size: i64) -> i64 {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn hash_with<T>(hasher: &mut impl ::core::ops::FnMut(&T) -> u64, element: &T) -> u64 { hasher(element) }
+pub(crate) fn hash_with<T>(hasher: impl ::core::ops::FnOnce(&T) -> u64, element: &T) -> u64 { hasher(element) }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapTable<T> {

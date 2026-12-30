@@ -1237,6 +1237,10 @@ pub struct CheckCodeArg {
 	/// Whether the callee's ledger entry says it runs `param` from tasks at
 	/// once (`FnContract.at_once`): a callee in another file or package.
 	pub at_once: bool,
+	/// Whether the callee runs `param` at most once (ADR-lambdas-v2 D2).
+	pub once: bool,
+	/// Whether the argument is a parameter `caller` runs at most once.
+	pub once_here: bool,
 	pub span: Span,
 }
 

@@ -21,7 +21,7 @@ pub(crate) fn ld_variant_named(ledger: &Ledger, library: &Ledger, name: &str, wo
     None
 }
 
-pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext, ty: &Ty, argument: &Expr, computed: &mut impl ::core::ops::FnMut(&Ty, &Expr) -> Option<String>) -> Option<String> {
+pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext, ty: &Ty, argument: &Expr, computed: impl ::core::ops::FnOnce(&Ty, &Expr) -> Option<String>) -> Option<String> {
     if a_literal(argument) { return Some(default_text(argument)); }
     match argument {
         Expr::Variable(word, _) => {
@@ -95,7 +95,7 @@ pub(crate) fn ld_columns(ledger: &Ledger) -> Vec<String> {
     out
 }
 
-pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: &mut impl ::core::ops::FnMut(&Ledger) -> ResultPackage, sources: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<ResultSource>, stored: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<PlacesStored>) {
+pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: impl ::core::ops::FnOnce(&Ledger) -> ResultPackage, sources: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<ResultSource>, stored: &mut impl ::core::ops::FnMut(i64, &Ledger, &ResultPackage) -> Vec<PlacesStored>) {
     let shared = package(&ledger);
     let mut before = ld_columns(&ledger);
     for round in 0..8 {

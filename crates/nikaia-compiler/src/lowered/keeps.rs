@@ -1618,7 +1618,7 @@ pub(crate) fn method_keys_of(methods: &MethodIndex, method: &str, owner: Option<
 
 pub(crate) fn has_position(contract: &FnContract, at: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
-    ((at) as usize) < signature.params.len()
+    at < signature.params.len() as i64
 }
 
 pub(crate) fn takes_self(contract: &FnContract) -> bool {
@@ -2798,7 +2798,7 @@ pub fn keeps_unit_bodies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
     out
 }
 
-pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>, bodies_of: &mut impl ::core::ops::FnMut(&Ledger, &MethodIndex, &MethodIndex) -> Vec<Vec<Vec<Option<KeepsFound>>>>) -> KeepsColumn {
+pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>, bodies_of: impl ::core::ops::FnOnce(&Ledger, &MethodIndex, &MethodIndex) -> Vec<Vec<Vec<Option<KeepsFound>>>>) -> KeepsColumn {
     let own_methods = method_index(&ledger);
     let library_methods = method_index(library);
     let indexes = KeepsIndexes { own: &own_methods, library: &library_methods };
@@ -2935,7 +2935,8 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
     keeps_copies_run(ledger, units);
     keeps_rebuilds(ledger, units);
     keeps_lands(ledger, units);
-    keeps_held_whole(ledger, units, library, &indexes, resolved, &mut *holes_of, &graph, &counted);
+    keeps_held_whole(ledger, units, library, &indexes, resolved, &mut *holes_of, &graph, &counted); ::core::mem::drop(counted);
+    keeps_once(ledger, units, library, &indexes);
     column
 }
 

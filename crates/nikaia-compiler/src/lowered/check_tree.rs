@@ -549,7 +549,7 @@ pub(crate) fn check_tree_receiver<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &
 
 pub(crate) fn check_tree_args<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &CheckTreeParent, args: &[FnArg]) {
     for arg in args.iter() {
-        let here = walk.other(up, "args", "FnArg", Some(&walk.text(arg.name)), (check_tree_more(vec![check_tree_mark("mutable", arg.mutable), check_tree_mark("is_ref", arg.is_ref), check_tree_mark("keep", arg.keep), check_tree_mark("is_comptime", arg.is_comptime), check_tree_mark("maybe_comptime", arg.maybe_comptime), check_tree_word(&walk, "from_param", arg.from_param)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (check_tree_place(&arg.span)).as_ref());
+        let here = walk.other(up, "args", "FnArg", Some(&walk.text(arg.name)), (check_tree_more(vec![check_tree_mark("mutable", arg.mutable), check_tree_mark("is_ref", arg.is_ref), check_tree_mark("keep", arg.keep), check_tree_mark("once", arg.once), check_tree_mark("is_comptime", arg.is_comptime), check_tree_mark("maybe_comptime", arg.maybe_comptime), check_tree_word(&walk, "from_param", arg.from_param)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (check_tree_place(&arg.span)).as_ref());
         check_tree_type(walk, &here, "ty", &arg.ty);
         check_tree_attributes(walk, &here, &arg.attributes);
     }

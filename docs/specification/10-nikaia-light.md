@@ -2811,7 +2811,8 @@ trait Scoped {
 
 A call through a bound reads the word, and every impl is held to it: one whose
 body makes the parameter *many* is refused with `NK2738`. `once` before a
-parameter of a function with a body is refused, and so is `once` beside `keep`.
+parameter of a function with a body is refused with `NK2739`, and so is `once`
+beside `keep` or before a parameter that takes no function.
 Everywhere else `once` is an ordinary name.
 
 ### 5.5. `main`'s Parameters Are the Command Line

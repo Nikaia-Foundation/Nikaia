@@ -874,7 +874,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             Some(ref set) => { if set.needles() <= 3 { return self.generate_scan(set); } },
             None => { },
         }
-        let p = self.with_covering(false, &mut |c| { (*c).generate_parser_expr(terminator, is_lexical, true) });
+        let p = self.with_covering(false, |c| { (*c).generate_parser_expr(terminator, is_lexical, true) });
         q("
 			::winnow::Parser::take(::winnow::combinator::repeat::<_, _, (), _, _>(0.., (
 				::winnow::combinator::not(::winnow::combinator::peek(#p)),
@@ -1012,7 +1012,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             return q("(|__wgl_i: &mut #input_ty| #fn_name(__wgl_i, #args))", &vec![(String::from("input_ty"), input_ty), (String::from("fn_name"), fn_name), (String::from("args"), joined(&arg_exprs, ","))]);
         }
         let covering = self.covering && args.is_empty();
-        self.with_covering(covering, &mut |c| { (*c).builtin_call_parser(rule_path, &name_str, call_generics, args, is_lexical) })
+        self.with_covering(covering, |c| { (*c).builtin_call_parser(rule_path, &name_str, call_generics, args, is_lexical) })
     }
     pub(crate) fn inline_template_call(&mut self, target_rule: &Rule, call_generics: &[Vec<Tok>], args: &[Argument], is_lexical: bool) -> Vec<Tok> {
         let input_ty = self.input_ty();
@@ -1067,7 +1067,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let ret_type = ty_toks(&replace_type(&target_rule.return_type, &type_subst));
         let combined_lexical = is_lexical || target_rule.is_lexical || target_rule.name == "WS";
         let covering = self.covering && !fails_late(target_rule);
-        let body = self.with_covering(covering, &mut |c| { (*c).generate_variants_body(&inlined_variants, &ret_type, combined_lexical, true, (target_rule.label).as_deref()) });
+        let body = self.with_covering(covering, |c| { (*c).generate_variants_body(&inlined_variants, &ret_type, combined_lexical, true, (target_rule.label).as_deref()) });
         let inner_err_type = q("::winnow::error::ErrMode<__WgEr>", &vec![]);
         q("
 			(|input: &mut #input_ty| -> ::winnow::Result<#ret_type, #inner_err_type> {
@@ -1480,17 +1480,17 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 let commit = ident(&if self.generic_ctx { "commit" } else { "recorded_commit" });
                 return q("(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::#commit(__wgl_i))", &vec![(String::from("input_ty"), input_ty), (String::from("commit"), commit)]);
             },
-            ModelPattern::Recover(_, body, sync_, make) => { let body = nikaia_std::boxed::open(body); let sync_ = nikaia_std::boxed::open(sync_); return self.with_covering(false, &mut |c| { (*c).recover_parser(body, sync_, (make).as_ref().map(|__nikaia_run| &__nikaia_run[..]), is_lexical) }) },
+            ModelPattern::Recover(_, body, sync_, make) => { let body = nikaia_std::boxed::open(body); let sync_ = nikaia_std::boxed::open(sync_); return self.with_covering(false, |c| { (*c).recover_parser(body, sync_, (make).as_ref().map(|__nikaia_run| &__nikaia_run[..]), is_lexical) }) },
             ModelPattern::Peek(inner, _) => {
                 let inner = nikaia_std::boxed::open(inner);
-                let p = self.with_covering(false, &mut |c| { (*c).generate_parser_expr(inner, is_lexical, is_discarded) });
+                let p = self.with_covering(false, |c| { (*c).generate_parser_expr(inner, is_lexical, is_discarded) });
                 return q("
 					::winnow_grammar::rt::lookahead(::winnow::combinator::peek(#p))
 				", &vec![(String::from("p"), p)]);
             },
             ModelPattern::Not(inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                let p = self.with_covering(false, &mut |c| { (*c).generate_parser_expr(inner, is_lexical, true) });
+                let p = self.with_covering(false, |c| { (*c).generate_parser_expr(inner, is_lexical, true) });
                 return q("
 					::winnow_grammar::rt::lookahead(::winnow::combinator::not(#p))
 				", &vec![(String::from("p"), p)]);

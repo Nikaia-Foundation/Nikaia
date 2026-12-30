@@ -594,6 +594,8 @@ fn check_core_call_code_args(
 		let changes: String = (state.facts.changing_lambdas.get(node) ?? "").clone()
 		let runs: Vec[String] = state.facts.lambda_runs.get(node)?.clone() ?? []
 		let at_once = contract.at_once.contains(param)
+		let once = contract.once.contains(param)
+		let once_here = check_core_call_runs_once(world, caller, handed)
 		state.code_args.push(CheckCodeArg {
 			caller: caller.clone(),
 			callee: seen.clone(),
@@ -606,6 +608,8 @@ fn check_core_call_code_args(
 			bound: bound_code,
 			item: item,
 			at_once: at_once,
+			once: once,
+			once_here: once_here,
 			span: check_span_at(world, arg, span),
 		})
 	}
@@ -672,9 +676,17 @@ fn check_core_call_std_code_args(
 			bound: false,
 			item: false,
 			at_once: false,
+			once: contract.once.contains(param),
+			once_here: check_core_call_runs_once(world, caller, state.code_origin(named)),
 			span: check_span_at(world, arg, span),
 		})
 	}
+}
+
+// Whether `caller` runs its parameter of code `param` at most once.
+fn check_core_call_runs_once(world: ref CheckWorld, caller: String, param: String) -> bool sync {
+	let contract = world.own.functions.get(caller) ?? return false
+	return contract.once.contains(param)
 }
 
 // **A parameter of the function walked, not a `let` that hides one**: code

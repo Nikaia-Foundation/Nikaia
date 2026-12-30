@@ -10,9 +10,9 @@ pub fn touch_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &c
     compiler::touches_infer(ledger, &views, library, resolved, &mut |unit, expr| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(unit)]), expr)) });
 }
 
-pub fn keeps_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, bodies_of: &mut impl ::core::ops::FnMut(&compiler::Ledger, &compiler::MethodIndex, &compiler::MethodIndex) -> Vec<Vec<Vec<Option<compiler::KeepsFound>>>>) -> compiler::KeepsColumn {
+pub fn keeps_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, bodies_of: impl ::core::ops::FnOnce(&compiler::Ledger, &compiler::MethodIndex, &compiler::MethodIndex) -> Vec<Vec<Vec<Option<compiler::KeepsFound>>>>) -> compiler::KeepsColumn {
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    compiler::keeps_infer(ledger, &views, library, resolved, &mut |unit, expr| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(unit)]), expr)) }, &mut *bodies_of)
+    compiler::keeps_infer(ledger, &views, library, resolved, &mut |unit, expr| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(unit)]), expr)) }, bodies_of)
 }
 
 pub fn keeps_unit_bodies(parsed: &Parsed, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>) -> Vec<Vec<Option<compiler::KeepsFound>>> { compiler::keeps_unit_bodies(&parsed.view(), ledger, library, own_methods, library_methods, resolved, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }) }
@@ -258,13 +258,13 @@ pub fn sharing_report_beside(parsed: &Parsed, own: &compiler::Ledger, library: &
     out
 }
 
-pub fn tether_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, given_up_of: &mut impl ::core::ops::FnMut(&KeepGround, &compiler::Ledger) -> Vec<collections::BTreeMap<i64, String>>, plans_of: &mut impl ::core::ops::FnMut(&KeepGround, &compiler::Ledger) -> Vec<Vec<compiler::BufferPlan>>) {
+pub fn tether_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, given_up_of: impl ::core::ops::FnOnce(&KeepGround, &compiler::Ledger) -> Vec<collections::BTreeMap<i64, String>>, plans_of: &mut impl ::core::ops::FnMut(&KeepGround, &compiler::Ledger) -> Vec<Vec<compiler::BufferPlan>>) {
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     compiler::tether_infer(ledger, &views, library);
-    keep_infer(ledger, units, library, &mut *given_up_of, &mut *plans_of);
+    keep_infer(ledger, units, library, given_up_of, &mut *plans_of);
 }
 
-pub(crate) fn keep_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, given_up_of: &mut impl ::core::ops::FnMut(&KeepGround, &compiler::Ledger) -> Vec<collections::BTreeMap<i64, String>>, plans_of: &mut impl ::core::ops::FnMut(&KeepGround, &compiler::Ledger) -> Vec<Vec<compiler::BufferPlan>>) {
+pub(crate) fn keep_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, given_up_of: impl ::core::ops::FnOnce(&KeepGround, &compiler::Ledger) -> Vec<collections::BTreeMap<i64, String>>, plans_of: &mut impl ::core::ops::FnMut(&KeepGround, &compiler::Ledger) -> Vec<Vec<compiler::BufferPlan>>) {
     let mut ground = keep_ground(units, &ledger, library);
     ground.given_up = given_up_of(&ground, &ledger);
     for _ in 0..32 {

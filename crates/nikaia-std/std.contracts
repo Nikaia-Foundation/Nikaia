@@ -731,6 +731,7 @@ sync = true
 touches = ["stdout write"]
 locks = true
 in_nikaia = true
+once = ["body"]
 signature = "(self: ref io::Stdout, body: fn() sync throws)"
 
 # The four Rust primitives under `io::Stdout` (ADR-platform-layer-v1): the

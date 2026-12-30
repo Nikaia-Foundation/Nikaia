@@ -1490,7 +1490,7 @@ pub struct CheckFacts {
 	/// as `&mut *` (`&mut &mut *` where it is `dyn`), `3` one lowered to `Fn`
 	/// as `&mut &*`, `4` any other code `&mut` before the lambda it is written
 	/// as, `5` a lambda a `let` bound, `&mut` itself, `6` a function named, as
-	/// `4`.
+	/// `4`, `7` given away to a parameter run at most once (`FnContract.once`).
 	pub changing_code_args: collections::BTreeMap[i64, i64],
 	pub sync_functions_run_async: collections::BTreeMap[i64, i64],
 	/// A declared function that throws, named where a parameter of a

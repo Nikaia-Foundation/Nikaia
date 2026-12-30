@@ -156,15 +156,15 @@ result, `keep` on a parameter (`NK1264`) and the key `once` of `std.contracts`
 parameter as *many*, whatever every impl does.
 
 * `once` stands before a code parameter of a trait method that has no body, and
-  only there. On a function or a method with a body it is refused, and the help
-  says that it is inferred. Function types and foreign functions are not part
+  only there. On a function or a method with a body it is refused (`NK2739`),
+  and the help says that it is inferred. Function types and foreign functions are not part
   of this decision.
 * Every impl is held to it: one whose body makes the parameter *many* is
   refused with `NK2738`, which names the second call, the loop or the keeping,
   as D4 does. An impl that runs it at most once where the trait does not say
   `once` is accepted, and a call through the bound counts it as *many*.
-* `once` and `keep` on one parameter are refused together: a kept function
-  value is never once (D3).
+* `once` and `keep` on one parameter are refused together (`NK2739`): a kept
+  function value is never once (D3).
 * A call through the bound reads the trait's word. The parameter is lowered as
   `impl FnOnce` in the trait and in each impl.
 * `once` is not reserved: it is the mark only before a parameter's name in a

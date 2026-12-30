@@ -1482,6 +1482,7 @@ fn walked_params(args: ref Vec[FnArg], config: ref Vec[ConfigParam]) -> Vec[FnAr
 			mutable: false,
 			is_ref: false,
 			keep: false,
+			once: false,
 			is_comptime: false,
 			maybe_comptime: false,
 			from_param: null,

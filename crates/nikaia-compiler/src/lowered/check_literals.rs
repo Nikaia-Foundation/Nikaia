@@ -95,6 +95,20 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_literals_once_words(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], elsewhere: Option<&'static str>) {
+    for arg in args.iter() {
+        if !arg.once { continue; }
+        let parameter = world.here.text(arg.name);
+        let (title, help) = match elsewhere {
+            None => if (*arg.ty.code).is_none() || arg.ty.is_nullable { (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 42 + nikaia_std::block::room(__nikaia_f0), "`once` before `{}`, which takes no function.", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 48 + nikaia_std::block::room(__nikaia_f0), "Remove `once` before `{}`: only a function is run.", __nikaia_f0)) } else if arg.keep { (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 31 + nikaia_std::block::room(__nikaia_f0), "`{}` is marked `once` and `keep`.", __nikaia_f0), nikaia_std::block::Text::from("Write one of them: a kept function may run again after the call.")) } else { continue; },
+            Some(reason) => (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 53 + nikaia_std::block::room(__nikaia_f0), "`once` before `{}` is a word for a trait's method only.", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = reason] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Remove `once` before `{}`; {}.", __nikaia_f0, __nikaia_f1)),
+        };
+        state.findings.push(check_refusal("NK2739", &arg.span, title, vec![String::from("`once` stands before a function parameter of a trait's method, where no body shows how often it runs, and says that every `impl` runs it at most once (ADR-lambdas-v2 D6).")], Some(help)));
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_literals_parameter_words(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     let mut releases: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for item in world.here.items.iter() {
@@ -103,21 +117,39 @@ pub(crate) fn check_literals_parameter_words(state: &mut CheckState, world: &Che
             _ => { },
         }
     }
+    let inferred = "it is inferred from the body";
     for item in world.here.items.iter() {
         match &item.node {
-            Item::Fn { args, .. } => { check_literals_no_ref_word(state, world, args); },
+            Item::Fn { args, .. } => {
+                check_literals_no_ref_word(state, world, args);
+                check_literals_once_words(state, world, args, Some(inferred));
+            },
             Item::Impl { methods, .. } => {
                 for method in methods.iter() {
                     match &method.node {
-                        Item::Fn { args, .. } => { check_literals_no_ref_word(state, world, args); },
+                        Item::Fn { args, .. } => {
+                            check_literals_no_ref_word(state, world, args);
+                            check_literals_once_words(state, world, args, Some(inferred));
+                        },
                         _ => { },
                     }
                 }
             },
-            Item::Trait { methods, .. } => { for method in methods.iter() { check_literals_no_ref_word(state, world, &method.node.args); } },
-            Item::Grammar(definition) => { for rule in definition.rules.iter() { check_literals_no_ref_word(state, world, &rule.args); } },
+            Item::Trait { methods, .. } => {
+                for method in methods.iter() {
+                    check_literals_no_ref_word(state, world, &method.node.args);
+                    check_literals_once_words(state, world, &method.node.args, None);
+                }
+            },
+            Item::Grammar(definition) => {
+                for rule in definition.rules.iter() {
+                    check_literals_no_ref_word(state, world, &rule.args);
+                    check_literals_once_words(state, world, &rule.args, Some("a rule is no trait's method"));
+                }
+            },
             Item::Extern { declarations, .. } => {
                 for declared in declarations.iter() {
+                    check_literals_once_words(state, world, &declared.node.args, Some("foreign code gets a plain function pointer"));
                     check_literals_declared_words(state, world, &releases, &declared.node);
                     check_literals_result_clauses(state, world, &releases, declarations, declared);
                 }

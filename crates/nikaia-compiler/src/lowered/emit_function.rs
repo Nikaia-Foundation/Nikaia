@@ -945,6 +945,10 @@ impl EmitState {
                             let bound = nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("impl "), || "").to_string());
                             spelled = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 4 + nikaia_std::block::room(__nikaia_f0), "dyn {}", __nikaia_f0);
                         }
+                        if runs && (*ty.code).is_some() && !ty.is_nullable && !on_a_cycle && self.emit_fn_code_once(&key, &pname) {
+                            spelled = emit_fn_code_that_runs_once(&spelled);
+                            reference = String::from("");
+                        }
                         if runs && (*ty.code).is_some() && !ty.is_nullable && reference.starts_with('&') && !reference.contains("mut") && !self.emit_fn_code_at_once(&key, &pname) {
                             spelled = emit_fn_code_that_changes(&spelled);
                             reference = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reference] 4 + nikaia_std::block::room(__nikaia_f0), "{}mut ", __nikaia_f0);
@@ -1990,6 +1994,10 @@ impl EmitState {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::list::contains(&contract.at_once, &param)
     }
+    pub(crate) fn emit_fn_code_once(&self, key: &str, param: &str) -> bool {
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        nikaia_std::list::contains(&contract.once, &param)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -2081,18 +2089,22 @@ pub(crate) fn emit_fn_code_that_crosses(spelled: &str) -> String {
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spelled] 42 + nikaia_std::block::room(__nikaia_f0), "({} + std::marker::Send + std::marker::Sync)", __nikaia_f0)
 }
 
-pub(crate) fn emit_fn_code_that_changes(spelled: &str) -> String {
+pub(crate) fn emit_fn_code_that_changes(spelled: &str) -> String { emit_fn_code_as(spelled, "FnMut") }
+
+pub(crate) fn emit_fn_code_that_runs_once(spelled: &str) -> String { emit_fn_code_as(spelled, "FnOnce") }
+
+pub(crate) fn emit_fn_code_as(spelled: &str, kind: &str) -> String {
     let async_at = nikaia_std::text::find_first(&spelled, &"AsyncFn(");
     if async_at.is_some() {
         let at = match async_at { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(spelled.to_string()) };
         let before = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&spelled, 0, __nikaia_at) } };
         let after = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&spelled, __nikaia_at) } };
-        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = after] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}AsyncFnMut({}", __nikaia_f0, __nikaia_f1);
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = kind, __nikaia_f2 = after] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}Async{}({}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
     }
     let at = match nikaia_std::text::find_first(&spelled, &"Fn(") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(spelled.to_string()) };
     let before = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&spelled, 0, __nikaia_at) } };
     let after = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&spelled, __nikaia_at) } };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = after] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}FnMut({}", __nikaia_f0, __nikaia_f1)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = kind, __nikaia_f2 = after] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}({}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 pub(crate) fn emit_fn_a_match_by_value(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {

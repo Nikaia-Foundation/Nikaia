@@ -2020,6 +2020,16 @@ impl EmitState {
 							let bound = (spelled.strip_prefix("impl ") ?? "").clone()
 							spelled = f"dyn {bound}"
 						}
+						// **Code run at most once is given to the function**
+						// (ADR-lambdas-v2 D2): `impl FnOnce`.
+						if runs
+							&& ty.code != null
+							&& !ty.is_nullable
+							&& !on_a_cycle
+							&& self.emit_fn_code_once(key, pname) {
+							spelled = emit_fn_code_that_runs_once(spelled)
+							reference = ""
+						}
 						// **Code run one call at a time changes what it
 						// captures** (ADR-views-v5 D17), whoever calls:
 						// `&mut impl FnMut`, `&mut impl AsyncFnMut`. Code run
@@ -4010,9 +4020,6 @@ pub fn emit_may_hold_a_view(
 	return true
 }
 
-/// **The trait of code that may change what it captures** (ADR-views-v5 D17):
-/// `impl Fn(..)` is `impl FnMut(..)`, `impl AsyncFn(..)` `impl AsyncFnMut(..)`,
-/// and the same behind `dyn` or `for<'call>`.
 impl EmitState {
 	/// **Whether a function runs its parameter of code `param` from tasks at
 	/// once** (ADR-views-v5 D17): the file's own walk, or the function's ledger
@@ -4023,6 +4030,13 @@ impl EmitState {
 		}
 		let contract = self.own_contracts.functions.get(key) ?? return false
 		return contract.at_once.contains(param)
+	}
+
+	/// **Whether a function runs its parameter of code `param` at most once**
+	/// (ADR-lambdas-v2 D2): it takes the code whole, as `impl FnOnce`.
+	fn emit_fn_code_once(ref self, key: String, param: String) -> bool {
+		let contract = self.own_contracts.functions.get(key) ?? return false
+		return contract.once.contains(param)
 	}
 }
 
@@ -4164,18 +4178,31 @@ fn emit_fn_code_that_crosses(spelled: String) -> String {
 	return f"({spelled} + std::marker::Send + std::marker::Sync)"
 }
 
+/// **The trait of code that may change what it captures** (ADR-views-v5 D17):
+/// `impl Fn(..)` is `impl FnMut(..)`, `impl AsyncFn(..)` `impl AsyncFnMut(..)`,
+/// and the same behind `dyn` or `for<'call>`.
 fn emit_fn_code_that_changes(spelled: String) -> String {
+	return emit_fn_code_as(spelled, "FnMut")
+}
+
+/// **The trait of code run at most once** (ADR-lambdas-v2 D2), which may give
+/// away what it captures: `impl FnOnce(..)`, `impl AsyncFnOnce(..)`.
+fn emit_fn_code_that_runs_once(spelled: String) -> String {
+	return emit_fn_code_as(spelled, "FnOnce")
+}
+
+fn emit_fn_code_as(spelled: String, kind: String) -> String {
 	let async_at = spelled.find("AsyncFn(")
 	if async_at != null {
 		let at = async_at ?? return spelled.clone()
 		let before = spelled.before(at.start)
 		let after = spelled.after(at.end)
-		return f"{before}AsyncFnMut({after}"
+		return f"{before}Async{kind}({after}"
 	}
 	let at = spelled.find("Fn(") ?? return spelled.clone()
 	let before = spelled.before(at.start)
 	let after = spelled.after(at.end)
-	return f"{before}FnMut({after}"
+	return f"{before}{kind}({after}"
 }
 
 /// **A `text::Match` taken by value has a lifetime of its own** (#3166): below

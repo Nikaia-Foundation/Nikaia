@@ -305,7 +305,9 @@ pub(crate) fn check_core_call_code_args(state: &mut CheckState, world: &CheckWor
             None => None,
         }, || vec![].into());
         let at_once = nikaia_std::list::contains(&contract.at_once, &param);
-        state.code_args.push(CheckCodeArg { caller: nikaia_std::block::Text::from(caller.to_string()), callee: nikaia_std::block::Text::from(seen.to_string()), param: nikaia_std::block::Text::from(param.to_string()), node, lambda, changes, runs, handed, bound: bound_code, item, at_once, span: check_span_at(world, arg, span) });
+        let once = nikaia_std::list::contains(&contract.once, &param);
+        let once_here = check_core_call_runs_once(world, &caller, &handed);
+        state.code_args.push(CheckCodeArg { caller: nikaia_std::block::Text::from(caller.to_string()), callee: nikaia_std::block::Text::from(seen.to_string()), param: nikaia_std::block::Text::from(param.to_string()), node, lambda, changes, runs, handed, bound: bound_code, item, at_once, once, once_here, span: check_span_at(world, arg, span) });
     }
 }
 
@@ -336,8 +338,15 @@ pub(crate) fn check_core_call_std_code_args(state: &mut CheckState, world: &Chec
         if !state.run_code.contains(nikaia_std::index::as_text(&named)) { continue; }
         state.a_code_parameter_named(&named);
         if !check_core_call_a_parameter(&state, &named) { continue; }
-        state.code_args.push(CheckCodeArg { caller: nikaia_std::block::Text::from(caller.to_string()), callee: nikaia_std::block::Text::from(key.to_string()), param: nikaia_std::block::Text::from(param.to_string()), node: id_of(arg) as i64, lambda: false, changes: String::from(""), runs: vec![], handed: state.code_origin(&named), bound: false, item: false, at_once: false, span: check_span_at(world, arg, span) });
+        state.code_args.push(CheckCodeArg { caller: nikaia_std::block::Text::from(caller.to_string()), callee: nikaia_std::block::Text::from(key.to_string()), param: nikaia_std::block::Text::from(param.to_string()), node: id_of(arg) as i64, lambda: false, changes: String::from(""), runs: vec![], handed: state.code_origin(&named), bound: false, item: false, at_once: false, once: nikaia_std::list::contains(&contract.once, &param), once_here: check_core_call_runs_once(world, &caller, &state.code_origin(&named)), span: check_span_at(world, arg, span) });
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_runs_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, caller: &str, param: &str) -> bool {
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&caller)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    nikaia_std::list::contains(&contract.once, &param)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

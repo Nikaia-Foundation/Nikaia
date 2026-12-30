@@ -1792,9 +1792,16 @@ impl EmitState {
 				if walk_runs
 					&& reference == "&"
 					&& !arg.ty.is_nullable
+					&& !arg.once
 					&& !self.emit_fn_code_at_once(key, emit_text(world, arg.name)) {
 					written = emit_fn_code_that_changes(written)
 					reference = "&mut "
+				}
+				// **Run at most once, it is given to the impl**
+				// (ADR-lambdas-v2 D6): `impl FnOnce`.
+				if walk_runs && !arg.ty.is_nullable && arg.once {
+					written = emit_fn_code_that_runs_once(written)
+					reference = ""
 				}
 				// **Run from tasks at once, it is shared between threads**
 				// where user code overlaps, as the impls' is (ADR-292 D6).

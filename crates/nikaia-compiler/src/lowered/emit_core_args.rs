@@ -755,7 +755,7 @@ impl EmitState {
         let mut lend = self.a_reflected_read(world, &walk, arg) && self.a_slot_lends(callee, i) || self.facts.lent_args.contains(&node) && !walk.owned_arguments.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node));
         if lent_path && !emit_arg_names_a_place(arg) { lend = false; }
         let mut changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
-        if changing_code > 0 && self.facts.fitted_run_code.contains_key(&node) { changing_code = 4; }
+        if changing_code == 7 { lend = false; } else if changing_code > 0 && self.facts.fitted_run_code.contains_key(&node) { changing_code = 4; }
         if changing_code == 3 { out.push("&mut &*"); } else if changing_code == 4 || changing_code == 6 {
             out.push("&mut ");
             lend = false;
@@ -831,8 +831,8 @@ impl EmitState {
         }
         if lent_option || lent_wide { lend = false; }
         if has_how { lend = false; }
-        if !lend && !change && !self.emit_arg_calls_itself(&scope.function, callee) && self.emit_arg_code_handed_on(world, &scope.function, callee, i, arg) { lend = true; }
-        if !lend && !change && walk.dyn_code && !self.emit_arg_calls_itself(&walk.keep_function, callee) && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { lend = true; }
+        if !lend && !change && changing_code != 7 && !self.emit_arg_calls_itself(&scope.function, callee) && self.emit_arg_code_handed_on(world, &scope.function, callee, i, arg) { lend = true; }
+        if !lend && !change && changing_code != 7 && walk.dyn_code && !self.emit_arg_calls_itself(&walk.keep_function, callee) && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { lend = true; }
         if emit_arg_is_null(arg) && has_how {
             out.push("None");
             out.push(&after);
@@ -1100,7 +1100,8 @@ impl EmitState {
             let open = if run.wraps { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result()] 5 + nikaia_std::block::room(__nikaia_f0), "{}::Ok(", __nikaia_f0) } else { String::from("") };
             let awaited = if run.awaits { ".await" } else { "" };
             let shut = if run.wraps { ")" } else { "" };
-            if run.pauses && !out.buf.ends_with('&') && !out.buf.ends_with("&mut ") { out.push("&"); }
+            let once = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0) == 7;
+            if run.pauses && !once && !out.buf.ends_with('&') && !out.buf.ends_with("&mut ") { out.push("&"); }
             let a_place = matches!(arg, Expr::Variable(_, _) | Expr::Field { .. });
             if host.overlaps_user_code() || !run.pauses || !a_place {
                 let head = if run.pauses { "async move" } else { "move" };
