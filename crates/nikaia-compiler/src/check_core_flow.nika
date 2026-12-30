@@ -444,6 +444,11 @@ fn check_core_flow_meet(
 	if at_null != null {
 		return at_null ?? Ty::Unknown
 	}
+	// **A run of `Bytes` lent beside a cut of it is a view, as the cut is**
+	// (ADR-views-v5 D23, D35, #6264).
+	if state.a_lent_bytes_choice(world, expr) {
+		return Ty::Named { name: "Bytes", args: [], view: true }
+	}
 	// **Tuples with a `null` in one meet at a `T?` there** (#1164).
 	let met_tuples = state.tuples_meet_at_null(world, arms)
 	let mut met: Vec[CheckArm] = []

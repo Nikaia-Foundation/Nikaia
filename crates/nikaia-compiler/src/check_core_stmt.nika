@@ -3114,11 +3114,13 @@ fn check_core_stmt_let[H: CheckHost](
 	// is: nothing is handed over, so nothing is copied. Kept, it is a view
 	// (`NK1102`, `NK1104`), as the cut is. **So is a `let mut` given only
 	// further cuts of the run** (#6147), and read only in place.
+	// **So is one bound to an `if` or `match` between such runs** (#6264).
 	let lent_cut = !bytes_view
 		&& ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
-		&& state.a_cut_of_a_lent_bytes(world, value)
+		&& (state.a_cut_of_a_lent_bytes(world, value)
+				|| state.a_lent_bytes_choice_bound(world, value, world.words.resolve(names[0])))
 		&& (!mutable || state.a_name_only_cut_on(world, world.words.resolve(names[0])))
 	let mut moved_out = false
 	let mut handing_refused = false
@@ -3169,6 +3171,7 @@ fn check_core_stmt_let[H: CheckHost](
 	})
 	let choosing = over_part == 0
 		&& !bytes_view
+		&& !lent_cut
 		&& !lent_by_arms
 		&& names.len() == 1
 		&& shape.len() == 0

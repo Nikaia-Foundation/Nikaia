@@ -1,9 +1,0 @@
-// Known defect: An `if` or `match` between a `Bytes` and a cut of it is refused by rustc (NK1343) (#6264)
-fn head(b: Bytes, n: i64) -> i64 {
-	let seq = if b.len() < n { b } else { b[..<n] }
-	return seq.len()
-}
-
-fn main() throws {
-	println(f"{head("abc".bytes, 2)} {head("abc".bytes, 5)}")
-}

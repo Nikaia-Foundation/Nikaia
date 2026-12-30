@@ -2308,6 +2308,56 @@ impl CheckState {
 		}
 	}
 
+	/// Whether every value the `if` or `match` `value` comes to is a run of
+	/// `Bytes` lent to this function, whole or cut (ADR-views-v5 D23, D35,
+	/// #6264): each arm is a view of the run, so the choice is one.
+	fn a_lent_bytes_choice(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		if !is_a_choice(value) {
+			return false
+		}
+		let leaves = self.value_leaves(world, value)
+		return leaves.len() > 0
+			&& leaves.iter().all(fn(leaf) {
+				self.a_cut_of_a_lent_bytes(world, leaf)
+					|| self.a_lent_cut_name(world, leaf)
+					|| (self.a_lent_bytes_parameter(world, leaf)
+							&& !self.keeps_the_parameter(world, leaf))
+			})
+	}
+
+	/// Whether this function keeps the parameter `value` names, as its
+	/// contract says: it is handed over to it, so it is no run lent.
+	fn keeps_the_parameter(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let name = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let current: String = self.current?.clone() ?? return false
+		let c = world.own.functions.get(current) ?? return false
+		return c.keeps.contains(name)
+	}
+
+	/// **A choice a `let` binds to `name` stays a view of the runs lent**
+	/// (ADR-views-v5 D23, #6264): the name is only read, or this function's
+	/// result points into a parameter. Kept otherwise, it is a `Bytes` of its
+	/// own.
+	fn a_lent_bytes_choice_bound(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		name: String,
+	) -> bool sync {
+		if !self.a_lent_bytes_choice(world, value) {
+			return false
+		}
+		if !self.flow.kept_names.contains(name) {
+			return true
+		}
+		let current: String = self.current?.clone() ?? return false
+		let c = world.own.functions.get(current) ?? return false
+		return c.borrows.len() > 0
+	}
+
 	/// Whether `value` names a `Bytes` parameter of this function that it
 	/// neither changes nor keeps: lent, a `&[u8]` below, with no owner to
 	/// count (as `emit_cut_has_an_owner` reads the ledger).
