@@ -1,0 +1,62 @@
+// A `use` names a directory of a dependency by its path, and its last segment
+// is the name in front of what it holds (ADR-286 D42): a function, a type, a
+// constant, an error in a `match`, a directory directly under `src/`, and the
+// same from a directory of the app. No `use lib` stands beside it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn copied(tmp: String) -> String throws {
+	let dir = f"{tmp}/dependency_paths"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/dependency_paths", dir.clone()],
+	).run()
+	return dir
+}
+
+/// What `nikaia COMMAND` says of the app whose `main.nika` is `source`.
+fn said(tmp: String, dir: String, command: String, source: String) throws {
+	process::command("rm", ["-rf", f"{dir}/app/src"]).run()
+	process::command("mkdir", ["-p", f"{dir}/app/src"]).run()
+	fs::write(f"{dir}/app/src/main.nika", fs::Root::Anywhere, source)
+	let ran = process::command(toolchain(), [command]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(tmp, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let dir = copied(at)
+	let ran = process::command(toolchain(), ["run"]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+	// The program of the issue, with that one `use`.
+	said(at, dir, "run", PROBE)
+}
+
+comptime PROBE: ref String = "use lib::model::rows
+
+fn main() throws {
+	println(tried(4))
+	println(tried(0))
+}
+
+fn tried(n: i64) -> String {
+	let got = rows::load(n) catch {
+		return match error { rows::Low { n } => f\"low at {n}\", }
+	}
+	return f\"{got}\"
+}
+"

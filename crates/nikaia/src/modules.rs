@@ -293,7 +293,7 @@ impl ModulesHost for Parsing {
         unit: i64,
         at: &Path,
         source: &str,
-        reachable: &BTreeSet<String>,
+        usable: &nikaia_compiler::modules::ModulesUsable,
         alone: bool,
     ) -> nikaia_compiler::modules::ModulesUses {
         let parsed = self.kept(unit);
@@ -301,7 +301,7 @@ impl ModulesHost for Parsing {
         nikaia_compiler::modules::modules_uses(
             &parsed.interner,
             &parsed.program.items,
-            reachable,
+            usable,
             alone,
             source,
             &mut |package: &str| {
@@ -324,6 +324,34 @@ impl ModulesHost for Parsing {
     }
 }
 
+thread_local! {
+    /// What [`inferred`] has under way or answered since its outermost call:
+    /// `None` while a package is being inferred, so one that depends on itself
+    /// ends. Emptied with that call, so a file changed since is read again.
+    static INFERRED: RefCell<BTreeMap<PathBuf, Option<nikaia_compiler::ty::Ledger>>> =
+        const { RefCell::new(BTreeMap::new()) };
+}
+
+/// The ledger the package of `entry` infers for itself, from its own proofs.
+fn inferred(entry: &Path) -> Option<nikaia_compiler::ty::Ledger> {
+    let at = entry.canonicalize().ok()?;
+    if let Some(known) = INFERRED.with(|all| all.borrow().get(&at).cloned()) {
+        return known;
+    }
+    let outermost = INFERRED.with(|all| {
+        let mut all = all.borrow_mut();
+        all.insert(at.clone(), None);
+        all.len() == 1
+    });
+    let read = crate::proofs::for_package(entry, || crate::project::read_file(entry));
+    let ledger = read.ok().map(|(program, _)| (*program.contracts).clone());
+    INFERRED.with(|all| match outermost {
+        true => all.borrow_mut().clear(),
+        false => drop(all.borrow_mut().insert(at, ledger.clone())),
+    });
+    ledger
+}
+
 impl ModulesLedgerHost for Parsing {
     fn read_beside(&self, path: &Path) -> Option<nikaia_compiler::ty::Ledger> {
         crate::contracts::read_beside(path)
@@ -331,6 +359,10 @@ impl ModulesLedgerHost for Parsing {
 
     fn this_compiler(&self) -> nikaia_compiler::ty::Ledger {
         crate::ledger_columns::ledger_empty()
+    }
+
+    fn inferred(&self, entry: &Path) -> Option<nikaia_compiler::ty::Ledger> {
+        inferred(entry)
     }
 }
 
@@ -1172,10 +1204,8 @@ impl Program {
         }
         // **The dependencies first, and the program's own package last**
         // (ADR-100 D5): in Nikaia (`modules_program_of`, ADR-294, #125).
-        let mut reaches = BTreeMap::new();
         let mut their_renames = BTreeMap::new();
         for dependency in dependencies.iter().rev() {
-            reaches.insert(dependency.name.clone(), dependency.reachable.clone());
             their_renames.insert(dependency.name.clone(), dependency.renames.clone());
         }
         let host = ProgramHost {
@@ -1191,7 +1221,6 @@ impl Program {
             dependencies,
             &packages_of(&units),
             &units.iter().map(|u| u.renames.clone()).collect::<Vec<_>>(),
-            &reaches,
             &their_renames,
             over_std,
         );
@@ -1436,6 +1465,10 @@ impl ModulesLedgerHost for ProgramHost<'_> {
 
     fn this_compiler(&self) -> nikaia_compiler::ty::Ledger {
         crate::ledger_columns::ledger_empty()
+    }
+
+    fn inferred(&self, entry: &Path) -> Option<nikaia_compiler::ty::Ledger> {
+        inferred(entry)
     }
 }
 

@@ -1124,8 +1124,10 @@ fn check_core_call_unresolved[H: CheckHost](
 	match func {
 		Expr::Path(segments, _) => {
 			if segments.len() == 2 && !shadowed {
-				let head = world.here.unaliased(f"{world.words.resolve(segments[0])}")
 				let member: String = f"{world.words.resolve(segments[1])}"
+				// The whole path: a name alone is no alias's (`unaliased_in`).
+				let whole = world.here.unaliased(f"{world.words.resolve(segments[0])}::{member}")
+				let head = whole.strip_suffix(f"::{member}")?.clone() ?? ""
 				state.a_member_nothing_writes_down(world, head, member, false, span)
 			}
 		}

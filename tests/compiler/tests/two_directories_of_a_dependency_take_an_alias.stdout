@@ -1,0 +1,21 @@
+12
+error[NK1338]: `cells` is used twice in this file.
+  --> src/main.nika:2:1
+   |
+ 2 | use lib::right::cells
+   | ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Two packages can't have the same name in one file.
+   = help: Write `use … as …` to give one of them another name.
+error: the package is refused, so its test programs are not checked
+1
+1
+error[NK1338]: `rows` is used twice in this file.
+  --> TMP/dependency_paths/app/src/main.nika:2:1
+   |
+ 2 | use lib::model::rows
+   | ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Two packages can't have the same name in one file.
+   = help: Write `use … as …` to give one of them another name.
+8

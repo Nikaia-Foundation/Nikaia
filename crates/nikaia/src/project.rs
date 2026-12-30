@@ -1858,6 +1858,7 @@ fn check_unit_of(
             &settings.words.allow,
             said_of(unit),
             settings.library(),
+            &unit.paths,
             settings.memory_only(),
             facts,
             before,
@@ -3146,6 +3147,8 @@ pub fn check(
     allow: &[String],
     package: &str,
     building_a_library: bool,
+    // The build's word for each path a `use` of the file writes (`Unit::paths`).
+    paths: &BTreeMap<String, String>,
     // The target whose library exports only what touches memory (ADR-284 D36).
     memory_only: Option<String>,
     // Where the walk's facts go, for an emitter that would ask the same.
@@ -3195,6 +3198,8 @@ pub fn check(
         package,
         building_a_library,
         memory_only.as_deref(),
+        paths,
+        &parsed.aliases,
     );
     let facts = host.facts.into_inner();
     if let (Some(out), Some(facts)) = (facts_out, facts) {

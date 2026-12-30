@@ -566,12 +566,17 @@ fn tall_used(
 	return out
 }
 
-/// Whether `name` is a ledger's of one of the packages `used`.
+/// Whether `name` is a ledger's of one of the packages `used`, a directory of
+/// a dependency (`lib::rows`, ADR-286 D42) among them.
 fn tall_from(used: ref collections::BTreeSet[String], name: String) -> bool {
-	if !name.contains("::") {
-		return false
+	let mut above: String = ""
+	for segment in name.split("::") {
+		if used.contains(above) {
+			return true
+		}
+		above = if above.is_empty() { segment.clone() } else { f"{above}::{segment}" }
 	}
-	return used.contains(name.split("::").next() ?? "")
+	return false
 }
 
 /// A ledger's `height` as what a walk finds of a result.

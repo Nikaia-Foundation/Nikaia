@@ -485,7 +485,8 @@ impl CheckState {
 		if segments.len() < 2 {
 			return false
 		}
-		let head = view.unaliased(view.text(segments[0]))
+		let written = view.text(segments[0])
+		let head = view.aliases[written]?.clone() ?? written
 		let used = imports_exactly(view, head)
 		if !(used || self.modules.contains(head)) || self.std_modules.contains(head) {
 			return false

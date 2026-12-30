@@ -1,0 +1,3 @@
+use lib::model::rows
+
+pub fn twice(n: i64) -> i64 { return rows::row(n).n * 2 }
