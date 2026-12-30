@@ -514,6 +514,73 @@ pub fn bytes_dec_run[T, C: Ctx, E: RtError](
 	}
 }
 
+/// The furthest failure recorded so far, set aside: it is joined with what is
+/// recorded next (`rejoin`) or put back in its place (`put_back`).
+fn set_aside[I: Ctx](mut input: I) -> ParseError? sync {
+	return input.with_context fn(mut cx) {
+		let before = cx.furthest
+		cx.furthest = null
+		return before
+	}
+}
+
+/// The failure set aside competes with the one recorded since.
+fn rejoin[I: Ctx](mut input: I, before: ParseError?) sync {
+	input.with_context fn(mut cx) {
+		match before {
+			null => {}
+			earlier => {
+				cx.furthest = match cx.furthest {
+					null => earlier,
+					later => earlier.merge(later),
+				}
+			}
+		}
+	}
+}
+
+/// The failure set aside stands again, and what was recorded since is dropped.
+fn put_back[I: Ctx](mut input: I, before: ParseError?) sync {
+	input.with_context fn(mut cx) {
+		cx.furthest = before
+	}
+}
+
+/// `bytes_dec_run` for a `p` that may record failures of its own. Where the
+/// piece is no value, what `p` recorded is dropped: it lies further than the
+/// reason and would hide it.
+pub fn bytes_dec[T, C: Ctx, E: RtError](
+	mut input: ParseBytesOf[C],
+	p: fn(mut input: ParseBytesOf[C]) -> (i64, i64) throws,
+	read: fn(String) -> T throws,
+) -> T sync(p, read) throws {
+	if !E::recording() {
+		return bytes_dec_run[T, C, E](input, p, read)
+	}
+	let start = input.kept()
+	let aside = set_aside(input)
+	let (from, to) = p(input) catch {
+		match error {
+			ErrMode[E]::Backtrack(_) => {
+				rejoin(input, aside)
+				throw error
+			}
+			else => throw error,
+		}
+	}
+	let text = text_of[C, E](input, from, to)
+	let value = read(text) catch {
+		else => {
+			let reason = error.message()
+			input.reset(start)
+			put_back(input, aside)
+			throw ErrMode::Backtrack(E::external(input.offset(), input.rest_bytes(), reason))
+		}
+	}
+	rejoin(input, aside)
+	return value
+}
+
 /// Runs `p` and gives the symbol of the piece it names. The bytes are checked
 /// only where the interner does not hold them yet.
 pub fn bytes_intern[C: Ctx, E: RtError](
@@ -1014,6 +1081,93 @@ test "the piece a pattern names is read as a value" {
 	assert(seen_2 == "unexpected token `a` at 1"; message: seen_2)
 	let seen_3 = dec_seen("-".bytes)
 	assert(seen_3 == "unexpected end of input at 1"; message: seen_3)
+}
+
+/// `digits_of`, which also notes that a `!` could have followed.
+fn noted_digits(mut input: ParseBytesOf[ParseContext[i64]]) -> (i64, i64) throws {
+	let digits = digits_of(input) catch {
+		else => {
+			note_wanted(input, '!', "`!`")
+			throw error
+		}
+	}
+	note_wanted(input, '!', "`!`")
+	return digits
+}
+
+/// `noted_digits` whose failure ends the parse.
+fn cut_digits(mut input: ParseBytesOf[ParseContext[i64]]) -> (i64, i64) throws {
+	return noted_digits(input) catch {
+		match error {
+			ErrMode::Backtrack(e) => throw ErrMode::Cut(e),
+			else => throw error,
+		}
+	}
+}
+
+/// Records that `byte` was wanted where the input stands.
+fn note_wanted(mut input: ParseBytesOf[ParseContext[i64]], byte: u8, what: String) {
+	let at = input.kept()
+	bytes_lit_byte[ParseContext[i64], ParseError](input, byte, what) catch {
+		ErrMode::Backtrack(e) => {
+			input.state.record(e, at)
+			return
+		}
+		else => return,
+	}
+}
+
+/// `p`'s value or failure, and what is noted as the furthest failure after it.
+fn dec_noted(
+	text: Bytes,
+	earlier: i64,
+	p: fn(mut input: ParseBytesOf[ParseContext[i64]]) -> (i64, i64) throws,
+) -> String {
+	let mut input = second_of(text)
+	if earlier >= 0 {
+		input.reset(earlier)
+		note_wanted(input, '?', "`?`")
+		input.reset(1)
+	}
+	let told = dec_told(input, p)
+	let noted = match input.state.furthest {
+		null => "nothing",
+		e => f"{e.core?.offset ?? -1} {e.headline()}",
+	}
+	return f"{told} at {input.kept()}; {noted}"
+}
+
+fn dec_told(
+	mut input: ParseBytesOf[ParseContext[i64]],
+	p: fn(mut input: ParseBytesOf[ParseContext[i64]]) -> (i64, i64) throws,
+) -> String {
+	let given = bytes_dec[u8, ParseContext[i64], ParseError](input, p, u8_of) catch {
+		ErrMode[ParseError]::Backtrack(e) => return f"back {e.core?.offset ?? -1} {e.headline()}",
+		ErrMode[ParseError]::Cut(e) => return f"cut {e.core?.offset ?? -1} {e.headline()}",
+		else => return "another error",
+	}
+	return f"{given}"
+}
+
+test "what a pattern noted competes with the failure noted before it" {
+	let seen_0 = dec_noted("-12abc".bytes, -1, noted_digits)
+	assert(seen_0 == "12 at 3; 3 expected `!`; found unexpected token `abc`"; message: seen_0)
+	let seen_1 = dec_noted("-12abc".bytes, 0, noted_digits)
+	assert(seen_1 == "12 at 3; 3 expected `!`; found unexpected token `abc`"; message: seen_1)
+	let seen_2 = dec_noted("-12abc".bytes, 5, noted_digits)
+	assert(seen_2 == "12 at 3; 5 expected `?`; found unexpected token `c`"; message: seen_2)
+	let seen_3 = dec_noted("-999bc".bytes, -1, noted_digits)
+	assert(seen_3 == "back 1 number too large to fit in target type at 1; nothing"; message: seen_3)
+	let seen_4 = dec_noted("-999bc".bytes, 0, cut_digits)
+	assert(seen_4 == "back 1 number too large to fit in target type at 1; 0 expected `?`; found unexpected token `-`"; message: seen_4)
+	let seen_5 = dec_noted("-999bc".bytes, 5, noted_digits)
+	assert(seen_5 == "back 1 number too large to fit in target type at 1; 5 expected `?`; found unexpected token `c`"; message: seen_5)
+	let seen_6 = dec_noted("-abcde".bytes, 0, noted_digits)
+	assert(seen_6 == "back 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`"; message: seen_6)
+	let seen_7 = dec_noted("-abcde".bytes, 5, noted_digits)
+	assert(seen_7 == "back 1 unexpected token `abcde` at 1; 5 expected `?`; found unexpected token `e`"; message: seen_7)
+	let seen_8 = dec_noted("-abcde".bytes, 5, cut_digits)
+	assert(seen_8 == "cut 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`"; message: seen_8)
 }
 
 fn intern_seen(text: Bytes) -> String {
