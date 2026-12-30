@@ -1,0 +1,50 @@
+// A type that holds a map, made in a `pub` function whose parameter holds one
+// too, and lent to a call: it does not go into the result, so its map takes the
+// package's hasher, as a `HashMap()` there does (#3779).
+
+use std::collections
+
+pub struct Names {
+	numbers: collections::HashMap[String, i64],
+}
+
+impl Names {
+	pub fn new() -> Names {
+		return Names { numbers: collections::HashMap() }
+	}
+
+	pub fn sized(_room: i64) -> Names {
+		return Names { numbers: collections::HashMap() }
+	}
+
+	pub fn add(mut self, name: String) {
+		let next = self.numbers.len()
+		self.numbers.insert(name.clone(), next)
+	}
+}
+
+pub fn count(names: ref Names) -> i64 {
+	return names.numbers.len()
+}
+
+pub fn both(given: ref Names) -> i64 {
+	let none = Names()
+	let other = Names::sized(8)
+	return count(given) + count(none) + count(other)
+}
+
+/// The one that is handed back takes the result's hasher.
+pub fn grown(given: ref Names) -> Names {
+	let mut made = Names()
+	let none = Names()
+	made.add(f"of {count(given) + count(none)}")
+	return made
+}
+
+fn main() throws {
+	let mut names = Names()
+	names.add("a")
+	names.add("b")
+	println(f"{both(names)}")
+	println(f"{count(grown(names))}")
+}
