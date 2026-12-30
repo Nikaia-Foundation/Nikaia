@@ -1767,6 +1767,7 @@ impl SvSat {
 		if self.stats.reductions == 0 {
 			self.next_reduce = self.reduce_first
 		}
+		self.inproc_before()
 		while true {
 			if self.refuted {
 				return SvSatAnswer::Unsat

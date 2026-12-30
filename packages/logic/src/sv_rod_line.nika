@@ -274,7 +274,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N,sweep=N,subst=N,backbone=N]`
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N,sweep=N,subst=N,backbone=N,congr=N]`
 /// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
 /// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
@@ -296,7 +296,9 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// round after a first of at most `subst` per mille (`0`, not at all, unless
 /// given; kissat's is 10, #4439), literals that fail by the binary clauses
 /// found within `backbone` per mille (`0`, not at all, unless given; kissat's
-/// is 20, #4439);
+/// is 20, #4439), gates with equal inputs merged before the search and between
+/// restarts within `congr` per mille (`0`, not at all, unless given; kissat has no
+/// limit, 1000 comes close, #4730);
 /// `keep=N` checks and drops the proof log each time it holds `N` numbers,
 /// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
@@ -319,6 +321,7 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut sweep = SV_SWEEP_EFFORT
 	let mut subst = SV_SUBST_EFFORT
 	let mut backbone = SV_BACKBONE_EFFORT
+	let mut congr = SV_CONGR_EFFORT
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -361,6 +364,8 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				subst = value
 			} else if name == "backbone" {
 				backbone = value
+			} else if name == "congr" {
+				congr = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -398,6 +403,7 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		sweep,
 		subst,
 		backbone,
+		congr,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")

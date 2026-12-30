@@ -14,6 +14,9 @@ the clauses a reduction deletes):
   packages/logic/src/sv_sweep.nika
 (src/rules/substitute/substitute.cpp):
   packages/logic/src/sv_substitute.nika
+(src/rules/congruence/congruence.cpp):
+  packages/logic/src/sv_congruence.nika
+  packages/logic/src/sv_congr_gates.nika
 
 MIT License
 
@@ -44,6 +47,9 @@ kissat 4.0.5, commit 33c079a734
   packages/logic/src/sv_substitute.nika
 (src/backbone.c, src/probe.c):
   packages/logic/src/sv_backbone.nika
+(src/congruence.c, src/probe.c):
+  packages/logic/src/sv_congruence.nika
+  packages/logic/src/sv_congr_gates.nika
 (src/kitten.c):
   packages/logic/src/sv_kitten.nika
 

@@ -13,6 +13,8 @@
 // * **Vivification** of clauses comes first (`sv_vivify.nika`), then their
 //   **subsumption and strengthening** (`sv_subsume.nika`), each with an
 //   allowance of its own.
+// * **Gates with equal inputs** are merged before that, and once before the
+//   search (`sv_congruence.nika`), where that is on.
 // * **Equal literals** that the binary clauses show are substituted before
 //   vivification and again after sweeping (`sv_substitute.nika`), where that
 //   is on.
@@ -71,6 +73,8 @@ pub struct SvInproc {
 	/// clauses that let a literal take another's place, for it and sweeping.
 	pub subst: SvSubst,
 	merge: SvMerge,
+	/// Congruence closure: its knob, what it did (`sv_congruence.nika`).
+	pub congr: SvCongr,
 	/// Failed literals: its knob, what it did, what it works on
 	/// (`sv_backbone.nika`).
 	pub backbone: SvBackbone,
@@ -327,6 +331,7 @@ fn sv_inproc() -> SvInproc {
 		sweep: sv_sweep(),
 		subst: sv_subst(),
 		merge: SvMerge { into: [], by: [], units: 0 },
+		congr: sv_congr(),
 		backbone: sv_backbone(),
 		subsume: true,
 		sub_glue: 6,
@@ -410,18 +415,19 @@ impl SvSat {
 		let explained = self.gauss.reasons.len() > 0
 		self.xor_purge()
 		self.inproc.rounds += 1
-		if self.inproc_probes() {
+		if self.inproc_probes() || self.inproc.congr.effort > 0 {
 			// The lists still name the explanations just deleted.
 			if explained {
 				self.rewatch()
 			}
+			self.inproc_congruence()
 			self.inproc_probe()
 			if self.refuted {
 				return
 			}
 		}
 		if self.inproc.vivify.learned + self.inproc.vivify.given > 0 {
-			if explained && !self.inproc_probes() {
+			if explained && !self.inproc_probes() && self.inproc.congr.effort == 0 {
 				self.rewatch()
 			}
 			self.vivify()
@@ -457,6 +463,31 @@ impl SvSat {
 		self.inproc.propagated = self.stats.propagations
 	}
 
+	/// Merges equal gates before the search, where that is on.
+	fn inproc_before(ref mut self) {
+		if self.inproc.on && !self.pb.on && self.inproc.congr.calls == 0 {
+			self.inproc_congruence()
+		}
+	}
+
+	/// Merges equal gates where that is on, at level zero with the binary
+	/// clauses in their lists. What it propagates is not the search's.
+	fn inproc_congruence(ref mut self) {
+		if self.inproc.congr.effort == 0 {
+			return
+		}
+		let base = self.stats.propagations
+		self.inproc_settle()
+		// A clause a unit shortened may give the next one.
+		while !self.refuted && !self.book.log.over()
+			&& self.trail.len() != self.inproc.merge.units {
+			self.merge_units()
+			self.inproc_settle()
+		}
+		self.congruence()
+		self.stats.propagations = base
+	}
+
 	/// Whether a round runs the steps that read the binary clauses alone.
 	fn inproc_probes(ref self) -> bool {
 		return self.inproc.subst.effort > 0 || self.inproc.backbone.effort > 0
@@ -465,6 +496,9 @@ impl SvSat {
 	/// Those steps, with the binary clauses in their lists. What they propagate
 	/// is not the search's.
 	fn inproc_probe(ref mut self) {
+		if self.refuted {
+			return
+		}
 		let base = self.stats.propagations
 		self.merge_units()
 		if self.inproc.subst.effort > 0 {

@@ -263,6 +263,7 @@ pub fn sv_dimacs_line_set(
 		SV_SWEEP_EFFORT,
 		SV_SUBST_EFFORT,
 		SV_BACKBONE_EFFORT,
+		SV_CONGR_EFFORT,
 		stats,
 	)
 }
@@ -289,6 +290,7 @@ fn sv_dimacs_file_line(
 	sweep: i64,
 	subst: i64,
 	backbone: i64,
+	congr: i64,
 	stats: bool,
 ) -> String {
 	let mut query = sv_stream_query([], [])
@@ -318,6 +320,7 @@ fn sv_dimacs_file_line(
 	s.inproc.vivify.given = vivify_irr
 	s.inproc.sweep.effort = sweep
 	s.inproc.backbone.effort = backbone
+	s.inproc.congr.effort = congr
 	s.inproc.subst.effort = subst
 	if keep > 0 && rich {
 		s.book.log.stream_rich(query, keep)
@@ -386,6 +389,11 @@ fn sv_dimacs_file_line(
 			let b = ref s.inproc.subst
 			out = out
 				+ f"; substitution rounds {b.rounds}, literals substituted {b.merged}, failed roots {b.failed}, units by substitution {b.units}, substitution ticks {b.ticks}"
+		}
+		if s.inproc.congr.calls > 0 {
+			let g = ref s.inproc.congr
+			out = out
+				+ f"; congruence closures {g.calls}, gates {g.ands + g.xors + g.ites}, ANDs {g.ands}, XORs {g.xors}, if-then-elses {g.ites}, binaries added {g.binaries}, literals merged {g.merges}, by equal gates {g.matched}, variables merged {g.left}, units by gates {g.units}, steps not proved {g.missed}, clauses subsumed after merges {g.subsumed}, congruence ticks {g.ticks}"
 		}
 		if s.inproc.backbone.calls > 0 {
 			let b = ref s.inproc.backbone

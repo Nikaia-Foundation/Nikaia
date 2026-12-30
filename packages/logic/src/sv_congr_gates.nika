@@ -1,0 +1,688 @@
+// packages/logic/src/sv_congr_gates.nika
+//
+// **The gates congruence closure works on** (#4730): `sv_congruence.nika` reads
+// the AND, XOR and if-then-else gates out of the irredundant clauses, and keeps
+// with each gate the clauses that say so, for the log.
+//
+// * **AND.** A clause `o | -a | -b ...` with a binary clause `-o | a`, `-o | b`
+//   for each other literal says `o = a & b & ...`. Every literal of the clause
+//   that has these binary clauses is an output, so an OR is an AND with its
+//   literals negated.
+// * **XOR.** `2^(n - 1)` clauses over the same `n` variables, 3 to 5, that all
+//   negate an even or all an odd number of them. Each of the variables is an
+//   output.
+// * **If-then-else.** Clauses of three literals: two with `-c` say that `o`
+//   equals `t` where `c` holds, two with `c` that it equals `e` where not. Where
+//   `e` is `-t` the gate is an XOR and is read as one.
+// * **More binary clauses.** Before that, `a | b | c` and `-a | b` give
+//   `b | c`, which may complete an AND; one from each clause of three literals.
+//
+// The elimination's reader (`sv_gates.nika`) looks for one gate of one given
+// variable among its occurrence lists, says which clauses may be left out of the
+// resolvents, and names no inputs. Congruence needs all gates and their inputs,
+// so it reads them itself, as kissat does.
+//
+// Follows `src/congruence.c` of kissat 4.0.5, commit 33c079a734, Copyright (c)
+// 2021-2026 Armin Biere, University of Freiburg, and others, and
+// `src/rules/congruence/congruence.cpp` of Tactix, commit
+// 5634f677b660829c7864f27ad19108321927e893, Copyright (c) 2026 Haoze Wu, both
+// MIT licence (`packages/logic/NOTICE`). What our data makes different:
+//
+// * Each gate keeps its clauses with their log entries, which the hints need.
+// * The clauses of an XOR meet by sorting a hash of their variables, not by a
+//   search through occurrence lists.
+
+/// The kinds of a gate, and of what is left of one: a literal or a constant.
+comptime SV_CONGR_AND: u32 = 0
+comptime SV_CONGR_XOR: u32 = 1
+comptime SV_CONGR_ITE: u32 = 2
+comptime SV_CONGR_SAME: u32 = 3
+
+/// The most literals of an XOR's clauses: kissat's `congruencexorarity` is 4.
+comptime SV_CONGR_XOR_SIZE: i64 = 5
+
+/// kissat's `congruencexorcounts`.
+comptime SV_CONGR_XOR_COUNTS: i64 = 2
+
+/// No gate.
+comptime SV_CONGR_NONE: u32 = 4294967295
+
+/// One gate. Its inputs are `ins[from..<from + size]`, for an if-then-else the
+/// condition, the literal where it holds and the one where not; its clauses are
+/// `defs_from` to before `defs_to` of `defs`.
+struct SvCongrGate {
+	kind: u32,
+	out: u32,
+	from: i64,
+	size: i64,
+	defs_from: i64,
+	defs_to: i64,
+	/// What it is now that literals have merged: its kind, whether its output
+	/// is negated (`1`), how many inputs are left, at the same place in `now`.
+	/// Set while it is in the table, with its hash and the next one there.
+	now_kind: u32,
+	flip: u32,
+	left: i64,
+	hash: u64,
+	next: u32,
+	listed: bool,
+	/// Whether it waits to be looked at; whether it says nothing more.
+	waits: bool,
+	done: bool,
+}
+
+/// The gates of one call, their table, and what the reading works on.
+struct SvCongrWork {
+	gates: Vec[SvCongrGate],
+	ins: Vec[u32],
+	now: Vec[u32],
+	defs: SvClauses,
+	def_ids: Vec[u32],
+	/// The first gate of each place of the table; its size is a power of two.
+	heads: Vec[u32],
+	/// Per variable the gates it is the output or an input of.
+	uses: SvLists[u32],
+	/// The gates to look at, from `at` on.
+	queue: Vec[u32],
+	at: i64,
+	/// The inputs of the gate looked at now.
+	inputs: Vec[u32],
+	/// How much of the trail is taken over to the representatives.
+	seen: i64,
+	/// Whether literals merged.
+	some: bool,
+	/// Per literal a mark of the clause or list read now, `0` between two.
+	spot: Vec[u32],
+	/// Per literal the irredundant clauses of three literals with it.
+	threes: SvLists[u32],
+	ticks: i64,
+	most: i64,
+}
+
+/// Work over `lits` literals that may take `most` ticks.
+fn sv_congr_work(lits: i64, most: i64) -> SvCongrWork {
+	let mut w = SvCongrWork {
+		gates: [],
+		ins: [],
+		now: [],
+		defs: sv_clauses(),
+		def_ids: [],
+		heads: [],
+		uses: SvLists { items: [], spans: [] },
+		queue: [],
+		at: 0,
+		inputs: [],
+		seen: 0,
+		some: false,
+		spot: [],
+		threes: SvLists { items: [], spans: [] },
+		ticks: 0,
+		most: most,
+	}
+	for l in 0..<lits {
+		w.spot.push(0)
+		w.threes.add()
+		if l % 2 == 0 {
+			w.uses.add()
+		}
+	}
+	return w
+}
+
+impl SvCongrWork {
+	fn over(ref self) -> bool {
+		return self.ticks > self.most
+	}
+
+	/// Notes the clause `lits` with log entry `id` for the next gate.
+	fn define(ref mut self, lits: ref Vec[u32], id: u32) {
+		for l in lits {
+			self.defs.words.push(l)
+		}
+		self.defs.end()
+		self.def_ids.push(id)
+	}
+
+	/// Adds the gate whose clauses are those from `defs_from` on.
+	fn add(ref mut self, kind: u32, out: u32, inputs: ref Vec[u32], defs_from: i64) {
+		self.gates.push(SvCongrGate {
+			kind: kind,
+			out: out,
+			from: self.ins.len(),
+			size: inputs.len(),
+			defs_from: defs_from,
+			defs_to: self.def_ids.len(),
+			now_kind: kind,
+			flip: 0,
+			left: 0,
+			hash: 0,
+			next: SV_CONGR_NONE,
+			listed: false,
+			waits: false,
+			done: false,
+		})
+		for l in inputs {
+			self.ins.push(l)
+			self.now.push(l)
+		}
+	}
+}
+
+/// A word mixed so that near ones lie far apart.
+fn sv_congr_mix(x: u64) -> u64 {
+	let y = (x ^ (x >> 31)).wrapping_mul(11400714819323198485)
+	return y ^ (y >> 29)
+}
+
+/// Whether `bits` has an odd number of ones.
+fn sv_congr_odd(bits: i64) -> bool {
+	let mut left = bits
+	let mut odd = false
+	while left > 0 {
+		if left % 2 == 1 {
+			odd = !odd
+		}
+		left = left / 2
+	}
+	return odd
+}
+
+impl SvSat {
+	/// The gates of the clauses; at level zero with the trail propagated, the
+	/// binary clauses in their lists, and no literal with a value in a clause.
+	fn congr_extract(ref mut self, most: i64) -> SvCongrWork {
+		let mut w = sv_congr_work(self.value.len(), most)
+		self.congr_threes(w)
+		self.congr_binaries(w)
+		self.congr_ands(w)
+		self.inproc.congr.ands += w.gates.len()
+		let ands = w.gates.len()
+		self.congr_xors(w)
+		self.inproc.congr.xors += w.gates.len() - ands
+		let xors = w.gates.len()
+		self.congr_ites(w)
+		self.inproc.congr.ites += w.gates.len() - xors
+		return w
+	}
+
+	/// Whether clause `c` is irredundant and not deleted.
+	fn congr_takes(ref self, c: i64) -> bool {
+		return (self.arena[c + 1] & 3) == 0
+	}
+
+	/// Fills the lists of the clauses of three literals.
+	fn congr_threes(ref self, mut w: SvCongrWork) {
+		let mut rooms: Vec[u32] = []
+		for _ in 0..<self.value.len() {
+			rooms.push(0)
+		}
+		for fill in [false, true] {
+			if fill {
+				w.threes.lay(rooms, 0, 0)
+			}
+			let mut c: i64 = 0
+			while c < self.arena.len() {
+				let size = self.arena[c] as i64
+				if size == 3 && self.congr_takes(c) {
+					w.ticks += 1
+					for l in self.arena[c + 3..<c + 6] {
+						if fill {
+							w.threes.push(l as i64, c as u32)
+						} else {
+							rooms[l as i64] += 1
+						}
+					}
+				}
+				c += size + 3
+			}
+		}
+	}
+
+	/// Learns `b | c` from each `a | b | c` and `-a | b`, where it is new; one
+	/// from a clause at most, as kissat does.
+	fn congr_binaries(ref mut self, mut w: SvCongrWork) {
+		let mut some: Vec[(u32, u32, u32, u32, u32)] = []
+		for a in 0..<self.value.len() {
+			if w.threes.len(a) > 0 && self.binaries.len(a ^ 1) > 0 && !w.over() {
+				self.congr_resolve(w, a, some)
+			}
+		}
+		some.sort()
+		let mut found: Vec[(u32, u32, u32, u32)] = []
+		let mut last = SV_CONGR_NONE
+		for (c, _, x, y, by) in some {
+			if c != last {
+				found.push((x, y, by, self.clause_id(c as i64)))
+			}
+			last = c
+		}
+		found.sort()
+		let mut i = 0
+		while i < found.len() {
+			let mut to = i
+			while to < found.len() && found[to].0 == found[i].0 {
+				to += 1
+			}
+			self.congr_install(w, found, i, to)
+			i = to
+		}
+	}
+
+	/// Marks in `spot` the other literals of the binary clauses with `l`, by
+	/// one more than their log entries, or clears these marks.
+	fn congr_mark(ref self, mut w: SvCongrWork, l: i64, on: bool) {
+		w.ticks += sv_list_ticks(self.binaries.len(l))
+		for i in 0..<self.binaries.len(l) {
+			let to = self.binaries.at(l, i)
+			w.spot[to.blocker as i64] = if on { (to.clause >> 1) + 1 } else { 0 }
+		}
+	}
+
+	/// Adds to `some` the binary clauses that those with `-a` leave of the
+	/// clauses of three with `a`: the clause and the place of `a` in it, the two
+	/// literals, and the log entry of the binary one.
+	fn congr_resolve(
+		ref self,
+		mut w: SvCongrWork,
+		a: i64,
+		mut some: Vec[(u32, u32, u32, u32, u32)],
+	) {
+		self.congr_mark(w, a ^ 1, true)
+		for i in 0..<w.threes.len(a) {
+			let c = w.threes.at(a, i) as i64
+			w.ticks += 1
+			let (x, y) = self.congr_others(c, a as u32)
+			let by = if w.spot[x as i64] > 0 { w.spot[x as i64] } else { w.spot[y as i64] }
+			if by > 0 {
+				let place = if self.arena[c + 3] == a as u32 {
+					0
+				} else if self.arena[c + 4] == a as u32 { 1 } else {
+					2
+				}
+				some.push((c as u32, place, x, y, by - 1))
+			}
+		}
+		self.congr_mark(w, a ^ 1, false)
+	}
+
+	/// The two literals beside `a` in clause `c` of three, the lower one first.
+	fn congr_others(ref self, c: i64, a: u32) -> (u32, u32) {
+		let p = self.arena[c + 3]
+		let q = self.arena[c + 4]
+		let r = self.arena[c + 5]
+		let x = if p == a { q } else { p }
+		let y = if r == a { q } else { r }
+		return if x < y { (x, y) } else { (y, x) }
+	}
+
+	/// Learns the clauses `found[from..<to]`, which share their first literal,
+	/// but those that are there.
+	fn congr_install(
+		ref mut self,
+		mut w: SvCongrWork,
+		found: ref Vec[(u32, u32, u32, u32)],
+		from: i64,
+		to: i64,
+	) {
+		let x = found[from].0
+		self.congr_mark(w, x as i64, true)
+		let mut fresh: Vec[(u32, u32)] = []
+		for i in from..<to {
+			let (_, y, two, three) = found[i]
+			if w.spot[y as i64] == 0 {
+				let id = self.book.log.learn([x, y], [two, three])
+				self.stats.learned += 1
+				self.inproc.congr.binaries += 1
+				w.spot[y as i64] = 1
+				fresh.push((y, id))
+			}
+		}
+		self.congr_mark(w, x as i64, false)
+		for (y, id) in fresh {
+			w.spot[y as i64] = 0
+			self.watch_two(x, y, sv_two_tag(id, false))
+		}
+	}
+
+	/// The AND gates.
+	fn congr_ands(ref mut self, mut w: SvCongrWork) {
+		let mut c: i64 = 0
+		while c < self.arena.len() && !w.over() {
+			let size = self.arena[c] as i64
+			if size >= 3 && self.congr_takes(c) {
+				self.congr_and(w, c, size)
+			}
+			c += size + 3
+		}
+	}
+
+	/// The AND gates with clause `c` of `size` literals.
+	fn congr_and(ref mut self, mut w: SvCongrWork, c: i64, size: i64) {
+		w.ticks += 1
+		// An output's negation is in a binary clause with that of the literal
+		// that has the fewest.
+		let mut few: i64 = 0
+		let mut fewest: i64 = -1
+		for k in 0..<size {
+			let n = self.binaries.len((self.arena[c + 3 + k] ^ 1) as i64)
+			if n == 0 {
+				return
+			}
+			if fewest < 0 || n < fewest {
+				few = k
+				fewest = n
+			}
+		}
+		for k in 0..<size {
+			w.spot[(self.arena[c + 3 + k] ^ 1) as i64] = k as u32 + 1
+		}
+		let mut outs: Vec[i64] = [few]
+		let list = (self.arena[c + 3 + few] ^ 1) as i64
+		w.ticks += sv_list_ticks(fewest)
+		for i in 0..<fewest {
+			let k = w.spot[self.binaries.at(list, i).blocker as i64] as i64 - 1
+			if k >= 0 && !outs.contains(k) {
+				outs.push(k)
+			}
+		}
+		for k in outs {
+			self.congr_and_of(w, c, size, k)
+		}
+		for k in 0..<size {
+			w.spot[(self.arena[c + 3 + k] ^ 1) as i64] = 0
+		}
+	}
+
+	/// The AND gate whose output is literal `k` of clause `c`, if the binary
+	/// clauses are there; `spot` holds the places of the negated literals.
+	fn congr_and_of(ref mut self, mut w: SvCongrWork, c: i64, size: i64, k: i64) {
+		let out = self.arena[c + 3 + k]
+		let list = (out ^ 1) as i64
+		let n = self.binaries.len(list)
+		if n < size - 1 {
+			return
+		}
+		w.ticks += sv_list_ticks(n)
+		let mut inputs: Vec[u32] = []
+		let mut ids: Vec[u32] = []
+		for i in 0..<n {
+			let to = self.binaries.at(list, i)
+			let x = to.blocker
+			if w.spot[x as i64] > 0 {
+				// Not again, should the clause be there twice.
+				w.spot[x as i64] = 0
+				inputs.push(x)
+				ids.push(to.clause >> 1)
+			}
+		}
+		for j in 0..<size {
+			w.spot[(self.arena[c + 3 + j] ^ 1) as i64] = j as u32 + 1
+		}
+		if inputs.len() < size - 1 {
+			return
+		}
+		let from = w.def_ids.len()
+		for i in 0..<inputs.len() {
+			w.define([out ^ 1, inputs[i]], ids[i])
+		}
+		w.define(self.arena[c + 3..<c + 3 + size].clone(), self.clause_id(c))
+		w.add(SV_CONGR_AND, out, inputs, from)
+	}
+
+	/// The XOR gates.
+	fn congr_xors(ref mut self, mut w: SvCongrWork) {
+		let mut keys: Vec[(u64, u32)] = []
+		for c in self.congr_xor_clauses(w) {
+			let at = c as i64
+			let mut hash: u64 = self.arena[at] as u64
+			for l in self.arena[at + 3..<at + 3 + self.arena[at] as i64] {
+				hash = hash.wrapping_add(sv_congr_mix((l >> 1) as u64 + 1))
+			}
+			keys.push((hash, c))
+		}
+		keys.sort()
+		let mut i = 0
+		while i < keys.len() && !w.over() {
+			let mut to = i
+			while to < keys.len() && keys[to].0 == keys[i].0 {
+				to += 1
+			}
+			if to - i >= 4 {
+				self.congr_xor(w, keys, i, to)
+			}
+			i = to
+		}
+	}
+
+	/// The clauses that may be an XOR's: each of their literals is in as many
+	/// as an XOR of their size has with it.
+	fn congr_xor_clauses(ref self, mut w: SvCongrWork) -> Vec[u32] {
+		let mut some: Vec[u32] = []
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if size >= 3 && size <= SV_CONGR_XOR_SIZE && self.congr_takes(c) {
+				some.push(c as u32)
+			}
+			c += size + 3
+		}
+		for _ in 0..<SV_CONGR_XOR_COUNTS {
+			some = self.congr_xor_count(w, some)
+		}
+		return some
+	}
+
+	/// Those of `some` whose literals are in enough of them.
+	fn congr_xor_count(ref self, mut w: SvCongrWork, some: ref Vec[u32]) -> Vec[u32] {
+		let mut counts: Vec[u32] = []
+		for _ in 0..<self.value.len() {
+			counts.push(0)
+		}
+		w.ticks += some.len()
+		for c in some {
+			let at = c as i64
+			for l in self.arena[at + 3..<at + 3 + self.arena[at] as i64] {
+				counts[l as i64] += 1
+			}
+		}
+		let mut kept: Vec[u32] = []
+		for c in some {
+			let at = c as i64
+			let least: u32 = if self.arena[at] == 3 { 2 } else if self.arena[at] == 4 { 4 } else {
+				8
+			}
+			let mut enough = true
+			for l in self.arena[at + 3..<at + 3 + self.arena[at] as i64] {
+				if counts[l as i64] < least {
+					enough = false
+				}
+			}
+			if enough {
+				kept.push(c)
+			}
+		}
+		return kept
+	}
+
+	/// The gates of the clauses `keys[from..<to]` over the variables of the
+	/// first one.
+	fn congr_xor(
+		ref mut self,
+		mut w: SvCongrWork,
+		keys: ref Vec[(u64, u32)],
+		from: i64,
+		to: i64,
+	) {
+		let first = keys[from].1 as i64
+		let size = self.arena[first] as i64
+		let mut vars: Vec[u32] = []
+		for l in self.arena[first + 3..<first + 3 + size] {
+			vars.push(l >> 1)
+		}
+		vars.sort()
+		// Per set of negated variables one more than the clause's log entry.
+		let mut ids: Vec[u32] = []
+		for _ in 0..<32 {
+			ids.push(0)
+		}
+		for i in from..<to {
+			let c = keys[i].1 as i64
+			let signs = self.congr_signs(c, vars)
+			w.ticks += 1
+			if signs >= 0 {
+				ids[signs] = self.clause_id(c) + 1
+			}
+		}
+		for odd in [false, true] {
+			w.xor_of(vars, ids, odd)
+		}
+	}
+
+	/// The set of the variables `vars` that clause `c` negates, as bits; `-1`
+	/// where it is over others.
+	fn congr_signs(ref self, c: i64, vars: ref Vec[u32]) -> i64 {
+		let size = self.arena[c] as i64
+		if size != vars.len() {
+			return -1
+		}
+		let mut signs: i64 = 0
+		let mut bit: i64 = 1
+		for v in vars {
+			let mut met = false
+			for l in self.arena[c + 3..<c + 3 + size] {
+				if (l >> 1) == v {
+					met = true
+					if (l & 1) == 1 {
+						signs += bit
+					}
+				}
+			}
+			if !met {
+				return -1
+			}
+			bit = 2 * bit
+		}
+		return signs
+	}
+
+	/// The if-then-else gates.
+	fn congr_ites(ref mut self, mut w: SvCongrWork) {
+		for v in 0..<self.var_count() {
+			if w.threes.len(2 * v) < 2 || w.threes.len(2 * v + 1) < 2 || w.over() {
+				continue
+			}
+			let yes = self.congr_conditional(w, 2 * v + 1)
+			if yes.len() == 0 {
+				continue
+			}
+			let no = self.congr_conditional(w, 2 * v)
+			w.ites_of(2 * v as u32, yes, no)
+		}
+	}
+
+	/// The pairs of literals that the clauses of three with `n` make equal where
+	/// `n` is false, in order.
+	fn congr_conditional(ref self, mut w: SvCongrWork, n: i64) -> Vec[(u32, u32, u32, u32)] {
+		// The two other variables, which of them the clause negates, and the
+		// clause's log entry.
+		let mut pairs: Vec[(u32, u32, u32, u32)] = []
+		w.ticks += w.threes.len(n)
+		for i in 0..<w.threes.len(n) {
+			let c = w.threes.at(n, i) as i64
+			let (x, y) = self.congr_others(c, n as u32)
+			if w.threes.len((x ^ 1) as i64) > 0 && w.threes.len((y ^ 1) as i64) > 0 {
+				pairs.push((x >> 1, y >> 1, 2 * (x & 1) + (y & 1), self.clause_id(c)))
+			}
+		}
+		pairs.sort()
+		let mut out: Vec[(u32, u32, u32, u32)] = []
+		let mut i = 0
+		while i < pairs.len() {
+			let mut ids: Vec[u32] = [0, 0, 0, 0]
+			let (a, b, _, _) = pairs[i]
+			while i < pairs.len() && pairs[i].0 == a && pairs[i].1 == b {
+				ids[pairs[i].2 as i64] = pairs[i].3 + 1
+				i += 1
+			}
+			if ids[0] > 0 && ids[3] > 0 {
+				out.push((2 * a, 2 * b + 1, ids[3] - 1, ids[0] - 1))
+				out.push((2 * b, 2 * a + 1, ids[3] - 1, ids[0] - 1))
+			}
+			if ids[1] > 0 && ids[2] > 0 {
+				out.push((2 * a, 2 * b, ids[2] - 1, ids[1] - 1))
+				out.push((2 * b, 2 * a, ids[1] - 1, ids[2] - 1))
+			}
+		}
+		out.sort()
+		return out
+	}
+}
+
+impl SvCongrWork {
+	/// The gates of the XOR over `vars` whose clauses negate an odd or an even
+	/// number of them, if `ids` names them all.
+	fn xor_of(ref mut self, vars: ref Vec[u32], ids: ref Vec[u32], odd: bool) {
+		let n = vars.len()
+		let all = if n == 3 { 8 } else if n == 4 { 16 } else { 32 }
+		for signs in 0..<all {
+			if sv_congr_odd(signs) == odd && ids[signs] == 0 {
+				return
+			}
+		}
+		let from = self.def_ids.len()
+		for signs in 0..<all {
+			if sv_congr_odd(signs) == odd {
+				let mut lits: Vec[u32] = []
+				let mut left = signs
+				for v in vars {
+					lits.push(2 * v + (left % 2) as u32)
+					left = left / 2
+				}
+				self.define(lits, ids[signs] - 1)
+			}
+		}
+		// The clauses forbid that an odd number of the variables is true, or an
+		// even one.
+		let negated: u32 = if odd { 0 } else { 1 }
+		for v in vars {
+			let mut inputs: Vec[u32] = []
+			for u in vars {
+				if u != v {
+					inputs.push(2 * u)
+				}
+			}
+			self.add(SV_CONGR_XOR, 2 * v + negated, inputs, from)
+		}
+	}
+
+	/// The gates with condition `c` whose output equals a literal of `yes` where
+	/// it holds and one of `no` where not; both are in order.
+	fn ites_of(
+		ref mut self,
+		c: u32,
+		yes: ref Vec[(u32, u32, u32, u32)],
+		no: ref Vec[(u32, u32, u32, u32)],
+	) {
+		let mut from = 0
+		for (o, t, there, back) in yes {
+			while from < no.len() && no[from].0 < o {
+				from += 1
+			}
+			let mut j = from
+			while j < no.len() && no[j].0 == o {
+				let (_, e, there_not, back_not) = no[j]
+				j += 1
+				self.ticks += 1
+				if e == (t ^ 1) {
+					continue
+				}
+				let defs = self.def_ids.len()
+				self.define([c ^ 1, o ^ 1, t], there)
+				self.define([c ^ 1, o, t ^ 1], back)
+				self.define([c, o ^ 1, e], there_not)
+				self.define([c, o, e ^ 1], back_not)
+				self.add(SV_CONGR_ITE, o, [c, t, e], defs)
+			}
+		}
+	}
+}

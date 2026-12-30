@@ -334,9 +334,7 @@ impl SvSat {
 		let nvars = self.var_count()
 		self.inproc_reserve(nvars)
 		self.inproc.merge.begin(nvars)
-		while self.inproc.subst.tied.len() < nvars {
-			self.inproc.subst.tied.push(0)
-		}
+		self.subst_reserve(nvars)
 		let most = self.inproc_budget() * self.inproc.subst.effort / 1000
 		for _ in 0..<SV_SUBST_ROUNDS {
 			let before = self.inproc.subst.ticks
@@ -345,6 +343,13 @@ impl SvSat {
 			if self.refuted || merged == 0 || self.inproc.subst.ticks - before > most {
 				return
 			}
+		}
+	}
+
+	/// Makes room for what `subst_remove` notes of `nvars` variables.
+	fn subst_reserve(ref mut self, nvars: i64) {
+		while self.inproc.subst.tied.len() < nvars {
+			self.inproc.subst.tied.push(0)
 		}
 	}
 
@@ -392,6 +397,7 @@ impl SvSat {
 		self.merge_clauses()
 		self.inproc.subst.units += self.trail.len() - trail
 		let merged = self.subst_remove()
+		self.inproc.subst.merged += merged
 		self.rewatch()
 		self.inproc_settle()
 		return merged
@@ -556,7 +562,6 @@ impl SvSat {
 			self.inproc.gone[v] = true
 			left = true
 		}
-		self.inproc.subst.merged += merged
 		if left {
 			let gone = self.inproc.gone.clone()
 			self.heap_keep_out(gone)
