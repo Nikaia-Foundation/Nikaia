@@ -6731,6 +6731,7 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
             std_option_lists(func, config, ask, walk);
             program_option_texts(func, config, ask, walk);
             if hands_itself_back(expr, (tier_callee(func, ask)).as_deref(), &walk) { return no_kinds(); }
+            if a_never_call(expr, ask, &walk) { return no_kinds(); }
             kinds
         },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); field_kinds(expr, base, ask, walk) },
@@ -11100,7 +11101,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_565961 = nikaia_std::tether::Keep::new();
+    let __keep_566197 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
