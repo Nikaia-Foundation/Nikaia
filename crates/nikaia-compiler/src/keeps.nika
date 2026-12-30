@@ -74,6 +74,14 @@ pub struct KeepsBody {
 	/// `[C: Count]`: a method call on it reaches the trait's method (#1254),
 	/// not every method of the same name.
 	pub bounds: collections::BTreeMap[String, Vec[String]],
+	/// **The type arguments each parameter is written with**, `[Err]` of `m:
+	/// Mode[Err]`, so what an arm binds out of a generic type is known by its
+	/// own type and not as the type's parameter.
+	pub arguments: collections::BTreeMap[String, Vec[Ty]],
+	/// **The traits each type variable in scope is bound by**, by the
+	/// variable's name, the function's and its `impl`'s: a method call on a
+	/// part of the type `E` of `[E: Told]` reaches `Told`'s.
+	pub variables: collections::BTreeMap[String, Vec[String]],
 	/// **The parameters written `keep`** (ADR-views-v5 D34, #3692): a `for`
 	/// over one at its last use takes the elements, so an element kept keeps
 	/// the parameter.
@@ -308,6 +316,12 @@ fn keeps_without(context: ref KeepsBody, hidden: collections::BTreeSet[String]) 
 		bounds: context.bounds.iter().filter(fn(each) { !hidden.contains(each.0) }).map(fn(each) {
 			(each.0.clone(), each.1.clone())
 		}).collect(),
+		arguments: context.arguments.iter().filter(fn(each) {
+			!hidden.contains(each.0)
+		}).map(fn(each) {
+			(each.0.clone(), each.1.clone())
+		}).collect(),
+		variables: context.variables.clone(),
 		written_keeps: context.written_keeps.iter().filter(fn(name) {
 			!hidden.contains(name)
 		}).cloned().collect(),
@@ -3457,19 +3471,33 @@ fn keeps_owner_of(
 			}
 			// **A type variable's method is its bound's** (#1254): `c.count()`
 			// of `c: C` with `[C: Count]` is `Count::count`.
-			let bounds = context.bounds[interner.resolve(ident)]
-				?? return keeps_language_compare(written, method, context)
-			for bound in bounds_with_required(own, library, bounds) {
-				let by_bound = f"{bound}::{method}"
-				if own.functions.contains_key(by_bound)
-					|| library.functions.contains_key(by_bound) {
-					return bound.clone()
-				}
-			}
-			return keeps_language_compare(written, method, context)
+			return keeps_bound_owner(
+				context.bounds[interner.resolve(ident)],
+				method,
+				own,
+				library,
+			)
+				?? keeps_language_compare(written, method, context)
 		}
 		else => return null,
 	}
+}
+
+// The trait among a type variable's `bounds`, and what those require, that
+// declares `method`; `null` where none does.
+fn keeps_bound_owner(
+	bounds: ref Vec[String]?,
+	method: String,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> String? {
+	for bound in bounds_with_required(own, library, bounds ?? return null) {
+		let by_bound = f"{bound}::{method}"
+		if own.functions.contains_key(by_bound) || library.functions.contains_key(by_bound) {
+			return bound.clone()
+		}
+	}
+	return null
 }
 
 // The type whose `method` a call on the parameter's field `p.f`, or a field of
@@ -3487,6 +3515,7 @@ fn keeps_field_owner(
 	let ty = keeps_place_type(receiver, interner, context, own, library, walk.parts)
 	return match ty {
 		Ty::Named { name, .. } => keeps_ledger_owner(name, method, own, library)
+			?? keeps_bound_owner(context.variables[name], method, own, library)
 			?? return keeps_language_compare(name, method, context),
 		Ty::Tuple(_) => keeps_language_compare("", method, context),
 		else => null,
@@ -4730,7 +4759,11 @@ fn keeps_place_type(
 			let name = interner.resolve(ident)
 			if context.parameters.contains(name) {
 				let written = context.types[name] ?? return Ty::Unknown
-				return Ty::Named { name: written.clone(), args: [], view: false }
+				return Ty::Named {
+					name: written.clone(),
+					args: context.arguments[name]?.clone() ?? [],
+					view: false,
+				}
 			}
 			return parts[name]?.clone() ?? Ty::Unknown
 		},
@@ -4755,7 +4788,7 @@ fn keeps_place_type(
 fn keeps_field_type(ty: ref Ty, field: String, own: ref Ledger, library: ref Ledger) -> Ty {
 	match ty {
 		Ty::Nullable(inner) => return keeps_field_type(inner, field, own, library),
-		Ty::Named { name, .. } => {
+		Ty::Named { name, args, .. } => {
 			let ours = own.types.contains_key(name)
 			let contract = own.types[name] ?? library.types[name] ?? return Ty::Unknown
 			for one in contract.fields {
@@ -4763,7 +4796,7 @@ fn keeps_field_type(ty: ref Ty, field: String, own: ref Ledger, library: ref Led
 					if !ours && a_ledger_copies(one.ty, [library]) {
 						return one.ty.clone()
 					}
-					return keeps_part_type(one.ty, ours)
+					return keeps_part_type(one.ty, ours, contract, args)
 				}
 			}
 			return Ty::Unknown
@@ -4773,12 +4806,31 @@ fn keeps_field_type(ty: ref Ty, field: String, own: ref Ledger, library: ref Led
 }
 
 /// A part's declared type. **Another package's names are its own**, so of a
-/// part declared there only a copied scalar is known here.
-fn keeps_part_type(ty: ref Ty, ours: bool) -> Ty {
-	if ours || keeps_a_copied_scalar(ty) {
-		return ty.clone()
+/// part declared there only a copied scalar is known here, and a part whose
+/// type is the declaring type's parameter: that is the argument the subject
+/// is written with (`e` of `Mode::Back(e)` over a `Mode[Err]` is an `Err`).
+fn keeps_part_type(
+	ty: ref Ty,
+	ours: bool,
+	contract: ref TypeContract,
+	args: ref Vec[Ty],
+) -> Ty {
+	let a_parameter = match ty {
+		Ty::Var { .. } => true,
+		else => false,
 	}
-	return Ty::Unknown
+	if !ours && !a_parameter {
+		return if keeps_a_copied_scalar(ty) { ty.clone() } else { Ty::Unknown }
+	}
+	let names = type_params(contract)
+	if names.is_empty() || names.len() != args.len() {
+		return if ours { ty.clone() } else { Ty::Unknown }
+	}
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for (name, arg) in names.iter().zip(args.iter()) {
+		bound.insert(name.clone(), arg.clone())
+	}
+	return substitute(ty, bound)
 }
 
 /// The type of the part a pattern takes at `field`, or at the position `at`:
@@ -4801,8 +4853,8 @@ fn keeps_taken_type(
 		}
 	}
 	let last = interner.resolve(path[path.len() - 1])
-	let owner = match ty {
-		Ty::Named { name, .. } => name.clone(),
+	let (owner, args) = match ty {
+		Ty::Named { name, args, .. } => (name.clone(), args.clone()),
 		else => return Ty::Unknown,
 	}
 	let ours = own.types.contains_key(owner)
@@ -4813,13 +4865,13 @@ fn keeps_taken_type(
 		}
 		if variant.positional {
 			if at >= 0 && at < variant.holds.len() {
-				return keeps_part_type(variant.holds[at].ty, ours)
+				return keeps_part_type(variant.holds[at].ty, ours, contract, args)
 			}
 			return Ty::Unknown
 		}
 		for one in variant.holds {
 			if one.name == field {
-				return keeps_part_type(one.ty, ours)
+				return keeps_part_type(one.ty, ours, contract, args)
 			}
 		}
 		return Ty::Unknown
@@ -6988,6 +7040,48 @@ fn keeps_uses_lending(
 	return keeps_uses_walked(view, item, target, ledger, library, indexes, resolved, holes_of, true)
 }
 
+// The bounds of the type variables the `impl` of `target` with a method
+// `method` declares, in its brackets and in its head's slots.
+fn keeps_impl_variables(
+	view: ref ParsedView,
+	target: String,
+	method: String,
+) -> collections::BTreeMap[String, Vec[String]] {
+	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	if target == "" {
+		return out
+	}
+	for item in view.items {
+		match item.node {
+			Item::Impl { target: of, methods, bounds, generics, .. } => {
+				if view.text(of.name) != target
+					|| !methods.iter().any(fn(one) { keeps_named(view, one.node, method) }) {
+					continue
+				}
+				for g in generics.iter().chain(bounds.iter()) {
+					out.insert(
+						view.text(g.name),
+						g.bounds.iter().map(fn(b) { view.text(b) }).collect(),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+// Whether `item` is the function `named`; a constructor is `new`.
+fn keeps_named(view: ref ParsedView, item: ref Item, named: String) -> bool {
+	return match item {
+		Item::Fn { name, .. } => match name {
+			null => named == "new",
+			n => view.text(n) == named,
+		},
+		else => false,
+	}
+}
+
 fn keeps_uses_walked(
 	view: ref ParsedView,
 	item: ref Item,
@@ -7007,7 +7101,7 @@ fn keeps_uses_walked(
 			}
 			let target_name = target?.clone() ?? ""
 			let is_method = target != null
-			let key = if is_method { f"{target_name}::{own}" } else { own }
+			let key = if is_method { f"{target_name}::{own}" } else { own.clone() }
 
 			// **An option is a parameter too** (Part I 5.1): named at the call,
 			// but what the body does with it is asked as of any other, so a
@@ -7143,7 +7237,23 @@ fn keeps_uses_walked(
 			// receiver.
 			let mut types: collections::BTreeMap[String, String] = collections::BTreeMap()
 			let mut bounds: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+			let mut arguments: collections::BTreeMap[String, Vec[Ty]] = collections::BTreeMap()
+			let mut variables = keeps_impl_variables(view, target_name, own)
+			for g in generics {
+				variables.insert(
+					view.text(g.name),
+					g.bounds.iter().map(fn(b) { view.text(b) }).collect(),
+				)
+			}
 			for a in args {
+				if !a.ty.is_slice && !a.ty.is_tuple && a.ty.code == null {
+					arguments.insert(
+						view.text(a.name),
+						a.ty.generics.iter().map(fn(one) {
+							written_ty(view.words, view.aliases, one)
+						}).collect(),
+					)
+				}
 				if !a.ty.is_slice {
 					types.insert(view.text(a.name), view.text(a.ty.name))
 					for g in generics {
@@ -7241,6 +7351,8 @@ fn keeps_uses_walked(
 				code_lends: code_lends,
 				options: options,
 				bounds: bounds,
+				arguments: arguments,
+				variables: variables,
 				written_keeps: args.iter().filter(fn(a) { a.keep }).map(fn(a) {
 					view.text(a.name)
 				}).collect(),
