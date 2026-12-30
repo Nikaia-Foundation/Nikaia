@@ -79,20 +79,10 @@ impl nikaia_std::error::Full for __NikaiaThrows_ErrMode_of_EmptyError___ErrMode_
     }
 }
 
-impl nikaia_std::error::Members for __NikaiaThrows_ErrMode_of_EmptyError___ErrMode_of_ParseError_ {
-    fn member(&self) -> &(dyn std::error::Error + 'static) {
-        match self {
-            __NikaiaThrows_ErrMode_of_EmptyError___ErrMode_of_ParseError_::ErrMode_of_EmptyError_(e) => e.held() as &(dyn std::error::Error + 'static),
-            __NikaiaThrows_ErrMode_of_EmptyError___ErrMode_of_ParseError_::ErrMode_of_ParseError_(e) => e.held() as &(dyn std::error::Error + 'static),
-        }
-    }
-    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
-        match *self {
-            __NikaiaThrows_ErrMode_of_EmptyError___ErrMode_of_ParseError_::ErrMode_of_EmptyError_(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-            __NikaiaThrows_ErrMode_of_EmptyError___ErrMode_of_ParseError_::ErrMode_of_ParseError_(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-        }
-    }
-}
+nikaia_std::__nikaia_held_sum! { __NikaiaThrows_ErrMode_of_EmptyError___ErrMode_of_ParseError_ {
+    ErrMode_of_EmptyError_: nikaia_std::error::Thrown<ErrMode<EmptyError>>,
+    ErrMode_of_ParseError_: nikaia_std::error::Thrown<ErrMode<ParseError>>,
+} }
 
 
 pub trait ParserInput {

@@ -817,7 +817,9 @@ impl EmitState {
 		for each in visited_in_block(body) {
 			match each {
 				Expr::MethodCall { method, args, .. } => {
-					if !args.iter().any(fn(a) { emit_rooted_at(world.words, world.items, a, param) }) {
+					if !args.iter().any(fn(a) {
+						emit_rooted_at(world.words, world.items, a, param)
+					}) {
 						continue
 					}
 					for key in method_keys(world.own_methods, world.words.resolve(method)) {
@@ -833,7 +835,9 @@ impl EmitState {
 					match func {
 						Expr::Variable(callee, _) => {
 							if params.iter().any(fn(p) { p.name == callee })
-								&& args.iter().any(fn(a) { emit_rooted_at(world.words, world.items, a, param) }) {
+								&& args.iter().any(fn(a) {
+									emit_rooted_at(world.words, world.items, a, param)
+								}) {
 								return true
 							}
 						},
@@ -1961,6 +1965,8 @@ impl EmitState {
 						let runs = !self.emit_fn_keeps(key, pname)
 						let held = walk.code_parameter_runs
 						walk.code_parameter_runs = runs
+						let passes = self.passes_in(world, key, pname)
+						walk.code_parameter_fails = if passes { HELD.clone() } else { "" }
 						let inside = walk.in_parameter
 						walk.in_parameter = true
 						let mut position = how
@@ -2045,6 +2051,7 @@ impl EmitState {
 						}
 						walk.in_parameter = inside
 						walk.code_parameter_runs = held
+						walk.code_parameter_fails = ""
 					}
 					// **A `String` the body only reads is a `&str`**
 					// (ADR-text-representation-v2 D5), a list a slice, a `Bytes` a `&[u8]`
@@ -2238,6 +2245,11 @@ impl EmitState {
 				for each in open {
 					declared.push(each.clone())
 				}
+				// **What the code it is handed fails with** (#6300): the one
+				// hidden type parameter its caller settles.
+				if !self.passing_params(world, key).is_empty() {
+					declared.push(f"{HELD}: nikaia_std::error::Held")
+				}
 				if has_kept && emit_is_kept(kept_lt) {
 					// **What the body made and what it was lent, kept in one
 					// place** (#5128, ADR-tether-v1 D9, D27): the place views
@@ -2338,7 +2350,10 @@ impl EmitState {
 								result = EmitLifetimes::Static
 							} else if !inner_views.is_empty() || self_views {
 								result = EmitLifetimes::Named
-							} else if emit_is_elided(lifetimes) && receiver == null && publishes_either && !lifetimes_of_args {
+							} else if emit_is_elided(lifetimes)
+								&& receiver == null
+								&& publishes_either
+								&& !lifetimes_of_args {
 								// **A published parameter's `'e` is the one
 								// lifetime there is** (ADR-text-representation-v2 D23).
 								result = EmitLifetimes::Each

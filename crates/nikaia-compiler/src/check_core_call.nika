@@ -836,6 +836,81 @@ fn check_core_call_from_given[H: CheckHost](
 	return given
 }
 
+/// **What this call fails with, for the emitter** (`handed_sets`): filed
+/// where each argument the callee's `from(p)` stands for is code whose result
+/// the emitter writes itself. A list, a field or a `let` holds its code with
+/// the result it was made with, and such a call keeps the box.
+fn check_core_call_set_filed(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	set: ref Vec[String],
+	args: ref Vec[Expr],
+	node: i64,
+) sync {
+	let signature: ref Signature = contract.signature ?? return
+	let current: String = state.current?.clone() ?? ""
+	let mut made = false
+	// **The function's own code stays its caller's** (D1): the body knows what
+	// a private function's callers hand it, the type it is written with does not.
+	let mut passed: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut i = -1
+	for (param, _) in signature.params {
+		// A receiver is no argument of the call.
+		if param == "self" {
+			continue
+		}
+		i += 1
+		if !contract.fails_with.contains(f"from({param})") {
+			continue
+		}
+		if i >= args.len() as i64 {
+			return
+		}
+		match args[i] {
+			Expr::Closure { .. } => {
+				made = true
+			},
+			Expr::Variable(named, _) => {
+				let written: String = f"{world.words.resolve(named)}"
+				if state.lookup(written) == null {
+					made = true
+					if !world.own.functions.contains_key(written)
+						&& !world.library.functions.contains_key(written) {
+						return
+					}
+				} else if check_core_call_a_param_of(world, current, written) {
+					passed.insert(f"from({written})")
+				} else {
+					return
+				}
+			},
+			else => return,
+		}
+	}
+	if !made && passed.is_empty() {
+		return
+	}
+	// A lambda walked again with other types hands on another set: no one
+	// type says both.
+	let mut filed: Vec[String] = set.clone()
+	if made && !passed.is_empty() {
+		filed = ["?"]
+	} else if !passed.is_empty() {
+		for error in contract.fails_with {
+			if !throws_given(error) {
+				passed.insert(error.clone())
+			}
+		}
+		filed = passed.iter().map(fn(error) { error.clone() }).collect()
+	}
+	let before = state.facts.handed_sets.get(node)
+	if before != null && (before?.clone() ?? []) != filed {
+		filed = ["?"]
+	}
+	state.facts.handed_sets.insert(node, filed)
+}
+
 /// **A passed function that gained an error widens the call** (ADR-351 D4
 /// with ADR-308 D3): `now(fail)` fails with what `fail` fails with, so a
 /// `catch` over it receives what `fail` gained since the committed ledger,
@@ -1614,6 +1689,7 @@ fn check_core_call_described[H: CheckHost](
 	}
 	// **A caller replaces `from(p)` with what it passed** (ADR-351 D4).
 	let mut given = check_core_call_from_given(state, world, host, contract, args, node)
+	check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
 	// **A supervisor fails with its children's fatal errors too** (ADR-351
 	// D5).
 	if key == SUPERVISED && !world.own.functions.contains_key(key) {

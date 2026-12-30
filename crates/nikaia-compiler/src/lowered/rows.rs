@@ -79,20 +79,10 @@ impl nikaia_std::error::Full for __NikaiaThrows_RowsFault__RowsStuck {
     }
 }
 
-impl nikaia_std::error::Members for __NikaiaThrows_RowsFault__RowsStuck {
-    fn member(&self) -> &(dyn std::error::Error + 'static) {
-        match self {
-            __NikaiaThrows_RowsFault__RowsStuck::RowsFault(e) => e.held() as &(dyn std::error::Error + 'static),
-            __NikaiaThrows_RowsFault__RowsStuck::RowsStuck(e) => e.held() as &(dyn std::error::Error + 'static),
-        }
-    }
-    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
-        match *self {
-            __NikaiaThrows_RowsFault__RowsStuck::RowsFault(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-            __NikaiaThrows_RowsFault__RowsStuck::RowsStuck(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-        }
-    }
-}
+nikaia_std::__nikaia_held_sum! { __NikaiaThrows_RowsFault__RowsStuck {
+    RowsFault: nikaia_std::error::Thrown<RowsFault>,
+    RowsStuck: nikaia_std::error::Thrown<RowsStuck>,
+} }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RowKind {

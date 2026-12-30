@@ -82,20 +82,10 @@ impl nikaia_std::error::Full for __NikaiaThrows_ProjectDriveRefusal__io_IoError 
     }
 }
 
-impl nikaia_std::error::Members for __NikaiaThrows_ProjectDriveRefusal__io_IoError {
-    fn member(&self) -> &(dyn std::error::Error + 'static) {
-        match self {
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(e) => e.held() as &(dyn std::error::Error + 'static),
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(e) => e.held() as &(dyn std::error::Error + 'static),
-        }
-    }
-    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
-        match *self {
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::ProjectDriveRefusal(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-            __NikaiaThrows_ProjectDriveRefusal__io_IoError::io_IoError(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-        }
-    }
-}
+nikaia_std::__nikaia_held_sum! { __NikaiaThrows_ProjectDriveRefusal__io_IoError {
+    ProjectDriveRefusal: nikaia_std::error::Thrown<ProjectDriveRefusal>,
+    io_IoError: nikaia_std::error::Thrown<nikaia_std::io::IoError>,
+} }
 
 // use json
 

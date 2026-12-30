@@ -396,6 +396,9 @@ pub struct EmitScope {
 	/// name itself, else in a local each read takes it out of
 	/// (`emit_core_caught.nika`), and the name it is read by.
 	pub caught_slot: i64,
+	/// **What is caught is the caller's type** (`HELD`, #6300), and no box:
+	/// each arm asks it for its member.
+	pub caught_held: bool,
 	pub caught_name: String,
 	pub bound: String,
 	pub changed: Vec[winnow_grammar::Symbol],
@@ -426,6 +429,7 @@ impl EmitScope {
 			caught_member: null,
 			caught_boxed: [],
 			caught_slot: 0,
+			caught_held: false,
 			caught_name: "",
 			bound: "",
 			changed: [],

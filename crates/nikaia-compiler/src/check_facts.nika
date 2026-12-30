@@ -272,6 +272,11 @@ pub struct CheckFacts {
 	/// **The places of what a call hands its callee's code parameters**, by
 	/// its node: the lines `edge_handing` adds to the call's edge.
 	pub handed_code: collections::BTreeMap[i64, String],
+	/// **What a call that is handed code fails with** (ADR-error-sets-1 D1),
+	/// by its node, where the emitter may give it to the callee as a type: each
+	/// piece of code is a closure, a named function or a parameter of the
+	/// function around it. A call without an entry is given the box.
+	pub handed_sets: collections::BTreeMap[i64, Vec[String]],
 	/// **The generic errors, with their arguments, that can arrive at an arm
 	/// of a `match error`** (ADR-generic-enums-v1 D8), by the arm's body: a
 	/// box is opened by its whole type, and the arm names only `Mode`.
@@ -2293,6 +2298,7 @@ impl CheckFacts {
 			thrown_types: collections::BTreeMap(),
 			call_edges: collections::BTreeMap(),
 			handed_code: collections::BTreeMap(),
+			handed_sets: collections::BTreeMap(),
 			caught_arms: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
 			walks_fields: collections::BTreeMap(),

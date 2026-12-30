@@ -4363,7 +4363,7 @@ pub mod emit_state {
 pub mod emit_stmt {}
 pub mod emit_sums {
     #[allow(unused_imports)]
-    pub use super::{boxes_record};
+    pub use super::{BOXED, HELD, ENTERING, boxes_record};
 }
 pub mod emit_tables {
     #[allow(unused_imports)]
@@ -5024,4 +5024,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0337c59c647f2e147ef7051e602f5eb2633430881c7fe68d52cac8a425f29d69";
+pub const LOWERED_DIGEST: &str = "e88961de25fdb36359b2bf8b498e67a5b73630538007c30280188c56c5168edd";
