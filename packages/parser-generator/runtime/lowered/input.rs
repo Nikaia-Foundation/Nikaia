@@ -135,14 +135,32 @@ impl<E> ErrMode<E> {
 
 pub trait RtError: Diagnostics {
     fn or(self, other: Self) -> Self;
+    fn told(&self) -> String;
 }
+
+impl<E: RtError> ErrMode<E> {
+    pub fn message(&self) -> String {
+        match self {
+            ErrMode::Backtrack(e) => e.told(),
+            ErrMode::Cut(e) => e.told(),
+        }
+    }
+}
+impl<E: RtError> std::fmt::Display for ErrMode<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+impl<E: RtError> std::error::Error for ErrMode<E> where ErrMode<E>: std::fmt::Debug {}
 
 impl RtError for ParseError {
     fn or(self, other: ParseError) -> ParseError { self.undecided().merge(other.undecided()) }
+    fn told(&self) -> String { self.message() }
 }
 
 impl RtError for EmptyError {
     fn or(self, _other: EmptyError) -> EmptyError { self }
+    fn told(&self) -> String { String::from("the input does not match") }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -235,7 +253,58 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn refuses<E: RtError>(cut: bool, message: &str) -> Result<i64, nikaia_std::error::Thrown<ErrMode<E>>> {
+    let e = E::fail(2, &"c".as_bytes(), message);
+    if cut { return Err(nikaia_std::error::throwing(ErrMode::Cut(e), &"refuses")); }
+    return Err(nikaia_std::error::throwing(ErrMode::Backtrack(e), &"refuses"))
+}
+
+pub(crate) fn refuses_either(fast: bool, cut: bool) -> Result<i64, std::boxed::Box<dyn std::error::Error>> {
+    if fast { return Ok(refuses::<EmptyError>(cut, "fast")?); }
+    Ok(refuses::<ParseError>(cut, "told")?)
+}
+
+pub(crate) fn seen_of(fast: bool, cut: bool) -> String {
+    match '__nikaia_caught_494: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(nikaia_std::block::Text::from(match refuses_either(fast, cut) { Ok(value) => value, Err(error) => break '__nikaia_caught_494 Err(error.into()) }.to_string())) } {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(error.to_string())] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)
+        },
+    }
+}
+
 pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let offset = match refuses::<ParseError>(false, "told") {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                ErrMode::Backtrack(ref e) => nikaia_std::index::or(e.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1),
+                ErrMode::Cut(_) => -2,
+            }
+        },
+    };
+    if !(offset == 2) { nikaia_std::abort::assertion_failed("assert(offset == 2)", None, &[("offset", (&&nikaia_std::abort::Operand(&(offset))).shown()), ]) };
+    let decided = match refuses::<EmptyError>(true, "fast") {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                ErrMode::Backtrack(_) => 1,
+                ErrMode::Cut(e) => if e.into_parse_error().is_none() { 2 } else { 3 },
+            }
+        },
+    };
+    if !(decided == 2) { nikaia_std::abort::assertion_failed("assert(decided == 2)", None, &[("decided", (&&nikaia_std::abort::Operand(&(decided))).shown()), ]) };
+    let diagnosed = seen_of(false, true);
+    if !(diagnosed.contains("told")) { nikaia_std::abort::assertion_failed("assert(diagnosed.contains(\"told\"))", None, &[]) };
+    let fast = seen_of(true, false);
+    if !(fast == "the input does not match") { nikaia_std::abort::assertion_failed("assert(fast == \"the input does not match\")", None, &[("fast", (&&nikaia_std::abort::Operand(&(fast))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let near = ParseError::fail(1, &"bc".as_bytes(), "near");
     let far = ParseError::fail(2, &"c".as_bytes(), "far");
     let both = near.or(far);
@@ -243,7 +312,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let both = (EmptyError {  }).or(EmptyError {  });
     match (&(both.into_parse_error()), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(both.into_parse_error() == null)", None, &[("both.into_parse_error()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
@@ -260,7 +329,8 @@ pub(crate) fn input_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std:
         ("input::both_inputs_go_back_to_a_kept_place", __nikaia_test_4),
         ("input::going_back_leaves_the_context_as_the_parse_left_it", __nikaia_test_5),
         ("input::a_failure_is_turned_into_a_decided_one_and_back", __nikaia_test_6),
-        ("input::a_choice_reports_the_alternative_that_got_further", __nikaia_test_7),
-        ("input::a_choice_of_the_fast_pass_says_nothing", __nikaia_test_8),
+        ("input::a_rule_throws_its_failure_and_a_rule_around_it_passes_it_on", __nikaia_test_7),
+        ("input::a_choice_reports_the_alternative_that_got_further", __nikaia_test_8),
+        ("input::a_choice_of_the_fast_pass_says_nothing", __nikaia_test_9),
     ]
 }

@@ -1301,10 +1301,7 @@ impl EmitState {
         if caught && (nested || supervised) && !fallback && !fell_here && hold == "" {
             let key = self.turn_key(&walk, at, &mut |key| { self.facts.turn_errors.contains_key(nikaia_std::index::as_text(&key)) });
             let single = nikaia_std::index::or(self.facts.turn_errors.get(nikaia_std::index::as_text(&key)), || nikaia_std::index::or(self.facts.caught_errors.get(&at), || ""));
-            if single != "" && !self.borrows_named(world, single) {
-                let kind = self.name_of_error(world, single);
-                if kind == 1 { opened_as = nikaia_std::block::Text::from(single.to_string()); } else if kind == 2 { opened_as = library_error_path(single, self.is_std); }
-            }
+            if single != "" && !self.borrows_named(world, single) { if self.name_of_error(world, single) != 0 { opened_as = self.error_path(world, single); } }
         }
         if opened_as != "" {
             sum = None;
@@ -1412,10 +1409,7 @@ impl EmitState {
         let back = nikaia_std::block::Text::from(made.join(", "));
         (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = back] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0))
     }
-    pub(crate) fn error_path(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> String {
-        if self.name_of_error(world, name) == 2 { return library_error_path(name, self.is_std); }
-        nikaia_std::block::Text::from(name.to_string())
-    }
+    pub(crate) fn error_path(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> String { self.error_spelled(world, name, "") }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1484,7 +1478,8 @@ impl EmitState {
                 out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flow.breaks_to] 83, "break '__nikaia_caught_{} Err(__nikaia_site.refill(error).into())", __nikaia_f0));
                 return Ok(());
             }
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flow.breaks_to] 73, "break '__nikaia_caught_{} Err(nikaia_std::error::raise(", __nikaia_f0));
+            let named = self.emit_core_thrown_named(world, inner);
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flow.breaks_to, __nikaia_f1 = named] 73 + nikaia_std::block::room(__nikaia_f1), "break '__nikaia_caught_{} Err(nikaia_std::error::raise{}(", __nikaia_f0, __nikaia_f1));
             self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_string(&scope.origin)] 5 + nikaia_std::block::room(__nikaia_f0), ", &{}))", __nikaia_f0));
             return Ok(());
@@ -1542,7 +1537,8 @@ impl EmitState {
             let own = thrown != "" && self.name_of_error(world, &thrown) != 0;
             if own {
                 let owned = scope.function == "" && self.borrowing.contains(nikaia_std::index::as_text(&(self.emit_core_thrown_struct(world, host, inner))));
-                out.push("return Err(nikaia_std::error::throwing(");
+                let named = self.emit_core_thrown_named(world, inner);
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 39 + nikaia_std::block::room(__nikaia_f0), "return Err(nikaia_std::error::throwing{}(", __nikaia_f0));
                 if owned { out.push("("); }
                 self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
                 if owned { out.push(").__owned()"); }
@@ -1560,7 +1556,8 @@ impl EmitState {
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_string(&scope.origin)] 12 + nikaia_std::block::room(__nikaia_f0), ", &{}).into())", __nikaia_f0));
             return Ok(());
         }
-        if self.named_error_of(world, &self.set_in(scope)) != 0 && scope.channel != "std::boxed::Box<dyn std::error::Error>" { out.push("return Err(nikaia_std::error::throwing("); } else { out.push("return Err(nikaia_std::error::raise("); }
+        let named = self.emit_core_thrown_named(world, inner);
+        if self.named_error_of(world, &self.set_in(scope)) != 0 && scope.channel != "std::boxed::Box<dyn std::error::Error>" { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 39 + nikaia_std::block::room(__nikaia_f0), "return Err(nikaia_std::error::throwing{}(", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 36 + nikaia_std::block::room(__nikaia_f0), "return Err(nikaia_std::error::raise{}(", __nikaia_f0)); }
         let thrown_name = self.emit_core_thrown_struct(world, host, inner);
         let owned = self.borrowing.contains(nikaia_std::index::as_text(&thrown_name));
         if owned { out.push("("); }
@@ -1568,6 +1565,14 @@ impl EmitState {
         if owned { out.push(").__owned()"); }
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_string(&scope.origin)] 5 + nikaia_std::block::room(__nikaia_f0), ", &{}))", __nikaia_f0));
         Ok(())
+    }
+    pub(crate) fn emit_core_thrown_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, inner: &Expr) -> String {
+        let thrown: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.thrown_types, &(node_key(inner))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if !thrown.contains('[') || thrown.contains('$') { return String::from(""); }
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.error_spelled(world, &thrown, "")] 4 + nikaia_std::block::room(__nikaia_f0), "::<{}>", __nikaia_f0)
     }
     pub(crate) fn emit_core_thrown_struct<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, inner: &Expr) -> String {
         let written: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.thrown_types, &(node_key(inner))) {
@@ -1577,7 +1582,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into()).into());
-        if written != "" { return written; }
+        if written != "" { return without_arguments(&written); }
         let key: String = match inner {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
                 Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
@@ -1757,7 +1762,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::
 
 pub(crate) fn emit_is_fatal(ledger: &Ledger, error: &str) -> bool {
     let types = match ledger.implementations.get("Fatal") { Some(__nikaia_value) => __nikaia_value, None => return false };
-    types.contains(nikaia_std::index::as_text(&error))
+    types.contains(nikaia_std::index::as_text(&(without_arguments(error))))
 }
 
 pub(crate) fn emit_join_receiver(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> String {
@@ -1851,8 +1856,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple133301| {
-        let (name, spelled) = __nikaia_tuple133301;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple133956| {
+        let (name, spelled) = __nikaia_tuple133956;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = spelled] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1) }
     }).collect::<Vec<_>>()
 }

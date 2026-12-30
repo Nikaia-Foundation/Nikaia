@@ -2595,11 +2595,8 @@ impl EmitState {
 				?? self.facts.caught_errors.get(at)
 				?? ""
 			if single != "" && !self.borrows_named(world, single) {
-				let kind = self.name_of_error(world, single)
-				if kind == 1 {
-					opened_as = single.clone()
-				} else if kind == 2 {
-					opened_as = library_error_path(single, self.is_std)
+				if self.name_of_error(world, single) != 0 {
+					opened_as = self.error_path(world, single)
 				}
 			}
 		}
@@ -2862,10 +2859,7 @@ impl EmitState {
 
 	/// The path below of the error type `name`.
 	fn error_path(ref self, world: ref EmitWorld, name: String) -> String {
-		if self.name_of_error(world, name) == 2 {
-			return library_error_path(name, self.is_std)
-		}
-		return name.clone()
+		return self.error_spelled(world, name, "")
 	}
 
 	/// `expr?`.
@@ -3020,7 +3014,8 @@ impl EmitState {
 				)
 				return
 			}
-			out.push(f"break '__nikaia_caught_{flow.breaks_to} Err(nikaia_std::error::raise(")
+			let named = self.emit_core_thrown_named(world, inner)
+			out.push(f"break '__nikaia_caught_{flow.breaks_to} Err(nikaia_std::error::raise{named}(")
 			self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
 			out.push(f", &{rust_string(scope.origin)}))")
 			return
@@ -3106,7 +3101,8 @@ impl EmitState {
 				// raised in the box below does.
 				let owned = scope.function == ""
 					&& self.borrowing.contains(self.emit_core_thrown_struct(world, host, inner))
-				out.push("return Err(nikaia_std::error::throwing(")
+				let named = self.emit_core_thrown_named(world, inner)
+				out.push(f"return Err(nikaia_std::error::throwing{named}(")
 				if owned {
 					out.push("(")
 				}
@@ -3139,11 +3135,12 @@ impl EmitState {
 		// **Into the box where the signature is the box**
 		// (`defects_found_running::a_typed_throw_in_a_trait_impl_is_boxed`): a trait's `throws` method is declared with the opaque channel
 		// whatever its impl throws, so a typed error is raised into it.
+		let named = self.emit_core_thrown_named(world, inner)
 		if self.named_error_of(world, self.set_in(scope)) != 0
 			&& scope.channel != "std::boxed::Box<dyn std::error::Error>" {
-			out.push("return Err(nikaia_std::error::throwing(")
+			out.push(f"return Err(nikaia_std::error::throwing{named}(")
 		} else {
-			out.push("return Err(nikaia_std::error::raise(")
+			out.push(f"return Err(nikaia_std::error::raise{named}(")
 		}
 		// **A struct of views raised into the box owns its text** (#3731):
 		// the box outlives the frame its views point into. So does one raised
@@ -3161,6 +3158,18 @@ impl EmitState {
 		out.push(f", &{rust_string(scope.origin)}))")
 	}
 
+	/// **A generic error is raised by its whole type**
+	/// (ADR-generic-enums-v1 D8), `raise::<Slow<i64>>(…)`: a handler asks for
+	/// `Slow[i64]`, and Rust would read the bare `3` of `Slow { n: 3 }` as an
+	/// `i32`. Empty for any other error, and where a parameter is in it.
+	fn emit_core_thrown_named(ref self, world: ref EmitWorld, inner: ref Expr) -> String {
+		let thrown: String = self.facts.thrown_types[node_key(inner)]?.clone() ?? ""
+		if !thrown.contains("[") || thrown.contains("$") {
+			return ""
+		}
+		return f"::<{self.error_spelled(world, thrown, "")}>"
+	}
+
 	/// **The type a `throw` raises, where a call makes it** (#3731): the
 	/// written type, or the result of the function or method of this package
 	/// the call goes to.
@@ -3174,7 +3183,7 @@ impl EmitState {
 			?? host.error_type(inner)?.clone()
 			?? ""
 		if written != "" {
-			return written
+			return without_arguments(written)
 		}
 		let key: String = match inner {
 			Expr::Call { func, .. } => match func {
@@ -3602,7 +3611,7 @@ impl EmitState {
 /// Whether a ledger says `impl Fatal for` this type (ADR-345 D1).
 fn emit_is_fatal(ledger: ref Ledger, error: String) -> bool {
 	let types = ledger.implementations.get("Fatal") ?? return false
-	return types.contains(error)
+	return types.contains(without_arguments(error))
 }
 
 /// The name a plain `join()` is called on, or "" for anything else

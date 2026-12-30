@@ -249,7 +249,12 @@ fn unit_touches(
 				}
 				let doors = lock_doors(args, body, names, holes_of, own)
 				reached_by(
-					seen_through(seen_in(body, names, unaliased, holes_of, no_root, false), args, body, names),
+					seen_through(
+						seen_in(body, names, unaliased, holes_of, no_root, false),
+						args,
+						body,
+						names,
+					),
 					generics,
 					args,
 					body,
@@ -277,7 +282,12 @@ fn unit_touches(
 							}
 							let doors = lock_doors(args, body, names, holes_of, own)
 							reached_by(
-								seen_through(seen_in(body, names, unaliased, holes_of, no_root, false), args, body, names),
+								seen_through(
+									seen_in(body, names, unaliased, holes_of, no_root, false),
+									args,
+									body,
+									names,
+								),
 								generics,
 								args,
 								body,
@@ -373,6 +383,7 @@ pub fn touches_infer(
 			unseen: calls.unresolved || calls.unchecked_pointer,
 			fields: collections::BTreeSet(),
 			swallowed: collections::BTreeMap(),
+			bound: collections::BTreeMap(),
 		}
 		graph.methods.insert(key.clone(), called)
 	}

@@ -494,8 +494,10 @@ impl CheckState {
 		}
 		let key = world.here.unaliased(name)
 		let contract = ledger_function(world, key) ?? return null
-		if contract.fails_with.len() == 1 && contract.fails_with[0] != "?" {
-			return Ty::Named { name: contract.fails_with[0].clone(), args: [], view: false }
+		if contract.fails_with.len() == 1
+			&& contract.fails_with[0] != "?"
+			&& !contract.fails_with[0].contains("$") {
+			return error_named(contract.fails_with[0])
 		}
 		return null
 	}

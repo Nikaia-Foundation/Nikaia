@@ -386,7 +386,7 @@ pub(crate) fn emit_tables_holds_a_view(ty: &Ty, borrowing: &collections::BTreeSe
 
 pub(crate) fn emit_tables_read_view_slots(ledger: &Ledger) -> collections::BTreeMap<String, Vec<String>> {
     let mut thrown: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for (_, function) in ledger.functions.iter() { thrown.extend(function.fails_with.iter().cloned()); }
+    for (_, function) in ledger.functions.iter() { for member in function.fails_with.iter() { thrown.insert(without_arguments(member)); } }
     let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (name, contract) in ledger.types.iter() { if contract.tethered.len() >= 2 && contract.variants.is_empty() && !thrown.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string()), contract.tethered.copy_owned()); } }
     out
@@ -403,11 +403,11 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
 }
 
 pub fn emit_tables_lent_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
-    ledger.types.iter().filter(|&__nikaia_tuple19270| {
-        let (name, contract) = __nikaia_tuple19270;
+    ledger.types.iter().filter(|&__nikaia_tuple19311| {
+        let (name, contract) = __nikaia_tuple19311;
         name.contains("::") && !contract.tethered.is_empty()
-    }).map(|__nikaia_tuple19356| {
-        let (name, _) = __nikaia_tuple19356;
+    }).map(|__nikaia_tuple19397| {
+        let (name, _) = __nikaia_tuple19397;
         nikaia_std::block::Text::from(name.to_string())
     }).collect()
 }

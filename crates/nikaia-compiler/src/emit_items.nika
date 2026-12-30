@@ -123,14 +123,24 @@ fn declared_errors(
 fn sum_name(members: ref Vec[String]) -> String {
 	let mut spelled: Vec[String] = []
 	for member in members {
-		spelled.push(member.replace("::", "_"))
+		spelled.push(sum_variant(member))
 	}
 	return f"__NikaiaThrows_{spelled.join("__")}"
 }
 
-/// The variant of that sum type a member is.
+/// The variant of that sum type a member is. A generic error's arguments are
+/// part of it (ADR-generic-enums-v1 D8): `Mode[Lost]` is `Mode_of_Lost_`, and
+/// each bracket is spelled, so no two members share a name.
 fn sum_variant(member: String) -> String {
-	return member.replace("::", "_")
+	return member
+		.replace("::", "_")
+		.replace("[", "_of_")
+		.replace("]", "_")
+		.replace("(", "_tuple_")
+		.replace(")", "_")
+		.replace(", ", "_and_")
+		.replace("?", "_opt")
+		.replace(" ", "_")
 }
 
 /// The key a variant's field has in the tables that name it.
@@ -164,10 +174,12 @@ fn error_kind(
 	if name == grammar_error_qualified() {
 		return 2
 	}
-	if declared.contains(name) {
+	// A generic error is its type's, whatever its arguments (ADR-generic-enums-v1 D8).
+	let head = without_arguments(name)
+	if declared.contains(head) {
 		return 1
 	}
-	if library.types.contains_key(name) {
+	if library.types.contains_key(head) {
 		return 2
 	}
 	return 0
@@ -183,23 +195,11 @@ fn error_kind_known(
 	name: String,
 ) -> i64 {
 	let kind = error_kind(declared, library, name)
-	if kind == 0 && name.contains("::") && own.types.contains_key(name) {
+	let head = without_arguments(name)
+	if kind == 0 && head.contains("::") && own.types.contains_key(head) {
 		return 1
 	}
 	return kind
-}
-
-/// The type a member of a generated error sum is held as: in the envelope
-/// where it is a name (`kind` as `error_kind` gives it, or 1 for an error a
-/// dependency declares, #1418), as it is written where not.
-fn sum_member_type(kind: i64, name: String, params: String, is_std: bool) -> String {
-	if kind == 0 {
-		return name.clone()
-	}
-	if kind == 2 {
-		return f"nikaia_std::error::Thrown<{library_error_path(name, is_std)}{params}>"
-	}
-	return f"nikaia_std::error::Thrown<{name}{params}>"
 }
 
 /// **A library's error by a path that resolves without the prelude**: `std`

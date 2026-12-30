@@ -474,10 +474,11 @@ pub fn impl_key_brackets(written: String) -> (Vec[String], String) {
 	return (names, rest.clone())
 }
 
-// `Store` of `Store[T]`: a name with its arguments left out.
-fn without_arguments(written: String) -> String {
-	let (name, _) = written.split_once("[") ?? return written
-	return name.clone()
+/// `Store` of `Store[T]`: a name with its arguments left out, and so an
+/// error's declared name, what `impl Fatal` and a handler's pattern name.
+pub fn without_arguments(written: String) -> String sync {
+	let parts: Vec[ref String] = written.splitn(2, "[").collect()
+	return (parts.first() ?? "").clone()
 }
 
 // `params = ["T", "K: Ord + Hash"]`: each parameter of a generic trait with

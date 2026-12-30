@@ -1,0 +1,62 @@
+/// Two sets of arguments are two members of one set, and an error of another
+/// type beside them (ADR-generic-enums-v1 D8).
+struct Late {
+	by: i64,
+}
+
+struct Lost {
+	what: String,
+}
+
+struct Plain {
+	code: i64,
+}
+
+enum Mode[E] {
+	Back(E),
+	Cut(E),
+}
+
+impl[E] Error for Mode[E] {
+	fn message(ref self) -> String {
+		return "a mode"
+	}
+}
+
+impl Error for Plain {
+	fn message(ref self) -> String {
+		return f"code {self.code}"
+	}
+}
+
+fn either(at: i64) -> i64 throws {
+	if at == 0 {
+		throw Mode::Cut(Late { by: 4 })
+	}
+	if at == 1 {
+		throw Mode::Back(Lost { what: "key" })
+	}
+	if at == 2 {
+		throw Plain { code: 9 }
+	}
+	return at
+}
+
+fn passed(at: i64) -> i64 throws {
+	return either(at) + 1
+}
+
+fn main() throws {
+	for at in 0..=4 {
+		let got = passed(at) catch {
+			match error {
+				Plain { code } => code,
+				else => {
+					println(error.message())
+						-1
+				},
+			}
+		}
+		println(f"{got}")
+	}
+}

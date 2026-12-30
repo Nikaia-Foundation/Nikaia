@@ -990,15 +990,50 @@ pub(crate) fn check_core_expr_unary<H: CheckHost>(state: &mut CheckState, world:
     }
 }
 
+pub(crate) fn check_core_expr_all_owned(ty: &Ty) -> Ty {
+    match ty.owned() {
+        Ty::Named { name, ref args, view } => Ty::Named { name, args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { check_core_expr_all_owned(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view },
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_expr_all_owned(inner))) },
+        Ty::Tuple(ref parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { check_core_expr_all_owned(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        other => other,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_thrown_owns(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, thrown: &Ty, span: &Span) {
+    let generic = match thrown {
+        Ty::Named { args, view, .. } => { let view = *view; !view && !args.is_empty() },
+        _ => false,
+    };
+    if !generic || !thrown.holds_views() || !several_errors_of(thrown).is_empty() { return; }
+    state.expect_type(world, thrown, &check_core_expr_all_owned(thrown), span, "returns", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted, __nikaia_f1 = was] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "An error owns what it carries: it has to be `{}`, but it is `{}`.", __nikaia_f0, __nikaia_f1) });
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, inner: &Expr, span: &Span) -> Ty {
+    let around = state.flow.thrown_literal;
+    state.flow.thrown_literal = match inner {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); id_of(func) as i64 },
+        _ => id_of(inner) as i64,
+    };
     let thrown = check_core_expr(state, world, host, inner, span);
+    state.flow.thrown_literal = around;
+    check_core_expr_thrown_owns(state, world, &thrown, span);
     state.narrowed_reads_given_back(inner);
     state.a_thrown_value_that_is_not_an_error(inner, &thrown, span);
     state.a_thrown_type_with_no_error(world, &thrown, span);
     match thrown {
-        Ty::Named { ref name, ref args, view } => { if args.is_empty() && !view && !state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { state.facts.thrown_types.insert(id_of(inner) as i64, nikaia_std::block::Text::from(name.to_string())); } },
+        Ty::Named { ref name, ref args, view } => {
+            if args.is_empty() && !view && !state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { state.facts.thrown_types.insert(id_of(inner) as i64, nikaia_std::block::Text::from(name.to_string())); } else if !args.is_empty() && !view && several_errors_of(&thrown).is_empty() {
+                let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
+                for (parameter, _) in state.type_parameters.iter() { own.insert(nikaia_std::block::Text::from(parameter.to_string())); }
+                let settled = error_named(&thrown.text());
+                let raised = if settled.holds_unknown() { String::from("?") } else { settled.parameterise(&own).text() };
+                state.facts.thrown_types.insert(id_of(inner) as i64, raised);
+            }
+        },
         _ => { },
     }
     let mut stops_at_the_lambda = false;
@@ -1056,8 +1091,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_62305 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_62305);
+        let __keep_64541 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_64541);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

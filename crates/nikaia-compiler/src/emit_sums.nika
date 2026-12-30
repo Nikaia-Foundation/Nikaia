@@ -122,7 +122,8 @@ impl EmitState {
 		let prefix = f"{package}::"
 		let mut theirs: Vec[String] = []
 		for member in contract.fails_with {
-			theirs.push((member.strip_prefix(prefix) ?? member).clone())
+			let bare = member.strip_prefix(prefix) ?? member
+			theirs.push(bare.replace(f"[{prefix}", "[").replace(f" {prefix}", " "))
 		}
 		// The dependency's ledger holds its members sorted without the
 		// prefix, so `io::IoError` comes after its own there.
@@ -193,11 +194,58 @@ impl EmitState {
 	/// struct of this package that holds one, one that is tethered, or a
 	/// library's that the library records a tether for.
 	fn borrows_named(ref self, world: ref EmitWorld, name: String) -> bool {
-		if self.tethered.contains(name) || self.borrowing.contains(name) {
+		let head = without_arguments(name)
+		if self.tethered.contains(head) || self.borrowing.contains(head) {
 			return true
 		}
-		let contract = world.library.types.get(name) ?? return false
+		let contract = world.library.types.get(head) ?? return false
 		return contract.tethered.len() != 0
+	}
+
+	/// **The type of an error, as the language below writes it**
+	/// (ADR-generic-enums-v1 D8): a library's by its path, a generic one with
+	/// its arguments, `Mode[$E]` as `Mode<E>`. `params` are the lifetimes of a
+	/// type that carries a view, `<'a>` or empty.
+	fn error_spelled(
+		ref self,
+		world: ref EmitWorld,
+		name: String,
+		params: String,
+	) -> String {
+		let head = without_arguments(name)
+		let path = if self.name_of_error(world, name) == 2 {
+			library_error_path(head, self.is_std)
+		} else {
+			head
+		}
+		let args = match error_named(name.replace("$", "")) {
+			Ty::Named { args, .. } => args,
+			else => [],
+		}
+		if args.is_empty() {
+			return f"{path}{params}"
+		}
+		let mut parts: Vec[String] = []
+		if params != "" {
+			let opened = params.strip_prefix("<") ?? params
+			parts.push((opened.strip_suffix(">") ?? opened).clone())
+		}
+		for arg in args {
+			let plain = arg.text()
+			parts.push(if self.name_of_error(world, plain) == 2 {
+				self.error_spelled(world, plain, "")
+			} else {
+				self.copy_type_spelled(arg)
+			})
+		}
+		return f"{path}<{parts.join(", ")}>"
+	}
+
+	/// **Whether a member can be one of a generated sum's**: the sum stands at
+	/// the package's root, where no parameter of a function is known, so
+	/// `Mode[$E]` beside another error goes into the box.
+	fn fits_a_sum(ref self, world: ref EmitWorld, member: String) -> bool {
+		return self.name_of_error(world, member) != 0 && !member.contains("$")
 	}
 
 	/// The lifetime arguments a mention of `name` writes: `lifetime` once per
@@ -229,7 +277,7 @@ impl EmitState {
 			// sum with a hole in it is the box by another spelling.
 			let mut all_named = true
 			for member in contract.fails_with {
-				if self.name_of_error(world, member) == 0 {
+				if !self.fits_a_sum(world, member) {
 					all_named = false
 				}
 			}
@@ -259,7 +307,7 @@ impl EmitState {
 			}
 			let mut all_named = true
 			for member in thrown {
-				if self.name_of_error(world, member) == 0 {
+				if !self.fits_a_sum(world, member) {
 					all_named = false
 				}
 			}
@@ -295,7 +343,7 @@ impl EmitState {
 					continue
 				}
 				if member == "?"
-					|| self.name_of_error(world, member) == 0
+					|| !self.fits_a_sum(world, member)
 					|| self.borrows_named(world, member) {
 					return []
 				}
@@ -308,7 +356,7 @@ impl EmitState {
 		}
 		let mut out: Vec[String] = []
 		for member in all {
-			if self.name_of_error(world, member) == 0 || self.borrows_named(world, member) {
+			if !self.fits_a_sum(world, member) || self.borrows_named(world, member) {
 				return []
 			}
 			out.push(member.clone())
@@ -460,11 +508,11 @@ impl EmitState {
 		member: String,
 		params: String,
 	) -> String {
-		let kind = self.name_of_error(world, member)
-		if self.borrows_named(world, member) {
-			return sum_member_type(kind, member, params, self.is_std)
+		if self.name_of_error(world, member) == 0 {
+			return member.clone()
 		}
-		return sum_member_type(kind, member, "", self.is_std)
+		let shown = if self.borrows_named(world, member) { params } else { "" }
+		return f"nikaia_std::error::Thrown<{self.error_spelled(world, member, shown)}>"
 	}
 
 	/// A bare value of `std`'s error `member`, put in the envelope the sum
@@ -525,10 +573,10 @@ impl EmitState {
 				|| self.every_item_public
 				|| self.as_a_module()
 				|| self.sum_published(members) {
-					"pub "
-				} else {
-					""
-				}
+				"pub "
+			} else {
+				""
+			}
 			// A sum that is `pub` only because the program is a module names
 			// the program's private errors, which rustc says of no program
 			// built alone (#5625).
@@ -595,7 +643,7 @@ impl EmitState {
 				// By a path that resolves without the prelude, as the member's
 				// envelope is named (#1360).
 				if self.name_of_error(world, member) == 2 {
-					let bare = library_error_path(member, self.is_std)
+					let bare = self.error_spelled(world, member, "")
 					out.push(f"impl{decl} ::core::convert::From<{bare}> for {name}{params} {{\n    fn from(error: {bare}) -> {name}{params} {{ {name}::{variant}(nikaia_std::error::Thrown::from(error)) }}\n}}\n")
 				}
 			}
@@ -882,13 +930,13 @@ impl EmitState {
 		let name = thrown[0]
 		// A library's error travels in an envelope too (ADR-280 D13).
 		if kind == 2 {
-			return f"nikaia_std::error::Thrown<{library_error_path(name, self.is_std)}>"
+			return f"nikaia_std::error::Thrown<{self.error_spelled(world, name, "")}>"
 		}
 		let mut shown: String = ""
 		if self.borrows_named(world, name) {
 			shown = self.channel_params(elided, params, static_params, borrows)
 		}
-		return f"nikaia_std::error::Thrown<{name}{shown}>"
+		return f"nikaia_std::error::Thrown<{self.error_spelled(world, name, shown)}>"
 	}
 
 	fn channel_params(
@@ -929,13 +977,10 @@ impl EmitState {
 		let set = self.set_in(scope)
 		let mut arms: String = ""
 		for member in set {
-			let kind = self.name_of_error(world, member)
-			if kind == 0 {
+			if !self.fits_a_sum(world, member) {
 				return ""
 			}
-			let held = if kind == 2 { library_error_path(member, self.is_std) } else {
-				member.clone()
-			}
+			let held = self.error_spelled(world, member, "")
 			arms = f"{arms}if nikaia_std::error::holds::<{held}>(&*error) {{ return nikaia_std::error::reopened::<{held}>(error).into(); }} "
 		}
 		if arms == "" {
@@ -1040,7 +1085,7 @@ fn emit_sums_written(
 				break
 			}
 			for at in 0..<declared.len() {
-				if owner < 0 && declared[at].contains(member) {
+				if owner < 0 && declared[at].contains(without_arguments(member)) {
 					owner = at
 				}
 			}

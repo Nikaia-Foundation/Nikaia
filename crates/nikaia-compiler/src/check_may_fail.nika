@@ -9,7 +9,56 @@ use std::collections
 
 fn check_is_fatal(ledger: ref Ledger, error: String) -> bool {
 	let types = ledger.implementations.get("Fatal") ?? return false
-	return types.contains(error)
+	return types.contains(without_arguments(error))
+}
+
+/// **Whether a call of `key` says with what types its errors are**
+/// (ADR-generic-enums-v1 D8): a generic function that can fail.
+fn check_errors_are_bound(
+	world: ref CheckWorld,
+	key: String,
+	contract: ref FnContract,
+) -> bool sync {
+	if contract.fails_with.is_empty() && !world.newly_throws.contains_key(key) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	return !signature_type_variables(signature).is_empty()
+}
+
+/// **What a call binds, filed for the sets of the function around it**
+/// (`bound_edge`): as a method's where `as_a_method`, else by the call's
+/// node.
+fn check_errors_bound(
+	mut state: CheckState,
+	key: String,
+	node: i64,
+	bound: ref collections::BTreeMap[String, Ty],
+	as_a_method: bool,
+) sync {
+	let mut own: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, _) in state.type_parameters {
+		own.insert(name.clone())
+	}
+	let edge = bound_edge(key, bound, own)
+	if !as_a_method {
+		state.facts.call_edges.insert(node, edge)
+		return
+	}
+	let mut i = 0
+	while i < state.stored_frames.len() as i64 {
+		state.stored_frames[i].bound.entry(key.clone()).or_insert_with(fn() {
+			collections::BTreeSet()
+		}).insert(edge.clone())
+		i += 1
+	}
+	let current = state.current?.clone() ?? return
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	calls.bound.entry(key.clone()).or_insert_with(fn() { collections::BTreeMap() }).insert(
+		node,
+		edge,
+	)
+	state.methods.insert(current, calls)
 }
 
 impl CheckState {
@@ -27,9 +76,9 @@ impl CheckState {
 		let mut passing: Vec[String] = []
 		for error in guarded.thrown {
 			if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error))
-				&& !named.contains(error) {
-					passing.push(error.clone())
-				}
+				&& !named.contains(without_arguments(error)) {
+				passing.push(error.clone())
+			}
 		}
 		if guarded.unnamed_fatal {
 			passing.push("?")
@@ -64,7 +113,9 @@ impl CheckState {
 		}
 		let mut quoted: Vec[String] = []
 		for error in passing {
-			quoted.push(if error == "?" { "an error of a supervisor's child" } else { f"`{error}`" })
+			quoted.push(if error == "?" { "an error of a supervisor's child" } else {
+				f"`{error}`"
+			})
 		}
 		let list = quoted.join(", ")
 		self.findings.push(check_refusal(
@@ -203,7 +254,13 @@ impl CheckState {
 				let held: CheckGuarded? = self.flow.guarded?.clone()
 				let mut guarded = held ?? CheckGuarded::nothing()
 				guarded.fallible = true
-				guarded.thrown.extend(contract.fails_with.clone())
+				for error in contract.fails_with {
+					// One whose arguments the call has yet to bind is added
+					// where it has.
+					if !error.contains("$") {
+						guarded.thrown.insert(error.clone())
+					}
+				}
 				self.flow.guarded = guarded
 			}
 			if world.newly_throws.contains_key(key) {

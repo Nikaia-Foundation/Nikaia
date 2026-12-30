@@ -828,25 +828,33 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_match_over_a_sum<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, sum: &str, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_match_over_a_sum<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, sum: &str, written: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let listed = self.sum_members(sum);
         if listed.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sum] 31 + nikaia_std::block::room(__nikaia_f0), "There's no error set called `{}`.", __nikaia_f0), at: flow.refused_at() }, &"emit_core_match_over_a_sum")); }
         let members = match listed { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        let mut arms: Vec<MatchArm> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut home: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut catch_all = 0;
-        home.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() {
-            let mut at: i64 = -1;
+        for arm in written.iter() {
+            let mut found = false;
             let member = member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern);
             if member.is_some() {
                 let named = match member { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 let mut k: i64 = 0;
                 for each in members.iter() {
-                    if *each == named && at < 0 { at = k; }
+                    if without_arguments(each) == named {
+                        arms.push_in(arm.clone(), nikaia_std::block::place::Block);
+                        home.push_in(k, nikaia_std::block::place::Block);
+                        found = true;
+                    }
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
             }
-            if at < 0 { catch_all += 1; }
-            home.push_in(at, nikaia_std::block::place::Block);
+            if !found {
+                catch_all += 1;
+                arms.push_in(arm.clone(), nikaia_std::block::place::Block);
+                home.push_in(-1, nikaia_std::block::place::Block);
+            }
         }
         if catch_all == 0 { for at in 0..members.len() as i64 { if !home.contains(&at) { return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&members, (at) as usize) }] 94 + nikaia_std::block::room(__nikaia_f0), "This `match error` doesn't handle `{}`: add an arm for it, or `else => …` for everything else.", __nikaia_f0), at: flow.refused_at() }, &"emit_core_match_over_a_sum")); } } }
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
@@ -862,10 +870,8 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             let variant = sum_variant(member);
             if own { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = self.sum_root(), __nikaia_f2 = sum, __nikaia_f3 = variant] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}{}::{}(error) => {{ let (error, __nikaia_site) = error.split(); match error {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = self.sum_root(), __nikaia_f2 = sum, __nikaia_f3 = variant] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}{}::{}(error) => match error {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); }
             for pass in 0..2 {
-                let mut k: i64 = 0;
-                for arm in arms.iter() {
-                    let mine = if pass == 0 { *unsafe { nikaia_std::proven::read(&home, (k) as usize) } == m } else { *unsafe { nikaia_std::proven::read(&home, (k) as usize) } < 0 };
-                    k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+                for (arm, at) in arms.iter().zip(home.iter().copied()) {
+                    let mine = if pass == 0 { at == m } else { at < 0 };
                     if !mine { continue; }
                     if pass == 1 && arm.guard.is_none() && member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern).is_some() { continue; }
                     out.push(&inner);
@@ -915,33 +921,50 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         }
         split
     }
+    #[inline(always)]
+    pub(crate) fn caught_members(&self, arm: &MatchArm, named: &str) -> Vec<String> {
+        #[allow(unused_mut)] let mut out: Vec<String> = vec![];
+        let arriving = match self.facts.caught_arms.get(&node_key(&arm.body)) { Some(__nikaia_value) => __nikaia_value, None => return vec![nikaia_std::block::Text::from(named.to_string())] }; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+        for each in arriving.iter() { if without_arguments(each) == named { out.push(nikaia_std::block::Text::from(each.to_string())); } }
+        if out.is_empty() { out.push(nikaia_std::block::Text::from(named.to_string())); }
+        out
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_match_over_a_box<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_match_over_a_box<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, written: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut arms: Vec<MatchArm> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut home: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        let mut covered: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut covered: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut catch_all = 0;
-        home.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() {
-            let mut at: i64 = -1;
+        for arm in written.iter() {
+            let mut found = false;
             let member = member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern);
             if member.is_some() {
                 let named = match member { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                let mut k: i64 = 0;
-                for each in members.iter() {
-                    if *each == named && at < 0 { at = k; }
-                    k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+                let whole = arm.guard.is_none() && emit_pattern_names_whole(world, &arm.pattern, &named);
+                for each in self.caught_members(arm, &named) {
+                    let mut at: i64 = -1;
+                    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, other) = __nikaia_item; 
+                        if ::core::convert::AsRef::<str>::as_ref(&(other)) == ::core::convert::AsRef::<str>::as_ref(&(each)) { at = k as i64; }
+                    } } } }
+                    if at < 0 {
+                        at = members.len() as i64;
+                        members.push_in(nikaia_std::block::Text::from(each.to_string()), nikaia_std::block::place::Block);
+                    }
+                    if whole { covered.push_in(at, nikaia_std::block::place::Block); }
+                    arms.push_in(arm.clone(), nikaia_std::block::place::Block);
+                    home.push_in(at, nikaia_std::block::place::Block);
+                    found = true;
                 }
-                if at < 0 {
-                    at = k;
-                    members.push_in(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::place::Block);
-                    covered.push_in(false, nikaia_std::block::place::Block);
-                }
-                if arm.guard.is_none() && emit_pattern_names_whole(world, &arm.pattern, &named) { { let __nikaia_stored = true; (covered)[nikaia_std::index::at(at)] = __nikaia_stored; } }
             }
-            if at < 0 { catch_all += 1; }
-            home.push_in(at, nikaia_std::block::place::Block);
+            if !found {
+                catch_all += 1;
+                arms.push_in(arm.clone(), nikaia_std::block::place::Block);
+                home.push_in(-1, nikaia_std::block::place::Block);
+            }
         }
         let deeper = depth + 1;
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(deeper))); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
@@ -997,11 +1020,9 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 out.push("match error {\n");
             } else if slotted { out.push("match error {\n"); } else if count == 0 { out.push("{ match error {\n"); } else { out.push(" else { match error {\n"); }
             for pass in 0..2 {
-                let mut k: i64 = 0;
-                for arm in arms.iter() {
-                    let mine = if pass == 0 { *unsafe { nikaia_std::proven::read(&home, (k) as usize) } == m && m < count } else { *unsafe { nikaia_std::proven::read(&home, (k) as usize) } < 0 };
-                    k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-                    if !mine || pass == 1 && m < count && *unsafe { nikaia_std::proven::read(&covered, (m) as usize) } { continue; }
+                for (arm, at) in arms.iter().zip(home.iter().copied()) {
+                    let mine = if pass == 0 { at == m && m < count } else { at < 0 };
+                    if !mine || pass == 1 && m < count && covered.contains(&m) { continue; }
                     out.push(&inner);
                     if pass == 1 && m < count { out.push("#[allow(unreachable_patterns)] "); }
                     let mut arm_scope = inside_scope.clone();

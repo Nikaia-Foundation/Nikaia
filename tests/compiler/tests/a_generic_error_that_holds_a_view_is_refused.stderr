@@ -1,0 +1,8 @@
+error[NK1104]: An error owns what it carries: it has to be a `Slow[String]` whose items are their own, but it is a `Slow[String]` whose items are views.
+  --> tests/a_generic_error_that_holds_a_view_is_refused.nika:7:2
+   |
+ 7 | 	throw held
+   |  ^^^^^^^^^^
+   |
+   = help: Make it a `Slow[String]` whose items are their own.
+1 type error

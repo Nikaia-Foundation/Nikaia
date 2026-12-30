@@ -933,6 +933,38 @@ fn check_core_places_tail_into[H: CheckHost](
 	}
 }
 
+/// **The `String` that text is in a thrown literal** (ADR-generic-enums-v1 D8),
+/// where the field or part `declared` is a type variable, or an optional one,
+/// and `at` is the literal being thrown; `null` anywhere else.
+fn check_core_places_thrown_text(
+	state: ref CheckState,
+	at: i64,
+	declared: ref Ty,
+	given: ref Ty,
+) -> Ty? sync {
+	if at < 0 || at != state.flow.thrown_literal {
+		return null
+	}
+	return match declared {
+		Ty::Nullable(inner) => {
+			let text = match given {
+				Ty::Nullable(held) => is_text_type(held),
+				else => is_text_type(given),
+			}
+			if !text || check_arguments_var_name(inner) == null {
+				return null
+			}
+			Ty::Nullable(string_ty())
+		},
+		else => {
+			if !is_text_type(given) || check_arguments_var_name(declared) == null {
+				return null
+			}
+			string_ty()
+		},
+	}
+}
+
 /// **One field of a struct literal or a `with` against its declaration**: what it binds,
 /// what it hands over, and the type it must have. `false` where the
 /// declaration has no such field.
@@ -964,7 +996,10 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		return false
 	}
 	let found_field = declared[at]
-	let want: Ty = found_field.ty.clone()
+	// **A thrown error owns its text** (ADR-generic-enums-v1 D8): text at a type
+	// variable of the literal is a `String` kept, as at a field declared so.
+	let kept_text = check_core_places_thrown_text(state, id_of(expr) as i64, found_field.ty, given)
+	let want: Ty = kept_text?.clone() ?? found_field.ty.clone()
 	// **A text literal at a type variable the struct bounds by the
 	// program's own trait is the `String` its `impl` is for** (Part I: a
 	// text literal is a `String`; #3619), as at a call's argument.
@@ -978,7 +1013,11 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			binding = string_ty()
 		}
 	}
-	bind(want, binding, bound)
+	if kept_text != null {
+		bind(found_field.ty, want, bound)
+	} else {
+		bind(want, binding, bound)
+	}
 	// **A shorthand over a lambda an untyped `let` bound keeps it** before
 	// it is stored (#3248), as `P { f: g }` does.
 	if value == null {
@@ -1240,8 +1279,8 @@ fn check_core_places_assigned_lent(
 	if already
 		|| (!check_core_places_a_local_lent(state, world, value)
 				&& !check_core_stmt_a_place(state, value)) {
-					return null
-				}
+		return null
+	}
 	let key = node_key(value)
 	if check_core_places_lent_field(want, given) {
 		state.facts.lent_fields.insert(key)

@@ -3870,6 +3870,18 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
 	check_core_call_on_weighed_through(state, key, bound)
+	if joined_set == null && check_errors_are_bound(world, key, contract) {
+		check_errors_bound(state, key, node, bound, true)
+		if state.flow.guarded != null {
+			let mut guarded = state.flow.guarded?.clone() ?? CheckGuarded::nothing()
+			let edge = bound_edge(key, bound, collections::BTreeSet())
+			let named = contract.fails_with.iter().filter(fn(error) {
+				error.contains("$")
+			}).cloned().collect()
+			guarded.thrown.extend(bound_errors(edge, named))
+			state.flow.guarded = guarded
+		}
+	}
 	let substituted = substitute(result, bound)
 	state.flow.text_slot = views_text_slots(result, bound, true)
 	state.flow.text_walk = views_text_slots(result, bound, false)

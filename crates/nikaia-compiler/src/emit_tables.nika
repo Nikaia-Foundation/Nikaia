@@ -598,7 +598,9 @@ fn emit_tables_holds_a_view(
 fn emit_tables_read_view_slots(ledger: ref Ledger) -> collections::BTreeMap[String, Vec[String]] {
 	let mut thrown: collections::BTreeSet[String] = collections::BTreeSet()
 	for (_, function) in ledger.functions {
-		thrown.extend(function.fails_with.clone())
+		for member in function.fails_with {
+			thrown.insert(without_arguments(member))
+		}
 	}
 	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (name, contract) in ledger.types {

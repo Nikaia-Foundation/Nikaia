@@ -49,7 +49,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
             match expr {
                 compiler::Expr::Async(task, _, _, _, _) => { let task = nikaia_std::boxed::open(task); crashed(parsed, task, &tasks, &ledger, library) },
                 compiler::Expr::MethodCall { args, .. } if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { facts.budgeted_lambdas.contains(&(compiler::id_of(arg) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) => over_budget(parsed, args, &tasks, &ledger, library),
-                _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types),
+                _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types, &facts.call_edges),
             }
         }, &ledger, library, build_state::raw_sinks_are_warn(), &mut graph);
     } } } } ::core::mem::drop(empty);
@@ -59,8 +59,8 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
-    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7720| {
-        let (key, _) = __nikaia_tuple7720; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7780| {
+        let (key, _) = __nikaia_tuple7780; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -87,7 +87,7 @@ pub(crate) fn over_budget(parsed: &Parsed, args: &[compiler::Expr], facts: &comp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compiler::Ledger, library: &compiler::Ledger, fatal: &collections::BTreeSet<String>, thrown: &collections::BTreeMap<i64, String>) -> compiler::Contribution {
+pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compiler::Ledger, library: &compiler::Ledger, fatal: &collections::BTreeSet<String>, thrown: &collections::BTreeMap<i64, String>, edges: &collections::BTreeMap<i64, String>) -> compiler::Contribution {
     let typed = match *nikaia_std::index::get(&thrown, &(compiler::id_of(expr) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -99,18 +99,29 @@ pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compile
         compiler::Callee::Library { ref key, .. } => *nikaia_std::index::get(&library.functions, key),
         _ => None,
     };
-    let result = nikaia_std::index::or_maybe(match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
+    let declared = match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
         Some(__nikaia_it) => Some(__nikaia_it.text()),
         None => None,
-    }, || typed); #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    };
+    let result = if nikaia_std::index::or(match declared.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.contains("$")),
+        None => None,
+    }, || false) { Some(nikaia_std::index::or(typed, || "?".into())) } else { nikaia_std::index::or_maybe(declared, || typed) }; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    let edge = match expr {
+        compiler::Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::index::or(match *nikaia_std::index::get(&edges, &(compiler::id_of(func) as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()) },
+        _ => String::from(""),
+    }; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
     let mut call: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
     let mut errors: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
     match reach {
-        compiler::Callee::Own(ref name) => { call = Some(nikaia_std::block::Text::from(name.to_string())); },
+        compiler::Callee::Own(ref name) => { call = Some(if compiler::edge_callee(&edge) == *name { nikaia_std::block::Text::from(edge.to_string()) } else { nikaia_std::block::Text::from(name.to_string()) }); },
         compiler::Callee::Library { ref key, .. } => { match *nikaia_std::index::get(&library.functions, key) {
             None => { },
             Some(contract) => {
-                errors = from_given(parsed, expr, contract, own, library, &mut given);
+                errors = compiler::bound_errors(&edge, &from_given(parsed, expr, contract, own, library, &mut given));
                 if key == compiler::SUPERVISED { call = Some(nikaia_std::block::Text::from(key.to_string())); }
             },
         }; },
@@ -120,7 +131,7 @@ pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compile
         }; },
         _ => { },
     }
-    let fatal_errors = errors.iter().filter(move |&e| { fatal.contains(nikaia_std::index::as_text(&e)) }).cloned().collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    let fatal_errors = errors.iter().filter(move |&e| { fatal.contains(nikaia_std::index::as_text(&(compiler::without_arguments(e)))) }).cloned().collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
     compiler::Contribution { call, given, errors, fatal: fatal_errors, result }
 }
 
@@ -142,8 +153,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple12491| {
-                let (p, _) = __nikaia_tuple12491;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple13103| {
+                let (p, _) = __nikaia_tuple13103;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -206,8 +217,8 @@ pub(crate) fn sharing_moves(facts: Option<&compiler::CheckFacts>) -> compiler::S
 }
 
 pub fn sharing_outside_of(units: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: &[&compiler::CheckFacts]) -> collections::BTreeSet<String> {
-    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple16347| {
-        let (parsed, known) = __nikaia_tuple16347;
+    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple16959| {
+        let (parsed, known) = __nikaia_tuple16959;
         let asked = compiler::Asked { names: &parsed.interner, own, library };
         compiler::sharing_slots(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, compiler::sharing_moves_of(known))
     }).collect::<Vec<_>>();

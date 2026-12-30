@@ -251,7 +251,7 @@ impl CheckState {
         };
         let key = world.here.unaliased(&name);
         let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if contract.fails_with.len() == 1 && *unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) } != "?" { return Some(Ty::Named { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }).to_string()), args: vec![], view: false }); }
+        if contract.fails_with.len() == 1 && *unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) } != "?" && !(*unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }).contains('$') { return Some(error_named(unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) })); }
         None
     } };
             #[allow(unused_assignments)]

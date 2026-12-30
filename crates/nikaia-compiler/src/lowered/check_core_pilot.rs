@@ -1033,7 +1033,7 @@ pub(crate) fn check_core_type_argument(state: &mut CheckState, world: &CheckWorl
             let symbol = *symbol;
             let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
             if state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { return Ty::Unknown; }
-            let a_type = check_reflect_a_type(&state, &name) || state.shape_of(&world.here, world, &name).is_some();
+            let a_type = check_reflect_a_type(&state, &name) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || state.shape_of(&world.here, world, &name).is_some();
             if state.lookup(&name).is_none() && a_type { return Ty::Named { name, args: vec![], view: false }; }
             let before = state.findings.len() as i64;
             state.nothing_declares_it(world, arg, &check_span_at(world, arg, span));

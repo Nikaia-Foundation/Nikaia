@@ -207,6 +207,20 @@ impl[E] ErrMode[E] {
 pub trait RtError: Diagnostics {
 	/// The error of a choice whose alternatives failed with `self` and `other`.
 	fn or(keep self, keep other: Self) -> Self sync
+
+	/// The error in words, which a rule that throws it shows.
+	fn told(self) -> String sync
+}
+
+/// A rule throws its failure (ADR-generic-enums-v1 D8), and what it says is
+/// what the error in it says.
+impl[E: RtError] Error for ErrMode[E] {
+	fn message(self) -> String {
+		return match self {
+			ErrMode::Backtrack(e) => e.told(),
+			ErrMode::Cut(e) => e.told(),
+		}
+	}
 }
 
 impl RtError for ParseError {
@@ -215,11 +229,20 @@ impl RtError for ParseError {
 	fn or(keep self, keep other: ParseError) -> ParseError {
 		return self.undecided().merge(other.undecided())
 	}
+
+	fn told(self) -> String {
+		return self.message()
+	}
 }
 
 impl RtError for EmptyError {
 	fn or(keep self, keep _other: EmptyError) -> EmptyError {
 		return self
+	}
+
+	/// The fast pass keeps nothing it could say.
+	fn told(self) -> String {
+		return "the input does not match"
 	}
 }
 
@@ -303,6 +326,51 @@ test "a failure is turned into a decided one and back" {
 	let again = decided.backtrack()
 	assert(again.is_backtrack())
 	assert(again.into_inner() == 4)
+}
+
+// A rule that throws, over either error type.
+fn refuses[E: RtError](cut: bool, message: String) -> i64 throws {
+	let e = E::fail(2, "c".bytes, message)
+	if cut {
+		throw ErrMode::Cut(e)
+	}
+	throw ErrMode::Backtrack(e)
+}
+
+// Both error types out of one function, and past it.
+fn refuses_either(fast: bool, cut: bool) -> i64 throws {
+	if fast {
+		return refuses[EmptyError](cut, "fast")
+	}
+	return refuses[ParseError](cut, "told")
+}
+
+// What a caller sees of the failure: the mode, and the error in it.
+fn seen_of(fast: bool, cut: bool) -> String {
+	return refuses_either(fast, cut).to_string() catch {
+		f"{error.message()}"
+	}
+}
+
+test "a rule throws its failure and a rule around it passes it on" {
+	let offset = refuses[ParseError](false, "told") catch {
+		match error {
+			ErrMode::Backtrack(e) => e.core?.offset ?? -1,
+			ErrMode::Cut(_) => -2,
+		}
+	}
+	assert(offset == 2)
+	let decided = refuses[EmptyError](true, "fast") catch {
+		match error {
+			ErrMode::Backtrack(_) => 1,
+			ErrMode::Cut(e) => if e.into_parse_error() == null { 2 } else { 3 },
+		}
+	}
+	assert(decided == 2)
+	let diagnosed = seen_of(false, true)
+	assert(diagnosed.contains("told"))
+	let fast = seen_of(true, false)
+	assert(fast == "the input does not match")
 }
 
 test "a choice reports the alternative that got further" {

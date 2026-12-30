@@ -317,6 +317,7 @@ pub fn sync_infer(
 				unseen: entry.1.unresolved || entry.1.code_pauses,
 				fields: collections::BTreeSet(),
 				swallowed: collections::BTreeMap(),
+				bound: collections::BTreeMap(),
 			},
 		)
 	}).collect()

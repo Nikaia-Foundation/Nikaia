@@ -59,7 +59,7 @@ impl nikaia_std::block::DeepSize for CxBuild {
 
 pub(crate) fn cx_sum_name(members: &[String]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    parts.reserve_in(members.iter().size_hint().0, nikaia_std::block::place::Block); for member in members.iter() { parts.push_in(nikaia_std::block::Text::from(member.replace("::", "_")), nikaia_std::block::place::Block); }
+    parts.reserve_in(members.iter().size_hint().0, nikaia_std::block::place::Block); for member in members.iter() { parts.push_in(sum_variant(member), nikaia_std::block::place::Block); }
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parts.join("__"))] 15 + nikaia_std::block::room(__nikaia_f0), "__NikaiaThrows_{}", __nikaia_f0)
 }
 
@@ -905,7 +905,7 @@ pub(crate) fn cx_matched(thrown: &[CxRaising]) -> String {
     members.reserve(thrown.iter().size_hint().0); for raising in thrown.iter() { members.push(nikaia_std::block::Text::from(raising.error.to_string())); }
     let sum = cx_sum_name(&members);
     let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    each.reserve_in(thrown.iter().size_hint().0, nikaia_std::block::place::Block); for raising in thrown.iter() { each.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sum, __nikaia_f1 = nikaia_std::block::Text::from(raising.error.replace("::", "_")), __nikaia_f2 = cx_arms(raising)] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "crate::{}::{}(thrown) => match thrown.split().0 {{ {} }},", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block); }
+    each.reserve_in(thrown.iter().size_hint().0, nikaia_std::block::place::Block); for raising in thrown.iter() { each.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sum, __nikaia_f1 = sum_variant(&raising.error), __nikaia_f2 = cx_arms(raising)] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "crate::{}::{}(thrown) => match thrown.split().0 {{ {} }},", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block); }
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(each.join(" "))] 17 + nikaia_std::block::room(__nikaia_f0), "match thrown {{ {} }}", __nikaia_f0)
 }
 
