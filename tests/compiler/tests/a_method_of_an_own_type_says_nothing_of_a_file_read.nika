@@ -1,0 +1,80 @@
+use std::fs
+use std::text
+
+// A `Shelf` hands back a view of itself from `read` and from `text`. A file's
+// `read` and a list's `text` have the same names and lend nothing: which
+// method is asked is the receiver's type, not the name (#6289).
+struct Shelf {
+	rows: Vec[String],
+}
+
+impl Shelf {
+	pub fn read(self, n: i64) -> ref String {
+		if n < 0 || n >= self.rows.len() {
+			panic("no such row")
+		}
+		return self.rows[n]
+	}
+}
+
+struct Texts {
+	all: Vec[String],
+}
+
+impl Texts {
+	pub fn text(self) -> String from self {
+		return self.all[0]
+	}
+}
+
+struct Cells[T] {
+	rows: Vec[T],
+}
+
+impl[T] Cells[T] {
+	pub fn read(self, n: i64) -> ref T {
+		if n < 0 || n >= self.rows.len() {
+			panic("no such row")
+		}
+		return self.rows[n]
+	}
+}
+
+fn text_at(path: ref fs::Path) -> String sync throws {
+	let mut bytes: Vec[u8] = []
+	let mut file = fs::open(path, fs::Root::Anywhere)
+	let mut piece: Vec[u8] = [0; 16]
+	while true {
+		let n = file.read(piece)
+		if n == 0 {
+			break
+		}
+		bytes.extend(piece.iter().take(n))
+	}
+	return text::from_utf8(bytes)
+}
+
+fn read_if_there(path: ref fs::Path) -> Bytes? throws {
+	return if path.text_of().is_empty() { null } else { Bytes([97, 10, 98, 10]) }
+}
+
+fn lines_of(path: ref fs::Path) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	let listed = read_if_there(path)
+	if listed != null {
+		let bytes = listed ?? Bytes([])
+		out = bytes.text().lines().map(fn(line) { line.clone() }).collect()
+	}
+	return out
+}
+
+fn main() throws {
+	let texts = Texts { all: ["a text"] }
+	println(texts.text())
+	println(lines_of("some").len())
+	let shelf = Shelf { rows: ["a row"] }
+	let cells = Cells { rows: ["a cell"] }
+	println(shelf.read(0))
+	println(cells.read(0))
+	println(text_at("/proc/self/comm").is_empty())
+}
