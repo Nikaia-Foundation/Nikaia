@@ -9,13 +9,15 @@
 //   `SV_GATES_CONFLICTS` conflicts. As fixed settings they lose more files than
 //   they win; on files made of gates they answer some at once, or not at all.
 //   An attempt without an answer is dropped whole, its solver freed, and the
-//   general search starts on the clauses as given. Only its conflicts stay:
-//   they count against the budget.
+//   general search starts on the clauses as given. Its conflicts stay, which
+//   count against the budget, and one finding: where fraiging proved
+//   `SV_GATES_TWICE` per cent of the gates equal to others, the general search
+//   fraigs too.
 // * **Every other branch** searches with the settings of the caller.
 //
 // The figures at the constants are from 2026-12-30: 129 files of the SAT
 // Competition 2025, 39 of them with at least half their clauses in gates
-// (`docs/solver-research.md` sections 7.20 to 7.22).
+// (`docs/solver-research.md` sections 7.20 to 7.23).
 
 /// The clauses in gates, per cent of all, from which on a file is made of
 /// gates. Measured at this share alone: of the 39 files over it the attempt
@@ -45,6 +47,15 @@ comptime SV_GATES_SWEEP: i64 = 1000
 /// both of `grs-fp-comm`: 1000 million ticks proved 4 pairs on one and 3 on the other.
 comptime SV_GATES_FRAIG: i64 = 1000000
 comptime SV_GATES_FRAIG_LITERAL: i64 = 400
+
+/// The gates proved equal by the small solver, per cent of the circuit's, from which
+/// on the search after a dropped attempt fraigs too: the file builds much of its
+/// circuit twice. Those of equal inputs are not counted, congruence closure finds
+/// them. Measured on 18 files and two shuffled copies of each, 60 s
+/// (`docs/solver-research.md` section 7.23): `crafted-cec/e7ad` and `0876` and
+/// `belpyramid-puzzle/09cd` have 8.9 to 10.8 % and gain, `cryptography-simon/8428`
+/// and `8af3` and `summle/6ef0` 2.1 to 2.9 % and lose; nothing lies between.
+comptime SV_GATES_TWICE: i64 = 5
 
 /// The ticks each of the other four may spend in the attempt: so many per literal of
 /// the file, and as many as the second number in any case. Without a limit
@@ -185,7 +196,8 @@ fn sv_search_solver(
 
 /// **The attempt on a file made of gates**, within `budget` conflicts: its
 /// search where it answered or spent the whole budget, else `null`, with its
-/// conflicts in `spent`. Its solver is freed with the return.
+/// conflicts in `spent`, and the gates of the circuit and those proved equal to
+/// others in `gates` and `twice`. Its solver is freed with the return.
 fn sv_gates_attempt(
 	cnf: ref SvDimacsFile,
 	set: ref SvSearch,
@@ -193,11 +205,15 @@ fn sv_gates_attempt(
 	plan: SvBvaPlan,
 	budget: i64,
 	mut spent: i64,
+	mut gates: i64,
+	mut twice: i64,
 ) -> SvSearched? {
 	let simplify = sv_gates_simplify(cnf.inputs.clauses.words.len())
 	let mut s = sv_search_solver(cnf, set, simplify, choice, plan) ?? return null
 	let answer = s.solve(if budget < SV_GATES_CONFLICTS { budget } else { SV_GATES_CONFLICTS })
 	spent = s.stats.conflicts
+	gates = s.inproc.fraig.gates
+	twice = s.inproc.fraig.proved
 	if answer != SvSatAnswer::Unknown {
 		return SvSearched {
 			s: s,
@@ -229,14 +245,23 @@ fn sv_search(
 	}
 	let mut spent: i64 = 0
 	let mut attempt = ""
+	let mut simplify = set.simplify
 	if choice.attempt {
-		let tried = sv_gates_attempt(cnf, set, choice, plan, budget, spent)
+		let mut gates: i64 = 0
+		let mut twice: i64 = 0
+		let tried = sv_gates_attempt(cnf, set, choice, plan, budget, spent, gates, twice)
 		if tried != null {
 			return tried
 		}
-		attempt = f"; attempt dropped after {spent} conflicts"
+		attempt = f"; attempt dropped after {spent} conflicts, {twice} of {gates} gates proved equal to others"
+		if twice > 0 && 100 * twice >= SV_GATES_TWICE * gates {
+			let own = sv_gates_simplify(cnf.inputs.clauses.words.len())
+			simplify.fraig = own.fraig
+			simplify.fraig_most = own.fraig_most
+			attempt += f", at least {SV_GATES_TWICE} %: merged for the search too"
+		}
 	}
-	let mut s = sv_search_solver(cnf, set, set.simplify, choice, plan) ?? return null
+	let mut s = sv_search_solver(cnf, set, simplify, choice, plan) ?? return null
 	let answer = s.solve(budget - spent)
 	return SvSearched { s: s, answer: answer, attempt: attempt }
 }

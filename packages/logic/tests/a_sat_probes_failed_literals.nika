@@ -113,7 +113,11 @@ fn file(n: i64, first: Vec[String], second: Vec[String]) -> String {
 
 fn report(label: String, source: String, subst: i64) throws {
 	for backbone in [0, 20] {
-		let line = logic::sv_line_stats(source, f"xor:rows=0,subst={subst},backbone={backbone}", true)
+		let line = logic::sv_line_stats(
+			source,
+			f"xor:choose=0,rows=0,subst={subst},backbone={backbone}",
+			true,
+		)
 		let answer = line.lines().next() ?? ""
 		let rounds = counted(line, "inprocessing rounds")
 		let probes = counted(line, "literals probed")
@@ -124,8 +128,16 @@ fn report(label: String, source: String, subst: i64) throws {
 }
 
 fn main() throws {
-	report("pigeonhole 8-into-7 with failing literals", file(96, aliases(pigeons(8, 7), 56, 10), failing(76, 4)), 0)
-	report("random 3-SAT 150/639 with rings", file(190, aliases(random3(150, 639, 7), 150, 20), []), 10)
+	report(
+		"pigeonhole 8-into-7 with failing literals",
+		file(96, aliases(pigeons(8, 7), 56, 10), failing(76, 4)),
+		0,
+	)
+	report(
+		"random 3-SAT 150/639 with rings",
+		file(190, aliases(random3(150, 639, 7), 150, 20), []),
+		10,
+	)
 	report(
 		"random 3-SAT 150/639 with failing literals",
 		file(180, random3(150, 639, 7), failing(150, 6)),

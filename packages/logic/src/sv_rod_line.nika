@@ -284,7 +284,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `rows=0` is the plain CDCL search), learned clauses minimized unless
 /// `minimize=0` (#4436), symmetries broken within `sym` work (#4448), a
 /// multiplier's miter proved by polynomials of at most `alg` monomials a gate
-/// (#4449), neither unless given or, with `choose=1`, called for by the
+/// (#4449), neither unless given or, but with `choose=0`, called for by the
 /// clauses (`sv_choice.nika`, #4731), which then also say whether a short attempt
 /// with `fraig`, `congr`, `subst`, `backbone` and `sweep` goes first, unless one of these
 /// or `fraig` is given (`sv_branch.nika`), products of clauses replaced by fresh atoms within `bva` work
@@ -311,9 +311,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut set = sv_search_settings()
 	let mut budget: i64 = 10000000
-	// Off: symmetry breaks cost a satisfiable file of the usual sample its
-	// answer (`edge-matching/64cb3656`: 41 s without them, none in 400 s with).
-	let mut choose = false
+	let mut choose = true
 	let mut sym: i64 = -1
 	let mut alg: i64 = -1
 	// Whether a simplification of the attempt is as given.

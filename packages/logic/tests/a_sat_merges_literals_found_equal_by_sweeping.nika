@@ -107,7 +107,7 @@ fn file(n: i64, first: Vec[String], second: Vec[String]) -> String {
 
 fn report(label: String, source: String) throws {
 	for sweep in [0, 100] {
-		let line = logic::sv_line_stats(source, f"xor:rows=0,sweep={sweep}", true)
+		let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0,sweep={sweep}", true)
 		let answer = line.lines().next() ?? ""
 		let rounds = counted(line, "inprocessing rounds")
 		let swept = counted(line, "variables swept")

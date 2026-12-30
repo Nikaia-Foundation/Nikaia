@@ -9846,7 +9846,7 @@ panics = true
 places = true
 reaches = ["stack"]
 views = ["cnf: borrowed", "set: borrowed", "choice: borrowed"]
-signature = "(cnf: ref SvDimacsFile, set: ref SvSearch, choice: ref SvChoice, plan: SvBvaPlan, budget: i64, mut spent: i64) -> SvSearched?"
+signature = "(cnf: ref SvDimacsFile, set: ref SvSearch, choice: ref SvChoice, plan: SvBvaPlan, budget: i64, mut spent: i64, mut gates: i64, mut twice: i64) -> SvSearched?"
 
 [fn."sv_gates_simplify"]
 sync = "inferred"

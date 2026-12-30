@@ -2195,7 +2195,7 @@ Measured on 2026-12-30, one seed, vivification off, on the 39 files of section
 7.20 less the shuffled copy of bitvector/9b5f: 38 files. Built is the attempt with
 its settings of section 7.20 and a limit of ticks for each of the four
 simplifications: 10 per literal of the file, 16 million in any case
-(`packages/logic/src/sv_branch.nika`, on where `choose=1`).
+(`packages/logic/src/sv_branch.nika`, off with `choose=0`).
 
 | file | without a choice, 10 s | with it | conflicts |
 | :--- | ---: | ---: | ---: |
@@ -2280,6 +2280,72 @@ over 10000 models deny a pair on each, and 4 and 3 pairs are proved for 1000
 million ticks.
 On independent-set-reconfiguration/2757 it finds no pair, and the attempt takes
 10.1 s instead of 7.7 s.
+
+### 7.23 The choice is on, and a file that builds its circuit twice is fraiged for the search too (#4731)
+
+Measured on 2026-12-30, one seed, vivification off, 60 s of processor time a run.
+
+**Fraiging in the general search** (`fraig=1000000`), on 18 files made of gates and
+two shuffled copies of each: answered runs of three, and the median time where
+all three were answered.
+
+| file | gates proved equal | without | with |
+| :--- | ---: | ---: | ---: |
+| belpyramid-puzzle/09cd | 10.8 % | 3 (1.2 s) | 3 (0.7 s) |
+| crafted-cec/e7ad | 9.7 % | 0 | 3 (12.2 s) |
+| algorithm-equivalence-checking/1a92 | 9.2 % | 0 | 0 |
+| crafted-cec/0876 | 8.9 % | 1 | 3 (9.6 s) |
+| summle/6ef0 | 2.9 % | 3 (19.5 s) | 3 (28.2 s) |
+| cryptography-simon/8428 | 2.5 % | 3 (11.5 s) | 1 |
+| cryptography-simon/8af3 | 2.1 % | 3 (3.9 s) | 1 |
+| multiplier-verification/03e8 | 0.1 % | 3 (1.8 s) | 2 |
+| multiplier-circuits/362d | 0 | 3 (1.6 s) | 3 (7.2 s) |
+| multiplier-circuits/90be | 0 | 2 | 1 |
+| purdom-instances/d07b | 0 | 2 | 2 |
+| polynomial-multiplication/557d | 0 | 2 | 2 |
+| polynomial-multiplication/7e58 | 0 | 2 | 2 |
+
+(Neither answers a run of fermat/e207, miter/1d90, miter/539a, sum-of-3-cubes/7a04
+and multiplier-verification/3ec8, each at 1.1 % or less.) The second column is what the
+small solver proved, not what equal inputs merge: of the gates of summle/6ef0 those
+are 15 %, of sum-of-3-cubes/7a04 as many, and neither gains. A file above the gap builds one function in two ways over
+much of its circuit; congruence closure cannot see that.
+
+**So the attempt says it**: where it is dropped and fraiging proved at least 5 % of
+the gates equal, the general search fraigs too. The threshold lies in a gap from
+2.9 to 8.9 %, but the files above it are of three families only.
+
+**Symmetries** (#4448, called for by the profile), on 7 files and two
+shuffled copies of each: fpga-routing/1890 is answered in 3 of 3 with them and in
+none without, edge-matching/64cb in 3 of 3 and 2 of 3, the other five never. A single run of
+64cb is slower with them: 17.1 s against 8.8 s.
+
+**All 129 files with the choice**: 42 answered, 38 without it, none wrong; kissat 44.
+
+| file | without | with |
+| :--- | ---: | ---: |
+| bitvector/9b5f and its copy | - | 0.5 s |
+| hardware-model-checking/5148 | - | 5.0 s |
+| fpga-routing/1890 | - | 5.2 s |
+| crafted-cec/e7ad | - | 7.2 s |
+| hardware-model-checking/3b5d | - | 10.0 s |
+| termination-analysis/ad9e | 22.6 s | 0.4 s |
+| crafted-cec/0876 | 3.0 s | 7.6 s |
+| edge-matching/64cb | 8.8 s | 17.1 s |
+| erdos-discrepancy/9dcb | 50.6 s | - |
+| hidoku/6147 | 53.2 s | - |
+
+The last two are not the choice's: both searches have the same conflicts (225480 and
+745412), and the run with it was on a busier machine. Reading the profile takes
+0.9 s at most. **The choice is the default of the rod's `xor` engine**; `choose=0`
+turns it off.
+
+**The milestones, by the same run**: no answer is wrong, but three satisfiable
+files of `tests/solver/milestones.txt` need more conflicts than their line
+allows: ktf/86173292 157395 (13000 allowed), purdom-instances/d07b7175 170993
+(49000) and school-timetabling/1d18837c 104670 (55000). All three needed exactly
+as many before the choice was on, so it is not the cause; the budgets are of
+2026-12-24, before the changes of sections 7.13 to 7.22. They stand unchanged.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 

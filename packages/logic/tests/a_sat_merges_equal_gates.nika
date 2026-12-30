@@ -102,7 +102,7 @@ fn counted(line: String, name: String) -> i64 {
 fn report(label: String, n: i64, clauses: Vec[String]) throws {
 	let source = f"p cnf {n} {clauses.len()}\n" + clauses.join("\n") + "\n"
 	for congr in [0, 1000] {
-		let line = logic::sv_line_stats(source, f"xor:rows=0,congr={congr}", true)
+		let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0,congr={congr}", true)
 		let answer = line.lines().next() ?? ""
 		let calls = counted(line, "congruence closures")
 		let ands = counted(line, "ANDs")

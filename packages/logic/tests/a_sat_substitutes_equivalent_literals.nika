@@ -112,7 +112,7 @@ fn file(n: i64, first: Vec[String], second: Vec[String]) -> String {
 
 fn report(label: String, source: String) throws {
 	for subst in [0, 10] {
-		let line = logic::sv_line_stats(source, f"xor:rows=0,subst={subst}", true)
+		let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0,subst={subst}", true)
 		let answer = line.lines().next() ?? ""
 		let rounds = counted(line, "inprocessing rounds")
 		let merged = counted(line, "literals substituted")

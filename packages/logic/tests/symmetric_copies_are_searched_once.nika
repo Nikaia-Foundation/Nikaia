@@ -50,11 +50,11 @@ fn main() throws {
 	println(f"wrong witness: {logic::sv_dimacs_check(open, "sv:i0,i1,u1/0.2.2.0")}")
 	println(f"witness naming x1 twice: {logic::sv_dimacs_check(open, "sv:i0,i1,u1/0.2.0.4")}")
 	println(f"witness on an odd literal: {logic::sv_dimacs_check(open, "sv:i0,i1,u1/1.2")}")
-	let off = logic::sv_line_stats(pigeons(5, 4), "xor:rows=0", true)
-	let small = logic::sv_line_stats(pigeons(5, 4), "xor:rows=0,sym=100000000", true)
+	let off = logic::sv_line_stats(pigeons(5, 4), "xor:choose=0,rows=0", true)
+	let small = logic::sv_line_stats(pigeons(5, 4), "xor:choose=0,rows=0,sym=100000000", true)
 	println(f"pigeonhole 5-into-4, symmetry broken: {small.lines().next() ?? ""}, fewer conflicts than without: {counter(small, "conflicts") < counter(off, "conflicts")}")
 	for n in [10, 12] {
-		let on = logic::sv_line_stats(pigeons(n, n - 1), "xor:rows=0,sym=100000000", true)
+		let on = logic::sv_line_stats(pigeons(n, n - 1), "xor:choose=0,rows=0,sym=100000000", true)
 		println(f"pigeonhole {n}-into-{n - 1}, symmetry broken: {on.lines().next() ?? ""}, under 5000 conflicts: {counter(on, "conflicts") < 5000}, symmetry breaks over {n}: {counter(on, "symmetry breaks") > n}")
 	}
 }
