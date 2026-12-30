@@ -12,6 +12,8 @@ the clauses a reduction deletes):
   packages/logic/src/sv_vivify.nika
 (src/rules/sweep/sweep.cpp):
   packages/logic/src/sv_sweep.nika
+(src/rules/substitute/substitute.cpp):
+  packages/logic/src/sv_substitute.nika
 
 MIT License
 
@@ -38,6 +40,8 @@ SOFTWARE.
 kissat 4.0.5, commit 33c079a734
 (src/sweep.c):
   packages/logic/src/sv_sweep.nika
+(src/substitute.c, src/probe.c):
+  packages/logic/src/sv_substitute.nika
 (src/kitten.c):
   packages/logic/src/sv_kitten.nika
 

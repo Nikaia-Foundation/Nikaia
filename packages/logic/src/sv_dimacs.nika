@@ -261,6 +261,7 @@ pub fn sv_dimacs_line_set(
 		SV_VIVIFY_LEARNED,
 		SV_VIVIFY_GIVEN,
 		SV_SWEEP_EFFORT,
+		SV_SUBST_EFFORT,
 		stats,
 	)
 }
@@ -285,6 +286,7 @@ fn sv_dimacs_file_line(
 	vivify: i64,
 	vivify_irr: i64,
 	sweep: i64,
+	subst: i64,
 	stats: bool,
 ) -> String {
 	let mut query = sv_stream_query([], [])
@@ -313,6 +315,7 @@ fn sv_dimacs_file_line(
 	s.inproc.vivify.learned = vivify
 	s.inproc.vivify.given = vivify_irr
 	s.inproc.sweep.effort = sweep
+	s.inproc.subst.effort = subst
 	if keep > 0 && rich {
 		s.book.log.stream_rich(query, keep)
 		// Moved into the log, not copied: the file's clauses are held once.
@@ -375,6 +378,11 @@ fn sv_dimacs_file_line(
 			let w = ref s.inproc.sweep
 			out = out
 				+ f"; variables swept {w.swept}, equivalences {w.equal}, units by sweeping {w.units}, small solver calls {w.small.solved}, small solver ticks {w.small.ticks}, sweeps completed {w.completed}"
+		}
+		if s.inproc.subst.rounds > 0 {
+			let b = ref s.inproc.subst
+			out = out
+				+ f"; substitution rounds {b.rounds}, literals substituted {b.merged}, failed roots {b.failed}, units by substitution {b.units}, substitution ticks {b.ticks}"
 		}
 		if s.inproc.eliminated > 0 {
 			out = out

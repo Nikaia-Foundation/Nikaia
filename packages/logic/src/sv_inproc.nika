@@ -13,6 +13,9 @@
 // * **Vivification** of clauses comes first (`sv_vivify.nika`), then their
 //   **subsumption and strengthening** (`sv_subsume.nika`), each with an
 //   allowance of its own.
+// * **Equal literals** that the binary clauses show are substituted before
+//   vivification and again after sweeping (`sv_substitute.nika`), where that
+//   is on.
 // * **Sweeping** (`sv_sweep.nika`) finds units and equal literals with a small
 //   solver, where it is on.
 // * **Elimination** of a variable `v` by clause distribution: the clauses
@@ -62,6 +65,10 @@ pub struct SvInproc {
 	pub vivify: SvVivify,
 	/// Sweeping: its knob, what it did, what it works on (`sv_sweep.nika`).
 	pub sweep: SvSweep,
+	/// Substitution: its knob, what it did (`sv_substitute.nika`); and the
+	/// clauses that let a literal take another's place, for it and sweeping.
+	pub subst: SvSubst,
+	merge: SvMerge,
 	/// Whether rounds subsume and strengthen clauses (`sv_subsume.nika`),
 	/// and the most glue of a learned clause that takes part.
 	pub subsume: bool,
@@ -313,6 +320,8 @@ fn sv_inproc() -> SvInproc {
 		satisfied: 0,
 		vivify: sv_vivify(),
 		sweep: sv_sweep(),
+		subst: sv_subst(),
+		merge: SvMerge { into: [], by: [] },
 		subsume: true,
 		sub_glue: 6,
 		seen: -1,
@@ -395,9 +404,18 @@ impl SvSat {
 		let explained = self.gauss.reasons.len() > 0
 		self.xor_purge()
 		self.inproc.rounds += 1
-		if self.inproc.vivify.learned + self.inproc.vivify.given > 0 {
+		if self.inproc_probes() {
 			// The lists still name the explanations just deleted.
 			if explained {
+				self.rewatch()
+			}
+			self.inproc_probe()
+			if self.refuted {
+				return
+			}
+		}
+		if self.inproc.vivify.learned + self.inproc.vivify.given > 0 {
+			if explained && !self.inproc_probes() {
 				self.rewatch()
 			}
 			self.vivify()
@@ -413,6 +431,15 @@ impl SvSat {
 		if self.inproc.sweep.effort > 0 && !self.refuted {
 			self.sweep()
 		}
+		if self.inproc_probes() && !self.refuted {
+			self.rewatch()
+			self.inproc_settle()
+			self.inproc_probe()
+			if self.refuted {
+				return
+			}
+			self.unfold_binaries()
+		}
 		if self.inproc.elim > 0 && !self.refuted {
 			self.inproc_eliminate()
 		}
@@ -422,6 +449,42 @@ impl SvSat {
 		self.inproc.next = self.stats.conflicts
 			+ sv_inproc_interval(self.inproc.step, self.inproc.rounds)
 		self.inproc.propagated = self.stats.propagations
+	}
+
+	/// Whether a round runs the steps that read the binary clauses alone.
+	fn inproc_probes(ref self) -> bool {
+		return self.inproc.subst.effort > 0
+	}
+
+	/// Those steps, with the binary clauses in their lists. What they propagate
+	/// is not the search's.
+	fn inproc_probe(ref mut self) {
+		let base = self.stats.propagations
+		if self.inproc.subst.effort > 0 {
+			self.substitute()
+		}
+		self.stats.propagations = base
+	}
+
+	/// Propagates at level zero to the end, and refutes the query at a
+	/// conflict. The binary clauses are in their lists.
+	fn inproc_settle(ref mut self) {
+		if self.refuted {
+			return
+		}
+		let conflict = self.propagate()
+		if self.refuted {
+			return
+		}
+		if conflict >= 0 {
+			self.refute(conflict)
+			return
+		}
+		// An explanation of an XOR row is no clause of the query.
+		if self.gauss.reasons.len() > 0 {
+			self.xor_purge()
+			self.rewatch()
+		}
 	}
 
 	/// The ticks a step of this round may spend.

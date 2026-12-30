@@ -51,7 +51,8 @@
 //   the search and not after 100; and the effort is a share of the
 //   propagations, for the search counts no ticks.
 // * No step of its own replaces the merged variables in the learned clauses:
-//   those that name one are forgotten when elimination takes it.
+//   `sv_substitute.nika` does, where it is on, and else those that name one are
+//   forgotten when elimination takes it.
 // * A clause is taken once, when the first of its variables is expanded; there
 //   is no bit left in the arena to mark it.
 // * A lemma is logged once for its environment, not once for each refutation,
@@ -372,6 +373,7 @@ impl SvSat {
 		let nvars = self.var_count()
 		self.inproc_reserve(nvars)
 		self.inproc.sweep.begin(nvars)
+		self.inproc.merge.begin(nvars)
 		self.inproc.sweep.small.limit = self.inproc.sweep.small.ticks
 			+ self.inproc_budget() * self.inproc.sweep.effort / 1000
 		// What an eliminated literal stood for is no matter now.
@@ -710,11 +712,16 @@ impl SvSat {
 
 	/// Adds a clause to the arena and to the lists of its literals.
 	fn sweep_attach(ref mut self, lits: ref Vec[u32], id: u32, glue: i64, learned: bool) -> i64 {
-		let c = self.attach(lits.clone(), id, glue, learned)
-		for l in lits {
-			self.inproc.occurs.push(l as i64, c)
+		let c = self.attach(lits.clone(), id, glue, learned) as i64
+		self.sweep_connect(c)
+		return c
+	}
+
+	/// Adds clause `c` to the lists of its literals.
+	fn sweep_connect(ref mut self, c: i64) {
+		for k in 0..<(self.arena[c] as i64) {
+			self.inproc.occurs.push(self.arena[c + 3 + k] as i64, c as u32)
 		}
-		return c as i64
 	}
 
 	/// Logs the lemmas the small solver's clause `root` rests on, and it, and
@@ -785,47 +792,28 @@ impl SvSat {
 		if self.refuted || self.lit_value(x) != 0 || self.lit_value(r) != 0 {
 			return
 		}
+		self.inproc.merge.into[x as i64] = r
+		self.inproc.merge.by[x as i64] = by
 		for i in 0..<self.inproc.occurs.len(x as i64) {
 			let c = self.inproc.occurs.at(x as i64, i) as i64
-			let info = self.arena[c + 1]
-			if (info & 2) != 0 {
+			if (self.arena[c + 1] & 2) != 0 || self.sweep_is_converse(c, r) {
 				continue
 			}
-			let size = self.arena[c] as i64
-			let mut kept: Vec[u32] = [r]
-			let mut holds = false
-			let mut converse = false
-			for k in 0..<size {
-				let l = self.arena[c + 3 + k]
-				let value = self.lit_value(l)
-				if l == (r ^ 1) {
-					converse = true
-				} else if value > 0 {
-					holds = true
-				} else if value == 0 && l != x && l != r {
-					kept.push(l)
-				}
-			}
-			if converse && size == 2 {
-				continue
-			}
-			if converse || holds {
-				self.sweep_delete(c)
-				continue
-			}
-			let mut hints: Vec[u32] = []
-			self.inproc_unit_hints(c, hints)
-			hints.push(by)
-			hints.push(self.clause_id(c))
-			let id = self.book.log.learn(kept, hints)
-			self.stats.learned += 1
+			let made = self.merge_clause(c)
 			self.sweep_delete(c)
-			if kept.len() == 1 {
-				self.sweep_unit(r, id)
-				return
+			if made >= 0 {
+				self.sweep_connect(made)
+			} else if self.lit_value(r) != 0 {
+				self.inproc.sweep.units += 1
+				break
 			}
-			self.sweep_attach(kept, id, sv_glue_of(info), (info & 1) == 1)
 		}
+		self.inproc.merge.into[x as i64] = x
+	}
+
+	/// Whether clause `c` has two literals and the negation of `r` is one.
+	fn sweep_is_converse(ref self, c: i64, r: u32) -> bool {
+		return self.arena[c] == 2 && (self.arena[c + 3] == (r ^ 1) || self.arena[c + 4] == (r ^ 1))
 	}
 
 	/// Marks clause `c` deleted; the log keeps it until the environment is
