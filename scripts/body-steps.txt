@@ -508,8 +508,6 @@ table blocked_lambdas old
 table bound_at old
 table bound_calls old
 table box_sites old
-table boxed_calls 36
-table boxed_errors 36
 table boxed_fn_values old
 table boxed_moves old
 table boxed_reads old
@@ -637,6 +635,7 @@ table grown_views old
 table guards_inside_boxes old
 table guards_reading_boxes old
 table handed_as old
+table handed_code 21
 table handed_joins old
 table hasher_adds old
 table held_across_a_pause old

@@ -269,6 +269,9 @@ pub struct CheckFacts {
 	/// (ADR-generic-enums-v1 D8, `bound_edge`), by the called name's node:
 	/// what the errors it throws have for arguments.
 	pub call_edges: collections::BTreeMap[i64, String],
+	/// **The places of what a call hands its callee's code parameters**, by
+	/// its node: the lines `edge_handing` adds to the call's edge.
+	pub handed_code: collections::BTreeMap[i64, String],
 	/// **The generic errors, with their arguments, that can arrive at an arm
 	/// of a `match error`** (ADR-generic-enums-v1 D8), by the arm's body: a
 	/// box is opened by its whole type, and the arm names only `Mode`.
@@ -2289,6 +2292,7 @@ impl CheckFacts {
 			with_types: collections::BTreeMap(),
 			thrown_types: collections::BTreeMap(),
 			call_edges: collections::BTreeMap(),
+			handed_code: collections::BTreeMap(),
 			caught_arms: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
 			walks_fields: collections::BTreeMap(),

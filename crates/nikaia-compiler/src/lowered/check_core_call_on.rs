@@ -1923,7 +1923,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         state.may_fail_here(world, host, key, &FnContract { fails_with: thrown, ..contract.clone() }, span);
     } else if !known_text {
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |error| { throws_given(error) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
-            let given = check_core_call_from_given(&state, world, host, &contract, args);
+            let given = check_core_call_from_given(&state, world, host, &contract, args, node);
             state.may_fail_here(world, host, key, &given, span);
             check_core_call_from_newly(state, world, host, &contract, args, span);
         } else { state.may_fail_here(world, host, key, &contract, span); }
@@ -2053,7 +2053,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.flow.extended_by = outer_extended;
     if feeds {
         let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
-        check_core_call_feed_params(state, world, host, key, &contract, args, &frame);
+        check_core_call_feed_params(state, world, host, key, &contract, args, &frame, node, true);
     }
     let mut resolved = CheckResolved { key: nikaia_std::block::Text::from(key.to_string()), contract: &contract };
     let mut own_integer: String = String::from("i64");
@@ -2549,8 +2549,8 @@ pub(crate) fn check_core_call_on_a_caught_error(state: &CheckState, world: &Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = entry] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple146226| {
-        let (_, contract) = __nikaia_tuple146226;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple146276| {
+        let (_, contract) = __nikaia_tuple146276;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
