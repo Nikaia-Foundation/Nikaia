@@ -1,0 +1,136 @@
+// scripts/drive.nika `--stop DIR` (#5079): ends the driver `--watch` started,
+// its running agent and what they started, names what the agent left
+// uncommitted, and returns once all are gone. A stub `target/fast/nikaia` in a
+// scratch checkout is the driver; its builder, in a process session of its
+// own, carries the mark agent.nika gives (NIKAIA_AGENT_RUN), changes a tracked
+// file, makes one, and does not end when asked to. The watch ends with the
+// driver and does not start it again; an agent of another lane whose name
+// begins the same goes on. An agent of the lane itself is refused.
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test (CI builds target/release only).
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn stub() -> String {
+	return [
+		"#!/bin/sh",
+		"at=$(pwd -P)",
+		"echo $$ > pids/driver",
+		"NIKAIA_AGENT_RUN=\"$at/lane/one\" setsid sh builder &",
+		"wait",
+		"",
+	].join("\n")
+}
+
+fn builder() -> String {
+	return [
+		"trap '' TERM",
+		"echo $$ > pids/builder",
+		"setsid sleep 300 &",
+		"echo $! > pids/started",
+		"echo changed >> tracked",
+		"echo new > made",
+		"rm dropped",
+		"echo > pids/ready",
+		"while :; do sleep 1; done",
+		"",
+	].join("\n")
+}
+
+fn there(dir: String, name: String) -> String throws {
+	if process::command("test", ["-s", f"{dir}/pids/{name}"]).run().code != 0 {
+		return "never started"
+	}
+	let ran = process::command(
+		"sh",
+		["-c", f"ps -o stat= -p \"$(cat '{dir}/pids/{name}')\" | grep -qv '^Z'"],
+	).run()
+	return if ran.ok { "there" } else { "gone" }
+}
+
+fn all(dir: String) -> String throws {
+	return f"driver {there(dir, "driver")}, builder {there(dir, "builder")}, what it started {there(dir, "started")}, another lane's {there(dir, "other")}"
+}
+
+fn sh(dir: String, script: String) -> process::Output throws {
+	let real = env::var("HOME") ?? ""
+	let mut vars: Vec[(String, String)] = []
+	vars.push(("HOME", f"{dir}/home"))
+	vars.push(("CARGO_HOME", env::var("CARGO_HOME") ?? f"{real}/.cargo"))
+	vars.push(("RUSTUP_HOME", env::var("RUSTUP_HOME") ?? f"{real}/.rustup"))
+	vars.push(("NIKAIA_CACHE_DIR", env::var("NIKAIA_CACHE_DIR") ?? f"{real}/.cache/nikaia"))
+	vars.push(("NIKAIA_DRIVE_WATCH_CHECK", "1"))
+	return process::command("sh", ["-c", script]).dir(dir).envs(vars).run()
+}
+
+// What `--stop lane` says, the pids as N, the processes it ended as one word
+// each in the order of their names.
+fn stop(dir: String, drive: String, name: String) throws {
+	let out = sh(dir, f"{drive} --stop lane")
+	println(f"== {name} (exit {out.code})")
+	let mut ended: Vec[String] = []
+	for line in out.stdout.trim().split("\n") {
+		if line.starts_with("ENDED ") {
+			let program = line.split(" ").collect()[2]
+			if program == "sleep" && ended.contains("sleep") { continue }
+			ended.push(program.clone())
+			continue
+		}
+		if line.starts_with("stopping the driver ") {
+			println("stopping the driver N of lane")
+			continue
+		}
+		if line.starts_with("STOPPED ") {
+			println(f"ended sh {ended.contains("sh")}, sleep {ended.contains("sleep")}")
+			println(if line == "STOPPED lane: 0 processes ended" { line } else {
+				"STOPPED lane: N processes ended"
+			})
+			continue
+		}
+		println(line)
+	}
+	println(all(dir))
+}
+
+fn main() throws {
+	let repo = root()
+	let at = fs::scratch()
+	let dir = at.path().to_text()
+	let drive = f"'{toolchain(repo)}' run '{repo}/scripts/drive.nika' --"
+	sh(
+		dir,
+		"git init -q; mkdir -p target/fast home pids lane; printf 'target/\nhome/\npids/\nlane/\nbuilder\nother\nwatched\n' > .git/info/exclude; echo a > tracked; echo b > dropped; git add tracked dropped; git -c user.name=t -c user.email=t@t commit -q -m base; echo old > before; touch -d '2 days ago' before",
+	)
+	fs::write("target/fast/nikaia", at, stub())
+	fs::write("builder", at, builder())
+	fs::write("other", at, "echo $$ > pids/other\nexec sleep 300\n")
+	sh(
+		dir,
+		f"chmod +x target/fast/nikaia; NIKAIA_AGENT_RUN=\"$(pwd -P)/lane2/two\" setsid sh other > watched 2>&1 & {drive} --watch lane > watched 2>&1 & n=0; while [ $n -lt 600 ] && ! {{ [ -s pids/ready ] && [ -s pids/other ] && [ -s lane/driver.pid ]; }}; do sleep 0.1; n=$((n+1)); done",
+	)
+	println(all(dir))
+	let refused = sh(
+		dir,
+		f"NIKAIA_AGENT_RUN=\"/elsewhere/x|$(pwd -P)/lane/one\" {drive} --stop lane",
+	)
+	println(f"from its own agent (exit {refused.code}): {refused.stdout.trim()}")
+	println(all(dir))
+	stop(dir, drive, "stopped")
+	let watched = sh(
+		dir,
+		"n=0; while [ $n -lt 100 ] && ! grep -q '^DRIVER EXIT' watched; do sleep 0.1; n=$((n+1)); done; tail -n 1 watched; ls lane; tail -n 1 lane/drive.log | tr '0-9' 'N' | tr -s N",
+	)
+	println(f"the watch, the lane's files and its log:\n{watched.stdout.trim()}")
+	stop(dir, drive, "nothing left to stop")
+	sh(dir, "kill \"$(cat pids/other)\"")
+}

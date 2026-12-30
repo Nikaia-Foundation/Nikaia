@@ -1,0 +1,47 @@
+// A parameter written into a list at a call of `std` that keeps its text
+// (`process::command`'s `Vec[String]`) is text of its own
+// (ADR-text-representation-v2 D25): called with a copy, with text made there
+// and with a literal, it goes into the list as it is; a parameter copied into
+// the list takes a view.
+use std::process
+
+fn copied(commit: String) throws {
+	println(process::command("echo", [f"{commit}^1", commit.clone()]).run().stdout.trim())
+}
+
+fn shown(commit: String) throws {
+	println(process::command("echo", [f"{commit}^1", commit]).run().stdout.trim())
+}
+
+fn alone(commit: String) throws {
+	println(process::command("echo", [commit]).run().stdout.trim())
+}
+
+fn listed(commit: String) throws {
+	let mut args: Vec[String] = [f"{1}"]
+	args.push(commit)
+	println(process::command("echo", args).run().stdout.trim())
+}
+
+fn lent(commit: String) throws {
+	let mut args: Vec[String] = [f"{1}"]
+	args.push(commit)
+	println(joined(args))
+}
+
+fn joined(args: ref Vec[String]) -> String {
+	return args.join("+")
+}
+
+fn main() throws {
+	let line = f" ab{1} "
+	shown(line.trim().clone())
+	shown("literal")
+	copied(line.trim())
+	alone(line.to_uppercase())
+	alone(line.trim().clone())
+	listed(line.to_uppercase())
+	listed(line.trim().clone())
+	lent(line.to_uppercase())
+	lent(line.trim().clone())
+}

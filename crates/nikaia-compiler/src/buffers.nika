@@ -9427,9 +9427,6 @@ fn decide_source(
 	if ways.len() > 0 && (walk.made_loans[id] ?? false) {
 		return
 	}
-	// **A call bound first for its views goes into the frame's keep, or
-	// nowhere** (#1922): kept only by locals of this body, the binding
-	// outlives the block it is made in; any other way stays the hold it was.
 	// **A list or a struct a task takes with it stays with the task**
 	// (#5179): its handle finds text by its address, and no other value.
 	let not_text = match source {
@@ -9465,11 +9462,15 @@ fn decide_source(
 		}
 	}
 	let bound_first = id.1.starts_with("held@")
+	// **A call bound first for its views is kept as one bound to a name is**
+	// (#1922, #5777): by the frame where locals of this body keep the views, by
+	// the caller where they are handed back or stored through a parameter. A
+	// task takes no such text; there it stays the hold it was.
 	if bound_first {
 		for (_, way) in ways {
 			match way {
-				Escape::Outer(_) => {},
-				else => return,
+				Escape::Task => return,
+				else => {},
 			}
 		}
 	}

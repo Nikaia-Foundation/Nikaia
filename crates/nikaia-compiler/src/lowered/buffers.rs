@@ -6238,8 +6238,8 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
     if bound_first {
         for (_, way) in ways.iter() {
             match way {
-                Escape::Outer(_) => { },
-                _ => { return; },
+                Escape::Task => { return; },
+                _ => { },
             }
         }
     }

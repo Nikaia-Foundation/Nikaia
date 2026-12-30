@@ -1,0 +1,104 @@
+// scripts/agent.nika ends what a run left running (#5079): claude, a stand-in
+// here, leaves one `sleep` in its own process session, one in a session of its
+// own and one in its own session without the run's mark, and each is gone
+// after the run and said on standard output. The `sleep` this test started
+// before the run, in a session of its own too, is still there. The same after
+// a run that left a shell which holds the run's standard output and does not
+// end when asked to: the run is over with claude.
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test (CI builds target/release only).
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn claude(work: String, leaves: String) -> String {
+	return [
+		"#!/bin/sh",
+		"sid=",
+		"debrief=",
+		"case \"$*\" in *--resume*) debrief=1 ;; esac",
+		"while [ $# -gt 0 ]; do case \"$1\" in --session-id|--resume) sid=$2 ;; esac; shift; done",
+		"if [ -z \"$debrief\" ]; then",
+		leaves,
+		"fi",
+		"echo '{\"is_error\":false,\"num_turns\":3,\"session_id\":\"SID\",\"total_cost_usd\":1.5,\"terminal_reason\":\"completed\",\"result\":\"nothing\"}' | sed \"s/SID/$sid/\"",
+		"echo 'Gate: green' > 'WORK/b.report.md'",
+		"",
+	].join("\n").replace("WORK", work)
+}
+
+// Whether the process whose id FILE holds still runs.
+fn there(work: String, file: String) -> String throws {
+	if process::command("test", ["-s", f"{work}/{file}"]).run().code != 0 { return "never started" }
+	let ran = process::command(
+		"sh",
+		["-c", f"ps -o stat= -p \"$(cat '{work}/{file}')\" | grep -qv '^Z'"],
+	).run()
+	return if ran.ok { "there" } else { "gone" }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let work = tmp.path().to_text()
+	let repo = root()
+	let nikaia = toolchain(repo)
+	process::command("ln", ["-s", f"{repo}/target", f"{work}/target"]).run()
+	process::command("ln", ["-s", f"{repo}/scripts", f"{work}/scripts"]).run()
+	process::command(
+		"sh",
+		["-c", f"setsid sleep 300 > /dev/null 2>&1 & echo $! > '{work}/outside'"],
+	).run()
+	fs::write("b.md", tmp, "---\nagent: builder\n---\nbody\n")
+	let three = [
+		"sleep 300 > /dev/null 2>&1 & echo $! > 'WORK/same'",
+		"setsid sh -c 'echo $$ > WORK/other; exec sleep 300' > /dev/null 2>&1 &",
+		"env -i sleep 300 > /dev/null 2>&1 & echo $! > 'WORK/bare'",
+		"while [ ! -s 'WORK/other' ]; do sleep 0.1; done",
+	].join("\n")
+	let stays = [
+		"sh -c 'trap \"\" TERM; echo $$ > WORK/same; while :; do sleep 1; done' &",
+		"while [ ! -s 'WORK/same' ]; do sleep 0.1; done",
+	].join("\n")
+	for (name, leaves) in [("three sleeps", three), ("one that stays", stays)] {
+		println(f"== {name}")
+		process::command(
+			"rm",
+			["-f", f"{work}/b.report.md", f"{work}/same", f"{work}/other", f"{work}/bare"],
+		).run()
+		fs::write("claude", tmp, claude(work, leaves))
+		process::command("chmod", ["+x", f"{work}/claude"]).run()
+		let ran = process::command(
+			nikaia,
+			["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--claude", f"{work}/claude"],
+		).dir(work).within(60.seconds()).run()
+		let mut left: Vec[String] = []
+		let mut done: String = ""
+		for line in ran.stdout.trim().split("\n") {
+			let words = line.split(" ").collect()
+			if words[0] == "LEFTOVER" && words.len() == 5 && words[4] == "s" {
+				left.push(words[2].clone())
+			} else {
+				done = words[0].clone()
+			}
+		}
+		println(f"timed out {ran.timed_out}, ok {ran.ok}, {done}")
+		if name == "three sleeps" {
+			println(f"LEFTOVER {left.join(" ")}")
+			println(f"same session {there(work, "same")}, another {there(work, "other")}, without the mark {there(work, "bare")}")
+		} else {
+			println(f"LEFTOVER sh: {left.contains("sh")}")
+			println(f"the one that stays {there(work, "same")}")
+		}
+		println(f"started outside: {there(work, "outside")}")
+	}
+	process::command("sh", ["-c", f"kill \"$(cat '{work}/outside')\""]).run()
+}

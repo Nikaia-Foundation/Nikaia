@@ -2766,7 +2766,7 @@ impl EmitState {
             if made != "" && self.emit_call_room(world, walk, out, host, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = made, __nikaia_f1 = turned] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}_in{}", __nikaia_f0, __nikaia_f1), config, depth, flow, scope)? { return Ok(true); }
         }
         match func {
-            Expr::Variable(name, _) => {
+            Expr::Variable(name, _) if !self.facts.run_code_calls.contains(&node_key(func)) => {
                 let name = *name;
                 if self.emit_call_by_name(world, walk, out, host, &emit_text(world, name), args, config, depth, flow, scope)? { return Ok(true); }
             },
