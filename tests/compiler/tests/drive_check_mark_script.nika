@@ -1,0 +1,24 @@
+// scripts/drive.nika --check DIR (#4838), on the bench of drive_check_mark:
+// the driver's script edited before the check or while it runs (#5319).
+use compiler_tests
+
+fn main() throws {
+	let bench = compiler_tests::drive_check_bench()
+	let work = bench.work.clone()
+	let green = compiler_tests::drive_check_green()
+	let issue = compiler_tests::drive_check_issue()
+	let beside = compiler_tests::drive_check_beside()
+	compiler_tests::drive_check_sh(work, beside)
+	compiler_tests::drive_check_sh(work, f"{issue}; issue 1; issue 2")
+	// What the short checks run must compile, whatever the tree's script holds.
+	let compiled = f"'{compiler_tests::drive_check_real()}' check \"$2\" > /dev/null 2>&1 || {{ echo \"$2 does not compile\"; exit 1; }}; {green}"
+	let broken = "echo 'fn main() { head( }' > scripts/drive.nika"
+	compiler_tests::drive_check_sh(work, beside)
+	compiler_tests::drive_check_sh(work, broken)
+	compiler_tests::drive_check_run(bench, "an uncommitted script that does not compile", compiled, "5")
+	compiler_tests::drive_check_sh(work, "git checkout -q -- scripts/drive.nika")
+	compiler_tests::drive_check_sh(work, beside)
+	compiler_tests::drive_check_run(bench, "the script is changed while the check runs", f"( cd {work}; {broken} ); {compiled}", "5")
+	println(f"uncommitted still: {compiler_tests::drive_check_sh(work, "git status --porcelain")}")
+	compiler_tests::drive_check_sh(work, "git checkout -q -- scripts/drive.nika")
+}
