@@ -171,7 +171,10 @@ impl Error for OwnerRefused {
 /// **Confirms the cells of the body `root`**, or says what does not hold.
 /// `given` are the parameters' places, which are set, and whether each has a
 /// value of its own, which then ends or moves here; into a view a result may
-/// look. `lines` are the callees' lines, by the number of the callee; one
+/// look. (Who ends an own one, the caller or the body, no document says yet:
+/// this takes it that the body does. And a value that is only perhaps a view,
+/// `OwnerSays::Unsaid`, is gone once the rows have a column for types.)
+/// `lines` are the callees' lines, by the number of the callee; one
 /// without a line may keep and hand back everything it got.
 pub fn owner_check(
 	body: ref RowsBody,
