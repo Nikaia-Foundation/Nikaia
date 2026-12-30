@@ -131,9 +131,9 @@ pub(crate) fn emit_flow_is_whole(ty: &str) -> bool {
 
 pub(crate) fn emit_flow_proven(op: &BinaryOp) -> String {
     match op {
-        BinaryOp::Add => String::from("nikaia_std::proven::add"),
-        BinaryOp::Sub => String::from("nikaia_std::proven::sub"),
-        _ => String::from("nikaia_std::proven::mul"),
+        BinaryOp::Add => proven_call(&ProvenOp::Add),
+        BinaryOp::Sub => proven_call(&ProvenOp::Sub),
+        _ => proven_call(&ProvenOp::Mul),
     }
 }
 
@@ -733,7 +733,7 @@ impl EmitState {
         if self.proven_arithmetic.contains_key(&site) && !wide.widen && !wide.inferred {
             let ty = nikaia_std::block::Text::from(nikaia_std::index::or(self.proven_arithmetic.get(&site), || "").to_string());
             if op == BinaryOp::Shl || op == BinaryOp::Shr {
-                let shift = if op == BinaryOp::Shl { "nikaia_std::proven::shl" } else { "nikaia_std::proven::shr" };
+                let shift = if op == BinaryOp::Shl { proven_call(&ProvenOp::Shl) } else { proven_call(&ProvenOp::Shr) };
                 out.open_unsafe(walk.in_program_unsafe);
                 out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shift, __nikaia_f1 = ty] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::<{}>(", __nikaia_f0, __nikaia_f1));
                 self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
@@ -1856,8 +1856,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple133956| {
-        let (name, spelled) = __nikaia_tuple133956;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple133961| {
+        let (name, spelled) = __nikaia_tuple133961;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = spelled] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1) }
     }).collect::<Vec<_>>()
 }

@@ -3041,6 +3041,10 @@ impl ProjectMembersForeignHost for ForeignHost {
         crate::contracts::read_beside(path)
     }
 
+    fn text_beside(&self, path: &Path) -> String {
+        std::fs::read_to_string(path).unwrap_or_default().into()
+    }
+
     fn empty_ledger(&self) -> Ledger {
         crate::ledger_columns::ledger_empty()
     }

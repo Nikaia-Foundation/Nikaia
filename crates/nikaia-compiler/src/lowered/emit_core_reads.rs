@@ -806,7 +806,7 @@ impl EmitState {
         let nested = self.emit_read_nested(world, &walk, &scope.function, base);
         if !slicing && self.proven_indices.contains(&node_key(base)) && self.map_key(index, false).is_none() {
             out.open_unsafe(walk.in_program_unsafe);
-            out.push("nikaia_std::proven::read(");
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Read)] 1 + nikaia_std::block::room(__nikaia_f0), "{}(", __nikaia_f0));
             if nested { self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?; } else {
                 if self.a_lent_fixed_array(world, &scope.function, base) || self.facts.lent_fixed_arrays.contains(&node_key(base)) || self.emit_stmt_a_kept_name(world, &walk, base) { out.push("&*"); } else { out.push("&"); }
                 self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
@@ -824,7 +824,7 @@ impl EmitState {
                 Expr::Range { start, end, inclusive, .. } => {
                     let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
                     out.open_unsafe(walk.in_program_unsafe);
-                    out.push("nikaia_std::proven::cut(&");
+                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Cut)] 2 + nikaia_std::block::room(__nikaia_f0), "{}(&", __nikaia_f0));
                     self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
                     out.push(", (");
                     if only_literals(start) { self.emit_expr(world, walk, out, host, start, depth, flow.inferred(), scope)?; } else { self.emit_expr(world, walk, out, host, start, depth, flow, scope)?; }

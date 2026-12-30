@@ -402,6 +402,7 @@ file prove_kept.nika none -
 file prove_run.nika none -
 file prove_terms.nika tree 47
 file prove_text.nika none -
+file proven_lowerings.nika none -
 file prover_calls.nika tree 46
 file prover_claims.nika none -
 file prover_loops.nika tree 46

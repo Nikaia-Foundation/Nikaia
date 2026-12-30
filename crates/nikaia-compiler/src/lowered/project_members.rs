@@ -956,6 +956,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path:
 
 pub trait ProjectMembersForeignHost {
     fn read_beside(&self, path: &std::path::Path) -> Option<Ledger>;
+    fn text_beside(&self, path: &std::path::Path) -> String;
     fn empty_ledger(&self) -> Ledger;
     fn crate_root(&self, root: &std::path::Path, name: &str) -> Option<fs::Path>;
 }
@@ -1054,7 +1055,7 @@ pub(crate) async fn project_members_rust_read<M: ProjectMembersHost, H: ProjectM
         if entry {
             let differing = project_members_sources_that_moved(&from, name, &ledger, host).await;
             if !differing.is_empty() { out.moved.insert(nikaia_std::block::Text::from(name.to_string()), differing); }
-            project_members_silent_into(&mut out.silent, nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(from), std::path::Path::new(&("contracts")))), std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 10 + nikaia_std::block::room(__nikaia_f0), "{}.contracts", __nikaia_f0)))), &ledger).await;
+            project_members_silent_into(&mut out.silent, nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(from), std::path::Path::new(&("contracts")))), std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 10 + nikaia_std::block::room(__nikaia_f0), "{}.contracts", __nikaia_f0)))), &ledger, host);
         }
         absorb_into(descriptions, None, &none, &ledger);
     }
@@ -1066,7 +1067,7 @@ pub(crate) async fn project_members_rust_read<M: ProjectMembersHost, H: ProjectM
                 let own = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts")))), std::path::Path::new(&("crate.contracts")));
                 match host.read_beside(&own) {
                     None => { },
-                    Some(ref ledger) => { project_members_silent_into(&mut out.silent, own, ledger).await; },
+                    Some(ref ledger) => { project_members_silent_into(&mut out.silent, own, ledger, host); },
                 }
             }
         },
@@ -1128,7 +1129,7 @@ pub async fn project_members_foreign_of<M: ProjectMembersHost, H: ProjectMembers
     let mut silent = read.silent.copy_owned();
     match manifest.as_ref().and_then(|__nikaia_it| __nikaia_it.described.as_ref()) {
         None => { },
-        Some(path) => { project_members_silent_into(&mut silent, nikaia_std::fs::path::clone(&(path)), &over_std).await; },
+        Some(path) => { project_members_silent_into(&mut silent, nikaia_std::fs::path::clone(&(path)), &over_std, host); },
     }
     ProjectMembersForeign { declared, described: read.described, descriptions, moved: read.moved, beneath: read.beneath, within_std, over_std, over_std_heads, own: read.own, silent }
 }
@@ -1210,7 +1211,7 @@ pub(crate) fn project_members_can_look(ty: &Ty, ledger: &Ledger) -> bool {
     }
 }
 
-pub(crate) async fn project_members_silent_into(silent: &mut Vec<ProjectMembersSilent>, file: fs::Path, ledger: &Ledger) {
+pub(crate) fn project_members_silent_into<H: ProjectMembersForeignHost>(silent: &mut Vec<ProjectMembersSilent>, file: fs::Path, ledger: &Ledger, host: &H) {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, contract) in ledger.functions.iter() {
         let said = contract.returns_nothing || !contract.borrows.is_empty() || !contract.returns.is_empty();
@@ -1221,10 +1222,7 @@ pub(crate) async fn project_members_silent_into(silent: &mut Vec<ProjectMembersS
         if looks && !said { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
     }
     if names.is_empty() { return; }
-    let text = match fs::read_to_string(&file, &fs::Root::Anywhere).await {
-        Ok(value) => value,
-        Err(_error) => { String::from("") },
-    };
+    let text = host.text_beside(&file);
     let mut entries: Vec<(String, i64)> = vec![];
     for name in names {
         let line = project_members_entry_line(&text, &name);

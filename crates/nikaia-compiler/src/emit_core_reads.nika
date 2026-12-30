@@ -1642,7 +1642,7 @@ impl EmitState {
 			&& self.proven_indices.contains(node_key(base))
 			&& self.map_key(index, false) == null {
 			out.open_unsafe(walk.in_program_unsafe)
-			out.push("nikaia_std::proven::read(")
+			out.push(f"{proven_call(ProvenOp::Read)}(")
 			if nested {
 				self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
 			} else {
@@ -1692,7 +1692,7 @@ impl EmitState {
 			match index {
 				Expr::Range { start, end, inclusive, .. } => {
 					out.open_unsafe(walk.in_program_unsafe)
-					out.push("nikaia_std::proven::cut(&")
+					out.push(f"{proven_call(ProvenOp::Cut)}(&")
 					self.emit_core_postfix_base(
 						world,
 						walk,

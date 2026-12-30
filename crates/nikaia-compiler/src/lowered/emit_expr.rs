@@ -950,7 +950,7 @@ impl EmitState {
                 Expr::Variable(symbol, _) => {
                     let list = self.emit_expr_read_name(world, symbol, held);
                     let at = landed_position(nikaia_std::index::or(from, || 0));
-                    return if self.bounds_tested { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = at] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = at] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(*unsafe {{ nikaia_std::proven::read(&{}, {}) }})", __nikaia_f0, __nikaia_f1) };
+                    return if self.bounds_tested { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = at] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Read), __nikaia_f1 = list, __nikaia_f2 = at] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(*unsafe {{ {}(&{}, {}) }})", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
                 },
                 _ => { },
             }; },
@@ -1034,7 +1034,7 @@ impl EmitState {
         if negation && self.proven_negations.contains_key(&node_key(node)) {
             let ty = nikaia_std::block::Text::from(nikaia_std::index::or(self.proven_negations.get(&node_key(node)), || "").to_string());
             out.open_unsafe(walk.in_program_unsafe);
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 28 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::proven::neg::<{}>(", __nikaia_f0));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Neg), __nikaia_f1 = ty] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::<{}>(", __nikaia_f0, __nikaia_f1));
             self.emit_expr(world, walk, out, host, operand, depth, flow, scope)?;
             out.push(")");
             out.close_unsafe(walk.in_program_unsafe);
