@@ -1547,9 +1547,9 @@ fn lower_package_in_book(
                 std::time::Duration::ZERO,
             );
         }
-        // A file lowered with its tests as functions holds functions the
-        // package's graphs were not drawn over, so its own are drawn.
-        let file_graphs = tests.is_none().then_some(&graphs);
+        // The package's graphs answer for a file lowered with its tests as
+        // functions too: nothing calls a test, so none lies on a cycle.
+        let file_graphs = Some(&graphs);
         // The package's map seeds, read by the first file the cache does not
         // answer; a file lowered with its tests adds its own to them.
         let package_seeds = seeds.get_or_init(|| {

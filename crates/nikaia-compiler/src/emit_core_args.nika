@@ -520,7 +520,7 @@ impl EmitState {
 		i: i64,
 		arg: ref Expr,
 	) -> bool {
-		return self.copied_in_place(world, function, arg) && self.changes_at(callee, i)
+		return self.copied_in_place(world, function, arg) && self.changes_at(world, callee, i)
 	}
 
 	/// A code parameter a method took whole, handed on to code that only runs
@@ -539,7 +539,7 @@ impl EmitState {
 				function,
 				self.emit_code_name(world, name, arg),
 			)
-				&& self.runs_code_at(callee, i),
+				&& self.runs_code_at(world, callee, i),
 			else => false,
 		}
 	}
@@ -915,7 +915,7 @@ impl EmitState {
 			let contract = self.own_contracts.functions.get(key) ?? return ""
 			return emit_arg_opening_in(contract, i, world.library, self.described)
 		}
-		let candidates = emit_candidates(self.own_contracts, callee)
+		let candidates = emit_candidates(self.own_contracts, world.own_methods, callee)
 		let mut first: String = ""
 		let mut seen = false
 		let mut agree = true
@@ -1363,7 +1363,7 @@ impl EmitState {
 		let hands_on_kept = emit_arg_is_variable(arg)
 			&& !self.facts.named_fn_values.contains_key(node)
 			&& !self.facts.fitted_code.contains_key(node)
-			&& self.keeps_code_at(method_callee?.clone() ?? callee.clone(), i)
+			&& self.keeps_code_at(world, method_callee?.clone() ?? callee.clone(), i)
 		// Part I 2.3: a plain value in a parameter the callee declares nullable.
 		let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node)
 		// **A count the language below wants in `usize`** (ADR-285 D15), as
@@ -1554,13 +1554,13 @@ impl EmitState {
 				&& ((views ?? false)
 						|| self.emit_arg_opening(world, callee, method_callee, i, node)
 						== emit_run_opening()) {
-							if before == "Some(" {
-								run_after = self.facts.narrowed_reads.contains_key(node)
-							} else if before == "" {
-								has_how = true
-								how = emit_run_whole()
-							}
-						}
+				if before == "Some(" {
+					run_after = self.facts.narrowed_reads.contains_key(node)
+				} else if before == "" {
+					has_how = true
+					how = emit_run_whole()
+				}
+			}
 		}
 		// **A plain value put into the option is lent inside it**: `Some(&value)`.
 		if before == "Some(" {
@@ -1618,89 +1618,89 @@ impl EmitState {
 					out.push("&mut &mut *")
 				} else if changing_code == 2 || (change
 						&& self.facts.reborrowed_args.contains(node)) {
-							out.push("&mut *")
-						} else if change {
-							out.push("&mut ")
-						} else {
-							// **Only an argument made in the call is put into a keep**
-							// (ADR-tether-v1 D24): the plan keys it by statement, callee and
-							// place, which a second call of the callee there shares (#678).
-							let keep = if lend
-								&& made_in_the_call(arg)
-								&& !self.facts.lent_run_views.contains(node) {
-								self.argument_keep(walk, scope.function, flow.statement, callee, i)
-									?? ""
-							} else {
-								""
-							}
-							// **A choice of views and text made there whose text the
-							// result reads** goes into the keep as well (D13): lent
-							// for the call only, it would be gone when the result
-							// leaves.
-							let either_keep = if !lend && self.a_mixed_choice_of_text(arg) {
-								self.argument_keep(walk, scope.function, flow.statement, callee, i)
-									?? ""
-							} else {
-								""
-							}
-							// **A struct of views made in the call** goes into a slot
-							// beside the statement, not the keep (#3394).
-							let slot = if keep != "" {
-								self.argument_slot(
-									walk,
-									scope.function,
-									flow.statement,
-									callee,
-									i,
-									node,
-								)
-									?? ""
-							} else {
-								""
-							}
-							if slot != "" {
-								out.push(f"{{ {slot} = ")
-								slotted.push_str(slot)
-							} else if lend && keep != "" {
-								// Text of its own lent as a view (#1498): `&(k).put(t).as_str()`.
-								if self.facts.lent_text_views.contains(node) {
+				out.push("&mut *")
+			} else if change {
+				out.push("&mut ")
+			} else {
+				// **Only an argument made in the call is put into a keep**
+				// (ADR-tether-v1 D24): the plan keys it by statement, callee and
+				// place, which a second call of the callee there shares (#678).
+				let keep = if lend
+					&& made_in_the_call(arg)
+					&& !self.facts.lent_run_views.contains(node) {
+					self.argument_keep(walk, scope.function, flow.statement, callee, i)
+						?? ""
+				} else {
+					""
+				}
+				// **A choice of views and text made there whose text the
+				// result reads** goes into the keep as well (D13): lent
+				// for the call only, it would be gone when the result
+				// leaves.
+				let either_keep = if !lend && self.a_mixed_choice_of_text(arg) {
+					self.argument_keep(walk, scope.function, flow.statement, callee, i)
+						?? ""
+				} else {
+					""
+				}
+				// **A struct of views made in the call** goes into a slot
+				// beside the statement, not the keep (#3394).
+				let slot = if keep != "" {
+					self.argument_slot(
+						walk,
+						scope.function,
+						flow.statement,
+						callee,
+						i,
+						node,
+					)
+						?? ""
+				} else {
+					""
+				}
+				if slot != "" {
+					out.push(f"{{ {slot} = ")
+					slotted.push_str(slot)
+				} else if lend && keep != "" {
+					// Text of its own lent as a view (#1498): `&(k).put(t).as_str()`.
+					if self.facts.lent_text_views.contains(node) {
+						out.push("&")
+					}
+					// A run beside a cut (#5288): `&&(k).put(t)[..]`.
+					if lend_run {
+						out.push("&")
+					}
+					out.push(f"({keep}).put(")
+					kept_here = true
+				} else if either_keep != "" {
+					out.push(f"nikaia_std::either_text::put_either({either_keep}, ")
+					kept_here = true
+				} else if self.facts.lent_arms.contains(node) {
+					// **Arms that are views and values made there** (#894):
+					// the one value they are put in lives through the call.
+					out.push("&*")
+				} else if lend && (lend_run
+						|| (!self.facts.views_handed_on.contains(node) && !self.emit_stmt_a_kept_name(world,
+							walk,
+							arg))) {
+								// **A part an expression arm binds as a view** is one
+								// already (#456); the others are lent here, an operator
+								// expression whole: `&(l ^ 1)`, never `&l ^ 1` (#1290).
+								if self.facts.unwalked_in_turn.contains(node)
+									&& how == ""
+									&& !count {
+									// **Built whole in the turn** (ADR-327 D18): the turn's
+									// region frees it at the turn's end, no drop walks it.
+									out.push("&*::core::mem::ManuallyDrop::new(")
+									unwalked = true
+								} else {
 									out.push("&")
+									lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
+										|| (lend_run && !emit_arg_names_a_place(arg))
+										|| self.emits_as_cast(world, arg)
 								}
-								// A run beside a cut (#5288): `&&(k).put(t)[..]`.
-								if lend_run {
-									out.push("&")
-								}
-								out.push(f"({keep}).put(")
-								kept_here = true
-							} else if either_keep != "" {
-								out.push(f"nikaia_std::either_text::put_either({either_keep}, ")
-								kept_here = true
-							} else if self.facts.lent_arms.contains(node) {
-								// **Arms that are views and values made there** (#894):
-								// the one value they are put in lives through the call.
-								out.push("&*")
-							} else if lend && (lend_run
-									|| (!self.facts.views_handed_on.contains(node) && !self.emit_stmt_a_kept_name(world,
-										walk,
-										arg))) {
-											// **A part an expression arm binds as a view** is one
-											// already (#456); the others are lent here, an operator
-											// expression whole: `&(l ^ 1)`, never `&l ^ 1` (#1290).
-											if self.facts.unwalked_in_turn.contains(node)
-												&& how == ""
-												&& !count {
-												// **Built whole in the turn** (ADR-327 D18): the turn's
-												// region frees it at the turn's end, no drop walks it.
-												out.push("&*::core::mem::ManuallyDrop::new(")
-												unwalked = true
-											} else {
-												out.push("&")
-												lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
-													|| (lend_run && !emit_arg_names_a_place(arg))
-													|| self.emits_as_cast(world, arg)
-											}
-										}
-						}
+							}
+			}
 		}
 		// **A boxed field is its own parentheses** (`(*code.result)`,
 		// ADR-246 D2): a second pair around it is `unused_parens`.
@@ -3397,7 +3397,12 @@ impl EmitState {
 		let callee = self.emit_call_callee(world, func)
 		if value_copy != null {
 			let suffix = value_copy ?? ""
-			walk.comptime_skipped = emit_bound_slots_of(self.own_contracts, self.facts, callee, suffix)
+			walk.comptime_skipped = emit_bound_slots_of(
+				self.own_contracts,
+				self.facts,
+				callee,
+				suffix,
+			)
 		}
 		self.emit_core_args(world, walk, out, host, callee, args, takes, depth, flow, scope)
 		// **The buffer it reads into, after the path and the root**, as
@@ -3948,52 +3953,52 @@ impl EmitState {
 			&& !body.buf.contains("__task_")
 			&& (settles || !parks || !(body.buf.contains("?") || body.buf.contains("return")))
 			&& self.facts.async_pooled.contains(id) {
-				// **A pausing task that shares nothing moves as a whole**
-				// (ADR-async-v7 D45, #1232): all it reads from outside is copied
-				// or moved in (`async_pooled`), so it borrows nothing and holds no
-				// plain count with a holder left behind; it pauses and resumes on
-				// any thread of the pool, one at a time. The `unsafe` is that
-				// proof's licence (ADR-218 D5).
-				// **Also where it fails** (#3389): the moved block ends in the
-				// task's own `Result`, so a `?` or a `return` in the body leaves
-				// it with its error or its value, and `.await?` hands the failure
-				// on to the group where the body would have left (as through the
-				// pool, D20); the error is the task's own, so it crosses with it.
-				// **A task that starts a group of its own stays** (#3389): the
-				// group's `task::Waiting::new` takes the gates of the task being
-				// polled from a thread's current frame (D15, D38), an `Rc` the
-				// group's thread holds too, set where the group polls the task.
-				// **Nor one that joins a sibling** (`__task_`): the sibling's
-				// handle is a local of the group's, which it borrows.
-				// **What it parks it settles inside** (#3389): the queues of
-				// `cleanup::branch_after` are the polling thread's, so they go
-				// with it; one that parks and settles elsewhere (a fallback's,
-				// one with an error of its own) stays where a `?` or a `return`
-				// could leave its body before the block's own settle point.
-				let mut inner = body
-				if settles {
-					let kind = emit_settle_kind(host.overlaps_user_code())
-					let bare = inner
-					inner = EmitOut::empty()
-					inner.push_around(
-						f"nikaia_std::cleanup::branch_after::<{kind}, _, _, _>(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}, {site}).await?",
-						mark,
-						bare,
-					)
-					settled_inside = true
-				}
-				body = EmitOut::empty()
-				let ok = if leaves {
-					f"#[allow(unreachable_code)] let __nikaia_ok = Ok::<_, {own}>(__nikaia_value); __nikaia_ok"
-				} else {
-					f"Ok::<_, {own}>(__nikaia_value)"
-				}
-				body.push_around(
-					f"nikaia_std::task::moved(async move {{ let __nikaia_value = {mark}; {ok} }}, |f, s| unsafe {{ nikaia_std::moved_task::hand_over(f, s) }}).await?",
+			// **A pausing task that shares nothing moves as a whole**
+			// (ADR-async-v7 D45, #1232): all it reads from outside is copied
+			// or moved in (`async_pooled`), so it borrows nothing and holds no
+			// plain count with a holder left behind; it pauses and resumes on
+			// any thread of the pool, one at a time. The `unsafe` is that
+			// proof's licence (ADR-218 D5).
+			// **Also where it fails** (#3389): the moved block ends in the
+			// task's own `Result`, so a `?` or a `return` in the body leaves
+			// it with its error or its value, and `.await?` hands the failure
+			// on to the group where the body would have left (as through the
+			// pool, D20); the error is the task's own, so it crosses with it.
+			// **A task that starts a group of its own stays** (#3389): the
+			// group's `task::Waiting::new` takes the gates of the task being
+			// polled from a thread's current frame (D15, D38), an `Rc` the
+			// group's thread holds too, set where the group polls the task.
+			// **Nor one that joins a sibling** (`__task_`): the sibling's
+			// handle is a local of the group's, which it borrows.
+			// **What it parks it settles inside** (#3389): the queues of
+			// `cleanup::branch_after` are the polling thread's, so they go
+			// with it; one that parks and settles elsewhere (a fallback's,
+			// one with an error of its own) stays where a `?` or a `return`
+			// could leave its body before the block's own settle point.
+			let mut inner = body
+			if settles {
+				let kind = emit_settle_kind(host.overlaps_user_code())
+				let bare = inner
+				inner = EmitOut::empty()
+				inner.push_around(
+					f"nikaia_std::cleanup::branch_after::<{kind}, _, _, _>(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}, {site}).await?",
 					mark,
-					inner,
+					bare,
 				)
+				settled_inside = true
 			}
+			body = EmitOut::empty()
+			let ok = if leaves {
+				f"#[allow(unreachable_code)] let __nikaia_ok = Ok::<_, {own}>(__nikaia_value); __nikaia_ok"
+			} else {
+				f"Ok::<_, {own}>(__nikaia_value)"
+			}
+			body.push_around(
+				f"nikaia_std::task::moved(async move {{ let __nikaia_value = {mark}; {ok} }}, |f, s| unsafe {{ nikaia_std::moved_task::hand_over(f, s) }}).await?",
+				mark,
+				inner,
+			)
+		}
 		// A panic in it is its failure, for the fallback alone: it cancels no
 		// sibling and is not the group's (D36, #1355: `task::fell`).
 		if fallback {

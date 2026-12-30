@@ -99,7 +99,9 @@ fn bounds_around(
 	// The search starts from every function writing nothing: a call to one
 	// not found yet would write what it wrote before, and a recursion
 	// would never get below that.
-	for (key, _) in frames_round(program, context, words) {
+	let mut keys: Vec[String] = []
+	let bodies = frame_bodies(program, words, keys)
+	for key in keys {
 		context.around.frames.insert(key.clone(), nothing_changed())
 	}
 	// The shared frames are settled already.
@@ -112,16 +114,23 @@ fn bounds_around(
 	// round that finds a write outside removes that claim, joining the path
 	// in. Paths are cut at `frame_depth`, so there are finitely many, and a
 	// frame only grows: the search settles without a cap on its rounds.
+	// A round after the first reads only the bodies that call a function whose
+	// frame the round before found to write more: the others answer as before.
+	let mut moved: collections::BTreeSet[String]? = null
 	while true {
-		let mut next = frames_round(program, context, words)
-		frames_beside(next, settled)
-		for (key, before) in context.around.frames {
-			frame_join(next, key.clone(), before.clone())
+		let mut next: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
+		for one in bodies {
+			if frame_stands(one, moved) {
+				continue
+			}
+			let changed = bounding_changed(one.body, context, words)
+			frame_join(next, one.key.clone(), frame_mapped(changed, one.roots, one.aliases))
 		}
-		if next == context.around.frames {
+		let grown = frames_grown(context.around.frames, next)
+		if grown.is_empty() {
 			break
 		}
-		context.around.frames = next
+		moved = grown
 	}
 	// **The rules between list fields** read with the frames found
 	// (ADR-369 D4, `bounds_rules.nika`): checked where a body uses them.
@@ -667,35 +676,30 @@ fn frame_context(
 	}
 }
 
-/// **Every function's frame, from the frames `context` holds.** Methods of
-/// one type under one name are joined.
-fn frames_round(
+/// **The bodies of `program`'s functions that take something `mut`**, and
+/// into `keys` the name every function's frame is found by. Methods of one
+/// type under one name have one frame, joined.
+fn frame_bodies(
 	program: ref Program,
-	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
-) -> collections::BTreeMap[String, BoundsChanged] {
-	let mut out: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
+	mut keys: Vec[String],
+) -> Vec[FrameBody] {
+	let mut bodies: Vec[FrameBody] = []
 	for item in program.items {
 		match item.node {
 			Item::Fn { name, receiver, args, body, .. } => {
-				let written = name ?? continue
-				frame_join(
-					out,
-					words.resolve(written).clone(),
-					frame_of_body(receiver, args, body, context, words),
-				)
+				let named = words.resolve(name ?? continue).clone()
+				keys.push(named.clone())
+				frame_body_add(bodies, "", named, receiver, args, body, words)
 			},
 			Item::Impl { target, methods, .. } => {
-				let owner = words.resolve(target.name).clone()
+				let owner = words.resolve(target.name)
 				for method in methods {
 					match method.node {
 						Item::Fn { name, receiver, args, body, .. } => {
-							let written = name ?? continue
-							frame_join(
-								out,
-								f"{owner}::{words.resolve(written)}",
-								frame_of_body(receiver, args, body, context, words),
-							)
+							let named = f"{owner}::{words.resolve(name ?? continue)}"
+							keys.push(named.clone())
+							frame_body_add(bodies, owner, named, receiver, args, body, words)
 						},
 						else => {},
 					}
@@ -704,7 +708,36 @@ fn frames_round(
 			else => {},
 		}
 	}
-	return out
+	return bodies
+}
+
+/// Whether `one`'s frame is what the round before found: it calls none of
+/// the functions `moved` names, whose frames that round changed; `null`
+/// before the first.
+fn frame_stands(one: ref FrameBody, moved: ref collections::BTreeSet[String]?) -> bool {
+	let names = moved ?? return false
+	return !one.calls.iter().any(fn(name) { names.contains(name) })
+}
+
+/// **What `next` found put into `frames`**, and the last name of each
+/// function whose frame grew: what a call of it is found by
+/// (`FrameBody.calls`).
+fn frames_grown(
+	mut frames: collections::BTreeMap[String, BoundsChanged],
+	next: ref collections::BTreeMap[String, BoundsChanged],
+) -> collections::BTreeSet[String] {
+	let mut grown: collections::BTreeSet[String] = collections::BTreeSet()
+	for (key, frame) in next {
+		let before = frames.get(key)?.clone() ?? nothing_changed()
+		let mut joined = before.clone()
+		bounding_extend(joined, frame)
+		if joined != before {
+			let (_, method) = key.split_once("::") ?? ("", key)
+			grown.insert(method.clone())
+			frames.insert(key.clone(), joined)
+		}
+	}
+	return grown
 }
 
 fn frame_join(
@@ -715,26 +748,6 @@ fn frame_join(
 	let mut joined = frames.get(key)?.clone() ?? nothing_changed()
 	bounding_extend(joined, frame)
 	frames.insert(key, joined)
-}
-
-/// **One function's frame**: what its body changes, kept for the paths from
-/// `self`, where the receiver is `mut`, and from each `mut` parameter, each
-/// written from its root. A name bound to a part of one of them - a `for`
-/// binding, a `match` arm's, a lambda's parameter handed to a method on it -
-/// writes there: what it changes is that part, written whole.
-fn frame_of_body(
-	receiver: ref Receiver?,
-	args: ref Vec[FnArg],
-	body: ref Block,
-	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
-) -> BoundsChanged {
-	let roots = frame_roots(receiver, args, words)
-	if roots.is_empty() {
-		return nothing_changed()
-	}
-	let changed = bounding_changed(body, context, words)
-	return frame_mapped(changed, roots, frame_aliases(body, roots, words))
 }
 
 /// What a function is handed `mut`, by its name, each as the frame writes it.
@@ -1376,28 +1389,8 @@ fn frames_alone(
 	for name in shadowed {
 		around.functions.remove(name)
 	}
-	let mut bodies: Vec[FrameBody] = []
-	for item in program.items {
-		match item.node {
-			Item::Fn { name, receiver, args, body, .. } => {
-				let named = words.resolve(name ?? continue).clone()
-				frame_body_add(bodies, "", named, receiver, args, body, words)
-			},
-			Item::Impl { target, methods, .. } => {
-				let owner = words.resolve(target.name)
-				for method in methods {
-					match method.node {
-						Item::Fn { name, receiver, args, body, .. } => {
-							let named = f"{owner}::{words.resolve(name ?? continue)}"
-							frame_body_add(bodies, owner, named, receiver, args, body, words)
-						},
-						else => {},
-					}
-				}
-			},
-			else => {},
-		}
-	}
+	let mut keys: Vec[String] = []
+	let bodies = frame_bodies(program, words, keys)
 	let none: collections::BTreeMap[i64, String] = collections::BTreeMap()
 	let loads: collections::BTreeMap[i64, i64] = collections::BTreeMap()
 	let mut context = frame_context(around, none, loads)
@@ -1408,28 +1401,36 @@ fn frames_alone(
 	}
 	// Settled as [`bounds_around`]'s frames are: a frame only grows.
 	let mut out: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
+	let mut moved: collections::BTreeSet[String]? = null
 	while true {
-		let mut next = out.clone()
+		let mut next: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
 		for one in bodies {
+			if frame_stands(one, moved) {
+				continue
+			}
 			context.owner = one.owner.clone()
 			context.alone = one.names.clone()
 			let changed = bounding_changed(one.body, context, words)
 			frame_join(next, one.key.clone(), frame_mapped(changed, one.roots, one.aliases))
 		}
-		if next == out {
-			break
-		}
-		out = next
-		for (key, frame) in out {
+		let grown = frames_grown(out, next)
+		for (key, _) in next {
 			if !shadowed.contains(key) {
-				context.around.frames.insert(key.clone(), frame.clone())
+				context.around.frames.insert(
+					key.clone(),
+					out.get(key)?.clone() ?? nothing_changed(),
+				)
 			}
 		}
+		if grown.is_empty() {
+			break
+		}
+		moved = grown
 	}
 	return out
 }
 
-/// A body [`frames_alone`] reads, with its names once found.
+/// A body whose frame is searched, with its names once found.
 struct FrameBody {
 	/// The type of its `impl`, `""` for a free function.
 	owner: String,
@@ -1439,6 +1440,8 @@ struct FrameBody {
 	aliases: collections::BTreeMap[String, String],
 	/// `roots` and `aliases` together.
 	names: collections::BTreeMap[String, String],
+	/// The last name of each function and method the body calls.
+	calls: collections::BTreeSet[String],
 }
 
 /// `body` put into `bodies`, where the function takes something `mut`.
@@ -1460,7 +1463,32 @@ fn frame_body_add(
 	for (name, root) in roots {
 		names.insert(name.clone(), root.clone())
 	}
-	bodies.push(FrameBody { owner: owner.clone(), key: key.clone(), body, roots, aliases, names })
+	let mut calls: collections::BTreeSet[String] = collections::BTreeSet()
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Call { func, .. } => {
+				let name = bounding_variable(func, words) ?? continue
+				let (_, last) = name.split_once("::") ?? ("", name)
+				calls.insert(last.clone())
+			},
+			Expr::MethodCall { method, .. } => {
+				calls.insert(words.resolve(method).clone())
+			},
+			Expr::SafeMethod { method, .. } => {
+				calls.insert(words.resolve(method).clone())
+			},
+			else => {},
+		}
+	}
+	bodies.push(FrameBody {
+		owner: owner.clone(),
+		key: key.clone(),
+		body,
+		roots,
+		aliases,
+		names,
+		calls,
+	})
 }
 
 /// **The constructors of `program`'s enums**, as [`Around`]'s functions
@@ -2988,15 +3016,15 @@ fn fields_expr(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut s
 					if scan.recording
 						&& (!keeps_length(called) || fields_reorders(called)
 								|| writes_a_value(called, args.len()) != null) {
-									let named = fields_element_of(receiver, words, scan)
-									if named != null {
-										scan.changed.insert((named ?? "").clone())
-									}
-									let past = fields_deep_of(receiver, words, scan)
-									if past != null {
-										scan.deep.insert(past ?? "")
-									}
-								}
+						let named = fields_element_of(receiver, words, scan)
+						if named != null {
+							scan.changed.insert((named ?? "").clone())
+						}
+						let past = fields_deep_of(receiver, words, scan)
+						if past != null {
+							scan.deep.insert(past ?? "")
+						}
+					}
 					fields_expr(receiver, words, scan)
 				},
 			}
