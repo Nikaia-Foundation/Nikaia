@@ -464,7 +464,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     match (&(construct_shown("Item::Fn")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(construct_shown(\"Item::Fn\") == null)", None, &[("construct_shown(\"Item::Fn\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let row = construct_is(RowKind::Set, RowForm::New, 1, vec![RowCell::Name]);
     match (&(construct_row_said(&ConstructRow { most: Some(2), ..row.clone() })), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "set/new of 1 to 2, open: name") { nikaia_std::abort::assertion_failed("assert(construct_row_said(…) == \"set/new of 1 to 2, open: name\")", None, &[("construct_row_said(…)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    match (&(construct_row_said(&ConstructRow { most: None, ..row.clone() })), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "set/new of 1 or more, open: name") { nikaia_std::abort::assertion_failed("assert(construct_row_said(…) == \"set/new of 1 or more, open: name\")", None, &[("construct_row_said(…)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(construct_row_said(&ConstructRow { most: None, ..row })), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "set/new of 1 or more, open: name") { nikaia_std::abort::assertion_failed("assert(construct_row_said(…) == \"set/new of 1 or more, open: name\")", None, &[("construct_row_said(…)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

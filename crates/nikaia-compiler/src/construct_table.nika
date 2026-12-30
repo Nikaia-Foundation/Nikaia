@@ -1569,7 +1569,7 @@ test "an entry is shown in one line" {
 	assert(construct_shown("Item::Fn") == null)
 	let row = construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name])
 	assert(construct_row_said(row.clone() with { most: 2 }) == "set/new of 1 to 2, open: name")
-	assert(construct_row_said(row.clone() with {
+	assert(construct_row_said(row with {
 		most: null
 	}) == "set/new of 1 or more, open: name")
 }

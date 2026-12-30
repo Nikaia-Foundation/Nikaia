@@ -529,7 +529,7 @@ impl RowsRun {
     }
     pub(crate) fn counted(&self, n: i64, spot: &RowSpot, number: i64) -> Result<i64, nikaia_std::error::Thrown<RowsStuck>> {
         if number >= 0 { return Ok(number); }
-        let many = match nikaia_std::index::or(self.held(n, &self.real(n, &spot.clone())?)?, || RowValue::Nothing) {
+        let many = match nikaia_std::index::or(self.held(n, &self.real(n, spot)?)?, || RowValue::Nothing) {
             RowValue::Made { ref parts, .. } => parts.len() as i64,
             _ => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"counted")),
         };
@@ -905,7 +905,7 @@ impl RowsRun {
             };
             if either && yes { return Ok(RowWay::On(RowValue::Truth(true))); }
             if !either && !yes {
-                let taking = self.taking.copy_owned();
+                let taking = &self.taking;
                 { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match taking.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (place, _)) = __nikaia_item; let place = *place;
                     if at >= outer.len() as i64 { self.places.insert(place, RowValue::Gone); }

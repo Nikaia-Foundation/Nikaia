@@ -487,7 +487,7 @@ impl RowsRun {
 	/// from the end, as behind the `..` of a pattern.
 	fn counted(self, n: i64, spot: ref RowSpot, number: i64) -> i64 throws {
 		if number >= 0 { return number }
-		let many = match self.held(n, self.real(n, spot.clone())) ?? RowValue::Nothing {
+		let many = match self.held(n, self.real(n, spot)) ?? RowValue::Nothing {
 			RowValue::Made { parts, .. } => parts.len()
 			else => throw RowsStuck::NoSuchPart { row: n }
 		}
@@ -967,7 +967,7 @@ impl RowsRun {
 			}
 			if either && yes { return RowWay::On(RowValue::Truth(true)) }
 			if !either && !yes {
-				let taking = self.taking.clone()
+				let taking = self.taking
 				for (at, (place, _)) in taking.iter().enumerate() {
 					if at >= outer.len() { self.places.insert(place, RowValue::Gone) }
 				}
