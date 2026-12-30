@@ -25,18 +25,9 @@ The rules every session and agent needs. What only the main session does
   its driver, never a person or agent by hand, also sets `checked/<lane>` and
   `checked-at/<lane>` on a commit with the newest `develop` merged in whose
   build, short checks and affected tests are green (#4838; owner, 2026-12-24);
-  the integrator alone lands the queue (#3826; owner, 2026-12-23), one small
-  package at a time through `ci/integrator`. The solver
-  session hands blocking fixes over on `queue/solver-fixes`
-  (`docs/supervisor.md`).
-* **Package branches may be created and pushed by every session that prepares
-  a package or repairs `develop` or `stage`** (owner, 2026-12-24): this is the
-  owner's explicit permission, also where a session's start instructions name
-  one branch only. The names are `queue/<day.month>` of the day the building
-  starts (`queue/24.12`, the next that day `queue/24.12-2`) and, taken first,
-  `queue/<day.month>.priority.<word>`. New branches only, no force-push;
-  `develop`, `stage` and `ci/integrator` are not covered
-  (`docs/supervisor.md`, *Packages*).
+  the integrator alone builds packages from the queue and lands them
+  (owner, 2026-12-30). The solver session hands blocking fixes over on
+  `queue/solver-fixes`.
 * **Version raises and new error codes are the supervisor's.** An agent
   commits without touching the version lines, `CHANGELOG.md` or the badges,
   names in its report what the change decided, and takes a new `NK` code only
