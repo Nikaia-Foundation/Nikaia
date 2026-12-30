@@ -7441,7 +7441,7 @@ fn origins_of(
 	// **A call bound first for the views cut from it is a buffer of its
 	// own** (#1922): a view of it kept past its block keeps it.
 	let node = node_key(expr)
-	if walk.held_bases.contains(node) {
+	if walk.held_bases.contains(node) && !a_call_that_borrows(expr, ask, unaliased) {
 		walk.held_bases.remove(node)
 		let mut out = origins_of(expr, ask, holes_of, unaliased, walk)
 		walk.held_bases.insert(node)
@@ -8880,6 +8880,33 @@ fn stored_arguments(
 		}
 		origins.insert(id)
 		flow_into(root, origins, walk)
+	}
+}
+
+/// Whether `expr` calls what hands back a value that borrows, at any depth:
+/// `tokens(s)`, a `Vec[Token]` of views of `s`. A keep takes only what borrows
+/// nothing, so such a value bound first goes into none.
+fn a_call_that_borrows(
+	expr: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	let result = match expr {
+		Expr::Call { func, .. } => result_of_a_call(func, ask, unaliased) ?? return false,
+		else => return false,
+	}
+	return a_borrowing_type(result, ask)
+}
+
+fn a_borrowing_type(ty: ref Ty, ask: ref BufferAsk) -> bool {
+	if a_result_of_views(ty, ask) {
+		return true
+	}
+	return match ty {
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { a_borrowing_type(arg, ask) }),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { a_borrowing_type(part, ask) }),
+		Ty::Nullable(inner) => a_borrowing_type(inner, ask),
+		else => false,
 	}
 }
 

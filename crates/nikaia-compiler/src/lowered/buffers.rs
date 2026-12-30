@@ -4923,7 +4923,7 @@ pub(crate) fn origins_of(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     let none: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
     let node = node_key(expr);
-    if walk.held_bases.contains(&node) {
+    if walk.held_bases.contains(&node) && !a_call_that_borrows(expr, ask, &mut &mut *unaliased) {
         walk.held_bases.remove(&node);
         let mut out = origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
         walk.held_bases.insert(node);
@@ -5889,6 +5889,34 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, receiver: Opt
         if first > 0 && k < each.len() as i64 { origins = (*unsafe { nikaia_std::proven::read(&each, (k) as usize) }).copy_owned(); }
         origins.insert(id);
         flow_into(&root, &origins, walk);
+    }
+}
+
+pub(crate) fn a_call_that_borrows(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
+    let result = match expr {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match result_of_a_call(func, ask, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return false } },
+        _ => return false,
+    };
+    a_borrowing_type(&result, ask)
+}
+
+pub(crate) fn a_borrowing_type(ty: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    if a_result_of_views(ty, ask) { return true; }
+    match ty {
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_borrowing_type(arg, ask) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_borrowing_type(part, ask) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
