@@ -286,7 +286,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// multiplier's miter proved by polynomials of at most `alg` monomials a gate
 /// (#4449), neither unless given or, with `choose=1`, called for by the
 /// clauses (`sv_choice.nika`, #4731), which then also say whether a short attempt
-/// with `congr`, `subst`, `backbone` and `sweep` goes first, unless one of these
+/// with `fraig`, `congr`, `subst`, `backbone` and `sweep` goes first, unless one of these
 /// or `fraig` is given (`sv_branch.nika`), products of clauses replaced by fresh atoms within `bva` work
 /// (`SV_BVA_WORK`; `0`: none, #4447), variables eliminated between restarts unless `elim=0`,
 /// and by their gate definitions unless `elim=1` (#4435), and the local

@@ -2218,6 +2218,69 @@ on the same files. The limit of ticks holds the simplifications (grs-fp-comm/3ef
 row additions in the XOR layer and on 2757 twice the propagations. A limit of the
 attempt's own work beside that of its conflicts would hold it, and is not built.
 
+### 7.22 Equal gates of the whole circuit, found by simulation (#6320)
+
+Measured on 2026-12-30, one seed, vivification off, on the 39 files of section
+7.20, whose shuffled copy of bitvector/9b5f was made anew. Built is what ABC
+calls fraiging (`packages/logic/src/sv_fraig.nika`, the setting `fraig`, off by
+default): the gates the clauses spell out are put in order from the inputs up,
+simulated on 2048 random inputs, and those with the same values proved equal by
+a small solver, each proof on what the ones before it merged.
+
+**hardware-model-checking/5148 is refuted without a search**, in 4.9 s with the
+check of the log. kissat takes 46.5 s (section 7.20), and our search did not
+answer in 60 s.
+
+| 5148 | ours | ours, all variables decided | ABC `ifraig` |
+| :--- | ---: | ---: | ---: |
+| proved equal | 5688 | 5770 | 5685 |
+| denied by a model | 50 | 44 | 22 |
+| given up at 100 conflicts | 562 | 747 | 995 |
+| conflicts of the small solver | 33126 | 39238 | 43112 |
+
+(ABC read the circuit from an AIG of the clauses.) ABC's small solver decides
+every variable it holds; ours decides only those below the two gates, which is
+the first column. 12257 gates are merged by equal inputs, without a proof. Two
+things decide this file:
+
+* A gate that is merged by equal inputs, but whose twin was not proved equal to
+  the first of its class, is asked again. The output is proved like that.
+* An AND can often be read from the same clauses with another variable as its
+  output. Taken in the wrong order, such readings push out more than ten gates,
+  and then not even the simulation sees that the output is constant. So the
+  gates that follow the numbering of the variables come first.
+
+**In the attempt of section 7.21** it runs first, with a limit of its own, 400
+ticks per literal of the file: 5148 needs 303, or 108 million, where each of the
+others may spend 16 million. All other settings are the same in both columns, 60 s of processor time:
+
+| file | attempt without it | with it |
+| :--- | ---: | ---: |
+| hardware-model-checking/5148 | - | 4.7 s |
+| belpyramid-puzzle/09cd | 2.0 s | 0.3 s |
+| hardware-model-checking/3b5d | 0.9 s | 7.3 s |
+| multiplier-verification/03e8 | 0.8 s | 1.0 s |
+| files answered, of 39 | 17 | 18 |
+
+No file is lost, no answer was wrong, and `sv_check` accepted every log. The
+search after a dropped attempt is the same one, conflict for conflict. 3b5d
+is dearer because congruence closure alone answers it.
+
+**What a dropped attempt costs**, on the 31 files where both end without an
+answer (measured with `budget=5000`, reading the file included):
+
+| | mean | median | worst |
+| :--- | ---: | ---: | ---: |
+| without it | 1.85 s | 1.01 s | 7.7 s |
+| with it | 2.25 s | 1.05 s | 10.1 s |
+
+Most of it is two files, grs-fp-comm/3ef7 (4.7 s to 9.2 s) and 5691 (2.8 s to
+7.5 s), where the limit ends it. Their equal words are chance: without the limit
+over 10000 models deny a pair on each, and 4 and 3 pairs are proved for 1000
+million ticks.
+On independent-set-reconfiguration/2757 it finds no pair, and the attempt takes
+10.1 s instead of 7.7 s.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

@@ -1,11 +1,11 @@
 two adders, choose=1: unsat
-  branch: gates (984 of 986 clauses in gates, at least 50 %); attempt answered after 177 conflicts
+  branch: gates (984 of 986 clauses in gates, at least 50 %); attempt answered after 0 conflicts
 two adders, choose=1,sweep=0: unsat
   branch: general (984 of 986 clauses in gates, simplifications as set)
 two adders, choose=0: unsat
   no branch
 two adders, a gate wrong, choose=1: sat
-  branch: gates (984 of 986 clauses in gates, at least 50 %); attempt answered after 65 conflicts
+  branch: gates (984 of 986 clauses in gates, at least 50 %); attempt answered after 75 conflicts
 multiplier of 6 bits, choose=1,alg=0: unsat
   branch: gates (1164 of 1165 clauses in gates, at least 50 %); attempt dropped after 5000 conflicts
 multiplier of 6 bits, choose=0: unsat

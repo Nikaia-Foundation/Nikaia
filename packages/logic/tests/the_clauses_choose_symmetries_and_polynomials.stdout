@@ -13,7 +13,7 @@ pigeonhole 5 into 4, symmetries off: unsat
 pigeonhole 5 into 4, no choice: unsat
   nothing chosen
 multiplier of 4 bits, polynomials off: unsat
-  profile: 144 variables, 457 clauses of 1200 literals, 176 of two, 280 of three, 8 in the longest, 48 XORs, 88 ANDs, 0 if-then-elses, 456 clauses in gates, 150 colours of 288 literals after 6 rounds; choice: multiplier as set, symmetry off (none forces a literal, work 126880); branch: gates (456 of 457 clauses in gates, at least 50 %); attempt answered after 380 conflicts
+  profile: 144 variables, 457 clauses of 1200 literals, 176 of two, 280 of three, 8 in the longest, 48 XORs, 88 ANDs, 0 if-then-elses, 456 clauses in gates, 150 colours of 288 literals after 6 rounds; choice: multiplier as set, symmetry off (none forces a literal, work 126880); branch: gates (456 of 457 clauses in gates, at least 50 %); attempt answered after 0 conflicts
 multiplier of 4 bits, no choice: unsat
   nothing chosen
 pigeonhole beside even parities: unsat

@@ -9799,6 +9799,12 @@ places = true
 views = ["q: borrowed"]
 signature = "(q: ref SvQuery) -> SvSat?"
 
+[fn."sv_fraig_test_builds"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvQuery"
+
 [fn."sv_fraig_value"]
 sync = "inferred"
 panics = true
@@ -14919,7 +14925,7 @@ copies = true
 
 [type."SvFraig"]
 pub = true
-fields = ["pub effort: i64", "pub calls: i64", "pub gates: i64", "pub candidates: i64", "pub proved: i64", "pub denied: i64", "pub given_up: i64", "pub matched: i64", "pub units: i64", "pub merged: i64", "pub solved: i64", "pub conflicts: i64", "pub ticks: i64", "missed: i64"]
+fields = ["pub effort: i64", "most: i64", "pub calls: i64", "pub gates: i64", "pub candidates: i64", "pub proved: i64", "pub denied: i64", "pub given_up: i64", "pub matched: i64", "pub units: i64", "pub merged: i64", "pub solved: i64", "pub conflicts: i64", "pub ticks: i64", "missed: i64"]
 compares = true
 equates = true
 hashes = true
@@ -15474,7 +15480,7 @@ hashes = true
 functions = ["find_var"]
 
 [type."SvSimplify"]
-fields = ["fraig: i64", "congr: i64", "subst: i64", "backbone: i64", "sweep: i64", "most: i64"]
+fields = ["fraig: i64", "congr: i64", "subst: i64", "backbone: i64", "sweep: i64", "most: i64", "fraig_most: i64"]
 compares = true
 equates = true
 hashes = true

@@ -4,7 +4,7 @@
 // #4731): the settings of a search in one place, and those of a branch that
 // has its own.
 //
-// * **The branch of the gates** starts with a short attempt: all four
+// * **The branch of the gates** starts with a short attempt: all five
 //   simplifications that merge what is equal, and at most
 //   `SV_GATES_CONFLICTS` conflicts. As fixed settings they lose more files than
 //   they win; on files made of gates they answer some at once, or not at all.
@@ -15,7 +15,7 @@
 //
 // The figures at the constants are from 2026-12-30: 129 files of the SAT
 // Competition 2025, 39 of them with at least half their clauses in gates
-// (`docs/solver-research.md` sections 7.20 and 7.21).
+// (`docs/solver-research.md` sections 7.20 to 7.22).
 
 /// The clauses in gates, per cent of all, from which on a file is made of
 /// gates. Measured at this share alone: of the 39 files over it the attempt
@@ -37,7 +37,16 @@ comptime SV_GATES_SUBST: i64 = 10
 comptime SV_GATES_BACKBONE: i64 = 20
 comptime SV_GATES_SWEEP: i64 = 1000
 
-/// The ticks each of the four may spend in the attempt: so many per literal of
+/// Fraiging, first of all (#6320): its effort, which lets it have in its one call
+/// what the next line allows, and its ticks per literal of the file. It takes the
+/// circuit from the inputs up, so its limit is its own: with that of the others
+/// it would end far below the outputs. `hardware-model-checking/5148` takes 303
+/// a literal. The limit is there for files whose equal words are chance, as
+/// both of `grs-fp-comm`: 1000 million ticks proved 4 pairs on one and 3 on the other.
+comptime SV_GATES_FRAIG: i64 = 1000000
+comptime SV_GATES_FRAIG_LITERAL: i64 = 400
+
+/// The ticks each of the other four may spend in the attempt: so many per literal of
 /// the file, and as many as the second number in any case. Without a limit
 /// merging gates took 35 million on `independent-set-reconfiguration/2757`
 /// (19 a literal) and sweeping 43 million on `grs-fp-comm/3ef7` (62 a literal).
@@ -50,8 +59,8 @@ comptime SV_GATES_TICKS_LITERAL: i64 = 10
 comptime SV_GATES_TICKS: i64 = 16000000
 
 /// The efforts of the simplifications that merge what is equal, per mille of the
-/// ticks a step of a round may spend, and the ticks each may spend in all
-/// (`0`: no such limit).
+/// ticks a step of a round may spend, and the ticks each may spend in all, fraiging
+/// apart from the others (`0`: no such limit).
 struct SvSimplify {
 	fraig: i64,
 	congr: i64,
@@ -59,6 +68,7 @@ struct SvSimplify {
 	backbone: i64,
 	sweep: i64,
 	most: i64,
+	fraig_most: i64,
 }
 
 /// The settings of a search on a CNF, as the rod's `xor` engine names them
@@ -103,6 +113,7 @@ fn sv_search_settings() -> SvSearch {
 			backbone: SV_BACKBONE_EFFORT,
 			sweep: SV_SWEEP_EFFORT,
 			most: 0,
+			fraig_most: 0,
 		},
 	}
 }
@@ -111,12 +122,13 @@ fn sv_search_settings() -> SvSearch {
 fn sv_gates_simplify(literals: i64) -> SvSimplify {
 	let by_literals = SV_GATES_TICKS_LITERAL * literals
 	return SvSimplify {
-		fraig: SV_FRAIG_EFFORT,
+		fraig: SV_GATES_FRAIG,
 		congr: SV_GATES_CONGR,
 		subst: SV_GATES_SUBST,
 		backbone: SV_GATES_BACKBONE,
 		sweep: SV_GATES_SWEEP,
 		most: if by_literals > SV_GATES_TICKS { by_literals } else { SV_GATES_TICKS },
+		fraig_most: SV_GATES_FRAIG_LITERAL * literals,
 	}
 }
 
@@ -163,6 +175,7 @@ fn sv_search_solver(
 	s.inproc.backbone.effort = simplify.backbone
 	s.inproc.sweep.effort = simplify.sweep
 	s.inproc.most = simplify.most
+	s.inproc.fraig.most = simplify.fraig_most
 	if set.keep > 0 && rich {
 		// Moved into the log, not copied: the file's clauses are held once.
 		s.book.log.stream_rich(query, set.keep)

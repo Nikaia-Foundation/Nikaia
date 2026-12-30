@@ -48,6 +48,9 @@ pub struct SvFraig {
 	/// The ticks it may take, per mille of those a step of a round may spend;
 	/// `0` for none of it.
 	pub effort: i64,
+	/// The ticks it may spend in all, `0`: no such limit. Its own beside `most` of
+	/// the other steps: it takes the whole circuit at once.
+	most: i64,
 	/// The calls, and the gates of the circuits.
 	pub calls: i64,
 	pub gates: i64,
@@ -135,6 +138,7 @@ struct SvFraigWork {
 fn sv_fraig() -> SvFraig {
 	return SvFraig {
 		effort: SV_FRAIG_EFFORT,
+		most: 0,
 		calls: 0,
 		gates: 0,
 		candidates: 0,
@@ -576,7 +580,9 @@ impl SvSat {
 		self.inproc.fraig.calls += 1
 		let nvars = self.var_count()
 		let fixed = self.trail.len()
-		let most = self.inproc_share(self.inproc.fraig.effort, self.inproc.fraig.ticks)
+		let share = self.inproc_budget() * self.inproc.fraig.effort / 1000
+		let own = self.inproc.fraig.most
+		let most = if own > 0 && own < share { own } else { share }
 		self.inproc_reserve(nvars)
 		self.subst_reserve(nvars)
 		self.fraig_equal(nvars, most)
@@ -947,9 +953,9 @@ test "gates along the numbering stay where one against it would close a ring" {
 	assert(fr.gate_of[0] == SV_FRAIG_NONE && fr.gate_of[1] == SV_FRAIG_NONE)
 }
 
-test "one function of two builds merges, and a gate that never holds is a unit" {
-	// x5 = (x0 & x1) | (x0 & x2), x7 = x0 & (x1 | x2); x9 = x3 & x8 with
-	// x8 = -x0 & x1 is never true, for x3 needs x0.
+/// x5 = (x0 & x1) | (x0 & x2), x7 = x0 & (x1 | x2); x9 = x3 & x8 with
+/// x8 = -x0 & x1 is never true, for x3 needs x0.
+fn sv_fraig_test_builds() -> SvQuery {
 	let mut clauses: Vec[Vec[u32]] = [[11, 14, 20], [10, 15, 21], [18, 20, 2]]
 	sv_congr_test_and(clauses, 6, 0, 2)
 	sv_congr_test_and(clauses, 8, 0, 4)
@@ -958,7 +964,11 @@ test "one function of two builds merges, and a gate that never holds is a unit" 
 	sv_congr_test_and(clauses, 14, 0, 12)
 	sv_congr_test_and(clauses, 16, 1, 2)
 	sv_congr_test_and(clauses, 18, 6, 16)
-	let q = sv_sat_test_query(11, clauses)
+	return sv_sat_test_query(11, clauses)
+}
+
+test "one function of two builds merges, and a gate that never holds is a unit" {
+	let q = sv_fraig_test_builds()
 	let mut s = sv_fraig_test(q) ?? return
 	let answer = s.solve(1000)
 	let g = ref s.inproc.fraig
@@ -966,6 +976,17 @@ test "one function of two builds merges, and a gate that never holds is a unit" 
 	assert(g.denied == 0 && g.given_up == 0 && g.merged == 1)
 	assert(answer == SvSatAnswer::Sat)
 	assert(s.inproc.gone[7] && !s.holds(18))
+	assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+}
+
+test "a limit of its own ends it before the first pair" {
+	let q = sv_fraig_test_builds()
+	let mut s = sv_fraig_test(q) ?? return
+	s.inproc.fraig.most = 1
+	let answer = s.solve(1000)
+	let g = ref s.inproc.fraig
+	assert(g.calls == 1 && g.candidates == 0 && g.proved == 0 && g.merged == 0)
+	assert(answer == SvSatAnswer::Sat)
 	assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
 }
 
