@@ -4422,7 +4422,7 @@ pub mod emit_state {
 pub mod emit_stmt {}
 pub mod emit_sums {
     #[allow(unused_imports)]
-    pub use super::{BOXED, HELD, ENTERING, boxes_record};
+    pub use super::{BOXED, HELD, ENTERING, boxes_record, crosses_record};
 }
 pub mod emit_tables {
     #[allow(unused_imports)]
@@ -4508,7 +4508,7 @@ pub mod grammar_types {
 }
 pub mod integers {
     #[allow(unused_imports)]
-    pub use super::{Integer, integer, integer_of_count, integer_as_count};
+    pub use super::{Integer, integer, integer_of_count, integer_limit, integer_as_count};
 }
 pub mod interpreter {
     #[allow(unused_imports)]
@@ -5096,4 +5096,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c06d23b540b38c6345afc8e50134d0f83500d7b28a2991a529f74927acae27f4";
+pub const LOWERED_DIGEST: &str = "6470f6133c34882cadf9490032356c8a6a18af139e8e4b6d71c4ccf07a0fc00d";

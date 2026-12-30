@@ -1157,15 +1157,23 @@ impl EmitState {
                 let mut ret: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if throws_ { ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = returned, __nikaia_f2 = channel] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), " -> {}<{}, {}>", __nikaia_f0, __nikaia_f1, __nikaia_f2); } else if ret_type.is_some() { ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = returned] 4 + nikaia_std::block::room(__nikaia_f0), " -> {}", __nikaia_f0); }
                 let weighed = self.facts.weighed_of(&key);
-                let mut clauses: Vec<String> = projected_bounds;
+                #[allow(unused_mut)] let mut clauses: Vec<String> = projected_bounds;
                 for each in weighed.iter() { if !substitutes || walk.specialised_for(each).is_none() { clauses.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 29 + nikaia_std::block::room(__nikaia_f0), "{}: nikaia_std::block::DeepSize", __nikaia_f0)); } }
                 let at_the_impl = self.answers_a_trait(world, &key);
-                for each in nikaia_std::index::or(match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| &__nikaia_it.boxes) {
+                let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&key));
+                let asked = nikaia_std::block::List::from_array_in([(nikaia_std::index::or(match contract.as_ref().map(|__nikaia_it| &__nikaia_it.boxes) {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
-                }, || vec![].into()) {
-                    let its_own = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one.name) == each }) { __nikaia_found = true; break; } } __nikaia_found } } });
-                    if (!at_the_impl || its_own) && (!substitutes || walk.specialised_for(&each).is_none()) { clauses.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 30 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::fmt::Debug + 'static", __nikaia_f0)); }
+                }, || vec![].into()), "::core::fmt::Debug + 'static"), (nikaia_std::index::or(match contract.as_ref().map(|__nikaia_it| &__nikaia_it.crosses) {
+                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                    None => None,
+                }, || vec![].into()), "::core::marker::Send + ::core::marker::Sync")], nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut clauses = clauses;
+                for (names, bound) in asked.iter() {
+                    let bound = *bound;
+                    for each in names.iter() {
+                        let its_own = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one.name) == each }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                        if (!at_the_impl || its_own) && (!substitutes || walk.specialised_for(each).is_none()) { clauses.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each, __nikaia_f1 = bound] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1)); }
+                    }
                 }
                 if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));

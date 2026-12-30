@@ -158,23 +158,47 @@ impl CheckState {
 	}
 
 	/// **Whether a name of the type `found` is a reference below**: what a
-	/// `mut` parameter made (`&mut T`), and a parameter or a name the function
+	/// function's `mut` parameter made (`&mut T`), and a parameter or a name the function
 	/// was lent (`&T`). A number, a `bool` and a `char` are read as their value;
 	/// text and a list are lent as `&str` and a slice, which a type variable
 	/// does not take.
-	fn a_reference_already(ref self, world: ref CheckWorld, expr: ref Expr, found: ref Ty) -> bool sync {
+	fn a_reference_already(
+		ref self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		found: ref Ty,
+	) -> bool sync {
 		if a_copy_by_value(found) {
 			return false
 		}
 		if self.a_name_that_changes(world, expr) {
-			return true
+			return !self.a_changing_lambda_parameter(world, expr)
 		}
 		let as_a_whole = match found {
-			Ty::Named { name, .. } => !["String", "Vec", "Array", "Bytes"].contains(type_last_segment(name)),
+			Ty::Named { name, .. } => ![
+				"String",
+				"Vec",
+				"Array",
+				"Bytes",
+			].contains(type_last_segment(name)),
 			else => false,
 		}
 		return as_a_whole
 			&& (self.a_lent_parameter(world, expr) || self.a_name_that_is_lent(world, expr))
+	}
+
+	/// Whether the name is a `mut` parameter of a lambda: the lowering reads
+	/// it through its address, `*t`, where a function's is the `&mut` itself.
+	fn a_changing_lambda_parameter(
+		ref self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+	) -> bool sync {
+		let name = match expr {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return false,
+		}
+		return name != "self" && !self.a_mut_parameter(world, name)
 	}
 
 	/// Whether the name is a `let mut` bound to another name's view
@@ -327,8 +351,8 @@ impl CheckState {
 				|| ((viewed || self.a_part_proved_in_place(world, given_expr))
 						&& check_steps_fits(self, unviewed_type(found), want))
 				|| hands_a_run(found, want)) {
-					return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
-				}
+			return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
+		}
 		// **A reference that is already there is not written twice**; a
 		// proved read of it is still lent `mut` out of its option
 		// (ADR-382 D5, bit 16).

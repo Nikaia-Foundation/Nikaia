@@ -4583,6 +4583,12 @@ fn resolved_callee(
 	if own.functions.contains_key(written) || library.functions.contains_key(written) {
 		return written
 	}
+	// **`Stats(first)` runs `Stats::new`** (ADR-140 D2), so it keeps what that
+	// keeps and no more.
+	let constructed = f"{written}::new"
+	if own.functions.contains_key(constructed) || library.functions.contains_key(constructed) {
+		return constructed
+	}
 	// **`C::f` of a type parameter's bound is the trait's `f`** (#5871); where
 	// two parameters of the name have one each, nothing says which is meant.
 	let through = functions_of_a_bound(interner, written, own, library, view.items)

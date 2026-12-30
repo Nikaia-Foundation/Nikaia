@@ -2211,6 +2211,8 @@ pub(crate) fn resolved_callee(func: &Expr, interner: &winnow_grammar::InternerCo
         _ => return None,
     };
     if own.functions.contains_key(nikaia_std::index::as_text(&written)) || library.functions.contains_key(nikaia_std::index::as_text(&written)) { return Some(written); }
+    let constructed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
+    if own.functions.contains_key(nikaia_std::index::as_text(&constructed)) || library.functions.contains_key(nikaia_std::index::as_text(&constructed)) { return Some(constructed); }
     let through = functions_of_a_bound(interner, &written, own, library, view.items);
     if through.len() == 1 {
         return match through.first() {

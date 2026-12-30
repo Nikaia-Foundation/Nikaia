@@ -184,6 +184,7 @@ pub fn throws_infer(
 	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
 	let facts: Vec[ref compiler::CheckFacts] = checked.iter().map(fn(one) { one.facts }).collect()
 	compiler::boxes_record(ledger, library, views, facts)
+	compiler::crosses_record(ledger, library, facts)
 }
 
 /// **What the checker learned that the panic walk of a task reads**: its

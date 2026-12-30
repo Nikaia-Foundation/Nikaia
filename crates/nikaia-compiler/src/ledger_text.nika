@@ -461,6 +461,9 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.boxes.len() > 0 {
 		out.push_str(f"boxes = [{quoted_all(contract.boxes)}]\n")
 	}
+	if contract.crosses.len() > 0 {
+		out.push_str(f"crosses = [{quoted_all(contract.crosses)}]\n")
+	}
 	if contract.resumes.len() > 0 {
 		out.push_str(f"resumes = [{quoted_all(contract.resumes)}]\n")
 	}

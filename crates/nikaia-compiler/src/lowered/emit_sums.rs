@@ -729,6 +729,34 @@ pub fn boxes_record(ledger: &mut Ledger, library: &Ledger, units: &[ParsedView<'
     }
 }
 
+pub fn crosses_record(ledger: &mut Ledger, library: &Ledger, facts: &[&CheckFacts]) {
+    let mut crossed: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for one in facts.iter() {
+            let one = *one;
+            for (caller, edges) in one.weighed_through.iter() {
+                for (callee, param, own) in edges.iter() {
+                    let walked = callee.starts_with("Par::") || callee.ends_with("::par_iter");
+                    let there = nikaia_std::index::or(match library.functions.get(nikaia_std::index::as_text(&callee)).map(|__nikaia_it| &__nikaia_it.crosses) {
+                        Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, &param)),
+                        None => None,
+                    }, || false);
+                    if walked || there || nikaia_std::index::or(match crossed.get(nikaia_std::index::as_text(&callee)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&param))),
+                        None => None,
+                    }, || false) { changed = { let __nikaia_value = boxes_join(&mut crossed, caller, &vec![nikaia_std::block::Text::from(own.to_string())]) || changed; __nikaia_value }; }
+                }
+            }
+        }
+    }
+    for (key, found) in crossed.iter() {
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        contract.crosses = found.iter().cloned().collect::<Vec<_>>();
+    }
+}
+
 pub(crate) fn boxes_join(boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>, key: &str, found: &[String]) -> bool {
     if found.is_empty() { return false; }
     let mut held: collections::BTreeSet<String> = nikaia_std::index::or(match boxed.get(nikaia_std::index::as_text(&key)) {

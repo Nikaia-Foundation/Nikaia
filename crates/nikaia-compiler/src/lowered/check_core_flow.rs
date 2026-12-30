@@ -569,6 +569,18 @@ pub(crate) fn check_core_flow_an_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_struct_error(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Option<Ty> {
+    let name = match pattern {
+        MatchPattern::Path(path, ..) => nikaia_std::block::Text::from(pattern_words(world.words, path, path.len() as i64).join("::")),
+        _ => return None,
+    };
+    let named = Ty::Named { name, args: vec![], view: false };
+    let whole = check_core_flow_a_struct(state, world, &named) && check_core_flow_an_error(world, &named);
+    if whole { Some(named) } else { None }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_one_generic(caught: &Ty) -> Option<Ty> {
     let generic = match caught {
         Ty::Named { args, .. } => !args.is_empty() && several_errors_of(caught).is_empty(),
@@ -1595,7 +1607,7 @@ pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &C
         MatchPattern::Named { .. } => pattern_names(world, pattern).is_empty(),
         _ => false,
     };
-    if !whole || check_core_flow_variable(world, value) != "error" || check_core_flow_unknown(member) || several_errors_of(on).is_empty() { return false; }
+    if !whole || check_core_flow_variable(world, value) != "error" || check_core_flow_unknown(member) || several_errors_of(on).is_empty() && !check_core_flow_unknown(on) { return false; }
     check_core_flow_retype_error(state, member);
     true
 }
@@ -2021,7 +2033,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         if !generic.is_empty() { state.facts.caught_arms.insert(id_of(&arm.body) as i64, generic.copy_owned()); }
         let mut arm_typed = typed.clone();
         if !several.is_empty() { arm_typed = check_core_flow_member(world, &several, &arm.pattern); } else if open_set {
-            arm_typed = nikaia_std::index::or(pattern_own_type(world.words, world.here.aliases, &arm.pattern), || arm_typed.into());
+            arm_typed = nikaia_std::index::or(pattern_own_type(world.words, world.here.aliases, &arm.pattern), || nikaia_std::index::or(check_core_flow_struct_error(&state, world, &arm.pattern), || arm_typed.into()).into());
             state.a_pattern_with_other_arguments(world, &arm.pattern, &caught_on, span);
         }
         if subject == "error" {

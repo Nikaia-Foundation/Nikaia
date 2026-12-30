@@ -3267,6 +3267,7 @@ fn check_core_call_on_described[H: CheckHost](
 	for (name, ty) in state.arguments_of(world, on) {
 		bound.entry(name).or_insert(ty)
 	}
+	check_core_call_on_projections(state, world, contract, bound)
 	check_core_call_on_named_types(world, key, contract, named_types, bound)
 	if state.facts.walk.on {
 		check_steps_bound(state, bound)
@@ -3881,7 +3882,14 @@ fn check_core_call_on_described[H: CheckHost](
 		check_steps_bound(state, bound)
 	}
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
-	check_core_call_on_weighed_through(state, key, bound)
+	// A step of a parallel walk is the plain walk's in the ledger, and what
+	// it binds crosses threads (`crosses_record`).
+	if check_core_call_on_type_name(on) == "Par" {
+		let step = f"Par::{entry}"
+		check_core_call_on_weighed_through(state, step, check_core_call_on_crossing(state, contract, bound))
+	} else {
+		check_core_call_on_weighed_through(state, key, bound)
+	}
 	if joined_set == null && check_errors_are_bound(world, key, contract) {
 		check_arguments_thrown_literals(state, contract, args, bound)
 		check_errors_bound(state, key, node, bound, true)
@@ -4137,6 +4145,135 @@ fn check_core_call_on_a_lambda(
 			state.flow.untyped_lambdas.contains(bound.id)
 		},
 		else => false,
+	}
+}
+
+/// **What a step of a parallel walk hands from one thread to another**: what it
+/// binds. Where it hands back a type the call alone does not say in full
+/// (`fold(fn { Joined::Nothing }, …)`), that can hold a value of any type
+/// parameter of the function around it, so all of them are asked.
+fn check_core_call_on_crossing(
+	state: ref CheckState,
+	contract: ref FnContract,
+	bound: ref collections::BTreeMap[String, Ty],
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut crossing = bound.clone()
+	let mut handed_back: Vec[String] = []
+	let result: Ty? = contract.signature?.result?.clone()
+	if result != null {
+		check_core_call_variables_in(result ?? return crossing, handed_back)
+	}
+	for name in handed_back {
+		let known: Ty = bound.get(name)?.clone() ?? Ty::Unknown
+		if known.holds_unknown() && known != Ty::OpenInteger {
+			let own: Vec[Ty] = state.type_parameters.keys().map(fn(each) {
+				check_core_call_on_named(each)
+			}).collect()
+			crossing.insert(name.clone(), Ty::Tuple(own))
+		}
+	}
+	return crossing
+}
+
+/// **What the receiver's type fixes for the associated types its `impl`
+/// names** (ADR-associated-types-v1 D3): under `impl[C: Source] Source for
+/// Outer[C]`, `read` hands back a `C.Item`, which is what `impl Source for
+/// Digits` writes for `Item` where the receiver is an `Outer[Digits]`, and the
+/// caller's own `D.Item` where it is an `Outer[D]`.
+fn check_core_call_on_projections(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	mut bound: collections::BTreeMap[String, Ty],
+) sync {
+	let signature = contract.signature ?? return
+	let mut named: Vec[String] = []
+	for param in signature.params {
+		check_core_call_on_projections_in(param.1, named)
+	}
+	let result: Ty? = signature.result?.clone()
+	if result != null {
+		check_core_call_on_projections_in(result ?? return, named)
+	}
+	for projection in named {
+		if bound.contains_key(projection) {
+			continue
+		}
+		let (own, item) = projection.split_once(".") ?? continue
+		let held: Ty = (bound.get(own) ?? continue).clone()
+		let fixed: Ty = check_core_call_on_fixed(state, world, held, item) ?? continue
+		bound.insert(projection.clone(), fixed)
+	}
+}
+
+/// The type `held` fixes for the associated type `item`: the caller's own
+/// parameter by its bound, else as `N.Item`; any other type by its `impl` of
+/// the trait that declares `item`. `null` where none does, or two differ.
+fn check_core_call_on_fixed(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	held: ref Ty,
+	item: String,
+) -> Ty? sync {
+	let base: String = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return null,
+	}
+	if state.type_parameters.contains_key(base) {
+		let own = f"{base}.{item}"
+		return state.projection_fixes.get(own)?.clone() ?? check_core_call_on_named(own)
+	}
+	let mut traits: Vec[String] = []
+	for ledger in [world.own, world.library] {
+		for (trait_name, types) in ledger.trait_types {
+			if types.iter().any(fn(one) { one.0 == item }) && !traits.contains(trait_name) {
+				traits.push(trait_name.clone())
+			}
+		}
+	}
+	let mut found: Ty? = null
+	for trait_name in traits {
+		let fixes = impl_fixed_types_of(world, trait_name, base, held) ?? continue
+		for (name, ty) in fixes {
+			if name != item || ty.is_unknown() {
+				continue
+			}
+			let before: Ty? = found?.clone()
+			if before != null && ty_shown(before ?? continue) != ty_shown(ty) {
+				return null
+			}
+			found = ty.clone()
+		}
+	}
+	return found
+}
+
+/// The associated types `ty` names by a type parameter's (`C.Item`), those of
+/// a function type's parameters and result among them, each once.
+fn check_core_call_on_projections_in(ty: ref Ty, mut found: Vec[String]) sync {
+	match ty {
+		Ty::Fn { params, result, .. } => {
+			for param in params {
+				check_core_call_on_projections_in(param, found)
+			}
+			if result != null {
+				check_core_call_on_projections_in(result ?? return, found)
+			}
+		},
+		Ty::Named { args, .. } => {
+			for arg in args {
+				check_core_call_on_projections_in(arg, found)
+			}
+		},
+		else => {
+			let mut named: Vec[String] = []
+			check_core_call_variables_in(ty, named)
+			for name in named {
+				if name.contains(".") && !found.contains(name) {
+					found.push(name.clone())
+				}
+			}
+		},
 	}
 }
 
