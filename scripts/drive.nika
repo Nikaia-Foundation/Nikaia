@@ -2007,20 +2007,10 @@ fn drive_queue_merge_one(from: String, tip: String) -> String throws {
 	return if why == "" { "the merge left no commit" } else { why }
 }
 
-// drive_queue_merge_one's merge itself: "" when git reported no failure,
-// else git's own words.
-fn drive_queue_merge_try(from: String, tip: String) -> String throws {
-	let message = if from == "develop" { "Merge develop into the package" } else {
-		f"Merge {from} into develop"
-	}
-	let run = process::command(
-		"git",
-		["merge", "-q", "--no-ff", "--no-commit", "--autostash", "-m", message, tip],
-	).run()
-	if !drive_in_git("MERGE_HEAD") {
-		if run.ok { return "" }
-		return f"git refused the merge: {drive_git_said(run.stderr + run.stdout)}"
-	}
+// Settles the conflicts of the open merge or cherry-pick that are in generated
+// files alone, with the copy of OTHER (`MERGE_HEAD`, `CHERRY_PICK_HEAD`); they
+// are made again afterwards. The paths of the other conflicts.
+fn drive_generated_settle(other: String) -> Vec[String] throws {
 	let unmerged = process::command(
 		"git",
 		["diff", "--name-only", "--diff-filter=U"],
@@ -2037,13 +2027,31 @@ fn drive_queue_merge_try(from: String, tip: String) -> String throws {
 			sources.push(path)
 			continue
 		}
-		let took = if process::command("git", ["cat-file", "-e", f"MERGE_HEAD:{path}"]).run().ok {
-			process::command("git", ["checkout", "MERGE_HEAD", "--", "./" + path]).run()
+		let took = if process::command("git", ["cat-file", "-e", f"{other}:{path}"]).run().ok {
+			process::command("git", ["checkout", other.clone(), "--", "./" + path]).run()
 		} else {
 			process::command("git", ["rm", "-q", "-f", "--ignore-unmatch", "--", "./" + path]).run()
 		}
 		if !took.ok { sources.push(path) }
 	}
+	return sources
+}
+
+// drive_queue_merge_one's merge itself: "" when git reported no failure,
+// else git's own words.
+fn drive_queue_merge_try(from: String, tip: String) -> String throws {
+	let message = if from == "develop" { "Merge develop into the package" } else {
+		f"Merge {from} into develop"
+	}
+	let run = process::command(
+		"git",
+		["merge", "-q", "--no-ff", "--no-commit", "--autostash", "-m", message, tip],
+	).run()
+	if !drive_in_git("MERGE_HEAD") {
+		if run.ok { return "" }
+		return f"git refused the merge: {drive_git_said(run.stderr + run.stdout)}"
+	}
+	let sources = drive_generated_settle("MERGE_HEAD")
 	if sources.len() > 0 && !drive_walk_settle(sources) {
 		process::command("git", ["merge", "--abort"]).run()
 		drive_autostash_settle(f"merging {from}")
@@ -9113,7 +9121,7 @@ fn drive_integ_red(
 	let mut said = if !ended { "not done in time" } else { "ended without a commit" }
 	if commits.len() > 0 {
 		said = "does not fit on the package"
-		if drive_integ_pick(commits) {
+		if drive_integ_pick(dir, commits) {
 			println(f"INTEGRATOR {name}: the repair goes on top of the package")
 			if drive_integ_land(name, commands, clear) == 0 { return "round" }
 			said = "is red itself"
@@ -9535,6 +9543,8 @@ fn drive_integ_commits_past(dir: String, holder: String) -> Vec[String] throws {
 	let base = drive_read(f"{dir}/base").trim().clone()
 	let mut commits: Vec[String] = []
 	if head == "" || base == "" { return commits }
+	let picked = drive_read(f"{dir}/picked").trim().clone()
+	if picked != "" && drive_package_holds(holder.clone(), drive_operand(picked)) { return commits }
 	for l in process::command(
 		"git",
 		["cherry", holder, drive_operand(head), drive_operand(base)],
@@ -9546,13 +9556,26 @@ fn drive_integ_commits_past(dir: String, holder: String) -> Vec[String] throws {
 	return commits
 }
 
-// COMMITS on top of HEAD, all of them or, where one conflicts, none.
-fn drive_integ_pick(commits: Vec[String]) -> bool throws {
+// COMMITS of the repair in DIR on top of HEAD, all of them or, where one
+// conflicts in more than generated files and the walk's version, none. What
+// they became is kept in DIR/picked: a settled one is another patch.
+fn drive_integ_pick(dir: String, commits: Vec[String]) -> bool throws {
 	let mut args: Vec[String] = ["cherry-pick", "--ff"]
 	for c in commits { args.push(drive_operand(c.clone())) }
-	if process::command("git", args).run().ok { return true }
-	process::command("git", ["cherry-pick", "--abort"]).run()
-	return false
+	let mut ok = process::command("git", args).run().ok
+	// One round for each commit that stopped it.
+	for _ in 0..<commits.len() {
+		if ok || !drive_in_git("CHERRY_PICK_HEAD") { break }
+		let sources = drive_generated_settle("CHERRY_PICK_HEAD")
+		if sources.len() > 0 && !drive_walk_settle(sources) { break }
+		ok = process::command("git", ["-c", "core.editor=true", "cherry-pick", "--continue"]).run().ok
+	}
+	if ok {
+		fs::write(f"{dir}/picked", drive_here(), drive_package_rev("HEAD"))
+	} else {
+		process::command("git", ["cherry-pick", "--abort"]).run()
+	}
+	return ok
 }
 
 // What the repair in DIR is about and where it stands, for the last line.
@@ -9631,7 +9654,7 @@ fn drive_integ_mended(name: String) throws {
 		let commits = drive_integ_commits(dir)
 		if commits.len() == 0 { continue }
 		let n = commits.len()
-		if drive_integ_pick(commits) {
+		if drive_integ_pick(dir, commits) {
 			println(f"PACKAGE-REPAIR {name}: {n} commits of {dir}")
 		} else {
 			println(f"PACKAGE-REPAIR-LEFT {name}: the commits of {dir} conflict with the package")

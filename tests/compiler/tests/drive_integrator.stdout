@@ -45,7 +45,7 @@ INTEGRATOR follows DAY-3 <0.0.10: three>
 INTEGRATOR-LANDED DAY-3 <0.0.10: three>
 INTEGRATOR-DONE landed DAY-3 <0.0.10: three>
 exit 0, ci/integrator: 0.0.10: three, develop: 0.0.10: three, stage: 0.0.10: three
-repairs left: 0, fixed: fixed
+repairs left: 0, fixed: fixed, made by: repair
 == a repair in time
 PACKAGE-COLLECT DAY: one@checked two@checked
 PACKAGE DAY <Merge checked/two into develop>: the whole check
