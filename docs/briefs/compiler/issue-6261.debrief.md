@@ -1,0 +1,1 @@
+Fact: Core | Run `scripts/pre-push.nika` in the background when a compiler source is staged: its warnings step runs `lower-std --findings`, and the script was still running after 10 minutes (2026-12-29, on top of 4dedd04da5).
