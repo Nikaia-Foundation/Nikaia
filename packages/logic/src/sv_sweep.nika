@@ -1,0 +1,1003 @@
+// packages/logic/src/sv_sweep.nika
+//
+// **SAT sweeping** (#4996), a step of the inprocessing round
+// (`sv_inproc.nika`): around one variable after the other a few hundred
+// clauses are taken out, and a small solver (`sv_kitten.nika`) finds the
+// literals they make true and those they make equal.
+//
+// * **The environment.** From the variable swept the clauses of its two
+//   literals are taken, then those of the variables in them, ring by ring: up
+//   to `depth` rings, and up to a number of clauses and of variables. The
+//   three start at 2, 1024 and 256; each time every variable was swept, the
+//   depth grows by one, to 3, and the others double, to 32768 and 8192.
+// * **The candidates.** A model of the environment makes one literal of each
+//   variable true. These are the candidates for units, and all together one
+//   class of literals that may be equal. Each further model drops the units it
+//   denies and splits the classes. A literal that can be turned over in the
+//   model alone is none and equals none, which costs no call.
+// * **A unit** is a candidate whose negation the environment refutes. Two
+//   literals of a class are **equal** where it refutes both ways in which they
+//   differ. Two binary clauses say so and stay, and the literal with the higher
+//   number is replaced by the other in its clauses.
+// * **What leaves the search.** A replaced variable has only those two
+//   clauses left. Elimination, the next step of the round, takes it out and
+//   puts them on the reconstruction stack, so the model of the file holds.
+// * **Which variables, and when.** Those with the fewest clauses first. A
+//   variable whose literal took another's place is swept again at once. What a
+//   round does not reach comes first in the next one. Where a sweep found less
+//   than one unit or equality in a thousand variables, the next one is left
+//   out, then two, and so on; one that found more halves that.
+// * **How long.** `effort` per mille of the ticks a step of the round may
+//   spend (`inproc_budget`), counted in the small solver.
+// * **The log.** The small solver keeps the reasons of what it learns. Those
+//   lemmas a refutation needs, and no others, are `Learn` steps with their
+//   hints; then come the unit or the two binary clauses, and the lemmas go
+//   once the environment is done. A clause with a replaced literal follows
+//   from the old one and one of the two binary clauses.
+// * **XORs and constraints.** Units and equalities follow from the clauses
+//   alone. A variable of a native XOR may be replaced in the clauses; the row
+//   keeps it, and since elimination keeps off it (`inproc_frozen`) its two
+//   binary clauses tie it to the other for good. An eliminated variable is in
+//   no clause here. A search with pseudo-Boolean constraints runs no round at
+//   all (`inproc_due`).
+//
+// Follows `src/sweep.c` of kissat 4.0.5, commit 33c079a734,
+// Copyright (c) 2021-2026 Armin Biere, University of Freiburg, and others, and
+// for the proof `src/rules/sweep/sweep.cpp` of Tactix, commit
+// 5634f677b660829c7864f27ad19108321927e893, Copyright (c) 2026 Haoze Wu, both
+// MIT licence (`packages/logic/NOTICE`). What our data makes different:
+//
+// * The round is ours: after 500 conflicts and then as elimination, not before
+//   the search and not after 100; and the effort is a share of the
+//   propagations, for the search counts no ticks.
+// * No step of its own replaces the merged variables in the learned clauses:
+//   those that name one are forgotten when elimination takes it.
+// * A clause is taken once, when the first of its variables is expanded; there
+//   is no bit left in the arena to mark it.
+// * A lemma is logged once for its environment, not once for each refutation,
+//   and an old clause leaves the log with the environment too, for the small
+//   solver's lemmas still rest on it.
+// * Two candidates that are units by now are no equality. kissat counts them.
+
+/// Sweeping's knob, its counters and what it works on.
+pub struct SvSweep {
+	/// The ticks of the small solver, per mille of those a step of the round
+	/// may spend; `0` for no sweeping.
+	pub effort: i64,
+	/// Variables swept, equalities and units found, and how often every
+	/// variable was swept.
+	pub swept: i64,
+	pub equal: i64,
+	pub units: i64,
+	pub completed: i64,
+	/// The small solver, and its calls.
+	pub small: SvKitten,
+	/// Rounds to leave out, and how many the last sweep asked for.
+	skip: i64,
+	wait: i64,
+	/// Per literal the one that took its place, or itself.
+	repr: Vec[u32],
+	/// Per variable, whether it is yet to be swept, and whether some are.
+	todo: Vec[bool],
+	incomplete: bool,
+	/// The variables to sweep, the next one last, and per variable one more
+	/// than its place there: an earlier one counts no more. `rest` holds those
+	/// the last round left.
+	order: Vec[u32],
+	at: Vec[i64],
+	rest: Vec[u32],
+	/// The environment: its variables, per variable one more than its place
+	/// among them, and the clauses taken.
+	vars: Vec[u32],
+	place: Vec[i64],
+	taken: i64,
+	/// The candidates for units, and the classes, each with `SV_KIT_NONE`
+	/// after it.
+	backbone: Vec[u32],
+	partition: Vec[u32],
+	/// The open literals of the clause read.
+	lits: Vec[u32],
+	/// The log entries to delete once the environment is done.
+	late: Vec[u32],
+	/// How far the trail is propagated through the occurrence lists.
+	done: i64,
+	/// The limits of an environment.
+	most_vars: i64,
+	most_clauses: i64,
+	depth: i64,
+}
+
+/// The effort of sweeping, per mille; kissat's is 100. Off until it is
+/// measured (#4996).
+pub comptime SV_SWEEP_EFFORT: i64 = 0
+
+/// kissat's `sweepvars`, `sweepclauses` and `sweepdepth`, and the most each
+/// grows to.
+comptime SV_SWEEP_VARS: i64 = 256
+comptime SV_SWEEP_VARS_MOST: i64 = 8192
+comptime SV_SWEEP_CLAUSES: i64 = 1024
+comptime SV_SWEEP_CLAUSES_MOST: i64 = 32768
+comptime SV_SWEEP_DEPTH: i64 = 2
+comptime SV_SWEEP_DEPTH_MOST: i64 = 3
+
+/// Sweeping with the effort it has where none is given.
+fn sv_sweep() -> SvSweep {
+	return SvSweep {
+		effort: SV_SWEEP_EFFORT,
+		swept: 0,
+		equal: 0,
+		units: 0,
+		completed: 0,
+		small: sv_kitten(),
+		skip: 0,
+		wait: 0,
+		repr: [],
+		todo: [],
+		incomplete: false,
+		order: [],
+		at: [],
+		rest: [],
+		vars: [],
+		place: [],
+		taken: 0,
+		backbone: [],
+		partition: [],
+		lits: [],
+		late: [],
+		done: 0,
+		most_vars: 0,
+		most_clauses: 0,
+		depth: 0,
+	}
+}
+
+/// `from` doubled `times` times, `most` at most.
+fn sv_sweep_grown(from: i64, times: i64, most: i64) -> i64 {
+	let mut out = from
+	let mut i = 0
+	while i < times && out < most {
+		out = 2 * out
+		i += 1
+	}
+	return if out < most { out } else { most }
+}
+
+impl SvSweep {
+	/// Makes room for `nvars` variables, and sets the limits.
+	fn begin(ref mut self, nvars: i64) {
+		while self.todo.len() < nvars {
+			self.repr.push(self.repr.len() as u32)
+			self.repr.push(self.repr.len() as u32)
+			self.todo.push(false)
+			self.at.push(0)
+			self.place.push(0)
+		}
+		self.most_vars = sv_sweep_grown(SV_SWEEP_VARS, self.completed, SV_SWEEP_VARS_MOST)
+		self.most_clauses = sv_sweep_grown(
+			SV_SWEEP_CLAUSES,
+			self.completed,
+			SV_SWEEP_CLAUSES_MOST,
+		)
+		let depth = SV_SWEEP_DEPTH + self.completed
+		self.depth = if depth < SV_SWEEP_DEPTH_MOST { depth } else { SV_SWEEP_DEPTH_MOST }
+	}
+
+	/// The literal that stands for `l`.
+	fn represent(ref mut self, l: u32) -> u32 {
+		let mut last = l
+		while self.repr[last as i64] != last {
+			last = self.repr[last as i64]
+		}
+		let mut at = l
+		while at != last {
+			let next = self.repr[at as i64]
+			self.repr[at as i64] = last
+			self.repr[(at ^ 1) as i64] = last ^ 1
+			at = next
+		}
+		return last
+	}
+
+	/// Puts variable `v` where it is swept next.
+	fn schedule(ref mut self, v: u32) {
+		self.order.push(v)
+		self.at[v as i64] = self.order.len()
+	}
+
+	/// Takes the variable to sweep next, or `-1`.
+	fn next(ref mut self) -> i64 {
+		while self.order.len() > 0 {
+			let place = self.order.len()
+			let v = self.order[place - 1] as i64
+			self.order.truncate(place - 1)
+			if self.at[v] == place {
+				self.at[v] = 0
+				return v
+			}
+		}
+		return -1
+	}
+
+	/// Puts the variable of literal `l` into the environment, where the
+	/// literal stands for itself.
+	fn name(ref mut self, l: u32) {
+		let v = (l >> 1) as i64
+		if self.place[v] == 0 && self.represent(l) == l {
+			self.vars.push(v as u32)
+			self.place[v] = self.vars.len()
+		}
+	}
+
+	/// Empties the environment.
+	fn clear(ref mut self) {
+		for v in self.vars {
+			self.place[v as i64] = 0
+		}
+		self.vars.truncate(0)
+		self.backbone.truncate(0)
+		self.partition.truncate(0)
+		self.late.truncate(0)
+		self.taken = 0
+		self.small.clear()
+	}
+
+	/// Takes the literals true in the first model as candidates.
+	fn propose(ref mut self) {
+		for v in self.vars {
+			let l = 2 * v
+			let holds = if self.small.truth(l) == 0 { l + 1 } else { l }
+			self.backbone.push(holds)
+			self.partition.push(holds)
+		}
+		self.partition.push(SV_KIT_NONE)
+	}
+
+	/// Holds the candidates against the last model; `value` is the
+	/// assignment of the search.
+	fn refine(ref mut self, value: ref Array[u8]) {
+		let mut kept = 0
+		for i in 0..<self.backbone.len() {
+			let l = self.backbone[i]
+			if value[l as i64] == 1 && self.small.truth(l) == 2 {
+				self.backbone[kept] = l
+				kept += 1
+			}
+		}
+		self.backbone.truncate(kept)
+		let mut classes: Vec[u32] = []
+		let mut from = 0
+		while from < self.partition.len() {
+			let mut to = from
+			while self.partition[to] != SV_KIT_NONE {
+				to += 1
+			}
+			for truth in [2 as u8, 0 as u8] {
+				let start = classes.len()
+				for l in self.partition[from..<to] {
+					if value[l as i64] == 1 && self.repr[l as i64] == l
+						&& self.small.truth(l) == truth {
+						classes.push(l)
+					}
+				}
+				if classes.len() - start > 1 {
+					classes.push(SV_KIT_NONE)
+				} else {
+					classes.truncate(start)
+				}
+			}
+			from = to + 1
+		}
+		self.partition = classes
+	}
+
+	/// Drops the candidates for units that can be turned over in the model.
+	fn flip_backbone(ref mut self) {
+		if self.small.status != 10 {
+			return
+		}
+		let mut kept = 0
+		for i in 0..<self.backbone.len() {
+			let l = self.backbone[i]
+			if !self.small.flip(l) {
+				self.backbone[kept] = l
+				kept += 1
+			}
+		}
+		self.backbone.truncate(kept)
+	}
+
+	/// Drops the literals of the classes that can be turned over in the
+	/// model.
+	fn flip_partition(ref mut self) {
+		if self.small.status != 10 {
+			return
+		}
+		let mut classes: Vec[u32] = []
+		let mut from = 0
+		while from < self.partition.len() {
+			let mut to = from
+			while self.partition[to] != SV_KIT_NONE {
+				to += 1
+			}
+			let start = classes.len()
+			let mut size = to - from
+			let mut i = from
+			while i < to && size > 1 {
+				let l = self.partition[i]
+				i += 1
+				if self.small.flip(l) {
+					size -= 1
+				} else {
+					classes.push(l)
+				}
+			}
+			if size > 1 {
+				classes.push(SV_KIT_NONE)
+			} else {
+				classes.truncate(start)
+			}
+			from = to + 1
+		}
+		self.partition = classes
+	}
+
+	/// Takes literal `l`, one of the last two of the last class, out of it; a
+	/// class of one goes.
+	fn strike(ref mut self, l: u32) {
+		let n = self.partition.len()
+		if n == 3 || self.partition[n - 4] == SV_KIT_NONE {
+			self.partition.truncate(n - 3)
+			return
+		}
+		if self.partition[n - 3] == l {
+			self.partition[n - 3] = self.partition[n - 2]
+		}
+		self.partition[n - 2] = SV_KIT_NONE
+		self.partition.truncate(n - 1)
+	}
+
+	fn is_over(ref self) -> bool {
+		return self.small.ticks >= self.small.limit
+	}
+}
+
+impl SvSat {
+	/// Sweeps variables, at level zero with the binary clauses in the arena,
+	/// while its ticks last.
+	fn sweep(ref mut self) {
+		if self.inproc.sweep.skip > 0 {
+			self.inproc.sweep.skip -= 1
+			return
+		}
+		let nvars = self.var_count()
+		self.inproc_reserve(nvars)
+		self.inproc.sweep.begin(nvars)
+		self.inproc.sweep.small.limit = self.inproc.sweep.small.ticks
+			+ self.inproc_budget() * self.inproc.sweep.effort / 1000
+		// What an eliminated literal stood for is no matter now.
+		for l in 0..<2 * nvars {
+			let r = self.inproc.sweep.represent(l as u32)
+			if self.inproc.gone[l / 2] || self.inproc.gone[sv_sat_var(r)] {
+				self.inproc.sweep.repr[l] = l as u32
+			}
+		}
+		self.inproc_connect(true)
+		self.inproc.sweep.done = self.head
+		self.sweep_propagate()
+		self.sweep_schedule()
+		let swept = self.inproc.sweep.swept
+		let found = self.inproc.sweep.equal + self.inproc.sweep.units
+		while !self.refuted && !self.inproc.sweep.is_over() && !self.book.log.over() {
+			// As in elimination: the holes are not to be most of the memory.
+			let holes = 4 * self.wasted > self.arena.len()
+			if holes || 2 * self.inproc.occurs.items.len() > 3 * self.inproc.laid + 4096 {
+				if holes {
+					self.squeeze()
+				}
+				self.inproc_connect(true)
+			}
+			let v = self.inproc.sweep.next()
+			if v < 0 {
+				break
+			}
+			self.inproc.sweep.todo[v] = false
+			if self.sweep_active(v) && self.inproc.sweep.represent(2 * v as u32) == 2 * v as u32 {
+				self.sweep_variable(v as u32)
+			}
+		}
+		self.sweep_unschedule()
+		self.inproc.occurs.release()
+		let gained = self.inproc.sweep.equal + self.inproc.sweep.units - found
+		if 1000 * gained < self.inproc.sweep.swept - swept || gained == 0 {
+			self.inproc.sweep.wait += 1
+			self.inproc.sweep.skip = self.inproc.sweep.wait
+		} else if self.inproc.sweep.wait > 0 {
+			self.inproc.sweep.wait = self.inproc.sweep.wait / 2
+			self.inproc.sweep.skip = self.inproc.sweep.wait
+		}
+	}
+
+	/// Whether variable `v` is open and in the search.
+	fn sweep_active(ref self, v: i64) -> bool {
+		return self.is_open(v) && !self.inproc.gone[v]
+	}
+
+	/// The clauses variable `v` is in, or `0` where it is not to be swept:
+	/// one literal is in none, or in more than an environment takes.
+	fn sweep_clauses(ref self, v: i64) -> i64 {
+		let p = self.inproc.occurs.len(2 * v)
+		let n = self.inproc.occurs.len(2 * v + 1)
+		let most = self.inproc.sweep.most_clauses
+		return if p == 0 || n == 0 || p > most || n > most { 0 } else { p + n }
+	}
+
+	/// Orders the variables to sweep: what the last round left first, then
+	/// those with the fewest clauses. Where all were swept, all are to be
+	/// again.
+	fn sweep_schedule(ref mut self) {
+		let rest = self.inproc.sweep.rest.clone()
+		self.inproc.sweep.rest.truncate(0)
+		self.inproc.sweep.order.truncate(0)
+		let mut left: Vec[u32] = []
+		for v in rest {
+			if !self.sweep_active(v as i64) {
+				continue
+			}
+			if self.sweep_clauses(v as i64) == 0 {
+				self.inproc.sweep.todo[v as i64] = false
+			} else {
+				left.push(v)
+				self.inproc.sweep.at[v as i64] = 1
+			}
+		}
+		let mut fresh: Vec[i64] = []
+		for v in 0..<self.var_count() {
+			let wanted = self.inproc.sweep.todo[v] || !self.inproc.sweep.incomplete
+			if !wanted || self.inproc.sweep.at[v] > 0 || !self.sweep_active(v) {
+				continue
+			}
+			let clauses = self.sweep_clauses(v)
+			if clauses == 0 {
+				self.inproc.sweep.todo[v] = false
+			} else {
+				fresh.push(clauses * 4294967296 + v)
+			}
+		}
+		fresh.sort()
+		for key in fresh.iter().rev() {
+			self.inproc.sweep.schedule((key % 4294967296) as u32)
+		}
+		for v in left {
+			self.inproc.sweep.schedule(v)
+		}
+		if !self.sweep_is_incomplete() {
+			if self.inproc.sweep.incomplete {
+				self.inproc.sweep.completed += 1
+			}
+			for i in 0..<self.inproc.sweep.order.len() {
+				let v = self.inproc.sweep.order[i] as i64
+				self.inproc.sweep.todo[v] = true
+			}
+			self.inproc.sweep.incomplete = true
+		}
+	}
+
+	/// Whether a variable is yet to be swept.
+	fn sweep_is_incomplete(ref self) -> bool {
+		for v in 0..<self.var_count() {
+			if self.inproc.sweep.todo[v] && self.sweep_active(v) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// Keeps the variables not reached for the next round.
+	fn sweep_unschedule(ref mut self) {
+		for i in 0..<self.inproc.sweep.order.len() {
+			let v = self.inproc.sweep.order[i]
+			if self.inproc.sweep.at[v as i64] == i + 1 {
+				self.inproc.sweep.at[v as i64] = 0
+				if self.sweep_active(v as i64) {
+					self.inproc.sweep.rest.push(v)
+				}
+			}
+		}
+		self.inproc.sweep.order.truncate(0)
+		if !self.sweep_is_incomplete() {
+			self.inproc.sweep.incomplete = false
+			self.inproc.sweep.completed += 1
+		}
+	}
+
+	/// Sweeps variable `v`: its environment, the units, then the equalities.
+	fn sweep_variable(ref mut self, v: u32) {
+		self.inproc.sweep.swept += 1
+		self.sweep_surround(v)
+		let answer = self.inproc.sweep.small.solve()
+		if answer == 20 {
+			self.sweep_log(self.inproc.sweep.small.root())
+		} else if answer == 10 {
+			self.inproc.sweep.propose()
+			self.sweep_backbone()
+			self.sweep_partition()
+		}
+		for id in self.inproc.sweep.late {
+			self.book.log.delete(id)
+		}
+		self.inproc.sweep.clear()
+		self.sweep_propagate()
+	}
+
+	/// Takes the clauses around variable `v` into the small solver.
+	fn sweep_surround(ref mut self, v: u32) {
+		self.inproc.sweep.name(2 * v)
+		let mut expand = 0
+		let mut next = 1
+		let mut depth = 1
+		while self.inproc.sweep.taken < self.inproc.sweep.most_clauses {
+			if expand == next {
+				next = self.inproc.sweep.vars.len()
+				if depth >= self.inproc.sweep.depth || expand == next {
+					return
+				}
+				depth += 1
+			}
+			let p = 2 * self.inproc.sweep.vars[expand] as i64
+			for l in p..<(p + 2) {
+				for i in 0..<self.inproc.occurs.len(l) {
+					self.sweep_take(self.inproc.occurs.at(l, i) as i64, expand)
+					if self.inproc.sweep.vars.len() >= self.inproc.sweep.most_vars {
+						return
+					}
+				}
+			}
+			expand += 1
+		}
+	}
+
+	/// Gives clause `c` to the small solver, where no variable of it is among
+	/// the first `before` of the environment, whose clauses are there.
+	fn sweep_take(ref mut self, c: i64, before: i64) {
+		if (self.arena[c + 1] & 2) != 0 {
+			return
+		}
+		let size = self.arena[c] as i64
+		self.inproc.sweep.lits.truncate(0)
+		let mut taken = false
+		for k in 0..<size {
+			let l = self.arena[c + 3 + k]
+			let value = self.lit_value(l)
+			if value > 0 {
+				self.inproc_delete(c)
+				self.inproc.satisfied += 1
+				return
+			}
+			if value == 0 {
+				let place = self.inproc.sweep.place[sv_sat_var(l)]
+				if place > 0 && place <= before {
+					taken = true
+				}
+				// The binary clauses of a replaced literal say what it is.
+				if size == 2 && self.inproc.sweep.represent(l) != l {
+					taken = true
+				}
+				self.inproc.sweep.lits.push(l)
+			}
+		}
+		if taken {
+			return
+		}
+		let mut left_out: Vec[u32] = []
+		self.inproc_unit_hints(c, left_out)
+		for i in 0..<self.inproc.sweep.lits.len() {
+			self.inproc.sweep.name(self.inproc.sweep.lits[i])
+		}
+		let id = self.clause_id(c)
+		self.inproc.sweep.small.give(self.inproc.sweep.lits, left_out, id)
+		self.inproc.sweep.taken += 1
+	}
+
+	/// Finds the units among the candidates.
+	fn sweep_backbone(ref mut self) {
+		while !self.refuted && !self.inproc.sweep.is_over() {
+			self.inproc.sweep.flip_backbone()
+			let n = self.inproc.sweep.backbone.len()
+			if n == 0 || self.inproc.sweep.is_over() {
+				return
+			}
+			let l = self.inproc.sweep.backbone[n - 1]
+			self.inproc.sweep.backbone.truncate(n - 1)
+			if self.lit_value(l) != 0 || self.inproc.sweep.small.fixed(l)
+				|| self.inproc.sweep.small.flip(l) {
+				continue
+			}
+			self.inproc.sweep.small.assume(l ^ 1)
+			if self.sweep_solve() == 20 {
+				self.sweep_log(self.inproc.sweep.small.root())
+			}
+		}
+	}
+
+	/// Asks the small solver; a model refines the candidates.
+	fn sweep_solve(ref mut self) -> i64 {
+		let answer = self.inproc.sweep.small.solve()
+		if answer == 10 {
+			self.inproc.sweep.refine(self.value[0..<self.value.len()])
+		}
+		return answer
+	}
+
+	/// Finds the equalities among the classes.
+	fn sweep_partition(ref mut self) {
+		while !self.refuted && !self.inproc.sweep.is_over() {
+			self.inproc.sweep.flip_partition()
+			let n = self.inproc.sweep.partition.len()
+			if n == 0 || self.inproc.sweep.is_over() {
+				return
+			}
+			let l = self.inproc.sweep.partition[n - 3]
+			let other = self.inproc.sweep.partition[n - 2]
+			if self.lit_value(l) != 0 {
+				self.inproc.sweep.strike(l)
+			} else if self.lit_value(other) != 0 {
+				self.inproc.sweep.strike(other)
+			} else {
+				self.sweep_pair(l, other)
+			}
+		}
+	}
+
+	/// Tries whether the literals `l` and `other` are equal, and replaces the
+	/// higher one by the other.
+	fn sweep_pair(ref mut self, l: u32, other: u32) {
+		if self.inproc.sweep.small.flip(l) {
+			self.inproc.sweep.strike(l)
+			return
+		}
+		if self.inproc.sweep.small.flip(other) {
+			self.inproc.sweep.strike(other)
+			return
+		}
+		self.inproc.sweep.small.assume(l ^ 1)
+		self.inproc.sweep.small.assume(other)
+		if self.sweep_solve() != 20 {
+			return
+		}
+		let first = self.inproc.sweep.small.root()
+		self.inproc.sweep.small.assume(l)
+		self.inproc.sweep.small.assume(other ^ 1)
+		if self.sweep_solve() != 20 {
+			return
+		}
+		let second = self.inproc.sweep.small.root()
+		let one = self.sweep_implied([l, other ^ 1], first)
+		let two = self.sweep_implied([l ^ 1, other], second)
+		if one < 0 || two < 0 {
+			// One of the two is a unit now, and the other follows.
+			return
+		}
+		self.inproc.sweep.equal += 1
+		let (gone, kept) = if l < other { (other, l) } else { (l, other) }
+		// `gone` implies `kept`, and the other way round.
+		let (down, up) = if l < other { (one, two) } else { (two, one) }
+		self.inproc.sweep.repr[gone as i64] = kept
+		self.inproc.sweep.repr[(gone ^ 1) as i64] = kept ^ 1
+		self.sweep_replace(gone, kept, self.clause_id(down))
+		self.sweep_replace(gone ^ 1, kept ^ 1, self.clause_id(up))
+		self.inproc.sweep.strike(gone)
+		if self.sweep_active(sv_sat_var(kept)) {
+			self.inproc.sweep.schedule(kept >> 1)
+		}
+	}
+
+	/// Learns the clause `lits` from the refutation that ends in clause
+	/// `root` of the small solver, which names no other literal; its place,
+	/// or `-1` where a unit takes its place.
+	fn sweep_implied(ref mut self, lits: Vec[u32], root: u32) -> i64 {
+		self.sweep_log(root)
+		if self.refuted || self.lit_value(lits[0]) != 0 || self.lit_value(lits[1]) != 0 {
+			return -1
+		}
+		let mut units: Vec[u32] = []
+		let mut hints: Vec[u32] = []
+		self.inproc.sweep.small.hint(root, units, hints)
+		units.extend(hints)
+		let id = self.book.log.learn(lits, units)
+		self.stats.learned += 1
+		return self.sweep_attach(lits, id, 0, false)
+	}
+
+	/// Adds a clause to the arena and to the lists of its literals.
+	fn sweep_attach(ref mut self, lits: ref Vec[u32], id: u32, glue: i64, learned: bool) -> i64 {
+		let c = self.attach(lits.clone(), id, glue, learned)
+		for l in lits {
+			self.inproc.occurs.push(l as i64, c)
+		}
+		return c as i64
+	}
+
+	/// Logs the lemmas the small solver's clause `root` rests on, and it, and
+	/// makes those units that have one open literal left.
+	fn sweep_log(ref mut self, root: u32) {
+		let core = self.inproc.sweep.small.core(root)
+		for c in core {
+			let lits = self.inproc.sweep.small.clause(c)
+			let hints = self.inproc.sweep.small.proof(c)
+			let id = self.book.log.learn(lits, hints)
+			self.stats.learned += 1
+			self.inproc.sweep.small.logged(c, id)
+			if lits.len() == 0 {
+				self.refuted = true
+				return
+			}
+			if lits.len() == 1 && self.lit_value(lits[0]) <= 0 {
+				self.sweep_unit(lits[0], id)
+			} else {
+				self.inproc.sweep.late.push(id)
+				self.sweep_narrow(lits, id)
+			}
+			if self.refuted {
+				return
+			}
+		}
+	}
+
+	/// Makes literal `l` true for good by the unit clause of log entry `id`.
+	fn sweep_unit(ref mut self, l: u32, id: u32) {
+		self.assign_unit(l, id)
+		self.inproc.sweep.units += 1
+	}
+
+	/// Where the clause `lits` of log entry `id` has no true literal and at
+	/// most one open one, learns that one, or the empty clause.
+	fn sweep_narrow(ref mut self, lits: ref Vec[u32], id: u32) {
+		let mut open: Vec[u32] = []
+		let mut hints: Vec[u32] = []
+		for l in lits {
+			let value = self.lit_value(l)
+			if value > 0 {
+				return
+			}
+			if value == 0 {
+				open.push(l)
+			} else {
+				hints.push(self.unit[sv_sat_var(l)] as u32)
+			}
+		}
+		if open.len() > 1 {
+			return
+		}
+		hints.push(id)
+		let made = self.book.log.learn(open, hints)
+		self.stats.learned += 1
+		if open.len() == 0 {
+			self.refuted = true
+		} else {
+			self.sweep_unit(open[0], made)
+		}
+	}
+
+	/// Replaces literal `x` by `r` in its clauses, by the binary clause of log
+	/// entry `by` that says that `x` implies `r`. The clause that says the
+	/// converse stays. Ends where that gives a unit.
+	fn sweep_replace(ref mut self, x: u32, r: u32, by: u32) {
+		if self.refuted || self.lit_value(x) != 0 || self.lit_value(r) != 0 {
+			return
+		}
+		for i in 0..<self.inproc.occurs.len(x as i64) {
+			let c = self.inproc.occurs.at(x as i64, i) as i64
+			let info = self.arena[c + 1]
+			if (info & 2) != 0 {
+				continue
+			}
+			let size = self.arena[c] as i64
+			let mut kept: Vec[u32] = [r]
+			let mut holds = false
+			let mut converse = false
+			for k in 0..<size {
+				let l = self.arena[c + 3 + k]
+				let value = self.lit_value(l)
+				if l == (r ^ 1) {
+					converse = true
+				} else if value > 0 {
+					holds = true
+				} else if value == 0 && l != x && l != r {
+					kept.push(l)
+				}
+			}
+			if converse && size == 2 {
+				continue
+			}
+			if converse || holds {
+				self.sweep_delete(c)
+				continue
+			}
+			let mut hints: Vec[u32] = []
+			self.inproc_unit_hints(c, hints)
+			hints.push(by)
+			hints.push(self.clause_id(c))
+			let id = self.book.log.learn(kept, hints)
+			self.stats.learned += 1
+			self.sweep_delete(c)
+			if kept.len() == 1 {
+				self.sweep_unit(r, id)
+				return
+			}
+			self.sweep_attach(kept, id, sv_glue_of(info), (info & 1) == 1)
+		}
+	}
+
+	/// Marks clause `c` deleted; the log keeps it until the environment is
+	/// done.
+	fn sweep_delete(ref mut self, c: i64) {
+		self.inproc_retry(c)
+		self.arena[c + 1] = self.arena[c + 1] | 2
+		self.wasted += self.arena[c] as i64 + 3
+		self.inproc.sweep.late.push(self.clause_id(c))
+		self.stats.deleted += 1
+	}
+
+	/// Propagates the units through the occurrence lists.
+	fn sweep_propagate(ref mut self) {
+		while self.inproc.sweep.done < self.trail.len() && !self.refuted {
+			let f = (self.trail[self.inproc.sweep.done] ^ 1) as i64
+			self.inproc.sweep.done += 1
+			for i in 0..<self.inproc.occurs.len(f) {
+				let c = self.inproc.occurs.at(f, i) as i64
+				if (self.arena[c + 1] & 2) != 0 {
+					continue
+				}
+				let mut open = 0
+				let mut last: u32 = 0
+				for k in 0..<(self.arena[c] as i64) {
+					let l = self.arena[c + 3 + k]
+					let value = self.lit_value(l)
+					if value == 0 {
+						open += 1
+						last = l
+					} else if value > 0 {
+						// It holds.
+						open = 2
+					}
+					if open > 1 {
+						break
+					}
+				}
+				if open == 0 {
+					self.refute(c)
+					return
+				}
+				if open == 1 {
+					let mut hints: Vec[u32] = []
+					self.inproc_unit_hints(c, hints)
+					hints.push(self.clause_id(c))
+					let id = self.book.log.learn([last], hints)
+					self.stats.learned += 1
+					self.assign_unit(last, id)
+				}
+			}
+		}
+	}
+}
+
+/// A search over `q` that sweeps and does nothing else in a round.
+fn sv_sweep_test(q: ref SvQuery) -> SvSat? {
+	let mut s = sv_sat_of(q) ?? return null
+	s.inproc.elim = 0
+	s.inproc.subsume = false
+	s.inproc.sweep.effort = 100
+	return s
+}
+
+test "two gates over the same inputs become one" {
+	// x2 = x0 & x1; x3 = x0 & x1; x2 | x4; -x3 | x5; x4 | x5 | x3.
+	let q = sv_sat_test_query(6, [
+		[5, 0],
+		[5, 2],
+		[4, 1, 3],
+		[7, 0],
+		[7, 2],
+		[6, 1, 3],
+		[4, 8],
+		[7, 10],
+		[8, 10, 6],
+	])
+	let mut s = sv_sweep_test(q) ?? return
+	s.inprocess()
+	assert(s.inproc.sweep.equal == 1 && s.inproc.sweep.repr[6] == 4 && s.inproc.sweep.repr[7] == 5)
+	assert(s.inproc.sweep.swept > 1 && s.inproc.sweep.completed == 1)
+	// The next round sweeps again, and elimination takes the replaced one.
+	s.inproc.elim = 2
+	s.inprocess()
+	assert(s.inproc.gone[3])
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 9)
+}
+
+test "a literal every model needs becomes a unit" {
+	// Each choice of x0, x1 makes x2 true, and no clause of two says so.
+	let q = sv_sat_test_query(4, [
+		[0, 2, 4],
+		[0, 3, 4],
+		[1, 2, 4],
+		[1, 3, 4],
+		[5, 6, 0],
+		[4, 7, 1],
+	])
+	let mut s = sv_sweep_test(q) ?? return
+	s.inprocess()
+	assert(s.inproc.sweep.units >= 1 && s.holds(4))
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 6)
+}
+
+test "an environment without a model refutes the query" {
+	let mut clauses: Vec[Vec[u32]] = []
+	for signs in 0..<8 {
+		clauses.push([
+			sv_lit(0, signs % 2 == 1),
+			sv_lit(1, signs / 2 % 2 == 1),
+			sv_lit(2, signs / 4 == 1),
+		])
+	}
+	let q = sv_sat_test_query(3, clauses)
+	let mut s = sv_sweep_test(q) ?? return
+	s.inprocess()
+	assert(s.refuted)
+	let checked = sv_check(q, s.book.log.steps)
+	assert(checked.ok)
+}
+
+test "random queries keep their answers through rounds that sweep" {
+	let mut sat = 0
+	let mut unsat = 0
+	let mut equal = 0
+	let mut units = 0
+	for seed in 1..<41 {
+		// The large ones reach rounds in the search, with learned clauses.
+		let large = seed % 2 == 1
+		let mut q = if large { sv_sat_test_random3(150, 600, seed) } else {
+			sv_sat_test_random3(60, 200, seed)
+		}
+		// Two gates over the same inputs, a few times.
+		for i in 0..<6 {
+			let a = (i * 5) as u32
+			for out in [2 * (a + 30), 2 * (a + 31)] {
+				q.clauses.push([out ^ 1, 2 * a])
+				q.clauses.push([out ^ 1, 2 * a + 3])
+				q.clauses.push([out, 2 * a + 1, 2 * a + 2])
+			}
+		}
+		if seed % 3 == 0 {
+			q.xors.push(SvXor { vars: [3, 30, 31, 59], odd: true })
+		}
+		let mut s = sv_sat_xor_with(q, if seed % 4 < 2 { 300 } else { 0 }, 5) ?? return
+		s.inproc.first = 1
+		s.inproc.step = 1
+		s.inproc.sweep.effort = 100
+		s.inproc.elim = if seed % 5 == 0 { 0 } else { 2 }
+		s.inproc.subsume = seed % 7 != 0
+		for _ in 0..<(seed % 3) {
+			if !s.refuted {
+				s.inprocess()
+			}
+		}
+		let answer = s.solve(100000)
+		equal += s.inproc.sweep.equal
+		units += s.inproc.sweep.units
+		if answer == SvSatAnswer::Sat {
+			sat += 1
+			assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+			assert(s.xor_model_holds(q.xors))
+		} else {
+			assert(answer == SvSatAnswer::Unsat)
+			unsat += 1
+			let v = sv_check(q, s.book.log.steps)
+			assert(v.ok)
+		}
+	}
+	assert(sat > 5 && unsat > 5 && equal > 40 && units > 20)
+}

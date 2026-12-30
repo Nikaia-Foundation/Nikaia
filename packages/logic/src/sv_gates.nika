@@ -252,7 +252,7 @@ test "each kind of gate is found and saves the resolvents of its uses" {
 		let mut s = sv_sat_of(sv_sat_test_query(9, clauses)) ?? return
 		s.inproc_reserve(9)
 		s.unfold_binaries()
-		s.inproc_connect()
+		s.inproc_connect(false)
 		let found = s.gate_find(0)
 		assert(found)
 		let plain = sv_gates_test_resolvents(s, false)
@@ -276,7 +276,7 @@ test "clauses that define nothing are no gate" {
 		let mut s = sv_sat_of(sv_sat_test_query(5, clauses)) ?? return
 		s.inproc_reserve(5)
 		s.unfold_binaries()
-		s.inproc_connect()
+		s.inproc_connect(false)
 		let found = s.gate_find(0)
 		assert(!found)
 	}

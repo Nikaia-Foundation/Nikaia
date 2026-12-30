@@ -867,6 +867,242 @@ touches = []
 views = ["apps: borrowed"]
 signature = "(ref mut self, apps: ref Vec[SvApp], i: i64, h: i64) -> i64"
 
+[fn."SvKitten::again"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvKitten::analyze"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, conflict: u32)"
+
+[fn."SvKitten::assign"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32, reason: u32)"
+
+[fn."SvKitten::assign_decision"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32)"
+
+[fn."SvKitten::assume"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32)"
+
+[fn."SvKitten::backtrack"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, target: i64)"
+
+[fn."SvKitten::clause"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: u32) -> Vec[u32]"
+
+[fn."SvKitten::clear"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvKitten::contradict"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: u32)"
+
+[fn."SvKitten::core"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, root: u32) -> Vec[u32]"
+
+[fn."SvKitten::decide"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> i64"
+
+[fn."SvKitten::draw_phases"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvKitten::enqueue"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, x: u32)"
+
+[fn."SvKitten::fail"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvKitten::failed"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> u32"
+
+[fn."SvKitten::fixed"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, l: u32) -> bool"
+
+[fn."SvKitten::flip"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32) -> bool"
+
+[fn."SvKitten::give"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["lits: borrowed", "left_out: borrowed"]
+signature = "(ref mut self, lits: ref Vec[u32], left_out: ref Vec[u32], id: u32)"
+
+[fn."SvKitten::hint"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: u32, mut units: Vec[u32], mut hints: Vec[u32])"
+
+[fn."SvKitten::is_learned"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: u32) -> bool"
+
+[fn."SvKitten::keep_watches"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, list: i64, i: i64, j: i64, n: i64)"
+
+[fn."SvKitten::known"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, l: u32) -> u32"
+
+[fn."SvKitten::literal"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32) -> u32"
+
+[fn."SvKitten::logged"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: u32, id: u32)"
+
+[fn."SvKitten::move_watch"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, at: i64, k: i64, f: u32, other: u32, tag: u32)"
+
+[fn."SvKitten::outside"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, l: u32) -> u32"
+
+[fn."SvKitten::proof"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: u32) -> Vec[u32]"
+
+[fn."SvKitten::propagate"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> u32"
+
+[fn."SvKitten::put"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, learned: bool, id: u32) -> u32"
+
+[fn."SvKitten::renew"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, x: u32)"
+
+[fn."SvKitten::root"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> u32"
+
+[fn."SvKitten::size"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: u32) -> i64"
+
+[fn."SvKitten::solve"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> i64"
+
+[fn."SvKitten::start"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> i64"
+
+[fn."SvKitten::truth"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, l: u32) -> u8"
+
+[fn."SvKitten::unassign"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32)"
+
+[fn."SvKitten::undo_all"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvKitten::unmark"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvKitten::visit"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, f: u32) -> u32"
+
 [fn."SvLists::add"]
 pub = true
 sync = true
@@ -1568,7 +1804,7 @@ signature = "(ref self, frozen: ref Vec[bool]) -> Vec[i64]"
 sync = "inferred"
 panics = true
 touches = []
-signature = "(ref mut self)"
+signature = "(ref mut self, pairs: bool)"
 
 [fn."SvSat::inproc_delete"]
 sync = "inferred"
@@ -2108,6 +2344,136 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self)"
+
+[fn."SvSat::sweep"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self)"
+
+[fn."SvSat::sweep_active"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, v: i64) -> bool"
+
+[fn."SvSat::sweep_attach"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["lits: borrowed"]
+signature = "(ref mut self, lits: ref Vec[u32], id: u32, glue: i64, learned: bool) -> i64"
+
+[fn."SvSat::sweep_backbone"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self)"
+
+[fn."SvSat::sweep_clauses"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, v: i64) -> i64"
+
+[fn."SvSat::sweep_delete"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
+
+[fn."SvSat::sweep_implied"]
+sync = "inferred"
+keeps = ["lits"]
+panics = true
+places = true
+signature = "(ref mut self, keep lits: Vec[u32], root: u32) -> i64"
+
+[fn."SvSat::sweep_is_incomplete"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> bool"
+
+[fn."SvSat::sweep_log"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, root: u32)"
+
+[fn."SvSat::sweep_narrow"]
+sync = "inferred"
+panics = true
+places = true
+views = ["lits: borrowed"]
+signature = "(ref mut self, lits: ref Vec[u32], id: u32)"
+
+[fn."SvSat::sweep_pair"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, l: u32, other: u32)"
+
+[fn."SvSat::sweep_partition"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self)"
+
+[fn."SvSat::sweep_propagate"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self)"
+
+[fn."SvSat::sweep_replace"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, x: u32, r: u32, by: u32)"
+
+[fn."SvSat::sweep_schedule"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSat::sweep_solve"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> i64"
+
+[fn."SvSat::sweep_surround"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, v: u32)"
+
+[fn."SvSat::sweep_take"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64, before: i64)"
+
+[fn."SvSat::sweep_unit"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, l: u32, id: u32)"
+
+[fn."SvSat::sweep_unschedule"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSat::sweep_variable"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, v: u32)"
 
 [fn."SvSat::switch_mode"]
 sync = "inferred"
@@ -3924,6 +4290,79 @@ places = true
 touches = []
 views = ["inputs: borrowed", "step: borrowed"]
 signature = "(ref mut self, inputs: ref SvInputs, step: ref SvStep) -> String"
+
+[fn."SvSweep::begin"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, nvars: i64)"
+
+[fn."SvSweep::clear"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSweep::flip_backbone"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSweep::flip_partition"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSweep::is_over"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> bool"
+
+[fn."SvSweep::name"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32)"
+
+[fn."SvSweep::next"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> i64"
+
+[fn."SvSweep::propose"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSweep::refine"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["value: borrowed"]
+signature = "(ref mut self, value: ref Array[u8])"
+
+[fn."SvSweep::represent"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32) -> u32"
+
+[fn."SvSweep::schedule"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, v: u32)"
+
+[fn."SvSweep::strike"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32)"
 
 [fn."SvSymClauses::try_add"]
 sync = "inferred"
@@ -7595,7 +8034,7 @@ locks = "?"
 panics = true
 places = true
 views = ["cnf: borrowed"]
-signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, cut: i64, vivify: i64, vivify_irr: i64, stats: bool) -> String"
+signature = "(cnf: ref SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, cut: i64, vivify: i64, vivify_irr: i64, sweep: i64, stats: bool) -> String"
 
 [fn."sv_dimacs_line"]
 pub = true
@@ -7727,7 +8166,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["arena: borrowed"]
-signature = "(arena: ref Array[u32], mut spans: Array[SvSpan], mut items: Array[u32]) -> i64"
+signature = "(arena: ref Array[u32], mut spans: Array[SvSpan], mut items: Array[u32], pairs: bool) -> i64"
 
 [fn."sv_elim_live"]
 sync = "inferred"
@@ -7749,7 +8188,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["arena: borrowed"]
-signature = "(arena: ref Array[u32], mut rooms: Array[u32])"
+signature = "(arena: ref Array[u32], mut rooms: Array[u32], pairs: bool)"
 
 [fn."sv_elim_side"]
 sync = "inferred"
@@ -7757,6 +8196,12 @@ panics = true
 touches = []
 views = ["clause: borrowed", "value: borrowed"]
 signature = "(clause: ref Array[u32], value: ref Array[u8], mut marked: Array[bool], mut side: Vec[u32], p: u32)"
+
+[fn."sv_elim_takes"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(info: u32, size: u32, pairs: bool) -> bool"
 
 [fn."sv_elim_test_answer_kind"]
 sync = "inferred"
@@ -8401,6 +8846,18 @@ panics = false
 touches = []
 views = ["a: borrowed"]
 signature = "(a: String) -> bool"
+
+[fn."sv_kit_test"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(clauses: Vec[Vec[u32]]) -> SvKitten"
+
+[fn."sv_kitten"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvKitten"
 
 [fn."sv_la"]
 sync = "inferred"
@@ -11247,6 +11704,25 @@ touches = []
 views = ["atoms: borrowed", "entries: borrowed", "lits: borrowed", "witness: borrowed"]
 signature = "(atoms: ref Vec[SvAtom], entries: ref Vec[SvEntry], lits: ref Vec[u32], witness: ref Vec[u32]) -> String"
 
+[fn."sv_sweep"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvSweep"
+
+[fn."sv_sweep_grown"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(from: i64, times: i64, most: i64) -> i64"
+
+[fn."sv_sweep_test"]
+sync = "inferred"
+panics = true
+places = true
+views = ["q: borrowed"]
+signature = "(q: ref SvQuery) -> SvSat?"
+
 [fn."sv_sx_big_lemma_of"]
 sync = "inferred"
 keeps = ["ms", "sources"]
@@ -13006,7 +13482,7 @@ hashes = true
 
 [type."SvInproc"]
 pub = true
-fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
+fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub sweep: SvSweep", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
 compares = true
 equates = true
 hashes = true
@@ -13020,6 +13496,13 @@ hashes = true
 
 [type."SvIte"]
 fields = ["c: i64", "a: SvLin", "b: SvLin"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvKitten"]
+pub = true
+fields = ["words: Vec[u32]", "watches: SvLists[SvWatch]", "units: Vec[u32]", "value: Vec[u8]", "phase: Vec[u32]", "level: Vec[i64]", "reason: Vec[u32]", "marked: Vec[bool]", "before: Vec[u32]", "after: Vec[u32]", "stamp: Vec[i64]", "last: u32", "search: u32", "clock: i64", "outer: Vec[u32]", "inner: Vec[u32]", "trail: Vec[u32]", "head: i64", "depth: i64", "open: i64", "assumed: Vec[u32]", "made: Vec[u32]", "from: Vec[u32]", "met: Vec[u32]", "empty: u32", "failing: u32", "status: i64", "pub ticks: i64", "limit: i64", "pub solved: i64", "cleared: i64", "random: SvRandom"]
 compares = true
 equates = true
 hashes = true
@@ -13532,6 +14015,13 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvSweep"]
+pub = true
+fields = ["pub effort: i64", "pub swept: i64", "pub equal: i64", "pub units: i64", "pub completed: i64", "pub small: SvKitten", "skip: i64", "wait: i64", "repr: Vec[u32]", "todo: Vec[bool]", "incomplete: bool", "order: Vec[u32]", "at: Vec[i64]", "rest: Vec[u32]", "vars: Vec[u32]", "place: Vec[i64]", "taken: i64", "backbone: Vec[u32]", "partition: Vec[u32]", "lits: Vec[u32]", "late: Vec[u32]", "done: i64", "most_vars: i64", "most_clauses: i64", "depth: i64"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvSymClauses"]
 fields = ["there: collections::BTreeSet[Vec[u32]]", "entries: Vec[SvEntry]", "clauses: Vec[Vec[u32]]"]
 compares = true
@@ -13771,6 +14261,9 @@ type = "u32"
 
 [const."SV_LOG_PREFIX"]
 type = "ref String"
+
+[const."SV_SWEEP_EFFORT"]
+type = "i64"
 
 [const."SV_TRIMMED_PREFIX"]
 type = "ref String"

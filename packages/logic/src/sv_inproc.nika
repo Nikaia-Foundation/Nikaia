@@ -13,6 +13,8 @@
 // * **Vivification** of clauses comes first (`sv_vivify.nika`), then their
 //   **subsumption and strengthening** (`sv_subsume.nika`), each with an
 //   allowance of its own.
+// * **Sweeping** (`sv_sweep.nika`) finds units and equal literals with a small
+//   solver, where it is on.
 // * **Elimination** of a variable `v` by clause distribution: the clauses
 //   with `v` are resolved with those with `¬v`, and where the resolvents
 //   that are no tautology number at most the clauses plus `bound`, they
@@ -58,6 +60,8 @@ pub struct SvInproc {
 	/// Vivification: its knobs, what it did, what it works on
 	/// (`sv_vivify.nika`).
 	pub vivify: SvVivify,
+	/// Sweeping: its knob, what it did, what it works on (`sv_sweep.nika`).
+	pub sweep: SvSweep,
 	/// Whether rounds subsume and strengthen clauses (`sv_subsume.nika`),
 	/// and the most glue of a learned clause that takes part.
 	pub subsume: bool,
@@ -141,12 +145,18 @@ struct SvElimPairs {
 	few: bool,
 }
 
-/// Counts in `rooms`, per literal, the irredundant clauses it is in.
-fn sv_elim_rooms(arena: ref Array[u32], mut rooms: Array[u32]) {
+/// Whether the occurrence lists take a clause of `size` literals and the word
+/// `info`: an irredundant one, and with `pairs` a learned one of two.
+fn sv_elim_takes(info: u32, size: u32, pairs: bool) -> bool {
+	return (info & 3) == 0 || (pairs && size == 2 && (info & 2) == 0)
+}
+
+/// Counts in `rooms`, per literal, the clauses the lists take that it is in.
+fn sv_elim_rooms(arena: ref Array[u32], mut rooms: Array[u32], pairs: bool) {
 	let mut c: i64 = 0
 	while c < arena.len() {
 		let to = c + 3 + arena[c] as i64
-		if (arena[c + 1] & 3) == 0 {
+		if sv_elim_takes(arena[c + 1], arena[c], pairs) {
 			for l in arena[c + 3..<to] {
 				rooms[l as i64] += 1
 			}
@@ -155,14 +165,19 @@ fn sv_elim_rooms(arena: ref Array[u32], mut rooms: Array[u32]) {
 	}
 }
 
-/// Puts each irredundant clause into the lists of its literals, which have
+/// Puts each clause the lists take into those of its literals, which have
 /// the room; how many there are.
-fn sv_elim_connect(arena: ref Array[u32], mut spans: Array[SvSpan], mut items: Array[u32]) -> i64 {
+fn sv_elim_connect(
+	arena: ref Array[u32],
+	mut spans: Array[SvSpan],
+	mut items: Array[u32],
+	pairs: bool,
+) -> i64 {
 	let mut n = 0
 	let mut c: i64 = 0
 	while c < arena.len() {
 		let to = c + 3 + arena[c] as i64
-		if (arena[c + 1] & 3) == 0 {
+		if sv_elim_takes(arena[c + 1], arena[c], pairs) {
 			n += 1
 			for l in arena[c + 3..<to] {
 				let s = spans[l as i64]
@@ -297,6 +312,7 @@ fn sv_inproc() -> SvInproc {
 		rounds: 0,
 		satisfied: 0,
 		vivify: sv_vivify(),
+		sweep: sv_sweep(),
 		subsume: true,
 		sub_glue: 6,
 		seen: -1,
@@ -364,7 +380,7 @@ impl SvSat {
 
 	/// One round, at level zero: the units propagated, clauses vivified, then
 	/// the clauses the units satisfy dropped, clauses subsumed and
-	/// strengthened, and variables eliminated.
+	/// strengthened, equal literals merged, and variables eliminated.
 	fn inprocess(ref mut self) {
 		let conflict = self.propagate()
 		if self.refuted {
@@ -393,6 +409,9 @@ impl SvSat {
 		self.inproc_drop_satisfied()
 		if self.inproc.subsume {
 			self.inproc_subsume()
+		}
+		if self.inproc.sweep.effort > 0 && !self.refuted {
+			self.sweep()
 		}
 		if self.inproc.elim > 0 && !self.refuted {
 			self.inproc_eliminate()
@@ -463,7 +482,7 @@ impl SvSat {
 		let budget = self.inproc_budget()
 		self.inproc.ticks = 0
 		let frozen = self.inproc_frozen()
-		self.inproc_connect()
+		self.inproc_connect(false)
 		let before = self.inproc.eliminated
 		let mut complete = false
 		for _ in 0..<2 {
@@ -484,7 +503,7 @@ impl SvSat {
 					if holes {
 						self.squeeze()
 					}
-					self.inproc_connect()
+					self.inproc_connect(false)
 				}
 				self.inproc_try(v)
 			}
@@ -539,13 +558,14 @@ impl SvSat {
 		return frozen
 	}
 
-	/// Fills `occurs` from the irredundant clauses.
-	fn inproc_connect(ref mut self) {
+	/// Fills `occurs` from the irredundant clauses, and with `pairs` from the
+	/// learned ones of two literals too.
+	fn inproc_connect(ref mut self, pairs: bool) {
 		let mut rooms: Vec[u32] = []
 		for _ in 0..<self.inproc.occurs.count() {
 			rooms.push(0)
 		}
-		sv_elim_rooms(self.arena[0..<self.arena.len()], rooms[0..<rooms.len()])
+		sv_elim_rooms(self.arena[0..<self.arena.len()], rooms[0..<rooms.len()], pairs)
 		let mut all: i64 = 0
 		for r in rooms {
 			all += r as i64
@@ -556,6 +576,7 @@ impl SvSat {
 			self.arena[0..<self.arena.len()],
 			self.inproc.occurs.spans[0..<self.inproc.occurs.spans.len()],
 			self.inproc.occurs.items[0..<self.inproc.occurs.items.len()],
+			pairs,
 		)
 	}
 

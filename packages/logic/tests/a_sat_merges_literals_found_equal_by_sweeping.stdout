@@ -1,0 +1,6 @@
+pigeonhole 8-into-7 with twins, sweep=0: unsat, rounds 4, swept 0, equal 0, units 0
+pigeonhole 8-into-7 with twins, sweep=100: unsat, rounds 2, swept 107, equal 30, units 34
+random 3-SAT 150/639 with twins, sweep=0: sat, rounds 1, swept 0, equal 0, units 0
+random 3-SAT 150/639 with twins, sweep=100: sat, rounds 1, swept 250, equal 60, units 0
+random 3-SAT 150/639 with constants, sweep=0: sat, rounds 1, swept 0, equal 0, units 0
+random 3-SAT 150/639 with constants, sweep=100: sat, rounds 1, swept 168, equal 0, units 6
