@@ -3071,7 +3071,7 @@ pub(crate) fn prover_bool_literal(pattern: &MatchPattern) -> Option<bool> {
 pub(crate) fn prover_catch_all(pattern: &MatchPattern) -> bool {
     match pattern {
         MatchPattern::Otherwise => true,
-        MatchPattern::Path(segments) => segments.len() == 1,
+        MatchPattern::Path(segments, ..) => segments.len() == 1,
         _ => false,
     }
 }
@@ -3102,7 +3102,7 @@ pub(crate) fn prover_bool_arm_fact(arena: &mut logic::TermArena, arm: &MatchArm,
 // this was written - see `contracts::sync`.
 pub(crate) fn prover_pattern_names(pattern: &MatchPattern, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
     match pattern {
-        MatchPattern::Path(segments) => { if segments.len() == 1 { out.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())); } },
+        MatchPattern::Path(segments, ..) => { if segments.len() == 1 { out.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())); } },
         MatchPattern::RestNamed(name) => {
             let name = *name;
             out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
@@ -4694,7 +4694,7 @@ pub(crate) fn mut_scan_pattern(scan: &mut MutScan, pattern: &MatchPattern, words
     match pattern {
         MatchPattern::RestNamed(name) => { let name = *name; mut_scan_bind(scan, words.resolve(name)); },
         MatchPattern::List(parts) => { for part in parts.iter() { mut_scan_pattern(scan, part, words); } },
-        MatchPattern::Path(segments) => {
+        MatchPattern::Path(segments, ..) => {
             for segment in segments.iter() {
                 let segment = *segment;
                 mut_scan_bind(scan, words.resolve(segment));

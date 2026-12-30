@@ -3777,7 +3777,7 @@ fn emit_arm_lends_own_text(
 	mut callers: collections::BTreeSet[String],
 ) -> bool {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable {
 				return false
 			}
@@ -3794,7 +3794,7 @@ fn emit_arm_lends_own_text(
 											let mut at = 0
 											while at < parts.len() && at < types.len() {
 												match parts[at] {
-													MatchPattern::Path(segments) => {
+													MatchPattern::Path(segments, ..) => {
 														if segments.len() == 1 {
 															let bound = words
 																.resolve(segments[0])

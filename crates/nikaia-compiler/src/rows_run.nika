@@ -279,8 +279,8 @@ pub fn rows_run(
 impl RowsRun {
 	/// Row `n` with everything it is made from.
 	fn run(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		if self.steps >= 100000 { throw RowsStuck::TooLong }
 		self.steps += 1
-		if self.steps > 100000 { throw RowsStuck::TooLong }
 		// A block that stands for the row runs in its place.
 		match body.cells.read_as.at(n) {
 			null => {}
@@ -415,10 +415,12 @@ impl RowsRun {
 			}
 		}
 		// A value nobody named gets a place, so that it can be looked into.
+		if n < 0 || n >= body.rows.len() { throw RowsStuck::NoSuchPart { row: n } }
+		let place = -1 - n
 		match self.run(body, n) {
 			RowWay::On(value) => {
-				self.places.insert(-1 - n, value)
-				return RowReached::Spot(RowSpot { place: -1 - n, steps: [] })
+				self.places.insert(place, value)
+				return RowReached::Spot(RowSpot { place: place, steps: [] })
 			}
 			way => return RowReached::Out(way)
 		}
@@ -570,8 +572,8 @@ impl RowsRun {
 		given: ref Vec[RowGiven],
 		called: ref RowCalled,
 	) -> RowWay throws {
-		let mut at = 0
-		for part in given {
+		let changing = given.iter().filter(fn(part) { part.changes != null })
+		for (at, part) in changing.enumerate() {
 			match part.changes {
 				null => {}
 				spot => {
@@ -581,7 +583,6 @@ impl RowsRun {
 						?? self.held(n, spot)
 						?? RowValue::Gone
 					self.store(n, spot, now.clone())
-					at += 1
 				}
 			}
 		}
@@ -607,7 +608,7 @@ impl RowsRun {
 		let parts = body.rows.parts(n)
 		if rows_form(body, n) == RowForm::Failure { return self.failure(body, n, parts) }
 		let mut at = 0
-		while at + 1 < parts.len() {
+		while at < parts.len() - 1 {
 			let yes = match self.condition(body, parts.get(at) ?? n) {
 				RowWay::On(RowValue::Truth(yes)) => yes
 				RowWay::On(_) => throw RowsStuck::NotFit { row: n, wants: "a condition" }
@@ -927,10 +928,8 @@ fn rows_with(
 	at: i64,
 	value: RowValue,
 ) -> RowValue throws {
-	let step = match steps.get(at) {
-		null => return value
-		step => step
-	}
+	if at < 0 || at >= steps.len() { return value }
+	let step = steps[at]
 	match whole {
 		RowValue::Made { name, parts } => {
 			let mut put: Vec[RowPart] = []
@@ -1259,10 +1258,19 @@ fn rows_told_of(body: ref RowsBody, root: i64, owners: bool, late: bool) -> Stri
 	if !ran.said.is_empty() { told = f"{told}; said {ran.said.join(" ")}" }
 	let mut ended: Vec[String] = []
 	for place in ran.ended {
-		ended.push(if place < 0 { f"row {-1 - place}" } else { body.texts.text(place).clone() })
+		ended.push(rows_place_text(body, place))
 	}
 	if !ended.is_empty() { told = f"{told}; ended {ended.join(" ")}" }
 	return told
+}
+
+/// The place a run names: by its text, or by its row where nobody named it.
+fn rows_place_text(body: ref RowsBody, place: i64) -> String throws {
+	if place >= 0 { return body.texts.text(place).clone() }
+	// No body has that many rows (2^32).
+	if place < -4294967296 { throw RowsStuck::NoSuchPart { row: place } }
+	let row = -1 - place
+	return f"row {row}"
 }
 
 /// How a run gets stuck.

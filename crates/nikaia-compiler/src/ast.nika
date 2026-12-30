@@ -1255,6 +1255,17 @@ pub struct PatternField {
 	pub pat: MatchPattern,
 }
 
+/// **The type arguments a pattern writes after its type's name**
+/// ([ADR-generic-enums-v1](../../../docs/specification/adr/adr-generic-enums-v1.md)
+/// D9): `[E]` in `Mode[E]::Back(p)`.
+pub struct PatternArguments {
+	/// How many of the path's segments stand before the bracket, the type's
+	/// name the last of them: 1 in `Mode[E]::Back`, 2 in `lib::Mode[E]::Back`.
+	pub after: i64,
+	/// The types between the brackets, in order.
+	pub types: Vec[Type],
+}
+
 /// What an arm matches. Deliberately small: every shape here is one the
 /// language it lowers to spells the same way, so the lowering stays name for
 /// name (ADR-grammar-lowering-v1 D2) and no pattern means something different in the two.
@@ -1288,8 +1299,9 @@ pub enum MatchPattern {
 	/// `1`, `"text"`, `true`
 	Literal(Expr),
 	/// `Op::Times`, and a bare name - which *binds*, as it does in the
-	/// language below. One rule, drawn in one place.
-	Path(Vec[winnow_grammar::Symbol]),
+	/// language below. One rule, drawn in one place. The second value is what
+	/// `Mode[E]::Quiet` writes in brackets, `null` where it writes none.
+	Path(Vec[winnow_grammar::Symbol], PatternArguments?),
 	/// `Message::Write(text)`, `(0, y)`, `Event::Click(Point { x, .. })`
 	/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D10).
 	///
@@ -1301,6 +1313,8 @@ pub enum MatchPattern {
 	/// An empty `path` is the **bare** tuple `(0, 0)`, which names no type.
 	Tuple {
 		path: Vec[winnow_grammar::Symbol],
+		/// `[E]` in `Mode[E]::Back(p)`.
+		args: PatternArguments?,
 		parts: Vec[MatchPattern],
 	},
 	/// `Message::Move { x, y }`, `Move { x: px, .. }`, `Point { x: 0, y }`
@@ -1310,6 +1324,8 @@ pub enum MatchPattern {
 	/// and `field` alone is `field: field`, a binding of the field's own name.
 	Named {
 		path: Vec[winnow_grammar::Symbol],
+		/// `[E]` in `Slow[E] { n }`.
+		args: PatternArguments?,
 		fields: Vec[PatternField],
 		/// `..` for the fields this pattern does not name
 		/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D10).

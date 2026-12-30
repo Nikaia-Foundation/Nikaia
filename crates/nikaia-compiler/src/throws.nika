@@ -79,6 +79,9 @@ pub struct ThrowsGraph {
 	/// **The names of code a function calls whose type cannot fail**, per
 	/// function, as `F::name` (#5044).
 	pub sure: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The functions whose pattern over `error` names their own type
+	/// parameter** (ADR-generic-enums-v1 D9).
+	pub catches_its_own: collections::BTreeSet[String],
 }
 
 /// **The graph before any unit is walked**: the type checker's method calls
@@ -92,7 +95,11 @@ pub fn throws_graph(
 	let mut methods: collections::BTreeMap[String, MethodsCalled] = collections::BTreeMap()
 	let mut joined: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	let mut sure: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut catches_its_own: collections::BTreeSet[String] = collections::BTreeSet()
 	for (key, calls) in resolved {
+		if calls.catches_its_own {
+			catches_its_own.insert(key.clone())
+		}
 		let mut bound: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 		for (callee, edges) in calls.bound {
 			let each: collections::BTreeSet[String] = edges.values().cloned().collect()
@@ -121,6 +128,7 @@ pub fn throws_graph(
 		fatal: fatal_types(own, library),
 		joined: joined,
 		sure: sure,
+		catches_its_own: catches_its_own,
 	}
 }
 
@@ -136,7 +144,9 @@ fn fatal_types(own: ref Ledger, library: ref Ledger) -> collections::BTreeSet[St
 /// **Each function field, name and parameter of code is a place of the
 /// graph** (ADR-351 D1, D3, D4), given the checker's stored code: each goes
 /// into `graph`, and a parameter whose callers this package does not all see
-/// starts as `from(F::p)`, which its callers replace with what they hand.
+/// starts as `from(F::p)`, which its callers replace with what they hand. So
+/// does one of a function that catches an error of its own type parameter
+/// (ADR-generic-enums-v1 D9).
 /// A place whose type says its code never fails throws nothing, whoever
 /// fills it (#5157). Returns the places, which `error_sets` takes.
 pub fn throws_places(
@@ -145,7 +155,7 @@ pub fn throws_places(
 	mut stored: collections::BTreeMap[String, CheckStoredCode],
 	mut graph: ThrowsGraph,
 ) -> collections::BTreeSet[String] {
-	let open = params_as_places(own, library, stored)
+	let open = params_as_places(own, library, graph.catches_its_own, stored)
 	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
 	for (field, code) in stored {
 		places.insert(field.clone())
@@ -521,6 +531,7 @@ fn stored_throws(
 fn params_as_places(
 	own: ref Ledger,
 	library: ref Ledger,
+	catches_its_own: ref collections::BTreeSet[String],
 	mut stored: collections::BTreeMap[String, CheckStoredCode],
 ) -> collections::BTreeSet[String] {
 	let mut open: collections::BTreeSet[String] = collections::BTreeSet()
@@ -556,6 +567,7 @@ fn params_as_places(
 			let entry: CheckStoredCode = stored.remove(key) ?? CheckStoredCode::empty()
 			if contract.public
 				|| kept.contains(name)
+				|| catches_its_own.contains(name)
 				|| throws_answers_a_trait(own, library, name) {
 				open.insert(key.clone())
 			}
@@ -2319,7 +2331,7 @@ fn the_error(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> bool
 
 fn pattern_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
 	match pattern {
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			return path.clone()
 		},
 		MatchPattern::Tuple { path, .. } => {

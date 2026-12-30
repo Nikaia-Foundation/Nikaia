@@ -702,7 +702,7 @@ impl CheckState {
         let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
         let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
         let on_a_view = self.flow.made_views.contains_key(&node_key(receiver));
-        if contract.borrows.is_empty() {
+        if contract.borrows.is_empty() || check_lambdas_hands_on(world, key, contract) {
             let lazy = matches!(ty, Ty::Seq { .. });
             let one_type = nikaia_std::index::or(match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.type_params) {
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
@@ -720,7 +720,7 @@ impl CheckState {
     pub(crate) fn its_items_point_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr]) -> bool {
         let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return true };
         let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        if !contract.borrows.is_empty() { return true; }
+        if !contract.borrows.is_empty() && !check_lambdas_hands_on(world, key, contract) { return true; }
         if self.flow.made_walks.contains(&node_key(receiver)) { return false; }
         if nikaia_std::index::or(match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.type_params) {
             Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
@@ -819,6 +819,14 @@ impl CheckState {
             self.findings.push(check_refusal("NK1104", &check_span_at(world, leaf, span), made_view_said(&ty), vec![String::from("What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.")], Some(made_view_help(&ty))));
         }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_lambdas_hands_on(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract) -> bool {
+    if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    signature.takes_its_receiver_whole()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

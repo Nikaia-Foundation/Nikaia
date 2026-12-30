@@ -250,7 +250,7 @@ pub(crate) fn named_steps_pattern(words: &winnow_grammar::InternerContext, bound
             let name = *name;
             bound.bind(nikaia_std::block::Text::from(words.resolve(name).to_string()), None);
         },
-        MatchPattern::Path(path) => { if path.len() == 1 { bound.bind(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string()), None); } },
+        MatchPattern::Path(path, ..) => { if path.len() == 1 { bound.bind(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string()), None); } },
         MatchPattern::List(parts) => { for part in parts.iter() { named_steps_pattern(words, bound, part); } },
         MatchPattern::Or(parts) => { for part in parts.iter() { named_steps_pattern(words, bound, part); } },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { named_steps_pattern(words, bound, part); } },

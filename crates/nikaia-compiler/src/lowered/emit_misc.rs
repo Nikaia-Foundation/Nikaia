@@ -451,7 +451,7 @@ impl EmitState {
     pub(crate) fn boxed_bindings(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
         let mut out: Vec<String> = vec![];
         match pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 let (owner, variant) = self.boxed_owner(world, path);
                 for at in 0..parts.len() as i64 {
                     let boxed = !variant.is_empty() && self.is_boxed(&owner, &boxed_member(&variant, at, ""));
@@ -475,13 +475,13 @@ impl EmitState {
     }
     pub(crate) fn binds_one_name(&self, pattern: &MatchPattern) -> bool {
         match pattern {
-            MatchPattern::Path(one) => one.len() == 1,
+            MatchPattern::Path(one, ..) => one.len() == 1,
             _ => false,
         }
     }
     pub(crate) fn single_binding(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
         match pattern {
-            MatchPattern::Path(one) => self.binding_if_named(world, one),
+            MatchPattern::Path(one, ..) => self.binding_if_named(world, one),
             _ => vec![],
         }
     }

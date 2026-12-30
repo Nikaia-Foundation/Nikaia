@@ -37,8 +37,9 @@ pub(crate) fn result_from_as_written(names: &winnow_grammar::InternerContext, it
         let named = match written.remove(nikaia_std::index::as_text(&(*source).key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         (*source).borrows = named;
         (*source).returns = String::from("");
+        (*source).nothing = false;
     }
-    sources.reserve(written.iter().size_hint().0); for (key, named) in written.iter() { sources.push(ResultSource { key: nikaia_std::block::Text::from(key.to_string()), borrows: named.copy_owned(), returns: String::from("") }); }
+    sources.reserve(written.iter().size_hint().0); for (key, named) in written.iter() { sources.push(ResultSource { key: nikaia_std::block::Text::from(key.to_string()), borrows: named.copy_owned(), returns: String::from(""), nothing: false }); }
 }
 
 pub(crate) fn result_from_written_of(names: &winnow_grammar::InternerContext, item: &Item, owner: Option<&str>, written: &mut collections::BTreeMap<String, Vec<String>>) {

@@ -1495,19 +1495,19 @@ pub(crate) fn check_reflect_arm(words: &winnow_grammar::InternerContext, pattern
             let names: Vec<String> = vec![];
             Some((case, names))
         },
-        MatchPattern::Path(path) => {
+        MatchPattern::Path(path, ..) => {
             if path.is_empty() { return None; }
             let case = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
             let names: Vec<String> = vec![];
             Some((case, names))
         },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             if path.is_empty() { return None; }
             let case = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
             let mut names: Vec<String> = vec![];
             for part in parts.iter() {
                 match part {
-                    MatchPattern::Path(written) => {
+                    MatchPattern::Path(written, ..) => {
                         if written.len() != 1 { return None; }
                         names.push(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&written, (0) as usize) }).to_string()));
                     },

@@ -70,7 +70,7 @@ pub(crate) fn shapes_is_otherwise(pattern: &MatchPattern) -> bool { matches!(pat
 pub(crate) fn catches_everything(pattern: &MatchPattern) -> bool {
     match pattern {
         MatchPattern::Otherwise => true,
-        MatchPattern::Path(path) => path.len() == 1,
+        MatchPattern::Path(path, args) => path.len() == 1 && args.is_none(),
         MatchPattern::Or(alternatives) => any_catches_everything(alternatives),
         _ => false,
     }

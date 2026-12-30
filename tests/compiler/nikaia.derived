@@ -50,6 +50,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "over.nika" = "3763fad2587360e7bdc5d03b04ae6337b2790e166e145583c4f4bf9414e18452"
 "owned_text_beside.nika" = "f4e0bbaa75aa1b637d19c7380b86efc2dd2a6d8d7f01fb8688490bebf514970a"
 "owned_text_beside_caller.nika" = "dd1e63c178521582ee772317f52a51b5e3b4d8de646a6f3402d88cc9573bc12d"
+"pattern_arguments_beside.nika" = "790dc323619ccd629571db92428d945288474b85144fab348503f1323420c9d6"
 "required_trait_of_a_package.nika" = "1604c23f4e68494fb5d3c7b63f28ff4d5d4a7f6ebe15bd41caae67ae04d073b1"
 "shared_count_beside.nika" = "b1b47533de897e496593cb61320455ba2f26ad73679d7b7908688f3e164255ae"
 "shared_count_beside_caller.nika" = "57afebf91efa2507cdd8ca7f7b0d7f0b24fee9f753a9fa5ac13d4f60ce844477"

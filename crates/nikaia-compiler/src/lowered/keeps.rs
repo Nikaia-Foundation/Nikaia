@@ -2395,8 +2395,8 @@ pub(crate) fn keeps_bound_types(pattern: &MatchPattern, ty: &Ty, interner: &winn
         _ => { },
     }
     match pattern {
-        MatchPattern::Path(segments) => { if segments.len() == 1 && !names_a_type(interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { keeps_note_part(interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), &ty.clone(), into); } },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Path(segments, ..) => { if segments.len() == 1 && !names_a_type(interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { keeps_note_part(interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), &ty.clone(), into); } },
+        MatchPattern::Tuple { path, parts, .. } => {
             for at in 0..parts.len() as i64 {
                 let part = keeps_taken_type(path, ty, "", at, interner, own, library);
                 keeps_bound_types(unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, &part, interner, own, library, into);
@@ -2426,7 +2426,7 @@ pub(crate) fn keeps_bound_types(pattern: &MatchPattern, ty: &Ty, interner: &winn
 
 pub(crate) fn names_a_pattern_moves(pattern: &MatchPattern, interner: &winnow_grammar::InternerContext, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bound: &mut collections::BTreeSet<String>) {
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             for at in 0..parts.len() as i64 {
                 if !path.is_empty() && a_part_that_copies(view, interner.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 20, "{}", __nikaia_f0)) { continue; }
                 names_a_pattern_moves(unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, interner, view, bound);
@@ -2486,7 +2486,7 @@ pub(crate) fn a_variant_part_copies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn names_a_pattern_binds(pattern: &MatchPattern, interner: &winnow_grammar::InternerContext, bound: &mut collections::BTreeSet<String>) {
     match pattern {
-        MatchPattern::Path(segments) => {
+        MatchPattern::Path(segments, ..) => {
             if segments.len() == 1 {
                 let name = interner.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
                 if !names_a_type(name) { bound.insert(nikaia_std::block::Text::from(name.to_string())); }

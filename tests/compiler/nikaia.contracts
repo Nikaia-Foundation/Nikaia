@@ -9,12 +9,24 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."BesideMode::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[E](self: ref BesideMode[E]) -> String"
+
 [fn."BesideOutcome::waits"]
 pub = true
 sync = "inferred"
 panics = false
 touches = []
 signature = "[E](self: ref BesideOutcome[E]) -> bool"
+
+[fn."BesideSlow::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "[E](self: ref BesideSlow[E]) -> String"
 
 [fn."BytesBeside::bytes_beside_copied"]
 pub = true
@@ -315,6 +327,15 @@ touches = []
 views = ["word: borrowed"]
 signature = "(ref self, word: String) -> bool"
 
+[fn."beside_alternative"]
+pub = true
+sync = true
+throws = ["from(rule)"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+boxes = ["E"]
+signature = "[O, E](rule: fn() -> O sync throws, _like: E) -> O?"
+
 [fn."beside_cut"]
 pub = true
 sync = "inferred"
@@ -335,6 +356,15 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(o: BesideOutcome[i64]) -> i64"
+
+[fn."beside_through"]
+pub = true
+sync = true
+throws = ["from(rule)"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+boxes = ["K"]
+signature = "[K](rule: fn() -> i64 sync throws, like: K) -> i64"
 
 [fn."bytes_beside_at_once"]
 pub = true
@@ -1167,6 +1197,10 @@ types = ["Item"]
 
 [impl."CopyStore[i64] for CopyShelf"]
 
+[impl."Error for BesideMode"]
+
+[impl."Error for BesideSlow"]
+
 [impl."Made for Fieldless"]
 
 [impl."Made for Numbered"]
@@ -1193,10 +1227,25 @@ types = ["Item = i64"]
 pub = true
 fields = ["pub held: $T", "pub change: fn(mut String) sync"]
 
+[type."BesideMode"]
+pub = true
+params = ["E"]
+variants = ["Back($E)", "Cut($E)"]
+compares = true
+equates = true
+hashes = true
+
 [type."BesideOutcome"]
 pub = true
 params = ["E"]
 variants = ["Back($E)", "Cut { why: $E, at: i64 }", "Wait"]
+compares = true
+equates = true
+hashes = true
+
+[type."BesideSlow"]
+pub = true
+fields = ["pub n: $E"]
 compares = true
 equates = true
 hashes = true

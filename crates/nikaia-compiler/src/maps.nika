@@ -1477,7 +1477,7 @@ impl MpBody {
 					},
 				},
 				MatchPattern::Otherwise => {},
-				MatchPattern::Path(segments) => {
+				MatchPattern::Path(segments, ..) => {
 					if segments.len() != 1 {
 						self.doubt()
 						return
@@ -1808,7 +1808,7 @@ impl MpBody {
 
 	fn arm_name(ref self, arm: ref MatchArm) -> String? {
 		return match arm.pattern {
-			MatchPattern::Path(segments) => if segments.len() == 1 {
+			MatchPattern::Path(segments, ..) => if segments.len() == 1 {
 				mp_text(self.words, segments[0])
 			} else { null },
 			else => null,

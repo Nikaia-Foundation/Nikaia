@@ -5492,20 +5492,26 @@ grammar! {
             }
           // **A bare tuple**, which names no type: `(0, 0)`.
           | "(" parts:match_part_list ")" -> {
-                MatchPattern::Tuple { path: Vec::new(), parts }
+                MatchPattern::Tuple { path: Vec::new(), args: None, parts }
             }
-          | path:pattern_path "(" parts:match_part_list ")" -> {
-                MatchPattern::Tuple { path, parts }
+          | head:pattern_head "(" parts:match_part_list ")" -> {
+                let (path, args) = head;
+                MatchPattern::Tuple { path, args, parts }
             }
           // A trailing comma, as `fmt` writes a pattern broken over lines.
-          | path:pattern_path "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
-                MatchPattern::Named { path, fields, rest: rest.is_some() }
+          | head:pattern_head "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
+                let (path, args) = head;
+                MatchPattern::Named { path, args, fields, rest: rest.is_some() }
             }
           // `Point { .. }` - every field, none of them named.
-          | path:pattern_path "{" ".." "}" -> {
-                MatchPattern::Named { path, fields: Vec::new(), rest: true }
+          | head:pattern_head "{" ".." "}" -> {
+                let (path, args) = head;
+                MatchPattern::Named { path, args, fields: Vec::new(), rest: true }
             }
-          | path:pattern_path -> { MatchPattern::Path(path) }
+          | head:pattern_head -> {
+                let (path, args) = head;
+                MatchPattern::Path(path, args)
+            }
 
         // **A field takes a pattern** (ADR-patterns-v1 D25): `x: px`, `x: 0`,
         // `center: Point { x, .. }`; a field alone is `field: field`.
@@ -5520,7 +5526,7 @@ grammar! {
 
         rule pattern_field -> PatternField =
             name:NAME ":" pat:match_part -> { PatternField { name, pat } }
-          | name:NAME -> { PatternField { name, pat: MatchPattern::Path(vec![name]) } }
+          | name:NAME -> { PatternField { name, pat: MatchPattern::Path(vec![name], None) } }
 
         // `, ..` - the fields this pattern does not name (D1).
         rule named_rest = "," ".."
@@ -5848,6 +5854,25 @@ grammar! {
                 path.extend(tail);
                 path
             }
+
+        // A pattern may write its type's arguments after the name
+        // (ADR-generic-enums-v1 D9): `Mode[E]::Back(p)`, `lib::Mode[E]::Quiet`,
+        // `Slow[E] { n }`.
+        rule pattern_head -> (Vec<Symbol>, Option<PatternArguments>) =
+            path:pattern_path written:pattern_arguments? -> {
+                match written {
+                    Some((types, tail)) => {
+                        let after = path.len() as i64;
+                        let mut whole = path;
+                        whole.extend(tail);
+                        (whole, Some(PatternArguments { after, types }))
+                    }
+                    None => (path, None),
+                }
+            }
+
+        rule pattern_arguments -> (Vec<Type>, Vec<Symbol>) =
+            types:generic_type_args tail:path_segment* -> { (types, tail) }
 
         rule ident_list -> Vec<Symbol> =
             head:NAME tail:ident_tail* -> {

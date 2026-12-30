@@ -2074,7 +2074,7 @@ pub(crate) fn subject_handed(arms: &[MatchArm], returned: bool, ask: &TierAsk<'_
 
 pub(crate) fn arm_binding(arm: &MatchArm, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
     match &arm.pattern {
-        MatchPattern::Path(named) => {
+        MatchPattern::Path(named, ..) => {
             if named.len() != 1 || names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) })) { return None; }
             return Some(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()));
         },
@@ -2420,11 +2420,11 @@ pub(crate) fn flow_payload(callee: &str, args: &[Expr], given: &[Kinds], back: b
 pub(crate) fn bind_tuple_parts(pattern: &MatchPattern, scrutinee: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     if scrutinee.either || scrutinee.owned && (scrutinee.view || scrutinee.still) { return; }
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             if !path.is_empty() { return; }
             for part in parts.iter() {
                 match part {
-                    MatchPattern::Path(named) => { if named.len() == 1 && !names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) })) { bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()), plain_local(scrutinee.clone()), walk); } },
+                    MatchPattern::Path(named, ..) => { if named.len() == 1 && !names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) })) { bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()), plain_local(scrutinee.clone()), walk); } },
                     _ => { },
                 }
             }
@@ -2437,7 +2437,7 @@ pub(crate) fn bind_whole_name(pattern: &MatchPattern, subject: &Expr, null_arm: 
     if null_arm || scrutinee.either || scrutinee.owned && (scrutinee.view || scrutinee.still) { return; }
     let from = match text_source_word(Some(subject), ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return };
     match pattern {
-        MatchPattern::Path(named) => {
+        MatchPattern::Path(named, ..) => {
             if named.len() == 1 && !names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) })) {
                 let mut local = plain_local(scrutinee.clone());
                 local.from = Some(from);
@@ -2450,14 +2450,14 @@ pub(crate) fn bind_whole_name(pattern: &MatchPattern, subject: &Expr, null_arm: 
 
 pub(crate) fn bind_bare_payload(pattern: &MatchPattern, subject: &Expr, null_arm: bool, scrutinee: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let name = match pattern {
-        MatchPattern::Path(named) => {
+        MatchPattern::Path(named, ..) => {
             if !null_arm || named.len() != 1 { return; }
             *unsafe { nikaia_std::proven::read(&named, (0) as usize) }
         },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             if path.len() != 1 || parts.len() != 1 || joined_segments(path, ask.names) != "Some" { return; }
             match unsafe { nikaia_std::proven::read(&parts, (0) as usize) } {
-                MatchPattern::Path(named) => {
+                MatchPattern::Path(named, ..) => {
                     if named.len() != 1 { return; }
                     *unsafe { nikaia_std::proven::read(&named, (0) as usize) }
                 },
@@ -2594,6 +2594,7 @@ pub(crate) fn element_field(element: &Expr, field: &str, ask: &TierAsk<'_, '_, '
 pub(crate) fn views_dropped_text(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool { views_a_temporary(value, ask, walk) || a_side_views_a_temporary(value, ask, walk) || unkept_root(value, ask, walk) && !walked_part(value, ask, walk) }
 
 pub(crate) fn receiver_is_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    if builds_a_text(value) { return true; }
     let sides = choice_sides(value);
     if sides.is_empty() { return views_a_temporary(value, ask, walk) || safe_part_of_a_temporary(value, ask, walk); }
     for side in sides.iter() {
@@ -2601,6 +2602,14 @@ pub(crate) fn receiver_is_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_
         if receiver_is_a_temporary(side, ask, walk) { return true; }
     }
     false
+}
+
+pub(crate) fn builds_a_text(value: &Expr) -> bool {
+    match value {
+        Expr::LitInterpolated { .. } => true,
+        Expr::Binary { op, .. } => matches!(op, BinaryOp::Add),
+        _ => false,
+    }
 }
 
 pub(crate) fn choice_sides(value: &Expr) -> Vec<&Expr> {
@@ -2742,7 +2751,7 @@ pub(crate) fn unkept_root(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
 pub(crate) fn bind_static_payloads(pattern: &MatchPattern, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
     let mut bound = false;
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             if path.is_empty() { return false; }
             let written = joined_segments(path, ask.names);
             let declared = match match *nikaia_std::index::get(&walk.declared.variants, &written) {
@@ -2783,7 +2792,7 @@ pub(crate) fn bind_static_payloads(pattern: &MatchPattern, ask: &TierAsk<'_, '_,
 
 pub(crate) fn bind_a_payload(part: &MatchPattern, owner: TextOwner, ty: &Type, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
     let name = match part {
-        MatchPattern::Path(named) => {
+        MatchPattern::Path(named, ..) => {
             if named.len() != 1 || names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) })) { return false; }
             nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string())
         },
@@ -2833,11 +2842,11 @@ pub(crate) fn bind_a_payload(part: &MatchPattern, owner: TextOwner, ty: &Type, a
 pub(crate) fn bind_some_payload(pattern: &MatchPattern, scrutinee: &Expr, null_arm: bool, kinds: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
     if kinds.either || kinds.owned && (kinds.view || kinds.still) { return None; }
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             if path.len() != 1 || parts.len() != 1 || joined_segments(path, ask.names) != "Some" { return None; }
             return bind_payload_name(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, scrutinee, kinds, ask, walk);
         },
-        MatchPattern::Path(_) => {
+        MatchPattern::Path(_, ..) => {
             if !null_arm { return None; }
             return bind_payload_name(pattern, scrutinee, kinds, ask, walk);
         },
@@ -2854,7 +2863,7 @@ pub(crate) fn bind_payload_name(part: &MatchPattern, scrutinee: &Expr, kinds: &K
     };
     if !lent_root(base, ask, walk) { return None; }
     match part {
-        MatchPattern::Path(named) => {
+        MatchPattern::Path(named, ..) => {
             if named.len() != 1 || names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) })) { return None; }
             if kinds.still {
                 let mut local = plain_local(still_kinds());
@@ -2878,7 +2887,7 @@ pub(crate) fn bind_payload_name(part: &MatchPattern, scrutinee: &Expr, kinds: &K
 #[inline(always)]
 pub(crate) fn bind_lent_payloads(pattern: &MatchPattern, scrutinee: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             if path.is_empty() || joined_segments(path, ask.names) == "Some" { return; }
             let written = joined_segments(path, ask.names);
             if !lent_root(scrutinee, ask, walk) { return; }
@@ -2964,7 +2973,7 @@ pub(crate) fn payload_text(variant: &str, field: &str, at: i64, ask: &TierAsk<'_
 pub(crate) fn lend_a_payload(part: &MatchPattern, text: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     if !text { return; }
     let name = match part {
-        MatchPattern::Path(named) => {
+        MatchPattern::Path(named, ..) => {
             if named.len() != 1 || names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) })) { return; }
             nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string())
         },
@@ -6202,7 +6211,7 @@ pub(crate) fn late_pattern(pattern: &MatchPattern, ask: &TierAsk<'_, '_, '_, '_,
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &MatchPattern = '__nikaia_again: { return {
     match pattern {
-        MatchPattern::Path(segments) => { if segments.len() == 1 && !names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { late_bind(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), late); } },
+        MatchPattern::Path(segments, ..) => { if segments.len() == 1 && !names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { late_bind(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), late); } },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { late_pattern(part, ask, late); } },
         MatchPattern::List(parts) => { for part in parts.iter() { late_pattern(part, ask, late); } },
         MatchPattern::RestNamed(name) => { let name = *name; late_bind(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), late); },
@@ -11739,7 +11748,7 @@ pub(crate) fn hb_walks_elements(iter: &Expr, args: &[FnArg], words: &winnow_gram
 }
 
 pub(crate) fn hb_matched_root(value: &Expr, pattern: &MatchPattern, body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext, depth: i64) -> Option<String> {
-    let whole = matches!(pattern, MatchPattern::Path(_));
+    let whole = matches!(pattern, MatchPattern::Path(_, ..));
     if !whole && is_variable(value, "self", words) {
         if !plain_self || rebinds(body, "self", words) { return None; }
         return Some(String::from("self"));

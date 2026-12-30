@@ -2161,7 +2161,7 @@ fn note_maybe(asked: ref Asked, name: winnow_grammar::Symbol?, mut here: Here) {
 // is not `null` there; what a part of a pattern is, is not followed.
 fn note_pattern(asked: ref Asked, pattern: ref MatchPattern, value: ref Expr, mut here: Here) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				let bound = type_made(asked, here, value)
 				here.made.push((asked.names.resolve(segments[0]).clone(), bound, PartOf::Own))
@@ -4349,6 +4349,10 @@ struct ResultSrcKnown {
 	// The parameters by position, `self` first where there is a receiver.
 	params: Vec[String],
 	reach: collections::BTreeSet[String],
+	// Every way out is shown to look into nothing the call was given
+	// (`rsrc_shown_nothing`). False where `reach` is only empty: the walk may
+	// have met what it does not follow.
+	nothing: bool,
 }
 
 // The walk of one body: the parameters each name may carry a view of, and the
@@ -4404,6 +4408,8 @@ struct ResultSrcFlow {
 	// `update` hands its lambda, a local (`let cell = h.cell`), an element a
 	// `for` walks.
 	through: collections::BTreeMap[String, ResultSrcLockWay],
+	// Every way out met so far is shown to look into nothing.
+	sure: bool,
 }
 
 // What a name that stands for a part of a lent lock's place is rooted in, and
@@ -4589,6 +4595,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		lent: rsrc_none(),
 		locks: rsrc_none(),
 		through: collections::BTreeMap(),
+		sure: true,
 	}
 }
 
@@ -5712,7 +5719,145 @@ fn rsrc_return(
 ) -> collections::BTreeSet[String] {
 	let reach = rsrc_maybe(unit, asked, here, known, own_buffer, value, flow)
 	rsrc_record(reach, flow)
+	rsrc_way_nothing(asked, here, known, value, flow)
 	return rsrc_none()
+}
+
+// A `return`'s value, where it is a way out of the function itself.
+fn rsrc_way_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	value: ref Expr?,
+	mut flow: ResultSrcFlow,
+) {
+	if flow.depth > 0 || !flow.sure {
+		return
+	}
+	let given = value ?? return
+	if !rsrc_shown_nothing(asked, here, known, flow, given) {
+		flow.sure = false
+	}
+}
+
+// **Whether a value is shown to look into nothing the call was given**
+// (ADR-body-steps-v1 D4: not known never counts as harmless). Said of the
+// program's fixed text, a number, what never yields a value, what is put
+// together from such, and a call whose callee's ledger line says it. Anything
+// else is not shown, whatever the walk above found in it.
+fn rsrc_shown_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	node: ref Expr,
+) -> bool {
+	return match node {
+		Expr::LitStr { .. } => true,
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitNull(_) => true,
+		Expr::Throw(_, _) => true,
+		// A way out of its own, asked where it stands.
+		Expr::Return(_, _) => true,
+		Expr::Break(_) => true,
+		Expr::Continue(_) => true,
+		Expr::Try(inner, _) => rsrc_shown_nothing(asked, here, known, flow, inner),
+		Expr::Coalesce { value, fallback, .. } => rsrc_shown_nothing(
+			asked,
+			here,
+			known,
+			flow,
+			value,
+		) && rsrc_shown_nothing(asked, here, known, flow, fallback),
+		Expr::Tuple(parts, _) => rsrc_all_nothing(asked, here, known, flow, parts),
+		Expr::ListLit { items, .. } => rsrc_all_nothing(asked, here, known, flow, items),
+		Expr::Block(block, _) => rsrc_block_nothing(asked, here, known, flow, block, true),
+		Expr::Unsafe(block, _) => rsrc_block_nothing(asked, here, known, flow, block, true),
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return false
+			rsrc_block_nothing(asked, here, known, flow, then_branch, true)
+				&& rsrc_block_nothing(asked, here, known, flow, other, true)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				if !rsrc_shown_nothing(asked, here, known, flow, arm.body) {
+					return false
+				}
+			}
+			true
+		}
+		Expr::Call { func, .. } => rsrc_callee_nothing(asked, here, known, flow, func),
+		else => false,
+	}
+}
+
+fn rsrc_all_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	parts: ref Vec[Expr],
+) -> bool {
+	for part in parts {
+		if !rsrc_shown_nothing(asked, here, known, flow, part) {
+			return false
+		}
+	}
+	return true
+}
+
+// What a block hands on is its last expression. One that ends in anything else
+// hands on nothing: `inner` says the block stands for a value, which then is
+// shown only by the `return` it ends in.
+fn rsrc_block_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	block: ref Block,
+	inner: bool,
+) -> bool {
+	let count = block.stmts.len()
+	if count == 0 {
+		return !inner
+	}
+	return match block.stmts[count - 1].node {
+		Stmt::Expr(last) => rsrc_shown_nothing(asked, here, known, flow, last),
+		Stmt::Return(_) => true,
+		else => !inner,
+	}
+}
+
+// A call of a function by its name: one of this unit as the walk has found it,
+// any other as its ledger line says.
+fn rsrc_callee_nothing(
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	flow: ref ResultSrcFlow,
+	func: ref Expr,
+) -> bool {
+	let key = match func {
+		Expr::Variable(name, _) => {
+			let written = asked.names.resolve(name).clone()
+			if variable_type(asked, here, written) != null || flow.env.contains_key(written) {
+				return false
+			}
+			written
+		}
+		Expr::Path(parts, _) => joined_path(asked, parts),
+		else => return false,
+	}
+	let found = known[key]
+	if found != null {
+		let own = found ?? return false
+		return own.nothing
+	}
+	let contract = asked.own.functions[key] ?? asked.library.functions[key] ?? return false
+	return contract.returns_nothing
 }
 
 fn rsrc_record(reach: ref collections::BTreeSet[String], mut flow: ResultSrcFlow) {
@@ -5760,12 +5905,12 @@ fn rsrc_variant_parts(
 	match pattern {
 		// **A name that binds the whole value has its type** (`other =>
 		// other.clone()`): what is matched, as it is.
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() == 1 {
 				flow.matched.insert(asked.names.resolve(named[0]).clone(), ty.clone())
 			}
 		}
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() == 0 {
 				return
 			}
@@ -5776,7 +5921,7 @@ fn rsrc_variant_parts(
 			}
 			for i in 0..<parts.len() {
 				match parts[i] {
-					MatchPattern::Path(named) => {
+					MatchPattern::Path(named, ..) => {
 						if named.len() == 1 {
 							flow.matched.insert(
 								asked.names.resolve(named[0]).clone(),
@@ -5795,7 +5940,7 @@ fn rsrc_variant_parts(
 // The names a pattern binds.
 fn rsrc_pattern_names(asked: ref Asked, pattern: ref MatchPattern, mut out: Vec[String]) {
 	match pattern {
-		MatchPattern::Path(parts) => {
+		MatchPattern::Path(parts, ..) => {
 			if parts.len() == 1 {
 				out.push(asked.names.resolve(parts[0]).clone())
 			}
@@ -6044,6 +6189,7 @@ fn rsrc_block(
 			Stmt::Return(value) => {
 				let reach = rsrc_maybe(unit, asked, here, known, own_buffer, value, flow)
 				rsrc_record(reach, flow)
+				rsrc_way_nothing(asked, here, known, value, flow)
 			}
 			Stmt::Emit(expr) => {
 				let reach = rsrc_eval(unit, asked, here, known, own_buffer, expr, flow)
@@ -7003,7 +7149,7 @@ fn rsrc_callee(
 	everything: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let found = known[key]?.clone()
-		?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none() }
+		?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none(), nothing: false }
 	if found.declared {
 		let mut out = rsrc_none()
 		for entry in found.reach {
@@ -7242,12 +7388,24 @@ fn rsrc_seed(
 	unit: ref Unit,
 	asked: ref Asked,
 	subject: ref Type?,
+	outer: ref Vec[GenericParam],
 	item: ref Item,
 	mut known: collections::BTreeMap[String, ResultSrcKnown],
 ) {
 	match item {
-		Item::Fn { name, receiver, args, config, ret_type, .. } => {
-			if buffered(unit, asked, ret_type) {
+		Item::Fn { name, generics, receiver, args, config, ret_type, .. } => {
+			let mut open: collections::BTreeSet[String] = collections::BTreeSet()
+			for param in outer {
+				open.insert(asked.names.resolve(param.name).clone())
+			}
+			for param in generics {
+				open.insert(asked.names.resolve(param.name).clone())
+			}
+			let looks = buffered(unit, asked, ret_type)
+			// Its type alone shows it: what it hands back is the program's
+			// own text, and no way out is walked.
+			let fixed = !looks && rsrc_fixed_text(asked.names, open, ret_type)
+			if looks || fixed {
 				let owner = text_of(asked, subject)
 				let key = rsrc_key(owner, function_name(asked.names, name))
 				known.insert(
@@ -7256,12 +7414,43 @@ fn rsrc_seed(
 						declared: true,
 						params: rsrc_params(asked, receiver, args, config),
 						reach: rsrc_none(),
+						nothing: fixed,
 					},
 				)
 			}
 		}
 		else => {}
 	}
+}
+
+// **A result whose every view is one of the program's own text**
+// (`Type.lasting`, ADR-text-representation-v2 D29) looks into nothing the call
+// was given. A parameter of the type, code and a sequence may hold a view the
+// type does not show, so none of them may be a part of it.
+fn rsrc_fixed_text(
+	names: ref winnow_grammar::InternerContext,
+	open: ref collections::BTreeSet[String],
+	ty: ref Type?,
+) -> bool {
+	let result = ty ?? return false
+	return rsrc_holds_fixed(result) && rsrc_shows_its_views(names, open, result)
+}
+
+fn rsrc_holds_fixed(ty: ref Type) -> bool {
+	return (ty.is_view && ty.lasting) || ty.generics.iter().any(fn(part) { rsrc_holds_fixed(part) })
+}
+
+fn rsrc_shows_its_views(
+	names: ref winnow_grammar::InternerContext,
+	open: ref collections::BTreeSet[String],
+	ty: ref Type,
+) -> bool {
+	let name = names.resolve(ty.name)
+	if ty.code != null || name == "Seq" || name == "Par" || open.contains(name) {
+		return false
+	}
+	return !std_view_name(name)
+		&& ty.generics.iter().all(fn(part) { rsrc_shows_its_views(names, open, part) })
 }
 
 // One function. The answer is stored in `known`; true where it grew.
@@ -7382,10 +7571,14 @@ fn rsrc_function(
 			let mut settled = false
 			while rounds < 64 {
 				flow.ways = []
+				flow.sure = true
 				flow.depth = 0
 				flow.grown = grown_text_of(asked.names, body)
 				let tail = rsrc_block(unit, asked, walked_here, known, own_buffer, body, flow)
 				rsrc_tail(body, tail, flow)
+				if !rsrc_block_nothing(asked, walked_here, known, flow, body, false) {
+					flow.sure = false
+				}
 				let now = rsrc_size(flow)
 				if rounds > 0 && now == size {
 					settled = true
@@ -7403,11 +7596,22 @@ fn rsrc_function(
 				reach.extend(sources.clone())
 			}
 			let before = known[key]?.clone()
-				?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none() }
-			let changed = before.reach.len() != reach.len()
+				?? ResultSrcKnown {
+					declared: false,
+					params: [],
+					reach: rsrc_none(),
+					nothing: false,
+				}
+			let nothing = reach.is_empty() && flow.sure
+			let changed = before.reach.len() != reach.len() || before.nothing != nothing
 			known.insert(
 				key,
-				ResultSrcKnown { declared: true, params: params, reach: reach.clone() },
+				ResultSrcKnown {
+					declared: true,
+					params: params,
+					reach: reach.clone(),
+					nothing: nothing,
+				},
 			)
 			if report {
 				let of = of_what(owner, function)
@@ -7911,6 +8115,9 @@ pub struct ResultSource {
 	// Each view's own sources by its path where they differ (ADR-views-v5 D8, D10):
 	// `left: from a, right: from b`; empty where every view has them all.
 	pub returns: String,
+	// Shown to look into nothing the call was given (ADR-body-steps-v1 D4): the
+	// ledger's `returns = []`. Where `borrows` is only empty, it stays silent.
+	pub nothing: bool,
 }
 
 /// The answer of D25 for every function of the unit that hands back a view,
@@ -7993,6 +8200,7 @@ pub fn result_sources_inferred_in(
 			key: key.clone(),
 			borrows: borrows,
 			returns: rsrc_returns_text(found.params, rsrc_unwhole_all(found.reach)),
+			nothing: found.nothing,
 		})
 	}
 	return out
@@ -8449,13 +8657,14 @@ fn rsrc_solve(
 	let none_bound: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	let no_trait: winnow_grammar::Symbol? = null
 	let no_result = RsrcTraitResult { found: false, view: false, from: [] }
+	let none_open: Vec[GenericParam] = []
 	for item in items {
 		match item.node {
-			Item::Fn { .. } => rsrc_seed(unit, asked, nothing, item.node, known),
-			Item::Impl { target, methods, .. } => {
+			Item::Fn { .. } => rsrc_seed(unit, asked, nothing, none_open, item.node, known),
+			Item::Impl { target, generics, methods, .. } => {
 				let subject: Type? = target.clone()
 				for method in methods {
-					rsrc_seed(unit, asked, subject, method.node, known)
+					rsrc_seed(unit, asked, subject, generics, method.node, known)
 				}
 			}
 			else => {},

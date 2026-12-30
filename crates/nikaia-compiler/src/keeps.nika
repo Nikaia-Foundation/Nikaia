@@ -4846,12 +4846,12 @@ fn keeps_bound_types(
 		else => {},
 	}
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 && !names_a_type(interner.resolve(segments[0])) {
 				keeps_note_part(interner.resolve(segments[0]), ty.clone(), into)
 			}
 		},
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			for at in 0..<parts.len() {
 				let part = keeps_taken_type(path, ty, "", at, interner, own, library)
 				keeps_bound_types(parts[at], part, interner, own, library, into)
@@ -4888,7 +4888,7 @@ fn names_a_pattern_moves(
 	mut bound: collections::BTreeSet[String],
 ) {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			for at in 0..<parts.len() {
 				if !path.is_empty()
 					&& a_part_that_copies(view, interner.resolve(path[path.len() - 1]), f"{at}") {
@@ -5002,7 +5002,7 @@ fn names_a_pattern_binds(
 	mut bound: collections::BTreeSet[String],
 ) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				let name = interner.resolve(segments[0])
 				if !names_a_type(name) {

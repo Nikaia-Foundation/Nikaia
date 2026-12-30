@@ -229,7 +229,7 @@ fn choice_binds(pattern: ref MatchPattern) -> bool {
 	return match pattern {
 		MatchPattern::Otherwise | MatchPattern::Rest => false,
 		MatchPattern::Literal(_) | MatchPattern::Range { .. } => false,
-		MatchPattern::Path(path) => path.len() < 2,
+		MatchPattern::Path(path, ..) => path.len() < 2,
 		MatchPattern::RestNamed(_) => true,
 		MatchPattern::List(parts) => parts.iter().any(fn(part) { choice_binds(part) }),
 		MatchPattern::Or(parts) => parts.iter().any(fn(part) { choice_binds(part) }),

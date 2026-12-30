@@ -1201,6 +1201,17 @@ mod check_parts_lowered {
 pub use check_parts_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_pattern_arguments_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_pattern_arguments.rs");
+}
+#[allow(unused_imports)]
+pub use check_pattern_arguments_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_patterns_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3104,6 +3115,17 @@ mod prove_text_lowered {
 pub use prove_text_lowered::*;
 
 #[allow(unsafe_code)]
+mod proven_lowerings_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/proven_lowerings.rs");
+}
+#[allow(unused_imports)]
+pub use proven_lowerings_lowered::*;
+
+#[allow(unsafe_code)]
 mod prover_calls_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3824,7 +3846,7 @@ pub mod assets {
 }
 pub mod ast {
     #[allow(unused_imports)]
-    pub use super::{Span, Spanned, Attribute, Program, Item, Block, Stmt, Expr, id_of, fresh_id, FPart, Type, ExternMember, OpaqueType, Code, EnumVariant, VariantFields, SelectArm, MatchArm, PatternField, MatchPattern, GenericParam, FixedType, TraitMethod, FnArg, ConfigArg, ConfigParam, FieldDef, FieldDefault, AsmBinding, FieldInit, UnaryOp, BinaryOp, GrammarDef, GrammarRule, FrameAttr, GrammarAlt, Pattern, GrammarMember, GrammarArm, Repeat, FoldSpec, Receiver, FnParams, ConfigZone, LONGEST_SOURCE, offset};
+    pub use super::{Span, Spanned, Attribute, Program, Item, Block, Stmt, Expr, id_of, fresh_id, FPart, Type, ExternMember, OpaqueType, Code, EnumVariant, VariantFields, SelectArm, MatchArm, PatternField, PatternArguments, MatchPattern, GenericParam, FixedType, TraitMethod, FnArg, ConfigArg, ConfigParam, FieldDef, FieldDefault, AsmBinding, FieldInit, UnaryOp, BinaryOp, GrammarDef, GrammarRule, FrameAttr, GrammarAlt, Pattern, GrammarMember, GrammarArm, Repeat, FoldSpec, Receiver, FnParams, ConfigZone, LONGEST_SOURCE, offset};
 }
 pub mod boundaries {
     #[allow(unused_imports)]
@@ -4102,6 +4124,7 @@ pub mod check_numbers5 {
 }
 pub mod check_overflow {}
 pub mod check_parts {}
+pub mod check_pattern_arguments {}
 pub mod check_patterns {
     #[allow(unused_imports)]
     pub use super::{check_patterns_bare_ranges};
@@ -4423,7 +4446,7 @@ pub mod fold_bound {
 }
 pub mod foreign {
     #[allow(unused_imports)]
-    pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_own_refused};
+    pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_silent_said, foreign_own_refused};
 }
 pub mod given_up {}
 pub mod grammar_decode {
@@ -4622,7 +4645,7 @@ pub mod project_lower {
 }
 pub mod project_members {
     #[allow(unused_imports)]
-    pub use super::{ProjectMembersManifest, ProjectMembersHost, project_members_program_of, ProjectMembersRefusal, ProjectMembersDependency, project_members_source_name, project_members_directories_key, project_members_packages_of, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
+    pub use super::{ProjectMembersManifest, ProjectMembersHost, project_members_program_of, ProjectMembersRefusal, ProjectMembersDependency, project_members_source_name, project_members_directories_key, project_members_packages_of, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersSilent, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
 }
 pub mod project_pins {
     #[allow(unused_imports)]
@@ -4667,6 +4690,10 @@ pub mod prove_terms {
 pub mod prove_text {
     #[allow(unused_imports)]
     pub use super::{shown};
+}
+pub mod proven_lowerings {
+    #[allow(unused_imports)]
+    pub use super::{ProvenOp, ProvenLowering, proven_ops, proven_lowering, proven_call};
 }
 pub mod prover_calls {
     #[allow(unused_imports)]
@@ -4966,6 +4993,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(project_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(proofs_answers_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(prove_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(proven_lowerings_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_cells_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5026,4 +5054,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e8556a8bbf2d7eb6356e56c28981f48a2ac1f71b0473c3f312d5e9c16b4ee160";
+pub const LOWERED_DIGEST: &str = "25f8cb7f1ddcc4dbc373ac1262def0c11ef326228ec46de61bf12f66035613be";

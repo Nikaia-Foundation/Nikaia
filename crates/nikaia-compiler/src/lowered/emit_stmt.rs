@@ -1659,7 +1659,7 @@ impl EmitState {
         }
         if proven {
             out.open_unsafe(walk.in_program_unsafe);
-            if lent_on { out.push("nikaia_std::proven::copy(&mut *"); } else { out.push("nikaia_std::proven::copy(&mut "); }
+            if lent_on { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Copy)] 7 + nikaia_std::block::room(__nikaia_f0), "{}(&mut *", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Copy)] 6 + nikaia_std::block::room(__nikaia_f0), "{}(&mut ", __nikaia_f0)); }
             self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
             out.push(", __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored)");
             out.close_unsafe(walk.in_program_unsafe);
@@ -1734,7 +1734,7 @@ impl EmitState {
         if self.proven_indices.contains(&node_key(base)) && self.map_key(index, true).is_none() {
             out.push("; ");
             out.open_unsafe(walk.in_program_unsafe);
-            if lent_on { out.push("nikaia_std::proven::write(&mut *"); } else { out.push("nikaia_std::proven::write(&mut "); }
+            if lent_on { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Write)] 7 + nikaia_std::block::room(__nikaia_f0), "{}(&mut *", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Write)] 6 + nikaia_std::block::room(__nikaia_f0), "{}(&mut ", __nikaia_f0)); }
             self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
             out.push(", (");
             if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else { self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?; }
@@ -1919,7 +1919,7 @@ impl EmitState {
                 }
                 out.push("; ");
                 out.open_unsafe(walk.in_program_unsafe);
-                if lent_on { out.push("nikaia_std::proven::write(&mut *"); } else { out.push("nikaia_std::proven::write(&mut "); }
+                if lent_on { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Write)] 7 + nikaia_std::block::room(__nikaia_f0), "{}(&mut *", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Write)] 6 + nikaia_std::block::room(__nikaia_f0), "{}(&mut ", __nikaia_f0)); }
                 self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
                 out.push(", __nikaia_at, __nikaia_stored)");
                 out.close_unsafe(walk.in_program_unsafe);
@@ -1935,7 +1935,7 @@ impl EmitState {
     pub(crate) fn emit_stmt_proven_read<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         out.push("*");
         out.open_unsafe(walk.in_program_unsafe);
-        if self.a_lent_fixed_array(world, &scope.function, base) || self.facts.lent_fixed_arrays.contains(&node_key(base)) { out.push("nikaia_std::proven::read(&*"); } else { out.push("nikaia_std::proven::read(&"); }
+        if self.a_lent_fixed_array(world, &scope.function, base) || self.facts.lent_fixed_arrays.contains(&node_key(base)) { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Read)] 3 + nikaia_std::block::room(__nikaia_f0), "{}(&*", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Read)] 2 + nikaia_std::block::room(__nikaia_f0), "{}(&", __nikaia_f0)); }
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
         out.push(", __nikaia_at)");
         out.close_unsafe(walk.in_program_unsafe);

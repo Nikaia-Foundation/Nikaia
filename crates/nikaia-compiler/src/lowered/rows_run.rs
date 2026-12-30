@@ -319,8 +319,8 @@ impl RowsRun {
         loop {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
             let __nikaia_next: i64 = '__nikaia_again: { return {
-        self.steps += 1;
-        if self.steps > 100000 { return Err(nikaia_std::error::throwing(RowsStuck::TooLong, &"run").into()); }
+        if self.steps >= 100000 { return Err(nikaia_std::error::throwing(RowsStuck::TooLong, &"run").into()); }
+        self.steps = unsafe { nikaia_std::proven::add::<i64>(self.steps, 1) };
         match body.cells.read_as.at(n) {
             None => { },
             Some((block, _)) => { return Ok(break '__nikaia_again block); },
@@ -446,10 +446,12 @@ impl RowsRun {
                 _ => { return Ok(RowReached::Spot(RowSpot { place: rows_place(body, n)?, steps: vec![] })); },
             }
         }
+        if n < 0 || n >= body.rows.len() as i64 { return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"reach").into()); }
+        let place = unsafe { nikaia_std::proven::sub::<i64>(-1, n) };
         match self.run(body, n)? {
             RowWay::On(value) => {
-                self.places.insert(-1 - n, value);
-                return Ok(RowReached::Spot(RowSpot { place: -1 - n, steps: vec![] }));
+                self.places.insert(place, value);
+                return Ok(RowReached::Spot(RowSpot { place, steps: vec![] }));
             },
             way => return Ok(RowReached::Out(way)),
         }
@@ -564,8 +566,8 @@ impl RowsRun {
         Ok(called)
     }
     pub(crate) fn called<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64, given: &[RowGiven], called: &RowCalled) -> Result<RowWay, nikaia_std::error::Thrown<RowsStuck>> {
-        let mut at: i64 = 0;
-        for part in given.iter() {
+        let changing = given.iter().filter(|&part| { part.changes.is_some() });
+        for (at, part) in changing.enumerate().map(|(at, item)| (at as i64, item)) {
             match &part.changes {
                 None => { },
                 Some(spot) => {
@@ -575,7 +577,6 @@ impl RowsRun {
                         None => None,
                     } { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => nikaia_std::index::or(self.held(n, spot)?, || RowValue::Gone) };
                     self.store(n, spot, now.clone())?;
-                    at += 1;
                 },
             }
         }
@@ -596,7 +597,7 @@ impl RowsRun {
         let parts = body.rows.parts(n)?;
         if rows_form(body, n)? == RowForm::Failure { return Ok(self.failure(body, n, &parts)?); }
         let mut at: i64 = 0;
-        while ((at + 1) as usize) < parts.len() {
+        while at < unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } {
             let yes = match self.condition(body, nikaia_std::index::or(parts.get::<usize>(nikaia_std::count::of(at)).copied(), || n))? {
                 RowWay::On(RowValue::Truth(yes)) => yes,
                 RowWay::On(_) => return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: n, wants: String::from("a condition") }, &"branch").into()),
@@ -877,10 +878,8 @@ impl RowsRun {
 }
 
 pub(crate) fn rows_with(n: i64, whole: RowValue, steps: &[RowStep], at: i64, value: RowValue) -> Result<RowValue, nikaia_std::error::Thrown<RowsStuck>> {
-    let step = match steps.get::<usize>(nikaia_std::count::of(at)) {
-        None => return Ok(value),
-        Some(step) => step,
-    };
+    if at < 0 || ((at) as usize) >= steps.len() { return Ok(value); }
+    let step = unsafe { nikaia_std::proven::read(&steps, (at) as usize) };
     match whole {
         RowValue::Made { name, ref parts } => {
             let mut put: Vec<RowPart> = vec![];
@@ -890,7 +889,7 @@ pub(crate) fn rows_with(n: i64, whole: RowValue, steps: &[RowStep], at: i64, val
                     RowStep::Index(index) => { let index = *index; index == number },
                     RowStep::Field(field) => *field == part.name,
                 };
-                let now = if hit { rows_with(n, part.value.clone(), steps, at + 1, value.clone())? } else { part.value.clone() };
+                let now = if hit { rows_with(n, part.value.clone(), steps, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, value.clone())? } else { part.value.clone() };
                 put.push(RowPart { name: nikaia_std::block::Text::from(part.name.to_string()), value: now });
             } } } }
             return Ok(RowValue::Made { name, parts: put });
@@ -1156,10 +1155,17 @@ pub(crate) fn rows_told_of<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, 
     let mut ended: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     ended.reserve_in(ran.ended.iter().size_hint().0, nikaia_std::block::place::Block); for place in ran.ended.iter() {
         let place = *place;
-        ended.push_in(if place < 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = -1 - place] 24, "row {}", __nikaia_f0) } else { nikaia_std::block::Text::from(body.texts.text(place)?.to_string()) }, nikaia_std::block::place::Block);
+        ended.push_in(rows_place_text(body, place)?, nikaia_std::block::place::Block);
     }
     if !ended.is_empty() { told = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = told, __nikaia_f1 = nikaia_std::block::Text::from(ended.join(" "))] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}; ended {}", __nikaia_f0, __nikaia_f1); }
     Ok(told)
+}
+
+pub(crate) fn rows_place_text<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, place: i64) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
+    if place >= 0 { return Ok(nikaia_std::block::Text::from(body.texts.text(place)?.to_string())); }
+    if place < -4294967296i64 { return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: place }, &"rows_place_text").into()); }
+    let row = unsafe { nikaia_std::proven::sub::<i64>(-1, place) };
+    Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row] 24, "row {}", __nikaia_f0))
 }
 
 pub(crate) fn rows_stuck(text: &str) -> String {

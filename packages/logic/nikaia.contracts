@@ -5653,6 +5653,7 @@ signature = "(name: String, a: ref collections::BTreeMap[String, bigint::BigInt]
 
 [fn."lg_meaning_test_truth"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(b: bool) -> ref String"
@@ -6465,6 +6466,7 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref 
 
 [fn."sv_ask_fm_kind"]
 sync = "inferred"
+returns = []
 locks = "?"
 panics = true
 places = true
@@ -6475,6 +6477,7 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, fm: ref LgAn
 
 [fn."sv_ask_new_kind"]
 sync = "inferred"
+returns = []
 locks = "?"
 panics = true
 places = true
@@ -8069,6 +8072,7 @@ signature = "(mut book: SvBook, l: u32, k: i64) -> SvSrc?"
 
 [fn."sv_fast_shape"]
 sync = "inferred"
+returns = []
 panics = true
 touches = []
 views = ["book: borrowed", "cnf: borrowed"]
@@ -8914,6 +8918,7 @@ signature = "(name: String, a: ref Vec[bigint::BigInt]) -> String"
 
 [fn."sv_meaning_test_truth"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(b: bool) -> ref String"
@@ -10373,6 +10378,7 @@ signature = "(query: ref SvQuery) -> SvSat?"
 
 [fn."sv_sat_test_answer_text"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(a: SvSatAnswer) -> ref String"

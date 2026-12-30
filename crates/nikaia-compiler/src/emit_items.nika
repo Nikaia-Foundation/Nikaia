@@ -313,7 +313,7 @@ fn member_of(
 
 fn match_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
 	match pattern {
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			return path.clone()
 		},
 		MatchPattern::Tuple { path, .. } => {

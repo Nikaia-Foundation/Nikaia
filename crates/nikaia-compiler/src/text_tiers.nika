@@ -3275,7 +3275,7 @@ fn subject_handed(arms: ref Vec[MatchArm], returned: bool, ask: ref TierAsk) -> 
 /// a literal or a shape.
 fn arm_binding(arm: ref MatchArm, ask: ref TierAsk) -> String? {
 	match arm.pattern {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
 				return null
 			}
@@ -3725,13 +3725,13 @@ fn bind_tuple_parts(
 		return
 	}
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if !path.is_empty() {
 				return
 			}
 			for part in parts {
 				match part {
-					MatchPattern::Path(named) => {
+					MatchPattern::Path(named, ..) => {
 						if named.len() == 1 && !names_a_type(ask.names.resolve(named[0])) {
 							bind_tier_local(
 								ask.names.resolve(named[0]).clone(),
@@ -3765,7 +3765,7 @@ fn bind_whole_name(
 	}
 	let from = text_source_word(subject, ask, walk) ?? return
 	match pattern {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() == 1 && !names_a_type(ask.names.resolve(named[0])) {
 				let mut local = plain_local(scrutinee.clone())
 				local.from = from
@@ -3788,18 +3788,18 @@ fn bind_bare_payload(
 	mut walk: TierWalk,
 ) {
 	let name = match pattern {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if !null_arm || named.len() != 1 {
 				return
 			}
 			named[0]
 		}
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() != 1 || parts.len() != 1 || joined_segments(path, ask.names) != "Some" {
 				return
 			}
 			match parts[0] {
-				MatchPattern::Path(named) => {
+				MatchPattern::Path(named, ..) => {
 					if named.len() != 1 {
 						return
 					}
@@ -3986,9 +3986,13 @@ fn views_dropped_text(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 }
 
 /// **Whether a method is called on text the statement drops**: on a
-/// temporary, or on a choice with one among its sides,
+/// temporary, on a text built where it stands, `f"{a} ".trim()` or
+/// `(a + " ").trim()`, or on a choice with one among its sides,
 /// `(name(n) ?? "").trim()` (#5409).
 fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	if builds_a_text(value) {
+		return true
+	}
 	let sides = choice_sides(value)
 	if sides.len() == 0 {
 		return views_a_temporary(value, ask, walk) || safe_part_of_a_temporary(value, ask, walk)
@@ -3999,6 +4003,19 @@ fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk
 		}
 	}
 	return false
+}
+
+/// Whether an expression builds a new text where it stands: an `f"…"` or a
+/// `+`, which a method that views text is only called on where it joins text.
+fn builds_a_text(value: ref Expr) -> bool {
+	return match value {
+		Expr::LitInterpolated { .. } => true,
+		Expr::Binary { op, .. } => match op {
+			BinaryOp::Add => true,
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// The values a choice hands on: both sides of a `??`, the call and the
@@ -4194,7 +4211,7 @@ fn unkept_root(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 fn bind_static_payloads(pattern: ref MatchPattern, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	let mut bound = false
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.is_empty() {
 				return false
 			}
@@ -4264,7 +4281,7 @@ fn bind_a_payload(
 	mut walk: TierWalk,
 ) -> bool {
 	let name = match part {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
 				return false
 			}
@@ -4340,7 +4357,7 @@ fn bind_some_payload(
 		return null
 	}
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() != 1 || parts.len() != 1 || joined_segments(path, ask.names) != "Some" {
 				return null
 			}
@@ -4348,7 +4365,7 @@ fn bind_some_payload(
 		}
 		// **A bare name beside a `null` arm** binds the `T` (ADR-patterns-v1 D37), as
 		// `Some(a)` did.
-		MatchPattern::Path(_) => {
+		MatchPattern::Path(_, ..) => {
 			if !null_arm {
 				return null
 			}
@@ -4378,7 +4395,7 @@ fn bind_payload_name(
 		return null
 	}
 	match part {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
 				return null
 			}
@@ -4410,7 +4427,7 @@ fn bind_lent_payloads(
 	mut walk: TierWalk,
 ) {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.is_empty() || joined_segments(path, ask.names) == "Some" {
 				return
 			}
@@ -4528,7 +4545,7 @@ fn lend_a_payload(part: ref MatchPattern, text: bool, ask: ref TierAsk, mut walk
 		return
 	}
 	let name = match part {
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
 				return
 			}
@@ -9491,7 +9508,7 @@ fn late_all(values: ref Vec[Expr], ask: ref TierAsk, mut late: TierLate) {
 
 fn late_pattern(pattern: ref MatchPattern, ask: ref TierAsk, mut late: TierLate) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 && !names_a_type(ask.names.resolve(segments[0])) {
 				late_bind(ask.names.resolve(segments[0]).clone(), late)
 			}
@@ -18334,7 +18351,7 @@ fn hb_matched_root(
 	depth: i64,
 ) -> String? {
 	let whole = match pattern {
-		MatchPattern::Path(_) => true,
+		MatchPattern::Path(_, ..) => true,
 		else => false,
 	}
 	if !whole && is_variable(value, "self", words) {

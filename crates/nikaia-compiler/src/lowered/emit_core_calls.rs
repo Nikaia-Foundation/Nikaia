@@ -1105,7 +1105,7 @@ impl EmitState {
             let width: String = if loaded < 0 { String::from("{ simd::WIDTH }") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = loaded] 20, "{}", __nikaia_f0) };
             out.push("simd::load_proven(");
             out.open_unsafe(walk.in_program_unsafe);
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = width] 35 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::proven::lanes::<u8, {}>(&", __nikaia_f0));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Lanes), __nikaia_f1 = width] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::<u8, {}>(&", __nikaia_f0, __nikaia_f1));
             self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 255, depth, flow, scope)?;
             out.push(", (");
             if only_literals(unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, depth, flow.inferred(), scope)?; } else { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, depth, flow, scope)?; }
@@ -1124,7 +1124,7 @@ impl EmitState {
             out.push(&if big { String::from("simd::store_be_proven(") } else { String::from("simd::store_proven(") });
             out.open_unsafe(walk.in_program_unsafe);
             let lent = if lent_on { "&mut *" } else { "&mut " };
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = width, __nikaia_f1 = lent] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "nikaia_std::proven::array_mut::<u8, {}>({}", __nikaia_f0, __nikaia_f1));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::ArrayMut), __nikaia_f1 = width, __nikaia_f2 = lent] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::<u8, {}>({}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 255, depth, flow, scope)?;
             out.push(", (");
             if only_literals(unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, depth, flow.inferred(), scope)?; } else { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, depth, flow, scope)?; }
@@ -2153,7 +2153,7 @@ impl EmitState {
             self.emit_core_args(world, walk, out, host, name, args, &vec![], depth, flow, scope)?;
             out.push("; ");
             out.open_unsafe(walk.in_program_unsafe);
-            out.push(&if lent_on { String::from("nikaia_std::proven::push(&mut *") } else { String::from("nikaia_std::proven::push(&mut ") });
+            out.push(&if lent_on { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Push)] 7 + nikaia_std::block::room(__nikaia_f0), "{}(&mut *", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Push)] 6 + nikaia_std::block::room(__nikaia_f0), "{}(&mut ", __nikaia_f0) });
             self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)?;
             out.push(", __nikaia_pushed)");
         } else {
@@ -2161,7 +2161,7 @@ impl EmitState {
             self.emit_expr_written(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
             out.push("; ");
             out.open_unsafe(walk.in_program_unsafe);
-            out.push(&if lent_on { String::from("nikaia_std::proven::extend(&mut *") } else { String::from("nikaia_std::proven::extend(&mut ") });
+            out.push(&if lent_on { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Extend)] 7 + nikaia_std::block::room(__nikaia_f0), "{}(&mut *", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Extend)] 6 + nikaia_std::block::room(__nikaia_f0), "{}(&mut ", __nikaia_f0) });
             self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)?;
             out.push(", __nikaia_items)");
         }
@@ -4388,7 +4388,7 @@ impl EmitState {
                 out.push("; &__nikaia_text[__nikaia_start..__nikaia_end] }");
                 return Ok(());
             }
-            out.push("); unsafe { nikaia_std::proven::text_cut(&");
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::TextCut)] 14 + nikaia_std::block::room(__nikaia_f0), "); unsafe {{ {}(&", __nikaia_f0));
             self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)?;
             out.push(", __nikaia_start, __nikaia_end) } }");
             return Ok(());
@@ -4404,20 +4404,20 @@ impl EmitState {
             return Ok(());
         }
         if name == "before" {
-            out.push("unsafe { nikaia_std::proven::text_cut(&");
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::TextCut)] 11 + nikaia_std::block::room(__nikaia_f0), "unsafe {{ {}(&", __nikaia_f0));
             self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)?;
             out.push(", 0, __nikaia_at) } }");
             return Ok(());
         }
         if name == "after" {
-            out.push("unsafe { nikaia_std::proven::text_from(&");
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::TextFrom)] 11 + nikaia_std::block::room(__nikaia_f0), "unsafe {{ {}(&", __nikaia_f0));
             self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)?;
             out.push(", __nikaia_at) } }");
             return Ok(());
         }
-        out.push("unsafe { (nikaia_std::proven::text_cut(&");
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::TextCut)] 12 + nikaia_std::block::room(__nikaia_f0), "unsafe {{ ({}(&", __nikaia_f0));
         self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)?;
-        out.push(", 0, __nikaia_at), nikaia_std::proven::text_from(&");
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::TextFrom)] 21 + nikaia_std::block::room(__nikaia_f0), ", 0, __nikaia_at), {}(&", __nikaia_f0));
         self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)?;
         out.push(", __nikaia_at)) } }");
         Ok(())
@@ -4585,7 +4585,7 @@ impl EmitState {
             let order = if name.ends_with("_be") { "be" } else { "le" };
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = order] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::from_{}_bytes(*", __nikaia_f0, __nikaia_f1));
             out.open_unsafe(walk.in_program_unsafe);
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = width] 55, "nikaia_std::proven::array::<u8, {}>(&", __nikaia_f0));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Array), __nikaia_f1 = width] 30 + nikaia_std::block::room(__nikaia_f0), "{}::<u8, {}>(&", __nikaia_f0, __nikaia_f1));
             self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)?;
             out.push(", (");
             if only_literals(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow.inferred(), scope)?; } else { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?; }
@@ -4749,8 +4749,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple344878| {
-        let (i, word) = __nikaia_tuple344878;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple344945| {
+        let (i, word) = __nikaia_tuple344945;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }] 3 + nikaia_std::block::room(__nikaia_f0), "({},)", __nikaia_f0); }

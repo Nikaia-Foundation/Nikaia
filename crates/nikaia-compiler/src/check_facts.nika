@@ -1566,6 +1566,9 @@ pub struct CheckFacts {
 	/// **Text a list or a map keeps, put into a list or a tuple** (#5108), by
 	/// the item: the `&String` below is lent as the `&str` the list holds.
 	pub lent_text_parts: collections::BTreeSet[i64],
+	/// **An assignment whose value takes a name its target reads** (#6220), by
+	/// the target: `xs[p.id] = p`. The parts of the target get a name first.
+	pub taken_after_target: collections::BTreeSet[i64],
 	/// `text += x` on a text place (#760): the right side goes as a `str`.
 	pub appended_texts: collections::BTreeSet[i64],
 	pub path_comparisons: collections::BTreeSet[i64],
@@ -1910,7 +1913,9 @@ pub struct CheckFacts {
 	pub weighed_through: collections::BTreeMap[String, collections::BTreeSet[(String, String, String)]],
 	/// **The generic errors thrown in code that fails through a function
 	/// value**, whose failure travels in the box (#6290), by the function
-	/// around it: `Slow[$E]`, as `thrown_types` names one.
+	/// around it: `Slow[$E]`, as `thrown_types` names one; and the parameters
+	/// (`$E`) of an error a pattern takes out of such a box
+	/// (ADR-generic-enums-v1 D9).
 	pub boxed_errors: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// The calls there whose callee's errors the call binds, as `bound_edge`
 	/// writes one: what they fail with is known once the sets are.
@@ -2648,6 +2653,7 @@ impl CheckFacts {
 			concatenations: collections::BTreeSet(),
 			lent_concatenated: collections::BTreeSet(),
 			lent_text_parts: collections::BTreeSet(),
+			taken_after_target: collections::BTreeSet(),
 			appended_texts: collections::BTreeSet(),
 			path_comparisons: collections::BTreeSet(),
 			span_arithmetic: collections::BTreeSet(),

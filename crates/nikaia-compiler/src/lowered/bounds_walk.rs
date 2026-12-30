@@ -10153,7 +10153,7 @@ pub(crate) fn bounding_choice_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
             for arm in arms.iter() {
                 let mut bound: Vec<String> = vec![];
                 match &arm.pattern {
-                    MatchPattern::Path(segments) => { if segments.len() == 1 { return vec![]; } },
+                    MatchPattern::Path(segments, ..) => { if segments.len() == 1 { return vec![]; } },
                     _ => { frame_pattern_names(&arm.pattern, words, &mut bound); },
                 }
                 if !bound.is_empty() { return vec![]; }
@@ -11687,7 +11687,7 @@ pub(crate) fn bounding_expr_walked<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
                     _ => { },
                 }
                 match &arm.pattern {
-                    MatchPattern::Path(segments) => {
+                    MatchPattern::Path(segments, ..) => {
                         if segments.len() == 1 && bounding_found_whole(walk, value, context, words) {
                             let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
                             let held = nikaia_std::index::or(bounding_arm_facts(walk, &facts, &name, value, context, program, words, &mut &mut *ask), || vec![].into());

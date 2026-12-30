@@ -108,7 +108,7 @@ fn kind_a_count_fits(folded: ref CheckConstant?, room: i64?) -> bool {
 
 fn kind_names_a_variant(pattern: ref MatchPattern) -> bool {
 	return match pattern {
-		MatchPattern::Path(path) => path.len() >= 2,
+		MatchPattern::Path(path, ..) => path.len() >= 2,
 		MatchPattern::Tuple { path, .. } => path.len() >= 2,
 		MatchPattern::Named { path, .. } => path.len() >= 2,
 		else => false,
@@ -134,7 +134,7 @@ fn kind_some_or_none(world: ref CheckWorld, pattern: ref MatchPattern) -> String
 				return "Some"
 			}
 		},
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			if path.len() == 1 && world.words.resolve(path[0]) == "None" {
 				return "None"
 			}
@@ -471,7 +471,8 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		let mut members: Vec[String] = []
-		for member in several_errors_of(on) {
+		let arriving = several_errors_of(on)
+		for member in arriving {
 			let named = without_arguments(member.text())
 			if !members.contains(named) {
 				members.push(named)
@@ -496,13 +497,26 @@ impl CheckState {
 			// `a_pattern_of_another_type` knows, that one says it.
 			let mut whole = self.types_named_whole(world, arm.pattern)
 			if whole.is_empty() && !known {
-				whole.push(self.a_struct_pattern_names(world, arm.pattern) ?? continue)
+				match self.a_struct_pattern_names(world, arm.pattern) {
+					null => {},
+					each => whole.push(each),
+				}
 			}
 			whole.retain(fn(each) { !members.contains(each) })
-			let named = whole.first() ?? continue
+			let mut could: Vec[String] = members.clone()
+			let mut named = (whole.first() ?? "").clone()
+			if named == "" {
+				// **Its name arrives, with other arguments**
+				// (ADR-generic-enums-v1 D9).
+				if arriving.is_empty() {
+					continue
+				}
+				named = check_pattern_cannot_arrive(world, arriving, arm.pattern) ?? continue
+				could = arriving.iter().map(fn(member) { pattern_type_text(member) }).collect()
+			}
 			let written = written_expression(world.words, value)
-			let shown = if members.len() == 1 { f"a `{members[0]}`" } else {
-				f"one of `{members.join("`, `")}`"
+			let shown = if could.len() == 1 { f"a `{could.join("")}`" } else {
+				f"one of `{could.join("`, `")}`"
 			}
 			self.findings.push(check_refusal(
 				"NK1103",
@@ -560,7 +574,7 @@ impl CheckState {
 					}
 				}
 			},
-			MatchPattern::Path(path) => return self.kind_a_variant_misfit(world, path, kind),
+			MatchPattern::Path(path, ..) => return self.kind_a_variant_misfit(world, path, kind),
 			MatchPattern::Tuple { path, .. } => return self.kind_a_variant_misfit(
 				world,
 				path,
@@ -729,7 +743,7 @@ impl CheckState {
 		pattern: ref MatchPattern,
 	) -> String? sync {
 		match pattern {
-			MatchPattern::Tuple { path, parts } => {
+			MatchPattern::Tuple { path, parts, .. } => {
 				if path.len() == 1 {
 					let name = world.words.resolve(path[0]).clone()
 					if !self.enums.contains_key(name) && !self.structs.contains_key(name) {

@@ -199,7 +199,11 @@ impl Rows {
         }
         let last = unsafe { nikaia_std::proven::sub::<i64>(self.rows.len() as i64, 1) };
         if last < from { return Err(nikaia_std::error::throwing(RowsFault::NothingToSettle { row: from }, &"settle")); }
-        if self.first(last)? != from { return Err(nikaia_std::error::throwing(RowsFault::LeftOver { row: self.first(last)? - 1 }, &"settle")); }
+        let first = self.first(last)?;
+        if first > 0 {
+            let before = unsafe { nikaia_std::proven::sub::<i64>(first, 1) };
+            if before >= from { return Err(nikaia_std::error::throwing(RowsFault::LeftOver { row: before }, &"settle")); }
+        }
         Ok(last)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -219,8 +223,10 @@ impl Rows {
         let mut found: Vec<i64> = vec![];
         let mut before = n;
         for _ in 0..self.row(n)?.parts {
-            found.push(before - 1);
-            before = self.first(before - 1)?;
+            if before <= 0 { return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: before }, &"parts")); }
+            let part = unsafe { nikaia_std::proven::sub::<i64>(before, 1) };
+            found.push(part);
+            before = self.first(part)?;
         }
         found.reverse();
         Ok(found)

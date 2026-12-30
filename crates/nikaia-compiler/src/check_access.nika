@@ -472,7 +472,7 @@ fn variants_named(
 	mut out: collections::BTreeSet[String],
 ) sync {
 	match pattern {
-		MatchPattern::Path(path) => a_last_segment(world, path, out),
+		MatchPattern::Path(path, ..) => a_last_segment(world, path, out),
 		MatchPattern::Tuple { path, .. } => a_last_segment(world, path, out),
 		MatchPattern::Named { path, .. } => a_last_segment(world, path, out),
 		MatchPattern::Or(alternatives) => {

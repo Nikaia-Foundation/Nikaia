@@ -213,12 +213,13 @@ pub(crate) fn emit_needs_check_kind(what: &str) -> String { nikaia_std::block::T
 
 pub(crate) fn emit_needs_behind_blocks(rust: &str) -> Vec<i64> {
     let mut found: Vec<i64> = vec![];
-    for (at, line) in nikaia_std::text::text_lines(&rust).enumerate().map(|(at, item)| (at as i64, item)) {
-        let said = line.trim();
+    let lines = nikaia_std::text::text_lines(&rust).collect::<Vec<_>>();
+    for at in 0..lines.len() as i64 {
+        let said = (*unsafe { nikaia_std::proven::read(&lines, (at) as usize) }).trim();
         if !(said.starts_with('}') || said.starts_with(')') || said.starts_with(']')) { continue; }
         let ending = vec![32, 41, 44, 59, 63, 93, 125];
         let more = said.bytes().any(|b| { !ending.contains(&(b as i64)) });
-        if more && said != "} else {" { found.push(at as i64 + 1); }
+        if more && said != "} else {" { found.push(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); }
     }
     found
 }

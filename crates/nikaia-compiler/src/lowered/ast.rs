@@ -391,6 +391,18 @@ impl nikaia_std::block::DeepSize for PatternField {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PatternArguments {
+    pub after: i64,
+    pub types: Vec<Type>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PatternArguments {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.after) + nikaia_std::__nikaia_deep_size!(self.types)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum MatchPattern {
     Otherwise,
@@ -398,16 +410,16 @@ pub enum MatchPattern {
     RestNamed(winnow_grammar::Symbol),
     List(Vec<MatchPattern>),
     Literal(Expr),
-    Path(Vec<winnow_grammar::Symbol>),
-    Tuple { path: Vec<winnow_grammar::Symbol>, parts: Vec<MatchPattern> },
-    Named { path: Vec<winnow_grammar::Symbol>, fields: Vec<PatternField>, rest: bool },
+    Path(Vec<winnow_grammar::Symbol>, Option<PatternArguments>),
+    Tuple { path: Vec<winnow_grammar::Symbol>, args: Option<PatternArguments>, parts: Vec<MatchPattern> },
+    Named { path: Vec<winnow_grammar::Symbol>, args: Option<PatternArguments>, fields: Vec<PatternField>, rest: bool },
     Or(Vec<MatchPattern>),
     Range { start: Expr, end: Expr, inclusive: bool, dots: Option<u32> },
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for MatchPattern {
     fn heap(&self) -> usize {
-        match self { Self::Otherwise => 0, Self::Rest => 0, Self::RestNamed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::List(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Literal(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Path(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Tuple { path, parts } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*parts), Self::Named { path, fields, rest } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*fields) + nikaia_std::__nikaia_deep_size!(*rest), Self::Or(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Range { start, end, inclusive, dots } => nikaia_std::__nikaia_deep_size!(*start) + nikaia_std::__nikaia_deep_size!(*end) + nikaia_std::__nikaia_deep_size!(*inclusive) + nikaia_std::__nikaia_deep_size!(*dots) }
+        match self { Self::Otherwise => 0, Self::Rest => 0, Self::RestNamed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::List(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Literal(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Path(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Tuple { path, args, parts } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*parts), Self::Named { path, args, fields, rest } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*fields) + nikaia_std::__nikaia_deep_size!(*rest), Self::Or(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Range { start, end, inclusive, dots } => nikaia_std::__nikaia_deep_size!(*start) + nikaia_std::__nikaia_deep_size!(*end) + nikaia_std::__nikaia_deep_size!(*inclusive) + nikaia_std::__nikaia_deep_size!(*dots) }
     }
 }
 

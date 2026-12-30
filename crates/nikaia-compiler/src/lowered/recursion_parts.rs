@@ -896,8 +896,8 @@ pub(crate) fn parts_numbered(iter: &Expr, words: &winnow_grammar::InternerContex
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn parts_pattern(walk: &mut PartsWalk, pattern: &MatchPattern, on: &[RecPart], roots: &collections::BTreeSet<i64>, kind: bool, words: &winnow_grammar::InternerContext, env: &mut collections::BTreeMap<String, i64>, bound: &mut collections::BTreeSet<String>) {
     match pattern {
-        MatchPattern::Path(segments) => { if segments.len() == 1 { parts_named(walk, words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return }), on, roots, env, bound); } },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Path(segments, ..) => { if segments.len() == 1 { parts_named(walk, words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return }), on, roots, env, bound); } },
+        MatchPattern::Tuple { path, parts, .. } => {
             let mut inside = parts_within(on, !path.is_empty());
             if kind {
                 let named = words.resolve(match path.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return });
@@ -1204,7 +1204,7 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
                 let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
                 parts_pattern(walk, &arm.pattern, &on, &lent, kind, words, &mut inside, &mut bound);
                 match &arm.pattern {
-                    MatchPattern::Path(segments) => {
+                    MatchPattern::Path(segments, ..) => {
                         if segments.len() == 1 {
                             let found = seen_value(walk, value, quiet, there, env, program, words, facts, own, library, around);
                             ({ let __nikaia_arg1 = unsafe { nikaia_std::proven::sub::<i64>(walk.slots.len() as i64, 1) }; seen_bind(walk, __nikaia_arg1, &found, made) });

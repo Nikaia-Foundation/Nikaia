@@ -387,7 +387,7 @@ fn named_steps_pattern(
 		MatchPattern::RestNamed(name) => {
 			bound.bind(words.resolve(name).clone(), null)
 		},
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			if path.len() == 1 {
 				bound.bind(words.resolve(path[0]).clone(), null)
 			}

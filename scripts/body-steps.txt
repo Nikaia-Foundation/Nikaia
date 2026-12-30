@@ -229,6 +229,7 @@ file check_numbers4.nika tree 18
 file check_numbers5.nika tree 18
 file check_overflow.nika tree 18
 file check_parts.nika tree 21
+file check_pattern_arguments.nika tree 20
 file check_patterns.nika tree 20
 file check_pauses.nika none -
 file check_places.nika tree 22
@@ -402,6 +403,7 @@ file prove_kept.nika none -
 file prove_run.nika none -
 file prove_terms.nika tree 47
 file prove_text.nika none -
+file proven_lowerings.nika none -
 file prover_calls.nika tree 46
 file prover_claims.nika none -
 file prover_loops.nika tree 46
@@ -480,52 +482,11 @@ later view_holders old
 later ways_out old
 limit construct 106
 limit later 11
-limit silent 40
 limit table 483
 limit unproved 135
 limit walk 3
 measured E 2363 of 1098546
 measured L 768 M, 935 M, 1,190 M
-silent Bytes::find_all old
-silent Entry::and_modify old
-silent Entry::or_default old
-silent Entry::or_insert old
-silent Entry::or_insert_with old
-silent Seq::chain old
-silent Seq::cloned old
-silent Seq::enumerate old
-silent Seq::filter old
-silent Seq::filter_map old
-silent Seq::flat_map old
-silent Seq::map old
-silent Seq::rev old
-silent Seq::skip old
-silent Seq::skip_while old
-silent Seq::step_by old
-silent Seq::take old
-silent Seq::take_while old
-silent Seq::zip old
-silent Vec::drain old
-silent collections::BTreeMap::drain old
-silent collections::BTreeMap::entry old
-silent collections::BTreeMap::iter old
-silent collections::BTreeMap::keys old
-silent collections::BTreeMap::values old
-silent collections::BTreeSet::drain old
-silent collections::HashMap::drain old
-silent collections::HashMap::entry old
-silent collections::HashMap::iter old
-silent collections::HashMap::keys old
-silent collections::HashMap::values old
-silent collections::HashSet::drain old
-silent io::byte_lines old
-silent io::byte_lines(within) old
-silent io::bytes old
-silent io::bytes(within) old
-silent io::lines old
-silent io::lines(within) old
-silent rt::handle old
-silent simd::Mask::positions old
 table action_interns old
 table appended_texts old
 table arithmetic old
@@ -549,6 +510,8 @@ table blocked_lambdas old
 table bound_at old
 table bound_calls old
 table box_sites old
+table boxed_calls 36
+table boxed_errors 36
 table boxed_fn_values old
 table boxed_moves old
 table boxed_reads old
@@ -924,6 +887,7 @@ table summed old
 table sure_calls old
 table sync_functions_run_async old
 table take_drains old
+table taken_after_target 40
 table taken_parts old
 table taking_arms old
 table taking_guard_copies old

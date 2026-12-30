@@ -177,7 +177,10 @@ cells are open, and the section of the specification that says so.
   accepts still depends on the input alone.
 * What a call does is its callee's ledger line. A line that does not say what
   a result which can look into something looks into is an error at that
-  function, in `std` as in a program.
+  function, in `std` as in a program. `returns = []` says that it looks into
+  nothing the call was given (the program's fixed text, a reader's own
+  buffer); a parameter handed over counts as what it looks into itself, so a
+  step of a sequence is `from self | f`.
 
 **Not known never counts as harmless**: no reader has a case "anything else".
 

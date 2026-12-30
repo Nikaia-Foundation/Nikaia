@@ -370,7 +370,7 @@ pub(crate) fn code_bound_in(block: &Block, names: &winnow_grammar::InternerConte
                     let from = match code_source(value, names, &code) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     for arm in arms.iter() {
                         match &arm.pattern {
-                            MatchPattern::Path(segments) => { if segments.len() == 1 { code.insert(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), from); } },
+                            MatchPattern::Path(segments, ..) => { if segments.len() == 1 { code.insert(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), from); } },
                             _ => { },
                         }
                     }

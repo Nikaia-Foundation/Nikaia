@@ -1022,7 +1022,7 @@ fn check_handed_written(
 fn check_handed_pattern_names(view: ref ParsedView, pattern: ref MatchPattern) -> Vec[String] sync {
 	let mut out: Vec[String] = []
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				out.push(view.text(segments[0]))
 			}

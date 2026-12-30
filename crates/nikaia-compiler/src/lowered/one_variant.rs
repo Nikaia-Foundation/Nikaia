@@ -506,7 +506,7 @@ pub(crate) fn ov_literal_name(expr: &Expr, words: &winnow_grammar::InternerConte
 // this was written - see `contracts::sync`.
 pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match pat {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             for part in parts.iter_mut() { ov_pattern(&mut *part, id, words, &mut &mut *intern, aliases, enums, found); }
             if !path.is_empty() { ov_widen(&mut *path, id, words, &mut &mut *intern, aliases, enums, found); }
             ov_unalias(&mut *path, words, &mut &mut *intern, aliases);
@@ -516,7 +516,7 @@ pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar
             ov_widen(&mut *path, id, words, &mut &mut *intern, aliases, enums, found);
             ov_unalias(&mut *path, words, &mut &mut *intern, aliases);
         },
-        MatchPattern::Path(path) => {
+        MatchPattern::Path(path, ..) => {
             if path.len() >= 2 {
                 match ov_read(enums, aliases, &ov_texts(words, &path)) {
                     OvReading::One(ref variant, unit) => { if unit { path.push(intern(variant)); } },

@@ -541,6 +541,8 @@ fn function_key(
 		} else {
 			entry.fails_with = throws_of(value, n)
 		}
+	} else if key == "returns" && value.trim() == "[]" {
+		entry.returns_nothing = true
 	} else if key == "returns" {
 		let written = unquoted(value, n)
 		entry.borrows = borrows_of(written, n)

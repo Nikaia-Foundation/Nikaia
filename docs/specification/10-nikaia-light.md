@@ -2049,6 +2049,11 @@ match e {
 }
 ```
 
+A pattern may write the arguments too, after the type's name and one for each
+parameter: `Either[i64, String]::First(n)`, `Page[i64] { n, .. }`. The value's
+type gives them where they are left out; over `error`, code handed in can make
+them part of the question (7.1).
+
 ### 4.5. Collections
 The standard library provides types for groups of values.
 
@@ -4191,6 +4196,38 @@ A `match` over `error` is **complete when it names every type that can arrive**:
 a file hands its failure on as an `io::IoError`. No `throw` in the program
 raised it, so it has no site, and `error.full()` says so; the failures that
 joined it travel with it through every caller that hands it on.
+
+**Where code handed in decides what arrives, an arm writes its error's type
+arguments** ([ADR-generic-enums-v1](adr/adr-generic-enums-v1.md) D9):
+`Mode[E]::Back(_)`, `Slow[E] { n }`, or `Slow[E]` for the whole type. The arm
+takes that type and no other, so with `E` bound to `i64` a `Mode[String]` goes
+to `else`; the bare name is refused there (`NK2737`).
+
+```nika
+pub enum Mode[E] { Back(E), Cut(E) }
+
+impl[E] Error for Mode[E] {
+    fn message(self) -> String { return "no match" }
+}
+
+pub struct In { at: i64 }
+
+pub fn alternative[O, E](mut input: In, rule: fn(mut input: In) -> O sync throws) -> O? sync throws {
+    let start = input.at
+    return rule(input) catch {
+        match error {
+            Mode[E]::Back(_) => {
+                input.at = start
+                null
+            }
+            else => throw error
+        }
+    }
+}
+```
+
+Where the compiler knows the set, the bare name stays and its arguments come
+from the set; one written with arguments is that member alone.
 
 **A `catch` block that begins with an arm is that `match`** ([ADR-catch-1](adr/adr-catch-1.md)):
 `f() catch { regex::Error => { … } else => throw error }` means `f() catch {

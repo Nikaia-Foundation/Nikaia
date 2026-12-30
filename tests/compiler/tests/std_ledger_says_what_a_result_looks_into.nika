@@ -1,0 +1,39 @@
+// Every line of crates/nikaia-std/std.contracts whose result can look into
+// something says into what (#6180, ADR-body-steps-v1 D4): the table of
+// scripts/body-steps.nika counts none that does not. The program then reads
+// what steps of a sequence and a place of a map give back, which look into
+// what they were called on.
+use std::collections
+use std::env
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test, else the one built in the checkout.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn main() throws {
+	let repo = root()
+	let ran = process::command(
+		toolchain(repo),
+		["run", f"{repo}/scripts/body-steps.nika"],
+	).dir(repo).run()
+	for line in ran.stdout.lines() {
+		if line.starts_with("| F.") { println(line) }
+	}
+
+	let names = ["ada", "grace", "barbara"]
+	let long: Vec[ref String] = names.iter().filter(fn(n) { n.bytes.len() > 3 }).skip(1).collect()
+	println(long.join(" "))
+	let mut seen: collections::HashMap[String, i64] = collections::HashMap()
+	seen.insert("ada", 1)
+	for k in seen.keys() { println(k) }
+}

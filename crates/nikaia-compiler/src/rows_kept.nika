@@ -112,6 +112,7 @@ impl RowsTypes {
 			RowType::Open(cell) => {
 				if self.cells.get(cell) != null { throw RowsFault::TypeFilledTwice { type: n } }
 				if self.holds(is, n) { throw RowsFault::TypeInItself { type: n } }
+				if cell < 0 || cell >= self.cells.len() { throw RowsFault::NoSuchType { type: n } }
 				self.cells[cell] = is
 			}
 		}

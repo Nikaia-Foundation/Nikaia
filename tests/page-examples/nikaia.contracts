@@ -107,6 +107,7 @@ signature = "(html: ref String) -> String"
 
 [fn."word"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(stage: i64) -> ref String"

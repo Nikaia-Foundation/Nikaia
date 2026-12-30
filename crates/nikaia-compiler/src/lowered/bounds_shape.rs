@@ -275,7 +275,7 @@ pub(crate) fn once(name: &str, seen: &ShapeSeen) -> bool { nikaia_std::index::or
 
 pub(crate) fn bind_pattern(pattern: &MatchPattern, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     match pattern {
-        MatchPattern::Path(segments) => { bind_all(segments, words, seen); },
+        MatchPattern::Path(segments, ..) => { bind_all(segments, words, seen); },
         MatchPattern::Tuple { parts, .. } => { for p in parts.iter() { bind_pattern(p, words, seen); } },
         MatchPattern::List(parts) => { for p in parts.iter() { bind_pattern(p, words, seen); } },
         MatchPattern::RestNamed(name) => { let name = *name; bind_all(&vec![name], words, seen); },

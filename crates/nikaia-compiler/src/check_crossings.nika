@@ -290,7 +290,7 @@ fn check_crossings_error_arms(
 fn check_crossings_reaches_timed_out(world: ref CheckWorld, pattern: ref MatchPattern) -> bool {
 	match pattern {
 		MatchPattern::Otherwise => return true,
-		MatchPattern::Path(parts) => {
+		MatchPattern::Path(parts, ..) => {
 			let count = parts.len() as i64
 			if count == 1 {
 				return true

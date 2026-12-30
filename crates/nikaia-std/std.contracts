@@ -36,6 +36,13 @@
 # what makes the column worth having: a caller that had to assume the worst
 # about `str::len` would have to own everything it ever passes.
 #
+# **A result that can look into something says into what** (ADR-body-steps-v1
+# D4): `returns = "from self"`, or `ref(self)` in the signature. A parameter
+# handed over whole counts as what it looks into itself: a step of a sequence is
+# `from self | f`, since it goes on over the sequence and holds the lambda.
+# `returns = []` says that it looks into nothing the call was given, and only
+# such a line says so: no line means that nobody has said it.
+#
 # **Present, `sync` says which kind of promise it is** (ADR-288). `sync = true`
 # is one the source made and the compiler checked; `sync = "inferred"` is one
 # the body implies, derived from the calls it makes. A caller uses them
@@ -942,6 +949,7 @@ pub = false
 panics = false
 sync = true
 touches = []
+returns = []
 signature = "() -> ref rt::Runtime"
 
 # One line naming what started and how, for `--runtime`. `std`'s own (#2304).
@@ -1054,6 +1062,7 @@ iterates = "stream"
 step_throws = ["io::IoError"]
 resumes = ["io::IoError::NotText"]
 touches = ["stdin write"]
+returns = []
 signature = "(; numbered: bool = true) -> Seq[ref String] pauses throws"
 
 # Standard input, one line at a time, **as bytes** (Part III 17.1,
@@ -1081,6 +1090,7 @@ provenance = "untrusted"
 step_throws = ["io::IoError", "io::LineTooLong"]
 resumes = ["io::LineTooLong"]
 touches = ["stdin write"]
+returns = []
 signature = "(; line_cap: i64 = 1048576) -> Seq[io::ByteLine] pauses throws"
 
 # Standard input in chunks as they arrive (Part III 17.1, ADR-019 D1, #3457),
@@ -1100,6 +1110,7 @@ sync = true
 provenance = "untrusted"
 step_throws = ["io::IoError"]
 touches = ["stdin write"]
+returns = []
 signature = "() -> Seq[Bytes] throws"
 
 # **The walks of standard input with a deadline per step**
@@ -1117,6 +1128,7 @@ iterates = "stream"
 step_throws = ["io::IoError", "task::TimedOut"]
 resumes = ["io::IoError::NotText", "task::TimedOut"]
 touches = ["stdin write"]
+returns = []
 signature = "(within: time::Duration; numbered: bool = true) -> Seq[ref String] pauses throws"
 
 [fn."io::byte_lines(within)"]
@@ -1126,6 +1138,7 @@ provenance = "untrusted"
 step_throws = ["io::IoError", "task::TimedOut", "io::LineTooLong"]
 resumes = ["task::TimedOut", "io::LineTooLong"]
 touches = ["stdin write"]
+returns = []
 signature = "(within: time::Duration; line_cap: i64 = 1048576) -> Seq[io::ByteLine] pauses throws"
 
 [fn."io::bytes(within)"]
@@ -1139,6 +1152,7 @@ step_throws = ["io::IoError", "task::TimedOut"]
 throws_sum = ["io::IoError", "task::TimedOut"]
 resumes = ["task::TimedOut"]
 touches = ["stdin write"]
+returns = []
 signature = "(within: time::Duration) -> Seq[Bytes] throws"
 
 # The whole of standard input, as text.
@@ -4076,6 +4090,7 @@ panics = false
 sync = true
 touches = []
 keeps = ["key"]
+returns = "from self"
 signature = "[K, V](mut self: ref collections::HashMap[K, V], key: ?) -> Entry[V]"
 
 # Take every entry out of the map, keeping it.
@@ -4149,7 +4164,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[ref K] sync sized"
+signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[ref(self) K] sync sized"
 
 # How many pairs the map holds.
 [fn."collections::HashMap::len"]
@@ -4451,6 +4466,7 @@ panics = false
 sync = true
 touches = []
 keeps = ["key"]
+returns = "from self"
 signature = "[K, V](mut self: ref collections::BTreeMap[K, V], key: ?) -> Entry[V]"
 
 # What this key names, or nothing where the key is not there.
@@ -4506,7 +4522,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[ref K] sync sized"
+signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[ref(self) K] sync sized"
 
 # The values, one at a time, in the order of their keys.
 [fn."collections::BTreeMap::values"]
@@ -4514,7 +4530,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[ref V] sync sized"
+signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[ref(self) V] sync sized"
 
 # The pairs, one at a time, lent, in the order of their keys.
 [fn."collections::BTreeMap::iter"]
@@ -4522,7 +4538,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[(ref K, ref V)] sync sized"
+signature = "[K, V](self: ref collections::BTreeMap[K, V]) -> Seq[(ref(self) K, ref(self) V)] sync sized"
 
 # How many pairs the map holds.
 [fn."collections::BTreeMap::len"]
@@ -4630,7 +4646,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[ref V] sync sized"
+signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[ref(self) V] sync sized"
 
 # The pairs, one at a time, lent: the order is the map's, which is none, as
 # `keys`'s.
@@ -4639,7 +4655,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[(ref K, ref V)] sync sized"
+signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[(ref(self) K, ref(self) V)] sync sized"
 
 # Runs the lambda it is given, so what it does is what the lambda does - which
 # is what `sync(f)` says (ADR-288). Sound because the lambda runs *during* the
@@ -4653,6 +4669,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 # No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
+returns = "from self"
 signature = "[V](self: Entry[V], f: fn(ref V)) -> Entry[V]"
 
 # The value that is there, putting this one in first where there is none.
@@ -4664,7 +4681,7 @@ panics = false
 sync = true
 touches = []
 keeps = ["value"]
-signature = "[V](self: Entry[V], value: V) -> ref V"
+signature = "[V](self: Entry[V], value: V) -> ref(self) V"
 
 # Also runs its lambda, before it returns.
 # The same as `or_insert`, with the value built only where one is needed.
@@ -4675,7 +4692,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 # No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
-signature = "[V](self: Entry[V], f: fn() -> V) -> ref V"
+signature = "[V](self: Entry[V], f: fn() -> V) -> ref(self) V"
 
 # The same as `or_insert_with(fn { V() })`: the value that is there, putting in
 # first the one `V()` makes where there is none ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D10).
@@ -4689,7 +4706,7 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "[V](self: Entry[V]) -> ref V"
+signature = "[V](self: Entry[V]) -> ref(self) V"
 
 # `Shared[T]` is the type several parts of a program own at once (Part I 6.2).
 # It is here rather than inferred for the reason the whole of this section is
@@ -5181,6 +5198,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: Vec[T]) -> Seq[T] sync ends sized"
 
 # The pairs, one at a time, **taken out** of the map.
@@ -5193,6 +5211,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[K, V](self: collections::HashMap[K, V]) -> Seq[(K, V)] sync sized"
 
 # The same for a `BTreeMap`, in key order (ADR-386).
@@ -5201,6 +5220,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[K, V](self: collections::BTreeMap[K, V]) -> Seq[(K, V)] sync ends sized"
 
 # The elements, one at a time, **taken out** of the set (ADR-386).
@@ -5209,6 +5229,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: collections::HashSet[T]) -> Seq[T] sync sized"
 
 # The same for a `BTreeSet`, in order (ADR-386).
@@ -5217,6 +5238,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: collections::BTreeSet[T]) -> Seq[T] sync ends sized"
 
 # --- What is produced step by step, and what walks it ------------------------
@@ -5321,6 +5343,7 @@ panics = false
 sync = "sync(f)"
 throws = "throws(f)"
 touches = []
+returns = "from self | f"
 signature = "[T, U](self: Seq[T], f: fn(T) -> U) -> Seq[U] ends sized"
 
 # A copy of each element, the program's own ([ADR-collections-v4](../../docs/specification/adr/adr-collections-v4.md) D11):
@@ -5334,6 +5357,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: Seq[T]) -> Seq[T] ends sized"
 
 # Only the elements the function says yes to.
@@ -5348,6 +5372,7 @@ throws = "throws(f)"
 touches = []
 # The element type survives a filter. Its function says yes or no: a function
 # type without a result would hand back nothing (#1395).
+returns = "from self | f"
 signature = "[T](self: Seq[T], f: fn(T) -> bool) -> Seq[T] ends"
 
 # --- Reductions and searches over a sequence (self-hosting, LANGUAGE).
@@ -5392,6 +5417,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 touches = []
+returns = "from self | f"
 signature = "[T, U](self: Seq[T], f: fn(T) -> (U?)) -> Seq[U] ends"
 
 # The first value the function gives that is not `null`, or nothing; it stops
@@ -5409,6 +5435,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 touches = []
+returns = "from self | f"
 signature = "[T](self: Seq[T], f: fn(T) -> bool) -> Seq[T] ends"
 
 # The elements from the first one the function says no to.
@@ -5417,6 +5444,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 touches = []
+returns = "from self | f"
 signature = "[T](self: Seq[T], f: fn(T) -> bool) -> Seq[T] ends"
 
 # The last element, or nothing where the sequence is empty. It walks all of it.
@@ -5475,6 +5503,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 touches = []
+returns = "from self | f"
 signature = "[T, U](self: Seq[T], f: fn(T) -> Vec[U]) -> Seq[U]"
 
 # The elements added up; `0` for an empty sequence.
@@ -5516,6 +5545,7 @@ panics = false
 sync = true
 touches = []
 # `ends` on the receiver is the demand: `io::lines().rev()` is `NK2703`.
+returns = "from self"
 signature = "[T](self: Seq[T] ends) -> Seq[T] ends sized"
 
 # Each item with its position, counted from 0, as an `i64`.
@@ -5524,6 +5554,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self"
 signature = "[T](self: Seq[T]) -> Seq[(i64, T)] sync ends sized"
 
 # The items, then the other walk's.
@@ -5532,6 +5563,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+returns = "from self | other"
 signature = "[T](self: Seq[T], other: Seq[T]) -> Seq[T] sync sized"
 
 # One value made of all the items: the lambda is handed what was made so far
@@ -5550,6 +5582,7 @@ panics = false
 sync = true
 touches = []
 ends_by_length = true
+returns = "from self | other"
 signature = "[T, U](self: Seq[T], other: Seq[U]) -> Seq[(T, U)] ends sized"
 
 # The first `n` elements, or all of them where there are fewer.
@@ -5559,6 +5592,7 @@ panics = false
 sync = true
 touches = []
 ends_by_length = true
+returns = "from self"
 signature = "[T](self: Seq[T], n: i64) -> Seq[T] ends sized"
 
 # Everything after the first `n` elements.
@@ -5568,6 +5602,7 @@ panics = false
 sync = true
 touches = []
 ends_by_length = true
+returns = "from self"
 signature = "[T](self: Seq[T], n: i64) -> Seq[T] ends sized"
 
 # The first element, and then every `step`-th after it.
@@ -5579,6 +5614,7 @@ panics = true
 sync = true
 touches = []
 ends_by_length = true
+returns = "from self"
 signature = "[T](self: Seq[T], step: i64) -> Seq[T] ends sized"
 
 # **The list's elements on every core at once** (Part II 12.6,
@@ -9811,6 +9847,7 @@ sync = true
 touches = []
 consumers = ["count", "nth", "last"]
 ensures_each = ["from <= item", "item < self.len()", "turn <= item"]
+returns = "from self"
 signature = "(ref self, set: bytes::ByteSet; from: i64 = 0, scan: bytes::Scan = bytes::Scan::ByBlock) -> Seq[i64] sync"
 
 # How `find_all` goes from one hit to the next (ADR-375 D6): by block, or
@@ -10836,6 +10873,7 @@ panics = false
 sync = true
 touches = []
 ensures_each = ["0 <= item", "item < 64"]
+returns = []
 signature = "(self) -> Seq[i64] sync"
 
 # How many lanes hold.

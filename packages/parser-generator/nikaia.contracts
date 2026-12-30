@@ -2051,6 +2051,7 @@ signature = "(attr: ref Vec[Tok]) -> Vec[Tok]"
 
 [fn."attr_help"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"
@@ -2185,6 +2186,7 @@ signature = "() -> Vec[BuiltIn]"
 
 [fn."byte_builtin"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"
@@ -2213,6 +2215,7 @@ signature = "(lit: ref Tok) -> i64?"
 
 [fn."bytes_builtin"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"
@@ -3842,6 +3845,7 @@ signature = "(bs: Bytes, k: i64, end: i64) -> i64"
 
 [fn."opening"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(c: u8) -> ref String"

@@ -170,7 +170,7 @@ fn ld_columns(ledger: ref Ledger) -> Vec[String] {
 	for (_, contract) in ledger.functions {
 		let borrows = contract.borrows.join("\n")
 		let stores = contract.stores.join("\n")
-		out.push(f"{borrows} | {contract.returns} | {stores}")
+		out.push(f"{borrows} | {contract.returns} | {contract.returns_nothing} | {stores}")
 	}
 	return out
 }
@@ -203,6 +203,7 @@ fn write_result_sources(
 				let mut contract = ledger.functions[source.key] ?? continue
 				contract.borrows = source.borrows
 				contract.returns = source.returns
+				contract.returns_nothing = source.nothing
 			}
 			for kept in stored(unit, ledger, shared) {
 				fresh.insert(kept.key, kept.stores)

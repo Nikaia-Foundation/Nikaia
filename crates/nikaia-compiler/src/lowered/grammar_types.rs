@@ -1710,6 +1710,7 @@ pub(crate) fn grammar_types_walk_expr(expr: &mut Expr, words: &winnow_grammar::I
             let value = nikaia_std::boxed::open(value);
             grammar_types_walk_expr(&mut *value, words, &mut &mut *intern, walk);
             for arm in arms.iter_mut() {
+                if walk.putting { grammar_types_put_in_pattern(&mut (*arm).pattern, words, &walk); }
                 grammar_types_walk_maybe(&mut (*arm).guard, words, &mut &mut *intern, walk);
                 grammar_types_walk_expr(&mut (*arm).body, words, &mut &mut *intern, walk);
             }
@@ -1740,6 +1741,31 @@ pub(crate) fn grammar_types_visit_stmt(stmt: &mut Stmt, words: &winnow_grammar::
 }
 
 pub(crate) fn grammar_types_put_written(ty: &mut Option<Type>, bound: &collections::BTreeMap<String, Type>, words: &winnow_grammar::InternerContext) { if ty.is_some() { *ty = Some(grammar_types_put(ty.as_ref().unwrap(), bound, words)); } }
+
+pub(crate) fn grammar_types_put_in_pattern(pattern: &mut MatchPattern, words: &winnow_grammar::InternerContext, walk: &GrammarTypesWalk) {
+    match pattern {
+        MatchPattern::Path(_, args) => { grammar_types_put_in_arguments(&mut *args, words, walk); },
+        MatchPattern::Tuple { args, parts, .. } => {
+            grammar_types_put_in_arguments(&mut *args, words, walk);
+            for part in parts.iter_mut() { grammar_types_put_in_pattern(&mut *part, words, walk); }
+        },
+        MatchPattern::Named { args, fields, .. } => {
+            grammar_types_put_in_arguments(&mut *args, words, walk);
+            for field in fields.iter_mut() { grammar_types_put_in_pattern(&mut (*field).pat, words, walk); }
+        },
+        MatchPattern::List(parts) => { for part in parts.iter_mut() { grammar_types_put_in_pattern(&mut *part, words, walk); } },
+        MatchPattern::Or(parts) => { for part in parts.iter_mut() { grammar_types_put_in_pattern(&mut *part, words, walk); } },
+        _ => { },
+    }
+}
+
+pub(crate) fn grammar_types_put_in_arguments(args: &mut Option<PatternArguments>, words: &winnow_grammar::InternerContext, walk: &GrammarTypesWalk) {
+    let written: PatternArguments = match match args.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    *args = Some(PatternArguments { after: written.after, types: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match written.types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |ty| { grammar_types_put(ty, &walk.bound, words) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) });
+}
 
 pub(crate) fn grammar_types_put_in(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &GrammarTypesWalk) {
     match expr {

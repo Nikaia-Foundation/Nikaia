@@ -253,7 +253,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_pattern_naming_a_member_a_type_does_not_have(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span) {
         match pattern {
-            MatchPattern::Path(path) => {
+            MatchPattern::Path(path, ..) => {
                 self.a_path_in_a_pattern(world, path, span);
                 self.a_variant_pattern_with_other_parts(world, path, 0, span);
             },
@@ -262,7 +262,7 @@ impl CheckState {
                 if !fields.is_empty() { self.a_pattern_of_the_other_shape(world, path, false, span); }
                 for field in fields.iter() { self.a_pattern_naming_a_member_a_type_does_not_have(world, &field.pat, span); }
             },
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 self.a_path_in_a_pattern(world, path, span);
                 if self.a_pattern_of_the_other_shape(world, path, true, span) { return; }
                 if parts_hold_a_rest(parts) { self.a_rest_pattern(world, path, parts, span); } else { self.a_variant_pattern_with_other_parts(world, path, parts.len() as i64, span); }

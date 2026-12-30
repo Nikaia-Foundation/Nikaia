@@ -555,7 +555,7 @@ pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_
     #[allow(unused_mut)] let mut takes: Vec<(i64, i64, String)> = vec![];
     let mut kept = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut takes = takes;
     match &arm.pattern {
-        MatchPattern::Tuple { path, parts: written } => {
+        MatchPattern::Tuple { path, parts: written, .. } => {
             let boxes = rebuild_own_parts_at(&world.here, tree, path);
             for at in 0..written.len() as i64 {
                 let part = unsafe { nikaia_std::proven::read(&written, (at) as usize) };
@@ -572,7 +572,7 @@ pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_
                 }
                 let part = unsafe { nikaia_std::proven::read(&written, (at) as usize) };
                 let name = __keep_frame.put(match part {
-                    MatchPattern::Path(one) => if one.len() == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) } else { String::from("") },
+                    MatchPattern::Path(one, ..) => if one.len() == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) } else { String::from("") },
                     _ => String::from(""),
                 });
                 if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("")) {
@@ -594,7 +594,7 @@ pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_
                 for (node, callee) in rebuild_handed_on(&state, world, places, key, &exprs, name) { if rebuild_last(world.words, &arm.body, node, name) > 0 { takes.push((node, at, callee)); } }
             }
         },
-        MatchPattern::Path(one) => {
+        MatchPattern::Path(one, ..) => {
             let own = rebuild_own_fields(&world.here, tree);
             let node = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0); #[allow(clippy::redundant_locals)] let own = own;
             if moved || own.is_empty() || !rebuild_only_fields(world.words, &exprs, &node) {
@@ -1065,7 +1065,7 @@ impl EmitState {
     pub(crate) fn emit_owned_arm<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arm: &MatchArm, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let used = match self.facts.tree_arms.get(&node_key(&arm.body)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         match &arm.pattern {
-            MatchPattern::Path(one) => {
+            MatchPattern::Path(one, ..) => {
                 let node = emit_text(world, match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) });
                 self.emit_owned_node(world, walk, out, host, value, &node, arm, depth, flow, scope)?;
                 return Ok(());
@@ -1083,7 +1083,7 @@ impl EmitState {
         let mut taken = EmitOut::empty();
         let mut views: String = String::from("");
         match &arm.pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 taken.push(&emit_match_path(world, path));
                 taken.push("(");
                 let mut nest: i64 = 0;
@@ -1100,7 +1100,7 @@ impl EmitState {
                     }
                     if !used.contains(&at) { nest = self.emit_core_pattern_written(world, walk, &mut taken, host, part, false, -1, true, nest, depth, flow, scope)?; }
                     match part {
-                        MatchPattern::Path(one) => {
+                        MatchPattern::Path(one, ..) => {
                             if one.len() == 1 {
                                 let name = emit_text(world, *unsafe { nikaia_std::proven::read(&one, (0) as usize) });
                                 let from = if used.contains(&at) { held } else { nikaia_std::block::Text::from(name.to_string()) };
@@ -1148,7 +1148,7 @@ impl EmitState {
         let mut lead: String = String::from("");
         let mut looked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         match &arm.pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 out.push(&emit_match_path(world, path));
                 out.push("(");
                 for at in 0..parts.len() as i64 {
@@ -1171,7 +1171,7 @@ impl EmitState {
                     }
                     let mut name: String = String::from("");
                     match part {
-                        MatchPattern::Path(one) => { name = emit_text(world, match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => continue }); },
+                        MatchPattern::Path(one, ..) => { name = emit_text(world, match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => continue }); },
                         _ => { },
                     }
                     let lent = nikaia_std::index::or(match self.facts.lent_bindings.get(&body) {

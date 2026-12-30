@@ -1170,6 +1170,10 @@ pub struct CheckMethodCalls {
 	/// `Bytes` for `extend`, which only its type tells from a list, so the
 	/// walk of `keeps.nika` is told here.
 	pub lent_bytes: collections::BTreeSet[i64],
+	/// **Whether a pattern over `error` names one of its own type parameters**
+	/// (ADR-generic-enums-v1 D9), `Mode[E]::Back(_)`: which error that is, each
+	/// call says, so the code handed in has no set for all of them.
+	pub catches_its_own: bool,
 }
 
 /// **One call of a name that holds code**: whether the code's type lets it
@@ -1197,6 +1201,7 @@ impl CheckMethodCalls {
 			joined: collections::BTreeSet(),
 			unchecked_pointer: false,
 			lent_bytes: collections::BTreeSet(),
+			catches_its_own: false,
 		}
 	}
 }

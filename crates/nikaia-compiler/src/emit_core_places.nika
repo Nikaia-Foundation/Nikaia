@@ -1183,9 +1183,9 @@ impl EmitState {
 			out.push("(*")
 			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
-				out.push("nikaia_std::proven::slot(&mut *")
+				out.push(f"{proven_call(ProvenOp::Slot)}(&mut *")
 			} else {
-				out.push("nikaia_std::proven::slot(&mut ")
+				out.push(f"{proven_call(ProvenOp::Slot)}(&mut ")
 			}
 			self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
 			out.push(", (")

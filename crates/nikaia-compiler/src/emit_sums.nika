@@ -1202,6 +1202,8 @@ fn sum_formed(
 /// - the ones its set names, where its channel is the box,
 /// - the ones the code in it that fails through a function value names
 ///   (`boxed_errors`, `boxed_calls`),
+/// - the ones of an error a pattern takes out of the box again
+///   (`boxed_errors`, ADR-generic-enums-v1 D9),
 /// - the ones it binds a callee's to, to a fixed point (`weighed_through`).
 pub fn boxes_record(
 	mut ledger: Ledger,
