@@ -3313,6 +3313,39 @@ mod reuse_report_lowered {
 pub use reuse_report_lowered::*;
 
 #[allow(unsafe_code)]
+mod rows_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows.rs");
+}
+#[allow(unused_imports)]
+pub use rows_lowered::*;
+
+#[allow(unsafe_code)]
+mod rows_cells_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_cells.rs");
+}
+#[allow(unused_imports)]
+pub use rows_cells_lowered::*;
+
+#[allow(unsafe_code)]
+mod rows_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_kept.rs");
+}
+#[allow(unused_imports)]
+pub use rows_kept_lowered::*;
+
+#[allow(unsafe_code)]
 mod rust_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4683,6 +4716,18 @@ pub mod reuse_report {
     #[allow(unused_imports)]
     pub use super::{reuse_report};
 }
+pub mod rows {
+    #[allow(unused_imports)]
+    pub use super::{RowKind, Row, Rows, RowsFault};
+}
+pub mod rows_cells {
+    #[allow(unused_imports)]
+    pub use super::{RowCell, RowPass, RowsPass, rows_passes, rows_passes_fault, RowsColumn, RowMeans, RowHow, RowEnd, RowTurn, RowsCells};
+}
+pub mod rows_kept {
+    #[allow(unused_imports)]
+    pub use super::{RowsTexts, RowType, RowsTypes};
+}
 pub mod rust {
     #[allow(unused_imports)]
     pub use super::{Part, Fun, Rec, Group, RustItem, Found, Called, Rust, file};
@@ -4888,6 +4933,9 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(project_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(proofs_answers_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(prove_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_cells_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(specbook_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4943,4 +4991,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f615247b5a2c954b4de9914320f75ee63164fcac6bbada343512dd8aa9afa706";
+pub const LOWERED_DIGEST: &str = "9a42e3999c45b9a7439129d5c2aeb085d4e16502462f3c1fa184ea433da5eac1";
