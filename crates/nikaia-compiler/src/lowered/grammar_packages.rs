@@ -69,6 +69,14 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
                 let mut copy = grammar_types_offered_only(def, words);
                 copy.name = intern(&grammar_packages_copied(package, &called));
                 copy.public = false;
+                if copy.output.is_some() {
+                    let mut output = match match copy.output.as_ref() {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    grammar_packages_type(&mut output.node, words, &mut *intern, &mut walk);
+                    copy.output = Some(output);
+                }
                 for rule in copy.rules.iter_mut() { grammar_packages_rule(&mut *rule, words, &mut *intern, &mut walk); }
                 let mut kept = item.clone();
                 kept.node = Item::Grammar(copy);
@@ -198,7 +206,7 @@ pub(crate) fn grammar_packages_third(path: &[winnow_grammar::Symbol], thirds: &c
     }
 }
 
-pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     if path.is_empty() { return; }
     let head = *unsafe { nikaia_std::proven::read(&path, (0) as usize) };
     if !walk.theirs(head, words) {

@@ -354,7 +354,7 @@ impl nikaia_std::block::DeepSize for PublishedEnsures {
 }
 
 #[inline(always)]
-pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerContext, ledger: &Ledger, reads_back: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> bool) -> Option<PublishedEnsures> {
+pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerContext, ledger: &Ledger, reads_back: impl ::core::ops::FnOnce(&str, &collections::BTreeSet<String>) -> bool) -> Option<PublishedEnsures> {
     let (name, receiver, args, config, ret_type, body) = match item {
         Item::Fn { name, receiver, args, config, ret_type, body, .. } => { let name = *name; (name, receiver, &(args)[..], &(config)[..], ret_type, body) },
         _ => return None,
@@ -887,7 +887,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     attribute_values(ledger, units, library, &mut |unit, ty, argument| { host.computed_literal(unit, "an attribute's argument", argument, ty, &known) });
 }
 
-pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) { write_result_sources(ledger, units, &mut |own| { host.result_package(own) }, &mut |unit, own, package| { host.result_sources(unit, own, package) }, &mut |unit, own, package| { host.places_stored(unit, own, package) }); }
+pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) { write_result_sources(ledger, units, |own| { host.result_package(own) }, &mut |unit, own, package| { host.result_sources(unit, own, package) }, &mut |unit, own, package| { host.places_stored(unit, own, package) }); }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnitPreconditions {
@@ -944,7 +944,7 @@ pub(crate) fn ledger_requires_set(ledger: &mut Ledger, key: &str, requires: Vec<
 pub(crate) fn ledger_expression_ensures<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], host: &H) {
     for view in units.iter() {
         for item in view.items.iter() {
-            let published = match expression_ensures(&item.node, view.words, &ledger, &mut |condition, readable| { host.reads_back(condition, readable) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let published = match expression_ensures(&item.node, view.words, &ledger, |condition, readable| { host.reads_back(condition, readable) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&published.key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             contract.ensures = vec![published.condition];
             contract.from = vec![String::from("return")];

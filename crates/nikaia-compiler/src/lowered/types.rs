@@ -331,6 +331,13 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
             }
         },
         Item::Grammar(def) => {
+            match &def.output {
+                Some(output) => {
+                    written_at(names, &output.node, known, false, &output.span, out);
+                    widths_written(names, &output.node, false, &output.span, out);
+                },
+                None => { },
+            }
             for rule in def.rules.iter() {
                 let mut here = known.copy_owned();
                 for parameter in rule.generics.iter() { here.insert(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); }

@@ -479,6 +479,7 @@ pub struct FnArg {
     pub mutable: bool,
     pub is_ref: bool,
     pub keep: bool,
+    pub once: bool,
     pub is_comptime: bool,
     pub maybe_comptime: bool,
     pub from_param: Option<winnow_grammar::Symbol>,
@@ -488,7 +489,7 @@ pub struct FnArg {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for FnArg {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.mutable) + nikaia_std::__nikaia_deep_size!(self.is_ref) + nikaia_std::__nikaia_deep_size!(self.keep) + nikaia_std::__nikaia_deep_size!(self.is_comptime) + nikaia_std::__nikaia_deep_size!(self.maybe_comptime) + nikaia_std::__nikaia_deep_size!(self.from_param) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.attributes)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.mutable) + nikaia_std::__nikaia_deep_size!(self.is_ref) + nikaia_std::__nikaia_deep_size!(self.keep) + nikaia_std::__nikaia_deep_size!(self.once) + nikaia_std::__nikaia_deep_size!(self.is_comptime) + nikaia_std::__nikaia_deep_size!(self.maybe_comptime) + nikaia_std::__nikaia_deep_size!(self.from_param) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.attributes)
     }
 }
 
@@ -622,6 +623,7 @@ impl BinaryOp {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrammarDef {
     pub name: winnow_grammar::Symbol,
+    pub output: Option<Spanned<Type>>,
     pub rules: Vec<GrammarRule>,
     pub public: bool,
     pub closed: Vec<winnow_grammar::Symbol>,
@@ -629,7 +631,7 @@ pub struct GrammarDef {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for GrammarDef {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.closed)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.output) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.closed)
     }
 }
 

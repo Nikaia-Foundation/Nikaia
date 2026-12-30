@@ -110,11 +110,13 @@ grammar ParserGrammar {
 	rule KW_UNSAFE = "unsafe" not(ident) -> { }
 	rule KW_REF = "ref" not(ident) -> { }
 	rule KW_KEEP = "keep" not(ident) -> { }
+	rule KW_ONCE = "once" not(ident) -> { }
 	rule KW_OPAQUE = "opaque" not(ident) -> { }
 	rule KW_TYPE = "type" not(ident) -> { }
 	rule KW_RELEASED = "released" not(ident) -> { }
 	rule KW_BY = "by" not(ident) -> { }
 	rule KW_OF = "of" not(ident) -> { }
+	rule KW_OUTPUT = "output" not(ident) -> { }
 	rule KW_LEN = "len" not(ident) -> { }
 	rule KW_GROWN = "grown" not(ident) -> { }
 	rule KW_LIBRARY = "library" not(ident) -> { }
@@ -186,7 +188,7 @@ grammar ParserGrammar {
 
 	rule G_BUILTIN_WORD =
 		("until" | "text" | "bytes" | "peek" | "not" | "list" | "dec" | "span"
-				| "count" | "recover" | "paren" | "fail" | "intern") not(ident) -> { }
+				| "count" | "recover" | "paren" | "fail" | "intern" | "output") not(ident) -> { }
 
 	// ---- literals (Part I 2.2 to 2.5) -----------------------------------
 
@@ -980,6 +982,15 @@ grammar ParserGrammar {
 
 	rule fn_arg_def_tail -> FnArg = "," arg:fn_arg_def -> { arg }
 
+	// `keep` and `once` before a parameter's name (ADR-lambdas-v2 D6), neither
+	// a reserved word. Both together are read, so that the checker can say why
+	// they do not go together.
+	rule param_mark -> (bool, bool) =
+		KW_KEEP KW_ONCE peek(NAME) -> { (true, true) }
+		| KW_ONCE KW_KEEP peek(NAME) -> { (true, true) }
+		| KW_KEEP -> { (true, false) }
+		| KW_ONCE -> { (false, true) }
+
 	// `keep item: Item` (ADR-views-v5 D2), `comptime? n` (ADR-specialization-1
 	// D1), `comptime n` (ADR-333 D3), `ref stmt: T`, a C
 	// declaration's claim that the call only reads (ADR-c-boundary-v2 D20, the
@@ -988,13 +999,14 @@ grammar ParserGrammar {
 	// slot has the empty name no program can write. `keep` is no reserved word
 	// (D13).
 	rule fn_arg_def -> FnArg =
-		range:span(attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref) -> {
+		range:span(attributes:attribute* mark:param_mark name:NAME ":" ty:type_ref) -> {
 			FnArg {
 				name: name,
 				ty: ty,
 				mutable: false,
 				is_ref: false,
-				keep: true,
+				keep: mark.0,
+				once: mark.1,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1009,6 +1021,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: true,
 				from_param: null,
@@ -1023,6 +1036,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: true,
 				maybe_comptime: false,
 				from_param: null,
@@ -1037,6 +1051,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: true,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1052,6 +1067,7 @@ grammar ParserGrammar {
 				mutable: mutable != null,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: from_param,
@@ -1066,6 +1082,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1080,6 +1097,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1094,6 +1112,7 @@ grammar ParserGrammar {
 				mutable: false,
 				is_ref: false,
 				keep: false,
+				once: false,
 				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
@@ -1120,12 +1139,30 @@ grammar ParserGrammar {
 	// ---- grammars (Part II 10) ---------------------------------------------
 
 	rule grammar_item -> Item =
-		KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
-			Item::Grammar(GrammarDef { name: name, rules: rules, public: true, closed: [] })
+		KW_PUB KW_GRAMMAR name:NAME "{" output:grammar_output? rules:grammar_rule* "}" -> {
+			Item::Grammar(GrammarDef {
+				name: name,
+				output: output,
+				rules: rules,
+				public: true,
+				closed: [],
+			})
 		}
-		| KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
-			Item::Grammar(GrammarDef { name: name, rules: rules, public: false, closed: [] })
+		| KW_GRAMMAR name:NAME "{" output:grammar_output? rules:grammar_rule* "}" -> {
+			Item::Grammar(GrammarDef {
+				name: name,
+				output: output,
+				rules: rules,
+				public: false,
+				closed: [],
+			})
 		}
+
+	// `output Row`, first in the grammar: what its actions write
+	// (ADR-grammar-syntax-v1 D23).
+	rule grammar_output -> Spanned[Type] = range:span(KW_OUTPUT => ty:type_ref) -> {
+		Spanned(ty, pg_span(range))
+	}
 
 	// A rule is not `pub` on its own (ADR-grammar-syntax-v1 D6), only an entry
 	// streams (ADR-grammar-typed-read-v2 D7), and a rule takes values as a

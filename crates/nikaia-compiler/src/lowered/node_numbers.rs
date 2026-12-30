@@ -259,7 +259,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
                 let config = numbers_config_params(rule.config, st);
                 rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, is_main: rule.is_main, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics, copied_for: rule.copied_for, unread: rule.unread });
             }
-            return Item::Grammar(GrammarDef { name: def.name, rules, public: def.public, closed: def.closed });
+            return Item::Grammar(GrammarDef { name: def.name, output: def.output, rules, public: def.public, closed: def.closed });
         },
         Item::Comptime { name, ty, value, public, bounds } => {
             let value2 = numbers_expr(value, st);
@@ -290,7 +290,7 @@ pub(crate) fn numbers_fn_args(args: Vec<FnArg>, st: &mut NodeNumbersState) -> Ve
     let mut out: Vec<FnArg> = vec![];
     for a in args.into_iter() {
         let attributes = numbers_attributes(a.attributes, st);
-        out.push(FnArg { name: a.name, ty: numbers_type(a.ty, &st), mutable: a.mutable, is_ref: a.is_ref, keep: a.keep, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
+        out.push(FnArg { name: a.name, ty: numbers_type(a.ty, &st), mutable: a.mutable, is_ref: a.is_ref, keep: a.keep, once: a.once, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
     }
     out
 }

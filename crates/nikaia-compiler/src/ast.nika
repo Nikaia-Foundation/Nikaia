@@ -1451,6 +1451,11 @@ pub struct FnArg {
 	/// check holds it against what the keep inference decides
 	/// (`check_keep_marks.nika`).
 	pub keep: bool,
+	/// `once body: fn() -> R`: every impl of this trait method runs the code
+	/// at most once
+	/// ([ADR-lambdas-v2](../../../docs/specification/adr/adr-lambdas-v2.md) D6).
+	/// Written anywhere else it is `NK2739`: a body says it itself.
+	pub once: bool,
 	/// `comptime n: i64`: the argument is a build-time value, held to what a
 	/// `comptime` binding's initialiser is held to, and the function is
 	/// emitted once per value a call hands it
@@ -1588,6 +1593,10 @@ impl BinaryOp {
 /// `grammar Measurements { ... }`
 pub struct GrammarDef {
 	pub name: winnow_grammar::Symbol,
+	/// `output Row`: the type of what `append(item)` writes in an action and
+	/// `output(p)` yields a list of (ADR-grammar-syntax-v1 D23), at its place;
+	/// `null` for a grammar without the line, which has neither.
+	pub output: Spanned[Type]?,
 	pub rules: Vec[GrammarRule],
 	/// `pub grammar`: every entry is offered to other packages (ADR-grammar-syntax-v1 D6).
 	pub public: bool,

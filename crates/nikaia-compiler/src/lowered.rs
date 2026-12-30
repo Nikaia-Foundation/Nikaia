@@ -1641,6 +1641,17 @@ mod comptime_tree_lowered {
 pub use comptime_tree_lowered::*;
 
 #[allow(unsafe_code)]
+mod construct_table_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/construct_table.rs");
+}
+#[allow(unused_imports)]
+pub use construct_table_lowered::*;
+
+#[allow(unsafe_code)]
 mod constructs_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2750,6 +2761,17 @@ mod node_numbers_lowered {
 }
 #[allow(unused_imports)]
 pub use node_numbers_lowered::*;
+
+#[allow(unsafe_code)]
+mod once_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/once.rs");
+}
+#[allow(unused_imports)]
+pub use once_lowered::*;
 
 #[allow(unsafe_code)]
 mod one_variant_lowered {
@@ -4277,6 +4299,10 @@ pub mod comptime_tree {
     #[allow(unused_imports)]
     pub use super::{VALUE_FN, NOT_COMPUTED_YET, comptime_keeps, comptime_sub_program, TURN_MARK, comptime_unit_without_its_constants, comptime_drop_readers, comptime_constants_of, comptime_readers_dropped, comptime_value_fn_names, ComptimePiece, comptime_methods_apart, comptime_pieces, comptime_reach_kept, comptime_reach_of_grammar, comptime_items_kept, comptime_unit_carries, comptime_declared_of, comptime_as_built, ComptimeLowerHost, comptime_lowered_units, comptime_absorbed, comptime_without_foreign, comptime_dependency_modules, comptime_by_package, COMPTIME_NOT_LOWERED, COMPTIME_NOT_READ, COMPTIME_NOT_CARRIED, NOWHERE, ComptimeDriven, COMPTIME_RUSTC_SAID, COMPTIME_STOPPED_AT, ComptimeLowered, ComptimeRefusal, ComptimeDeclared, ComptimeComputeHost, comptime_value_computed, COMPTIME_VALUE_DIR};
 }
+pub mod construct_table {
+    #[allow(unused_imports)]
+    pub use super::{ConstructEntry, ConstructSays, ConstructRow, ConstructWrites, constructs_of_a_body, constructs_of_a_grammar, CONSTRUCTS_LEFT, construct_row, construct_shown};
+}
 pub mod constructs {
     #[allow(unused_imports)]
     pub use super::{constructs_report};
@@ -4429,7 +4455,7 @@ pub mod emit_state {
 pub mod emit_stmt {}
 pub mod emit_sums {
     #[allow(unused_imports)]
-    pub use super::{boxes_record};
+    pub use super::{BOXED, HELD, ENTERING, boxes_record};
 }
 pub mod emit_tables {
     #[allow(unused_imports)]
@@ -4548,7 +4574,7 @@ pub mod ledger_items {
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
-    pub use super::{published_entries, entries_beneath, stale_units, absorb_into, nothing_described, described_into};
+    pub use super::{published_entries, entries_beneath, stale_units, absorb_into, nothing_described, described_beyond, described_into};
 }
 pub mod ledger_text {
     #[allow(unused_imports)]
@@ -4606,6 +4632,7 @@ pub mod node_numbers {
     #[allow(unused_imports)]
     pub use super::{NodeNumbersItems, NodeNumbersExpr, NodeNumbersAgain, node_numbers_items, node_numbers_expr, node_numbers_alts_again, NodeNumbersItemAgain, node_numbers_item_again, node_numbers_moved};
 }
+pub mod once {}
 pub mod one_variant {
     #[allow(unused_imports)]
     pub use super::{OvRefusal, ov_expand};
@@ -4929,7 +4956,7 @@ pub mod threads {
 }
 pub mod throws {
     #[allow(unused_imports)]
-    pub use super::{AS_VALUE, SUPERVISED, throws_supervised, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, edge_callee, bound_edge, bound_errors, error_named, error_type, Thrown, Contribution, raw_sink_error};
+    pub use super::{AS_VALUE, SUPERVISED, throws_supervised, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, handed_place, edge_handing, edge_handed, edge_callee, bound_edge, bound_errors, error_named, error_type, Thrown, Contribution, raw_sink_error};
 }
 pub mod tiers {}
 pub mod toml {
@@ -5028,6 +5055,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(cexport_model_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(construct_table_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(diffs_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(directories_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5111,4 +5139,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "084fe713998ef925062a91af0ecf50e1327b92ca77ebd1ccb3cd202eaf8951d8";
+pub const LOWERED_DIGEST: &str = "eea8560610cbd9e089379b5f00b2a7087e8feba648b0101d90f5197004de429b";

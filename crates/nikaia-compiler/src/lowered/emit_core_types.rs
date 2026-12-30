@@ -147,12 +147,14 @@ impl EmitState {
             let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
             let mut params: Vec<String> = vec![];
             params.reserve(ty.generics.iter().size_hint().0); for part in ty.generics.iter() { params.push(a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &lifetimes, &count))); }
+            let held = walk.in_parameter && walk.code_parameter_runs && walk.code_parameter_fails != "";
+            let failure: String = if held { nikaia_std::block::Text::from(walk.code_parameter_fails.to_string()) } else { nikaia_std::block::Text::from(BOXED.to_string()) };
             let mut outcome: String = String::from("()");
             if (*code.result).is_some() {
                 let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
                 let inner = a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, result, &lifetimes, &count));
-                if code.can_throw { outcome = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = inner] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}<{}, std::boxed::Box<dyn std::error::Error>>", __nikaia_f0, __nikaia_f1); } else { outcome = inner; }
-            } else if code.can_throw { outcome = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result()] 44 + nikaia_std::block::room(__nikaia_f0), "{}<(), std::boxed::Box<dyn std::error::Error>>", __nikaia_f0); }
+                if code.can_throw { outcome = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = inner, __nikaia_f2 = failure] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}<{}, {}>", __nikaia_f0, __nikaia_f1, __nikaia_f2); } else { outcome = inner; }
+            } else if code.can_throw { outcome = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = failure] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}<(), {}>", __nikaia_f0, __nikaia_f1); }
             let runs = walk.in_parameter && walk.code_parameter_runs;
             if (*code.result).is_some() {
                 let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -167,7 +169,7 @@ impl EmitState {
                     called.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() { called.push_in(a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Call, &count)), nikaia_std::block::place::Block); }
                     let inner = a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, result, &EmitLifetimes::Call, &count));
                     let mut each = nikaia_std::block::Text::from(inner.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut called = called;
-                    if code.can_throw { each = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = inner] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}<{}, std::boxed::Box<dyn std::error::Error>>", __nikaia_f0, __nikaia_f1); }
+                    if code.can_throw { each = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = inner, __nikaia_f2 = failure] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}<{}, {}>", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
                     if runs {
                         if code.is_sync { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(called.join(", ")), __nikaia_f1 = each] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "impl for<'call> ::core::ops::Fn({}) -> {}", __nikaia_f0, __nikaia_f1); }
                         return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(called.join(", ")), __nikaia_f1 = each] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "impl for<'call> ::core::ops::AsyncFn({}) -> {}", __nikaia_f0, __nikaia_f1);

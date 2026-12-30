@@ -1,0 +1,5 @@
+2
+-1
+2
+allocations of one call that fails: 0
+allocations of 1000 calls that fail: 0

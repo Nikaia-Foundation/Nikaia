@@ -165,7 +165,7 @@ pub fn key_words<K: ?::core::marker::Sized>(key: &K) -> (i64, i64, u64, u64) {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub fn key_hash<K: ?::core::marker::Sized>(key: &K, fast: bool, keyed: &mut impl ::core::ops::FnMut() -> u64) -> u64 {
+pub fn key_hash<K: ?::core::marker::Sized>(key: &K, fast: bool, keyed: impl ::core::ops::FnOnce() -> u64) -> u64 {
     if !fast { return keyed(); }
     if nikaia_std::kind::is_text::<K>() { hash_bytes(&nikaia_std::kind::text::<K>(&key).unwrap().as_bytes()) } else if nikaia_std::kind::is_bytes::<K>() { hash_bytes(nikaia_std::kind::bytes::<K>(&key).unwrap()) } else { keyed() }
 }

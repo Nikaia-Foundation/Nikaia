@@ -128,7 +128,7 @@ fn held_mut<'a, K, V>(bucket: NonNull<(K, V)>) -> &'a mut (K, V) {
 /// the Rust type handed through (ADR-platform-layer-v1 D2).
 #[inline(always)]
 fn hash_of<Q: Hash + ?Sized, S: BuildHasher>(hash_builder: &S, key: &Q) -> u64 {
-    runtime::key_hash(key, text_key::same::<S, Fast>(), &mut || {
+    runtime::key_hash(key, text_key::same::<S, Fast>(), || {
         hash_builder.hash_one(key)
     })
 }

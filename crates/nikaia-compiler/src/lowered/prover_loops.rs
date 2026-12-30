@@ -502,7 +502,7 @@ pub(crate) fn loop_constant(arena: &mut logic::TermArena, expr: &Expr, pinned: &
     arena.constant(term)
 }
 
-pub(crate) fn loop_grown(stmt: &Stmt, words: &winnow_grammar::InternerContext, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>) -> (String, i64) {
+pub(crate) fn loop_grown(stmt: &Stmt, words: &winnow_grammar::InternerContext, appended: impl ::core::ops::FnOnce(&Expr) -> Option<i64>) -> (String, i64) {
     let expr = match stmt {
         Stmt::Expr(e) => e,
         _ => return (String::from(""), 0),

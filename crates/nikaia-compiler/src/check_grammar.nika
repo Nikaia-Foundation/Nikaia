@@ -216,7 +216,7 @@ fn grammar_labels_inside(
 /// syntactic*). A number type named bare (`n:i64`, as `dec[i64]` reads it)
 /// is the generated parser's too (`grammar_stream_counted`).
 fn grammar_built_ins() -> Vec[String] sync {
-	return ["until", "text", "bytes", "span", "here", "count", "same_line", "dec", "intern", "ident", "raw_ident", "string", "char", "any", "digit", "alpha1", "hex_digit", "multispace0", "multispace1", "line_ending", "empty", "eof", "frame_end", "fail", "refuse", "members", "recover", "list", "fold", "par_fold", "not", "peek", "paren", "byte", "WS", "i32", "i64", "u8", "u32", "u64", "f32", "f64"]
+	return ["until", "text", "bytes", "span", "here", "count", "same_line", "dec", "intern", "ident", "raw_ident", "string", "char", "any", "digit", "alpha1", "hex_digit", "multispace0", "multispace1", "line_ending", "empty", "eof", "frame_end", "fail", "refuse", "output", "members", "recover", "list", "fold", "par_fold", "not", "peek", "paren", "byte", "WS", "i32", "i64", "u8", "u32", "u64", "f32", "f64"]
 }
 
 /// Whether `called` is a built-in of Part II 10.8.
@@ -562,8 +562,43 @@ impl CheckState {
 			if called == "list" && args.len() == 2 {
 				return list_of_known(self.pattern_type(world, args[0].node, rules))
 			}
+			// **`output(p)` is what was written while `p` matched**
+			// (ADR-grammar-syntax-v1 D23).
+			if called == "output" && args.len() == 1 {
+				return list_of_known(self.grammar_output?.clone() ?? Ty::Unknown)
+			}
 		}
 		return Ty::Unknown
+	}
+
+	/// **`NK2735`: an `output(p)` the grammar cannot have**
+	/// (ADR-grammar-syntax-v1 D23): without the line `output Row` there is
+	/// nothing to write, and the element takes the one pattern it runs.
+	fn grammar_output_element(
+		ref mut self,
+		world: ref CheckWorld,
+		gram: ref GrammarDef,
+		patterns: i64,
+		span: ref Span,
+	) sync {
+		let grammar_name = world.words.resolve(gram.name).clone()
+		if gram.output == null {
+			self.findings.push(check_refusal(
+				"NK2735",
+				span,
+				f"`output(p)` yields what the actions under `p` write, but grammar `{grammar_name}` does not say what that is.",
+				["A grammar without the line `output Row` has neither `output(p)` nor `append(item)` (ADR-grammar-syntax-v1 D23)."],
+				f"Write the type of one item as the first line of the grammar: `grammar {grammar_name} {{ output Row … }}`.",
+			))
+		} else if patterns != 1 {
+			self.findings.push(check_refusal(
+				"NK2735",
+				span,
+				f"`output(p)` takes one pattern, but {patterns} are given.",
+				["It begins an empty output, matches `p` and yields what was written meanwhile (ADR-grammar-syntax-v1 D23)."],
+				"Write the pattern in the parentheses: `rows:output(p)`.",
+			))
+		}
 	}
 
 	/// **The names a rule's pattern binds**, each with its pattern's type, in
@@ -1165,6 +1200,9 @@ impl CheckState {
 				// **A rule that takes values is called with them**: `Block`
 				// alone, where `Block(n: i64)` was declared, has none to give.
 				let called = world.words.resolve(name).clone()
+				if called == "output" && !rules.contains(called) {
+					self.grammar_output_element(world, gram, args.len() as i64, pattern.span)
+				}
 				// **A name with no values is a rule of the grammar or a
 				// built-in of Part II 10.8** (#2245): any other is refused
 				// here, before a parser is generated that cannot compile.
@@ -1436,6 +1474,7 @@ impl CheckState {
 			revived: collections::BTreeSet(),
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
+			once: false,
 			opened: -1,
 			begins: -1,
 			held: [],
@@ -1766,35 +1805,39 @@ fn grammar_viewing_label_refusal(
 }
 
 /// **The rules a pattern calls**: a rule of the grammar referred to, called
-/// with values or folded, through every element that holds a pattern.
+/// with values or folded, through every element that holds a pattern. With
+/// `outputs` false an `output(p)` is passed over: what it calls writes there.
 fn grammar_called_rules(
 	world: ref CheckWorld,
 	pattern: ref Pattern,
 	rules: ref collections::BTreeSet[String],
+	outputs: bool,
 	mut out: collections::BTreeSet[String],
 ) sync {
 	match pattern {
 		Pattern::Seq(parts) => {
 			for part in parts {
-				grammar_called_rules(world, part.node, rules, out)
+				grammar_called_rules(world, part.node, rules, outputs, out)
 			}
 		},
 		Pattern::Choice(parts) => {
 			for part in parts {
-				grammar_called_rules(world, part.node, rules, out)
+				grammar_called_rules(world, part.node, rules, outputs, out)
 			}
 		},
-		Pattern::Bind { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
-		Pattern::Repeat { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
-		Pattern::Counted { pat, .. } => grammar_called_rules(world, pat.node, rules, out),
-		Pattern::Group(inner) => grammar_called_rules(world, inner.node, rules, out),
+		Pattern::Bind { pat, .. } => grammar_called_rules(world, pat.node, rules, outputs, out),
+		Pattern::Repeat { pat, .. } => grammar_called_rules(world, pat.node, rules, outputs, out),
+		Pattern::Counted { pat, .. } => grammar_called_rules(world, pat.node, rules, outputs, out),
+		Pattern::Group(inner) => grammar_called_rules(world, inner.node, rules, outputs, out),
 		Pattern::Ref { name, args, .. } => {
 			let called = world.words.resolve(name).clone()
 			if rules.contains(called) {
 				out.insert(called)
+			} else if called == "output" && !outputs {
+				return
 			}
 			for arg in args {
-				grammar_called_rules(world, arg.node, rules, out)
+				grammar_called_rules(world, arg.node, rules, outputs, out)
 			}
 		},
 		Pattern::Call { name, .. } => {
@@ -1812,13 +1855,13 @@ fn grammar_called_rules(
 		Pattern::Choose { arms, .. } => {
 			for arm in arms {
 				for alt in arm.alts {
-					grammar_called_rules(world, alt.pattern.node, rules, out)
+					grammar_called_rules(world, alt.pattern.node, rules, outputs, out)
 				}
 			}
 		},
 		Pattern::Members { key, sep, .. } => {
-			grammar_called_rules(world, key.node, rules, out)
-			grammar_called_rules(world, sep.node, rules, out)
+			grammar_called_rules(world, key.node, rules, outputs, out)
+			grammar_called_rules(world, sep.node, rules, outputs, out)
 		},
 		else => {},
 	}
@@ -1867,7 +1910,7 @@ fn grammar_reached_from(
 			if world.words.resolve(rule.name) == next {
 				let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 				for alt in rule.alts {
-					grammar_called_rules(world, alt.pattern.node, rules, called)
+					grammar_called_rules(world, alt.pattern.node, rules, true, called)
 				}
 				for one in called {
 					if !seen.contains(one) {
@@ -1878,6 +1921,136 @@ fn grammar_reached_from(
 		}
 	}
 	return seen
+}
+
+/// **What `append` and `output(p)` need before a parser can be built with
+/// them**: the parsers do not keep an output yet (#6159), so the grammar is
+/// refused where it asks for one, once its use of it is checked.
+fn grammar_output_unbuilt(grammar_name: String, span: ref Span) -> CheckFinding sync {
+	return check_refusal(
+		"NK2735",
+		span,
+		f"The compiler can't build the parser of `{grammar_name}` yet: it writes into an `output`.",
+		["The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet."],
+		"Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`.",
+	)
+}
+
+/// **The rules on the way from `start` to every rule it reaches without an
+/// `output(p)` in between**, `start` among them, by the shortest way.
+fn grammar_ways_outside_an_output(
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+	start: String,
+	rules: ref collections::BTreeSet[String],
+) -> collections::BTreeMap[String, String] sync {
+	let mut ways: collections::BTreeMap[String, String] = collections::BTreeMap()
+	ways.insert(start.clone(), f"`{start}`")
+	let mut now: Vec[String] = [start]
+	while now.len() > 0 {
+		let mut next: Vec[String] = []
+		for one in now {
+			let way = ways[one]?.clone() ?? continue
+			let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+			for rule in gram.rules {
+				if world.words.resolve(rule.name) == one {
+					for alt in rule.alts {
+						grammar_called_rules(world, alt.pattern.node, rules, false, called)
+					}
+				}
+			}
+			for reached in called {
+				if !ways.contains_key(reached) {
+					ways.insert(reached.clone(), f"{way} → `{reached}`")
+					next.push(reached.clone())
+				}
+			}
+		}
+		now = next
+	}
+	return ways
+}
+
+/// **`NK2735`: an `append` with no output to write into**
+/// (ADR-grammar-syntax-v1 D23): one that an entry reaches without an
+/// `output(p)` around it, or the rule of a `par_fold` without one of its own,
+/// since its pieces are parsed side by side. Each is said once, with the
+/// first such way; a rule that takes types is copied with its places.
+fn grammar_appends_astray(
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+	rules: ref collections::BTreeSet[String],
+	appends: ref Vec[(String, Span)],
+) -> Vec[CheckFinding] sync {
+	let mut out: Vec[CheckFinding] = []
+	if appends.len() == 0 {
+		return out
+	}
+	let mut said: collections::BTreeSet[u32] = collections::BTreeSet()
+	for rule in gram.rules {
+		if rule.is_entry {
+			let entry = world.words.resolve(rule.name).clone()
+			let ways = grammar_ways_outside_an_output(world, gram, entry, rules)
+			for (within, at) in appends {
+				let way = ways[within]?.clone() ?? continue
+				if said.insert(at.start) {
+					out.push(check_refusal(
+						"NK2735",
+						at,
+						f"This `append` has no output to write into: the entry `{entry}` reaches it without an `output(p)` around it.",
+						grammar_way_notes(
+							entry,
+							way,
+							"`output(p)` begins the output that the actions under `p` write into (ADR-grammar-syntax-v1 D23).",
+						),
+						"Put `output(…)` around a call on that way, and label it to get the list.",
+					))
+				}
+			}
+		}
+	}
+	for rule in gram.rules {
+		for alt in rule.alts {
+			let piece = grammar_parallel_rule(world, alt.pattern.node) ?? continue
+			let ways = grammar_ways_outside_an_output(world, gram, piece, rules)
+			for (within, at) in appends {
+				let way = ways[within]?.clone() ?? continue
+				if said.insert(at.start) {
+					out.push(check_refusal(
+						"NK2735",
+						at,
+						f"This `append` has no output to write into: the rule `{piece}` of a `par_fold` reaches it without an `output(p)` of its own.",
+						grammar_way_notes(
+							piece,
+							way,
+							"The pieces of a `par_fold` are parsed side by side, so they cannot write into one output (ADR-grammar-syntax-v1 D23).",
+						),
+						f"Put `output(…)` around a call on that way, let `{piece}` return the list, and join the lists in the `par_fold`.",
+					))
+				}
+			}
+		}
+	}
+	return out
+}
+
+/// The notes of an `append` out of place: the rules on the way to it, where
+/// there is more than the one it starts from, and why it is refused.
+fn grammar_way_notes(start: String, way: String, reason: String) -> Vec[String] sync {
+	if way == f"`{start}`" {
+		return [reason.clone()]
+	}
+	return [f"The way there: {way}.", reason.clone()]
+}
+
+/// The rule a `par_fold` reads each piece with, where the pattern is one: it
+/// is the whole body of its rule, labelled or not (Part II 10.7).
+fn grammar_parallel_rule(world: ref CheckWorld, pattern: ref Pattern) -> String? sync {
+	return match pattern {
+		Pattern::Fold(spec) if spec.parallel => world.words.resolve(spec.rule).clone(),
+		Pattern::Bind { pat, .. } => grammar_parallel_rule(world, pat.node),
+		else => null,
+	}
 }
 
 /// The spans of the `emit` statements in a block, through the blocks nested
@@ -2266,7 +2439,11 @@ fn grammar_always_matches(
 			let called = world.words.resolve(name)
 			generics.len() == 0
 				&& !rules.contains(called)
-				&& ((args.len() == 0 && (called == "here" || called == "empty")) || (called == "count" && args.len() == 1))
+				&& ((args.len() == 0 && (called == "here" || called == "empty")) || (called == "count" && args.len() == 1) || (called == "output" && args.len() == 1 && grammar_always_matches(
+					world,
+					args[0].node,
+					rules,
+				)))
 		},
 		Pattern::Group(inner) => grammar_always_matches(world, inner.node, rules),
 		Pattern::Bind { pat, .. } => grammar_always_matches(world, pat.node, rules),
@@ -2313,7 +2490,9 @@ fn grammar_elements(pattern: ref Pattern) -> Vec[Pattern] sync {
 	return match pattern {
 		Pattern::Bind { pat, .. } => grammar_elements(pat.node),
 		Pattern::Group(inner) => grammar_elements(inner.node),
-		Pattern::Seq(parts) => parts.iter().map(fn(part) { grammar_element(part.node).clone() }).collect(),
+		Pattern::Seq(parts) => parts.iter().map(fn(part) {
+			grammar_element(part.node).clone()
+		}).collect(),
 		else => [grammar_element(pattern).clone()],
 	}
 }

@@ -710,7 +710,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 state.constant_fits(world, value, Some(&measured), span);
             }
             check_core_stmt_an_empty_element_typed(state, world, value, &want);
-            if state.an_open_number_where_none_fits(world, &found_here, &want, value, span, "argument", &mut |found_text, want_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = want_text, __nikaia_f3 = found_text] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` expects `{}` to be `{}`, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }) { continue; }
+            if state.an_open_number_where_none_fits(world, &found_here, &want, value, span, "argument", |found_text, want_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = want_text, __nikaia_f3 = found_text] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` expects `{}` to be `{}`, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }) { continue; }
             let receiver = check_arguments_literal_receiver(value);
             if receiver.is_some() {
                 let number = match receiver { Some(__nikaia_value) => __nikaia_value, None => continue };

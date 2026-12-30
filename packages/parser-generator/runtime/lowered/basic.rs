@@ -53,8 +53,8 @@ pub(crate) fn exponent_end(b: &[u8], at: i64) -> Reached {
 pub(crate) fn word_at(b: &[u8], at: i64, word: &[u8]) -> bool {
     if at < 0 || ((at) as usize) > b.len() { return false; }
     let rest = &unsafe { nikaia_std::proven::cut(&b, (at) as usize, (b.len() as i64) as usize) };
-    (rest.len() as i64) >= word.len() as i64 && rest.iter().copied().zip(word.iter().copied()).all(|__nikaia_tuple2421| {
-        let (have, want) = __nikaia_tuple2421;
+    (rest.len() as i64) >= word.len() as i64 && rest.iter().copied().zip(word.iter().copied()).all(|__nikaia_tuple2536| {
+        let (have, want) = __nikaia_tuple2536;
         have | 32 == want
     })
 }
@@ -265,6 +265,214 @@ pub fn quoted_bytes<C: Ctx, E: RtError>(input: &mut ParseBytesOf<'_, C>) -> Resu
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn quoted_end(b: &[u8]) -> Reached { escaped_end(&b, &FindBytes2::new(b'\\', b'"'), &"\\\"".as_bytes()) }
+
+pub async fn opt<O, I: ParserInput, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<Option<O>, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
+    let start = input.kept();
+    Ok(Some(match rule(input).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            if nikaia_std::error::holds_in::<ErrMode<E>, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<ErrMode<E>, _>(error).split(); match error {
+                    ErrMode::Backtrack(_) => {
+                        input.reset(&start);
+                        return Ok(None);
+                    },
+                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+                } } else { match error {
+                    _ => return Err(error.into()),
+                } }
+        },
+    } }))
+}
+
+pub async fn peek<O, I: ParserInput, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> {
+    let start = input.kept();
+    let found = match rule(input).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            { match error {
+                    _ => {
+                        input.reset(&start);
+                        return Err(error.into())
+                    },
+                } }
+        },
+    } };
+    input.reset(&start);
+    Ok(found)
+}
+
+pub async fn not<O, I: ParserInput + Ctx, E: RtError>(input: &mut I, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<(), std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    if (match peek(input, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { (match nikaia_std::rt::exec::settled(opt::<O, I, E, _>(i, rule)).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }).is_some() { return Err(nikaia_std::error::raise(unmatched::<I, E>(input), &"not")); }
+    Ok(())
+}
+
+pub async fn cut_err<O, I, E: RtError>(input: &mut I, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    Ok(match rule(input).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            if nikaia_std::error::holds::<ErrMode<E>>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<E>>(error).split(); match error {
+                    ErrMode::Backtrack(e) => return Err(nikaia_std::error::raise(ErrMode::Cut(e), &"cut_err")),
+                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+                } } else { match error {
+                    _ => return Err(error.into()),
+                } }
+        },
+    } })
+}
+
+pub async fn alt<O, I: ParserInput, E: RtError>(input: &mut I, first: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>, second: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    let start = input.kept();
+    Ok(match match first(input).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => (Some(value), None),
+        Err(error) => (None, Some(error.into())),
+    } } { __nikaia_result => { let (__nikaia_value, __nikaia_caught): (_, ::core::option::Option<std::boxed::Box<dyn std::error::Error>>) = { __nikaia_result }; if let Some(value) = __nikaia_value { value } else {
+        let __nikaia_caught = __nikaia_caught.unwrap();
+        { let (__nikaia_held, __nikaia_caught) = { let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<ErrMode<E>>(&*error); (__nikaia_held, error) }; if __nikaia_held { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<E>>(__nikaia_caught).split(); match error {
+                ErrMode::Backtrack(missed) => {
+                    let mut missed = missed;
+                    input.reset(&start);
+                    return Ok(match second(input).await { __nikaia_result => match __nikaia_result {
+                        Ok(value) => value,
+                        Err(error) => {
+                            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+                            if nikaia_std::error::holds::<ErrMode<E>>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<E>>(error).split(); match error {
+                                    ErrMode::Backtrack(e) => return Err(nikaia_std::error::raise(ErrMode::Backtrack(missed.or(e)), &"alt")),
+                                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+                                } } else { match error {
+                                    _ => return Err(error.into()),
+                                } }
+                        },
+                    } });
+                },
+                #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+            } } else { let error = __nikaia_caught; return Err(error.into()) } }
+    } } })
+}
+
+pub async fn expecting<O, I, E: RtError>(input: &mut I, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>, what: &str) -> Result<O, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    Ok(match rule(input).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            if nikaia_std::error::holds::<ErrMode<E>>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<E>>(error).split(); match error {
+                    ErrMode::Backtrack(e) => return Err(nikaia_std::error::raise(ErrMode::Backtrack(expected_too(e, what)), &"expecting")),
+                    ErrMode::Cut(e) => return Err(nikaia_std::error::raise(ErrMode::Cut(expected_too(e, what)), &"expecting")),
+                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+                } } else { match error {
+                    _ => return Err(error.into()),
+                } }
+        },
+    } })
+}
+
+pub async fn within_rule<O, I, E: RtError>(input: &mut I, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>, name: &str) -> Result<O, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    Ok(match rule(input).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            if nikaia_std::error::holds::<ErrMode<E>>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<E>>(error).split(); match error {
+                    ErrMode::Backtrack(e) => return Err(nikaia_std::error::raise(ErrMode::Backtrack(named_too(e, name)), &"within_rule")),
+                    ErrMode::Cut(e) => return Err(nikaia_std::error::raise(ErrMode::Cut(named_too(e, name)), &"within_rule")),
+                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+                } } else { match error {
+                    _ => return Err(error.into()),
+                } }
+        },
+    } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn expected_too<E: RtError>(e: E, what: &str) -> E {
+    if !E::recording() { return e; }
+    let told = nikaia_std::index::or(e.into_parse_error(), || ParseError { core: None });
+    E::from_parse_error(told.add_expected(what))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn named_too<E: RtError>(e: E, name: &str) -> E {
+    if !E::recording() { return e; }
+    let mut told = nikaia_std::index::or(e.into_parse_error(), || ParseError { core: None });
+    told.push_rule(name);
+    E::from_parse_error(told)
+}
+
+pub async fn text_until<'a, O, C: Ctx, E: RtError>(input: &mut ParseInputOf<'a, C>, rule: &mut impl ::core::ops::AsyncFnMut(&mut ParseInputOf<'_, C>) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<&'a str, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    let start = input.kept();
+    let from = input.offset();
+    while !input.rest_bytes().is_empty() {
+        if (match peek(input, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { (match nikaia_std::rt::exec::settled(opt::<O, ParseInputOf<'_, C>, E, _>(i, &mut *rule)).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }).is_some() { break; }
+        (match any_char::<C, E>(input) { __nikaia_result => __nikaia_result? });
+    }
+    let n = input.offset().saturating_sub(from);
+    input.reset(&start);
+    Ok(input.take(n))
+}
+
+pub async fn bytes_until<'a, O, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut ParseBytesOf<'a, C>, rule: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>) -> Result<O, __NikaiaFails>) -> Result<&'a [u8], nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
+    let start = input.kept();
+    while !input.rest_bytes().is_empty() {
+        if (match peek(input, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { (match nikaia_std::rt::exec::settled(opt::<O, ParseBytesOf<'_, C>, E, _>(i, &mut *rule)).map_err(nikaia_std::error::Entering::<__NikaiaFails>::held).map_err(nikaia_std::error::boxed) { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held).map_err(nikaia_std::error::passed::<std::boxed::Box<dyn std::error::Error>, __NikaiaFails>) { __nikaia_result => __nikaia_result? }).is_some() { break; }
+        input.advance(1);
+    }
+    let n = input.offset().saturating_sub(start);
+    input.reset(&start);
+    Ok(input.take(n))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn meant(c: scalar) -> scalar {
+    match c {
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        '0' => '\0',
+        _ => c,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn quoted_char<C: Ctx, E: RtError>(input: &mut ParseInputOf<'_, C>) -> Result<scalar, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    literal::<ParseInputOf<'_, C>, E>(input, &"'".as_bytes())?;
+    let c = nikaia_std::rt::exec::settled(alt::<scalar, ParseInputOf<'_, C>, E>(input, async |i| { let __nikaia_done = {
+        literal::<ParseInputOf<'_, C>, E>(i, &"\\".as_bytes())?;
+        meant(any_char::<C, E>(i)?)
+    }; Ok(__nikaia_done) }, async |i| { let __nikaia_done = { none_of::<C, E>(i, &"\\'".as_bytes())? }; Ok(__nikaia_done) }))?;
+    closing_quote::<ParseInputOf<'_, C>, E>(input)?;
+    Ok(c)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn quoted_char_bytes<C: Ctx, E: RtError>(input: &mut ParseBytesOf<'_, C>) -> Result<scalar, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    literal::<ParseBytesOf<'_, C>, E>(input, &"'".as_bytes())?;
+    let c = nikaia_std::rt::exec::settled(alt::<scalar, ParseBytesOf<'_, C>, E>(input, async |i| { let __nikaia_done = {
+        literal::<ParseBytesOf<'_, C>, E>(i, &"\\".as_bytes())?;
+        meant(bytes_char_except::<C, E>(i, &"".as_bytes())?)
+    }; Ok(__nikaia_done) }, async |i| { let __nikaia_done = { bytes_char_except::<C, E>(i, &"\\'".as_bytes())? }; Ok(__nikaia_done) }))?;
+    closing_quote::<ParseBytesOf<'_, C>, E>(input)?;
+    Ok(c)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn closing_quote<I: ParserInput + Ctx, E: RtError>(input: &mut I) -> Result<(), nikaia_std::error::Thrown<ErrMode<E>>> where E: ::core::fmt::Debug + 'static {
+    match literal::<I, E>(input, &"'".as_bytes()) {
+        Ok(_) => {},
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                ErrMode::Backtrack(e) => { return Err(nikaia_std::error::throwing(ErrMode::Backtrack(expected_too(e, "`'`")), &"closing_quote")); },
+                _ => { return Err(__nikaia_site.refill(error)); },
+            }
+        },
+    };
+    Ok(())
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -607,6 +815,232 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn told_in_full(e: &ErrMode<ParseError>) -> String {
+    match e {
+        ErrMode::Backtrack(e) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(e.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || 0), __nikaia_f1 = e.headline(), __nikaia_f2 = named(e)] 26 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "back {} {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2),
+        ErrMode::Cut(e) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(e.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || 0), __nikaia_f1 = e.headline(), __nikaia_f2 = named(e)] 25 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "cut {} {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2),
+    }
+}
+
+pub(crate) fn named(e: &ParseError) -> String {
+    let mut out = String::from("");
+    match &e.core {
+        None => { },
+        Some(core) => { for rule in core.rule_stack.iter() { out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = rule] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, in {}", __nikaia_f0, __nikaia_f1); } },
+    }
+    out
+}
+
+pub(crate) async fn word(input: &mut ParseInputOf<'_, ParseContext<i64>>, what: &str) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    (match expecting::<bool, ParseInputOf<'_, ParseContext<i64>>, ParseError>(input, async |i| { let __nikaia_done = {
+        (match literal::<ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, &what.as_bytes()) { __nikaia_result => __nikaia_result? });
+        true
+    }; Ok(__nikaia_done) }, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0)).await { __nikaia_result => __nikaia_result? });
+    Ok(nikaia_std::block::Text::from(what.to_string()))
+}
+
+pub(crate) async fn pair(input: &mut ParseInputOf<'_, ParseContext<i64>>) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    (match word(input, "a").await { __nikaia_result => __nikaia_result? });
+    (match word(input, "b").await { __nikaia_result => __nikaia_result? });
+    Ok(nikaia_std::block::Text::from("ab".to_string()))
+}
+
+pub(crate) async fn sure_pair(input: &mut ParseInputOf<'_, ParseContext<i64>>) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    (match word(input, "a").await { __nikaia_result => __nikaia_result? });
+    (match cut_err::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(input, async |i| { let __nikaia_done = { (match word(i, "b").await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await { __nikaia_result => __nikaia_result? });
+    Ok(nikaia_std::block::Text::from("ab".to_string()))
+}
+
+pub(crate) async fn run_on(source: String, rule: impl ::core::ops::AsyncFnOnce(&mut ParseInputOf<'_, ParseContext<i64>>) -> Result<String, std::boxed::Box<dyn std::error::Error>>) -> String {
+    let mut input = ParseInputOf::new(&source, telling());
+    input.advance(1);
+    let said = match rule(&mut input).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            if nikaia_std::error::holds::<ErrMode<ParseError>>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<ParseError>>(error).split(); match error {
+                    ErrMode::Backtrack(e) => told_in_full(&ErrMode::Backtrack(e)),
+                    ErrMode::Cut(e) => told_in_full(&ErrMode::Cut(e)),
+                    #[allow(unreachable_patterns)] _ => String::from("another failure"),
+                } } else { match error {
+                    _ => String::from("another failure"),
+                } }
+        },
+    } };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = input.offset()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) async fn opt_said(i: &mut ParseInputOf<'_, ParseContext<i64>>, sure: bool) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    Ok(nikaia_std::index::or((match opt::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError, _>(i, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let i = &mut *i; let __nikaia_done = { if sure { (match sure_pair(i).await { __nikaia_result => __nikaia_result? }) } else { (match pair(i).await { __nikaia_result => __nikaia_result? }) } }; Ok(__nikaia_done) }).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }), || "none".into()))
+}
+
+pub(crate) async fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([("-ab", "ab at 3", "ab at 3"), ("-ac", "none at 1", "cut 2 expected `b`; found unexpected token `c` at 2"), ("-x", "none at 1", "none at 1"), ("-", "none at 1", "none at 1")], nikaia_std::block::place::Block);
+    for (source, want, sure) in cases.iter() {
+        let source = *source;let want = *want;let sure = *sure;
+        let seen = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match opt_said(i, false).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        let cut = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match opt_said(i, true).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(cut == sure) { nikaia_std::abort::assertion_failed("assert(cut == sure; message: f\"cut {source}: {cut}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = cut] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "cut {}: {}", __nikaia_f0, __nikaia_f1))), &[("cut", (&&nikaia_std::abort::Operand(&(cut))).shown()), ("sure", (&&nikaia_std::abort::Operand(&(sure))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) async fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([("-ab", "ab at 1"), ("-ac", "back 2 expected `b`; found unexpected token `c` at 1"), ("-x", "back 1 expected `a`; found unexpected token `x` at 1"), ("-", "back 1 unexpected end of input, expected `a` at 1")], nikaia_std::block::place::Block);
+    for (source, want) in cases.iter() {
+        let source = *source;let want = *want;
+        let seen = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match nikaia_std::rt::exec::settled(peek(i, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { (match pair(i).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) })).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) async fn not_said(i: &mut ParseInputOf<'_, ParseContext<i64>>, sure: bool) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    (match not::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, async |i| { let i = &mut *i; let __nikaia_done = { if sure { (match sure_pair(i).await { __nikaia_result => __nikaia_result? }) } else { (match pair(i).await { __nikaia_result => __nikaia_result? }) } }; Ok(__nikaia_done) }).await { __nikaia_result => __nikaia_result? });
+    Ok(nikaia_std::block::Text::from("absent".to_string()))
+}
+
+pub(crate) async fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let there = "back 1 unexpected token `ab` at 1";
+    let cases = nikaia_std::block::List::from_array_in([("-ab", there, there), ("-ac", "absent at 1", "cut 2 expected `b`; found unexpected token `c` at 1"), ("-x", "absent at 1", "absent at 1"), ("-", "absent at 1", "absent at 1")], nikaia_std::block::place::Block);
+    for (source, want, sure) in cases.iter() {
+        let source = *source;let want = *want;let sure = *sure;
+        let seen = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match not_said(i, false).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        let cut = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match not_said(i, true).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(cut == sure) { nikaia_std::abort::assertion_failed("assert(cut == sure; message: f\"cut {source}: {cut}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = cut] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "cut {}: {}", __nikaia_f0, __nikaia_f1))), &[("cut", (&&nikaia_std::abort::Operand(&(cut))).shown()), ("sure", (&&nikaia_std::abort::Operand(&(sure))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) async fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([("-ab", "ab at 3"), ("-ac", "cut 2 expected `b`; found unexpected token `c` at 2"), ("-", "cut 1 unexpected end of input, expected `a` at 1")], nikaia_std::block::place::Block);
+    for (source, want) in cases.iter() {
+        let source = *source;let want = *want;
+        let seen = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match nikaia_std::rt::exec::settled(cut_err::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, async |i| { let __nikaia_done = { (match pair(i).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) })) { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) async fn in_pair(i: &mut ParseInputOf<'_, ParseContext<i64>>, sure: bool) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    Ok((match within_rule::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, async |i| { let i = &mut *i; let __nikaia_done = { if sure { (match sure_pair(i).await { __nikaia_result => __nikaia_result? }) } else { (match pair(i).await { __nikaia_result => __nikaia_result? }) } }; Ok(__nikaia_done) }, "pair").await { __nikaia_result => __nikaia_result? }))
+}
+
+pub(crate) async fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([("-ab", "ab at 3"), ("-ac", "2 expected `b`; found unexpected token `c`, in pair at 2")], nikaia_std::block::place::Block);
+    for (source, want) in cases.iter() {
+        let source = *source;let want = *want;
+        let seen = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match in_pair(i, false).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(seen == want || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(seen)), ::core::convert::AsRef::<str>::as_ref(&(want)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "back ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix("back ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() })) { nikaia_std::abort::assertion_failed("assert(seen == want || seen == f\"back {want}\"; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[]) };
+        let cut = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match in_pair(i, true).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(cut == want || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(cut)), ::core::convert::AsRef::<str>::as_ref(&(want)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "cut ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix("cut ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() })) { nikaia_std::abort::assertion_failed("assert(cut == want || cut == f\"cut {want}\"; message: f\"cut {source}: {cut}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = cut] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "cut {}: {}", __nikaia_f0, __nikaia_f1))), &[]) };
+    }
+    let end = run_on(nikaia_std::block::Text::from("-".to_string()), async |i| { let __nikaia_done = { (match in_pair(i, false).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+    if !(end == "back 1 unexpected end of input, expected `a`, in pair at 1") { nikaia_std::abort::assertion_failed("assert(end == \"back 1 unexpected end of input, expected `a`, in pair at 1\"; message: end)", Some(&(end)), &[("end", (&&nikaia_std::abort::Operand(&(end))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) async fn alt_said(i: &mut ParseInputOf<'_, ParseContext<i64>>, sure: bool) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    Ok((match alt::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, async |i| { let i = &mut *i; let __nikaia_done = { (match nikaia_std::rt::exec::settled(alt::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, async |i| { let __nikaia_done = { if sure { (match sure_pair(i).await { __nikaia_result => __nikaia_result? }) } else { (match pair(i).await { __nikaia_result => __nikaia_result? }) } }; Ok(__nikaia_done) }, async |i| { let __nikaia_done = { (match word(i, "x").await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) })) { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }, async |i| { let i = &mut *i; let __nikaia_done = { (match word(i, "ac").await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await { __nikaia_result => __nikaia_result? }))
+}
+
+pub(crate) async fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let none = "back 1 expected one of: `a`, `ac`, `x`; found unexpected token `c` at 1";
+    let end = "back 1 unexpected end of input, expected one of: `a`, `ac`, `x` at 1";
+    let cases = nikaia_std::block::List::from_array_in([("-ab", "ab at 3", "ab at 3"), ("-x", "x at 2", "x at 2"), ("-ac", "ac at 3", "cut 2 expected `b`; found unexpected token `c` at 2"), ("-c", none, none), ("-", end, end), ("-az", "back 2 expected `b`; found unexpected token `z` at 1", "cut 2 expected `b`; found unexpected token `z` at 2")], nikaia_std::block::place::Block);
+    for (source, want, sure) in cases.iter() {
+        let source = *source;let want = *want;let sure = *sure;
+        let seen = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match alt_said(i, false).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        let cut = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match alt_said(i, true).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(cut == sure) { nikaia_std::abort::assertion_failed("assert(cut == sure; message: f\"cut {source}: {cut}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = cut] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "cut {}: {}", __nikaia_f0, __nikaia_f1))), &[("cut", (&&nikaia_std::abort::Operand(&(cut))).shown()), ("sure", (&&nikaia_std::abort::Operand(&(sure))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) async fn until_said(i: &mut ParseInputOf<'_, ParseContext<i64>>, sure: bool) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    Ok(nikaia_std::block::Text::from((match text_until::<String, ParseContext<i64>, ParseError>(i, &mut async |i| { let i = &mut *i; let __nikaia_done = { if sure { (match sure_pair(i).await { __nikaia_result => __nikaia_result? }) } else { (match pair(i).await { __nikaia_result => __nikaia_result? }) } }; Ok(__nikaia_done) }).await { __nikaia_result => __nikaia_result? }).to_string()))
+}
+
+pub(crate) async fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([("-äbab", "äb at 4", "äb at 4"), ("-äaab", "äa at 4", "cut 4 expected `b`; found unexpected token `ab` at 3"), ("-xx", "xx at 3", "xx at 3"), ("-", " at 1", " at 1"), ("-ab", " at 1", " at 1")], nikaia_std::block::place::Block);
+    for (source, want, sure) in cases.iter() {
+        let source = *source;let want = *want;let sure = *sure;
+        let seen = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match until_said(i, false).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        let cut = run_on(nikaia_std::block::Text::from(source.to_string()), async |i| { let __nikaia_done = { (match until_said(i, true).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
+        if !(cut == sure) { nikaia_std::abort::assertion_failed("assert(cut == sure; message: f\"cut {source}: {cut}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = cut] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "cut {}: {}", __nikaia_f0, __nikaia_f1))), &[("cut", (&&nikaia_std::abort::Operand(&(cut))).shown()), ("sure", (&&nikaia_std::abort::Operand(&(sure))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) async fn bytes_until_seen(source: String) -> String {
+    let mut input = ParseBytesOf::new(&source.as_bytes(), telling());
+    input.advance(1);
+    let found = match bytes_until::<u8, ParseContext<i64>, ParseError, _>(&mut input, &mut async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = {
+        (match literal::<ParseBytesOf<'_, ParseContext<i64>>, ParseError>(i, &";".as_bytes()) { __nikaia_result => __nikaia_result? });
+        (match any_byte::<ParseContext<i64>, ParseError>(i) { __nikaia_result => __nikaia_result? })
+    }; Ok(__nikaia_done) }).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            if nikaia_std::error::holds::<ErrMode<ParseError>>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<ParseError>>(error).split(); match error {
+                    ErrMode::Backtrack(e) => return failed_at(&ErrMode::Backtrack(e)),
+                    ErrMode::Cut(e) => return failed_at(&ErrMode::Cut(e)),
+                    #[allow(unreachable_patterns)] _ => return String::from("another failure"),
+                } } else { match error {
+                    _ => return String::from("another failure"),
+                } }
+        },
+    } };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.len() as i64, __nikaia_f1 = input.offset()] 44, "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) async fn __nikaia_test_19() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([("-ä;x", "2 at 3"), ("-ä;", "3 at 4"), ("-;;", "0 at 1"), ("-", "0 at 1")], nikaia_std::block::place::Block);
+    for (source, want) in cases.iter() {
+        let source = *source;let want = *want;
+        let seen = bytes_until_seen(nikaia_std::block::Text::from(source.to_string())).await;
+        if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) async fn quoted_char_seen(source: String) -> String { run_on(source, async |i| { let __nikaia_done = { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (match quoted_char::<ParseContext<i64>, ParseError>(i) { __nikaia_result => __nikaia_result? })] 4, "{}", __nikaia_f0) }; Ok(__nikaia_done) }).await }
+
+pub(crate) fn quoted_char_bytes_seen(source: String) -> String {
+    let mut input = ParseBytesOf::new(&source.as_bytes(), telling());
+    input.advance(1);
+    let c = match quoted_char_bytes::<ParseContext<i64>, ParseError>(&mut input) {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            if nikaia_std::error::holds::<ErrMode<ParseError>>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<ErrMode<ParseError>>(error).split(); match error {
+                    ErrMode::Backtrack(e) => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = told_in_full(&ErrMode::Backtrack(e)), __nikaia_f1 = input.offset()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+                    ErrMode::Cut(e) => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = told_in_full(&ErrMode::Cut(e)), __nikaia_f1 = input.offset()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+                    #[allow(unreachable_patterns)] _ => return String::from("another failure"),
+                } } else { match error {
+                    _ => return String::from("another failure"),
+                } }
+        },
+    };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c, __nikaia_f1 = input.offset()] 28, "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) async fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([("-'a'", "a at 4"), ("-'\\n'", "\n at 5"), ("-'\\0'", "\0 at 5"), ("-'\\''", "' at 5"), ("-'\\q'", "q at 5"), ("-'ä'", "ä at 5"), ("-'\\ä'x", "ä at 6"), ("-''", "back 2 unexpected token `'` at 2"), ("-'", "back 2 unexpected end of input at 2"), ("-'\\", "back 3 unexpected end of input at 2"), ("-'ab'", "back 3 expected `'`; found unexpected token `b` at 3"), ("-'a", "back 3 unexpected end of input, expected `'` at 3"), ("-a", "back 1 unexpected token `a` at 1"), ("-", "back 1 unexpected end of input at 1")], nikaia_std::block::place::Block);
+    for (source, want) in cases.iter() {
+        let source = *source;let want = *want;
+        let seen = quoted_char_seen(nikaia_std::block::Text::from(source.to_string())).await;
+        if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        let bytes = quoted_char_bytes_seen(nikaia_std::block::Text::from(source.to_string()));
+        if !(bytes == want) { nikaia_std::abort::assertion_failed("assert(bytes == want; message: f\"bytes {source}: {bytes}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = bytes] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "bytes {}: {}", __nikaia_f0, __nikaia_f1))), &[("bytes", (&&nikaia_std::abort::Operand(&(bytes))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+    }
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn basic_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -623,5 +1057,59 @@ pub(crate) fn basic_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std:
         ("basic::a_number_is_read_and_the_input_stands_behind_it", __nikaia_test_9),
         ("basic::what_stands_between_quotes_keeps_its_escapes", __nikaia_test_10),
         ("basic::the_rest_is_all_that_is_left", __nikaia_test_11),
+        ("basic::a_rule_that_may_be_missing_leaves_the_input_where_it_was", __nikaia_test_12_to_its_end),
+        ("basic::a_look_ahead_moves_nothing", __nikaia_test_13_to_its_end),
+        ("basic::what_must_not_follow_fails_where_it_does", __nikaia_test_14_to_its_end),
+        ("basic::a_miss_made_a_cut_says_the_same", __nikaia_test_15_to_its_end),
+        ("basic::a_failure_names_the_rule_it_left", __nikaia_test_16_to_its_end),
+        ("basic::a_choice_takes_the_first_that_matches_and_fails_with_all_they_expected", __nikaia_test_17_to_its_end),
+        ("basic::text_goes_up_to_where_a_rule_matches", __nikaia_test_18_to_its_end),
+        ("basic::bytes_go_up_to_where_a_rule_matches", __nikaia_test_19_to_its_end),
+        ("basic::a_character_between_quotes_its_escape_read", __nikaia_test_20_to_its_end),
     ]
+}
+
+pub(crate) fn __nikaia_test_12_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_12())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_13_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_13())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_14_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_14())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_15_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_15())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_16_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_16())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_17_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_17())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_18_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_18())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_19_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_19())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_20_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_20())?;
+    Ok(())
 }

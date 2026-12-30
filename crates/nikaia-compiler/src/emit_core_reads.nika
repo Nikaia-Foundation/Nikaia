@@ -1451,9 +1451,9 @@ impl EmitState {
 		// An argument that reads what an earlier one lends `mut` is bound
 		// before the call, as at a method call.
 		let hoisted = if reached {
-			self.emit_method_hoisted(world, host, null, args)
+			self.emit_method_hoisted(world, host, null, args, false)
 		} else {
-			self.emit_method_hoisted(world, host, receiver, args)
+			self.emit_method_hoisted(world, host, receiver, args, false)
 		}
 		if hoisted.len() > 0 {
 			walk.hoisted_args = hoisted

@@ -199,7 +199,7 @@ pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::err
     match ((texts.len() as i64), ) { (__nikaia_left, ) => if !((__nikaia_left) == 2) { nikaia_std::abort::assertion_failed("assert(texts.len() == 2)", None, &[("texts.len()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let got = (match texts.text(b) { __nikaia_result => __nikaia_result? });
     if !(got == "b") { nikaia_std::abort::assertion_failed("assert(got == \"b\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match texts.text(2) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match texts.text(2) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "there is no text 2") { nikaia_std::abort::assertion_failed("assert(got == \"there is no text 2\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     Ok(())
 }
@@ -216,15 +216,15 @@ pub(crate) async fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::err
     if !(part != other) { nikaia_std::abort::assertion_failed("assert(part != other)", None, &[("part", (&&nikaia_std::abort::Operand(&(part))).shown()), ("other", (&&nikaia_std::abort::Operand(&(other))).shown()), ]) };
     let partly = types.named(texts.number("Vec"), vec![part]);
     if !(partly != list) { nikaia_std::abort::assertion_failed("assert(partly != list)", None, &[("partly", (&&nikaia_std::abort::Operand(&(partly))).shown()), ("list", (&&nikaia_std::abort::Operand(&(list))).shown()), ]) };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match types.known(partly) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match types.known(partly) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 42, "type {} is not known yet", __nikaia_f0)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"type {part} is not known yet\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"type {part} is not known yet\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     (match types.fill(part, other) { __nikaia_result => __nikaia_result? });
     (match types.fill(other, int) { __nikaia_result => __nikaia_result? });
     let got = (match types.known(partly) { __nikaia_result => __nikaia_result? });
     if !(got == list) { nikaia_std::abort::assertion_failed("assert(got == list)", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("list", (&&nikaia_std::abort::Operand(&(list))).shown()), ]) };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match types.fill(part, list) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match types.fill(part, list) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 42, "type {} is known already", __nikaia_f0)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"type {part} is known already\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"type {part} is known already\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match types.fill(int, list) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match types.fill(int, list) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = int] 42, "type {} is known already", __nikaia_f0)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"type {int} is known already\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"type {int} is known already\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
@@ -235,11 +235,11 @@ pub(crate) async fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::err
     let other = types.open();
     let list = types.named(0, vec![part]);
     (match types.fill(other, list) { __nikaia_result => __nikaia_result? });
-    let got = rows_said(&mut async || { let __nikaia_done = { (match types.fill(part, other) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match types.fill(part, other) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 45, "type {} is a part of itself", __nikaia_f0)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"type {part} is a part of itself\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"type {part} is a part of itself\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match types.fill(part, part) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match types.fill(part, part) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 45, "type {} is a part of itself", __nikaia_f0)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"type {part} is a part of itself\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"type {part} is a part of itself\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    let got = rows_said(&mut async || { let __nikaia_done = { (match types.known(9) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
+    let got = rows_said(async || { let __nikaia_done = { (match types.known(9) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }).await;
     if !(got == "there is no type 9") { nikaia_std::abort::assertion_failed("assert(got == \"there is no type 9\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     Ok(())
 }

@@ -1382,7 +1382,7 @@ pub(crate) fn sharing_block(block: &Block, asked: &Asked<'_, '_, '_>, holes_of: 
 }
 
 #[inline(always)]
-pub(crate) fn a_statement_puts(stmt: &Stmt, asked: &Asked<'_, '_, '_>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn a_statement_puts(stmt: &Stmt, asked: &Asked<'_, '_, '_>, ty_of: impl ::core::ops::FnOnce(&Type) -> Ty, walk: &mut SharingWalk) {
     match stmt {
         Stmt::Let { names, ty, value, .. } => {
             let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::block::Text::from(asked.names.resolve(*name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
@@ -1563,10 +1563,10 @@ pub(crate) fn sharing_statement(stmt: &Stmt, asked: &Asked<'_, '_, '_>, holes_of
 }
 
 #[inline(always)]
-pub(crate) fn let_binding(named: String, written: Option<&Type>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn let_binding(named: String, written: Option<&Type>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: impl ::core::ops::FnOnce(&Type) -> Ty, walk: &mut SharingWalk) {
     if walks_in_parallel(value, asked.names, &walk.parallel) { walk.parallel.insert(nikaia_std::block::Text::from(named.to_string())); }
     let aliased = named_handle(value, asked.names, &walk.scope);
-    let ty = match binding_type(written, (aliased).as_deref(), value, asked, &mut *ty_of, &walk.scope) { Some(__nikaia_value) => __nikaia_value, None => match called_type(value, asked, walk) { Some(__nikaia_value) => __nikaia_value, None => return } };
+    let ty = match binding_type(written, (aliased).as_deref(), value, asked, ty_of, &walk.scope) { Some(__nikaia_value) => __nikaia_value, None => match called_type(value, asked, walk) { Some(__nikaia_value) => __nikaia_value, None => return } };
     if holds_shared(&ty) {
         let function = nikaia_std::block::Text::from(walk.function.to_string());
         walk.slots.note(&function, &named, ty.clone(), false, false);
@@ -1582,7 +1582,7 @@ pub(crate) fn let_binding(named: String, written: Option<&Type>, value: &Expr, a
     walk.scope.insert(named, ty);
 }
 
-pub(crate) fn binding_type(written: Option<&Type>, aliased: Option<&str>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, scope: &collections::BTreeMap<String, Ty>) -> Option<Ty> {
+pub(crate) fn binding_type(written: Option<&Type>, aliased: Option<&str>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: impl ::core::ops::FnOnce(&Type) -> Ty, scope: &collections::BTreeMap<String, Ty>) -> Option<Ty> {
     if written.is_some() { return Some(ty_of(match written { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if aliased.is_some() {
         let handle = match aliased { Some(__nikaia_value) => __nikaia_value, None => return None };

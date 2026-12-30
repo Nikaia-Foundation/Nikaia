@@ -2896,6 +2896,7 @@ fn check_core_ops_promised(declared: ref Ty?) -> CheckPromises? sync {
 			may_pause: !is_sync,
 			may_fail: can_throw,
 			met_at_call: can_throw,
+			once: false,
 		},
 		else => null,
 	}
@@ -3112,7 +3113,7 @@ fn check_core_ops_closure[H: CheckHost](
 	}
 	check_core_lambda_wholes(state, id, frame)
 	let depth = state.scope.len() as i64
-	state.repeats.push(CheckRepeats::a_lambda(depth))
+	state.repeats.push(CheckRepeats::a_lambda(depth, false))
 	state.scope.push(frame)
 	// Part I 3.3: a lambda is a closure below, and a jump does not leave one.
 	let saved = state.enter_boundary("lambda")
@@ -3130,12 +3131,12 @@ fn check_core_ops_closure[H: CheckHost](
 			pauses: false,
 			fails: false,
 			caught: false,
-			promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false },
+			promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false, once: false },
 		}
 	}
 	if promised != null {
 		let held: CheckPromises = promised?.clone()
-			?? CheckPromises { may_pause: true, may_fail: true, met_at_call: false }
+			?? CheckPromises { may_pause: true, may_fail: true, met_at_call: false, once: false }
 		state.handed_over = CheckHanded {
 			pauses: false,
 			fails: false,

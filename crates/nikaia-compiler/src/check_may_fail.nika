@@ -71,7 +71,8 @@ fn check_errors_bound(
 	for (name, _) in state.type_parameters {
 		own.insert(name.clone())
 	}
-	let edge = bound_edge(key, bound, own)
+	let handed = state.facts.handed_code.get(node) ?? ""
+	let edge = f"{bound_edge(key, bound, own)}{handed}"
 	if edge.contains("$") {
 		if check_fails_in_the_box(state, node) {
 			check_errors_boxed(state, edge)
@@ -82,9 +83,25 @@ fn check_errors_bound(
 			state.flow.guarded = guarded
 		}
 	}
+	check_errors_filed(state, key, node, edge, as_a_method)
+}
+
+/// **The edge of one call, filed for the sets** of the function around it and
+/// of the code around it that is handed on.
+fn check_errors_filed(
+	mut state: CheckState,
+	key: String,
+	node: i64,
+	edge: String,
+	as_a_method: bool,
+) sync {
 	if !as_a_method {
-		state.facts.call_edges.insert(node, edge)
-		return
+		state.facts.call_edges.insert(node, edge.clone())
+		// A lambda's call of a function is named by its key alone, which says
+		// nothing of what the call hands on.
+		if !state.facts.handed_code.contains_key(node) {
+			return
+		}
 	}
 	let mut i = 0
 	while i < state.stored_frames.len() as i64 {
@@ -92,6 +109,9 @@ fn check_errors_bound(
 			collections::BTreeSet()
 		}).insert(edge.clone())
 		i += 1
+	}
+	if !as_a_method {
+		return
 	}
 	let current = state.current?.clone() ?? return
 	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()

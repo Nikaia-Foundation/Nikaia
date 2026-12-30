@@ -1157,21 +1157,21 @@ pub(crate) fn stream_channel(sender: &str, body: &Block, callee: &str, ask: &Buf
 }
 
 #[inline(always)]
-pub(crate) fn channel_made(sender: &str, body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<(String, i64, i64)> {
+pub(crate) fn channel_made(sender: &str, body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<(String, i64, i64)> {
     for stmt in body.stmts.iter() {
         match &stmt.node {
-            Stmt::Let { names, value, .. } => { if names.len() == 2 && ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == sender { return channel_capacity(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (1) as usize) }), value, ask, &mut *unaliased); } },
+            Stmt::Let { names, value, .. } => { if names.len() == 2 && ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == sender { return channel_capacity(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (1) as usize) }), value, ask, unaliased); } },
             _ => { },
         }
     }
     None
 }
 
-pub(crate) fn channel_capacity(receiver: &str, value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<(String, i64, i64)> {
+pub(crate) fn channel_capacity(receiver: &str, value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<(String, i64, i64)> {
     match value {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            if nikaia_std::index::or(written_callee(ask.names, func, &mut *unaliased), || "".into()) != "channel::bounded" || args.len() != 1 { return None; }
+            if nikaia_std::index::or(written_callee(ask.names, func, unaliased), || "".into()) != "channel::bounded" || args.len() != 1 { return None; }
             match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                 Expr::LitInt { value, negative, .. } => {
                     let negative = *negative; let value = *value;
@@ -1374,12 +1374,12 @@ pub(crate) fn stream_refusal(keep: &StreamKeep, binding: &str, callee: &str) -> 
     refusal("NK2308", keep.span.clone(), message, vec![String::from("A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a place that grows, or one the loop cannot see the end of, would need a new buffer every turn.")], help)
 }
 
-pub(crate) fn stream_callee(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
+pub(crate) fn stream_callee(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<String> {
     let func = match iter {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
         _ => return None,
     };
-    let named = match written_callee(ask.names, func, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let named = match written_callee(ask.names, func, unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     if !contract.streams { return None; }
     Some(named)
@@ -1428,12 +1428,12 @@ pub(crate) fn stream_entry_read(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_,
     None
 }
 
-pub(crate) fn a_stream_made(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
+pub(crate) fn a_stream_made(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> bool {
     let func = match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
         _ => return false,
     };
-    let named = match written_callee(ask.names, func, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let named = match written_callee(ask.names, func, unaliased) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return false } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -3093,7 +3093,7 @@ pub(crate) fn note_lent_change(expr: &Expr, at: i64, ask: &BufferAsk<'_, '_, '_,
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let named = match written_callee(ask.names, func, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let named = match written_callee(ask.names, func, |__nikaia_a0| name_as_it_is(__nikaia_a0)) { Some(__nikaia_value) => __nikaia_value, None => return };
             let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return } };
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
             let mut position: i64 = 0;
@@ -3708,8 +3708,8 @@ pub(crate) fn struct_of_arms(values: &[Option<Expr>], ask: &BufferAsk<'_, '_, '_
     one
 }
 
-pub(crate) fn variant_built(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
-    let callee = match written_callee(ask.names, func, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn variant_built(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<String> {
+    let callee = match written_callee(ask.names, func, unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !a_variant(&callee, ask) { return None; }
     let variant = last_segment(&callee);
     let owner = match match callee.strip_suffix(::core::convert::AsRef::<str>::as_ref(&variant)) {
@@ -5139,19 +5139,19 @@ pub(crate) fn struct_named_by(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn result_of_a_call(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<Ty> {
-    let named = match written_callee(ask.names, func, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn result_of_a_call(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<Ty> {
+    let named = match written_callee(ask.names, func, unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(result.clone())
 }
 
-pub(crate) fn maybe_text_made_here(value: &Expr, ty: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
+pub(crate) fn maybe_text_made_here(value: &Expr, ty: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> bool {
     match value {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let result = match result_of_a_call(func, ask, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let result = match result_of_a_call(func, ask, unaliased) { Some(__nikaia_value) => __nikaia_value, None => return false };
             match result {
                 Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); match *inner {
                     Ty::Named { ref name, view, .. } => !view && name == "String",
@@ -5967,12 +5967,12 @@ pub(crate) fn a_struct_of_views(result: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '_,
     }
 }
 
-pub(crate) fn items_of_views(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
+pub(crate) fn items_of_views(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> bool {
     let func = match iter {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
         _ => return false,
     };
-    let named = match written_callee(ask.names, func, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let named = match written_callee(ask.names, func, unaliased) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return false } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -6015,11 +6015,11 @@ pub(crate) fn a_library_struct_of_views(name: &str, ask: &BufferAsk<'_, '_, '_, 
     false
 }
 
-pub(crate) fn buffers_view_call(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
+pub(crate) fn buffers_view_call(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> bool {
     match arg {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let callee = written_callee(ask.names, func, &mut *unaliased);
+            let callee = written_callee(ask.names, func, unaliased);
             let named = nikaia_std::index::or(match callee.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -6038,11 +6038,11 @@ pub(crate) fn buffers_view_call(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn a_view_on_a_keep(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
+pub(crate) fn a_view_on_a_keep(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> bool {
     match arg {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let callee = written_callee(ask.names, func, &mut *unaliased);
+            let callee = written_callee(ask.names, func, unaliased);
             let named = nikaia_std::index::or(match callee.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,

@@ -168,7 +168,7 @@ pub(crate) fn grammar_labels_inside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_built_ins() -> Vec<String> { vec![String::from("until"), String::from("text"), String::from("bytes"), String::from("span"), String::from("here"), String::from("count"), String::from("same_line"), String::from("dec"), String::from("intern"), String::from("ident"), String::from("raw_ident"), String::from("string"), String::from("char"), String::from("any"), String::from("digit"), String::from("alpha1"), String::from("hex_digit"), String::from("multispace0"), String::from("multispace1"), String::from("line_ending"), String::from("empty"), String::from("eof"), String::from("frame_end"), String::from("fail"), String::from("refuse"), String::from("members"), String::from("recover"), String::from("list"), String::from("fold"), String::from("par_fold"), String::from("not"), String::from("peek"), String::from("paren"), String::from("byte"), String::from("WS"), String::from("i32"), String::from("i64"), String::from("u8"), String::from("u32"), String::from("u64"), String::from("f32"), String::from("f64")] }
+pub(crate) fn grammar_built_ins() -> Vec<String> { vec![String::from("until"), String::from("text"), String::from("bytes"), String::from("span"), String::from("here"), String::from("count"), String::from("same_line"), String::from("dec"), String::from("intern"), String::from("ident"), String::from("raw_ident"), String::from("string"), String::from("char"), String::from("any"), String::from("digit"), String::from("alpha1"), String::from("hex_digit"), String::from("multispace0"), String::from("multispace1"), String::from("line_ending"), String::from("empty"), String::from("eof"), String::from("frame_end"), String::from("fail"), String::from("refuse"), String::from("output"), String::from("members"), String::from("recover"), String::from("list"), String::from("fold"), String::from("par_fold"), String::from("not"), String::from("peek"), String::from("paren"), String::from("byte"), String::from("WS"), String::from("i32"), String::from("i64"), String::from("u8"), String::from("u32"), String::from("u64"), String::from("f32"), String::from("f64")] }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -363,8 +363,20 @@ impl CheckState {
             if called == "count" && args.len() == 1 { return pattern_named("i64", false); }
             if called == "peek" && args.len() == 1 { return self.pattern_type(world, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node, rules); }
             if called == "list" && args.len() == 2 { return list_of_known(self.pattern_type(world, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node, rules)); }
+            if called == "output" && args.len() == 1 {
+                return list_of_known(nikaia_std::index::or(match self.grammar_output.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || Ty::Unknown));
+            }
         }
         Ty::Unknown
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn grammar_output_element(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, patterns: i64, span: &Span) {
+        let grammar_name = nikaia_std::block::Text::from(world.words.resolve(gram.name).to_string());
+        if gram.output.is_none() { self.findings.push(check_refusal("NK2735", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name] 94 + nikaia_std::block::room(__nikaia_f0), "`output(p)` yields what the actions under `p` write, but grammar `{}` does not say what that is.", __nikaia_f0), vec![String::from("A grammar without the line `output Row` has neither `output(p)` nor `append(item)` (ADR-grammar-syntax-v1 D23).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name] 91 + nikaia_std::block::room(__nikaia_f0), "Write the type of one item as the first line of the grammar: `grammar {} {{ output Row … }}`.", __nikaia_f0)))); } else if patterns != 1 { self.findings.push(check_refusal("NK2735", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = patterns] 66, "`output(p)` takes one pattern, but {} are given.", __nikaia_f0), vec![String::from("It begins an empty output, matches `p` and yields what was written meanwhile (ADR-grammar-syntax-v1 D23).")], Some(String::from("Write the pattern in the parentheses: `rows:output(p)`.")))); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -777,6 +789,7 @@ impl CheckState {
                 for arg in args.iter() { self.grammar_values(world, host, gram, arg, rules, scope.copy_owned()); }
                 self.grammar_until_bound(world, host, name, config, &scope, &pattern.span);
                 let called = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+                if called == "output" && !rules.contains(nikaia_std::index::as_text(&called)) { self.grammar_output_element(world, gram, args.len() as i64, &pattern.span); }
                 if args.is_empty() && generics.is_empty() && !rules.contains(nikaia_std::index::as_text(&called)) && !a_grammar_built_in(&called) {
                     let grammar_name = nikaia_std::block::Text::from(world.words.resolve(gram.name).to_string());
                     let mut known: Vec<String> = vec![];
@@ -896,7 +909,7 @@ impl CheckState {
         self.scope.push(scope.copy_owned());
         let mut word: String = String::from("bound");
         if what == "A guard" { word = String::from("guard"); }
-        self.repeats.push(CheckRepeats { frame: self.scope.len() as i64, what: word, revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened: -1, begins: -1, held: vec![] });
+        self.repeats.push(CheckRepeats { frame: self.scope.len() as i64, what: word, revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, once: false, opened: -1, begins: -1, held: vec![] });
         let found = check_core_expr(&mut *self, world, host, value, span);
         self.repeats.pop();
         self.scope.pop();
@@ -1075,14 +1088,14 @@ pub(crate) fn grammar_viewing_label_refusal(label: &str, ty: &Ty, book: &str, en
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_called_rules(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn grammar_called_rules(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>, outputs: bool, out: &mut collections::BTreeSet<String>) {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
-        Pattern::Seq(parts) => { for part in parts.iter() { grammar_called_rules(world, &part.node, rules, out); } },
-        Pattern::Choice(parts) => { for part in parts.iter() { grammar_called_rules(world, &part.node, rules, out); } },
+        Pattern::Seq(parts) => { for part in parts.iter() { grammar_called_rules(world, &part.node, rules, outputs, out); } },
+        Pattern::Choice(parts) => { for part in parts.iter() { grammar_called_rules(world, &part.node, rules, outputs, out); } },
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
@@ -1090,8 +1103,8 @@ pub(crate) fn grammar_called_rules(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         Pattern::Ref { name, args, .. } => {
             let name = *name;
             let called = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
-            if rules.contains(nikaia_std::index::as_text(&called)) { out.insert(called); }
-            for arg in args.iter() { grammar_called_rules(world, &arg.node, rules, out); }
+            if rules.contains(nikaia_std::index::as_text(&called)) { out.insert(called); } else if called == "output" && !outputs { return; }
+            for arg in args.iter() { grammar_called_rules(world, &arg.node, rules, outputs, out); }
         },
         Pattern::Call { name, .. } => {
             let name = *name;
@@ -1102,10 +1115,10 @@ pub(crate) fn grammar_called_rules(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
             let called = nikaia_std::block::Text::from(world.words.resolve(spec.rule).to_string());
             if rules.contains(nikaia_std::index::as_text(&called)) { out.insert(called); }
         },
-        Pattern::Choose { arms, .. } => { for arm in arms.iter() { for alt in arm.alts.iter() { grammar_called_rules(world, &alt.pattern.node, rules, out); } } },
+        Pattern::Choose { arms, .. } => { for arm in arms.iter() { for alt in arm.alts.iter() { grammar_called_rules(world, &alt.pattern.node, rules, outputs, out); } } },
         Pattern::Members { key, sep, .. } => {
             let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
-            grammar_called_rules(world, &key.node, rules, out);
+            grammar_called_rules(world, &key.node, rules, outputs, out);
             break '__nikaia_again &sep.node;
         },
         _ => { },
@@ -1147,12 +1160,107 @@ pub(crate) fn grammar_reached_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         for rule in gram.rules.iter() {
             if world.words.resolve(rule.name) == next {
                 let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
-                for alt in rule.alts.iter() { grammar_called_rules(world, &alt.pattern.node, rules, &mut called); }
+                for alt in rule.alts.iter() { grammar_called_rules(world, &alt.pattern.node, rules, true, &mut called); }
                 for one in called.iter() { if !seen.contains(nikaia_std::index::as_text(&one)) { todo.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block); } }
             }
         }
     }
     seen
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_output_unbuilt(grammar_name: &str, span: &Span) -> CheckFinding { check_refusal("NK2735", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grammar_name] 74 + nikaia_std::block::room(__nikaia_f0), "The compiler can't build the parser of `{}` yet: it writes into an `output`.", __nikaia_f0), vec![String::from("The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.")], Some(String::from("Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`."))) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_ways_outside_an_output(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, start: &str, rules: &collections::BTreeSet<String>) -> collections::BTreeMap<String, String> {
+    let mut ways: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    ways.insert(nikaia_std::block::Text::from(start.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = start] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0));
+    let mut now: Vec<nikaia_std::either_text::EitherText<'_>> = nikaia_std::block::List::from_array_in([start.into_either()], nikaia_std::block::place::Block);
+    while !now.is_empty() {
+        let mut next: Vec<nikaia_std::either_text::EitherText<'_>> = vec![];
+        for one in now.iter() {
+            let way = match match *nikaia_std::index::get(&ways, one) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
+            for rule in gram.rules.iter() { if world.words.resolve(rule.name) == one { for alt in rule.alts.iter() { grammar_called_rules(world, &alt.pattern.node, rules, false, &mut called); } } }
+            for reached in called.iter() {
+                if !ways.contains_key(nikaia_std::index::as_text(&reached)) {
+                    ways.insert(nikaia_std::block::Text::from(reached.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = way, __nikaia_f1 = reached] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} → `{}`", __nikaia_f0, __nikaia_f1));
+                    next.push(nikaia_std::block::Text::from(reached.to_string()).into_either());
+                }
+            }
+        }
+        now = next;
+    }
+    ways
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_appends_astray(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, rules: &collections::BTreeSet<String>, appends: &[(String, Span)]) -> Vec<CheckFinding> {
+    let mut out: Vec<CheckFinding> = vec![];
+    if appends.is_empty() { return out; }
+    let mut said: collections::BTreeSet<u32> = collections::BTreeSet::new();
+    for rule in gram.rules.iter() {
+        if rule.is_entry {
+            let entry = nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string());
+            let ways = grammar_ways_outside_an_output(world, gram, &entry, rules);
+            for (within, at) in appends.iter() {
+                let at = *at;
+                let way = match match *nikaia_std::index::get(&ways, within) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if said.insert(at.start) { out.push(check_refusal("NK2735", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 100 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the entry `{}` reaches it without an `output(p)` around it.", __nikaia_f0), grammar_way_notes(&entry, &way, "`output(p)` begins the output that the actions under `p` write into (ADR-grammar-syntax-v1 D23)."), Some(String::from("Put `output(…)` around a call on that way, and label it to get the list.")))); }
+            }
+        }
+    }
+    for rule in gram.rules.iter() {
+        for alt in rule.alts.iter() {
+            let piece = match grammar_parallel_rule(world, &alt.pattern.node) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let ways = grammar_ways_outside_an_output(world, gram, &piece, rules);
+            for (within, at) in appends.iter() {
+                let at = *at;
+                let way = match match *nikaia_std::index::get(&ways, within) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if said.insert(at.start) { out.push(check_refusal("NK2735", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 116 + nikaia_std::block::room(__nikaia_f0), "This `append` has no output to write into: the rule `{}` of a `par_fold` reaches it without an `output(p)` of its own.", __nikaia_f0), grammar_way_notes(&piece, &way, "The pieces of a `par_fold` are parsed side by side, so they cannot write into one output (ADR-grammar-syntax-v1 D23)."), Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 106 + nikaia_std::block::room(__nikaia_f0), "Put `output(…)` around a call on that way, let `{}` return the list, and join the lists in the `par_fold`.", __nikaia_f0)))); }
+            }
+        }
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_way_notes(start: &str, way: &str, reason: &str) -> Vec<String> {
+    if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(way)), ::core::convert::AsRef::<str>::as_ref(&(start)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "`".len() + __nikaia_f1.len() + "`".len() && __nikaia_t.strip_prefix("`").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix("`")).is_some() }) { return vec![nikaia_std::block::Text::from(reason.to_string())]; }
+    vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = way] 16 + nikaia_std::block::room(__nikaia_f0), "The way there: {}.", __nikaia_f0), nikaia_std::block::Text::from(reason.to_string())]
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn grammar_parallel_rule(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern) -> Option<String> {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
+    match pattern {
+        Pattern::Fold(spec) if spec.parallel => Some(nikaia_std::block::Text::from(world.words.resolve(spec.rule).to_string())),
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
+        _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1451,7 +1559,7 @@ pub(crate) fn grammar_always_matches(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
             let called = world.words.resolve(name);
-            generics.is_empty() && !rules.contains(nikaia_std::index::as_text(&called)) && (args.is_empty() && (called == "here" || called == "empty") || called == "count" && args.len() == 1)
+            generics.is_empty() && !rules.contains(nikaia_std::index::as_text(&called)) && (args.is_empty() && (called == "here" || called == "empty") || called == "count" && args.len() == 1 || called == "output" && args.len() == 1 && grammar_always_matches(world, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node, rules))
         },
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node },
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },

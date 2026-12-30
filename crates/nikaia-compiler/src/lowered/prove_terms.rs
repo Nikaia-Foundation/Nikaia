@@ -454,7 +454,7 @@ pub fn claim_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mu
     }
 }
 
-pub(crate) fn null_compared(is_null: bool, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+pub(crate) fn null_compared(is_null: bool, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: impl ::core::ops::FnOnce(&str) -> bool, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
     let mut path: Option<String> = None;
     if a_null_literal(rhs) { path = path_of(lhs, words); } else if a_null_literal(lhs) { path = path_of(rhs, words); }
     let flag = null_of(&match path { Some(__nikaia_value) => __nikaia_value, None => return None });
@@ -521,12 +521,12 @@ pub(crate) fn value_compared(equal: bool, lhs: &Expr, rhs: &Expr, words: &winnow
     Some(built(logic::SolverTerm::Ne(a.0, b.0), out))
 }
 
-pub(crate) fn value_side(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
-    let side = match value_operand(expr, words, &mut *var, &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn value_side(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: impl ::core::ops::FnOnce(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+    let side = match value_operand(expr, words, &mut *var, pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(side.0)
 }
 
-pub(crate) fn value_operand(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<(i64, bool)> {
+pub(crate) fn value_operand(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: impl ::core::ops::FnOnce(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<(i64, bool)> {
     Some(match expr {
         Expr::LitBool(b, _) => { let b = *b; (built(logic::SolverTerm::Int(if b { 1 } else { 0 }), out), false) },
         Expr::LitStr { text, .. } => {

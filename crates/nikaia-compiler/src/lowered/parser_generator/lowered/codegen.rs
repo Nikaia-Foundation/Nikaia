@@ -171,7 +171,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn with_plain_calls<T>(&mut self, items: bool, f: &mut impl ::core::ops::FnMut(&mut Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13>) -> T) -> T {
+    pub fn with_plain_calls<T>(&mut self, items: bool, f: impl ::core::ops::FnOnce(&mut Codegen<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8, __S9, __S10, __S11, __S12, __S13>) -> T) -> T {
         let before = (self.plain_calls, self.plain_items);
         self.plain_calls = self.dual;
         self.plain_items = self.dual && items;
@@ -372,7 +372,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     pub(crate) fn generate_covered(&mut self, rule: &Rule) -> Vec<Tok> {
         let covered = self.covered.contains(nikaia_std::index::as_text(&rule.name));
-        self.with_covering(covered, &mut |c| { (*c).generate_rule(rule) })
+        self.with_covering(covered, |c| { (*c).generate_rule(rule) })
     }
     pub(crate) fn generate_ws(&mut self) -> Vec<Tok> {
         let has_user_ws = self.user_rules.contains("WS");

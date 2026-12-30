@@ -1796,6 +1796,19 @@ impl CheckState {
 		self.handed_over_again(world, what, name, ty, to, span, false)
 	}
 
+	/// The innermost body around the walk that may run again, by its place in
+	/// `repeats`; none where none does. A lambda its callee runs at most once is
+	/// none (ADR-lambdas-v2 D1).
+	fn the_innermost_repeat(ref self) -> i64? {
+		let mut found: i64? = null
+		for (at, around) in self.repeats.iter().enumerate() {
+			if !around.once {
+				found = at
+			}
+		}
+		return found
+	}
+
 	/// **A taking in a loop that a `break` or a `return` may end** (#1366)
 	/// **or that gives the value back** (#5890): held on the innermost loop, to
 	/// be asked where it ends. The callers have seen that no loop or lambda
@@ -1808,7 +1821,8 @@ impl CheckState {
 		if places.is_empty() {
 			places.push((self.flow.turns.len() as i64, self.stands_under()))
 		}
-		let mut around = self.repeats.last() ?? return
+		let innermost = self.the_innermost_repeat() ?? return
+		let mut around = self.repeats.get(innermost) ?? return
 		if around.what != "loop" || around.frame <= bound {
 			return
 		}
@@ -1855,7 +1869,8 @@ impl CheckState {
 				continue
 			}
 			taking.out = last
-			let mut out = self.repeats.last() ?? continue
+			let innermost = self.the_innermost_repeat() ?? continue
+			let mut out = self.repeats.get(innermost) ?? continue
 			if out.what == "loop" && out.frame > taking.bound {
 				out.held.push(taking.clone())
 			}

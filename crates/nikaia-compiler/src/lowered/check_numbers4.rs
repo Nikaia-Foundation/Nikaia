@@ -972,7 +972,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_number_typed(&mut self, number: i64) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.typed = true;
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1007,13 +1007,13 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn open_number_let(&mut self, number: i64, value: i64, at: i64) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.lets.push((value, at));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn open_number_arm(&mut self, number: i64, body: i64, name: String) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.arms.push((body, name));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1025,7 +1025,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn an_open_number_where_none_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span, what: &str, message: &mut impl ::core::ops::FnMut(&str, &str) -> String) -> bool {
+    pub(crate) fn an_open_number_where_none_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span, what: &str, message: impl ::core::ops::FnOnce(&str, &str) -> String) -> bool {
         let hulled = found.unseen().is_open() && self.a_read_of_an_open_hull(world, value);
         if !hulled && (!found.is_open() || !self.number_shaped(world, value)) { return false; }
         let asked = if hulled { want.unseen() } else { want.clone() };

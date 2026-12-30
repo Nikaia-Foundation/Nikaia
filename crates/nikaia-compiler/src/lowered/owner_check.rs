@@ -79,20 +79,10 @@ impl nikaia_std::error::Full for __NikaiaThrows_OwnerRefused__RowsFault {
     }
 }
 
-impl nikaia_std::error::Members for __NikaiaThrows_OwnerRefused__RowsFault {
-    fn member(&self) -> &(dyn std::error::Error + 'static) {
-        match self {
-            __NikaiaThrows_OwnerRefused__RowsFault::OwnerRefused(e) => e.held() as &(dyn std::error::Error + 'static),
-            __NikaiaThrows_OwnerRefused__RowsFault::RowsFault(e) => e.held() as &(dyn std::error::Error + 'static),
-        }
-    }
-    fn into_member(self: std::boxed::Box<Self>) -> std::boxed::Box<dyn std::error::Error> {
-        match *self {
-            __NikaiaThrows_OwnerRefused__RowsFault::OwnerRefused(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-            __NikaiaThrows_OwnerRefused__RowsFault::RowsFault(e) => std::boxed::Box::<dyn std::error::Error>::from(e),
-        }
-    }
-}
+nikaia_std::__nikaia_held_sum! { __NikaiaThrows_OwnerRefused__RowsFault {
+    OwnerRefused: nikaia_std::error::Thrown<OwnerRefused>,
+    RowsFault: nikaia_std::error::Thrown<RowsFault>,
+} }
 
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -3253,7 +3253,8 @@ fn check_core_call_on_described[H: CheckHost](
 		// **A caller replaces `from(p)` with what it passed** (ADR-351 D4),
 		// as at a function's call.
 		if contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
-			let given = check_core_call_from_given(state, world, host, contract, args)
+			let given = check_core_call_from_given(state, world, host, contract, args, node)
+			check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
 			state.may_fail_here(world, host, key, given, span)
 			check_core_call_from_newly(state, world, host, contract, args, span)
 		} else {
@@ -3475,7 +3476,17 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.extended_by = outer_extended
 	if feeds {
 		let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
-		check_core_call_feed_params(state, world, host, key, contract, args, frame)
+		check_core_call_feed_params(
+			state,
+			world,
+			host,
+			key,
+			contract,
+			args,
+			frame,
+			node,
+			true,
+		)
 	}
 	// **An open number's method is the one of the type its argument has**
 	// (ADR-285 D2, #4126): from here on the call is `u8::wrapping_add`, and

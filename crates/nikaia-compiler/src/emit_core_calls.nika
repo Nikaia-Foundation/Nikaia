@@ -1425,7 +1425,9 @@ impl EmitState {
 			out.push(self.dependency_sum_opened(world, key))
 		}
 		if leaves {
-			let held = walk.async_pausing && host.overlaps_user_code() && self.fails_in_the_box(world, key)
+			let held = walk.async_pausing
+				&& host.overlaps_user_code()
+				&& self.fails_in_the_box(world, key)
 			self.emit_expr_break_close(out, flow, held)
 		} else if fails && flow.can_throw && !flow.caught {
 			out.push(emit_async_settle(walk))
@@ -2450,6 +2452,13 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		let told: String = call_asked_name(
+			world.words,
+			world.aliases,
+			self.facts.bound_calls,
+			func,
+		)?.clone() ?? ""
+		let handed_fails = self.emit_args_told(world, walk, told, node_key(func), args)
 		// **An `assert` is a claim checked here** (ADR-269 D2, D4) unless it was
 		// proved, and the failure is written with what only this compiler knew -
 		// the claim as written and its operands by name.
@@ -2695,6 +2704,12 @@ impl EmitState {
 				out.push(".map_err(nikaia_std::supervisor::Stopped::itself)")
 			}
 		}
+		out.push(self.held_settled(handed_fails, flow, scope))
+		// **The function's own code, called**, fails with the caller's type.
+		let own_code = self.emit_call_of_own_code(world, walk, func)
+		if own_code {
+			out.push(self.held_boxed(HELD, flow, scope))
+		}
 		out.push(self.emit_sure_opened(node_key(func)))
 		// ADR-023 D8: `throws` propagates on its own, so a call to something that
 		// can fail is where the failure leaves - and in the language below that
@@ -2719,9 +2734,15 @@ impl EmitState {
 				self.described,
 				func,
 			)) {
-				let mut boxes = code_fails
-				if !boxes && asked != "" {
-					boxes = self.fails_in_the_box(world, asked)
+				let mut boxes = code_fails && !own_code
+				if !boxes && asked != "" && !own_code {
+					boxes = handed_fails == BOXED || self.fails_in_the_box(world, asked)
+				}
+				// Taken into the box above, where the channel is another type.
+				if (own_code || handed_fails == HELD)
+					&& scope.channel != ENTERING
+					&& scope.channel != HELD {
+					boxes = true
 				}
 				if boxes {
 					out.push(self.box_into_channel(world, scope))
@@ -2849,7 +2870,7 @@ impl EmitState {
 		layers: i64,
 	) {
 		let leaves = "?".repeat(layers)
-		if scope.channel == "std::boxed::Box<dyn std::error::Error>"
+		if (scope.channel == BOXED || scope.channel == ENTERING || scope.channel == HELD)
 			&& walk.async_pausing
 			&& host.overlaps_user_code() {
 			out.insert_at(opened, "(match ")
@@ -2877,6 +2898,28 @@ impl EmitState {
 		}
 		let callee = self.caught_callee(world, node) ?? return false
 		return self.fails_in_the_box(world, callee)
+			|| !self.passing_params(world, callee).is_empty()
+	}
+
+	/// Whether `func` is code the function being written was handed, which
+	/// fails with that function's caller's type (#6300).
+	fn emit_call_of_own_code(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		func: ref Expr,
+	) -> bool {
+		if !self.facts.run_code_fails.contains(node_key(func)) {
+			return false
+		}
+		return match func {
+			Expr::Variable(name, _) => self.passes_in(
+				world,
+				walk.keep_function,
+				emit_text(world, name),
+			),
+			else => false,
+		}
 	}
 
 	/// Whether a call runs code in place that may pause (`run_lambda_calls`).
@@ -3406,7 +3449,13 @@ impl EmitState {
 					)
 				}
 				if lent != "" && bound.len() == 0 {
-					let hoisted = self.emit_method_hoisted(world, host, receiver, args)
+					let hoisted = self.emit_method_hoisted(
+						world,
+						host,
+						receiver,
+						args,
+						self.emit_call_lends_ahead(on_node),
+					)
 					self.emit_core_bind_indices(
 						world,
 						walk,
@@ -3831,7 +3880,13 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		let hoisted = self.emit_method_hoisted(world, host, receiver, args)
+		let hoisted = self.emit_method_hoisted(
+			world,
+			host,
+			receiver,
+			args,
+			self.emit_call_lends_ahead(on_node),
+		)
 		if hoisted.len() == 0 {
 			walk.hoisted_args = null
 			self.emit_core_method_call_body(
@@ -3880,6 +3935,18 @@ impl EmitState {
 		out.push(" })")
 	}
 
+	/// Whether a call lends its receiver to be changed **before** its
+	/// arguments are worked out: a list's method that Rust's slice has and its
+	/// `Vec` or array has not, which goes through `deref_mut` first. `push(xs.len())`
+	/// lends the list only once its argument stands.
+	fn emit_call_lends_ahead(ref self, on_node: i64) -> bool sync {
+		if self.facts.mut_view_gets.contains(on_node) {
+			return true
+		}
+		let key = self.facts.method_callees[on_node] ?? ""
+		return key == "Vec::swap" || key == "Vec::fill" || key == "Array::swap" || key == "Array::fill"
+	}
+
 	/// The arguments of a method call bound before it: none, unless one is
 	/// made in the call and lends the local the receiver, or an earlier
 	/// argument lent to a `mut` parameter, is rooted in to a `mut`
@@ -3892,12 +3959,17 @@ impl EmitState {
 	/// argument, so `w[0].push(w[1][1])` is `({ let a = w[1][1];
 	/// w[0].push(a) })`. So is one that reads it through a view, `x[0]` with
 	/// `let x = w[1]` (`view_reads`, #4925).
+	///
+	/// **And one that only reads the receiver's root, where the call lends it
+	/// `ahead`** (`emit_call_lends_ahead`): `rows.get(rows.len() - 1)` as a
+	/// changeable view is `({ let a = rows.len() - 1; rows.get_mut(a) })`.
 	fn emit_method_hoisted[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		host: ref H,
 		receiver: ref Expr?,
 		args: ref Vec[Expr],
+		ahead: bool,
 	) -> Vec[i64] sync {
 		let lent = match receiver {
 			on => self.emit_place_lent(world, on),
@@ -3915,7 +3987,8 @@ impl EmitState {
 					if name != ""
 						&& made_in_the_call(later)
 						&& !emit_arg_is_closure(later)
-						&& self.emit_lends_mut(world, later, name) {
+						&& (self.emit_lends_mut(world, later, name)
+								|| (ahead && emit_mentions(world, later, name))) {
 						last = j
 					}
 					j += 1
@@ -5163,12 +5236,17 @@ impl EmitState {
 			// **A `let mut` past a jump is a mutable view of the entry**
 			// (#952), as `m[k]`'s is (#816).
 			written = "get_mut"
-		} else if (name == "first" || name == "last") && args.len() == 0 && self.facts.mut_view_gets.contains(on_node) {
+		} else if (name == "first" || name == "last")
+			&& args.len() == 0
+			&& self.facts.mut_view_gets.contains(on_node) {
 			// So is a list's first or last element (#3883).
 			written = f"{name}_mut"
 		} else if name == "set" && witness.len() > 0 {
 			written = "set_after"
-		} else if name == "join" && args.len() == 0 && limit.len() == 0 && self.facts.handed_joins.contains(on_node) {
+		} else if name == "join"
+			&& args.len() == 0
+			&& limit.len() == 0
+			&& self.facts.handed_joins.contains(on_node) {
 			// **A `join` under a `catch` takes the failure its task holds**
 			// (ADR-async-v7 D22, #2808): the handle says so before it waits.
 			written = "handing().join"
@@ -5753,11 +5831,19 @@ impl EmitState {
 			if !kept_paused {
 				out.push("::<Vec<_>>")
 			}
-		} else if name == "collect" && args.len() == 0 && !own && !self.method_pauses(on_node) && failing_items {
+		} else if name == "collect"
+			&& args.len() == 0
+			&& !own
+			&& !self.method_pauses(on_node)
+			&& failing_items {
 			out.push(if declared { f"::<{self.rust_result()}<_, _>>" } else {
 				f"::<{self.rust_result()}<Vec<_>, _>>"
 			})
-		} else if name == "collect" && args.len() == 0 && !declared && !own && !self.method_pauses(on_node) {
+		} else if name == "collect"
+			&& args.len() == 0
+			&& !declared
+			&& !own
+			&& !self.method_pauses(on_node) {
 			out.push("::<Vec<_>>")
 		}
 		// **And a sequence's `sum` names what it hands back** (#1007): Rust
@@ -5791,6 +5877,13 @@ impl EmitState {
 						EmitLifetimes::Elided,
 					))
 				}
+				let hidden = self.passing_params(
+					world,
+					self.facts.method_callees[on_node]?.clone() ?? "",
+				)
+				if !hidden.is_empty() {
+					types.push("_")
+				}
 				out.push(f"::<{types.join(", ")}>")
 			}
 			out.push("(")
@@ -5806,6 +5899,13 @@ impl EmitState {
 		// keeper's widest value needs, so that every element is one type (D15).
 		self.emit_call_hold(world, walk, host, receiver, scope, flow)
 		walk.method_callee = self.facts.method_callees[on_node]?.clone()
+		let told_fails = self.emit_args_told(
+			world,
+			walk,
+			walk.method_callee?.clone() ?? "",
+			on_node,
+			args,
+		)
 		walk.kept_fold = kind == 0
 			&& name == "fold"
 			&& args.len() == 3
@@ -5816,7 +5916,12 @@ impl EmitState {
 		let copied: String? = self.emit_call_method_copy(walk, on_node)
 		if receiver != null && copied != null {
 			let callee = self.facts.method_callees[on_node] ?? ""
-			walk.comptime_skipped = emit_bound_slots_of(self.own_contracts, self.facts, callee, copied ?? "")
+			walk.comptime_skipped = emit_bound_slots_of(
+				self.own_contracts,
+				self.facts,
+				callee,
+				copied ?? "",
+			)
 		}
 		self.emit_core_args(world, walk, out, host, name, args, takes, depth, flow, scope)
 		out.push(through_suffix)
@@ -6051,11 +6156,13 @@ impl EmitState {
 		// function's call.
 		if fails {
 			out.push(self.dependency_sum_opened(world, callee))
+			out.push(self.held_settled(told_fails, flow, scope))
 		}
 		if flow.can_throw && !flow.caught && fails {
 			// **What fails in the box is opened into the channel** (ADR-351
 			// D4, #3835): a trait's method, or one whose set has `from(p)`.
-			if self.fails_in_the_box(world, callee) {
+			let left = told_fails == HELD && scope.channel != ENTERING && scope.channel != HELD
+			if left || told_fails == BOXED || self.fails_in_the_box(world, callee) {
 				out.push(self.box_into_channel(world, scope))
 			}
 			out.push(emit_async_settle(walk))
@@ -10148,7 +10255,9 @@ impl EmitState {
 		// language below has no `Default` for the struct.
 		if name == "cloned" && args.len() == 0 && self.facts.owned_clones.contains(node_key(node)) {
 			self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)
-		} else if name == "or_default" && args.len() == 0 && self.facts.defaulted_entries.contains_key(node_key(node)) {
+		} else if name == "or_default"
+			&& args.len() == 0
+			&& self.facts.defaulted_entries.contains_key(node_key(node)) {
 			let made = self.emit_place_all_defaults(
 				world,
 				self.facts.defaulted_entries[node_key(node)] ?? "",

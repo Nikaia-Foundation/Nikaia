@@ -318,6 +318,51 @@ impl CheckState {
 	}
 }
 
+/// `NK2739` for each parameter of `args` written `once` where the word has
+/// nothing to say (ADR-lambdas-v2 D6): a function with a body and foreign code
+/// (`elsewhere`), a parameter that is no code, and one marked `keep` as well.
+fn check_literals_once_words(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	args: ref Vec[FnArg],
+	elsewhere: String?,
+) sync {
+	for arg in args {
+		if !arg.once {
+			continue
+		}
+		let parameter = world.here.text(arg.name)
+		let (title, help) = match elsewhere {
+			null => if arg.ty.code == null || arg.ty.is_nullable {
+				(
+					f"`once` before `{parameter}`, which takes no function.",
+					f"Remove `once` before `{parameter}`: only a function is run.",
+				)
+			} else if arg.keep {
+				(
+					f"`{parameter}` is marked `once` and `keep`.",
+					f"Write one of them: a kept function may run again after the call.",
+				)
+			} else {
+				continue
+			},
+			reason => (
+				f"`once` before `{parameter}` is a word for a trait's method only.",
+				f"Remove `once` before `{parameter}`; {reason}.",
+			),
+		}
+		state.findings.push(check_refusal(
+			"NK2739",
+			arg.span,
+			title,
+			[
+				"`once` stands before a function parameter of a trait's method, where no body shows how often it runs, and says that every `impl` runs it at most once (ADR-lambdas-v2 D6).",
+			],
+			help,
+		))
+	}
+}
+
 /// **Every parameter's word, held to where it belongs** (ADR-c-boundary-v2
 /// D20): a handle parameter of an `extern` declaration that is not the
 /// handle's release says `ref` or `mut` (`NK1405`), the release's says
@@ -338,13 +383,20 @@ fn check_literals_parameter_words(mut state: CheckState, world: ref CheckWorld) 
 			else => {},
 		}
 	}
+	let inferred = "it is inferred from the body"
 	for item in world.here.items {
 		match item.node {
-			Item::Fn { args, .. } => check_literals_no_ref_word(state, world, args),
+			Item::Fn { args, .. } => {
+				check_literals_no_ref_word(state, world, args)
+				check_literals_once_words(state, world, args, inferred)
+			},
 			Item::Impl { methods, .. } => {
 				for method in methods {
 					match method.node {
-						Item::Fn { args, .. } => check_literals_no_ref_word(state, world, args),
+						Item::Fn { args, .. } => {
+							check_literals_no_ref_word(state, world, args)
+							check_literals_once_words(state, world, args, inferred)
+						},
 						else => {},
 					}
 				}
@@ -352,15 +404,23 @@ fn check_literals_parameter_words(mut state: CheckState, world: ref CheckWorld) 
 			Item::Trait { methods, .. } => {
 				for method in methods {
 					check_literals_no_ref_word(state, world, method.node.args)
+					check_literals_once_words(state, world, method.node.args, null)
 				}
 			},
 			Item::Grammar(definition) => {
 				for rule in definition.rules {
 					check_literals_no_ref_word(state, world, rule.args)
+					check_literals_once_words(state, world, rule.args, "a rule is no trait's method")
 				}
 			},
 			Item::Extern { declarations, .. } => {
 				for declared in declarations {
+					check_literals_once_words(
+						state,
+						world,
+						declared.node.args,
+						"foreign code gets a plain function pointer",
+					)
 					check_literals_declared_words(state, world, releases, declared.node)
 					check_literals_result_clauses(state, world, releases, declarations, declared)
 				}

@@ -1,0 +1,112 @@
+error[NK2735]: The compiler can't build the parser of `Sums` yet: it writes into an `output`.
+   --> tests/grammar_output_is_append_only.nika:13:2
+    |
+ 13 | 	output Step
+    |  ^^^^^^^^^^^
+    |
+    = note: The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.
+    = help: Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`.
+error[NK2735]: The compiler can't build the parser of `Reads` yet: it writes into an `output`.
+   --> tests/grammar_output_is_append_only.nika:23:2
+    |
+ 23 | 	output i64
+    |  ^^^^^^^^^^
+    |
+    = note: The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.
+    = help: Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`.
+error[NK1103]: This value is `()`, but the `let` declares `i64`.
+   --> tests/grammar_output_is_append_only.nika:26:21
+    |
+ 26 | 		let before: i64 = append(d)
+    |                     ^^^^^^^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `()`.
+error[NK2735]: The compiler can't build the parser of `Astray` yet: it writes into an `output`.
+   --> tests/grammar_output_is_append_only.nika:33:2
+    |
+ 33 | 	output i64
+    |  ^^^^^^^^^^
+    |
+    = note: The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.
+    = help: Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`.
+error[NK2735]: This `append` has no output to write into: the entry `sum` reaches it without an `output(p)` around it.
+   --> tests/grammar_output_is_append_only.nika:36:40
+    |
+ 36 | 	rule number = d:dec[i64](digit+) -> { append(d) }
+    |                                        ^^^^^^^^^
+    |
+    = note: The way there: `sum` → `terms` → `number`.
+    = note: `output(p)` begins the output that the actions under `p` write into (ADR-grammar-syntax-v1 D23).
+    = help: Put `output(…)` around a call on that way, and label it to get the list.
+error[NK2735]: The compiler can't build the parser of `WrongItems` yet: it writes into an `output`.
+   --> tests/grammar_output_is_append_only.nika:40:2
+    |
+ 40 | 	output i64
+    |  ^^^^^^^^^^
+    |
+    = note: The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.
+    = help: Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`.
+error[NK1102]: This `append` writes a view of a `String`, but the grammar's `output` holds `i64`.
+   --> tests/grammar_output_is_append_only.nika:43:3
+    |
+ 43 | 		append(d)
+    |   ^^^^^^^^^
+    |
+    = help: Make it an `i64`.
+error[NK2735]: `append` writes one item, but 2 are given.
+   --> tests/grammar_output_is_append_only.nika:44:3
+    |
+ 44 | 		append(1, 2)
+    |   ^^^^^^^^^^^^
+    |
+    = note: It appends to the output of the `output(p)` around it (ADR-grammar-syntax-v1 D23).
+    = help: Call it once for each item: `append(item)`.
+error[NK2735]: The compiler can't build the parser of `Pieces` yet: it writes into an `output`.
+   --> tests/grammar_output_is_append_only.nika:50:2
+    |
+ 50 | 	output i64
+    |  ^^^^^^^^^^
+    |
+    = note: The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.
+    = help: Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`.
+error[NK2735]: This `append` has no output to write into: the rule `line` of a `par_fold` reaches it without an `output(p)` of its own.
+   --> tests/grammar_output_is_append_only.nika:55:3
+    |
+ 55 | 		append(d)
+    |   ^^^^^^^^^
+    |
+    = note: The pieces of a `par_fold` are parsed side by side, so they cannot write into one output (ADR-grammar-syntax-v1 D23).
+    = help: Put `output(…)` around a call on that way, let `line` return the list, and join the lists in the `par_fold`.
+error[NK2735]: `output(p)` yields what the actions under `p` write, but grammar `Without` does not say what that is.
+   --> tests/grammar_output_is_append_only.nika:62:31
+    |
+ 62 | 	entry rule sum -> i64 = rows:output(number) -> { 1 }
+    |                               ^^^^^^^^^^^^^^
+    |
+    = note: A grammar without the line `output Row` has neither `output(p)` nor `append(item)` (ADR-grammar-syntax-v1 D23).
+    = help: Write the type of one item as the first line of the grammar: `grammar Without { output Row … }`.
+error[NK1117]: There's no function called `append`.
+   --> tests/grammar_output_is_append_only.nika:63:40
+    |
+ 63 | 	rule number = d:dec[i64](digit+) -> { append(d) }
+    |                                        ^^^^^^^^^
+    |
+    = note: A function called by its name alone is one of yours or one that's always available. A function from a package is called with the package's name in front: `package::name(…)`.
+    = help: Declare it with `fn append(…)`, or call it through the package that has it.
+error[NK2735]: The compiler can't build the parser of `Patterns` yet: it writes into an `output`.
+   --> tests/grammar_output_is_append_only.nika:67:2
+    |
+ 67 | 	output i64
+    |  ^^^^^^^^^^
+    |
+    = note: The line `output Row` is checked with every `append(item)` and `output(p)` of the grammar (ADR-grammar-syntax-v1 D23), but the parsers do not keep an output yet.
+    = help: Until they do, let each rule return its value, and collect the values with `*`, `list(item, sep)` or `fold(rule, init, step)`.
+error[NK2735]: `output(p)` takes one pattern, but 2 are given.
+   --> tests/grammar_output_is_append_only.nika:68:36
+    |
+ 68 | 	entry rule sum -> Vec[i64] = rows:output(number, number) -> { rows }
+    |                                    ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It begins an empty output, matches `p` and yields what was written meanwhile (ADR-grammar-syntax-v1 D23).
+    = help: Write the pattern in the parentheses: `rows:output(p)`.
+3 type errors, 11 other errors

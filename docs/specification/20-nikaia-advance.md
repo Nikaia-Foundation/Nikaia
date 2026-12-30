@@ -905,7 +905,7 @@ and `rule WS = "" { }` skips nothing.
 | `same_line` | nothing; fails where the whitespace skipped just before this position held a line break | nothing |
 | `dec[T](p)` | `p`, its text read as the number type `T`; an error where it does not fit | `T` |
 | `intern(p)`, `ident` | `p`'s text interned (10.6); `ident` is an identifier, interned. In an action, `intern(s)` interns a `String` the action built into the same table ([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md) D22) | a symbol |
-| `output(p)` | `p`, beginning an empty output, for a grammar with the line `output T`; an action under `p` writes into it with `append(item)`, as below; *decided, not built yet* | a `Vec[T]` of what was appended |
+| `output(p)` | `p`, beginning an empty output, for a grammar with the line `output T`; an action under `p` writes into it with `append(item)`, as below; *checked, the parser is not built yet* | a `Vec[T]` of what was appended |
 | `raw_ident` | an identifier | text |
 | `string` | a quoted string, quotes excluded | text |
 | `char` | a character literal such as `'\n'` | a `scalar` |
@@ -933,7 +933,7 @@ where a doc may stand, and a `WS` that skips `//` and not `///` leaves a `///`
 anywhere else a parse error.
 
 **A grammar can write a list while it parses** ([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md)
-D23; *decided, not built yet*). The line `output Step` names what it writes,
+D23; *checked, the parser is not built yet*, `NK2735`). The line `output Step` names what it writes,
 `append(item)` in an action puts one `Step` at the end, and `output(p)` yields
 what was written while `p` matched. A pattern that fails, or that `not`, `peek`
 or `until` only tries, leaves nothing behind. `append` has no value and no rule
