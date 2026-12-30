@@ -1,0 +1,11 @@
+// Known defect: a function that hands back text of a `text::Cursor` it changes is refused by rustc (#6302)
+use std::text
+
+fn read(mut from: text::Cursor) -> String sync {
+	return from.text()
+}
+
+fn main() throws {
+	let mut from = text::Cursor("abc")
+	println(read(from))
+}

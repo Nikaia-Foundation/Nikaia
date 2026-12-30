@@ -231,6 +231,11 @@ pub struct TierAsk {
 	/// `.name` (`tier_beside_views`, #585): a call of one in another file on
 	/// a lent receiver hands back a view of it, as one of this file's does.
 	pub beside_views: ref collections::BTreeSet[String],
+	/// **The functions and methods of the package's files that hand back a
+	/// view of text** and whose text another file hands on
+	/// (`tier_beside_texts`, #5899): a call of one in that file hands on a
+	/// view, as a call of one of its own does.
+	pub beside_texts: ref collections::BTreeSet[String],
 	/// **The methods of the packages this one depends on** (#4656), as this
 	/// package writes them, `http1::Head::path`, and whether each hands back
 	/// a view of text (`tier_beneath_views`, `tier_ledger_views`): a call of
@@ -395,6 +400,314 @@ pub fn tier_beside_views(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 		}
 	}
 	return out
+}
+
+/// **The calls a text result hands back**, by the bare names of the functions
+/// and methods called (#5899): what `tier_beside_texts` asks another file of
+/// the package about. A call bound to a name first counts as the call.
+fn texts_handed_on(
+	item: ref Item,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match item {
+		Item::Fn { ret_type, body, .. } => {
+			let returned = ret_type ?? return
+			if !written_as_text(words, returned) {
+				return
+			}
+			for way in text_ways_out(body, words) {
+				match way {
+					Expr::Call { func, .. } => match func {
+						Expr::Variable(symbol, _) => {
+							out.insert(words.resolve(symbol).clone())
+						},
+						Expr::Path(segments, _) => {
+							for symbol in segments {
+								out.insert(words.resolve(symbol).clone())
+							}
+						},
+						else => {},
+					},
+					Expr::MethodCall { method, .. } => {
+						out.insert(words.resolve(method).clone())
+					},
+					Expr::SafeMethod { method, .. } => {
+						out.insert(words.resolve(method).clone())
+					},
+					else => {},
+				}
+			}
+		},
+		Item::Impl { methods, .. } => {
+			for method in methods {
+				texts_handed_on(method.node, words, out)
+			}
+		},
+		else => {},
+	}
+}
+
+/// What `body` hands back, a name read as every value a `let` binds to it.
+fn text_ways_out(body: ref Block, words: ref winnow_grammar::InternerContext) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	for way in hb_ways_out(body) {
+		text_way(way, words, named, out)
+	}
+	if named.is_empty() {
+		return out
+	}
+	let lets = text_lets(body)
+	// A name bound to another name is followed one step a round.
+	let mut followed = 0
+	for _ in 0..<8 {
+		if followed == named.len() {
+			return out
+		}
+		followed = named.len()
+		for (symbol, value) in lets {
+			if named.contains(words.resolve(symbol)) {
+				text_way(value, words, named, out)
+			}
+		}
+	}
+	return out
+}
+
+/// One value handed back, through what hands on the value inside it.
+fn text_way(
+	way: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut named: collections::BTreeSet[String],
+	mut out: Vec[ref Expr],
+) {
+	match way {
+		Expr::Variable(symbol, _) => {
+			named.insert(words.resolve(symbol).clone())
+			out.push(way)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			text_way(value, words, named, out)
+			text_way(fallback, words, named, out)
+		},
+		Expr::Try(inner, _) => text_way(inner, words, named, out),
+		Expr::TryCatch { expr, .. } => text_way(expr, words, named, out),
+		else => out.push(way),
+	}
+}
+
+/// Every `let` of one name in `body`, its blocks' too, with its value.
+fn text_lets(body: ref Block) -> Vec[(winnow_grammar::Symbol, ref Expr)] {
+	let mut out: Vec[(winnow_grammar::Symbol, ref Expr)] = []
+	text_lets_into(body, out)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Block(block, _) => text_lets_into(block, out),
+			Expr::Unsafe(block, _) => text_lets_into(block, out),
+			Expr::If { then_branch, else_branch, .. } => {
+				text_lets_into(then_branch, out)
+				text_lets_into(else_branch ?? continue, out)
+			},
+			Expr::TryCatch { handler, .. } => text_lets_into(handler, out),
+			else => {},
+		}
+	}
+	return out
+}
+
+fn text_lets_into(block: ref Block, mut out: Vec[(winnow_grammar::Symbol, ref Expr)]) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					out.push((names[0], value))
+				}
+			},
+			Stmt::For { body, .. } => text_lets_into(body, out),
+			Stmt::While { body, .. } => text_lets_into(body, out),
+			else => {},
+		}
+	}
+}
+
+/// Whether what `body` hands back may be a view: false where every value is
+/// seen to be text of its own, whose file is then not decided to be asked.
+///
+/// A name no `let` binds alone (a parameter, a part of a tuple, what a `for`
+/// or a pattern binds) may be a view of anything.
+fn text_may_be_lent(body: ref Block, words: ref winnow_grammar::InternerContext) -> bool {
+	let lets = text_lets(body)
+	for way in text_ways_out(body, words) {
+		let lent = match way {
+			Expr::Variable(name, _) => !lets.iter().any(
+				fn((bound, _)) { words.resolve(bound) == words.resolve(name) },
+			),
+			Expr::Field { .. } => true,
+			Expr::SafeField { .. } => true,
+			Expr::Index { .. } => true,
+			Expr::Call { .. } => true,
+			Expr::MethodCall { method, .. } => !owns_its_text(words.resolve(method)),
+			Expr::SafeMethod { method, .. } => !owns_its_text(words.resolve(method)),
+			else => false,
+		}
+		if lent {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The functions and methods of a package's files that hand back a view of
+/// text and whose text another file hands on** (ADR-views-v5 D8,
+/// ADR-text-representation-v2 D22, #5899), as their file decides it:
+/// `cut_name`, `Reader::take`, and `.take` where no other method of the
+/// package has that name.
+pub struct TextsBeside {
+	/// The names each file hands on, in the order of the files.
+	pub asked: Vec[collections::BTreeSet[String]],
+	/// What each file declares that another one hands on and that may be a
+	/// view, by `tier_key`; a file with none is not decided to be asked.
+	pub open: Vec[Vec[String]],
+	/// The results found to be views.
+	pub views: collections::BTreeSet[String],
+}
+
+/// What is asked of `files`, and what is known before one is decided: a
+/// result already written a view is one.
+pub fn tier_texts_asked(files: ref Vec[ParsedView]) -> TextsBeside {
+	let mut asked: Vec[collections::BTreeSet[String]] = []
+	for file in files {
+		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+		for item in file.items {
+			texts_handed_on(item.node, file.words, names)
+		}
+		asked.push(names)
+	}
+	let mut open: Vec[Vec[String]] = []
+	let mut views: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut at = 0
+	for file in files {
+		let mut beside: collections::BTreeSet[String] = collections::BTreeSet()
+		for (other, names) in asked.iter().enumerate() {
+			if other != at {
+				beside.extend(names.iter().cloned())
+			}
+		}
+		let mut keys: Vec[String] = []
+		for item in file.items {
+			match item.node {
+				Item::Fn { .. } => text_open(item.node, null, file.words, beside, keys, views),
+				Item::Impl { target, methods, .. } => {
+					let owner = file.words.resolve(target.name)
+					for method in methods {
+						text_open(method.node, owner, file.words, beside, keys, views)
+					}
+				},
+				else => {},
+			}
+		}
+		open.push(keys)
+		at += 1
+	}
+	return TextsBeside { asked: asked, open: open, views: views }
+}
+
+/// One function another file hands on: a view as written, or one to decide.
+fn text_open(
+	item: ref Item,
+	owner: String?,
+	words: ref winnow_grammar::InternerContext,
+	beside: ref collections::BTreeSet[String],
+	mut keys: Vec[String],
+	mut views: collections::BTreeSet[String],
+) {
+	match item {
+		Item::Fn { name, ret_type, body, .. } => {
+			let returned = ret_type ?? return
+			let own = own_name(name, words)
+			if !beside.contains(own) {
+				return
+			}
+			if a_text_view(words, returned) && !returned.either {
+				views.insert(tier_key(owner, own))
+			} else if plain_string(words, returned) && text_may_be_lent(body, words) {
+				keys.push(tier_key(owner, own))
+			}
+		},
+		else => {},
+	}
+}
+
+/// Those of `open` whose result `decided` made a view.
+pub fn tier_texts_lent(decided: ref TextTiers, open: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for (position, tier) in decided.tiers {
+		let key = match position.owner {
+			TextOwner::Returned(key) => key,
+			else => continue,
+		}
+		let lent = match tier {
+			Tier::View => true,
+			else => false,
+		}
+		if lent && position.path.is_empty() && open.contains(key) {
+			out.push(key.clone())
+		}
+	}
+	return out
+}
+
+/// `views` with `.name` beside each method that is the only one of its name
+/// in the package, for a receiver whose type the caller's file does not say.
+pub fn tier_texts_by_name(
+	files: ref Vec[ParsedView],
+	views: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
+	if views.is_empty() {
+		return collections::BTreeSet()
+	}
+	let mut declared: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Impl { methods, .. } => {
+					for method in methods {
+						match method.node {
+							Item::Fn { name, .. } => {
+								declared
+									.entry(own_name(name, file.words))
+									.and_modify(fn(n) { n = n.wrapping_add(1) })
+									.or_insert(1)
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	let mut out = views.clone()
+	for key in views {
+		let (_, method) = key.split_once("::") ?? continue
+		if (declared[method] ?? 0) == 1 {
+			out.insert(f".{method}")
+		}
+	}
+	return out
+}
+
+/// Whether a method another file of the package declares hands back a view of
+/// text on this receiver (`TierAsk.beside_texts`): by the receiver's type,
+/// and by the name alone only where the type is not known and `std` has no
+/// method of that name.
+fn beside_text_view(method: String, of: String?, ask: ref TierAsk) -> bool {
+	if ask.beside_texts.is_empty() {
+		return false
+	}
+	let owner = of ?? return ask.beside_texts.contains(f".{method}") && !std_has_method(method, ask)
+	return ask.beside_texts.contains(f"{owner}::{method}")
 }
 
 /// **The methods of other packages, read off their files** (#4656), each file
@@ -3516,7 +3829,7 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 			if args.len() == 0 && is_a_container_name(callee) {
 				return false
 			}
-			only_own_text(std_result(callee, ask))
+			only_own_text(called_beyond(callee, ask))
 		}
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
@@ -10889,6 +11202,16 @@ fn call_kinds(
 	} else {
 		std_container_args(callee, args, ask, walk)
 	}
+	return called_beyond(callee, ask)
+}
+
+/// What a call of a function this file does not declare hands back: one of
+/// another file of the package what its own file decided
+/// (ADR-text-representation-v2 D22, #5899), any other what `std` says.
+fn called_beyond(callee: String, ask: ref TierAsk) -> Kinds {
+	if ask.beside_texts.contains(callee) && !ask.library.functions.contains_key(callee) {
+		return view_kinds()
+	}
 	return std_result(callee, ask)
 }
 
@@ -11569,6 +11892,12 @@ fn method_kinds(
 	// its own or of a struct of another file.
 	if puts_its_argument(method) && any_still(given) && into == null {
 		kept_args(args, given, ask, walk)
+	}
+	// **A method of another file of the package answers for itself** too,
+	// before `std`'s names below (#5899): `Reader::take` hands back what its
+	// own file decided.
+	if beside_text_view(method, of, ask) {
+		return view_kinds()
 	}
 	// **Into a value a method of `std` keeps** (#3401): `tx.send(s)` on a
 	// `channel::Sender[String]` gives `s` away (`keeps = ["value"]`), so a

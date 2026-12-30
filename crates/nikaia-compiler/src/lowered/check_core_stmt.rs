@@ -5746,10 +5746,24 @@ pub(crate) fn check_core_stmt_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_callee(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
+    let mut func = func;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match func {
         Expr::Variable(n, _) => { let n = *n; Some(nikaia_std::block::Text::from(world.words.resolve(n).to_string())) },
         Expr::Path(segments, _) => Some(world.here.unaliased(&check_core_call_joined(world, segments))),
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
+            Expr::Variable(_, _) | Expr::Path(_, _) => break '__nikaia_again base,
+            _ => None,
+        } },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            func = __nikaia_next;
+        }
     }
 }
 

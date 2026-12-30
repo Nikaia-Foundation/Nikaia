@@ -2004,7 +2004,7 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     state.flow.filled_bound = collections::BTreeMap::new();
     state.flow.filled_given = collections::BTreeMap::new();
     let mut said: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
-    for (parameter, ty) in parameters.iter().zip(filled.iter()) { if !ty.is_unknown() { said.insert(nikaia_std::block::Text::from(parameter.to_string()), ty.clone()); } }
+    for ((parameter, ty), here) in parameters.iter().zip(filled.iter()).zip(given.iter()) { if !ty.is_unknown() { said.insert(nikaia_std::block::Text::from(parameter.to_string()), ty.clone()); } else if check_core_call_a_callers_own(&state, here) { said.insert(nikaia_std::block::Text::from(parameter.to_string()), here.clone()); } }
     let got: Ty = check_core_call_named_call(state, world, host, base, &name, args, config, span, Some(&said));
     if !needed && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.findings.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(warned); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |found| { found.code == "NK1110" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.findings.remove(nikaia_std::count::of(warned)); }
     if !needed && !check_core_call_wrapped_by_brackets(&said, &state.flow.filled_given) { return Some(got); }
@@ -2040,6 +2040,15 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     }
     if by_brackets.is_empty() { ::core::mem::drop(declared); return Some(got); }
     Some(substitute(&declared, &by_brackets))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_a_callers_own(state: &CheckState, ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, .. } => args.is_empty() && state.type_parameters.contains_key(nikaia_std::index::as_text(&name)),
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

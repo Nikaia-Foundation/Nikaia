@@ -2171,8 +2171,9 @@ pub struct FnContract {
 	/// **The method's result points only into what its receiver views**
 	/// (ADR-views-v5 D5, #5897), never into the receiver itself: `rest(self)`
 	/// of a struct over a `text::Cursor`. A caller may change the receiver
-	/// while it holds the result. Worked out from the body with `keeps`, and
-	/// written to the ledger for the callers in another package.
+	/// while it holds the result. A function's `mut` parameter is meant the same
+	/// way (#5899), the one `borrows` names. Worked out from the body with
+	/// `keeps`, and written to the ledger for the callers in another package.
 	pub views_through: bool,
 	/// **The parameters its result is a copy of a run of** (ADR-views-v5
 	/// D35, #4059): `t,A,B,K` where the body copies `t[A..<B]` into a list

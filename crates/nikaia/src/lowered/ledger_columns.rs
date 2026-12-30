@@ -111,7 +111,7 @@ pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compile
         None => None,
     }, || false) { Some(nikaia_std::index::or(typed, || "?".into())) } else { nikaia_std::index::or_maybe(declared, || typed) }; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
     let edge = match expr {
-        compiler::Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::index::or(match *nikaia_std::index::get(&edges, &(compiler::id_of(func) as i64)) {
+        compiler::Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::index::or(match *nikaia_std::index::get(&edges, &(called_node(func))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into()) },
@@ -140,6 +140,15 @@ pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compile
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn called_node(func: &compiler::Expr) -> i64 {
+    match func {
+        compiler::Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); compiler::id_of(base) as i64 },
+        _ => compiler::id_of(func) as i64,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &compiler::FnContract, own: &compiler::Ledger, library: &compiler::Ledger, given: &mut Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
@@ -156,8 +165,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple13331| {
-                let (p, _) = __nikaia_tuple13331;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple13656| {
+                let (p, _) = __nikaia_tuple13656;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -220,8 +229,8 @@ pub(crate) fn sharing_moves(facts: Option<&compiler::CheckFacts>) -> compiler::S
 }
 
 pub fn sharing_outside_of(units: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: &[&compiler::CheckFacts]) -> collections::BTreeSet<String> {
-    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple17187| {
-        let (parsed, known) = __nikaia_tuple17187;
+    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple17512| {
+        let (parsed, known) = __nikaia_tuple17512;
         let asked = compiler::Asked { names: &parsed.interner, own, library };
         compiler::sharing_slots(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, compiler::sharing_moves_of(known))
     }).collect::<Vec<_>>();

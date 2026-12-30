@@ -9762,13 +9762,20 @@ fn check_core_stmt_names(world: ref CheckWorld, arg: ref Expr, name: String) -> 
 	}
 }
 
-/// The name a call's callee is written by, `run` or `Holder::run`.
+/// The name a call's callee is written by, `run`, `Holder::run` or
+/// `run[i64]`.
 fn check_core_stmt_callee(world: ref CheckWorld, func: ref Expr) -> String? sync {
 	return match func {
 		Expr::Variable(n, _) => world.words.resolve(n).clone(),
 		// A package's function (`shapes::each(f)`) types it as the file's own
 		// does (#4704).
 		Expr::Path(segments, _) => world.here.unaliased(check_core_call_joined(world, segments)),
+		// A call that writes its types in brackets, `run[i64](f)`, is a call of
+		// the same function (#5899).
+		Expr::Index { base, .. } => match base {
+			Expr::Variable(_, _) | Expr::Path(_, _) => check_core_stmt_callee(world, base),
+			else => null,
+		},
 		else => null,
 	}
 }
