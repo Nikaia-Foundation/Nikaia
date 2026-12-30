@@ -10,6 +10,7 @@
 // of, so that a second parse, whose nodes have other numbers, has none.
 
 use std::collections
+use std::hash
 
 /// How many of each question a walk counted (`NIKAIA_PROVER_COUNTS`).
 pub struct HandedCounts {
@@ -78,6 +79,8 @@ pub struct HandedProof {
 pub struct HandedAsked {
 	pub own: Shared[Ledger],
 	pub library: Shared[Ledger],
+	/// The two ledgers' `handed_mark`.
+	pub mark: String,
 	pub claims: collections::BTreeSet[(i64, i64)],
 	pub comptimes: ProveComptimes,
 	/// The ledger's keys whose contract a call read.
@@ -85,24 +88,52 @@ pub struct HandedAsked {
 }
 
 /// **Whether a proof asked now would be the one `asked` was**: `walk` is what
-/// that one said of itself, `invariants` are those the book holds now for the
-/// file, and `words` gives every word of the unit.
+/// that one said of itself, `differ` what its ledgers differ in from those now
+/// (`handed_differ`), `invariants` are those the book holds now for the file,
+/// and `words` gives every word of the unit.
 pub fn handed_holds(
 	asked: ref HandedAsked,
 	walk: ref HandedWalk,
-	own: ref Ledger,
-	library: ref Ledger,
+	differ: ref HandedDiffer?,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	comptimes: ref ProveComptimes,
 	invariants: ref collections::BTreeMap[i64, String],
 	words: fn() -> collections::BTreeSet[String] sync,
 ) -> bool {
+	let differs = differ ?? return false
 	if !walk.settled || walk.invariants != invariants || asked.claims != claims {
 		return false
 	}
-	return handed_comptimes_alike(asked.comptimes, comptimes, words)
-		&& handed_own_alike(asked.own, own, asked.contracts, comptimes.method_callees, words)
-		&& handed_library_alike(asked.library, library)
+	return !handed_differ_reaches(differs, asked.contracts, comptimes.method_callees, words)
+		&& handed_comptimes_alike(asked.comptimes, comptimes, words)
+}
+
+/// **What two ledgers differ in**, as the prover reads them, for a unit to
+/// say whether it reads it: the package's files share both ledgers, so they
+/// are compared once for all of them (#2154, `PackageFacts`).
+pub struct HandedDiffer {
+	/// The functions whose claims differ, which count where a call asked.
+	claims: Vec[String],
+	/// Those whose failures do, which count where the unit can name one.
+	failing: Vec[String],
+}
+
+/// **What tells a round's ledgers from another's**: a digest of both.
+pub fn handed_mark(own: ref Ledger, library: String) -> String {
+	return hash::sha256_hex(f"{library} {own:?}".bytes().collect())
+}
+
+/// What the ledgers a proof was asked with differ in from those now; `null`
+/// where any file's proof may read it.
+pub fn handed_differ(
+	asked: ref HandedAsked,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> HandedDiffer? {
+	if !handed_library_alike(asked.library, library) {
+		return null
+	}
+	return handed_own_differ(asked.own, own)
 }
 
 /// Whether the comptimes are equal, but for the functions with a result from
@@ -124,19 +155,46 @@ fn handed_comptimes_alike(
 	return before == same
 }
 
-/// **Whether the prover reads the same in the package's ledger**, of whose
-/// functions it reads the claims only where a call asked (`contracts`), and
-/// the failures only of one the unit can name (`a_unit_names`).
-fn handed_own_alike(
-	before: ref Ledger,
-	now: ref Ledger,
+/// What the prover may read another way in the package's ledger, of whose
+/// functions it reads the claims only where a call asked, and the failures
+/// only of one the unit can name (`a_unit_names`).
+fn handed_own_differ(before: ref Ledger, now: ref Ledger) -> HandedDiffer? {
+	if !handed_types_alike(before, now) || before.functions.len() != now.functions.len() {
+		return null
+	}
+	let mut claims: Vec[String] = []
+	let mut failing: Vec[String] = []
+	for (key, new) in now.functions {
+		let old = before.functions.get(key) ?? return null
+		if old == new {
+			continue
+		}
+		if !handed_function_alike(old, new) {
+			return null
+		}
+		if !handed_claims_alike(old, new) {
+			claims.push(key.clone())
+		}
+		if !handed_failures_alike(old, new) {
+			failing.push(key.clone())
+		}
+	}
+	if prover_called_properties(before) != prover_called_properties(now) {
+		return null
+	}
+	return HandedDiffer { claims: claims, failing: failing }
+}
+
+/// Whether a unit reads what differs: `contracts` are the functions whose
+/// claims its calls asked.
+fn handed_differ_reaches(
+	differ: ref HandedDiffer,
 	contracts: ref collections::BTreeSet[String],
 	methods: ref collections::BTreeMap[i64, String],
 	words: fn() -> collections::BTreeSet[String] sync,
 ) -> bool {
-	return handed_types_alike(before, now)
-		&& handed_functions_alike(before, now, contracts, methods, words)
-		&& prover_called_properties(before) == prover_called_properties(now)
+	return differ.claims.iter().any(fn(key) { contracts.contains(key) })
+		|| (!differ.failing.is_empty() && a_unit_names(differ.failing, methods, words()))
 }
 
 /// Whether it does in the ledger of `std` and what is described, which is
@@ -204,30 +262,9 @@ fn handed_type_alike(old: ref TypeContract, new: ref TypeContract) -> bool {
 	}
 }
 
-fn handed_functions_alike(
-	before: ref Ledger,
-	now: ref Ledger,
-	contracts: ref collections::BTreeSet[String],
-	methods: ref collections::BTreeMap[i64, String],
-	words: fn() -> collections::BTreeSet[String] sync,
-) -> bool {
-	if before.functions.len() != now.functions.len() {
-		return false
-	}
-	let mut failing: Vec[String] = []
-	for (key, new) in now.functions {
-		let old = before.functions.get(key) ?? return false
-		if old == new {
-			continue
-		}
-		if !handed_function_alike(old, new, contracts.contains(key)) {
-			return false
-		}
-		if !handed_failures_alike(old, new) {
-			failing.push(key.clone())
-		}
-	}
-	return failing.is_empty() || !a_unit_names(failing, methods, words())
+/// Whether two contracts claim the same.
+fn handed_claims_alike(old: ref FnContract, new: ref FnContract) -> bool {
+	return old.requires == new.requires && old.ensures == new.ensures && old.from == new.from
 }
 
 /// Whether the prover reads the same of two contracts' failures: whether
@@ -243,8 +280,9 @@ fn handed_failures_alike(old: ref FnContract, new: ref FnContract) -> bool {
 /// inference writes most of those left out after the proof. `sync_claim`,
 /// `touches` and `touches_known` it reads as `prover_called_properties`
 /// alone, `fails_with` as `handed_failures_alike` says, and the claims only
-/// of a function a call `asked` for (`prover_foreign_contract`).
-fn handed_function_alike(old: ref FnContract, new: ref FnContract, asked: bool) -> bool {
+/// of a function a call asked for (`prover_foreign_contract`,
+/// `handed_claims_alike`).
+fn handed_function_alike(old: ref FnContract, new: ref FnContract) -> bool {
 	return match old {
 		FnContract {
 			public,
@@ -300,13 +338,13 @@ fn handed_function_alike(old: ref FnContract, new: ref FnContract, asked: bool) 
 			throws_sum,
 			resumes,
 			consumers,
-			requires,
-			ensures,
+			requires: _,
+			ensures: _,
 			ensures_each,
 			inferred,
 			parameter_attributes,
 			attributes,
-			from,
+			from: _,
 			described,
 		} => public == new.public
 			&& twin_of == new.twin_of
@@ -341,8 +379,7 @@ fn handed_function_alike(old: ref FnContract, new: ref FnContract, asked: bool) 
 			&& inferred == new.inferred
 			&& parameter_attributes == new.parameter_attributes
 			&& attributes == new.attributes
-			&& described == new.described
-			&& (!asked || (requires == new.requires && ensures == new.ensures && from == new.from)),
+			&& described == new.described,
 	}
 }
 
@@ -353,9 +390,9 @@ test "a column the prover does not read leaves a contract alike" {
 	new.places = true
 	new.keeps = ["xs"]
 	new.touches_known = true
-	assert(handed_function_alike(old, new, true))
+	assert(handed_function_alike(old, new))
 	new.mutates = true
-	assert(!handed_function_alike(old, new, true))
+	assert(!handed_function_alike(old, new))
 }
 
 test "a function's failures are read as none, the world's or the program's" {
@@ -369,6 +406,18 @@ test "a function's failures are read as none, the world's or the program's" {
 	assert(!handed_failures_alike(old, new))
 }
 
+/// Whether a unit that asked no contract reads the same in both ledgers.
+fn test_own_alike(
+	before: ref Ledger,
+	now: ref Ledger,
+	methods: ref collections::BTreeMap[i64, String],
+	words: fn() -> collections::BTreeSet[String] sync,
+) -> bool {
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	let differ = handed_own_differ(before, now) ?? return false
+	return !handed_differ_reaches(differ, none, methods, words)
+}
+
 test "a function's failures count where the unit can name it" {
 	let mut contract = FnContract::empty()
 	let mut before = Ledger::blank()
@@ -380,13 +429,13 @@ test "a function's failures count where the unit can name it" {
 	let mut methods: collections::BTreeMap[i64, String] = collections::BTreeMap()
 	let mut words: collections::BTreeSet[String] = collections::BTreeSet()
 	words.insert("part")
-	let unnamed = handed_own_alike(before, now, none, methods, fn() { words.clone() })
+	let unnamed = test_own_alike(before, now, methods, fn() { words.clone() })
 	assert(unnamed)
 	words.insert("main")
-	let named = handed_own_alike(before, now, none, methods, fn() { words.clone() })
+	let named = test_own_alike(before, now, methods, fn() { words.clone() })
 	assert(!named)
 	methods.insert(1, "main")
-	let called = handed_own_alike(before, now, none, methods, fn() { none.clone() })
+	let called = test_own_alike(before, now, methods, fn() { none.clone() })
 	assert(!called)
 }
 
@@ -395,8 +444,17 @@ test "a claim that changed counts where a call asked for it" {
 	let mut new = old.clone()
 	new.requires = ["n > 0"]
 	new.from = ["assert(n > 0)"]
-	assert(handed_function_alike(old, new, false))
-	assert(!handed_function_alike(old, new, true))
+	assert(handed_function_alike(old, new))
+	assert(!handed_claims_alike(old, new))
+	let differ = HandedDiffer { claims: ["f"], failing: [] }
+	let mut asked: collections::BTreeSet[String] = collections::BTreeSet()
+	let words: collections::BTreeSet[String] = collections::BTreeSet()
+	let methods: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let unasked = handed_differ_reaches(differ, asked, methods, fn() { words.clone() })
+	assert(!unasked)
+	asked.insert("f")
+	let read = handed_differ_reaches(differ, asked, methods, fn() { words.clone() })
+	assert(read)
 }
 
 test "a function that became a property to call counts" {
@@ -415,10 +473,10 @@ test "a function that became a property to call counts" {
 	contract.touches_known = true
 	now.functions.insert("is_plain", contract.clone())
 	let methods: collections::BTreeMap[i64, String] = collections::BTreeMap()
-	let unread = handed_own_alike(before, now, none, methods, fn() { none.clone() })
+	let unread = test_own_alike(before, now, methods, fn() { none.clone() })
 	assert(unread)
 	now.functions.insert("html::is_plain", contract)
-	let read = handed_own_alike(before, now, none, methods, fn() { none.clone() })
+	let read = test_own_alike(before, now, methods, fn() { none.clone() })
 	assert(!read)
 }
 

@@ -4389,7 +4389,7 @@ pub mod handed_kept {
 }
 pub mod handed_proof {
     #[allow(unused_imports)]
-    pub use super::{HandedCounts, handed_counts, HandedWalk, handed_walk, HandedWhole, HandedProof, HandedAsked, handed_holds};
+    pub use super::{HandedCounts, handed_counts, HandedWalk, handed_walk, HandedWhole, HandedProof, HandedAsked, handed_holds, HandedDiffer, handed_mark, handed_differ};
 }
 pub mod integers {
     #[allow(unused_imports)]
@@ -4949,4 +4949,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "94a2df1310d99bd7f3a037bc72f8b87ab253d9db3e731f60cb4c78b86f779f22";
+pub const LOWERED_DIGEST: &str = "380c2c61a4058d4609b048da2e7300eb0ce6a6b3d00544d739ecd0c2b445090b";

@@ -247,21 +247,18 @@ pub struct SysrootDeclared {
 pub struct SysrootNames {
 	/// The package's parts no name reaches, hashed: see `sysroot_names`.
 	pub whole: String,
-	/// Every declaration of every file and every row, in file and table
+	/// **The names a declaration may be reached by, numbered**: a word of a
+	/// file's text by the group it is in.
+	pub word_groups: collections::BTreeMap[String, i64],
+	/// **The words and the declarations that all reach one another, as one
+	/// group** (#2154): the groups each reaches beside itself, each once. A
+	/// key follows these, not every declaration again for every file.
+	pub group_next: Vec[Vec[i64]],
+	/// One digest over the texts of a group's declarations, in file and table
 	/// order.
-	pub declared: Vec[SysrootDeclared],
-	/// **Each declaration's text, hashed once**: a key reads these, not the
-	/// texts, so a file's key costs the declarations it reaches, not their
-	/// bytes.
-	pub digests: Vec[String],
-	/// **The names a declaration may be reached by, numbered**, each with
-	/// the declarations that declare it (`word_decls`); `word_ids` numbers
-	/// a word of a file's text.
-	pub word_ids: collections::BTreeMap[String, i64],
-	pub word_decls: Vec[Vec[i64]],
-	/// The numbered words of each declaration's text, by its index, each
-	/// once: a key follows them as numbers, not as text.
-	pub decl_words: Vec[Vec[i64]],
+	pub group_digests: Vec[String],
+	/// The groups that hold a declaration, by the first they hold.
+	pub group_order: Vec[i64],
 }
 
 /// Every word of `text` (letters, digits, `_`, not starting with a digit),
@@ -523,19 +520,42 @@ pub fn sysroot_names(
 			word_decls[id].push(at)
 		}
 	}
-	let mut decl_words: Vec[Vec[i64]] = []
-	let mut digests: Vec[String] = []
+	// The words first, the declarations after them: a word reaches what
+	// declares it, a declaration the words of its text.
+	let words = word_decls.len()
+	let mut edges: Vec[Vec[i64]] = []
+	for decls in word_decls {
+		edges.push(decls.iter().map(fn(at) { words.wrapping_add(at) }).collect())
+	}
 	for one in all {
-		decl_words.push(sysroot_word_ids(word_ids, one.text))
-		digests.push(hash::sha256_hex(one.text.bytes().collect()))
+		edges.push(sysroot_word_ids(word_ids, one.text))
+	}
+	let groups = rec_components(edges, -1)
+	let count = (groups.iter().max() ?? -1).saturating_add(1)
+	let mut nexts: Vec[collections::BTreeSet[i64]] = (0..<count).map(fn(_) { collections::BTreeSet() }).collect()
+	for (node, group) in groups.iter().enumerate() {
+		for to in edges[node] {
+			let next = groups[to]
+			if next != group {
+				nexts[group].insert(next)
+			}
+		}
+	}
+	let mut texts: Vec[Vec[u8]] = (0..<count).map(fn(_) { [] }).collect()
+	let mut order: Vec[i64] = []
+	for (at, one) in all.iter().enumerate() {
+		let group = groups[words.wrapping_add(at)]
+		if texts[group].is_empty() {
+			order.push(group)
+		}
+		sysroot_part(texts[group], one.text)
 	}
 	return SysrootNames {
 		whole: hash::sha256_hex(read),
-		declared: all,
-		digests: digests,
-		word_ids: word_ids,
-		word_decls: word_decls,
-		decl_words: decl_words,
+		word_groups: word_ids.iter().map(fn((word, id)) { (word.clone(), groups[id]) }).collect(),
+		group_next: nexts.iter().map(fn(next) { next.iter().collect() }).collect(),
+		group_digests: texts.iter().map(fn(text) { hash::sha256_hex(text) }).collect(),
+		group_order: order,
 	}
 }
 
@@ -564,37 +584,31 @@ pub fn sysroot_named_key(
 	text: String,
 	only_tests: String,
 ) -> String sync {
-	// The declarations reached from the file's words, and from the words
-	// of those in turn, as numbers: each word followed once.
-	let mut reached = [false; names.declared.len()]
-	let mut followed = [false; names.word_decls.len()]
-	let mut work: Vec[i64] = sysroot_word_ids(names.word_ids, text)
+	// The groups reached from the file's words, and from those in turn, each
+	// followed once.
+	let mut reached = [false; names.group_next.len()]
+	let mut work: Vec[i64] = sysroot_word_ids(names.word_groups, text)
 	while !work.is_empty() {
-		let word = work.pop() ?? break
-		if followed[word] {
+		let group = work.pop() ?? break
+		if reached[group] {
 			continue
 		}
-		followed[word] = true
-		for at in names.word_decls[word] {
-			if !reached[at] {
-				reached[at] = true
-				for further in names.decl_words[at] {
-					if !followed[further] {
-						work.push(further)
-					}
-				}
+		reached[group] = true
+		for next in names.group_next[group] {
+			if !reached[next] {
+				work.push(next)
 			}
 		}
 	}
 	let mut read: Vec[u8] = []
-	sysroot_part(read, "nikaia-named-key-v2")
+	sysroot_part(read, "nikaia-named-key-v3")
 	sysroot_part(read, names.whole)
 	sysroot_part(read, name)
 	sysroot_part(read, text)
 	sysroot_part(read, only_tests)
-	for at in 0..<reached.len() {
-		if reached[at] {
-			sysroot_part(read, names.digests[at])
+	for group in names.group_order {
+		if reached[group] {
+			sysroot_part(read, names.group_digests[group])
 		}
 	}
 	return hash::sha256_hex(read)
@@ -1364,4 +1378,54 @@ test "native is the cpu found" {
 	let said = "    native    - Select the CPU of the current host (currently znver4).\ntarget_feature=\"avx\"\ntarget_feature=\"avx2\"\nunix\n"
 	assert(sysroot_native_cpu(said)
 			== "native=znver4;target_feature=\"avx\",target_feature=\"avx2\"")
+}
+
+/// The key of a file `text` in a package that declares `declared`.
+fn sysroot_test_key(declared: ref Vec[(String, String)], text: String) -> String sync {
+	let mut rows: Vec[SysrootDeclared] = []
+	for (name, row) in declared {
+		rows.push(SysrootDeclared { names: [name.clone()], text: row.clone() })
+	}
+	let graphs = EmitReachGraphs {
+		pausing_reach: Shared(collections::BTreeMap()),
+		code_cycle_graph: Shared(collections::BTreeMap()),
+	}
+	let fills = SliceFills { filled: collections::BTreeMap(), pieces: collections::BTreeMap() }
+	let names = sysroot_names(
+		"c",
+		"",
+		"",
+		["a.nika"],
+		[rows],
+		[""],
+		Ledger::blank(),
+		graphs,
+		collections::BTreeMap(),
+		fills,
+		collections::BTreeSet(),
+		[],
+	)
+	return sysroot_named_key(names, "a.nika", text, "")
+}
+
+/// Declarations of which some name one another.
+fn sysroot_test_declared(far: String, other: String) -> Vec[(String, String)] sync {
+	return [
+		("near", "fn near() -> Middle"),
+		("Middle", "struct Middle { near: near, far: Far }"),
+		("Far", far),
+		("other", other),
+	]
+}
+
+/// #1909, #2154: what a file names, and what that names in turn, is in its
+/// key, also through names that name one another; nothing else is.
+test "a file's key reads what its text reaches by name" {
+	let one = sysroot_test_key(sysroot_test_declared("struct Far", "fn other() -> near"), "near()")
+	let further = sysroot_test_key(sysroot_test_declared("struct Far { x: i64 }", "fn other() -> near"), "near()")
+	assert(one != further)
+	let beside = sysroot_test_key(sysroot_test_declared("struct Far", "fn other() -> Middle"), "near()")
+	assert(one == beside)
+	let named = sysroot_test_key(sysroot_test_declared("struct Far", "fn other() -> Middle"), "other()")
+	assert(one != named)
 }

@@ -850,17 +850,21 @@ pub(crate) fn walker_dependencies(lock: &str) -> String {
     out
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub fn walker_named<H: WalkerHost>(host: &H, built: &str, lowered: &str, rustc: &str, lock: &str) -> Option<String> {
-    let named = walker_digest(host, built, lowered, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rustc, __nikaia_f1 = walker_dependencies(lock)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n{}", __nikaia_f0, __nikaia_f1));
+pub async fn walker_named<H: WalkerHost, K: SysrootHost>(host: &H, root: &std::path::Path, keeper: &K, built: &str, lowered: &str, rustc: &str, lock: &str) -> Option<String> {
+    let compiler = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rustc, __nikaia_f1 = walker_dependencies(lock)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n{}", __nikaia_f0, __nikaia_f1);
+    let key = hash::sha256_hex(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = built, __nikaia_f1 = lowered, __nikaia_f2 = compiler] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "walker\n{}\n{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2).as_bytes());
+    let kept = sysroot_lowered_get(root, true, Some(&key), keeper).await;
+    if kept.is_some() { return std::convert::identity(kept); }
+    let named = walker_digest(host, built, lowered, &compiler);
     if named.is_none() {
         match nikaia_std::io::eprintln(format_args!("{}", nikaia_std::text::escape_control(&format!("{}", WALKER_UNNAMED)))) {
             Ok(_) => {},
             Err(_error) => { },
         };
+        return None;
     }
-    named
+    sysroot_lowered_put(root, true, Some(&key), nikaia_std::index::or(named.as_deref(), || ""), keeper).await;
+    std::convert::identity(named)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1062,7 +1066,52 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct WalkerKeeper {
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkerKeeper {
+    fn heap(&self) -> usize {
+        0
+    }
+}
+
+impl SysrootHost for WalkerKeeper {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn use_entry(&self, entry: &std::path::Path) { }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn unique_beside(&self, path: &std::path::Path) -> fs::Path { nikaia_std::fs::path::clone(&(path)) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn rustc_cpus(&self, triple: &str, more: &[String]) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+        Ok(String::from(""))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn copy_kept(&self, from: &std::path::Path, to: &std::path::Path) -> bool { false }
+}
+
+pub(crate) async fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let tmp = (match fs::scratch() { __nikaia_result => __nikaia_result? });
+    let root = nikaia_std::fs::path::clone(&(nikaia_std::runtime::root_path(&(tmp))));
+    let keeper = WalkerKeeper {  };
+    let tried = walker_tried("true", "1", "", "one");
+    let changed = walker_tried("true", "2", "", "one");
+    let built = walker_built(&tried);
+    let unnamed = walker_named(&changed, &root, &keeper, &built, "one", "rustc", "").await;
+    if !(unnamed.is_none()) { nikaia_std::abort::assertion_failed("assert(unnamed == null)", None, &[("unnamed", (&&nikaia_std::abort::Operand(&(unnamed))).shown()), ]) };
+    let named = walker_named(&tried, &root, &keeper, &built, "one", "rustc", "").await;
+    if !(named.is_some()) { nikaia_std::abort::assertion_failed("assert(named != null)", None, &[("named", (&&nikaia_std::abort::Operand(&(named))).shown()), ]) };
+    let again = walker_named(&changed, &root, &keeper, &built, "one", "rustc", "").await;
+    if !(again == named) { nikaia_std::abort::assertion_failed("assert(again == named)", None, &[("again", (&&nikaia_std::abort::Operand(&(again))).shown()), ("named", (&&nikaia_std::abort::Operand(&(named))).shown()), ]) };
+    let other = walker_named(&changed, &root, &keeper, &built, "one", "another", "").await;
+    if !(other.is_none()) { nikaia_std::abort::assertion_failed("assert(other == null)", None, &[("other", (&&nikaia_std::abort::Operand(&(other))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let ours = "version = 4\n\n[[package]]\nname = \"json\"\nversion = \"0.1.0\"\n\n";
     let other: String = String::from("[[package]]\nname = \"sha2\"\nversion = \"0.10.8\"\nsource = \"registry\"\n");
     let raised = "[[package]]\nname = \"sha2\"\nversion = \"0.10.9\"\nsource = \"registry\"\n";
@@ -1082,6 +1131,12 @@ pub(crate) fn walker_digest_nikaia_tests() -> Vec<(&'static str, fn() -> Result<
         ("walker_digest::std_counts_whole_but_for_the_name_of_its_lowered_set", __nikaia_test_2),
         ("walker_digest::a_walk_reaches_what_its_own_type_a_renamed_name_and_a_macro_lead_to", __nikaia_test_3),
         ("walker_digest::a_walker_that_is_not_the_one_on_the_disk_has_no_digest", __nikaia_test_4),
-        ("walker_digest::the_dependencies_are_those_from_elsewhere_not_the_repository_s_own", __nikaia_test_5),
+        ("walker_digest::a_compiler_named_once_is_named_again_whatever_is_on_the_disk", __nikaia_test_5_to_its_end),
+        ("walker_digest::the_dependencies_are_those_from_elsewhere_not_the_repository_s_own", __nikaia_test_6),
     ]
+}
+
+pub(crate) fn __nikaia_test_5_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_5())?;
+    Ok(())
 }

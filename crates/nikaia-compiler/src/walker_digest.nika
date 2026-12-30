@@ -25,6 +25,7 @@
 // `std`, a `grammar!`) always counts.
 
 use std::collections
+use std::fs
 use std::hash
 
 /// The file of the compiler's own crate the walks are called from, as it is
@@ -1223,17 +1224,32 @@ fn walker_dependencies(lock: String) -> String {
 
 /// **[`walker_digest`], said on standard error where there is none**: every
 /// walk is then made again, which costs only time and would go unnoticed.
-pub fn walker_named[H: WalkerHost](
+///
+/// **What a compiler was once named is kept** in the cache under `root`
+/// (#2154): the digest follows from what the compiler was built from, which
+/// `built`, `lowered` and the rest say whole, so a `crates/` that changed since,
+/// as the one an earlier `lower-std` wrote its Rust into, changes nothing of it.
+pub fn walker_named[H: WalkerHost, K: SysrootHost](
 	host: ref H,
+	root: ref fs::Path,
+	keeper: ref K,
 	built: String,
 	lowered: String,
 	rustc: String,
 	lock: String,
-) -> String? sync {
-	let named = walker_digest(host, built, lowered, f"{rustc}\n{walker_dependencies(lock)}")
+) -> String? {
+	let compiler = f"{rustc}\n{walker_dependencies(lock)}"
+	let key = hash::sha256_hex(f"walker\n{built}\n{lowered}\n{compiler}".bytes().collect())
+	let kept = sysroot_lowered_get(root, true, key, keeper)
+	if kept != null {
+		return kept
+	}
+	let named = walker_digest(host, built, lowered, compiler)
 	if named == null {
 		eprintln(WALKER_UNNAMED) catch {}
+		return null
 	}
+	sysroot_lowered_put(root, true, key, named ?? "", keeper)
 	return named
 }
 
@@ -1510,6 +1526,44 @@ test "a walker that is not the one on the disk has no digest" {
 	// Another `rustc` or dependency is another walker.
 	let other = walker_digest(tried, built, "one", "another rustc") ?? ""
 	assert(other != "" && other != held)
+}
+
+/// The cache's marks and names, for the test below.
+struct WalkerKeeper {}
+
+impl SysrootHost for WalkerKeeper {
+	fn use_entry(ref self, entry: ref fs::Path) sync {}
+
+	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync {
+		return path.clone()
+	}
+
+	fn rustc_cpus(ref self, triple: String, more: ref Vec[String]) -> String sync throws {
+		return ""
+	}
+
+	fn copy_kept(ref self, from: ref fs::Path, to: ref fs::Path) -> bool sync {
+		return false
+	}
+}
+
+test "a compiler named once is named again whatever is on the disk" {
+	let tmp = fs::scratch()
+	let root = tmp.path().clone()
+	let keeper = WalkerKeeper {}
+	let tried = walker_tried("true", "1", "", "one")
+	let changed = walker_tried("true", "2", "", "one")
+	let built = walker_built(tried)
+	// Never named: a changed `crates/` says nothing of it.
+	let unnamed = walker_named(changed, root, keeper, built, "one", "rustc", "")
+	assert(unnamed == null)
+	let named = walker_named(tried, root, keeper, built, "one", "rustc", "")
+	assert(named != null)
+	let again = walker_named(changed, root, keeper, built, "one", "rustc", "")
+	assert(again == named)
+	// Another compiler has a name of its own.
+	let other = walker_named(changed, root, keeper, built, "one", "another", "")
+	assert(other == null)
 }
 
 test "the dependencies are those from elsewhere, not the repository's own" {

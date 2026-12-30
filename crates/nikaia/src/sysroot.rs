@@ -1940,13 +1940,16 @@ fn stands(package: &Path) -> Result<bool> {
 /// where `sysroot` holds the walker it was built from (`walker_digest.nika`,
 /// ADR-prover-loops-v1 D19, #4715).
 fn walk_as_ours(sysroot: &Sysroot) {
-    if let Some(walker) = nikaia_compiler::walker_digest::walker_named(
+    let named = block_on(nikaia_compiler::walker_digest::walker_named(
         &Crates(sysroot.root().to_path_buf()),
+        &Layout::user_cache_dir().join("walker"),
+        &Host,
         env!("NIKAIA_SOURCES"),
         nikaia_compiler::LOWERED_DIGEST,
         env!("NIKAIA_RUSTC_VERSION"),
         include_str!("../../../Cargo.lock"),
-    ) {
+    ));
+    if let Some(walker) = named {
         crate::bounds::walk_as(walker);
     }
 }
