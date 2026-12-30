@@ -70,11 +70,12 @@ over an enum is complete when every variant is named*, the static side of
 
 **What writing them found at once** (checked in Parts I-II, 2026-10-24):
 
-* **Operand order is not stated.** 8.1.1 fixes *statement* order; nothing says
-  whether `f() * g()` runs `f` or `g` first. MUL above silently chose left to
-  right. With a `print` in each function the two choices are two different
-  programs; today Rust's left-to-right decides. Part I still states no
-  operand order (2026-11-29).
+* **Operand order was not stated.** 8.1.1 fixed *statement* order only; nothing
+  said whether `f() * g()` runs `f` or `g` first. MUL above silently chose left
+  to right. With a `print` in each function the two choices are two different
+  programs. 8.1.1 states it since 2026-12-30: as written, from left to right.
+  The same day 3.3 got that a `while` condition is worked out before every
+  turn, the first included.
 * **Which `stop`?** 2.2 says *the program stops*; A.2 of Part III gives the
   exit status; the text a user sees is Rust's panic message. A formal rule must
   say whether the message is part of the meaning.

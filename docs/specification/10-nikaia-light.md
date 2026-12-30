@@ -1334,7 +1334,9 @@ guarded like this, and an `if` that begins a line is a statement of its own.
 A loop repeats code.
 
 **The `while` Loop**
-A `while` loop repeats its body as long as its condition is true.
+A `while` loop repeats its body as long as its condition is true. The condition
+is worked out before every turn, the first one included: where it is false at
+the start, the body never runs.
 
 ```nika
 let mut count = 0
@@ -4380,6 +4382,15 @@ for waiting stands where something branches, and nowhere else.
 Two statements run in the order they are written, whether or not they touch
 anything in common. No analysis stands between the source and the schedule. A
 program that wants two things to run together says so (8.1.2).
+
+**The parts of an expression run in the order they are written, too**, from
+left to right, and before what is done with them
+([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D1): the two sides of an
+operator, what stands before the `.` of a method and then the arguments, the
+elements of a list, the fields of a struct as the program writes them. In
+`f() * g()` first `f` runs, then `g`, then the product is made. The right side
+of `&&`, `||` and `??` runs only where the left side has not decided (3.5),
+and the target of an assignment is reached last (2.1).
 
 The compiler may write a statement that assigns to a place before the `if`s
 directly in front of it where no program can tell: none of those `if`s reads
