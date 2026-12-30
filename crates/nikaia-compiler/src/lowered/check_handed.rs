@@ -764,7 +764,7 @@ pub(crate) fn check_handed_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 pub(crate) fn check_handed_pattern_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match pattern {
-        MatchPattern::Path(segments) => { if segments.len() == 1 { out.push(view.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })); } },
+        MatchPattern::Path(segments, ..) => { if segments.len() == 1 { out.push(view.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })); } },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { out.extend(check_handed_pattern_names(view, part)); } },
         MatchPattern::List(parts) => { for part in parts.iter() { out.extend(check_handed_pattern_names(view, part)); } },
         MatchPattern::RestNamed(name) => { let name = *name; out.push(view.text(name)); },

@@ -646,7 +646,7 @@ fn code_bound_in(
 					let from = code_source(value, names, code) ?? continue
 					for arm in arms {
 						match arm.pattern {
-							MatchPattern::Path(segments) => {
+							MatchPattern::Path(segments, ..) => {
 								if segments.len() == 1 {
 									code.insert(names.resolve(segments[0]).clone(), from)
 								}

@@ -152,7 +152,7 @@ pub(crate) fn member_of(words: &winnow_grammar::InternerContext, declared: &coll
 
 pub(crate) fn match_path(pattern: &MatchPattern) -> Option<Vec<winnow_grammar::Symbol>> {
     match pattern {
-        MatchPattern::Path(path) => { return Some(path.copy_owned()); },
+        MatchPattern::Path(path, ..) => { return Some(path.copy_owned()); },
         MatchPattern::Tuple { path, .. } => { return Some(path.copy_owned()); },
         MatchPattern::Named { path, .. } => { return Some(path.copy_owned()); },
         _ => { },

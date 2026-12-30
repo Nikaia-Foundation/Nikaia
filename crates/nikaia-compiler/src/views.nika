@@ -2161,7 +2161,7 @@ fn note_maybe(asked: ref Asked, name: winnow_grammar::Symbol?, mut here: Here) {
 // is not `null` there; what a part of a pattern is, is not followed.
 fn note_pattern(asked: ref Asked, pattern: ref MatchPattern, value: ref Expr, mut here: Here) {
 	match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() == 1 {
 				let bound = type_made(asked, here, value)
 				here.made.push((asked.names.resolve(segments[0]).clone(), bound, PartOf::Own))
@@ -5760,12 +5760,12 @@ fn rsrc_variant_parts(
 	match pattern {
 		// **A name that binds the whole value has its type** (`other =>
 		// other.clone()`): what is matched, as it is.
-		MatchPattern::Path(named) => {
+		MatchPattern::Path(named, ..) => {
 			if named.len() == 1 {
 				flow.matched.insert(asked.names.resolve(named[0]).clone(), ty.clone())
 			}
 		}
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.len() == 0 {
 				return
 			}
@@ -5776,7 +5776,7 @@ fn rsrc_variant_parts(
 			}
 			for i in 0..<parts.len() {
 				match parts[i] {
-					MatchPattern::Path(named) => {
+					MatchPattern::Path(named, ..) => {
 						if named.len() == 1 {
 							flow.matched.insert(
 								asked.names.resolve(named[0]).clone(),
@@ -5795,7 +5795,7 @@ fn rsrc_variant_parts(
 // The names a pattern binds.
 fn rsrc_pattern_names(asked: ref Asked, pattern: ref MatchPattern, mut out: Vec[String]) {
 	match pattern {
-		MatchPattern::Path(parts) => {
+		MatchPattern::Path(parts, ..) => {
 			if parts.len() == 1 {
 				out.push(asked.names.resolve(parts[0]).clone())
 			}

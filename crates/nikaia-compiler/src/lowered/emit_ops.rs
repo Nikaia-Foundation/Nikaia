@@ -237,7 +237,7 @@ pub(crate) fn is_a_place(expr: &Expr) -> bool { matches!(expr, Expr::Variable(_,
 
 pub(crate) fn binds_a_part(part: &MatchPattern) -> bool {
     match part {
-        MatchPattern::Path(one) => one.len() == 1,
+        MatchPattern::Path(one, ..) => one.len() == 1,
         MatchPattern::Otherwise => true,
         MatchPattern::Rest => true,
         _ => false,

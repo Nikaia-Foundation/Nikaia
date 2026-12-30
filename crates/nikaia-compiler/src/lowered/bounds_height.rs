@@ -1232,7 +1232,7 @@ pub(crate) fn bounding_height_pattern<__S0: nikaia_std::hash::Seed, __S1: nikaia
     let of = tall_named(&context.tall, &plain);
     let step = tall_step(&context.tall, &plain);
     match pattern {
-        MatchPattern::Path(segments) => {
+        MatchPattern::Path(segments, ..) => {
             if segments.len() == 1 {
                 let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
                 let variants = context.tall.parts.get(nikaia_std::index::or(of.as_deref(), || ""));
@@ -1252,7 +1252,7 @@ pub(crate) fn bounding_height_pattern<__S0: nikaia_std::hash::Seed, __S1: nikaia
             } { Some(__nikaia_value) => __nikaia_value, None => return };
             bounding_height_leaf(walk, facts, whole, step, &held);
         },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             let (_, variant) = match bounding_height_variant(path, context, words) { Some(__nikaia_value) => __nikaia_value, None => return };
             let held = match match context.tall.parts.get(nikaia_std::index::as_text(&(match of { Some(__nikaia_value) => __nikaia_value, None => return }))) {
                 Some(__nikaia_it) => __nikaia_it.get(nikaia_std::index::as_text(&variant)),

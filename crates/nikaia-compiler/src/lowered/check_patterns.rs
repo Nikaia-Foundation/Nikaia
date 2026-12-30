@@ -44,8 +44,8 @@ impl CheckState {
             _ => { },
         }
         match pattern {
-            MatchPattern::Path(one) => {
-                if one.len() == 1 && !on.is_open() {
+            MatchPattern::Path(one, args) => {
+                if one.len() == 1 && args.is_none() && !on.is_open() {
                     let word = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string());
                     let mut a_variant = false;
                     match on {
@@ -63,7 +63,7 @@ impl CheckState {
         match on {
             Ty::Tuple(types) => {
                 match pattern {
-                    MatchPattern::Tuple { path, parts } => {
+                    MatchPattern::Tuple { path, parts, .. } => {
                         if path.is_empty() {
                             self.bind_positional(world, parts, types, &mut out);
                             return out;
@@ -97,7 +97,7 @@ impl CheckState {
         };
         let bound = self.arguments_of(world, on);
         match pattern {
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 if !path.is_empty() {
                     let key = self.pattern_variant(world, path, &owner);
                     let mut types: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -185,7 +185,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn bind_a_part(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, part: &MatchPattern, ty: &Ty, out: &mut collections::BTreeMap<String, Ty>) {
         match part {
-            MatchPattern::Path(one) => { if one.len() == 1 { out.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string()), ty.clone()); } },
+            MatchPattern::Path(one, ..) => { if one.len() == 1 { out.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string()), ty.clone()); } },
             MatchPattern::Tuple { .. } => { for (entry_name, entry_value) in self.pattern_parts(world, part, ty) { out.insert(nikaia_std::block::Text::from(entry_name.to_string()), entry_value.clone()); } },
             MatchPattern::Named { .. } => { for (entry_name, entry_value) in self.pattern_parts(world, part, ty) { out.insert(nikaia_std::block::Text::from(entry_name.to_string()), entry_value.clone()); } },
             MatchPattern::List(_) => { for (entry_name, entry_value) in self.pattern_parts(world, part, ty) { out.insert(nikaia_std::block::Text::from(entry_name.to_string()), entry_value.clone()); } },
@@ -202,7 +202,7 @@ pub(crate) fn pattern_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &MatchPattern = '__nikaia_again: { return {
     match pattern {
-        MatchPattern::Path(segments) => if segments.len() == 1 { vec![nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())] } else { vec![] },
+        MatchPattern::Path(segments, ..) => if segments.len() == 1 { vec![nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())] } else { vec![] },
         MatchPattern::Tuple { parts, .. } => names_of_parts(world, parts),
         MatchPattern::List(parts) => names_of_parts(world, parts),
         MatchPattern::RestNamed(name) => { let name = *name; vec![nikaia_std::block::Text::from(world.words.resolve(name).to_string())] },
@@ -333,6 +333,7 @@ impl CheckState {
             },
             _ => { },
         }
+        self.a_pattern_with_other_arguments(world, pattern, on, span);
         let owner = match on {
             Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => String::from(""),
@@ -343,7 +344,7 @@ impl CheckState {
                 let element = nikaia_std::index::or(pattern_list_element(on), || Ty::Unknown);
                 for part in parts.iter() { self.a_struct_pattern_against_its_fields(world, part, &element, span); }
             },
-            MatchPattern::Tuple { path, parts } => {
+            MatchPattern::Tuple { path, parts, .. } => {
                 let mut types: Vec<Ty> = vec![];
                 if !path.is_empty() {
                     let declared: Vec<Ty> = nikaia_std::index::or(match *nikaia_std::index::get(&self.variant_parts, &(self.pattern_variant(world, path, &owner))) {
@@ -360,7 +361,7 @@ impl CheckState {
                 }
                 for (part, ty) in parts.iter().zip(pattern_part_types(parts, &types).iter()) { self.a_struct_pattern_against_its_fields(world, part, ty, span); }
             },
-            MatchPattern::Named { path, fields, rest } => {
+            MatchPattern::Named { path, fields, rest, .. } => {
                 let rest = *rest;
                 let target = self.pattern_target(world, path, &owner);
                 let declared = nikaia_std::index::or(match target.as_ref().map(|__nikaia_it| &__nikaia_it.fields) {

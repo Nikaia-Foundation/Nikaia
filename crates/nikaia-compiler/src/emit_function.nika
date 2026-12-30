@@ -2496,6 +2496,13 @@ impl EmitState {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
 					}
 				}
+				// **One of an error opened out of its box is what the box asks
+				// for** (ADR-generic-enums-v1 D9): shown, and owned.
+				for each in self.facts.opened_of(key) {
+					if !substitutes || walk.specialised_for(each) == null {
+						clauses.push(f"{each}: ::std::fmt::Debug + 'static")
+					}
+				}
 				if !clauses.is_empty() {
 					let joined = clauses.join(", ")
 					ret = f"{ret} where {joined}"
@@ -3764,7 +3771,7 @@ fn emit_arm_lends_own_text(
 	mut callers: collections::BTreeSet[String],
 ) -> bool {
 	match pattern {
-		MatchPattern::Tuple { path, parts } => {
+		MatchPattern::Tuple { path, parts, .. } => {
 			if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable {
 				return false
 			}
@@ -3781,7 +3788,7 @@ fn emit_arm_lends_own_text(
 											let mut at = 0
 											while at < parts.len() && at < types.len() {
 												match parts[at] {
-													MatchPattern::Path(segments) => {
+													MatchPattern::Path(segments, ..) => {
 														if segments.len() == 1 {
 															let bound = words
 																.resolve(segments[0])

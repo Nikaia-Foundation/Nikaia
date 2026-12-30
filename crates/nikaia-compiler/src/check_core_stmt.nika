@@ -573,7 +573,7 @@ fn check_core_stmt_binds_and_hands_back(
 	body: ref Expr,
 ) -> bool sync {
 	let bound = match pattern {
-		MatchPattern::Path(path) => {
+		MatchPattern::Path(path, ..) => {
 			if path.len() != 1 {
 				return false
 			}
@@ -8111,7 +8111,7 @@ fn check_core_stmt_arm_resumes(
 	resumes: ref Vec[String],
 ) -> bool sync {
 	let path = match pattern {
-		MatchPattern::Path(path) => path.clone(),
+		MatchPattern::Path(path, ..) => path.clone(),
 		MatchPattern::Tuple { path, .. } => path.clone(),
 		MatchPattern::Named { path, .. } => path.clone(),
 		MatchPattern::Or(alternatives) => {

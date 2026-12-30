@@ -166,7 +166,7 @@ pub(crate) fn tail_pattern_names(pattern: &MatchPattern, out: &mut Vec<winnow_gr
     match pattern {
         MatchPattern::RestNamed(name) => { let name = *name; out.push(name); },
         MatchPattern::List(parts) => { for part in parts.iter() { tail_pattern_names(part, out); } },
-        MatchPattern::Path(segments) => { if segments.len() == 1 { out.push(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }); } },
+        MatchPattern::Path(segments, ..) => { if segments.len() == 1 { out.push(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }); } },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { tail_pattern_names(part, out); } },
         MatchPattern::Named { fields, .. } => { for field in fields.iter() { tail_pattern_names(&field.pat, out); } },
         _ => { },

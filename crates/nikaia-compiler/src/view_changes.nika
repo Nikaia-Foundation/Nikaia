@@ -7273,7 +7273,7 @@ fn vc_arm_view(
 	ask: ref VcAsk,
 ) -> VcView? {
 	let name = match pattern {
-		MatchPattern::Path(segments) => {
+		MatchPattern::Path(segments, ..) => {
 			if segments.len() != 1 {
 				return null
 			}

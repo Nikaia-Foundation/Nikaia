@@ -87,7 +87,7 @@ impl EmitState {
     }
     pub(crate) fn looks_inside_a_box(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
         match pattern {
-            MatchPattern::Tuple { path, parts } => self.looks_inside_parts(world, path, parts),
+            MatchPattern::Tuple { path, parts, .. } => self.looks_inside_parts(world, path, parts),
             MatchPattern::Named { path, fields, .. } => self.looks_inside_fields(world, path, fields),
             MatchPattern::Or(alternatives) => self.looks_inside_any(world, alternatives),
             _ => false,

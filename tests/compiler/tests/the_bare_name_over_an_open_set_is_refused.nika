@@ -1,0 +1,57 @@
+// Over an open set the bare name of a type with parameters doesn't say which
+// one it takes (`NK2737`, ADR-generic-enums-v1 D9, #6299). The help writes the
+// function's own parameter where one fits, and the type's otherwise. A type
+// without parameters keeps its bare name.
+enum Mode[E] {
+	Back(E),
+	Cut(E),
+}
+
+impl[E] Error for Mode[E] {
+	fn message(self) -> String { return "no match" }
+}
+
+struct Slow[T] { n: T }
+
+impl[T] Error for Slow[T] {
+	fn message(self) -> String { return "slow" }
+}
+
+struct Plain { n: i64 }
+
+impl Error for Plain {
+	fn message(self) -> String { return "plain" }
+}
+
+fn alternative[O, E](rule: fn() -> O sync throws, _like: E) -> O? sync throws {
+	return rule() catch {
+		match error {
+			Mode::Back(_) => null,
+			else => throw error,
+		}
+	}
+}
+
+fn only[K](rule: fn() -> i64 sync throws, _like: K) -> i64 sync {
+	return rule() catch {
+		match error {
+			Slow { n: _ } => 1,
+			else => 2,
+		}
+	}
+}
+
+fn plain(rule: fn() -> i64 sync throws) -> i64 sync {
+	return rule() catch {
+		match error {
+			Plain { n } => n,
+			Slow => 1,
+			Mode::Back(_) | Mode[i64]::Cut(_) => 3,
+			else => 2,
+		}
+	}
+}
+
+fn main() throws {
+	println(plain(fn() { 1 }))
+}

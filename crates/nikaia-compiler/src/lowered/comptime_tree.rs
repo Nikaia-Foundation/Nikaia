@@ -1187,6 +1187,8 @@ pub(crate) fn comptime_reach_text(text: &str, out: &mut collections::BTreeSet<St
     if !word.is_empty() { out.insert(word); }
 }
 
+pub(crate) fn comptime_reach_arguments(words: &winnow_grammar::InternerContext, args: Option<&PatternArguments>, out: &mut collections::BTreeSet<String>) { for ty in nikaia_std::index::or(args.as_ref().map(|__nikaia_it| &__nikaia_it.types), || &[][..]) { comptime_reach_type(words, ty, out); } }
+
 pub(crate) fn comptime_reach_pattern(words: &winnow_grammar::InternerContext, pattern: &MatchPattern, out: &mut collections::BTreeSet<String>) {
     match pattern {
         MatchPattern::Otherwise => { },
@@ -1194,24 +1196,27 @@ pub(crate) fn comptime_reach_pattern(words: &winnow_grammar::InternerContext, pa
         MatchPattern::RestNamed(_) => { },
         MatchPattern::List(parts) => { for part in parts.iter() { comptime_reach_pattern(words, part, out); } },
         MatchPattern::Literal(value) => { comptime_reach_expr(words, value, out); },
-        MatchPattern::Path(path) => {
+        MatchPattern::Path(path, args) => {
             for segment in path.iter() {
                 let segment = *segment;
                 comptime_reach_symbol(words, segment, out);
             }
+            comptime_reach_arguments(words, (args).as_ref(), out);
         },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, args, parts } => {
             for segment in path.iter() {
                 let segment = *segment;
                 comptime_reach_symbol(words, segment, out);
             }
+            comptime_reach_arguments(words, (args).as_ref(), out);
             for part in parts.iter() { comptime_reach_pattern(words, part, out); }
         },
-        MatchPattern::Named { path, fields, .. } => {
+        MatchPattern::Named { path, args, fields, .. } => {
             for segment in path.iter() {
                 let segment = *segment;
                 comptime_reach_symbol(words, segment, out);
             }
+            comptime_reach_arguments(words, (args).as_ref(), out);
             for field in fields.iter() { comptime_reach_pattern(words, &field.pat, out); }
         },
         MatchPattern::Or(parts) => { for part in parts.iter() { comptime_reach_pattern(words, part, out); } },

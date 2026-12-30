@@ -1086,23 +1086,42 @@ fn numbers_field_inits(fields: Vec[FieldInit], mut st: NodeNumbersState) -> Vec[
 	return out
 }
 
+fn numbers_pattern_arguments(
+	args: PatternArguments?,
+	mut st: NodeNumbersState,
+) -> PatternArguments? {
+	let written = args ?? return null
+	return PatternArguments {
+		after: written.after,
+		types: written.types.drain().map(fn(ty) { numbers_type(ty, st) }).collect(),
+	}
+}
+
 fn numbers_match_pattern(pattern: MatchPattern, mut st: NodeNumbersState) -> MatchPattern {
 	match pattern {
+		MatchPattern::Path(path, args) => {
+			return MatchPattern::Path(path, numbers_pattern_arguments(args, st))
+		},
 		MatchPattern::List(parts) => {
 			return MatchPattern::List(numbers_match_patterns(parts, st))
 		},
 		MatchPattern::Literal(value) => {
 			return MatchPattern::Literal(numbers_expr(value, st))
 		},
-		MatchPattern::Tuple { path, parts } => {
-			return MatchPattern::Tuple { path: path, parts: numbers_match_patterns(parts, st) }
+		MatchPattern::Tuple { path, args, parts } => {
+			return MatchPattern::Tuple {
+				path: path,
+				args: numbers_pattern_arguments(args, st),
+				parts: numbers_match_patterns(parts, st),
+			}
 		},
-		MatchPattern::Named { path, fields, rest } => {
+		MatchPattern::Named { path, args, fields, rest } => {
+			let args2 = numbers_pattern_arguments(args, st)
 			let mut fields2: Vec[PatternField] = []
 			for f in fields.drain() {
 				fields2.push(PatternField { name: f.name, pat: numbers_match_pattern(f.pat, st) })
 			}
-			return MatchPattern::Named { path: path, fields: fields2, rest: rest }
+			return MatchPattern::Named { path: path, args: args2, fields: fields2, rest: rest }
 		},
 		MatchPattern::Or(parts) => {
 			return MatchPattern::Or(numbers_match_patterns(parts, st))

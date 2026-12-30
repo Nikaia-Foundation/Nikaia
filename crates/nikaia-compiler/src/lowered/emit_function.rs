@@ -1151,6 +1151,7 @@ impl EmitState {
                 let weighed = self.facts.weighed_of(&key);
                 let mut clauses: Vec<String> = projected_bounds;
                 for each in weighed.iter() { if !substitutes || walk.specialised_for(each).is_none() { clauses.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 29 + nikaia_std::block::room(__nikaia_f0), "{}: nikaia_std::block::DeepSize", __nikaia_f0)); } }
+                for each in self.facts.opened_of(&key) { if !substitutes || walk.specialised_for(&each).is_none() { clauses.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 29 + nikaia_std::block::room(__nikaia_f0), "{}: ::std::fmt::Debug + 'static", __nikaia_f0)); } }
                 if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
                     ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ret, __nikaia_f1 = joined] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} where {}", __nikaia_f0, __nikaia_f1);
@@ -1852,7 +1853,7 @@ pub(crate) fn emit_bound_or_assigned_here(block: &Block) -> Vec<u32> {
 
 pub(crate) fn emit_arm_lends_own_text(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], body: &Block, pattern: &MatchPattern, scrutinee: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
     match pattern {
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Tuple { path, parts, .. } => {
             if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable { return false; }
             let own = words.resolve(scrutinee.name);
             let variant = words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
@@ -1868,7 +1869,7 @@ pub(crate) fn emit_arm_lends_own_text(words: &winnow_grammar::InternerContext, i
                                             let mut at: i64 = 0;
                                             while ((at) as usize) < parts.len() && ((at) as usize) < types.len() {
                                                 match unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
-                                                    MatchPattern::Path(segments) => {
+                                                    MatchPattern::Path(segments, ..) => {
                                                         if segments.len() == 1 {
                                                             let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
                                                             let mark = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 2 + nikaia_std::block::room(__nikaia_f0), "M|{}", __nikaia_f0);

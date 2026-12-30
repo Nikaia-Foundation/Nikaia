@@ -1201,6 +1201,17 @@ mod check_parts_lowered {
 pub use check_parts_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_pattern_arguments_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_pattern_arguments.rs");
+}
+#[allow(unused_imports)]
+pub use check_pattern_arguments_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_patterns_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3824,7 +3835,7 @@ pub mod assets {
 }
 pub mod ast {
     #[allow(unused_imports)]
-    pub use super::{Span, Spanned, Attribute, Program, Item, Block, Stmt, Expr, id_of, fresh_id, FPart, Type, ExternMember, OpaqueType, Code, EnumVariant, VariantFields, SelectArm, MatchArm, PatternField, MatchPattern, GenericParam, FixedType, TraitMethod, FnArg, ConfigArg, ConfigParam, FieldDef, FieldDefault, AsmBinding, FieldInit, UnaryOp, BinaryOp, GrammarDef, GrammarRule, FrameAttr, GrammarAlt, Pattern, GrammarMember, GrammarArm, Repeat, FoldSpec, Receiver, FnParams, ConfigZone, LONGEST_SOURCE, offset};
+    pub use super::{Span, Spanned, Attribute, Program, Item, Block, Stmt, Expr, id_of, fresh_id, FPart, Type, ExternMember, OpaqueType, Code, EnumVariant, VariantFields, SelectArm, MatchArm, PatternField, PatternArguments, MatchPattern, GenericParam, FixedType, TraitMethod, FnArg, ConfigArg, ConfigParam, FieldDef, FieldDefault, AsmBinding, FieldInit, UnaryOp, BinaryOp, GrammarDef, GrammarRule, FrameAttr, GrammarAlt, Pattern, GrammarMember, GrammarArm, Repeat, FoldSpec, Receiver, FnParams, ConfigZone, LONGEST_SOURCE, offset};
 }
 pub mod boundaries {
     #[allow(unused_imports)]
@@ -4102,6 +4113,7 @@ pub mod check_numbers5 {
 }
 pub mod check_overflow {}
 pub mod check_parts {}
+pub mod check_pattern_arguments {}
 pub mod check_patterns {
     #[allow(unused_imports)]
     pub use super::{check_patterns_bare_ranges};
@@ -5023,4 +5035,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b8d99c36c80f5a1f4704089c6fb2703c8af125d85e5f98ee0f2fa74ab4f48d44";
+pub const LOWERED_DIGEST: &str = "9d1da6c004223de54bc24a4b382f8bf16fb2edfdaa557bf21eed56546679d649";

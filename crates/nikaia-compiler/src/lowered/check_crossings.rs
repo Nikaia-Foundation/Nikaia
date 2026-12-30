@@ -185,7 +185,7 @@ pub(crate) fn check_crossings_error_arms(world: &CheckWorld<'_, '_, '_, '_, '_, 
 pub(crate) fn check_crossings_reaches_timed_out(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
     match pattern {
         MatchPattern::Otherwise => return true,
-        MatchPattern::Path(parts) => {
+        MatchPattern::Path(parts, ..) => {
             let count = parts.len() as i64;
             if count == 1 { return true; }
             return ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*(&parts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(count, 1) })])))), ::core::convert::AsRef::<str>::as_ref(&("TimedOut")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() });

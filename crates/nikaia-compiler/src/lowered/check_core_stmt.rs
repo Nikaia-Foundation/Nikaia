@@ -376,7 +376,7 @@ pub(crate) fn check_core_stmt_got_in_arms(state: &CheckState, world: &CheckWorld
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_binds_and_hands_back(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, body: &Expr) -> bool {
     let bound = match pattern {
-        MatchPattern::Path(path) => {
+        MatchPattern::Path(path, ..) => {
             if path.len() != 1 { return false; }
             nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string())
         },
@@ -4695,7 +4695,7 @@ pub(crate) fn check_core_stmt_names_listed(names: &[String]) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_arm_resumes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, resumes: &[String]) -> bool {
     let path = match pattern {
-        MatchPattern::Path(path) => path.copy_owned(),
+        MatchPattern::Path(path, ..) => path.copy_owned(),
         MatchPattern::Tuple { path, .. } => path.copy_owned(),
         MatchPattern::Named { path, .. } => path.copy_owned(),
         MatchPattern::Or(alternatives) => {

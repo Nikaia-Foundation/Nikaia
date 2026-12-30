@@ -427,7 +427,7 @@ impl CheckState {
 				}
 				let arm = arms[0]
 				let a_unit = match arm.pattern {
-					MatchPattern::Path(segments) => segments.len() == 2,
+					MatchPattern::Path(segments, ..) => segments.len() == 2,
 					else => false,
 				}
 				// A `T` handed back as a `T?` is wrapped around the whole `match`.

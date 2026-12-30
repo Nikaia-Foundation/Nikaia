@@ -40,11 +40,12 @@ pub struct ThrowsGraph {
     pub fatal: collections::BTreeSet<String>,
     pub joined: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub sure: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub catches_its_own: collections::BTreeSet<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ThrowsGraph {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.direct) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.fatal_calls) + nikaia_std::__nikaia_deep_size!(self.fatal) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.sure)
+        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.direct) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.fatal_calls) + nikaia_std::__nikaia_deep_size!(self.fatal) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.sure) + nikaia_std::__nikaia_deep_size!(self.catches_its_own)
     }
 }
 
@@ -52,7 +53,9 @@ pub fn throws_graph(own: &Ledger, library: &Ledger, resolved: &collections::BTre
     let mut methods: collections::BTreeMap<String, MethodsCalled> = collections::BTreeMap::new();
     let mut joined: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     let mut sure: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    let mut catches_its_own: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (key, calls) in resolved.iter() {
+        if calls.catches_its_own { catches_its_own.insert(nikaia_std::block::Text::from(key.to_string())); }
         let mut bound: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
         for (callee, edges) in calls.bound.iter() {
             let each: collections::BTreeSet<String> = edges.values().cloned().collect();
@@ -63,7 +66,7 @@ pub fn throws_graph(own: &Ledger, library: &Ledger, resolved: &collections::BTre
         if !calls.joined.is_empty() { joined.insert(nikaia_std::block::Text::from(key.to_string()), calls.joined.copy_owned()); }
         if !calls.sure_called.is_empty() { sure.insert(nikaia_std::block::Text::from(key.to_string()), calls.sure_called.copy_owned()); }
     }
-    ThrowsGraph { methods, direct: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), fatal_calls: collections::BTreeMap::new(), fatal: fatal_types(own, library), joined, sure }
+    ThrowsGraph { methods, direct: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), fatal_calls: collections::BTreeMap::new(), fatal: fatal_types(own, library), joined, sure, catches_its_own }
 }
 
 pub(crate) fn fatal_types(own: &Ledger, library: &Ledger) -> collections::BTreeSet<String> {
@@ -80,7 +83,7 @@ pub(crate) fn fatal_types(own: &Ledger, library: &Ledger) -> collections::BTreeS
 }
 
 pub fn throws_places(own: &Ledger, library: &Ledger, stored: &mut collections::BTreeMap<String, CheckStoredCode>, graph: &mut ThrowsGraph) -> collections::BTreeSet<String> {
-    let open = params_as_places(own, library, stored);
+    let open = params_as_places(own, library, &graph.catches_its_own, stored);
     let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (field, code) in stored.iter() {
         places.insert(nikaia_std::block::Text::from(field.to_string()));
@@ -123,8 +126,8 @@ pub(crate) fn trait_methods(own: &Ledger, graph: &mut ThrowsGraph) {
 }
 
 pub(crate) fn supervised_place(own: &Ledger, library: &Ledger, places: &mut collections::BTreeSet<String>, graph: &mut ThrowsGraph) {
-    let unseen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple9447| {
-        let (name, contract) = __nikaia_tuple9447;
+    let unseen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple9935| {
+        let (name, contract) = __nikaia_tuple9935;
         takes_an_unseen_child(own, name, contract)
     }) { __nikaia_found = true; break; } } __nikaia_found } } });
     if !unseen && !places.contains(nikaia_std::index::as_text(&CHILD_BODY)) { return; }
@@ -308,7 +311,7 @@ pub(crate) fn stored_throws(field: &str, resolved: &collections::BTreeSet<String
     graph.calls.insert(nikaia_std::block::Text::from(field.to_string()), called);
 }
 
-pub(crate) fn params_as_places(own: &Ledger, library: &Ledger, stored: &mut collections::BTreeMap<String, CheckStoredCode>) -> collections::BTreeSet<String> {
+pub(crate) fn params_as_places(own: &Ledger, library: &Ledger, catches_its_own: &collections::BTreeSet<String>, stored: &mut collections::BTreeMap<String, CheckStoredCode>) -> collections::BTreeSet<String> {
     let mut open: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
     let named: CheckStoredCode = nikaia_std::index::or(stored.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
@@ -329,7 +332,7 @@ pub(crate) fn params_as_places(own: &Ledger, library: &Ledger, stored: &mut coll
             if param == "self" || !check_core_stmt_holds_code(ty) { continue; }
             let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = param] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let entry: CheckStoredCode = nikaia_std::index::or(stored.remove(nikaia_std::index::as_text(&key)), || CheckStoredCode::empty());
-            if contract.public || kept.contains(nikaia_std::index::as_text(&name)) || throws_answers_a_trait(own, library, name) { open.insert(nikaia_std::block::Text::from(key.to_string())); }
+            if contract.public || kept.contains(nikaia_std::index::as_text(&name)) || catches_its_own.contains(nikaia_std::index::as_text(&name)) || throws_answers_a_trait(own, library, name) { open.insert(nikaia_std::block::Text::from(key.to_string())); }
             stored.insert(key, entry);
         }
     }
@@ -1216,7 +1219,7 @@ pub(crate) fn the_error(expr: &Expr, names: &winnow_grammar::InternerContext) ->
 
 pub(crate) fn pattern_path(pattern: &MatchPattern) -> Option<Vec<winnow_grammar::Symbol>> {
     match pattern {
-        MatchPattern::Path(path) => { return Some(path.copy_owned()); },
+        MatchPattern::Path(path, ..) => { return Some(path.copy_owned()); },
         MatchPattern::Tuple { path, .. } => { return Some(path.copy_owned()); },
         MatchPattern::Named { path, .. } => { return Some(path.copy_owned()); },
         _ => { },

@@ -1323,7 +1323,7 @@ pub(crate) fn note_maybe(asked: &Asked<'_, '_, '_>, name: Option<winnow_grammar:
 
 pub(crate) fn note_pattern(asked: &Asked<'_, '_, '_>, pattern: &MatchPattern, value: &Expr, here: &mut Here<'_>) {
     match pattern {
-        MatchPattern::Path(segments) => {
+        MatchPattern::Path(segments, ..) => {
             if segments.len() == 1 {
                 let bound = type_made(asked, &here, value);
                 here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), bound, PartOf::Own));
@@ -3435,15 +3435,15 @@ pub(crate) fn rsrc_if(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_
 pub(crate) fn rsrc_variant_parts(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, pattern: &MatchPattern, flow: &mut ResultSrcFlow) {
     let ty = match subject { Some(__nikaia_value) => __nikaia_value, None => return };
     match pattern {
-        MatchPattern::Path(named) => { if named.len() == 1 { flow.matched.insert(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()), ty.clone()); } },
-        MatchPattern::Tuple { path, parts } => {
+        MatchPattern::Path(named, ..) => { if named.len() == 1 { flow.matched.insert(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()), ty.clone()); } },
+        MatchPattern::Tuple { path, parts, .. } => {
             if path.is_empty() { return; }
             let variant = asked.names.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
             let held = match variant_held(unit, asked, asked.names.resolve(ty.name), variant) { Some(__nikaia_value) => __nikaia_value, None => return };
             if (held.len() as i64) != parts.len() as i64 { return; }
             for i in 0..parts.len() as i64 {
                 match unsafe { nikaia_std::proven::read(&parts, (i) as usize) } {
-                    MatchPattern::Path(named) => { if named.len() == 1 { flow.matched.insert(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()), (*unsafe { nikaia_std::proven::read(&held, (i) as usize) }).clone()); } },
+                    MatchPattern::Path(named, ..) => { if named.len() == 1 { flow.matched.insert(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()), (*unsafe { nikaia_std::proven::read(&held, (i) as usize) }).clone()); } },
                     _ => { },
                 }
             }
@@ -3454,7 +3454,7 @@ pub(crate) fn rsrc_variant_parts(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, sub
 
 pub(crate) fn rsrc_pattern_names(asked: &Asked<'_, '_, '_>, pattern: &MatchPattern, out: &mut Vec<String>) {
     match pattern {
-        MatchPattern::Path(parts) => { if parts.len() == 1 { out.push(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())); } },
+        MatchPattern::Path(parts, ..) => { if parts.len() == 1 { out.push(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())); } },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { rsrc_pattern_names(asked, part, out); } },
         MatchPattern::List(parts) => { for part in parts.iter() { rsrc_pattern_names(asked, part, out); } },
         MatchPattern::RestNamed(name) => { let name = *name; out.push(nikaia_std::block::Text::from(asked.names.resolve(name).to_string())); },

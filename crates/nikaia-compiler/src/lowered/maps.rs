@@ -1096,7 +1096,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                     },
                 }; },
                 MatchPattern::Otherwise => { },
-                MatchPattern::Path(segments) => {
+                MatchPattern::Path(segments, ..) => {
                     if segments.len() != 1 {
                         self.doubt();
                         return;
@@ -1374,7 +1374,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     }
     pub(crate) fn arm_name(&self, arm: &MatchArm) -> Option<String> {
         match &arm.pattern {
-            MatchPattern::Path(segments) => if segments.len() == 1 { Some(mp_text(self.words, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) } else { None },
+            MatchPattern::Path(segments, ..) => if segments.len() == 1 { Some(mp_text(self.words, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) } else { None },
             _ => None,
         }
     }

@@ -2919,17 +2919,25 @@ grammar ParserGrammar {
 			let parts = pg_cons(head, tail)
 			MatchPattern::List(parts)
 		}
-		| "(" parts:match_part_list ")" -> { MatchPattern::Tuple { path: [], parts: parts } }
-		| path:pattern_path "(" parts:match_part_list ")" -> {
-			MatchPattern::Tuple { path: path, parts: parts }
+		| "(" parts:match_part_list ")" -> {
+			MatchPattern::Tuple { path: [], args: null, parts: parts }
 		}
-		| path:pattern_path "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
-			MatchPattern::Named { path: path, fields: fields, rest: rest != null }
+		| head:pattern_head "(" parts:match_part_list ")" -> {
+			let (path, args) = head
+			MatchPattern::Tuple { path: path, args: args, parts: parts }
 		}
-		| path:pattern_path "{" ".." "}" -> {
-			MatchPattern::Named { path: path, fields: [], rest: true }
+		| head:pattern_head "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
+			let (path, args) = head
+			MatchPattern::Named { path: path, args: args, fields: fields, rest: rest != null }
 		}
-		| path:pattern_path -> { MatchPattern::Path(path) }
+		| head:pattern_head "{" ".." "}" -> {
+			let (path, args) = head
+			MatchPattern::Named { path: path, args: args, fields: [], rest: true }
+		}
+		| head:pattern_head -> {
+			let (path, args) = head
+			MatchPattern::Path(path, args)
+		}
 
 	rule pattern_range_tail -> (bool, u32?, Expr) =
 		"..<" e:pattern_lit -> { (false, null, e) }
@@ -2945,7 +2953,7 @@ grammar ParserGrammar {
 	rule pattern_field -> PatternField =
 		name:NAME ":" pat:match_part -> { PatternField { name: name, pat: pat } }
 		| name:NAME -> {
-			PatternField { name: name, pat: MatchPattern::Path([name]) }
+			PatternField { name: name, pat: MatchPattern::Path([name], null) }
 		}
 
 	rule named_rest = "," ".." -> { }
@@ -2980,6 +2988,20 @@ grammar ParserGrammar {
 
 	rule pattern_path -> Vec[winnow_grammar::Symbol] = head:NAME tail:path_member
 		* -> { pg_cons(head, tail) }
+
+	// A pattern may write its type's arguments after the name (ADR-generic-enums-v1 D9):
+	// `Mode[E]::Back(p)`, `lib::Mode[E]::Quiet`, `Slow[E] { n }`.
+	rule pattern_head -> (Vec[winnow_grammar::Symbol], PatternArguments?) =
+		path:pattern_path written:pattern_arguments? -> {
+			let (types, tail) = written ?? return (path, null)
+			let after = path.len()
+			let mut whole = path
+			whole.extend(tail)
+			(whole, PatternArguments { after: after, types: types })
+		}
+
+	rule pattern_arguments -> (Vec[Type], Vec[winnow_grammar::Symbol]) =
+		types:generic_type_args tail:path_member* -> { (types, tail) }
 
 	// A path's segment after `::`, a reserved word included.
 	rule path_member -> winnow_grammar::Symbol = "::" n:SEGMENT -> { n }

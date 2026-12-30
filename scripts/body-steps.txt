@@ -229,6 +229,7 @@ file check_numbers4.nika tree 18
 file check_numbers5.nika tree 18
 file check_overflow.nika tree 18
 file check_parts.nika tree 21
+file check_pattern_arguments.nika tree 20
 file check_patterns.nika tree 20
 file check_pauses.nika none -
 file check_places.nika tree 22
