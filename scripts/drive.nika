@@ -7838,17 +7838,46 @@ fn drive_package_proved(sha: String) -> bool throws {
 	return ["whole", "scripts"].contains(drive_package_checked(sha))
 }
 
-// How much HEAD changed since develop can break (owner, 2026-12-27):
+// How much HEAD changed since develop can break (owner, 2026-12-27).
+fn drive_package_scope() -> String throws {
+	return drive_package_scope_since("refs/remotes/origin/develop")
+}
+
+// The commit the check of HEAD judges its changes from: develop, or, where
+// they are more than scripts, the newest commit under HEAD found green here,
+// else MARK, when HEAD changed only scripts since: a repair of one test does
+// not ask again what that check answered. A `short` one counts, being a
+// version on a commit the package's check found green. A develop merged since
+// counts as changed.
+fn drive_package_base(mark: String) -> String throws {
+	let develop = "refs/remotes/origin/develop"
+	if drive_package_scope() == "scripts" { return develop }
+	// The newest first.
+	let mut shas: Vec[String] = [mark.clone()]
+	for l in drive_read(f"{drive_package_dir()}/checked").split("\n") {
+		if l != "" { shas.insert(0, l.split(" ").collect()[0].clone()) }
+	}
+	for found in shas {
+		let sha = drive_operand(found.clone())
+		if drive_package_holds("HEAD", sha.clone())
+			&& drive_package_scope_since(sha.clone()) == "scripts" {
+			return sha
+		}
+	}
+	return develop
+}
+
+// How much HEAD changed since the commit BASE can break:
 // `scripts` when every path, the deleted among them, is documentation
 // (drive_docs_path), a helper script no workflow runs and a test is named
 // after (drive_script_path), a `.md` under scripts/, a file directly in
 // tests/compiler/tests/ or a badge: nothing the compiler, `std`, a package or
-// CI is made of, so develop's own green answers for the rest. Else, or when
+// CI is made of, so BASE's own green answers for the rest. Else, or when
 // git did not say, `whole`.
-fn drive_package_scope() -> String throws {
+fn drive_package_scope_since(base: String) -> String throws {
 	let diff = process::command(
 		"git",
-		["diff", "--name-only", "--no-renames", "refs/remotes/origin/develop", "HEAD", "--"],
+		["diff", "--name-only", "--no-renames", drive_operand(base), "HEAD", "--"],
 	).run()
 	if !diff.ok { return "whole" }
 	let run = drive_workflow_scripts()
@@ -7941,7 +7970,12 @@ fn drive_package_build(
 	let head = drive_package_rev("HEAD")
 	if drive_package_proved(head) {
 		println(f"PACKAGE {drive_short(head.clone())} was found green by the package's check before: not checked again")
-	} else if !drive_package_green(name, head, drive_package_scope()) {
+	} else if !drive_package_green(
+		name,
+		head,
+		drive_package_scope(),
+		"refs/remotes/origin/develop",
+	) {
 		return 1
 	}
 	if !push {
@@ -8079,13 +8113,17 @@ fn drive_package_resume(sha: String, kind: String) throws {
 }
 
 // The check of HEAD, the commit SHA, for the package NAME, of KIND: `whole`
-// (drive_package_check), `scripts` (drive_package_check_scripts) or `short`,
-// the short one on what it changed since its parent.
+// (drive_package_check), `scripts` (drive_package_check_scripts on what it
+// changed since BASE) or `short`, the short one on what it changed since its
+// parent.
 // True when every step ended green and left SHA's files as they are; then it
 // is noted (drive_package_checked).
-fn drive_package_green(name: String, sha: String, kind: String) -> bool throws {
+fn drive_package_green(name: String, sha: String, kind: String, base: String) -> bool throws {
 	let began = drive_now()
-	println(f"PACKAGE {name} {drive_short(sha)}: the {kind} check")
+	let since = if kind == "scripts" && !base.starts_with("refs/") {
+		f", {drive_short(base.clone())} was found green"
+	} else { "" }
+	println(f"PACKAGE {name} {drive_short(sha)}: the {kind} check{since}")
 	let list = drive_package_reds()
 	// What a check that was killed had noted counts as well.
 	let keep = f"cat {list} >> {list}-first 2>/dev/null; rm -f {list}"
@@ -8095,7 +8133,7 @@ fn drive_package_green(name: String, sha: String, kind: String) -> bool throws {
 		drive_package_resume(sha, kind)
 	}
 	let said = if kind == "whole" { drive_package_check() } else if kind == "scripts" {
-		drive_package_check_scripts()
+		drive_package_check_scripts(base)
 	} else { drive_merge_check(f"{sha}~1", sha.clone()) }
 	// It ended: the next one runs every step.
 	if kind != "short" { process::command("rm", ["-f", drive_package_steps()]).run() }
@@ -8237,17 +8275,18 @@ fn drive_package_gate(mut reds: ref Vec[(String, String)], exe: String) throws {
 }
 
 // The check of a package of helper scripts, their tests and documentation
-// (drive_package_scope): what those files can break and nothing else. The
-// changed tests and the ones named after the changed scripts, with every test
+// changed since BASE (drive_package_base): what those files can break and
+// nothing else. The changed tests and the ones named after the changed
+// scripts, with every test
 // of the scripts that read a changed `.md` of scripts/, the citations, the
 // page examples where a page changed, and the gate's and the census' checks.
 // "" when all are green, else the report on the red ones.
-fn drive_package_check_scripts() -> String throws {
+fn drive_package_check_scripts(base: String) -> String throws {
 	let mut reds: Vec[(String, String)] = []
 	drive_plain(reds, "cargo build", "cargo build -q --profile fast -p nikaia")
 	if reds.len() > 0 || drive_package_first(reds) { return drive_reds_said(reds) }
 	drive_package_markers(reds)
-	let changed = drive_changed_since("refs/remotes/origin/develop", "HEAD")
+	let changed = drive_changed_since(base, "HEAD")
 	let exe = drive_exe()
 	drive_package_gate(reds, exe.clone())
 	drive_plain(
@@ -8408,8 +8447,9 @@ fn drive_package_integrate(
 	} else {
 		let short = (parent == mark || drive_package_proved(parent))
 			&& drive_package_version_step(head.clone())
-		let kind = if short { "short" } else { drive_package_scope() }
-		if !drive_package_green(name, head, kind) { return 1 }
+		let base = if short { "" } else { drive_package_base(mark) }
+		let kind = if short { "short" } else { drive_package_scope_since(base.clone()) }
+		if !drive_package_green(name, head, kind, base) { return 1 }
 	}
 	if !push {
 		println(f"PACKAGE-GREEN {name} {drive_short(head)}: not pushed (--no-push)")

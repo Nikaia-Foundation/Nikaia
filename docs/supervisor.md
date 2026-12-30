@@ -230,7 +230,10 @@ reports under *Briefs and reports*.
     (owner, 2026-12-27). Helper scripts, their tests, `.md` files of `docs/`
     and `scripts/` and badges alone: the tests of the changed scripts and
     changed tests, the gate, the ADR citations and, for `guide/` or
-    `website/`, the page examples; minutes. One other path, a deleted one
+    `website/`, the page examples; minutes. The same check is enough for a
+    repair of only such files on a commit the package's check found green, even
+    where the package itself changed the compiler; a `develop` merged since
+    counts as changed. One other path, a deleted one
     too: the whole check, where every test program goes through `nikaia
     check` and every program the `it` tests accept through `rustc`; what they
     print is CI's.
