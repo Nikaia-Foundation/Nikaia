@@ -429,7 +429,10 @@ pub mod runtime {
     // A function that fails with a parse error says its type, no box (#5899):
     // the error holds what a report needs, and a parser fails with it by value.
     clippy::large_enum_variant,
-    clippy::result_large_err
+    clippy::result_large_err,
+    // A `return` of a call that may fail is lowered `Ok(call()?)`, the
+    // propagation as it is everywhere else (`basic.nika`'s `none_of`).
+    clippy::needless_question_mark
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");

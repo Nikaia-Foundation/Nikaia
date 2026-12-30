@@ -120,7 +120,7 @@ impl[C] ParseBytesOf[C] {
 	/// The next `n` bytes, and moves past them: a view of the source, not of
 	/// the input, so it stays while the parse goes on. It stops the program
 	/// where `advance` does.
-	pub fn take(mut self, n: i64) -> Bytes sync {
+	pub fn take(mut self, n: i64) -> Bytes from self sync {
 		let start = self.at
 		let end = self.source.len() as i64
 		if n < 0 || start < 0 || start > end || n > end - start {

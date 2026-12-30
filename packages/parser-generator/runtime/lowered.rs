@@ -58,6 +58,17 @@ mod ascii_lowered {
 pub use ascii_lowered::*;
 
 #[allow(unsafe_code)]
+mod basic_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/basic.rs");
+}
+#[allow(unused_imports)]
+pub use basic_lowered::*;
+
+#[allow(unsafe_code)]
 mod bytes_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -171,6 +182,10 @@ pub mod ascii {
     #[allow(unused_imports)]
     pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
 }
+pub mod basic {
+    #[allow(unused_imports)]
+    pub use super::{Reached, float_end, escaped_end, any_char, none_of, any_byte, rest_text, rest_all, literal, line_ending, bool_word, eof, float_64, float_32, quoted_text, quoted_bytes};
+}
 pub mod collect {
     #[allow(unused_imports)]
     pub use super::{Collect};
@@ -213,6 +228,7 @@ pub mod span {
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(basic_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bytes_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(collect_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(context_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -262,4 +278,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c2e1d85b7c9d61482c6a278f0ea876400cc520159c51f28f34a10d414a555a44";
+pub const LOWERED_DIGEST: &str = "fa36ffc29b3adbe4785ed84a7ae8bf49bf1e1cf7c6a9abd6cdc830f269fdb7b7";
