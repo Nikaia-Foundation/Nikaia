@@ -2554,6 +2554,7 @@ impl EmitState {
 			return
 		}
 		let pausing = call_pausing_key(
+			self.facts.run_code_calls,
 			world.words,
 			world.aliases,
 			self.facts.bound_calls,
@@ -2595,6 +2596,7 @@ impl EmitState {
 		let fails_here = flow.can_throw && !flow.caught
 		let wraps_result = rust_result != null
 			&& (fails_here || !call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,
@@ -2661,6 +2663,7 @@ impl EmitState {
 		}
 		if sends {
 			let sent = self.emit_call_sent_result(world, walk, host, node_key(func), call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,
@@ -2715,6 +2718,7 @@ impl EmitState {
 		if flow.can_throw
 			&& !flow.caught
 			&& (code_fails || call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,

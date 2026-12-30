@@ -173,6 +173,29 @@ fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
 	return out
 }
 
+/// The word before each `::` in the `.nika` files in `dir`, outside comments:
+/// a directory is reached by its word without a `use` too, and is one of
+/// these then.
+fn project_members_prefixes(dir: ref fs::Path) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for (_, text) in project_members_files(dir) {
+		for line in text.lines() {
+			if line.trim_start().starts_with("//") {
+				continue
+			}
+			let paths = line.split(fn(c: scalar) {
+				!(c.is_alphanumeric() || c == '_' || c == ':')
+			})
+			for path in paths {
+				if path.contains("::") {
+					out.extend(path.split("::").map(fn(segment) { segment.clone() }))
+				}
+			}
+		}
+	}
+	return out
+}
+
 /// Whether `name` is an official package (ADR-338 D2).
 fn project_members_is_official(name: String) -> bool {
 	return project_members_official().iter().any(fn(listed) { listed.0 == name })
@@ -563,7 +586,15 @@ fn project_members_inside[H: ProjectMembersHost](
 	}
 	let mut left: Vec[(String, fs::Path, collections::BTreeSet[String])] = []
 	for (path, dir) in found {
-		let used = project_members_used(dir)
+		let mut used = project_members_used(dir)
+		// **And one it names without a `use`**: what a directory is checked
+		// against is what was inferred before it (`dependency_ledgers`).
+		let prefixes = project_members_prefixes(dir)
+		for (other, pair) in paths.iter().zip(ours.iter()) {
+			if other != path && prefixes.contains(pair.0) {
+				used.insert(other.clone())
+			}
+		}
 		left.push((path, dir, used))
 	}
 	let mut out: Vec[ProjectMembersDependency] = []

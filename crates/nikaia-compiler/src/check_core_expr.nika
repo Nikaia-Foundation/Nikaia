@@ -601,6 +601,9 @@ fn check_core_value_of[H: CheckHost](
 			// #3984), kept by the read for a leaf asked after its block.
 			if bound_id != null && state.text_bytes_lets.contains(bound_id ?? return read) {
 				state.flow.text_bytes_reads.insert(node_key(expr))
+				if state.flow.lent_text_bytes_lets.contains(bound_id ?? return read) {
+					state.flow.lent_text_bytes.insert(node_key(expr))
+				}
 				if check_function_is_nullable(read) {
 					state.facts.optional_text_bytes.insert(node_key(expr))
 				}
@@ -1463,6 +1466,21 @@ fn check_core_expr_function_value(
 	return as_value
 }
 
+/// The type of an enum's case written with no payload, `Outcome::Waiting`: the
+/// enum with one type nobody has said yet for each parameter of it
+/// (ADR-generic-enums-v1 D2), which the place the value goes to says.
+fn check_core_expr_a_bare_variant(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	owner: String,
+) -> Ty sync {
+	let mut open: Vec[Ty] = []
+	for _ in state.parameters_of(world, owner) {
+		open.push(Ty::Unknown)
+	}
+	return Ty::Named { name: owner, args: open, view: false }
+}
+
 /// **A path**: `Op::Times` is a value of the enum that declares it.
 fn check_core_expr_path(
 	mut state: CheckState,
@@ -1481,7 +1499,7 @@ fn check_core_expr_path(
 		let ty = names[0].clone()
 		let member = names[1]
 		if state.is_variant(ty, member) {
-			return check_core_expr_named(ty)
+			return check_core_expr_a_bare_variant(state, world, ty)
 		}
 		// **Another package's `pub comptime`** (Part I 9.2, #4366):
 		// `lib::LIMIT` is a value of the type its ledger publishes.
@@ -1532,7 +1550,7 @@ fn check_core_expr_path(
 		let owner = world.here.unaliased(f"{names[0]}::{names[1]}")
 		if check_core_expr_a_bare_case(world.library, owner, names[2])
 			|| check_core_expr_a_bare_case(world.own, owner, names[2]) {
-			return check_core_expr_named(owner)
+			return check_core_expr_a_bare_variant(state, world, owner)
 		}
 		// **A package type's method named as a value** (#4911): `geo::P::len`.
 		let key = world.here.unaliased(names.join("::"))

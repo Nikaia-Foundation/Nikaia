@@ -157,7 +157,7 @@ pub(crate) fn check_arguments_text_inside(state: &CheckState, world: &CheckWorld
         for (var, ty) in here.iter() { if *ty == text { out.insert(nikaia_std::block::Text::from(var.to_string()), text.clone()); } }
     }
     let mut read = told.copy_owned();
-    bindings_read_off_impls(world, key, &mut read);
+    bindings_read_off_impls(state, world, key, &mut read);
     for (var, ty) in read.iter() { if *ty == text && !told.contains_key(nikaia_std::index::as_text(&var)) { out.insert(nikaia_std::block::Text::from(var.to_string()), text.clone()); } }
     out
 }

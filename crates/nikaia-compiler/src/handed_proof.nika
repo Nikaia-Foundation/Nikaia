@@ -327,6 +327,7 @@ fn handed_function_alike(old: ref FnContract, new: ref FnContract) -> bool {
 			adds_up: _,
 			threads,
 			views: _,
+			views_through: _,
 			sharing: _,
 			maps: _,
 			ends_by_length,

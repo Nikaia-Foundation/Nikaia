@@ -1,0 +1,95 @@
+// An `impl` for a generic enum could not be written, the enum itself was
+// refused (#6212).
+//
+// ADR-generic-enums-v1 D1 and D4: the bounds stand with the parameters, an
+// `impl` names them as a struct's does, and an enum that holds itself has its
+// parameter inside.
+
+trait Shown {
+	fn shown(self) -> String
+}
+
+struct Id {
+	n: i64,
+}
+
+impl Shown for Id {
+	fn shown(self) -> String {
+		return f"id {self.n}"
+	}
+}
+
+enum Outcome[E: Shown] {
+	Backtrack(E),
+	Cut(E),
+}
+
+impl[E: Shown] Outcome[E] {
+	fn is_cut(self) -> bool {
+		return match self {
+			Outcome::Cut(_) => true,
+			else => false,
+		}
+	}
+
+	fn cut(keep self) -> Outcome[E] {
+		return match self {
+			Outcome::Backtrack(e) => Outcome::Cut(e),
+			Outcome::Cut(e) => Outcome::Cut(e),
+		}
+	}
+}
+
+impl[E: Shown] Shown for Outcome[E] {
+	fn shown(self) -> String {
+		return match self {
+			Outcome::Backtrack(e) => f"back {e.shown()}",
+			Outcome::Cut(e) => f"cut {e.shown()}",
+		}
+	}
+}
+
+enum Tree[T: Ord] {
+	Leaf,
+	Node { left: Tree[T], value: T, right: Tree[T] },
+}
+
+impl[T: Ord] Tree[T] {
+	fn joined(keep self, keep value: T) -> Tree[T] {
+		return match self {
+			Tree::Leaf => Tree::Node { left: Tree::Leaf, value: value, right: Tree::Leaf },
+			Tree::Node { left, value: here, right } => if value < here {
+				Tree::Node { left: left.joined(value), value: here, right: right }
+			} else {
+				Tree::Node { left: left, value: here, right: right.joined(value) }
+			},
+		}
+	}
+
+	fn depth(self) -> i64 {
+		return match self {
+			Tree::Leaf => 0,
+			Tree::Node { left, right, .. } => {
+				let l = left.depth()
+				let r = right.depth()
+				if l > r {
+					l + 1
+				} else {
+					r + 1
+				}
+			},
+		}
+	}
+}
+
+fn main() throws {
+	let o = Outcome::Backtrack(Id { n: 3 })
+	println(f"{o.is_cut()} {o.shown()}")
+	let c = o.cut()
+	println(f"{c.is_cut()} {c.shown()}")
+	let mut tree: Tree[i64] = Tree::Leaf
+	for n in [5, 3, 8, 1] {
+		tree = tree.joined(n)
+	}
+	println(f"{tree.depth()}")
+}

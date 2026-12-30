@@ -1198,7 +1198,7 @@ impl SvSat {
     }
     pub(crate) fn xor_absorb(&mut self) {
         while self.gauss.head < self.trail.len() as i64 {
-            let l = *unsafe { nikaia_std::proven::read(&self.trail, (self.gauss.head) as usize) };
+            let l = *(&self.trail[nikaia_std::index::at(self.gauss.head)]);
             self.gauss.head = unsafe { nikaia_std::proven::add::<i64>(self.gauss.head, 1) };
             let v = sv_sat_var(l);
             let mut m: i64 = 0;

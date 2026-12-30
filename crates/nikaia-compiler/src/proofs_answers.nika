@@ -915,14 +915,15 @@ fn proofs_named_keep(mut t: ProofsThread, written: String, key: String) {
 /// `ProofsBook.named`): what the book's entry for its key came
 /// to where that entry was checked, or what the cheap tier decided where
 /// the book holds none, marked in the trail as [`proofs_ask_normal`] marks
-/// it. A walk asks only whether a question is proved, so one the cheap tier
-/// refutes is not proved, without its model. Null, with nothing done, where
-/// neither is known, and where the question is open: its search needs the
-/// normal form.
+/// it. Null, with nothing done, where neither is known, where the question
+/// is open (its search needs the normal form), and where the cheap tier
+/// refutes it (#5964): the walk decides later questions by the values
+/// (`BoundsWalk.refuting`), which only the normal form names, and what it
+/// asks may not depend on whether another worker asked this one first.
 fn proofs_named_again(mut t: ProofsThread, written: String) -> ProofsAsked? {
 	let mut key = String()
 	let mut entry: ProofsEntry? = null
-	let mut asked = ProofsAsked::Unknown
+	let mut asked = ProofsAsked::Proved
 	let mut decided = false
 	{
 		let book = t.book ?? return null
@@ -939,8 +940,7 @@ fn proofs_named_again(mut t: ProofsThread, written: String) -> ProofsAsked? {
 				book.beneath.cheap.get(key) ?? return null
 			}
 			match cheap.asked {
-				ProofsAsked::Proved => { asked = ProofsAsked::Proved },
-				ProofsAsked::Refuted(_) => {},
+				ProofsAsked::Proved => {},
 				else => return null,
 			}
 			decided = true

@@ -1,0 +1,45 @@
+// A field of `mut self` handed to a method of another field, which keeps nothing of it, was refused with NK1131 (found while building #5897)
+// ADR-views-v5 D2: a plain parameter is lent, so the call takes nothing out of
+// `self`. The same call of a free function already was.
+struct Names {
+	shared: Shared[i64],
+}
+
+impl Names {
+	fn clone(self) -> Names sync {
+		return Names { shared: self.shared }
+	}
+}
+
+struct Cache {
+	slots: Vec[i64],
+	names: Names?,
+}
+
+impl Cache {
+	fn rebind(mut self, names: Names) sync {
+		self.names = names.clone()
+		self.slots.push(1)
+	}
+}
+
+struct Context {
+	names: Names,
+	cache: Cache,
+}
+
+impl Context {
+	fn begin(mut self) sync {
+		self.cache.rebind(self.names)
+	}
+}
+
+fn main() throws {
+	let mut context = Context {
+		names: Names { shared: Shared(3) },
+		cache: Cache { slots: [], names: null },
+	}
+	context.begin()
+	context.begin()
+	println(f"{context.cache.slots.len()} {context.names.shared}")
+}

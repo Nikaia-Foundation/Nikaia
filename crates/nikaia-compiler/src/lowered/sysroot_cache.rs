@@ -285,6 +285,8 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
     sysroot_part(&mut read, &format!("{:?}", own.implementations));
     if !own.trait_params.is_empty() || !own.impl_keys.is_empty() { sysroot_part(&mut read, &format!("{:?} {:?}", own.trait_params, own.impl_keys)); }
     if !own.trait_types.is_empty() || !own.impl_types.is_empty() { sysroot_part(&mut read, &format!("{:?} {:?}", own.trait_types, own.impl_types)); }
+    if !own.impl_heads.is_empty() { sysroot_part(&mut read, &format!("{:?}", own.impl_heads)); }
+    if !own.trait_supers.is_empty() { sysroot_part(&mut read, &format!("{:?}", own.trait_supers)); }
     for at in 0..names.len() as i64 {
         sysroot_part(&mut read, unsafe { nikaia_std::proven::read(&names, (at) as usize) });
         sysroot_part(&mut read, (&wholes[nikaia_std::index::at(at)]));
@@ -344,8 +346,8 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
         if (*(&texts[nikaia_std::index::at(group)])).is_empty() { order.push(group); }
         sysroot_part(&mut texts[nikaia_std::index::at(group)], &one.text);
     } } } }
-    SysrootNames { whole: hash::sha256_hex(&read), word_groups: word_ids.iter().map(|__nikaia_tuple21694| {
-        let (word, id) = __nikaia_tuple21694; let id = nikaia_std::num::value(id);
+    SysrootNames { whole: hash::sha256_hex(&read), word_groups: word_ids.iter().map(|__nikaia_tuple22010| {
+        let (word, id) = __nikaia_tuple22010; let id = nikaia_std::num::value(id);
         (nikaia_std::block::Text::from(word.to_string()), *(&groups[nikaia_std::index::at(id)]))
     }).collect(), group_next: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nexts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |next| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match next.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), group_digests: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { hash::sha256_hex(text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), group_order: order }
 }
@@ -915,6 +917,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     take.stores = vec![String::from("a:b")];
     take.held_whole = vec![String::from("b")];
     take.copies_whole = vec![String::from("a:out:t")];
+    take.views_through = true;
     take.lends = vec![String::from("b")];
     take.copies_run = vec![String::from("a,#0,@b,"), String::from("a,@b,len,incl")];
     take.rebuilds = vec![String::from("a")];
@@ -947,6 +950,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(text.contains("s\ttake\ta:b\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"s\\ttake\\ta:b\\n\"))", None, &[]) };
     if !(text.contains("h\ttake\tb\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"h\\ttake\\tb\\n\"))", None, &[]) };
     if !(text.contains("copies_whole = [\"a:out:t\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"copies_whole = [\\\"a:out:t\\\"]\\n\"))", None, &[]) };
+    if !(text.contains("views_through = true\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"views_through = true\\n\"))", None, &[]) };
     if !(text.contains("lends = [\"b\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"lends = [\\\"b\\\"]\\n\"))", None, &[]) };
     if !(text.contains("copies_run = [\"a,#0,@b,\", \"a,@b,len,incl\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"copies_run = [\\\"a,#0,@b,\\\", \\\"a,@b,len,incl\\\"]\\n\"))", None, &[]) };
     if !(text.contains("r\ttake\ta\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"r\\ttake\\ta\\n\"))", None, &[]) };

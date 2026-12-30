@@ -1073,7 +1073,8 @@ would hand a value into a reference.
 **A `for` lends through `.iter()`**, which reads the same through any number of
 references; a `for` that D34 makes take its elements, and `xs.drain()` on a
 whole variable, are lowered as `into_iter`; `xs.drain()` on a place the caller
-keeps empties it (`std::mem::take`). **An owned version (D36)** is a second
+keeps empties it (`.drain(..)`, so a list keeps its room for the next elements;
+a sorted map or set, which has no such call, `std::mem::take`). **An owned version (D36)** is a second
 Rust function that takes the parameter by value and lowers its rebuilding `for`
 or `map` to `into_iter().map(…).collect()`, which writes into the list's own
 buffer where the new elements fit it. **A landed value (D37)** has its position bound

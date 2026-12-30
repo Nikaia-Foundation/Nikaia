@@ -605,7 +605,8 @@ grammar ParserGrammar {
 
 	// ---- items -------------------------------------------------------------
 
-	entry rule program -> Program = items:item* eof -> { Program { items: items, set_aside: [], bare_ranges: [] } }
+	entry rule program -> Program = items:item
+		* eof -> { Program { items: items, set_aside: [], bare_ranges: [] } }
 
 	// Comments and blank lines may stand between a doc and its item; the
 	// item's span begins at its first `@` line or its keyword (ADR-307 D4,
@@ -775,7 +776,8 @@ grammar ParserGrammar {
 
 	// A trait's methods are signatures (ADR-295 D6).
 	rule trait_item -> Item =
-		vis:kw_pub? KW_TRAIT name:NAME generics:generic_list? "{" entries:trait_entry* "}" -> {
+		vis:kw_pub? KW_TRAIT name:NAME generics:generic_list? requires:generic_bound? "{" entries:trait_entry
+		* "}" -> {
 			let mut methods: Vec[Spanned[TraitMethod]] = []
 			let mut types: Vec[GenericParam] = []
 			for entry in entries.drain() {
@@ -789,6 +791,10 @@ grammar ParserGrammar {
 				methods: methods,
 				is_public: vis != null,
 				generics: generics ?? [],
+				requires: match requires {
+					null => [],
+					bounds => [pg_generic_param(name, bounds)],
+				},
 				types: types,
 			}
 		}
@@ -985,9 +991,10 @@ grammar ParserGrammar {
 	// A name, a name with positional types, a name with named fields (Part I
 	// 4.4).
 	rule enum_item -> Item =
-		vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME "{" variants:enum_variants "}" -> {
+		vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME generics:generic_list? "{" variants:enum_variants "}" -> {
 			Item::Enum {
 				name: name,
+				generics: generics ?? [],
 				variants: variants,
 				is_public: vis != null,
 				is_extern: laid_out != null,
@@ -2267,7 +2274,9 @@ grammar ParserGrammar {
 		| "?." name:SEGMENT -> { Postfix::SafeField(name) }
 		| same_line "[" "..<" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, false, null)) }
 		| same_line "[" "..=" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true, null)) }
-		| same_line "[" dots:bare_dots end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true, dots)) }
+		| same_line "[" dots:bare_dots end:or_expr "]" -> {
+			Postfix::Index(pg_from_zero(end, true, dots))
+		}
 		| same_line "[" start:or_expr ".." "]" -> { Postfix::IndexFrom(start, intern("len")) }
 		| same_line "[" index:expr "]" -> { Postfix::Index(index) }
 		| "." index:digits -> { Postfix::Field(intern(index)) }

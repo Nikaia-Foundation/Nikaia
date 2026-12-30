@@ -188,7 +188,7 @@ impl EmitState {
                     let pair = match kept { Some(__nikaia_value) => __nikaia_value, None => return false };
                     return pair.1;
                 }
-                return self.facts.run_code_fails.contains(&node_key(func)) || call_can_fail(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &self.described, func);
+                return self.facts.run_code_fails.contains(&node_key(func)) || call_can_fail(&self.facts.run_code_calls, world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &self.described, func);
             },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); return self.method_can_fail(node_key(receiver)) },
             Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); return self.method_can_fail(node_key(receiver)) },

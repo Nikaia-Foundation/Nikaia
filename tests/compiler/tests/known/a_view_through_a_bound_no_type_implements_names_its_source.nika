@@ -1,0 +1,12 @@
+// Known defect: A function that hands on a view got through a bound is an internal compiler error when no type implements the trait: NK1343 (#6215)
+trait Lonely {
+	fn label(self) -> String from self
+}
+
+fn through[T: Lonely](t: T) -> String {
+	return t.label()
+}
+
+fn main() throws {
+	println("a")
+}

@@ -488,7 +488,7 @@ impl EmitState {
         match value {
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                return call_can_fail(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &self.described, func) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config);
+                return call_can_fail(&self.facts.run_code_calls, world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &self.described, func) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config);
             },
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -677,18 +677,23 @@ pub(crate) fn emit_is_the_hash_bound(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
 
 pub(crate) fn emit_bounded_with(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &GenericParam, args: &[String]) -> String {
     let name = escaped_name(world.words.resolve(param.name));
-    let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, bound) = __nikaia_item; 
-        let written = escaped_name(world.words.resolve(*bound));
-        if emit_is_the_hash_bound(world, &written) { bounds.push_in(String::from("::core::hash::Hash + ::core::cmp::Eq"), nikaia_std::block::place::Block); } else if !emit_is_a_shape_bound(world, &written) {
-            let given = if at < args.len() as i64 { nikaia_std::block::Text::from((*(&args[nikaia_std::index::at(at)])).to_string()) } else { String::new() };
-            bounds.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = given] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
-        }
-    } } } }
+    let bounds = emit_bounds_with(world, param, args);
     if bounds.is_empty() { return name; }
     let joined = nikaia_std::block::Text::from(bounds.join(" + "));
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = joined] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn emit_bounds_with(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &GenericParam, args: &[String]) -> Vec<String> {
+    let mut bounds: Vec<String> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, bound) = __nikaia_item; 
+        let written = escaped_name(world.words.resolve(*bound));
+        if emit_is_the_hash_bound(world, &written) { bounds.push(String::from("::core::hash::Hash + ::core::cmp::Eq")); } else if !emit_is_a_shape_bound(world, &written) {
+            let given = if at < args.len() as i64 { nikaia_std::block::Text::from((*(&args[nikaia_std::index::at(at)])).to_string()) } else { String::new() };
+            bounds.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = given] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1));
+        }
+    } } } }
+    bounds
 }
 
 pub(crate) fn emit_below_an_enum_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, wanted: &str) -> bool {

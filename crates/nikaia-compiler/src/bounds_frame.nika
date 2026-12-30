@@ -813,8 +813,10 @@ fn frame_mapped(
 				out.values.insert(frame_cut(mapped))
 			} else {
 				// The element's index is the callee's own name: at the
-				// call, any element.
-				out.elements.insert(f"{mapped}||{pieces[2]}")
+				// call, any element. One that only moves the list's own
+				// values does so for the caller (#5682).
+				let at = if pieces[1] == "=" { "=" } else { "" }
+				out.elements.insert(f"{mapped}|{at}|{pieces[2]}")
 			}
 		} else {
 			frame_put(out, list, 0, roots, aliases)
@@ -1089,6 +1091,38 @@ fn frame_onto(path: String, receiver: String?, handed: ref Vec[String?]) -> Stri
 fn frame_list(entry: String) -> String {
 	// The first piece alone: the others are not collected.
 	return (entry.split("|").next() ?? "").clone()
+}
+
+/// **The place a call writes through `arg`, which is no path of fields**
+/// (`fill(t.occ[i])`, `count(xs[a..<b])`), as `list|at|.fields`: null where
+/// the callee's `frame` writes nothing from its parameter `root`. Of a cut
+/// whose items the callee only moves, the list keeps its values (#5682).
+fn frame_place_of(
+	frame: ref BoundsChanged,
+	root: String,
+	arg: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	if !frame_writes(frame, root) {
+		return null
+	}
+	if frame_only_moves(frame, root) {
+		let list = path_of(uncut(arg), words)
+		if list != null {
+			return f"{list ?? ""}|=|"
+		}
+	}
+	let (list, at, rest) = bounding_element_written(arg, words) ?? return null
+	return f"{list}|{at}|{rest}"
+}
+
+/// Whether all a frame writes from `root` is the values of that list, moved
+/// within it.
+fn frame_only_moves(frame: ref BoundsChanged, root: String) -> bool {
+	return !frame.values.iter().any(fn(e) { frame_from(e, root) })
+		&& !frame.lengths.iter().any(fn(e) { frame_from(e, root) })
+		&& !frame.parts.iter().any(fn(e) { frame_from(e, root) })
+		&& frame.elements.iter().all(fn(e) { !frame_from(e, root) || e == f"{root}|=|" })
 }
 
 /// **Whether a frame writes anything from `root`** (`#self`, `#0`, ...).
@@ -2804,10 +2838,64 @@ fn fields_forget(names: ref collections::BTreeSet[String], mut scan: FieldsScan)
 	}
 }
 
+/// The fields whose elements a `let mut` of `value` may write through a cut
+/// ([`items_lent`]): lost, and changed when recording.
+fn fields_lent(value: ref Expr, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
+	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
+	items_lent(value, words, places)
+	if places.is_empty() {
+		return
+	}
+	for part in check_visit_preorder(value) {
+		fields_lent_cut(part, words, scan)
+	}
+	for block in check_visit_expr_blocks(value) {
+		for stmt in block.stmts {
+			for part in check_visit_stmt(stmt.node) {
+				fields_lent_cut(part, words, scan)
+			}
+		}
+	}
+}
+
+fn fields_lent_cut(
+	part: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	let list = match part {
+		Expr::Index { base, index: Expr::Range { .. }, .. } => uncut(base),
+		else => return,
+	}
+	match list {
+		Expr::Field { base: owner, name, .. } => {
+			let text = words.resolve(name).clone()
+			fields_mark_element(owner, text, words, scan)
+			fields_lose(text, scan)
+		},
+		else => {
+			let inner = fields_element_of(list, words, scan) ?? return
+			if scan.recording {
+				scan.changed.insert(inner.clone())
+				let past = fields_deep_of(list, words, scan)
+				if past != null {
+					scan.deep.insert(past ?? "")
+				}
+			}
+			fields_lose(fields_last(inner), scan)
+		},
+	}
+}
+
 fn fields_stmt(stmt: ref Stmt, words: ref winnow_grammar::InternerContext, mut scan: FieldsScan) {
 	match stmt {
-		Stmt::Let { names, ty, value, .. } => {
+		Stmt::Let { names, ty, value, mutable, mut_names, .. } => {
 			fields_expr(value, words, scan)
+			// `let mut c = t.xs[a..<b]` writes the field's elements where no
+			// walk of the field sees it (#5682).
+			if mutable || mut_names.contains(true) {
+				fields_lent(value, words, scan)
+			}
 			// A name bound again is no longer the parameter whose type it had.
 			for n in names {
 				scan.typed.remove(words.resolve(n))
@@ -3012,6 +3100,19 @@ fn fields_expr(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut s
 					fields_expr(owner, words, scan)
 				},
 				else => {
+					// `t.xs[a..<b].fill(x)`: the field's own (#5682).
+					match uncut(receiver) {
+						Expr::Field { base: owner, name, .. } => {
+							let text = words.resolve(name)
+							if writes_a_value(called, args.len()) != null {
+								fields_write(text, scan)
+								fields_mark_element(owner, text, words, scan)
+							} else if fields_reorders(called) {
+								fields_mark_element(owner, text, words, scan)
+							}
+						},
+						else => {},
+					}
 					// `t.occ[i].push(x)`: an inner list's.
 					if scan.recording
 						&& (!keeps_length(called) || fields_reorders(called)

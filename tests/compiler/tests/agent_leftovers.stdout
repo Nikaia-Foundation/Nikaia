@@ -1,0 +1,10 @@
+== three sleeps
+timed out false, ok true, done
+LEFTOVER sleep sleep sleep
+same session gone, another gone, without the mark gone
+started outside: there
+== one that stays
+timed out false, ok true, done
+LEFTOVER sh: true
+the one that stays gone
+started outside: there

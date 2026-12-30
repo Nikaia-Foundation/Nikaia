@@ -315,7 +315,9 @@ fn copy_tests(copy: String, filters: ref Vec[String]) -> process::Output throws 
 // was done, so none ever was. `scripts/solver.nika -- build` keeps it in
 // `target/solver-rod/` by its sources and the compiler's bytes; the copy uses
 // the repository's, so the next run with the same two builds nothing. A
-// program that does not build fails its tests, which say why.
+// program that does not build fails its tests, which say why. An `exe` without
+// a `/` is a name on PATH and stays one; a path is made whole, since the build
+// runs in the copy.
 fn solver_program_built(copy: String, exe: String, filters: ref Vec[String]) throws {
     let mut asked = false
     for name in filters { if name.starts_with("solver_") { asked = true } }
@@ -323,7 +325,10 @@ fn solver_program_built(copy: String, exe: String, filters: ref Vec[String]) thr
     process::command("mkdir", ["-p", "target/solver-rod", f"{copy}/target"]).run()
     let kept = fs::canonical("target/solver-rod", fs::Root::Dir(".")).display()
     process::command("ln", ["-sfn", kept, f"{copy}/target/solver-rod"]).run()
-    let named = fs::canonical(exe, fs::Root::Dir(".")).display()
+    let named = match exe.contains("/") {
+        true => fs::canonical(exe, fs::Root::Dir(".")).display(),
+        false => exe.clone(),
+    }
     process::command(named, ["run", "scripts/solver.nika", "--", "build"]).dir(copy).envs([("NIKAIA_CACHE_LIMIT", cache_limit())]).run()
 }
 

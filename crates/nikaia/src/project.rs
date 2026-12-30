@@ -468,9 +468,9 @@ pub struct Lowered {
     /// has written the file its key names** (#2446): `None` where the
     /// entry was recorded at once, or the cache answered.
     pub pending: Option<PendingRecord>,
-    /// **The unit `nikaia.lock` holds an old record of** (#5833), where the
+    /// **The lock and the unit it holds an old record of** (#5833), where the
     /// build is `--locked`: the drive refuses it once the ledgers held.
-    pub stale_unit: Option<String>,
+    pub stale_unit: Option<(PathBuf, String)>,
     /// **`<package>.h`**, where this build makes a library and the package
     /// exports entry points (ADR-284 D12).
     pub header: Option<String>,
@@ -1602,12 +1602,13 @@ struct LowerHost<'a> {
 /// `nikaia.lock` alone as its drive does (#5833).
 const LOCKED_VAR: &str = "NIKAIA_LOCKED";
 
-/// The lock written after a lowering, which a `--locked` build never does
-/// (#5833).
-fn save_lock(cache: &Cache) -> Result<()> {
+/// The lock written after a lowering of `unit`, without the units whose files
+/// are gone (#6241); a `--locked` build never writes it (#5833).
+fn save_lock(cache: &mut Cache, layout: &Layout, unit: &str) -> Result<()> {
     if crate::proofs::locked() || std::env::var_os(LOCKED_VAR).is_some() {
         return Ok(());
     }
+    cache.forget(&crate::manifest::units_gone(layout, cache, unit));
     cache.save()
 }
 
@@ -1618,29 +1619,36 @@ impl LowerHost<'_> {
         let Some(cache) = cache.as_mut() else {
             return;
         };
-        if cache.refresh(&self.unit, &self.key_source.borrow(), &self.layout.root)
-            && let Err(error) = save_lock(cache)
-        {
+        let changed = cache.refresh(&self.unit, &self.key_source.borrow(), &self.layout.root)
+            || !crate::manifest::units_gone(self.layout, cache, &self.unit).is_empty();
+        if changed && let Err(error) = save_lock(cache, self.layout, &self.unit) {
             eprintln!("warning: the build cache could not be updated: {error:#}");
         }
     }
 
-    /// This unit where the build is `--locked` and the committed lock holds
-    /// an old record of it (#5833). Read from the file, not from the cache at
+    /// This unit and its lock (a `crate` directory's is its project's, #6241)
+    /// where the build is `--locked` and the committed lock holds
+    /// an old record of it (#5833), or else a unit it names whose file is
+    /// gone (#6241). Read from the file, not from the cache at
     /// hand: a miss has recorded this build there, and `--no-cache` has none.
-    fn stale_unit(&self) -> Option<String> {
+    fn stale_unit(&self) -> Option<(PathBuf, String)> {
         if !crate::proofs::locked() || !self.layout.in_project {
             return None;
         }
-        Cache::open(
+        let cache = Cache::open(
             &self.layout.lock,
             &self.layout.store,
             env!("NIKAIA_RUSTC_VERSION"),
             crate::compiler_identity(),
         )
-        .ok()?
-        .stale(&self.unit, &self.key_source.borrow(), &self.layout.root)
-        .then(|| self.unit.clone())
+        .ok()?;
+        if cache.stale(&self.unit, &self.key_source.borrow(), &self.layout.root) {
+            return Some((self.layout.lock.clone(), self.unit.clone()));
+        }
+        crate::manifest::units_gone(self.layout, &cache, &self.unit)
+            .into_iter()
+            .next()
+            .map(|unit| (self.layout.lock.clone(), unit))
     }
 }
 
@@ -1663,9 +1671,7 @@ type OwnAhead = BTreeMap<
 /// under that file's digest, and only where the file then holds exactly what
 /// the lowering asked.
 pub struct PendingRecord {
-    lock: PathBuf,
-    store: PathBuf,
-    root: PathBuf,
+    layout: Layout,
     unit: String,
     source: String,
     reads: BTreeMap<std::string::String, std::string::String>,
@@ -1689,23 +1695,25 @@ impl PendingRecord {
     /// a failure is a warning, as [`project_lower::ProjectLowerHost::record`]'s.
     fn record(self, book: &crate::proofs::Book, dependency: bool) {
         if !block_on(project_write::project_write_settled(
-            book, &self.root, dependency,
+            book,
+            &self.layout.root,
+            dependency,
         )) {
             return;
         }
-        let now = std::fs::read_to_string(self.root.join("nikaia.contracts")).ok();
+        let now = std::fs::read_to_string(self.layout.root.join("nikaia.contracts")).ok();
         if self.warned && now != self.committed {
             return;
         }
         let choices =
             self.choices
                 .proving(block_on(project_members::project_members_proofs_digest(
-                    &self.root,
+                    &self.layout.root,
                     &ForeignHost,
                 )));
         let stored = Cache::open(
-            &self.lock,
-            &self.store,
+            &self.layout.lock,
+            &self.layout.store,
             env!("NIKAIA_RUSTC_VERSION"),
             crate::compiler_identity(),
         )
@@ -1717,7 +1725,7 @@ impl PendingRecord {
                 &choices,
                 &self.artifacts,
             )?;
-            save_lock(&cache)
+            save_lock(&mut cache, &self.layout, &self.unit)
         });
         if let Err(error) = stored {
             eprintln!("warning: the build cache could not be updated: {error:#}");
@@ -1809,7 +1817,12 @@ fn check_unit_of(
                 .alike
                 .get_or_init(|| {
                     let library = foreign_library(around.foreign).ok()?;
-                    Some(crate::bounds_alike(promised, &library, around.beside))
+                    Some(crate::bounds_alike(
+                        &unit.parsed,
+                        promised,
+                        &library,
+                        around.beside,
+                    ))
                 })
                 .as_ref(),
         },
@@ -2346,7 +2359,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 &self.choices(),
                 &artifacts,
             )
-            .and_then(|()| save_lock(cache));
+            .and_then(|()| save_lock(cache, self.layout, &self.unit));
         if let Err(error) = stored {
             // The outputs are in hand; only the next build is slower.
             eprintln!("warning: the build cache could not be updated: {error:#}");
@@ -2359,9 +2372,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             return;
         }
         *self.pending.borrow_mut() = Some(PendingRecord {
-            lock: self.layout.lock.clone(),
-            store: self.layout.store.clone(),
-            root: self.layout.root.clone(),
+            layout: self.layout.clone(),
             unit: self.unit.clone(),
             source: self.key_source.borrow().clone(),
             reads: self.reads_taken(),
@@ -5842,8 +5853,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             write_proofs(root, lowered.proofs.as_ref(), locked, at != 0)?;
             write_ledger(&root.join("nikaia.contracts"), &lowered.ledger, locked)?;
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
-            if let Some(unit) = lowered.stale_unit.take() {
-                refuse_stale_unit(&root.join("nikaia.lock"), &unit)?;
+            if let Some((lock, unit)) = lowered.stale_unit.take() {
+                refuse_stale_unit(&lock, &unit)?;
             }
             // **Now the entry its key names exists** (#2446).
             if let (Some(pending), Some(book)) = (lowered.pending.take(), lowered.proofs.as_ref()) {

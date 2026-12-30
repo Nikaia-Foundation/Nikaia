@@ -1,0 +1,113 @@
+// A call that may change a `let mut` name drops what
+// `process::is_operand` proved of it (ADR-raw-sinks-1 D18): `spoil` takes
+// its argument `mut`, called as a statement, in the condition of an `if`
+// and in a loop's body; `push_str` changes its receiver. Each `row` is
+// `NK1308` (here warnings, `raw-sinks = "warn"`), also where a call that
+// only reads the name stands beside it. The programs run in a branch not
+// taken.
+use std::cli
+use std::fs
+use std::process
+
+fn spoil(mut s: String) -> bool {
+	s = "-x"
+	return true
+}
+
+fn by_a_statement() throws {
+	let mut dir = process::command("dirname", ["docs/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	spoil(dir)
+	println(dir)
+	let row: Vec[String] = ["--", dir]
+	process::command("echo", row).run()
+}
+
+fn in_a_condition() throws {
+	let mut dir = process::command("dirname", ["docs/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	if fs::exists(dir, fs::Root::Dir(".")) || spoil(dir) {
+		println("spoilt")
+	}
+	let row: Vec[String] = ["--", dir]
+	process::command("echo", row).run()
+}
+
+fn in_a_loop() throws {
+	let mut dir = process::command("dirname", ["docs/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	for _ in 0..<2 {
+		spoil(dir)
+	}
+	let row: Vec[String] = ["--", dir]
+	process::command("echo", row).run()
+}
+
+fn by_a_method() throws {
+	let mut dir = process::command("dirname", ["docs/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	dir.push_str("x")
+	let row: Vec[String] = ["--", dir]
+	process::command("echo", row).run()
+}
+
+fn by_std_s_name(change: fn(mut String)) throws {
+	let print = change
+	let mut dir = process::command("dirname", ["docs/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	print(dir)
+	let row: Vec[String] = ["--", dir]
+	process::command("echo", row).run()
+}
+
+fn seen(s: String) -> bool {
+	return s.contains("o")
+}
+
+fn by_the_programs_name(change: fn(mut String)) throws {
+	let seen = change
+	let mut dir = process::command("dirname", ["docs/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	seen(dir)
+	let row: Vec[String] = ["--", dir]
+	process::command("echo", row).run()
+}
+
+// The binding holds no code, so `seen(dir)` is the function: no warning.
+fn by_a_name_of_no_code() throws {
+	let mut dir = process::command("dirname", ["docs/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	let seen = seen(dir)
+	println(f"{seen}")
+	let row: Vec[String] = ["--", dir.clone()]
+	process::command("echo", row).run()
+	dir = "z"
+	println(dir)
+}
+
+fn main() throws {
+	if cli::args().len() > 7 {
+		by_a_statement()
+		in_a_condition()
+		in_a_loop()
+		by_a_method()
+		by_std_s_name(fn(mut s) { s = "-x" })
+		by_the_programs_name(fn(mut s) { s = "-x" })
+		by_a_name_of_no_code()
+	}
+	println("built")
+}

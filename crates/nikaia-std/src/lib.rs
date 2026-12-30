@@ -416,7 +416,16 @@ pub mod runtime {
     clippy::new_without_default,
     // An `if` inside a `match` arm is lowered as it is written (`error.nika`'s
     // `found_width`), as in the compiler crate's list.
-    clippy::collapsible_match
+    clippy::collapsible_match,
+    // `context.nika`: what a field held is taken out through the lowering's
+    // `mem::replace`, and a `return` at the end of a body stays written.
+    clippy::mem_replace_option_with_none,
+    clippy::needless_return,
+    // A lifetime the emitter names for a view, a lambda it writes around one
+    // call, and a `*` it writes on a place that is reached through a `ref`.
+    clippy::needless_lifetimes,
+    clippy::redundant_closure,
+    clippy::explicit_auto_deref
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");

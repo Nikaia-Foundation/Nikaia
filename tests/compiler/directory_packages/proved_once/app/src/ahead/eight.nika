@@ -1,0 +1,3 @@
+pub fn eight() -> i64 {
+	return whole::seven() + 1
+}

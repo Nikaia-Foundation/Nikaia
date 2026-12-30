@@ -159,6 +159,49 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         }
         false
     }
+    pub(crate) fn implements_for(&self, trait_name: &str, name: &str, args: &[Ty], seen: &mut collections::BTreeSet<String>) -> bool {
+        if !self.implements(trait_name, name) { return false; }
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = name] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
+        let heads = match *nikaia_std::index::get(&self.own.impl_heads, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&self.library.impl_heads, &key) { Some(__nikaia_value) => __nikaia_value, None => return true } };
+        let ty = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false };
+        let scope: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+        for written in heads.iter() {
+            let head = impl_head_read(written);
+            let mut slots: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+            if head_fits(&head.target, &ty, &scope, &mut slots) && self.head_holds(&head, &slots, seen) { return true; }
+        }
+        false
+    }
+    pub(crate) fn why_not(&self, trait_name: &str, ty: &Ty, general: &str) -> String {
+        let name = match ty {
+            Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+            _ => return nikaia_std::block::Text::from(general.to_string()),
+        };
+        if !self.implements(trait_name, &name) { return nikaia_std::block::Text::from(general.to_string()); }
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = name] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
+        let heads = match *nikaia_std::index::get(&self.own.impl_heads, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&self.library.impl_heads, &key) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(general.to_string()) } };
+        let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match heads.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |h| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = impl_head_read(h).shown()] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = nikaia_std::block::Text::from(shown.join(" and "))] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is implemented only for {}.", __nikaia_f0, __nikaia_f1)
+    }
+    pub(crate) fn head_holds(&self, head: &'a ImplHead, slots: &'a collections::BTreeMap<String, Ty>, seen: &mut collections::BTreeSet<String>) -> bool {
+        let scope: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+        for (parameter, bounds) in head.parameters.iter() {
+            let ty = match slots.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            for bound in bounds.iter() {
+                let held = if self.own.traits.contains_key(nikaia_std::index::as_text(&bound)) { self.is_a(ty, bound) } else if bound == "Eq" { self.asking(ty, &CompareStrength::Totally, seen) } else if bound == "Ord" { self.asking(ty, &CompareStrength::Orders, seen) } else if bound == "Hash" { self.asking(ty, &CompareStrength::Hashes, seen) } else { bound != "Clone" || self.clones(ty, &scope) };
+                if !held { return false; }
+            }
+        }
+        true
+    }
+    pub(crate) fn is_a(&self, ty: &Ty, trait_name: &str) -> bool {
+        let name = match ty {
+            Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+            _ => return true,
+        };
+        let types = match self.own.implementations.get(nikaia_std::index::as_text(&trait_name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        types.contains(nikaia_std::index::as_text(&name))
+    }
     pub(crate) fn asking(&self, ty: &Ty, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
         let mut ty = ty;
         loop {
@@ -208,9 +251,9 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         let declared = self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || self.beside.contains_key(nikaia_std::index::as_text(&name));
         if declared {
             if *how == CompareStrength::Hashes {
-                if self.implements("Hash", name) { return true; }
-                if self.implements("Eq", name) { return false; }
-            } else if *how == CompareStrength::Orders || *how == CompareStrength::Ranks { return self.implements("Ord", name); } else if self.implements("Eq", name) { return true; }
+                if self.implements_for("Hash", name, args, seen) { return true; }
+                if self.implements_for("Eq", name, args, seen) { return false; }
+            } else if *how == CompareStrength::Orders || *how == CompareStrength::Ranks { return self.implements_for("Ord", name, args, seen); } else if self.implements("Eq", name) { return self.implements_for("Eq", name, args, seen); }
         }
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -242,9 +285,9 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         }
         if nobody_knows(name, self.own, self.library) { return true; }
         if *how == CompareStrength::Hashes {
-            if self.implements("Hash", name) { return true; }
-            if self.implements("Eq", name) { return false; }
-        } else if *how == CompareStrength::Orders || *how == CompareStrength::Ranks { if self.implements("Ord", name) { return true; } } else if self.implements("Eq", name) { return true; }
+            if self.implements_for("Hash", name, args, seen) { return true; }
+            if self.implements_for("Eq", name, args, seen) { return false; }
+        } else if *how == CompareStrength::Orders || *how == CompareStrength::Ranks { if self.implements_for("Ord", name, args, seen) { return true; } } else if self.implements("Eq", name) { return self.implements_for("Eq", name, args, seen); }
         for ledger in [self.own, self.library] {
             let contract = match ledger.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let claimed = match how {
@@ -335,18 +378,20 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
 
 pub(crate) fn compare_refusal(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, left: &Ty, right: &Ty, span: &Span) -> Option<CheckFinding> {
     let mut found: String = String::from("");
-    if !asking.of(left) { found = left.shown(); } else if !asking.of(right) { found = right.shown(); }
+    if !asking.of(left) { found = left.in_words(); } else if !asking.of(right) { found = right.in_words(); }
     if found == "" { return None; }
-    let note: String = String::from("A `struct` or an `enum` can be compared when all of its parts can. Locks, mapped files, sockets and task handles can't be compared.");
-    Some(check_refusal("NK1188", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found] 42 + nikaia_std::block::room(__nikaia_f0), "You can't compare two `{}` values with `==`.", __nikaia_f0), vec![note], Some(String::from("Compare the parts that matter, or give the type a method that says what being equal means for it."))))
+    let note: &'static str = "A `struct` or an `enum` can be compared when all of its parts can. Locks, mapped files, sockets and task handles can't be compared.";
+    Some(check_refusal("NK1188", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found] 42 + nikaia_std::block::room(__nikaia_f0), "You can't compare two `{}` values with `==`.", __nikaia_f0), vec![asking.why_not("Eq", if asking.of(left) { right } else { left }, note)], Some(String::from("Compare the parts that matter, or give the type a method that says what being equal means for it."))))
 }
 
 pub(crate) fn compare_order_refusal(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, op: &str, left: &Ty, right: &Ty, span: &Span) -> Option<CheckFinding> {
     let mut found: String = String::from("");
-    if !asking.ranks(left) { found = left.shown(); } else if !asking.ranks(right) { found = right.shown(); }
+    if !asking.ranks(left) { found = left.in_words(); } else if !asking.ranks(right) { found = right.in_words(); }
     if found == "" { return None; }
-    let note: String = String::from("A number, a `String`, a `bool`, a `scalar`, and a tuple, list or option of those have an order. A `struct` or an `enum` you declare has one only through `impl Ord`, and a type from a library only where its ledger says `orders = true`.");
-    Some(check_refusal("NK1188", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = op] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't order two `{}` values with `{}`.", __nikaia_f0, __nikaia_f1), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found] 86 + nikaia_std::block::room(__nikaia_f0), "Compare the parts that matter, or write `impl Ord for {} {{ … }}` where it is your type.", __nikaia_f0))))
+    let note: &'static str = "A number, a `String`, a `bool`, a `scalar`, and a tuple, list or option of those have an order. A `struct` or an `enum` you declare has one only through `impl Ord`, and a type from a library only where its ledger says `orders = true`.";
+    let why = asking.why_not("Ord", if asking.ranks(left) { right } else { left }, note);
+    let help = if why == note { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found] 86 + nikaia_std::block::room(__nikaia_f0), "Compare the parts that matter, or write `impl Ord for {} {{ … }}` where it is your type.", __nikaia_f0) } else { String::from("Compare the parts that matter.") };
+    Some(check_refusal("NK1188", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = op] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't order two `{}` values with `{}`.", __nikaia_f0, __nikaia_f1), vec![why], Some(help)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

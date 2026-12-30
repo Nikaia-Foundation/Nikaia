@@ -1843,9 +1843,17 @@ impl EmitState {
 							reference = "&'r "
 						} else if is_source && source_kept && !through {
 							reference = "&'k "
-						} else {
-							reference = "&"
-						}
+						} else if emit_is_inner(sig.lifetimes)
+							&& !self.carries_a_view(world, ty)
+							&& self.emit_fn_result_points_into(key, pname) {
+								// **A lent parameter the `impl`'s `'a` points into**
+								// (#945, #5897): `fn new(source: String) -> Q`
+								// building a `Q<'a>` with a written view field over
+								// `source` is written `source: &'a str`.
+								reference = "&'a "
+							} else {
+								reference = "&"
+							}
 					}
 					if is_source && shared && emit_store_source(stores, pname) {
 						source_stored = true
@@ -3354,10 +3362,12 @@ pub fn emit_holds_own_text(
 	seen.insert(own.clone())
 	for item in items {
 		match item.node {
-			Item::Struct { name, fields, .. } => {
+			Item::Struct { name, generics, fields, .. } => {
 				if words.resolve(name) == own {
 					for field in fields {
-						if emit_holds_own_text(words, items, field.ty, seen) {
+						// What a type parameter stands for may own text (#5897).
+						if emit_names_param(field.ty, generics)
+							|| emit_holds_own_text(words, items, field.ty, seen) {
 							return true
 						}
 					}
@@ -3369,8 +3379,23 @@ pub fn emit_holds_own_text(
 	return false
 }
 
-/// The type of the struct of this file named `target`, without generics;
-/// `null` for any other owner (#3363).
+/// Whether a type names one of the parameters `generics` anywhere in it.
+fn emit_names_param(ty: ref Type, generics: ref Vec[GenericParam]) -> bool {
+	for param in generics {
+		if ty.name == param.name {
+			return true
+		}
+	}
+	for inner in ty.generics {
+		if emit_names_param(inner, generics) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The type of the struct of this file named `target`, its own parameters
+/// not written; `null` for any other owner (#3363).
 pub fn emit_struct_named(
 	words: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
@@ -3378,8 +3403,8 @@ pub fn emit_struct_named(
 ) -> Type? {
 	for item in items {
 		match item.node {
-			Item::Struct { name, generics, .. } => {
-				if words.resolve(name) == target && generics.is_empty() {
+			Item::Struct { name, .. } => {
+				if words.resolve(name) == target {
 					return Type {
 						name: name,
 						generics: [],
@@ -3415,8 +3440,9 @@ fn emit_rooted_at(
 	}
 }
 
-/// The type of such a chain, where every struct on it is one of this file
-/// without generics; `null` where it is not known.
+/// The type of such a chain, where every struct on it is one of this file;
+/// `null` where it is not known, as of a field whose type names a parameter
+/// of its struct (#5897).
 fn emit_rooted_type(
 	words: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
@@ -3434,9 +3460,12 @@ fn emit_rooted_type(
 			for item in items {
 				match item.node {
 					Item::Struct { name: declared, generics, fields, .. } => {
-						if words.resolve(declared) == own && generics.is_empty() {
+						if words.resolve(declared) == own {
 							for field in fields {
 								if words.resolve(field.name) == wanted {
+									if emit_names_param(field.ty, generics) {
+										return null
+									}
 									return field.ty.clone()
 								}
 							}

@@ -191,22 +191,23 @@ reports under *Briefs and reports*.
   that commit, moves `stage`, starts `stage.yml` and closes the issues its
   commits finish; nothing is tested a second time. Red, nothing moves:
   * the cause is clear: fix it in the package, or take the lane that caused it
-    out, and run the rest again. The lane repairs beside the queue.
+    out, and run the rest again. The lane repairs beside the queue. `--integrator`
+    does both by itself (*Packages*).
   * the cause is still unclear after 30 minutes: halve the package and build
     again (owner, 2026-12-28).
   * `develop` moved during the run: merge it in and push again.
 
   A push to `ci/integrator` cancels the run in progress there, so only the
-  integrator pushes it, with `--integrate-package` (*Packages*), which waits
-  for that run and its `promote`. Every other `ci/<name>` is a trial run that
+  integrator pushes it, with `--integrator` or `--integrate-package`
+  (*Packages*), which waits for that run and its `promote`. Every other `ci/<name>` is a trial run that
   lands nothing.
 * **Packages** (owner, 2026-12-24). A helper session prepares them ahead, so
   the integrator only brings the next one up to `develop` and pushes it to
   `ci/integrator`. Each has one command, which pushes only after every step
   ended green on exactly the commit it pushes (a step that did not finish is
-  red), never by force, and refuses to start while another runs. Start them in
-  the background, output in a log. `--no-push` does
-  all but the push. Exit 0 done, 1 red, 2 refused, 3 call it again later.
+  red), never by force but in the one case below (*Taking a lane out*), and
+  refuses to start while another runs. Start them in the background, output in
+  a log. `--no-push` does all but the push. Exit 0 done, 1 red, 2 refused, 3 call it again later.
   * **The helper**: `nikaia run scripts/drive.nika -- --package NAME LANE...`
     (`LANE@checked` for a marked state; none: HEAD alone, a repair) merges
     `develop` and the lanes into HEAD, regenerates, runs the package's
@@ -238,7 +239,9 @@ reports under *Briefs and reports*.
     `an_unchanged_build_starts_no_cargo` with an empty cache (kept results hid
     both in 0.0.1860), `range_spelling`, the areas `deny_warnings_contract`,
     `ran_vars`, `corpus_`, `drive_`, `trmc_`, `pre_push` and `check_tree`,
-    `nikaia lower` of every test program (a crash or a hang is red) and no
+    `nikaia lower` of every test program (a crash or a hang is red; one over
+    its 120 s in the batch, where the build-time bundle is already built, runs
+    once more alone) and no
     conflict marker left. `accepted_sweep` needs the dump of the whole suite,
     so only CI shows it. If `an_unchanged_build_starts_no_cargo` is red, look
     first for a file `std` includes from outside `crates/`: it must be a root
@@ -248,7 +251,13 @@ reports under *Briefs and reports*.
     (`ssh-keygen`, `cargo fmt`, `cargo clippy`, `std` for wasm32) and refuses
     with the missing ones, exit 2. **After a red check** the next one runs
     the steps that were red first and stops there if one is red again;
-    otherwise it runs everything once.
+    otherwise it runs everything once. **A check that was stopped** half way (a
+    kill, the 2 h of a background task) goes on when the same command is called
+    again on the same commit: the steps that were green (`target/package/green`)
+    are not run again. A new commit, or a check that ended, runs every step.
+    The tree must be clean. The `target/` of a project HEAD holds no more (moved
+    or removed, its line in `.gitignore` too) is no change of it; any file beside
+    that `target/` is one.
   * **Collecting and landing in one call** (owner, 2026-12-28):
     `--package --land --collect` waits until three marked lanes are there, or
     one that has waited three hours, or a priority one; takes the next free
@@ -256,8 +265,52 @@ reports under *Briefs and reports*.
     `--integrate-package`. A state the tree already holds does not count, and
     a mark over a day old is named but not taken: the integrator decides
     whether that lane still belongs in. `--collect` and `--land` also work alone. A source
-    conflict, the cause of a red step and taking a lane out stay with the
-    integrator, a model that decides.
+    conflict and the cause of a red step stay with the integrator, a model that
+    decides.
+  * **The whole way in one call** (owner, 2026-12-29):
+    `nikaia run scripts/drive.nika -- --watch target/package --integrator`
+    (`--max N` packages, 1 without it), as a `run_in_background` task with
+    `timeout` 7200000 like a lane's driver. It collects, builds, checks and
+    pushes as above, follows the CI run and ends once `develop` and `stage`
+    stand on the package, with `INTEGRATOR-DONE`; `main` is the red lane's. It
+    ends before only with a `WAKE` line (*Woken only for what matters*); the
+    same command goes on from there. One at a time, in a checkout of its own
+    without changes. `--integrator` without `--watch` starts the same detached
+    run and watches it. With `--max` above 1 it keeps the script it started with.
+    It does by itself:
+    * **A lane in conflict** is left out (`PACKAGE-LEFT`) until it is marked
+      anew; the rest goes on.
+    * **A flaky test**, red in CI and green here on the same commit: the failed
+      jobs run again, once. A repair agent looks for the cause at the same time;
+      its commits go into the next package. A job red for something no test
+      names counts as flaky once, too.
+    * **Really red**, that is red here too or again in the second run: a repair
+      agent starts at once. Where one of several lanes is the clear cause it has
+      15 minutes (`NIKAIA_DRIVE_REPAIR_LANE_MIN`), otherwise 30
+      (`NIKAIA_DRIVE_REPAIR_MIN`). Done by then, it goes on top of the package.
+      If not, the lane that is the cause is taken out; without a clear one the
+      session is woken. The repair goes on for the next package either way.
+    * **The cause** is found by exclusion, from the paths each lane's merge
+      changed and the text of the red test. A badge, a document, a script or
+      another test counts only when the test names it, everything else always.
+      Clear is a cause only when one lane alone is left for every red test;
+      nothing is guessed. The lanes' own marked states are not run: each needs
+      its own build of the compiler, beside the repair and for longer than the
+      15 minutes.
+    * **The repairs** are in `target/package/repair/`, each in a worktree with a
+      `target/` of its own (disk) and with builds beside the integrator's. They
+      are removed once `develop` holds their commits. They file no issue; an open one
+      that names the test is given to them. A repair alone makes no package.
+  * **Taking a lane out** (owner, 2026-12-29): the other lanes are built and
+    checked again on `develop`, as a package of a new name; the old one stays on
+    its refs. Only this push of `--integrator` may write over `ci/integrator`,
+    and only under three conditions, asked right before it: the CI run there has
+    ended and is red; the branch still stands on exactly that red commit;
+    `develop` does not hold it. If one fails or GitHub does not answer, nothing is
+    pushed. The red commit must also stand on another branch of origin, so
+    `--integrator` first moves the package's `queue/NAME` forward to it.
+    `develop`, `stage` and `main` are never written over. The lane comes back when
+    it is marked anew, or with its repair.
   * **Before a package is pushed, look at**: the `Fixes #N` lines are all
     there; no `nikaia.lock` that `nikaia test` rewrote. `--land` stops, exit
     2, with the lines to look at when `.github`, a baseline, the unproved
@@ -382,10 +435,10 @@ reports under *Briefs and reports*.
   rebases by hand, and nobody writes into a lane's queue ref. A conflict in a
   source does not stop the lane there: its session gets one `WAKE MERGE` line
   per set of files, the driver goes on with the state it has, and the session
-  merges by hand when it suits; only the merge before a landing stops on a
-  conflict. A merge that brings a changed `scripts/*.nika` restarts the
-  driver with it (`RESTART drive: ...`). Not for the pinned solver lane,
-  below.
+  merges by hand when it suits, after `drive.nika -- --stop DIR` (below);
+  only the merge before a landing stops on a conflict. A merge that brings a
+  changed `scripts/*.nika` restarts the driver with it (`RESTART drive: ...`).
+  Not for the pinned solver lane, below.
 * **The solver lane works against a pinned compiler** (owner, 2026-12-19).
   `packages/logic` is built and tested with a compiler binary held fixed in
   `target/pin/solver/nikaia` (its commit in `target/pin/solver/commit`), not
@@ -469,6 +522,10 @@ reports under *Briefs and reports*.
     a compiler test that ran into its time limit runs once more alone, with the
     same limit, and that decides for it (`TIMEOUT under load, alone: ok` or
     `RED`);
+    a step that ends red while the kernel ended a process for lack of memory
+    (the `oom_kill` count of `/proc/vmstat` rose since the step began) runs
+    once more with no step beside it, and that decides for it (`OOM under
+    load, alone: ok` or `RED`);
     `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
     nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
@@ -666,6 +723,9 @@ What the owner expects from such a round:
   | `OWNER` | the report (`DIR/owner.txt` for the open questions) | tell the owner the question; restart |
   | `RED` | `DIR/qa-input.txt` (short checks red after two QA rounds); - (CI red on `develop`: the line names the jobs) | short checks: file the fix-forward as a `ready` issue and put its `#N` line first in `DIR/batch.txt` (`batch.nika` writes its brief); restart. CI red on `develop`: the red lane files and repairs it (*Watching CI*); any other lane comments on its issue only when its own push turned it red and it knows the cause, and restarts once `develop` is green |
   | `MERGE` | - | merge `origin/develop` by hand and resolve the sources the line names (`merge left open`: finish or abort it now); restart |
+  | `PACKAGE` (`--integrator`) | - | the package cannot go on: do what the line says; start the integrator again |
+  | `LOOK` (`--integrator`) | - | look at what the line names (`.github`, a baseline, the unproved ledger, a pin); starting the integrator again accepts it |
+  | `RED` (`--integrator`) | the red log (`target/package/red-<commit>.txt`) | no repair in time and no lane to take out: repair it on top of HEAD, or start the integrator again to wait on for the repair |
   | `BATCH` | - | no `ready` issue left in the lane: decide or file the waiting ones (`ready`); restart |
   | `ESCALATE` | - | fix the cause the line names; restart |
   | `PROVED` | `DIR/proved.log` | find the commit of the range that lowered the proof figure and file it for the solver lane; the driver goes on |
@@ -726,6 +786,17 @@ What the owner expects from such a round:
   other way that does not lead its own process session prints once `drive:
   attached to the caller and ends with it; start it with --watch DIR` and
   goes on.
+* **Stopping the driver** (#5079): `nikaia run scripts/drive.nika -- --stop
+  docs/briefs/LANE`, before a hand merge or a change to the driver. It ends the
+  lane's driver, its running builder or QA agent and all they started (by the
+  driver's session and the run's mark `NIKAIA_AGENT_RUN`), asks first, kills
+  after 10 seconds, prints `ENDED <pid> <program> <age>` for each and returns
+  once none is left (exit 1 when some still are after a minute). It then names
+  the checkout's uncommitted changes, those since the agent began apart from
+  the older ones: in a shared checkout another agent's count too. The running
+  `--watch` ends with `DRIVER EXIT stopped by --stop` and starts nothing;
+  `--watch` again starts the driver, which resumes the brief it was on. The
+  lane's check for the mark goes on, in its own worktree.
 * **Act only on that final line.** `cycle.nika -- DIR --done N` clears an
   OWNER line; after the owner's answer, start `drive.nika` again. A `RESTART
   drive: ...` line needs nothing: the driver runs the changed script again by
@@ -814,6 +885,12 @@ What the owner expects from such a round:
   supervisor files every `partial|blocked` report's defect (issue `ready` and
   bug brief, *Reported defects are filed*) and decides obvious language gaps
   itself (*Language decisions*); a non-obvious one goes to the owner.
+* **What an agent left running ends with its run** (#5079). `agent.nika` starts
+  claude in a process session of its own, whose processes carry the run's mark
+  `<lane>/<session id>` in `NIKAIA_AGENT_RUN`; once claude has ended it ends
+  what is left of that session or carries the mark in any other. `DIR/drive.log`
+  has one line `LEFTOVER <pid> <program> <age>` for each. Nothing to do; a
+  program that comes back in many runs is a finding for the builder's rules.
 * **Every debrief is read when it lands** (owner, 2026-11-04: a retrospective
   after each run, not after a batch). `agent.nika` writes `BRIEF.debrief.md`
   after each run; the supervisor watches the driver's log for `builder done`,
@@ -870,7 +947,8 @@ sessions (*Trunk, CI and issues*).
    merged in, regenerated and checked (`--package`, *Packages*).
 4. **Integrator**: takes the next package, priority packages first, writes the
    version and the changelog and pushes `ci/integrator`
-   (`--integrate-package`). One full CI run answers for it.
+   (`--integrator` does steps 3 to 5 in one call). One full CI run answers
+   for it.
 5. **Green**: CI's `promote` moves `develop` and `stage` to that commit by
    itself. `develop` is not tested a second time.
    **Red** with a clear cause: it is fixed, or the lane that caused it is

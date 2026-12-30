@@ -1,0 +1,41 @@
+// A cut `xs[a..<b]` and `for mut x in xs` write the list's own elements: a
+// fact of `xs[0]` from before is not proved after them (it printed 99).
+fn wipe(mut x: Array[i64]) {
+	x.fill(99)
+}
+
+fn by_a_method() {
+	let mut xs = [1, 2, 3]
+	if xs[0] != 1 { return }
+	xs[0..<2].fill(99)
+	assert(xs[0] == 1)
+}
+
+fn by_a_name() {
+	let mut xs = [1, 2, 3]
+	if xs[0] != 1 { return }
+	let mut c = xs[0..<2]
+	c[0] = 99
+	assert(xs[0] == 1)
+}
+
+fn by_a_loop() {
+	let mut xs = [1, 2, 3]
+	if xs[0] != 1 { return }
+	for mut x in xs { x = 99 }
+	assert(xs[0] == 1)
+}
+
+fn by_a_call() {
+	let mut xs = [1, 2, 3]
+	if xs[0] != 1 { return }
+	wipe(xs[0..<2])
+	assert(xs[0] == 1)
+}
+
+fn main() {
+	by_a_method()
+	by_a_name()
+	by_a_loop()
+	by_a_call()
+}

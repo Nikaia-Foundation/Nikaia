@@ -128,6 +128,9 @@ impl CheckState {
 			Ty::Named { name, .. } => name.clone(),
 			else => return out,
 		}
+		// What a part holds is said with the matched type's arguments put in
+		// (ADR-generic-enums-v1 D3).
+		let bound = self.arguments_of(world, on)
 		match pattern {
 			MatchPattern::Tuple { path, parts } => {
 				if path.len() > 0 {
@@ -141,7 +144,8 @@ impl CheckState {
 							types.push(field.ty.clone())
 						}
 					}
-					self.bind_positional(world, parts, types, out)
+					let held: Vec[Ty] = types.iter().map(fn(ty) { substitute(ty, bound) }).collect()
+					self.bind_positional(world, parts, held, out)
 				}
 			}
 			MatchPattern::Named { path, fields, .. } => {
@@ -151,7 +155,7 @@ impl CheckState {
 					let name = world.words.resolve(each.name).clone()
 					for field in declared {
 						if field.name == name {
-							self.bind_a_part(world, each.pat, field.ty, out)
+							self.bind_a_part(world, each.pat, substitute(field.ty, bound), out)
 							break
 						}
 					}
@@ -211,8 +215,8 @@ impl CheckState {
 			&& path.len() == 1
 			&& !self.structs.contains_key(key)
 			&& world.words.resolve(path[0]) == owner {
-				return owner
-			}
+			return owner
+		}
 		return key
 	}
 
@@ -348,7 +352,7 @@ fn pattern_list_element(on: ref Ty) -> Ty? {
 		}
 		// A lent run, `ref Array[T]`.
 		Ty::Pointed { item, slice: true, .. } => return item.clone(),
-		else => {}
+		else => {},
 	}
 	return null
 }
@@ -368,7 +372,9 @@ fn pattern_part_types(parts: ref Vec[MatchPattern], types: ref Vec[Ty]) -> Vec[T
 	let mut out: Vec[Ty] = []
 	let mut after_rest = false
 	for (at, part) in parts.iter().enumerate() {
-		let place = if after_rest { types.len().saturating_sub(parts.len().saturating_sub(at)) } else {
+		let place = if after_rest {
+			types.len().saturating_sub(parts.len().saturating_sub(at))
+		} else {
 			at
 		}
 		if pattern_is_rest(part) {
@@ -466,8 +472,10 @@ impl CheckState {
 			MatchPattern::Tuple { path, parts } => {
 				let mut types: Vec[Ty] = []
 				if path.len() > 0 {
-					types = self.variant_parts[self.pattern_variant(world, path, owner)]?.clone()
+					let declared: Vec[Ty] = self.variant_parts[self.pattern_variant(world, path, owner)]?.clone()
 						?? []
+					let bound = self.arguments_of(world, on)
+					types = declared.iter().map(fn(ty) { substitute(ty, bound) }).collect()
 				} else {
 					match on {
 						Ty::Tuple(parts_of) => {

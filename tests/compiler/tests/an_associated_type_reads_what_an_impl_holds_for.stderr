@@ -1,0 +1,19 @@
+error[NK1164]: `Source` needs its `Item` to be a `Show`, but `Shelf[Plain]` isn't one.
+   --> tests/an_associated_type_reads_what_an_impl_holds_for.nika:54:1
+    |
+ 54 | impl Source for Bad {
+    | ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Source` declares `type Item: Show`, so every type an `impl` fixes for `Item` has to be one (ADR-associated-types-v1 D2).
+    = note: `Show` is implemented for `Shelf[T: Show]`, and `Plain` doesn't implement `Show`.
+    = help: Write `impl Show for Plain { … }`, or pass a type that already has one.
+error[NK1164]: `Store` needs its `K` to be a `Show`, but `Shelf[Plain]` isn't one.
+   --> tests/an_associated_type_reads_what_an_impl_holds_for.nika:67:1
+    |
+ 67 | impl Store[Shelf[Plain]] for Bad {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Store` declares `[K: Show]`, so every argument written for `K` has to be one (ADR-generic-traits-v1 D1).
+    = note: `Show` is implemented for `Shelf[T: Show]`, and `Plain` doesn't implement `Show`.
+    = help: Write `impl Show for Plain { … }`, or pass a type that already has one.
+2 type errors

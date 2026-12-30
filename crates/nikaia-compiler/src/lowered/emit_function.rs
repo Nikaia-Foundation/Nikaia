@@ -893,7 +893,7 @@ impl EmitState {
                     let lifted = is_source && shared && !source_nested && !through && !elements_at.contains(&k);
                     let nested = emit_store_source(&stores, &pname) && self.emit_store_nested(world, &args, &stores, k, ty.is_view, &target, &own_name, body);
                     let mut reference: String = String::from("");
-                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) && loaned.contains(nikaia_std::index::as_text(&pname)) && !nested { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept && !through { reference = String::from("&'k "); } else { reference = String::from("&"); } }
+                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) && loaned.contains(nikaia_std::index::as_text(&pname)) && !nested { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept && !through { reference = String::from("&'k "); } else if emit_is_inner(&sig.lifetimes) && !self.carries_a_view(world, &ty) && self.emit_fn_result_points_into(&key, &pname) { reference = String::from("&'a "); } else { reference = String::from("&"); } }
                     if is_source && shared && emit_store_source(&stores, &pname) { source_stored = true; }
                     let read_only = changes || self.emit_fn_lends(world, &key, at) && !handed;
                     let viewed = ty.is_view || !read_only && emit_store_source(&stores, &pname) && self.carries_a_view(world, &ty);
@@ -1587,9 +1587,9 @@ pub fn emit_holds_own_text(words: &winnow_grammar::InternerContext, items: &[Spa
     seen.insert(nikaia_std::block::Text::from(own.to_string()));
     for item in items.iter() {
         match &item.node {
-            Item::Struct { name, fields, .. } => {
+            Item::Struct { name, generics, fields, .. } => {
                 let name = *name;
-                if words.resolve(name) == own { for field in fields.iter() { if emit_holds_own_text(words, items, &field.ty, seen) { return true; } } }
+                if words.resolve(name) == own { for field in fields.iter() { if emit_names_param(&field.ty, generics) || emit_holds_own_text(words, items, &field.ty, seen) { return true; } } }
             },
             _ => { },
         }
@@ -1597,12 +1597,18 @@ pub fn emit_holds_own_text(words: &winnow_grammar::InternerContext, items: &[Spa
     false
 }
 
+pub(crate) fn emit_names_param(ty: &Type, generics: &[GenericParam]) -> bool {
+    for param in generics.iter() { if ty.name == param.name { return true; } }
+    for inner in ty.generics.iter() { if emit_names_param(inner, generics) { return true; } }
+    false
+}
+
 pub fn emit_struct_named(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], target: &str) -> Option<Type> {
     for item in items.iter() {
         match &item.node {
-            Item::Struct { name, generics, .. } => {
+            Item::Struct { name, .. } => {
                 let name = *name;
-                if words.resolve(name) == target && generics.is_empty() { return Some(Type { name, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false }); }
+                if words.resolve(name) == target { return Some(Type { name, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false }); }
             },
             _ => { },
         }
@@ -1641,7 +1647,14 @@ pub(crate) fn emit_rooted_type(words: &winnow_grammar::InternerContext, items: &
                 match &item.node {
                     Item::Struct { name: declared, generics, fields, .. } => {
                         let declared = *declared;
-                        if words.resolve(declared) == own && generics.is_empty() { for field in fields.iter() { if words.resolve(field.name) == wanted { return Some(field.ty.clone()); } } }
+                        if words.resolve(declared) == own {
+                            for field in fields.iter() {
+                                if words.resolve(field.name) == wanted {
+                                    if emit_names_param(&field.ty, generics) { return None; }
+                                    return Some(field.ty.clone());
+                                }
+                            }
+                        }
                     },
                     _ => { },
                 }

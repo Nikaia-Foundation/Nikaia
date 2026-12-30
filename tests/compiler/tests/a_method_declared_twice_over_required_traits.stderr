@@ -1,0 +1,19 @@
+error[NK1437]: `Tagged` would have two methods called `name`.
+   --> tests/a_method_declared_twice_over_required_traits.nika:12:2
+    |
+ 12 | 	fn name(self, long: bool) -> String sync
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Tagged` declares `fn name(self, long: bool) -> String sync`, and `Named` declares `fn name(self) -> String sync`.
+    = note: `Tagged` requires `Named`.
+    = help: Rename `Tagged`'s `name`, or take it out: `Named`'s is there already.
+error[NK1437]: `Both` would have two methods called `count`.
+   --> tests/a_method_declared_twice_over_required_traits.nika:23:1
+    |
+ 23 | trait Both: Rows + Columns {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Rows` declares `fn count(self) -> i64 sync`, and `Columns` declares `fn count(self) -> i64 sync`.
+    = note: `Both` requires `Rows`, and `Both` requires `Columns`.
+    = help: Rename one of the two, or require only one of `Rows` and `Columns`.
+2 type errors

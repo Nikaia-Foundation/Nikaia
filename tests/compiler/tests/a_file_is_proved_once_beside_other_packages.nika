@@ -1,0 +1,55 @@
+// Known defect: some directory files are proved twice on a clean build of `tests/language`: 113 `WORK` lines against 83 with the flat layout (#6242)
+// The ledger's inference proves a file, and the check and the lowering take
+// that proof where they ask the same question (ADR-prover-loops-v1 D16). In a
+// program of several packages they asked another one: with the files of the
+// other packages beside the file, with the ledgers of the directories after its
+// own (`sub` before `whole`), and, for the entry's package, after the trust
+// analysis had proved it again against `std` alone. `ahead` names `whole`
+// without a `use`, so it comes after it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// How many walks of `file` are in `log`.
+fn walks_of(log: String, file: String) -> i64 {
+	return log.lines().filter(fn(line) { line.contains(f"/{file} walks ") }).count()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/proved_once"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/proved_once", dir.clone()],
+	).run()
+	let ran = process::command(toolchain(), ["run"]).dir(f"{dir}/app").env(
+		"NIKAIA_CACHE_DIR",
+		f"{dir}/cache",
+	).env(
+		"NIKAIA_WORK_LOG",
+		f"{dir}/work.log",
+	).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+	let log = fs::read_to_string("proved_once/work.log", tmp)
+	for file in [
+		"main.nika",
+		"quarter.nika",
+		"twice.nika",
+		"eight.nika",
+		"seven.nika",
+		"lib.nika",
+	] {
+		println(f"{file}: {walks_of(log, file)}")
+	}
+}

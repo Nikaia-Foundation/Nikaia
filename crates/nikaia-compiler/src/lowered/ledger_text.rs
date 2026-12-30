@@ -136,6 +136,11 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
                 let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fixed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.0, __nikaia_f1 = f.1] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} = {}", __nikaia_f0, __nikaia_f1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("types = [{}]\n", quoted_all(&shown))); };
             }
+            let heads: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.impl_heads, &key) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into());
+            if !heads.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("holds_for = [{}]\n", quoted_all(&heads))); }; }
         }
     }
     for (name, contract) in ledger.types.iter() {
@@ -201,6 +206,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     if !contract.mixed.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("mixed = [{}]\n", quoted_all(&contract.mixed))); }; }
     if !contract.lends.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("lends = [{}]\n", quoted_all(&contract.lends))); }; }
     if !contract.copies_whole.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("copies_whole = [{}]\n", quoted_all(&contract.copies_whole))); }; }
+    if contract.views_through { out.push_str("views_through = true\n"); }
     if !contract.copies_run.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("copies_run = [{}]\n", quoted_all(&contract.copies_run))); }; }
     if contract.mutates && !mutates_said { out.push_str("mutates = true\n"); }
     match contract.touches_a_lock {
@@ -278,8 +284,8 @@ pub(crate) fn claims_text(key: &str, claims: &[String]) -> String {
 pub(crate) fn type_text(contract: &TypeContract) -> String {
     let mut out: String = String::from("");
     if contract.public { out.push_str("pub = true\n"); }
+    if !contract.params.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("params = [{}]\n", quoted_all(&contract.params))); }; }
     if !contract.fields.is_empty() {
-        if !contract.params.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("params = [{}]\n", quoted_all(&contract.params))); }; }
         let mut fields: Vec<String> = vec![];
         fields.reserve(contract.fields.iter().size_hint().0); for field in contract.fields.iter() {
             let word = if field.public { "pub " } else { "" };

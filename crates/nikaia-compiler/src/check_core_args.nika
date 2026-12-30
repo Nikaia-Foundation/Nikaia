@@ -75,8 +75,8 @@ fn check_core_args_reads(callee: ref FnContract?, at: i64) -> bool {
 }
 
 /// Whether a free function lends the parameter at `at`: the call writes the
-/// reference, so a field of `self` handed to it stays where it is. A method's
-/// plain parameter is not inferred lent yet (`lends_in`).
+/// reference, so a field of `self` handed to it stays where it is. A method is
+/// `check_core_args_lent_past_a_receiver`'s.
 fn check_core_args_lent(world: ref CheckWorld, callee: ref FnContract?, at: i64) -> bool {
 	let contract = callee ?? return false
 	let signature = contract.signature ?? return false
@@ -683,6 +683,7 @@ fn check_core_args_other[H: CheckHost](
 	// as `lends_in` answers for the emitter.
 	if !lends {
 		lends = check_core_args_lent(world, callee, at)
+			|| check_core_args_lent_past_a_receiver(world, callee, at, declared_here)
 	}
 	// **A shared field of `self` handed to a parameter of the word inside**
 	// is copied out of it (Part I 6.2, #3521): `*self.c` takes nothing out of

@@ -52,6 +52,12 @@ fn entries_where(ledger: ref Ledger, kept: fn(String) -> bool sync) -> Ledger {
 			out.trait_params.insert(key.clone(), params.clone())
 		}
 	}
+	out.trait_supers.clear()
+	for (key, supers) in ledger.trait_supers {
+		if kept(key) {
+			out.trait_supers.insert(key.clone(), supers.clone())
+		}
+	}
 	out.trait_types.clear()
 	for (key, types) in ledger.trait_types {
 		if kept(key) {
@@ -340,10 +346,27 @@ pub fn absorb_into(
 		}
 		ledger.trait_params.insert(key_under(name, prefix, qualified), named)
 	}
-	// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1): its
-	// names are crate paths already, so only the key is put under `module::`.
+	// **The traits a trait requires** (ADR-required-traits-v1 D6): the
+	// module's own trait and its own types are named so here too; a described
+	// Rust trait's (ADR-rust-traits-v1 D1) are crate paths already.
 	for (name, supers) in other.trait_supers {
-		ledger.trait_supers.insert(key_under(name, prefix, qualified), supers.clone())
+		let mut named: Vec[String] = []
+		for written in supers {
+			let mut one = required_trait(written, collections::BTreeSet())
+			if qualified && declared.contains(one.name) {
+				one.name = f"{prefix}::{one.name}"
+			}
+			let mut args: Vec[Ty] = []
+			for t in one.args {
+				args.push(qualified_ty(t, prefix, qualified, declared, kept))
+			}
+			let mut fixes: Vec[(String, Ty)] = []
+			for (own, t) in one.fixes {
+				fixes.push((own.clone(), qualified_ty(t, prefix, qualified, declared, kept)))
+			}
+			named.push(required_text(RequiredTrait { name: one.name.clone(), args, fixes }))
+		}
+		ledger.trait_supers.insert(key_under(name, prefix, qualified), named)
 	}
 	for (key, written) in other.impl_keys {
 		ledger.impl_keys.insert(key.clone(), written.clone())
@@ -355,6 +378,18 @@ pub fn absorb_into(
 	}
 	for (key, fixed) in other.impl_types {
 		ledger.impl_types.insert(key.clone(), fixed.clone())
+	}
+	// **What an `impl` holds for** (ADR-295 D20), its trait, its type and every
+	// name in the head as a caller writes them.
+	for (key, heads) in other.impl_heads {
+		let (trait_name, ty) = key.split_once(" for ") ?? continue
+		let mut named: Vec[String] = []
+		for written in heads {
+			named.push(qualified_head(written, prefix, qualified, declared, kept))
+		}
+		let own_trait = qualified_name_of(trait_name, prefix, qualified, declared)
+		let own_type = qualified_name_of(ty, prefix, qualified, declared)
+		ledger.impl_heads.insert(f"{own_trait} for {own_type}", named)
 	}
 	// **And a described Rust trait's Rust bounds of them**
 	// (ADR-associated-types-v1 D6).
@@ -369,6 +404,51 @@ pub fn absorb_into(
 			qualified_ty(ty, prefix, qualified, declared, kept),
 		)
 	}
+}
+
+// A name of the package under the one a caller writes, any other as it is.
+fn qualified_name_of(
+	name: String,
+	prefix: String,
+	qualified: bool,
+	declared: ref collections::BTreeSet[String],
+) -> String {
+	if qualified && declared.contains(name) {
+		return f"{prefix}::{name}"
+	}
+	return name.clone()
+}
+
+// A `holds_for` entry with the package's own names as a caller writes them.
+fn qualified_head(
+	written: String,
+	prefix: String,
+	qualified: bool,
+	declared: ref collections::BTreeSet[String],
+	kept: ref collections::BTreeMap[String, String],
+) -> String {
+	let mut head = impl_head_read(written)
+	let mut parameters: Vec[(String, Vec[String])] = []
+	for (name, bounds) in head.parameters {
+		let mut named: Vec[String] = []
+		for bound in bounds {
+			let one = required_trait(bound, collections::BTreeSet())
+			let mut args: Vec[Ty] = []
+			for t in one.args {
+				args.push(qualified_ty(t, prefix, qualified, declared, kept))
+			}
+			let mut fixes: Vec[(String, Ty)] = []
+			for (own, t) in one.fixes {
+				fixes.push((own.clone(), qualified_ty(t, prefix, qualified, declared, kept)))
+			}
+			let own_name = qualified_name_of(one.name, prefix, qualified, declared)
+			named.push(required_text(RequiredTrait { name: own_name, args, fixes }))
+		}
+		parameters.push((name.clone(), named))
+	}
+	head.parameters = parameters
+	head.target = qualified_ty(head.target, prefix, qualified, declared, kept)
+	return head.written()
 }
 
 /// Whether `descriptions` holds nothing `described_into` would put into the

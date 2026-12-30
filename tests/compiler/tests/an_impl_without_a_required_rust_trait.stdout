@@ -1,0 +1,12 @@
+--- missing: exit 1
+error[NK1435]: `impl shapes::Area for Square` needs `impl shapes::Named for Square`, which is missing.
+  --> src/main.nika:7:1
+   |
+ 7 | impl shapes::Area for Square {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `shapes::Area` requires `shapes::Named`.
+   = help: Add `impl shapes::Named for Square { fn name(self) -> i64 sync }`.
+1 type error
+--- both: exit 0
+9

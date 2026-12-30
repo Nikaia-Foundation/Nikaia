@@ -744,8 +744,8 @@ pub fn tier_beside_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[S
 				// (#4500): a positional part by its place, `0`, `1`, ..., a
 				// named one by its name, so that a binding of a match over a
 				// lent value of an enum another file declares is lent too.
-				Item::Enum { name, variants, is_public, is_extern } => {
-					if is_public && !is_extern {
+				Item::Enum { name, generics, variants, is_public, is_extern } => {
+					if is_public && !is_extern && generics.len() == 0 {
 						for variant in variants {
 							let mut held: Vec[FieldContract] = []
 							match variant.fields {
@@ -981,8 +981,44 @@ struct TextDeclared {
 	/// The type parameters each struct and each function writes, by its key,
 	/// a method's with its `impl`'s: `T` names nothing outside it (#5156).
 	open_types: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// The methods whose traits all write `-> String from …` (ADR-views-v5 D14):
+	/// their result is a view, whichever type implements the trait (#5897).
+	lent_by_traits: collections::BTreeSet[String],
 	/// The `impl`s of traits with arguments: what a bound's are read off.
 	impls: Vec[TierImpl],
+}
+
+/// The names of the methods that hand out a view of text in every trait of the
+/// program declaring them: a plain `String` with a `from` (ADR-views-v5 D14).
+fn texts_lent_by_traits(
+	items: ref Vec[Spanned[Item]],
+	names: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut other: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Trait { methods, .. } => {
+				for method in methods {
+					let name = names.resolve(method.node.name).clone()
+					let text = match method.node.ret_type {
+						null => false,
+						ty => plain_string(names, ty),
+					}
+					if text && !method.node.ret_from.is_empty() {
+						lent.insert(name)
+					} else {
+						other.insert(name)
+					}
+				}
+			}
+			else => {},
+		}
+	}
+	for name in other {
+		lent.remove(name)
+	}
+	return lent
 }
 
 fn declared_of(program: ref Program, ask: ref TierAsk) -> TextDeclared {
@@ -1008,6 +1044,7 @@ fn declared_of(program: ref Program, ask: ref TierAsk) -> TextDeclared {
 		),
 		thrown_structs: collections::BTreeSet(),
 		open_types: collections::BTreeMap(),
+		lent_by_traits: texts_lent_by_traits(program.items, names),
 		impls: [],
 	}
 	let traits_fed = hb_traits_fed(program.items, names)
@@ -1035,9 +1072,10 @@ fn declared_of(program: ref Program, ask: ref TierAsk) -> TextDeclared {
 			// **A variant's payload is a position as a field is** (ADR-text-representation-v2
 			// D2, D12, #680). Not one of a `pub extern enum`, which crosses
 			// to C by value.
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, generics, variants, is_public, is_extern } => {
 				let owner = names.resolve(name).clone()
 				declared.types.insert(owner.clone())
+				declare_open_types(owner, generics, names, declared)
 				if is_public {
 					declared.public_enums.insert(owner.clone())
 				}
@@ -1773,6 +1811,9 @@ struct TierWalk {
 	taken_parts: collections::BTreeSet[i64],
 	/// What the unit walked read of the decisions so far.
 	reads: TierReads,
+	/// The type parameters that mean something in the function walked: its own
+	/// and those of the type it is a method of.
+	open_here: collections::BTreeSet[String],
 	/// The function walked, and the statement walked in it.
 	function: String,
 	stmt: Span,
@@ -5203,7 +5244,37 @@ fn method_result(
 	let key = keys[0].clone()
 	let function = walk.declared.fns[key] ?? return null
 	let result = function.result ?? return null
-	return Declaring { owner: TextOwner::Returned(key), ty: result.clone() }
+	let mut ty = result.clone()
+	let of = tier_struct_of(receiver, ask, walk)
+	if of_no_known_type(of, walk) && lent_through_a_trait(method, keys, walk) {
+		ty.is_view = true
+	}
+	return Declaring { owner: TextOwner::Returned(key), ty: ty }
+}
+
+/// Whether a receiver's type, `of`, says nothing about whose method is called:
+/// it is not known, or it is a type parameter of the function walked (`c.state()`
+/// on a `c: C`), whose methods are its bounds'.
+fn of_no_known_type(of: String?, walk: ref TierWalk) -> bool {
+	let named = of ?? return true
+	return walk.open_here.contains(named)
+}
+
+/// **Whether a call of `method` on a receiver of no known type hands out a
+/// view** (ADR-views-v5 D14, #5897): every trait of the program that declares
+/// the name writes `-> String from …` for it, and each method the program
+/// has by that name is one an impl of a trait writes.
+fn lent_through_a_trait(method: String, keys: ref Vec[String], walk: ref TierWalk) -> bool {
+	if !walk.declared.lent_by_traits.contains(method) {
+		return false
+	}
+	for key in keys {
+		let function = walk.declared.fns[key] ?? return false
+		if !function.of_a_trait {
+			return false
+		}
+	}
+	return true
 }
 
 /// **The program's methods a call of `method` on this receiver may be**
@@ -11104,6 +11175,7 @@ fn std_container_args(
 		}
 		if built && at < params.len() && std_owns_text_inside(params[at].1) {
 			kept_unseen(arg, ask, walk)
+			never_both(arg, ask, walk)
 			owned_literal_lets(arg, ask, walk)
 		}
 		let owns_inside = at < params.len() && std_owns_text_inside(params[at].1)
@@ -11128,6 +11200,37 @@ fn std_container_args(
 				}
 			}
 		}
+	}
+}
+
+/// **What is built into a list of text of its own is never both kinds**
+/// (ADR-text-representation-v2 D25): `[c]` written for `process::command`'s
+/// `Vec[String]` puts `c` where only text of its own goes, so the position
+/// `c` was read out of is no `EitherText`, and a view handed there is refused
+/// (`NK1102`). A list named in it holds none of both kinds either.
+fn never_both(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+	let mut ends: Vec[ref Expr] = []
+	choice_ends(value, ends)
+	for end in ends {
+		match end {
+			Expr::Tuple(items, _) => {
+				for item in items {
+					never_both(item, ask, walk)
+				}
+				continue
+			}
+			else => {}
+		}
+		let whole = source_of(end, ask, walk)
+		if whole != null {
+			let found = whole ?? continue
+			if a_followed(ask.names, found.ty) {
+				unlinked_inside(found.owner, found.ty, [], ask, walk)
+				continue
+			}
+		}
+		let word = text_source_word(end, ask, walk) ?? continue
+		walk.flows.unwrappable.insert(word)
 	}
 }
 
@@ -11531,6 +11634,11 @@ fn method_kinds(
 		for key in keys {
 			out = kinds_joined(out, result_kinds(key, ask, walk))
 		}
+		// **Through a bound the trait's `from` answers** (ADR-views-v5 D14,
+		// #5897): every impl writes the view its trait's signature writes.
+		if of_no_known_type(of, walk) && lent_through_a_trait(method, keys, walk) {
+			return view_kinds()
+		}
 		return out
 	}
 	// **A method neither this file nor `std` declares** - one of another
@@ -11579,6 +11687,14 @@ fn method_kinds(
 			put_into_container(list, method, args, given, ask, walk)
 			return owned_kinds()
 		}
+	}
+	// **A trait nothing in this file implements** answers through a bound as
+	// one that is implemented does.
+	if of_no_known_type(of, walk)
+		&& !std_has_method(method, ask)
+		&& lent_through_a_trait(method, keys, walk)
+	{
+		return view_kinds()
 	}
 	let place = place_of(receiver, ask, walk)
 	if place != null {
@@ -12754,6 +12870,7 @@ fn fresh_tier_frame(mut walk: TierWalk) {
 
 fn walk_body(body: ref Block, ask: ref TierAsk, mut walk: TierWalk) {
 	walk.function = ""
+	walk.open_here.clear()
 	walk.locals.clear()
 	walk.ties.clear()
 	walk.frames = []
@@ -13111,6 +13228,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 		}
 	}
 	walk.function = own_name(name, ask.names)
+	walk.open_here = open_types_of(key, walk)
 	walk.last_walks = check_last_walks(ask.names, body)
 	walk.grown = grown_text_of(ask.names, body)
 	walk.grown_texts = grown_only_text_of(ask.names, body)
@@ -13380,8 +13498,10 @@ fn decide_tiers(
 		// **A mixed position read into one that is fixed is fixed** (ADR-text-representation-v2
 		// D13, D22, #696): both kinds would leave through it, so the view
 		// that makes it mixed is refused where it goes in (D25).
+		// So is one read into a list that is never both kinds: it has no
+		// place for either kind.
 		for (from, to) in flows.read_into {
-			if fixed.contains(to)
+			if (fixed.contains(to) || unmixed.contains(to))
 				&& !fixed.contains(from)
 				&& mixed(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {
 				fixed.insert(from.clone())
@@ -13408,6 +13528,12 @@ fn decide_tiers(
 		// would then stay owned because of itself. Whether the place holds
 		// text of its own without it is seen once it is static (`held`).
 		for (from, to) in flows.param_into {
+			if unmixed.contains(to)
+				&& !fixed.contains(from)
+				&& mixed(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {
+				fixed.insert(from.clone())
+				changed = true
+			}
 			if fixed.contains(to) && !fixed.contains(from) {
 				if met.contains(to) {
 					if lasting_tier(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {
@@ -14149,6 +14275,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		param_arms: collections::BTreeSet(),
 		taken_parts: collections::BTreeSet(),
 		reads: no_reads(),
+		open_here: collections::BTreeSet(),
 		function: "",
 		stmt: Span { start: 0, end: 0 },
 		tuple_items: collections::BTreeMap(),
@@ -15082,7 +15209,7 @@ fn sf_slice_fields(
 					}
 				}
 			},
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, variants, is_public, is_extern, .. } => {
 				let of = words.resolve(name).clone()
 				if !is_extern && !is_public && !owned_items.contains(of) {
 					for mut variant in variants {
@@ -15543,9 +15670,9 @@ fn sv_view_fields(
 					types.insert(words.resolve(name).clone())
 				}
 			},
-			Item::Enum { name, .. } => {
+			Item::Enum { name, generics, .. } => {
 				let of = words.resolve(name)
-				if !plain.contains(of) {
+				if generics.is_empty() && !plain.contains(of) {
 					types.insert(of.clone())
 				}
 			},
@@ -15833,7 +15960,8 @@ fn hb_item(
 
 /// **An impl's method written `from` takes the trait's signature** (ADR-views-v5
 /// D2, D8, D14, #1250): the trait lowers a plain `String` its `from` names,
-/// and a `String` result, as views (`emit_item_lent_view`), so the impl's are
+/// and a `String` or `String?` result, as views (`emit_item_lent_view`,
+/// `emit_item_lent_result`), so the impl's are
 /// views too, whatever its body hands back; `return a` under `from a` then
 /// lends `a`. **A `from` result is a view of any type** (D8, #1327): a
 /// parameter or result a free function's `from` makes a view
@@ -15886,7 +16014,7 @@ fn hb_trait_from(
 				return
 			}
 			let text_result = match ret_type {
-				t => hb_plain_text(t, words),
+				t => hb_plain_text(t, words) || hb_plain_nullable_text(t, words),
 				null => false,
 			}
 			if text_result {
@@ -15953,6 +16081,16 @@ fn hb_plain_text(t: ref Type, words: ref winnow_grammar::InternerContext) -> boo
 		&& !t.is_mut
 		&& !t.is_slice
 		&& t.code == null
+}
+
+/// A `String?` written plain: `hb_plain_text`, but for the option.
+fn hb_plain_nullable_text(t: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+	if !t.is_nullable {
+		return false
+	}
+	let mut held = t.clone()
+	held.is_nullable = false
+	return hb_plain_text(held, words)
 }
 
 /// `free`: a function of the file, not a method; only such a one is entered
@@ -16736,7 +16874,7 @@ fn hb_private_fields(
 					)
 				}
 			},
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, variants, is_public, is_extern, .. } => {
 				if is_public || is_extern || thrown.contains(words.resolve(name)) {
 					continue
 				}

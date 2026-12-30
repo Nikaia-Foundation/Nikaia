@@ -487,7 +487,7 @@ pub(crate) fn choice_written(names: &ChoiceNames, choice: Expr, inside: bool) ->
         key = body;
         let mut arms: Vec<MatchArm> = vec![];
         let last = (writing.bodies.len() as i64).saturating_sub(1);
-        for (at, block) in writing.bodies.into_iter().enumerate().map(|(at, item)| (at as i64, item)) { arms.push(MatchArm { pattern: if at == last { MatchPattern::Otherwise } else { MatchPattern::Literal(choice_number(at, read)) }, guard: None, body: Expr::Block(block, node_id::NodeId::parsed().at(read.0, read.1)) }); }
+        for (at, block) in writing.bodies.drain(..).enumerate().map(|(at, item)| (at as i64, item)) { arms.push(MatchArm { pattern: if at == last { MatchPattern::Otherwise } else { MatchPattern::Literal(choice_number(at, read)) }, guard: None, body: Expr::Block(block, node_id::NodeId::parsed().at(read.0, read.1)) }); }
         body = Expr::Match { value: nikaia_std::block::Boxed::new(Expr::Variable(names.key, node_id::NodeId::parsed().at(read.0, read.1))), arms, id: node_id::NodeId::parsed().at(read.0, read.1) };
     }
     let lambda = Expr::Closure { params, types: taken.types, mutable: taken.mutable, body: Block { stmts: vec![choice_statement(body, read)] }, id: node_id::NodeId::parsed().at(read.0, read.1) };

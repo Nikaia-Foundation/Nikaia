@@ -1,0 +1,17 @@
+// Known defect: A bound on a type's own parameter is not checked: `Hold { v: true }` of a `Hold[T: Shown]` reaches rustc (NK1343) (#6222)
+trait Shown { fn shown(self) -> String sync }
+
+impl Shown for i64 {
+	fn shown(self) -> String sync {
+		return f"<{self}>"
+	}
+}
+
+struct Hold[T: Shown] {
+	v: T,
+}
+
+fn main() throws {
+	let held = Hold { v: true }
+	println(f"{held.v}")
+}

@@ -135,6 +135,22 @@ impl CheckState {
 		))
 	}
 
+	/// **A value of a generic type whose argument nothing says**
+	/// (ADR-generic-enums-v1 D2, `NK1245`): `wanted` is the type to write.
+	fn an_argument_nothing_says(ref mut self, name: String, wanted: String, span: ref Span) sync {
+		self.findings.push(
+			check_refusal(
+				"NK1245",
+				span,
+				f"The compiler can't tell what type `{name}` is.",
+				[
+					"What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.",
+				],
+				f"Write the type down where the value is made, such as `let {name}: {wanted} = …`, or pass it to a parameter that declares one.",
+			),
+		)
+	}
+
 	/// `NK1153`: an empty list whose element type nothing ever says
 	/// ([ADR-135](../../docs/specification/adr/adr-135.md) D2).
 	///
@@ -153,6 +169,11 @@ impl CheckState {
 	fn an_empty_list_with_no_element_type(ref mut self, name: String, span: ref Span) sync {
 		if self.flow.empty_nulls.contains(span.start as i64) {
 			self.a_null_with_no_type(name, span)
+			return
+		}
+		let wanted: String = self.flow.empty_arguments[span.start as i64]?.clone() ?? ""
+		if wanted != "" {
+			self.an_argument_nothing_says(name, wanted, span)
 			return
 		}
 		// **A map nothing writes into and nothing types** (ADR-285 D43).

@@ -1,0 +1,9 @@
+error[NK1164]: `word` needs a `Store[String]` here, but `N` is a `Store[i64]`.
+   --> tests/a_caller_hands_on_the_wrong_bound.nika:15:2
+    |
+ 15 | 	return word(n)
+    |  ^^^^^^^^^^^^^^
+    |
+    = note: `word` declares `[S: Store[String]]`, and `N` is a type this function's caller picks: its bound says `Store[i64]`.
+    = help: Write `[N: Store[String]]` on this function, or pass another type.
+1 type error

@@ -2168,6 +2168,12 @@ pub struct FnContract {
 	/// body with `keeps`, and written to the ledger for the callers in
 	/// another package.
 	pub copies_whole: Vec[String],
+	/// **The method's result points only into what its receiver views**
+	/// (ADR-views-v5 D5, #5897), never into the receiver itself: `rest(self)`
+	/// of a struct over a `text::Cursor`. A caller may change the receiver
+	/// while it holds the result. Worked out from the body with `keeps`, and
+	/// written to the ledger for the callers in another package.
+	pub views_through: bool,
 	/// **The parameters its result is a copy of a run of** (ADR-views-v5
 	/// D35, #4059): `t,A,B,K` where the body copies `t[A..<B]` into a list
 	/// that starts empty and hands it back, by a loop that pushes `t[i]`
@@ -2376,6 +2382,7 @@ impl FnContract {
 			attributes: [],
 			keeps: [],
 			copies_whole: [],
+			views_through: false,
 			copies_run: [],
 			rebuilds: [],
 			lands: [],
@@ -2588,8 +2595,10 @@ pub struct Ledger {
 	pub trait_params: collections::BTreeMap[String, Vec[(String, Vec[String])]],
 	/// **A described Rust trait's supertraits, as written**
 	/// (ADR-rust-traits-v1 D1): `supertraits = ["shapes::Named"]` of
-	/// `[trait."shapes::Area"]`. Absent for a trait that names none, and for
-	/// every Nikaia trait.
+	/// `[trait."shapes::Area"]`. **And the traits a Nikaia trait requires**
+	/// (ADR-required-traits-v1 D6), each with its arguments and the
+	/// associated types it fixes: `Store[T]`, `Source[Item = i64]`
+	/// (`required_trait` reads one). Absent for a trait that names none.
 	pub trait_supers: collections::BTreeMap[String, Vec[String]],
 	/// **An `impl` of a generic trait, keyed with its arguments as written**
 	/// (ADR-generic-traits-v1 D8): `Store[T] for Shelf[T]` under `Store for
@@ -2606,6 +2615,12 @@ pub struct Ledger {
 	/// Absent for an `impl` that fixes none. Written as the impl table's
 	/// `types`.
 	pub impl_types: collections::BTreeMap[String, Vec[(String, String)]],
+	/// **What an `impl` that does not hold for every argument holds for**
+	/// (ADR-295 D20): the head as written, its parameters with their bounds in
+	/// front, `["[T: Show] Shelf[T]"]` or `["Shelf[i64]"]` under `Show for
+	/// Shelf`. Absent for an `impl` without a condition. Written as the impl
+	/// table's `holds_for`.
+	pub impl_heads: collections::BTreeMap[String, Vec[String]],
 	/// **A described Rust trait's associated types with their Rust bounds,
 	/// as recorded** (ADR-associated-types-v1 D6): `[("Checkpoint", "Clone +
 	/// Debug")]` under `winnow::stream::Stream` for `type Checkpoint: Clone +
@@ -2642,6 +2657,7 @@ impl Ledger {
 			impl_keys: collections::BTreeMap(),
 			trait_types: collections::BTreeMap(),
 			impl_types: collections::BTreeMap(),
+			impl_heads: collections::BTreeMap(),
 			trait_rust_types: collections::BTreeMap(),
 			constants: collections::BTreeMap(),
 		}
@@ -3364,22 +3380,22 @@ pub fn bind(pattern: ref Ty, actual: ref Ty, mut out: collections::BTreeMap[Stri
 				out.insert(name.clone(), actual.clone())
 			} else if bind_only_null(before
 					?? return) && !actual.is_unknown() && !bind_only_null(actual) {
-						// **A variable `null` bound is what a later argument holds,
-						// nullable** (Part I 2.3, #2789): `first(null, 2)` is `i64?`.
-						let held = match actual {
-							Ty::Nullable(_) => actual.clone(),
-							else => Ty::Nullable(actual.clone()),
-						}
-						out.insert(name.clone(), held)
-					} else if bind_only_null(actual) {
-						// The same the other way round: `first(2, null)` is `i64?`.
-						let known = before ?? return
-						let held = match known {
-							Ty::Nullable(_) => return,
-							else => Ty::Nullable(known.clone()),
-						}
-						out.insert(name.clone(), held)
-					}
+				// **A variable `null` bound is what a later argument holds,
+				// nullable** (Part I 2.3, #2789): `first(null, 2)` is `i64?`.
+				let held = match actual {
+					Ty::Nullable(_) => actual.clone(),
+					else => Ty::Nullable(actual.clone()),
+				}
+				out.insert(name.clone(), held)
+			} else if bind_only_null(actual) {
+				// The same the other way round: `first(2, null)` is `i64?`.
+				let known = before ?? return
+				let held = match known {
+					Ty::Nullable(_) => return,
+					else => Ty::Nullable(known.clone()),
+				}
+				out.insert(name.clone(), held)
+			}
 		}
 		Ty::Named { name, args, .. } => {
 			bind_named(name, args, actual, out)
@@ -3953,4 +3969,198 @@ fn unnamed_failure() -> Vec[String] {
 	let mut name = String()
 	name.push_str("?")
 	return [name]
+}
+
+/// **One trait another trait requires** (ADR-required-traits-v1 D1): its name,
+/// the arguments it is given and the associated types it fixes, in terms of
+/// the requiring trait's own parameters.
+pub struct RequiredTrait {
+	name: String,
+	args: Vec[Ty],
+	fixes: Vec[(String, Ty)],
+}
+
+/// The entry of a ledger's `supertraits` read back: `Store[T, Item = i64]`;
+/// `parameters` are the requiring trait's own.
+pub fn required_trait(
+	written: String,
+	parameters: ref collections::BTreeSet[String],
+) -> RequiredTrait {
+	let mut args: Vec[Ty] = []
+	let mut fixes: Vec[(String, Ty)] = []
+	let opened = written.split_once("[")
+	if opened == null {
+		return RequiredTrait { name: written.clone(), args, fixes }
+	}
+	let (name, rest) = opened ?? ("", "")
+	for part in split_args(rest.strip_suffix("]") ?? rest) {
+		if part == "" {
+			continue
+		}
+		let fixed = part.split_once(" = ")
+		if fixed == null {
+			args.push(parse(part).parameterise(parameters))
+			continue
+		}
+		let (own, ty) = fixed ?? continue
+		fixes.push((own.clone(), parse(ty).parameterise(parameters)))
+	}
+	return RequiredTrait { name: name.clone(), args, fixes }
+}
+
+impl Ty {
+	/// The type as a program writes it, a parameter by its bare name where
+	/// `shown` marks it, `$T`.
+	pub fn in_words(ref self) -> String {
+		return self.shown().replace("$", "")
+	}
+}
+
+/// **An `impl`'s head as the ledger writes it** (`holds_for`), read back:
+/// `[T: Show, U] Shelf[$T, $U]`.
+pub struct ImplHead {
+	/// Each parameter with its bounds.
+	pub parameters: Vec[(String, Vec[String])],
+	pub target: Ty,
+}
+
+impl ImplHead {
+	/// The head as a ledger writes it, which `impl_head_read` reads.
+	pub fn written(ref self) -> String {
+		if self.parameters.is_empty() {
+			return self.target.shown()
+		}
+		let shown: Vec[String] = self.parameters.iter().map(fn(p) {
+			if p.1.is_empty() {
+				return p.0.clone()
+			}
+			return f"{p.0}: {p.1.join(" + ")}"
+		}).collect()
+		return f"[{shown.join(", ")}] {self.target.shown()}"
+	}
+
+	/// Whether the `impl` holds only for some arguments: a parameter carries a
+	/// bound, or the target's arguments are not each a parameter of its own
+	/// (`Shelf[i64]`, `Pair[T, T]`).
+	pub fn has_a_condition(ref self) -> bool {
+		for (_, bounds) in self.parameters {
+			if !bounds.is_empty() {
+				return true
+			}
+		}
+		let args = match self.target {
+			Ty::Named { args, .. } => args.clone(),
+			else => return false,
+		}
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		for arg in args {
+			match arg {
+				Ty::Var { name, .. } => {
+					if !seen.insert(name.clone()) {
+						return true
+					}
+				},
+				else => return true,
+			}
+		}
+		return false
+	}
+
+	/// The head as a program writes it, `Shelf[T: Show, U]`; a parameter that
+	/// is no argument of its own keeps the brackets in front.
+	pub fn shown(ref self) -> String {
+		let (name, args) = match self.target {
+			Ty::Named { name, args, .. } => (name.clone(), args.clone()),
+			else => return self.target.in_words(),
+		}
+		if args.is_empty() {
+			return name
+		}
+		let mut placed: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut slots: Vec[String] = []
+		for arg in args {
+			let mut said = arg.in_words()
+			if placed.insert(said.clone()) {
+				for (parameter, bounds) in self.parameters {
+					if parameter == said && !bounds.is_empty() {
+						said = f"{parameter}: {bounds.join(" + ")}"
+						break
+					}
+				}
+			}
+			slots.push(said)
+		}
+		let mut left: Vec[String] = []
+		for (parameter, bounds) in self.parameters {
+			if !bounds.is_empty() && !placed.contains(parameter) {
+				left.push(f"{parameter}: {bounds.join(" + ")}")
+			}
+		}
+		let written = f"{name}[{slots.join(", ")}]"
+		if left.is_empty() {
+			return written
+		}
+		return f"[{left.join(", ")}] {written}"
+	}
+}
+
+/// A `holds_for` entry of a ledger, read.
+pub fn impl_head_read(written: String) -> ImplHead {
+	let mut parameters: Vec[(String, Vec[String])] = []
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut rest = written.clone()
+	if written.starts_with("[") {
+		// The bracket that closes the parameters, past those of a bound's own
+		// arguments: `[T: Store[i64]] Shelf[$T]`.
+		let mut depth = 0
+		let mut inside: String = ""
+		let mut after: String = ""
+		let mut closed = false
+		for c in written.scalars {
+			if closed {
+				after.push(c)
+				continue
+			}
+			if c == '[' {
+				depth += 1
+				if depth == 1 {
+					continue
+				}
+			}
+			if c == ']' {
+				depth -= 1
+				if depth == 0 {
+					closed = true
+					continue
+				}
+			}
+			inside.push(c)
+		}
+		rest = after.trim().clone()
+		for one in split_args(inside) {
+			let (name, bounds) = one.split_once(":") ?? (one, "")
+			let mut named: Vec[String] = []
+			for bound in bounds.split(" + ") {
+				let word = bound.trim()
+				if !word.is_empty() {
+					named.push(word.clone())
+				}
+			}
+			names.insert(name.trim().clone())
+			parameters.push((name.trim().clone(), named))
+		}
+	}
+	return ImplHead { parameters, target: parse(rest).parameterise(names) }
+}
+
+/// The same as an entry of a ledger's `supertraits`.
+pub fn required_text(required: ref RequiredTrait) -> String {
+	let mut parts: Vec[String] = required.args.iter().map(fn(t) { t.shown() }).collect()
+	for (name, ty) in required.fixes {
+		parts.push(f"{name} = {ty.shown()}")
+	}
+	if parts.is_empty() {
+		return required.name.clone()
+	}
+	return f"{required.name}[{parts.join(", ")}]"
 }

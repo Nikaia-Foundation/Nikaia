@@ -611,7 +611,7 @@ pub(crate) fn proofs_named_keep(t: &mut ProofsThread, written: &str, key: &str) 
 pub(crate) fn proofs_named_again(t: &mut ProofsThread, written: &str) -> Option<ProofsAsked> {
     let mut key = String::new();
     let mut entry: Option<ProofsEntry> = None;
-    let mut asked = ProofsAsked::Unknown;
+    let mut asked = ProofsAsked::Proved;
     let mut decided = false;
     {
         let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -620,8 +620,7 @@ pub(crate) fn proofs_named_again(t: &mut ProofsThread, written: &str) -> Option<
         if entry.is_none() {
             let cheap = if book.cheap.contains_key(nikaia_std::index::as_text(&key)) { match book.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None } } else { match book.beneath.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None } };
             match &cheap.asked {
-                ProofsAsked::Proved => { asked = ProofsAsked::Proved; },
-                ProofsAsked::Refuted(_) => { },
+                ProofsAsked::Proved => { },
                 _ => { return None; },
             }
             decided = true;

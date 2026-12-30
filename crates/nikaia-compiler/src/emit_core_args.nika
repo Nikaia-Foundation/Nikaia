@@ -5676,7 +5676,9 @@ impl EmitState {
 				}
 		}
 		match func {
-			Expr::Variable(name, _) => {
+			// **A parameter or a local that is code hides the function of its
+			// name** (Part I 2.1): `print` handed in is no print of `std`'s.
+			Expr::Variable(name, _) if !self.facts.run_code_calls.contains(node_key(func)) => {
 				if self.emit_call_by_name(
 					world,
 					walk,
