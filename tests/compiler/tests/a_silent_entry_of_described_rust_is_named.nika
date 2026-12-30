@@ -1,8 +1,8 @@
 // An entry of described Rust whose result can look into what the call was
-// given says into what, or is named by a note (`NK2736`, #6180,
+// given says into what, or is refused (`NK2736`, #6180,
 // ADR-body-steps-v1 D4): `words::silent` says nothing. `words::viewed` says
 // `from`, `words::fixed` says `returns = []` and `words::counted` hands back
-// a number, so none of the three is named; and the check goes on.
+// a number, so none of the three is named.
 use std::env
 use std::fs
 use std::process

@@ -484,9 +484,7 @@ pub fn foreign_silent_said(silent: &ProjectMembersSilent) -> Vec<CheckFinding> {
     out.reserve(silent.entries.iter().size_hint().0); for (name, line) in silent.entries.iter() {
         let line = *line;
         let notes: Vec<String> = vec![String::from("Its result can look into what the call was given. Until the entry says so, a change of that value while the result is still used isn't noticed.")];
-        let mut said = check_refusal("NK2736", &foreign_entry_span(&silent.text, line), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 55 + nikaia_std::block::room(__nikaia_f0), "The entry of `{}` doesn't say what its result looks into.", __nikaia_f0), notes, Some(String::from("Add `returns = \"from NAME\"`, with the parameter the result points into (`self` for the value the method is called on), or `returns = []` where it points into nothing the call was given.")));
-        said.severity = CheckSeverity::Warning;
-        out.push(said);
+        out.push(check_refusal("NK2736", &foreign_entry_span(&silent.text, line), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 55 + nikaia_std::block::room(__nikaia_f0), "The entry of `{}` doesn't say what its result looks into.", __nikaia_f0), notes, Some(String::from("Add `returns = \"from NAME\"`, with the parameter the result points into (`self` for the value the method is called on), or `returns = []` where it points into nothing the call was given."))));
     }
     out
 }

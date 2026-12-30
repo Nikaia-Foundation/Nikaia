@@ -2734,26 +2734,25 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             |path: &Path, text: &str, found: &[nikaia_compiler::check_state::CheckFinding]| {
                 let shown = path.strip_prefix(&here).unwrap_or(path).display().to_text();
                 let lines: Vec<&str> = text.split('\n').collect();
-                let mut all = String::new();
                 for finding in found {
                     let rendered = diagnostics::render_finding_in(finding, &shown, &lines);
                     if !diagnostics::is_collecting() {
                         say(&format!("{rendered}"));
                     }
-                    all.push_str(&rendered.to_string());
                 }
-                all
             };
-        let mut notes = String::new();
+        let mut found = Vec::new();
         for silent in &foreign.silent {
-            let found = nikaia_compiler::foreign::foreign_silent_said(silent);
-            notes.push_str(&told(&silent.file, &silent.text, &found));
+            let said = nikaia_compiler::foreign::foreign_silent_said(silent);
+            told(&silent.file, &silent.text, &said);
+            found.extend(said);
         }
-        let found = nikaia_compiler::foreign::foreign_own_published(&foreign.own);
+        let published = nikaia_compiler::foreign::foreign_own_published(&foreign.own);
         let path = self.layout.root.join(CONTRACTS).join("crate.contracts");
-        told(&path, &foreign.own.entries, &found);
+        told(&path, &foreign.own.entries, &published);
+        found.extend(published);
         if found.is_empty() {
-            return (!notes.is_empty()).then_some(project_lower::UnitSaid::Warned(notes));
+            return None;
         }
         Some(project_lower::UnitSaid::Refused(
             project_check::project_check_summary(&found, 0),

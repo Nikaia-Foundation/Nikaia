@@ -1637,7 +1637,7 @@ pub struct ProjectMembersForeign {
 pub struct ProjectMembersSilent {
 	/// The file, as the build found it.
 	pub file: fs::Path,
-	/// Its text, which a note is shown in.
+	/// Its text, which the refusal is shown in.
 	pub text: String,
 	/// The silent entries, each with its line.
 	pub entries: Vec[(String, i64)],

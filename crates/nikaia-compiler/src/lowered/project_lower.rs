@@ -250,7 +250,7 @@ pub(crate) async fn project_lower_check_units<H: ProjectLowerHost>(host: &H, uni
     match host.check_package() {
         None => { },
         Some(UnitSaid::Refused(text)) => { refused.push(text); },
-        Some(UnitSaid::Warned(ref text)) => { warnings = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = warnings, __nikaia_f1 = text] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1); },
+        _ => { },
     }
     if !refused.is_empty() { (match project_lower_walks(host, units).await { __nikaia_result => __nikaia_result? }); }
     (match host.check_close(&refused) { __nikaia_result => __nikaia_result? });

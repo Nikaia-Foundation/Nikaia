@@ -1061,7 +1061,8 @@ committed as `contracts/<crate>.contracts` and reviewed like code. It is believe
 while the crate's version and source hash hold. A file that hashes differently is
 `NK2505`, and the way out is the same command and another review. What a
 signature cannot say (`touches`, `locks`) is written fail-closed, and what
-neither reader can read is written `?`. The description's entries are read: the
+neither reader can read is written `?`. What a result looks into is read from the
+signature's lifetimes; an entry that still does not say it is `NK2736`. The description's entries are read: the
 signature types the call and what it hands back, `throws` makes it a place that
 can fail, and `sync` makes it one a `sync` function may not make. A described
 crate is a package, and nothing about it is imported. Where the backend
@@ -2949,7 +2950,7 @@ The `Send` rules that parallel code needs, decided the same way at every number 
 | `NK2730` | a stream of a `process::Command` sent into itself, `.stdout(process::Stream::IntoStdout)` or `.stderr(process::Stream::IntoStderr)`: it would go nowhere ([ADR-process-command-v1](adr/adr-process-command-v1.md) D2). |
 | `NK2731` | a `spawn` of a command whose chain sets a deadline with `within`: a spawned child is ended with `kill` (D3). |
 | `NK2732` | a call of `process::run` or `process::spawn`, the two functions `process::command` replaced; the help writes the edit to the chain (D6). A command the program computes is refused by its ending when it runs. |
-| `NK2736` | a note: an **entry in a description of Rust** (`contracts/*.contracts`, `[package] described`) whose result can look into what the call was given, and that does not say into what; `returns = "from NAME"` says it, and `returns = []` says that it looks into nothing. Once per entry, at its line, in the package the build is of ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D4). |
+| `NK2736` | an **entry in a description of Rust** (`contracts/*.contracts`, `[package] described`) whose result can look into what the call was given, and that does not say into what; `returns = "from NAME"` says it, and `returns = []` says that it looks into nothing. Once per entry, at its line, in the package the build is of ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D4). |
 
 Every NK code the compiler emits has a reproduction test and a worked example in the relevant chapter.
 
