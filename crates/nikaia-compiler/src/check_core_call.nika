@@ -1244,6 +1244,7 @@ fn check_core_call_unresolved[H: CheckHost](
 		let looked: Ty = state.lookup(name) ?? Ty::Unknown
 		match looked {
 			Ty::Fn { params, result, is_sync, can_throw, .. } => {
+				state.facts.run_code_calls.insert(id_of(func) as i64)
 				check_core_call_lent(state, world, args, params, found, name, span)
 				// **A parameter of code that may pause pauses where it is
 				// run** (#831, #2200): inside a lock that is `NK2202`, since

@@ -153,6 +153,7 @@
     clippy::eq_op,
     clippy::op_ref,
     clippy::collapsible_if,
+    clippy::possible_missing_else,
     clippy::map_identity,
     clippy::manual_is_multiple_of,
     clippy::manual_clear,

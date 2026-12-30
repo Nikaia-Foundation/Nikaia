@@ -858,6 +858,11 @@ fn comptime_bundle_declared(manifest: String, table: String, named: String) -> S
 /// its own `std`'s `rlib`, and a program compiled against that `rlib` did
 /// not link (#2767: `undefined symbol: nikaia_std::error::crossed_lines`).
 /// What links against one names it `nikaia_bundle` either way (`--extern`).
+///
+/// **`CARGO_INCREMENTAL` is in the name** for the same reason: Cargo's profile
+/// holds it, so a `std` built with it and one built without are two crates,
+/// and the bundle of one overwrote the other's library (a check that runs
+/// with `CARGO_INCREMENTAL=0` beside a build that leaves it unset).
 fn comptime_bundle_library(
 	flavour: ComptimeBundleFlavour,
 	dependencies: ref Vec[(String, String)],
@@ -866,6 +871,8 @@ fn comptime_bundle_library(
 	for (dependency, value) in dependencies {
 		text.push_str(f"{dependency} = {value}\n")
 	}
+	let incremental = env::var("CARGO_INCREMENTAL") ?? "unset"
+	text.push_str(f"CARGO_INCREMENTAL {incremental}\n")
 	let key = comptime_bundle_digest(text)
 	let short: String = key.scalars.take(16).collect()
 	let base = match flavour {

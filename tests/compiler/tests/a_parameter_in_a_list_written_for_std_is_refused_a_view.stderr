@@ -1,0 +1,61 @@
+error[NK1102]: `shown` expects `commit` to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_parameter_in_a_list_written_for_std_is_refused_a_view.nika:35:8
+    |
+ 10 | 	println(process::command("echo", [f"{commit}^1", commit]).run().stdout.trim())
+    |  ------------------------------------------------------------------------------ `shown` keeps `commit` here
+    ...
+ 35 | 	shown(line.trim())
+    |        ^^^^^^^^^^^
+    |
+    = note: It's declared as `shown(commit: String)`.
+    = note: `commit` is not written `keep`: `shown` keeps it because of the line marked `-`.
+    = note: This is a view: it points into text that something else owns.
+    = note: `shown` keeps its `commit` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `alone` expects `commit` to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_parameter_in_a_list_written_for_std_is_refused_a_view.nika:37:8
+    |
+ 14 | 	println(process::command("echo", [commit]).run().stdout.trim())
+    |  --------------------------------------------------------------- `alone` keeps `commit` here
+    ...
+ 37 | 	alone(line.trim())
+    |        ^^^^^^^^^^^
+    |
+    = note: It's declared as `alone(commit: String)`.
+    = note: `commit` is not written `keep`: `alone` keeps it because of the line marked `-`.
+    = note: This is a view: it points into text that something else owns.
+    = note: `alone` keeps its `commit` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `listed` expects `commit` to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_parameter_in_a_list_written_for_std_is_refused_a_view.nika:39:9
+    |
+ 19 | 	args.push(commit)
+    |  ----------------- `listed` keeps `commit` here
+    ...
+ 39 | 	listed(line.trim())
+    |         ^^^^^^^^^^^
+    |
+    = note: It's declared as `listed(commit: String)`.
+    = note: `commit` is not written `keep`: `listed` keeps it because of the line marked `-`.
+    = note: This is a view: it points into text that something else owns.
+    = note: `listed` keeps its `commit` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: `lent` expects `commit` to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_parameter_in_a_list_written_for_std_is_refused_a_view.nika:41:7
+    |
+ 25 | 	args.push(commit)
+    |  ----------------- `lent` keeps `commit` here
+    ...
+ 41 | 	lent(line.trim())
+    |       ^^^^^^^^^^^
+    |
+    = note: It's declared as `lent(commit: String)`.
+    = note: `commit` is not written `keep`: `lent` keeps it because of the line marked `-`.
+    = note: This is a view: it points into text that something else owns.
+    = note: `lent` keeps its `commit` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+4 type errors

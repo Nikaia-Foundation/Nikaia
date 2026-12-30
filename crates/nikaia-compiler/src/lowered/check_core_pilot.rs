@@ -481,7 +481,7 @@ pub(crate) fn check_core_walk_argument(signature: &Signature, parameter: &str) -
     let mut first: i64 = -1;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call_arguments(signature).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (name, ty)) = __nikaia_item; 
-        if check_core_walk_given(&ty, &ty, parameter).is_some() {
+        if check_core_walk_given(ty, ty, parameter).is_some() {
             if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("")) { return at; }
             if first < 0 { first = at; }
         }

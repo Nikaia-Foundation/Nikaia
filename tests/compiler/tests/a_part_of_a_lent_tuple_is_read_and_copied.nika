@@ -1,0 +1,36 @@
+// The parts of a tuple a lending walk hands are views of it (ADR-views-v5 D5):
+// read, compared, looked up and handed on to be read as they are, and copied
+// where they are kept.
+use std::collections
+
+struct Row { name: String, marked: Vec[i64] }
+
+fn row(name: String, marked: Vec[i64]) -> Row {
+	return Row { name: name, marked: marked }
+}
+
+fn sum(marked: ref Vec[i64]) -> i64 {
+	let mut all = 0
+	for n in marked { all += n }
+	return all
+}
+
+fn main() throws {
+	let pairs = [("a", [1, 2]), ("b", [3])]
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	names.insert("b")
+	let mut rows: Vec[Row] = []
+	for (lane, marked) in pairs.iter() {
+		if lane == "a" || names.contains(lane) {
+			println(f"{lane} {marked.len()} {sum(marked)} {marked.first() ?? 0}")
+		}
+		rows.push(row(lane.clone(), marked.clone()))
+	}
+	for (at, (lane, marked)) in pairs.iter().enumerate() {
+		println(f"{at} {lane.to_uppercase()} {sum(marked)}")
+	}
+	for (lane, marked) in pairs.iter().filter(fn(pair) { pair.1.len() > 1 }) {
+		println(f"{lane} {marked.len()}")
+	}
+	for r in rows { println(f"{r.name} {r.marked.len()}") }
+}

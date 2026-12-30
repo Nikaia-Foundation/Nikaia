@@ -7312,6 +7312,7 @@ pub(crate) fn std_container_args(callee: &str, args: &[Expr], ask: &TierAsk<'_, 
         let built = matches!(arg, Expr::ListLit { .. } | Expr::Tuple(_, _));
         if built && ((at) as usize) < params.len() && std_owns_text_inside(&unsafe { nikaia_std::proven::read(&params, (at) as usize) }.1) {
             kept_unseen(arg, ask, walk);
+            never_both(arg, ask, walk);
             owned_literal_lets(arg, ask, walk);
         }
         let owns_inside = ((at) as usize) < params.len() && std_owns_text_inside(&unsafe { nikaia_std::proven::read(&params, (at) as usize) }.1);
@@ -7326,6 +7327,31 @@ pub(crate) fn std_container_args(callee: &str, args: &[Expr], ask: &TierAsk<'_, 
                 if owns_inside { unlinked_inside(&found.owner, &found.ty, &mut list.path.copy_owned(), ask, walk); }
             }
         }
+    }
+}
+
+pub(crate) fn never_both(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let mut ends: Vec<&Expr> = vec![];
+    choice_ends(value, &mut ends);
+    for end in ends.iter() {
+        let end = *end;
+        match end {
+            Expr::Tuple(items, _) => {
+                for item in items.iter() { never_both(item, ask, walk); }
+                continue;
+            },
+            _ => { },
+        }
+        let whole = source_of(end, ask, walk);
+        if whole.is_some() {
+            let found = match whole { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if a_followed(ask.names, &found.ty) {
+                unlinked_inside(&found.owner, &found.ty, &mut vec![], ask, walk);
+                continue;
+            }
+        }
+        let word = match text_source_word(Some(end), ask, walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        walk.flows.unwrappable.insert(word);
     }
 }
 
@@ -8649,7 +8675,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
             }
         }
         for (from, to) in flows.read_into.iter() {
-            if fixed.contains(nikaia_std::index::as_text(&to)) && !fixed.contains(nikaia_std::index::as_text(&from)) && mixed(&tier_of_kinds(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, from) {
+            if (fixed.contains(nikaia_std::index::as_text(&to)) || unmixed.contains(nikaia_std::index::as_text(&to))) && !fixed.contains(nikaia_std::index::as_text(&from)) && mixed(&tier_of_kinds(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, from) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || no_kinds()))) {
@@ -8668,6 +8694,13 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
             }
         }
         for (from, to) in flows.param_into.iter() {
+            if unmixed.contains(nikaia_std::index::as_text(&to)) && !fixed.contains(nikaia_std::index::as_text(&from)) && mixed(&tier_of_kinds(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, from) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || no_kinds()))) {
+                fixed.insert(nikaia_std::block::Text::from(from.to_string()));
+                changed = true;
+            }
             if fixed.contains(nikaia_std::index::as_text(&to)) && !fixed.contains(nikaia_std::index::as_text(&from)) {
                 if met.contains(nikaia_std::index::as_text(&to)) {
                     if lasting_tier(&tier_of_kinds(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, from) {

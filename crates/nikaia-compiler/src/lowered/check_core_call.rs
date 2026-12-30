@@ -690,6 +690,7 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
         match looked {
             Ty::Fn { ref params, ref result, is_sync, can_throw, .. } => {
                 let result = nikaia_std::boxed::open(result);
+                state.facts.run_code_calls.insert(id_of(func) as i64);
                 check_core_call_lent(state, world, args, params, found, name, span);
                 state.a_call_that_may_pause(name, !is_sync, false, span);
                 let id = nikaia_std::index::or(state.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);

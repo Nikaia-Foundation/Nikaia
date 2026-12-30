@@ -875,7 +875,7 @@ pub(crate) fn par_fanned(facts: &CheckFacts, lambda: i64) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn par_call_pauses(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, facts: &CheckFacts, own: &Ledger, library: &Ledger, call: &Expr) -> bool {
     match call {
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); call_pausing_key(names, aliases, &facts.bound_calls, own, library, func).is_some() },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); call_pausing_key(&facts.run_code_calls, names, aliases, &facts.bound_calls, own, library, func).is_some() },
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); facts.pausing_methods.contains(&node_key(receiver)) },
         Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); facts.pausing_methods.contains(&node_key(receiver)) },
         _ => false,

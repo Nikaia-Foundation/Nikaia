@@ -4461,7 +4461,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         if a_view { state.facts.copied_view_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }
         let named = matches!(element, Ty::Named { .. });
         let mut bound = element.clone();
-        if (lent || lent_by_a_call) && !mut_view && !copied && !declared_copy && named { bound = view_of_type(&element); }
+        if (lent || lent_by_a_call || of_a_lent_part && !mutable) && !mut_view && !copied && !declared_copy && named { bound = view_of_type(&element); }
         let walk_lent = parts_of_a_lent_item || (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) };
         let an_option_viewed = match element {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); match *inner {

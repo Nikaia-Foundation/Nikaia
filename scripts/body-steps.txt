@@ -570,6 +570,8 @@ table bytes_cuts old
 table bytes_entries old
 table bytes_splits old
 table c_owned_lets old
+table call_edges 21
+table caught_arms 36
 table caught_errors old
 table caught_steps old
 table changed_bindings old
@@ -871,6 +873,7 @@ table retaken_arms old
 table retaken_names old
 table reuse_arms old
 table reuse_notes old
+table run_code_calls 21
 table run_code_fails old
 table run_collects old
 table run_lambda_calls old

@@ -10,6 +10,8 @@
 // * **How long.** Reading a clause is a tick. A round spends at most the
 //   propagations of the search since the last round, and may always spend
 //   `effort`, so that it stays a bounded share of the run.
+// * **Subsumption and strengthening** of clauses come first
+//   (`sv_subsume.nika`), with an allowance of their own.
 // * **Elimination** of a variable `v` by clause distribution: the clauses
 //   with `v` are resolved with those with `¬v`, and where the resolvents
 //   that are no tautology number at most the clauses plus `bound`, they
@@ -52,6 +54,19 @@ pub struct SvInproc {
 	/// Rounds run, and clauses a level-zero literal satisfied dropped.
 	pub rounds: i64,
 	pub satisfied: i64,
+	/// Whether rounds subsume and strengthen clauses (`sv_subsume.nika`),
+	/// and the most glue of a learned clause that takes part.
+	pub subsume: bool,
+	pub sub_glue: i64,
+	/// The newest log entry the last such step saw (-1: none); per variable, whether
+	/// a clause to visit yet holds it.
+	seen: i64,
+	fresh: Vec[bool],
+	/// Clauses subsumed, clauses strengthened (one counts once per literal
+	/// it lost), and learned clauses that took the place of one of the query.
+	pub subsumed: i64,
+	pub strengthened: i64,
+	pub promoted: i64,
 	/// Whether rounds eliminate variables: `0` no, `1` by distribution
 	/// alone, `2` by their gate definitions where they have one.
 	pub elim: i64,
@@ -277,6 +292,13 @@ fn sv_inproc() -> SvInproc {
 		propagated: 0,
 		rounds: 0,
 		satisfied: 0,
+		subsume: true,
+		sub_glue: 6,
+		seen: -1,
+		fresh: [],
+		subsumed: 0,
+		strengthened: 0,
+		promoted: 0,
 		elim: 2,
 		bound: 0,
 		bound_limit: 2,
@@ -336,7 +358,8 @@ impl SvSat {
 	}
 
 	/// One round, at level zero: the units propagated, then the clauses
-	/// they satisfy dropped and variables eliminated.
+	/// they satisfy dropped, clauses subsumed and strengthened, and
+	/// variables eliminated.
 	fn inprocess(ref mut self) {
 		let conflict = self.propagate()
 		if self.refuted {
@@ -352,7 +375,10 @@ impl SvSat {
 		self.inproc.rounds += 1
 		self.unfold_binaries()
 		self.inproc_drop_satisfied()
-		if self.inproc.elim > 0 {
+		if self.inproc.subsume {
+			self.inproc_subsume()
+		}
+		if self.inproc.elim > 0 && !self.refuted {
 			self.inproc_eliminate()
 		}
 		// The deleted clauses leave the arena, and the binary ones go back to
@@ -361,6 +387,26 @@ impl SvSat {
 		self.inproc.next = self.stats.conflicts
 			+ sv_inproc_interval(self.inproc.step, self.inproc.rounds)
 		self.inproc.propagated = self.stats.propagations
+	}
+
+	/// The ticks a step of this round may spend.
+	fn inproc_budget(ref self) -> i64 {
+		let spent = self.stats.propagations - self.inproc.propagated
+		return if spent > self.inproc.effort { spent } else { self.inproc.effort }
+	}
+
+	/// Adds to `hints` the units of the literals of clause `c` that are false
+	/// at level zero.
+	fn inproc_unit_hints(ref self, c: i64, mut hints: Vec[u32]) {
+		for k in 0..<(self.arena[c] as i64) {
+			let l = self.arena[c + 3 + k]
+			if self.lit_value(l) < 0 {
+				let unit = self.unit[sv_sat_var(l)] as u32
+				if !hints.contains(unit) {
+					hints.push(unit)
+				}
+			}
+		}
 	}
 
 	/// Marks clause `c` deleted, in the arena and in the log. The watch
@@ -398,8 +444,7 @@ impl SvSat {
 	fn inproc_eliminate(ref mut self) {
 		let nvars = self.var_count()
 		self.inproc_reserve(nvars)
-		let spent = self.stats.propagations - self.inproc.propagated
-		let budget = if spent > self.inproc.effort { spent } else { self.inproc.effort }
+		let budget = self.inproc_budget()
 		self.inproc.ticks = 0
 		let frozen = self.inproc_frozen()
 		self.inproc_connect()
@@ -573,7 +618,7 @@ impl SvSat {
 			}
 		}
 		self.inproc_keep(if np <= nn { p } else { p + 1 })
-		self.inproc_learn_made(p as u32)
+		self.inproc_learn_made()
 		for l in p..<(p + 2) {
 			for i in 0..<self.inproc.occurs.len(l) {
 				let c = self.inproc.occurs.at(l, i) as i64
@@ -641,7 +686,7 @@ impl SvSat {
 	}
 
 	/// Logs the collected resolvents and puts them among the clauses.
-	fn inproc_learn_made(ref mut self, p: u32) {
+	fn inproc_learn_made(ref mut self) {
 		let mut from = 0
 		let mut r = 0
 		while r < self.inproc.made_of.len() && !self.refuted {
@@ -665,17 +710,8 @@ impl SvSat {
 				continue
 			}
 			let mut hints: Vec[u32] = []
-			for at in [c as i64, d as i64] {
-				for k in 0..<(self.arena[at] as i64) {
-					let l = self.arena[at + 3 + k]
-					if l / 2 != p / 2 && self.lit_value(l) < 0 {
-						let unit = self.unit[sv_sat_var(l)] as u32
-						if !hints.contains(unit) {
-							hints.push(unit)
-						}
-					}
-				}
-			}
+			self.inproc_unit_hints(c as i64, hints)
+			self.inproc_unit_hints(d as i64, hints)
 			hints.push(self.clause_id(c as i64))
 			hints.push(self.clause_id(d as i64))
 			let id = self.book.log.learn(kept, hints)
@@ -881,4 +917,39 @@ test "random queries keep their answers through many rounds" {
 		}
 	}
 	assert(sat > 9 && unsat > 9 && eliminated > 100)
+}
+
+test "a clause of the query is subsumed, and one strengthened to a unit" {
+	// x0 | x1; x0 | x1 | x4; x2 | x3; x2 | -x3; -x2 | x3 | x4.
+	let q = sv_sat_test_query(5, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(4)],
+		[sv_sat_test_pos(2), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(2), sv_sat_test_neg(3)],
+		[sv_sat_test_neg(2), sv_sat_test_pos(3), sv_sat_test_pos(4)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	s.inproc.elim = 0
+	s.inprocess()
+	assert(s.inproc.subsumed == 1 && s.inproc.strengthened == 1)
+	assert(s.holds(sv_sat_test_pos(2)))
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 5)
+}
+
+test "a learned clause that subsumes one of the query becomes one" {
+	// x0 | x1 | x2; x0 | x1 | x5; x0 | x1 | -x5; the last two give x0 | x1.
+	let q = sv_sat_test_query(6, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(2)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_pos(5)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(1), sv_sat_test_neg(5)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	s.inproc.elim = 0
+	let id = s.book.log.learn([sv_sat_test_pos(0), sv_sat_test_pos(1)], [1, 2])
+	s.add_clause([sv_sat_test_pos(0), sv_sat_test_pos(1)], id, 1, true)
+	s.inprocess()
+	assert(s.inproc.subsumed == 3 && s.inproc.promoted == 1)
+	assert(s.carried().len() == 0)
 }

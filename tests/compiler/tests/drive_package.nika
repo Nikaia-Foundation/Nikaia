@@ -81,13 +81,17 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 	).env(
 		"CARGO",
 		bench.cargo,
-	).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_COLLECT_WAIT", "0").run()
+	).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_COLLECT_WAIT", "0").env(
+		"NIKAIA_DRIVE_LOWER_SECONDS",
+		"3",
+	).run()
 	for line in out.stdout.split("\n") {
 		if line.starts_with("PACKAGE")
 			|| line.starts_with("QUEUE-")
 			|| line.starts_with("QUEUE regenerated")
 			|| line.starts_with("LOCAL RED ")
-			|| line.starts_with("LOCAL first ") {
+			|| line.starts_with("LOCAL first ")
+			|| line.starts_with("timed out in the batch") {
 			println(named(work, line))
 		}
 	}
@@ -113,7 +117,7 @@ fn main() throws {
 	}
 	// The check of the whole project (`nikaia check` and nothing more) gets a
 	// name, so a step can be counted and turned red by it.
-	let stub = "#!/bin/sh\n[ \"$(basename \"$0\") $*\" != \"nikaia check\" ] || set -- check-of-the-project\necho \"$(basename \"$0\") $*\" >> WORK/bin/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo work > \"$NIKAIA_WORK_LOG\"\ncase \"$*\" in *--std*) . WORK/bin/during ;; esac\n[ \"$*\" != build ] || . WORK/bin/built\nfor w in $(cat WORK/bin/killed); do case \"$*\" in *$w*) kill -KILL $$ ;; esac; done\nfor w in $(cat WORK/bin/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
+	let stub = "#!/bin/sh\n[ \"$(basename \"$0\") $*\" != \"nikaia check\" ] || set -- check-of-the-project\necho \"$(basename \"$0\") $*\" >> WORK/bin/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo work > \"$NIKAIA_WORK_LOG\"\ncase \"$*\" in *--std*) . WORK/bin/during ;; esac\n[ \"$1\" != lower ] || . WORK/bin/hang\n[ \"$*\" != build ] || . WORK/bin/built\nfor w in $(cat WORK/bin/killed); do case \"$*\" in *$w*) kill -KILL $$ ;; esac; done\nfor w in $(cat WORK/bin/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
 	fs::write("work/bin/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
 	fs::write(
 		"work/bin/cargo",
@@ -137,11 +141,11 @@ fn main() throws {
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
 	sh(
 		work,
-		f"touch bin/red bin/killed bin/during bin/built; echo true > bin/build; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
+		f"touch bin/red bin/killed bin/hang bin/during bin/built; echo true > bin/build; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
 	)
 	sh(
 		work,
-		"git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nscripts/drive.nika\\n' > .git/info/exclude; for f in crates/nikaia/src/check/a.rs docs/notes packages/logic/a packages/logic-sound/a packages/logic/competition/a packages/logic/rod/a assets/badges/a; do echo base > $f; done; echo old > tests/specification/EXPECTED.txt; touch tests/compiler/tests/kept.asserts tests/compiler/tests/kept.nika tests/compiler/tests/refused.nika tests/compiler/tests/refused.stderr; git add -A; git commit -q -m base",
+		"git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\n/target/\\nscripts/drive.nika\\n' > .git/info/exclude; for f in crates/nikaia/src/check/a.rs docs/notes packages/logic/a packages/logic-sound/a packages/logic/competition/a packages/logic/rod/a assets/badges/a; do echo base > $f; done; echo old > tests/specification/EXPECTED.txt; touch tests/compiler/tests/kept.asserts tests/compiler/tests/kept.nika tests/compiler/tests/refused.nika tests/compiler/tests/refused.stderr; git add -A; git commit -q -m base",
 	)
 	sh(
 		work,
@@ -218,7 +222,11 @@ fn main() throws {
 	package(bench, "a build leaves a new file", ["24.12", "two", "three"])
 	fs::write("work/bin/built", tmp, "")
 	sh(work, "git clean -q -f packages; echo false > bin/build")
-	package(bench, "nothing builds: the lanes merged before are tried too", ["24.12", "two", "three"])
+	package(
+		bench,
+		"nothing builds: the lanes merged before are tried too",
+		["24.12", "two", "three"],
+	)
 	sh(work, "echo true > bin/build")
 	package(bench, "merged by hand, the rest goes on", ["24.12", "two", "three"])
 	println(f"built: {sh(work, "grep -c '^nikaia build$' bin/ran || true")} packages, the expected output: {sh(work, "cat tests/specification/EXPECTED.txt")}")
@@ -230,7 +238,11 @@ fn main() throws {
 		work,
 		f"{lane}; lane nine docs/nikaia.unproved 'overflow 9\nindex 2'; lane ten docs/nikaia.unproved 'overflow 5\nindex 4'",
 	)
-	package(bench, "a conflict in a ledger of unproved checks", ["--no-push", "24.12-9", "nine", "ten"])
+	package(
+		bench,
+		"a conflict in a ledger of unproved checks",
+		["--no-push", "24.12-9", "nine", "ten"],
+	)
 	println(sh(work, "cat docs/nikaia.unproved; git checkout -q -B package origin/develop"))
 
 	// Scripts, their tests and documents: develop's green answers for the rest.
@@ -269,4 +281,61 @@ fn main() throws {
 		f"{lane}; {mark}; for l in seven eight; do lane $l docs/$l $l; done; git fetch -q origin; mark seven; GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' mark eight",
 	)
 	package(bench, "collect: three held, one new, one old", ["--no-push", "--collect", "24.12-4"])
+
+	// A check whose process ends in the middle (the first line of the notes of
+	// its green steps ends with its pid): on the same commit the next call runs
+	// what was left, on another one every step.
+	let stop = "kill -KILL $(sed -n '1s/.* //p' target/package/green)\n"
+	sh(
+		work,
+		"git checkout -q -B package origin/develop; echo stop > docs/stop; git add -A; git commit -q -m stop",
+	)
+	fs::write("work/bin/during", tmp, stop.clone())
+	package(bench, "stopped in the tests of std", ["--no-push", "24.12-5"])
+	fs::write("work/bin/during", tmp, "")
+	package(bench, "the same commit: what was left", ["--no-push", "24.12-5"])
+	// The driver runs these side by side, as many as the machine's memory
+	// holds, so the order they note themselves in says nothing: each run of
+	// them is listed sorted.
+	let aside = "/ledgers[.]nika -- --check|unproved[.]nika|--exclude nikaia|logic-sound|workgate|perfgate|clippy -q --all-targets -j|wasm32/"
+	let sorted = f"awk '{aside} {{ print | \"LC_ALL=C sort\"; next }} {{ close(\"LC_ALL=C sort\"); print; fflush() }}'"
+	println(sh(
+		work,
+		f"sed \"s|'[^']*/|'|g; s| --allow.*||; s| --exe .*||; s|-j [0-9]*|-j N|\" bin/ran | {sorted}; ls target/package",
+	))
+	sh(work, "echo more >> docs/stop; git commit -q -am 'stop again'")
+	fs::write("work/bin/during", tmp, stop.clone())
+	package(bench, "stopped again", ["--no-push", "24.12-5"])
+	fs::write("work/bin/during", tmp, "")
+	sh(work, "echo else >> docs/stop; git commit -q -am 'another commit'")
+	package(bench, "another commit: every step", ["--no-push", "24.12-5"])
+
+	// `nikaia lower` of a program that hangs in the batch and not alone, then of
+	// one that hangs both times.
+	sh(work, "echo slow > docs/stop; git commit -q -am slow")
+	fs::write(
+		"work/bin/hang",
+		tmp,
+		f"[ $2 != kept.nika ] || [ -e {work}/bin/hung ] || {{ touch {work}/bin/hung; exec tail -f /dev/null; }}\n",
+	)
+	package(bench, "a program too slow in the batch", ["--no-push", "24.12-6"])
+	println(f"lowered first: {sh(work, "grep '^nikaia lower' bin/ran | head -n 1")}")
+	sh(work, "echo hangs > docs/stop; git commit -q -am hangs")
+	fs::write("work/bin/hang", tmp, "[ $2 != kept.nika ] || exec tail -f /dev/null\n")
+	package(bench, "a program that hangs alone too", ["--no-push", "24.12-6"])
+
+	// What the builds of a project left that HEAD holds no more, unknown to
+	// `.gitignore`: no change of the tree, also where a stop is gone on from. A
+	// file beside its `target/` is one.
+	fs::write("work/bin/hang", tmp, "")
+	sh(
+		work,
+		"echo left > docs/stop; git commit -q -am left; mkdir -p tests/gone/target/fast; touch tests/gone/target/fast/built",
+	)
+	fs::write("work/bin/during", tmp, stop)
+	package(bench, "a removed project's target/ is there, stopped", ["--no-push", "24.12-7"])
+	fs::write("work/bin/during", tmp, "")
+	package(bench, "the same commit: what was left", ["--no-push", "24.12-7"])
+	sh(work, "touch tests/gone/nikaia.lock; echo more >> docs/stop; git commit -q -am 'left more'")
+	package(bench, "a file beside that target/", ["--no-push", "24.12-7"])
 }
