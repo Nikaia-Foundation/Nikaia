@@ -262,6 +262,7 @@ pub fn sv_dimacs_line_set(
 		SV_VIVIFY_GIVEN,
 		SV_SWEEP_EFFORT,
 		SV_SUBST_EFFORT,
+		SV_BACKBONE_EFFORT,
 		stats,
 	)
 }
@@ -287,6 +288,7 @@ fn sv_dimacs_file_line(
 	vivify_irr: i64,
 	sweep: i64,
 	subst: i64,
+	backbone: i64,
 	stats: bool,
 ) -> String {
 	let mut query = sv_stream_query([], [])
@@ -315,6 +317,7 @@ fn sv_dimacs_file_line(
 	s.inproc.vivify.learned = vivify
 	s.inproc.vivify.given = vivify_irr
 	s.inproc.sweep.effort = sweep
+	s.inproc.backbone.effort = backbone
 	s.inproc.subst.effort = subst
 	if keep > 0 && rich {
 		s.book.log.stream_rich(query, keep)
@@ -383,6 +386,11 @@ fn sv_dimacs_file_line(
 			let b = ref s.inproc.subst
 			out = out
 				+ f"; substitution rounds {b.rounds}, literals substituted {b.merged}, failed roots {b.failed}, units by substitution {b.units}, substitution ticks {b.ticks}"
+		}
+		if s.inproc.backbone.calls > 0 {
+			let b = ref s.inproc.backbone
+			out = out
+				+ f"; backbone rounds {b.rounds}, literals probed {b.probes}, failed literals {b.failed}, implied by them {b.implied}, backbone ticks {b.ticks}"
 		}
 		if s.inproc.eliminated > 0 {
 			out = out

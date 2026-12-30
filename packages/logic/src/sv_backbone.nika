@@ -1,0 +1,405 @@
+// packages/logic/src/sv_backbone.nika
+//
+// **Failed literals of the binary clauses** (#4439), a step of the
+// inprocessing round (`sv_inproc.nika`): a literal is assumed and what it
+// implies through clauses of two literals is followed. Where that ends in a
+// conflict, a literal that all paths to it go through is false for good. kissat
+// calls the units found so the backbone of the binary clauses.
+//
+// * **The probes.** Every open variable gives two candidates. A round assumes
+//   one after the other and does not undo what went well: a candidate that is
+//   true by then implies nothing new and is out for good, one that is false
+//   waits for the next round. So a round costs about as much as one pass over
+//   the binary clauses, not one pass for each literal.
+// * **A conflict** undoes its probe alone. The first literal, counted from the
+//   conflict, that both sides of it come from is the failed one; its negation
+//   stands for the rest of the round.
+// * **A round's end** undoes everything, makes the new units and propagates
+//   them through all clauses.
+// * **How long.** `effort` per mille of the ticks a step of the round may
+//   spend (`inproc_budget`), and 100 rounds times the calls so far, at most
+//   1000. A candidate left when that ends is first in line the next time.
+// * **When.** After each substitution (`sv_substitute.nika`): before
+//   vivification, and after sweeping.
+// * **The log.** The unit's hints are the binary clauses between the failed
+//   literal and the conflict. All of them lie in the failed probe's own part of
+//   the trail: what earlier probes made true is closed under the binary
+//   clauses, or they would have implied the literal themselves.
+// * **XORs and constraints.** Only clauses are read and only units are made,
+//   which the rows see as any other unit.
+//
+// Follows `src/backbone.c` and the order of `src/probe.c` of kissat 4.0.5,
+// commit 33c079a734, Copyright (c) 2021-2026 Armin Biere, University of
+// Freiburg, and others, MIT licence (`packages/logic/NOTICE`). The other
+// program at hand, Tactix, probes the binary clauses in the same way
+// (`src/rules/backbone/backbone.cpp`), so nothing spoke against kissat's form.
+// What our data makes different:
+//
+// * The trail is one of its own, not the search's, whose entries carry the
+//   propagation of XORs and constraints; the values are the search's.
+// * The clause that implied a literal is kept beside it, for our checker wants
+//   the hints of every unit.
+// * The effort is a share of the propagations, for the search counts no ticks.
+
+/// The knob of the backbone, its counters and what it works on.
+pub struct SvBackbone {
+	/// The ticks it may spend, per mille of those a step of the round may;
+	/// `0` for not at all.
+	pub effort: i64,
+	/// Calls, rounds, literals assumed, units found, and literals the
+	/// propagation of these made true beside them.
+	pub calls: i64,
+	pub rounds: i64,
+	pub probes: i64,
+	pub failed: i64,
+	pub implied: i64,
+	/// What the propagations read.
+	pub ticks: i64,
+	/// Per literal, whether it is a candidate the last call left.
+	left: Vec[bool],
+	/// The literals true for the time of a round, how many of them are
+	/// propagated, and per variable why it is: `0` not by this step, `1`
+	/// assumed or failed, else the clause as the search keeps it
+	/// (`sv_two_reason`).
+	trail: Vec[u32],
+	head: i64,
+	why: Vec[i64],
+}
+
+/// The effort of the backbone, per mille; kissat's `backboneeffort` is 20. Off
+/// until it is measured (#4439).
+pub comptime SV_BACKBONE_EFFORT: i64 = 0
+
+/// kissat's `backbonerounds` and `backbonemaxrounds`.
+comptime SV_BACKBONE_ROUNDS: i64 = 100
+comptime SV_BACKBONE_ROUNDS_MOST: i64 = 1000
+
+/// The backbone with the effort it has where none is given.
+fn sv_backbone() -> SvBackbone {
+	return SvBackbone {
+		effort: SV_BACKBONE_EFFORT,
+		calls: 0,
+		rounds: 0,
+		probes: 0,
+		failed: 0,
+		implied: 0,
+		ticks: 0,
+		left: [],
+		trail: [],
+		head: 0,
+		why: [],
+	}
+}
+
+impl SvSat {
+	/// Finds failed literals, at level zero with the trail propagated and the
+	/// binary clauses in their lists.
+	fn backbone(ref mut self) {
+		if self.refuted || self.book.log.over() {
+			return
+		}
+		let nvars = self.var_count()
+		self.inproc_reserve(nvars)
+		while self.inproc.backbone.why.len() < nvars {
+			self.inproc.backbone.why.push(0)
+			self.inproc.backbone.left.push(false)
+			self.inproc.backbone.left.push(false)
+		}
+		self.inproc.backbone.calls += 1
+		let limit = self.inproc.backbone.ticks
+			+ self.inproc_budget() * self.inproc.backbone.effort / 1000
+		let calls = self.inproc.backbone.calls * SV_BACKBONE_ROUNDS
+		let most = if calls > SV_BACKBONE_ROUNDS_MOST { SV_BACKBONE_ROUNDS_MOST } else { calls }
+		let mut probes = self.backbone_candidates()
+		let mut round = 0
+		while round < most && probes.len() > 0 && self.inproc.backbone.ticks <= limit
+			&& !self.book.log.over() {
+			round += 1
+			self.inproc.backbone.rounds += 1
+			self.backbone_round(probes, limit)
+			if self.refuted {
+				return
+			}
+		}
+		self.backbone_keep(probes)
+	}
+
+	/// The literals to assume: those the last call left, then the others.
+	fn backbone_candidates(ref self) -> Vec[u32] {
+		let mut probes: Vec[u32] = []
+		for left in [true, false] {
+			for l in 0..<self.value.len() {
+				if self.inproc.backbone.left[l] == left && self.sweep_active(l / 2) {
+					probes.push(l as u32)
+				}
+			}
+		}
+		return probes
+	}
+
+	/// Marks the candidates that remain for the next call, unless some of them
+	/// are marked from an earlier one: those go first then.
+	fn backbone_keep(ref mut self, probes: ref Vec[u32]) {
+		for l in probes {
+			if self.inproc.backbone.left[l as i64] && self.sweep_active(sv_sat_var(l)) {
+				return
+			}
+		}
+		for l in probes {
+			if self.sweep_active(sv_sat_var(l)) {
+				self.inproc.backbone.left[l as i64] = true
+			}
+		}
+	}
+
+	/// Assumes the literals of `probes` one after the other, keeps there those
+	/// to try again, and makes the units found.
+	fn backbone_round(ref mut self, mut probes: Vec[u32], limit: i64) {
+		let mut units: Vec[(u32, u32)] = []
+		let mut broken = false
+		let mut kept = 0
+		let mut at = 0
+		while at < probes.len() && !broken {
+			let probe = probes[at]
+			let value = self.lit_value(probe)
+			if value == 0 && self.inproc.backbone.ticks > limit {
+				break
+			}
+			at += 1
+			if value > 0 {
+				self.inproc.backbone.left[probe as i64] = false
+				continue
+			}
+			if value < 0 {
+				// False for good, or for this round only.
+				if self.inproc.backbone.why[sv_sat_var(probe)] != 0 {
+					probes[kept] = probe
+					kept += 1
+				}
+				continue
+			}
+			let saved = self.inproc.backbone.trail.len()
+			self.inproc.backbone.probes += 1
+			self.backbone_assume(probe)
+			let conflict = self.backbone_propagate()
+			if conflict < 0 {
+				probes[kept] = probe
+				kept += 1
+				continue
+			}
+			self.inproc.backbone.failed += 1
+			let (l, id) = self.backbone_analyze(conflict)
+			self.backbone_undo(saved)
+			units.push((l, id))
+			self.backbone_assume(l)
+			// Both values of a literal fail: the unit alone refutes the query.
+			broken = self.backbone_propagate() >= 0
+		}
+		while at < probes.len() {
+			probes[kept] = probes[at]
+			kept += 1
+			at += 1
+		}
+		probes.truncate(kept)
+		if !broken {
+			kept = 0
+			for i in 0..<probes.len() {
+				let probe = probes[i]
+				if self.lit_value(probe) > 0 {
+					self.inproc.backbone.left[probe as i64] = false
+				} else {
+					probes[kept] = probe
+					kept += 1
+				}
+			}
+			probes.truncate(kept)
+		}
+		self.backbone_undo(0)
+		if units.len() == 0 {
+			return
+		}
+		let before = self.trail.len()
+		if broken {
+			let (l, id) = units[units.len() - 1]
+			self.assign_unit(l, id)
+		} else {
+			for (l, id) in units {
+				self.assign_unit(l, id)
+			}
+		}
+		self.inproc_settle()
+		self.inproc.backbone.implied += self.trail.len() - before - units.len()
+	}
+
+	/// Makes `l` true for the time of the round, by no clause.
+	fn backbone_assume(ref mut self, l: u32) {
+		self.set_value(sv_sat_var(l), l % 2 == 0)
+		self.inproc.backbone.why[sv_sat_var(l)] = 1
+		self.inproc.backbone.trail.push(l)
+	}
+
+	/// Opens the literals of the trail from place `to` on.
+	fn backbone_undo(ref mut self, to: i64) {
+		for i in to..<self.inproc.backbone.trail.len() {
+			let l = self.inproc.backbone.trail[i] as i64
+			self.value[l] = 1
+			self.value[l ^ 1] = 1
+			self.inproc.backbone.why[l / 2] = 0
+		}
+		self.inproc.backbone.trail.truncate(to)
+		self.inproc.backbone.head = to
+	}
+
+	/// Follows the binary clauses from the trail's new literals; the place among
+	/// their items of a clause that is false, in the list of the literal at
+	/// `head`, or `-1`.
+	fn backbone_propagate(ref mut self) -> i64 {
+		while self.inproc.backbone.head < self.inproc.backbone.trail.len() {
+			let f = self.inproc.backbone.trail[self.inproc.backbone.head] ^ 1
+			let n = self.binaries.len(f as i64)
+			let from = self.binaries.start(f as i64)
+			let mut i = 0
+			while i < n {
+				let w = self.binaries.items[from + i]
+				i += 1
+				let value = self.value[w.blocker as i64]
+				if value > 1 {
+					continue
+				}
+				if value == 0 {
+					self.inproc.backbone.ticks += sv_list_ticks(i)
+					return from + i - 1
+				}
+				self.backbone_assume(w.blocker)
+				self.inproc.backbone.why[sv_sat_var(w.blocker)] = sv_two_reason(f, w.clause)
+			}
+			self.inproc.backbone.ticks += sv_list_ticks(n)
+			self.inproc.backbone.head += 1
+		}
+		return -1
+	}
+
+	/// The negation of the literal that both sides of the conflict at item `at`
+	/// come from, the nearest such one, and the log entry of its unit clause.
+	fn backbone_analyze(ref mut self, at: i64) -> (u32, u32) {
+		let last = self.binaries.items[at]
+		let mut hints: Vec[u32] = [last.clause >> 1]
+		let mut met: Vec[u32] = [
+			self.inproc.backbone.trail[self.inproc.backbone.head],
+			last.blocker ^ 1,
+		]
+		for l in met {
+			self.inproc.marked[l as i64] = true
+		}
+		let mut failed: u32 = 0
+		let mut i = self.inproc.backbone.trail.len()
+		while i > 0 {
+			i -= 1
+			let l = self.inproc.backbone.trail[i]
+			if !self.inproc.marked[l as i64] {
+				continue
+			}
+			let why = self.inproc.backbone.why[sv_sat_var(l)]
+			hints.push(sv_two_id(why))
+			let from = sv_two_other(why) ^ 1
+			if self.inproc.marked[from as i64] {
+				failed = from
+				break
+			}
+			self.inproc.marked[from as i64] = true
+			met.push(from)
+		}
+		for l in met {
+			self.inproc.marked[l as i64] = false
+		}
+		// From the failed literal on, each clause has one open literal.
+		hints.reverse()
+		let id = self.book.log.learn([failed ^ 1], hints)
+		self.stats.learned += 1
+		return (failed ^ 1, id)
+	}
+}
+
+/// A search over `q` whose rounds find failed literals and do nothing else.
+fn sv_backbone_test(q: ref SvQuery) -> SvSat? {
+	let mut s = sv_sat_of(q) ?? return null
+	s.inproc.elim = 0
+	s.inproc.subsume = false
+	s.inproc.backbone.effort = 1000
+	return s
+}
+
+test "the literal both sides of a conflict come from is false" {
+	// x0 -> x1 -> x2, x3; x2 -> x4; x3 -> -x4: x1 fails, and x0 with it.
+	let q = sv_sat_test_query(6, [[1, 2], [3, 4], [3, 6], [5, 8], [7, 9], [2, 10], [0, 10, 11]])
+	let mut s = sv_backbone_test(q) ?? return
+	s.inprocess()
+	assert(s.inproc.backbone.failed == 1 && s.holds(3) && s.holds(1) && s.holds(10))
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 7)
+}
+
+test "a literal that fails both ways refutes the query" {
+	let q = sv_sat_test_query(3, [[0, 2], [0, 3], [1, 4], [1, 5]])
+	let mut s = sv_backbone_test(q) ?? return
+	s.inprocess()
+	assert(s.refuted)
+	let checked = sv_check(q, s.book.log.steps)
+	assert(checked.ok)
+}
+
+test "random queries keep their answers through rounds that find failed literals" {
+	let mut sat = 0
+	let mut unsat = 0
+	let mut found = 0
+	for seed in 1..<41 {
+		// The large ones reach rounds in the search, with learned clauses.
+		let large = seed % 2 == 1
+		let mut q = if large { sv_sat_test_random3(150, 560, seed) } else {
+			sv_sat_test_random3(60, 170, seed)
+		}
+		// Rings of three literals, and a literal that implies another one and
+		// its negation.
+		for i in 0..<6 {
+			let a = (i * 10) as u32
+			q.clauses.push([a, a + 5])
+			q.clauses.push([a + 4, a + 9])
+			q.clauses.push([a + 8, a + 1])
+		}
+		for i in 0..<3 {
+			let a = (i * 30 + 6) as u32
+			q.clauses.push([a, a + 6])
+			q.clauses.push([a, a + 7])
+		}
+		if seed % 3 == 0 {
+			q.xors.push(SvXor { vars: [0, 2, 31, 59], odd: true })
+		}
+		let mut s = sv_sat_xor_with(q, if seed % 4 < 2 { 300 } else { 0 }, 5) ?? return
+		s.inproc.first = 1
+		s.inproc.step = 1
+		s.inproc.backbone.effort = 1000
+		s.inproc.subst.effort = if seed % 8 < 4 { 10 } else { 0 }
+		s.inproc.sweep.effort = if seed % 4 == 0 { 100 } else { 0 }
+		s.inproc.elim = if seed % 5 == 0 { 0 } else { 2 }
+		s.inproc.subsume = seed % 7 != 0
+		for _ in 0..<(seed % 3) {
+			if !s.refuted {
+				s.inprocess()
+			}
+		}
+		let answer = s.solve(100000)
+		found += s.inproc.backbone.failed
+		if answer == SvSatAnswer::Sat {
+			sat += 1
+			assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+			assert(s.xor_model_holds(q.xors))
+		} else {
+			assert(answer == SvSatAnswer::Unsat)
+			unsat += 1
+			let v = sv_check(q, s.book.log.steps)
+			assert(v.ok)
+		}
+	}
+	assert(sat > 5 && unsat > 5 && found > 40)
+}

@@ -16,6 +16,8 @@
 // * **Equal literals** that the binary clauses show are substituted before
 //   vivification and again after sweeping (`sv_substitute.nika`), where that
 //   is on.
+// * **Failed literals** of the binary clauses are found after each of these
+//   substitutions (`sv_backbone.nika`), where that is on.
 // * **Sweeping** (`sv_sweep.nika`) finds units and equal literals with a small
 //   solver, where it is on.
 // * **Elimination** of a variable `v` by clause distribution: the clauses
@@ -69,6 +71,9 @@ pub struct SvInproc {
 	/// clauses that let a literal take another's place, for it and sweeping.
 	pub subst: SvSubst,
 	merge: SvMerge,
+	/// Failed literals: its knob, what it did, what it works on
+	/// (`sv_backbone.nika`).
+	pub backbone: SvBackbone,
 	/// Whether rounds subsume and strengthen clauses (`sv_subsume.nika`),
 	/// and the most glue of a learned clause that takes part.
 	pub subsume: bool,
@@ -321,7 +326,8 @@ fn sv_inproc() -> SvInproc {
 		vivify: sv_vivify(),
 		sweep: sv_sweep(),
 		subst: sv_subst(),
-		merge: SvMerge { into: [], by: [] },
+		merge: SvMerge { into: [], by: [], units: 0 },
+		backbone: sv_backbone(),
 		subsume: true,
 		sub_glue: 6,
 		seen: -1,
@@ -453,15 +459,19 @@ impl SvSat {
 
 	/// Whether a round runs the steps that read the binary clauses alone.
 	fn inproc_probes(ref self) -> bool {
-		return self.inproc.subst.effort > 0
+		return self.inproc.subst.effort > 0 || self.inproc.backbone.effort > 0
 	}
 
 	/// Those steps, with the binary clauses in their lists. What they propagate
 	/// is not the search's.
 	fn inproc_probe(ref mut self) {
 		let base = self.stats.propagations
+		self.merge_units()
 		if self.inproc.subst.effort > 0 {
 			self.substitute()
+		}
+		if self.inproc.backbone.effort > 0 && !self.refuted {
+			self.backbone()
 		}
 		self.stats.propagations = base
 	}

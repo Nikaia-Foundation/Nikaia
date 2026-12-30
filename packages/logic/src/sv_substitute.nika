@@ -36,7 +36,8 @@
 //   runs no round at all (`inproc_due`). An eliminated variable is in no clause
 //   here.
 //
-// Follows `src/substitute.c` and the order of `src/probe.c` of kissat 4.0.5,
+// Follows `src/substitute.c`, `src/collect.c` for the false literals and the
+// order of `src/probe.c` of kissat 4.0.5,
 // commit 33c079a734, Copyright (c) 2021-2026 Armin Biere, University of
 // Freiburg, and others, and for the proof
 // `src/rules/substitute/substitute.cpp` of Tactix, commit
@@ -49,8 +50,10 @@
 // * The binary clauses lie in lists of their own while the search runs. The
 //   components are read from these, and the clauses are rewritten where all of
 //   them stand in the arena (`unfold_binaries`), in one pass for both kinds.
-// * A clause that names no replaced variable is left as it is, false literals
-//   included; dropping satisfied clauses is a step of its own here.
+// * False literals leave the clauses before the search for the components,
+//   where units came since the last time (`merge_units`): a clause with two
+//   open literals left is one of the implications. kissat does this whenever it
+//   collects its garbage (`collect.c`); our search does not.
 // * The sequence of passes runs once in a round of ours, not up to twice
 //   (`proberounds`), and the effort is a share of the propagations, for the
 //   search counts no ticks.
@@ -62,6 +65,8 @@ pub struct SvMerge {
 	into: Vec[u32],
 	/// The log entry of the clause that says that the literal implies that one.
 	by: Vec[u32],
+	/// The units there were when `merge_units` last went over the clauses.
+	units: i64,
 }
 
 /// Substitution's knob, its counters and what it keeps.
@@ -209,17 +214,58 @@ impl SvMerge {
 }
 
 impl SvSat {
+	/// Takes the false literals out of the clauses and deletes those that hold,
+	/// where units came since the last time; at level zero with the trail
+	/// propagated and the binary clauses in their lists.
+	fn merge_units(ref mut self) {
+		if self.trail.len() == self.inproc.merge.units || self.book.log.over() {
+			return
+		}
+		self.inproc.merge.begin(self.var_count())
+		self.inproc_reserve(self.var_count())
+		self.inproc.merge.units = self.trail.len()
+		self.unfold_binaries()
+		self.merge_clauses()
+		self.rewatch()
+	}
+
+	/// Writes every clause of the arena anew that `merge_clause` changes.
+	fn merge_clauses(ref mut self) {
+		let end = self.arena.len()
+		let mut c: i64 = 0
+		while c < end && !self.refuted {
+			if (self.arena[c + 1] & 2) == 0 && self.merge_clause(c) != c {
+				self.inproc_retry(c)
+				self.inproc_delete(c)
+			}
+			c += self.arena[c] as i64 + 3
+		}
+	}
+
+	/// Whether clause `c` names a literal that is replaced or has a value.
+	fn merge_changes(ref self, c: i64) -> bool {
+		for k in 0..<(self.arena[c] as i64) {
+			let l = self.arena[c + 3 + k]
+			if self.inproc.merge.into[l as i64] != l || self.lit_value(l) != 0 {
+				return true
+			}
+		}
+		return false
+	}
+
 	/// The clause that clause `c` becomes with the literals of `merge` in their
-	/// places: `c` where it names none that is replaced, a new one, or `-1` where
-	/// it holds, is a unit now or is empty. `c` itself stays for the caller to
-	/// delete.
+	/// places and without the false ones: `c` where that changes nothing, a new
+	/// one, or `-1` where it holds, is a unit now or is empty. `c` itself stays
+	/// for the caller to delete.
 	fn merge_clause(ref mut self, c: i64) -> i64 {
+		if !self.merge_changes(c) {
+			return c
+		}
 		let size = self.arena[c] as i64
 		let info = self.arena[c + 1]
 		let mut hints: Vec[u32] = []
 		let mut kept: Vec[u32] = []
 		let mut holds = false
-		let mut named = false
 		// The literals that take a place first, then the others.
 		for first in [true, false] {
 			for k in 0..<size {
@@ -228,7 +274,6 @@ impl SvSat {
 				if (r != l) != first {
 					continue
 				}
-				named = named || first
 				if self.lit_value(l) > 0 || self.lit_value(r) > 0
 					|| self.inproc.marked[(r ^ 1) as i64] {
 					holds = true
@@ -243,9 +288,6 @@ impl SvSat {
 						kept.push(r)
 					}
 				}
-			}
-			if !named {
-				return c
 			}
 		}
 		for l in kept {
@@ -346,16 +388,8 @@ impl SvSat {
 			return 0
 		}
 		self.unfold_binaries()
-		let end = self.arena.len()
 		let trail = self.trail.len()
-		let mut c: i64 = 0
-		while c < end && !self.refuted {
-			if (self.arena[c + 1] & 2) == 0 && self.merge_clause(c) != c {
-				self.inproc_retry(c)
-				self.inproc_delete(c)
-			}
-			c += self.arena[c] as i64 + 3
-		}
+		self.merge_clauses()
 		self.inproc.subst.units += self.trail.len() - trail
 		let merged = self.subst_remove()
 		self.rewatch()
@@ -597,6 +631,18 @@ test "a ring through a literal and its negation refutes the query" {
 	assert(s.refuted)
 	let checked = sv_check(q, s.book.log.steps)
 	assert(checked.ok)
+}
+
+test "clauses that units leave two literals tie variables" {
+	// x0 fails; without it, the last two say that x1 and x2 are equal, which
+	// the round's second substitution takes up.
+	let q = sv_sat_test_query(4, [[1, 6], [1, 7], [0, 3, 4], [0, 2, 5]])
+	let mut s = sv_subst_test(q) ?? return
+	s.inprocess()
+	assert(s.holds(1) && s.inproc.subst.merged == 1 && s.inproc.gone[2])
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 4)
 }
 
 test "random queries keep their answers through rounds that substitute" {
