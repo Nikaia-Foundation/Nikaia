@@ -54,6 +54,12 @@
 //   resolved on in the order they were assigned, then the conflict - each
 //   unit in turn when the clause is assumed false (LRAT).
 //
+// The target and the best phases and the order of the rephasings follow
+// `src/rephase.c` and `src/restart.c` of kissat 4.0.5, commit 33c079a734,
+// Copyright (c) 2021-2026 Armin Biere, University of Freiburg, and others, MIT
+// licence (`NOTICE`, #6315). kissat's variables are true at first, ours false,
+// but the third rephasing sets all false and the sixth all true, as there.
+//
 // Integers only: activities are `i64`, rescaled before they reach `2^60`.
 
 use std::collections
@@ -276,8 +282,8 @@ pub struct SvSat {
 	phase: Vec[bool],
 	/// The target phases, the assignment of the longest conflict-free trail
 	/// since the last rephasing or the start of the stable mode, over
-	/// restarts, and the best phases, that since the last rephasing; the
-	/// lengths of these trails. Kept in the stable mode only.
+	/// restarts, and the best phases, that since a rephasing last took
+	/// them; the lengths of these trails. Kept in the stable mode only.
 	target: Vec[bool],
 	best: Vec[bool],
 	target_len: i64,
@@ -1859,34 +1865,30 @@ impl SvSat {
 		}
 	}
 
-	/// Resets the saved phases, cycling original (all false), inverted
-	/// (all true), best, walk (the local walk, `sv_probsat.nika`), flipped
-	/// (each saved phase negated), best, walk; without the walk, original,
-	/// inverted, best, flipped, best. The targets start from them, the
-	/// target and the best trail anew.
+	/// Resets the saved phases in kissat's order (`rephase_schedule`): the
+	/// best phases, the local walk (`sv_probsat.nika`), all false, the best
+	/// phases, the walk, all true, then again. Without a walk
+	/// (`walk.effort` 0) its steps keep the saved phases, as kissat's do
+	/// where its walk returns at once. The targets start from the phases set
+	/// and their trail anew; the best trail starts anew only once the best
+	/// phases were taken, so what comes between adds to it.
 	fn rephase(ref mut self) sync {
-		let cycle: Vec[scalar] = if self.walk.effort > 0 {
-			['O', 'I', 'B', 'W', 'F', 'B', 'W']
-		} else {
-			['O', 'I', 'B', 'F', 'B']
-		}
-		let kind = cycle[self.stats.rephases % cycle.len()]
-		if kind == 'W' {
+		let order: Vec[scalar] = ['B', 'W', 'F', 'B', 'W', 'T']
+		let kind = order[self.stats.rephases % order.len()]
+		if kind == 'W' && self.walk.effort > 0 {
 			self.probsat_walk()
 		}
 		for v in 0..<self.phase.len() {
-			let p = if kind == 'O' { false } else if kind == 'I' { true } else if kind == 'F' {
-				!self.phase[v]
-			} else if kind == 'B' {
-				self.best[v]
-			} else {
-				self.phase[v]
+			let p = if kind == 'B' { self.best[v] } else if kind == 'W' { self.phase[v] } else {
+				kind == 'T'
 			}
 			self.phase[v] = p
 			self.target[v] = p
 		}
 		self.target_len = 0
-		self.best_len = 0
+		if kind == 'B' {
+			self.best_len = 0
+		}
 		self.stats.rephases += 1
 		self.next_rephase = self.stats.conflicts + self.rephase_int * (self.stats.rephases + 1)
 	}
@@ -2751,23 +2753,26 @@ test "a restart of the stable mode keeps the target phases" {
 	assert(s.target_len == 42 && !s.target.contains(false))
 }
 
-// The phases `n` rephasings set, one text each, `?` where the target is
-// another.
+// The phases `n` rephasings set and the length of the best trail after each,
+// which is 3 before it; `?` where the target is another phase or its trail's
+// length is kept.
 fn sv_sat_test_rephase(mut s: SvSat, n: i64) -> String {
 	let mut seen: Vec[String] = []
 	for _ in 0..<n {
+		s.best_len = 3
+		s.target_len = 2
 		s.rephase()
 		let mut text = ""
 		for v in 0..<4 {
 			let p = s.phase[v]
-			text = text + if s.target[v] != p { "?" } else if p { "1" } else { "0" }
+			text = text + if s.target[v] != p || s.target_len != 0 { "?" } else if p { "1" } else { "0" }
 		}
-		seen.push(text)
+		seen.push(f"{text}/{s.best_len}")
 	}
 	return seen.join(" ")
 }
 
-test "rephasing cycles original, inverted, best, walk, flipped, best, walk" {
+test "rephasing cycles best, walk, all false, best, walk, all true" {
 	// The best phases 1010 leave -x0 | -x2 | x1 false; the walk mends it.
 	let q = sv_sat_test_query(4, [
 		[sv_sat_test_neg(0), sv_sat_test_neg(2), sv_sat_test_pos(1)],
@@ -2780,17 +2785,17 @@ test "rephasing cycles original, inverted, best, walk, flipped, best, walk" {
 	s.walk.effort = 50
 	s.best = [true, false, true, false]
 	s.phase = [true, true, false, false]
-	let seen = sv_sat_test_rephase(s, 8)
-	assert(seen == "0000 1111 1010 1110 0001 1010 1110 0000")
-	assert(s.stats.rephases == 8 && s.next_rephase == 9000 && s.walk.walks == 2)
+	let seen = sv_sat_test_rephase(s, 7)
+	assert(seen == "1010/0 1110/3 0000/3 1010/0 1110/3 1111/3 1010/0")
+	assert(s.stats.rephases == 7 && s.next_rephase == 8000 && s.walk.walks == 2)
 }
 
-test "rephasing without the walk cycles original, inverted, best, flipped, best" {
+test "rephasing without the walk keeps the saved phases at the walk's steps" {
 	let q = sv_sat_test_query(4, [])
 	let mut s = sv_sat_of(q) ?? return
 	s.best = [true, false, true, false]
 	s.phase = [true, true, false, false]
-	let seen = sv_sat_test_rephase(s, 5)
-	assert(seen == "0000 1111 1010 0101 1010")
-	assert(s.stats.rephases == 5 && s.next_rephase == 6000 && s.walk.walks == 0)
+	let seen = sv_sat_test_rephase(s, 7)
+	assert(seen == "1010/0 1010/3 0000/3 1010/0 1010/3 1111/3 1010/0")
+	assert(s.stats.rephases == 7 && s.next_rephase == 8000 && s.walk.walks == 0)
 }

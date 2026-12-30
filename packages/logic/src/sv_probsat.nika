@@ -24,7 +24,7 @@
 /// The walk: its knobs, what it did, and its lists while one runs.
 pub struct SvProbsat {
 	/// The steps of a walk per mille of the search's propagations; `0`
-	/// leaves the walk out of the rephasing cycle.
+	/// lets the rephasing keep the saved phases where a walk is due.
 	pub effort: i64,
 	/// The propagations a walk may always count on.
 	pub floor: i64,
