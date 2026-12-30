@@ -191,6 +191,268 @@ pub fn frames(input: &[u8], boundary: &[u8], pieces: i64) -> Vec<(i64, i64)> {
     found
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn cut_short(rest: &[u8]) -> bool {
+    if rest.is_empty() { return false; }
+    let first = *unsafe { nikaia_std::proven::read(&rest, (0) as usize) };
+    if (rest.len() as i64) >= width_of(first) { return false; }
+    if rest.len() < 2 { return true; }
+    let low: u8 = match first {
+        224 => 160,
+        240 => 144,
+        _ => 128,
+    };
+    let high: u8 = match first {
+        237 => 159,
+        244 => 143,
+        _ => 191,
+    };
+    if *unsafe { nikaia_std::proven::read(&rest, (1) as usize) } < low || *unsafe { nikaia_std::proven::read(&rest, (1) as usize) } > high { return false; }
+    rest.len() < 3 || *unsafe { nikaia_std::proven::read(&rest, (2) as usize) } >= 128 && *unsafe { nikaia_std::proven::read(&rest, (2) as usize) } <= 191
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn class_text<'r>(b: &'r [u8], class: &AsciiClass<'_>) -> &'r str {
+    let n = class.run(&b);
+    match unsafe { nikaia_std::proven::cut(&b, (0) as usize, (n) as usize) }.text() {
+        Ok(value) => value,
+        Err(error) => {
+            match error {
+                _ => panic("a class holds ASCII bytes only"),
+            }
+        },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(never)]
+pub fn not_text<C: Ctx, E: RtError>(input: &mut ParseBytesOf<'_, C>, start: i64, at: i64) -> ErrMode<E> {
+    input.reset(&start);
+    input.advance(at);
+    let rest = input.rest_bytes();
+    let byte: u8 = if rest.is_empty() { 0 } else { *unsafe { nikaia_std::proven::read(&rest, (0) as usize) } };
+    let e = E::invalid_utf8(input.offset(), rest, byte);
+    let more = cut_short(rest);
+    input.with_context(&mut |cx| {
+        if more { (*cx).touched = true; }
+        (*cx).cut_by = CutBy::Utf8;
+    });
+    ErrMode::Cut(e)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn piece_of<'a, C: Ctx>(input: &mut ParseBytesOf<'a, C>, from: i64, to: i64) -> &'a [u8] {
+    let end = input.kept();
+    input.reset(&from);
+    let taken = input.take(to.saturating_sub(from));
+    input.reset(&end);
+    taken
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn text_of<'a, C: Ctx, E: RtError>(input: &mut ParseBytesOf<'a, C>, from: i64, to: i64) -> Result<&'a str, nikaia_std::error::Thrown<ErrMode<E>>> {
+    let taken = piece_of(input, from, to);
+    Ok(match taken.text() {
+        Ok(value) => value,
+        Err(error) => {
+            match error {
+                io::IoError::NotText(ref bad) => return Err(nikaia_std::error::throwing(not_text::<C, E>(input, from, bad.offset), &"text_of")),
+                _ => return Err(nikaia_std::error::throwing(not_text::<C, E>(input, from, 0), &"text_of")),
+            }
+        },
+    })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline]
+pub fn bytes_lit_byte<'a, C: Ctx, E: RtError>(input: &mut ParseBytesOf<'a, C>, byte: u8, what: &str) -> Result<&'a [u8], nikaia_std::error::Thrown<ErrMode<E>>> {
+    let rest = input.rest_bytes();
+    if rest.is_empty() || *unsafe { nikaia_std::proven::read(&rest, (0) as usize) } != byte {
+        if E::recording() {
+            let e = ParseError::from_input(input).add_expected(what);
+            return Err(nikaia_std::error::throwing(ErrMode::Backtrack(E::from_parse_error(e)), &"bytes_lit_byte"));
+        }
+        return Err(nikaia_std::error::throwing(unmatched::<ParseBytesOf<'_, C>, E>(input), &"bytes_lit_byte"));
+    }
+    Ok(input.take(1))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bytes_scan_to_literal<'a, C: Ctx>(input: &mut ParseBytesOf<'a, C>, needle: &[u8]) -> &'a [u8] {
+    let end = literal_end(input.rest_bytes(), &needle);
+    input.take(end)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bytes_scan_to_line_ending<'a, C: Ctx>(input: &mut ParseBytesOf<'a, C>) -> &'a [u8] {
+    let end = line_end(input.rest_bytes());
+    input.take(end)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bytes_scan_to_any<'a, C: Ctx>(input: &mut ParseBytesOf<'a, C>, needles: &[Bytes], line_ending: bool) -> &'a [u8] {
+    let end = any_end(input.rest_bytes(), needles, line_ending);
+    input.take(end)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline]
+pub fn bytes_scan_to_set<'a, C: Ctx, F: FindBytes>(input: &mut ParseBytesOf<'a, C>, find: &F, line_ending: bool) -> &'a [u8] {
+    let end = set_end(input.rest_bytes(), find, line_ending);
+    input.take(end)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline]
+pub fn bytes_fields<C: Ctx, F: FindBytes>(input: &mut ParseBytesOf<'_, C>, find: &F, sep: u8, n: i64) -> i64 {
+    let (end, m) = find.fields(input.rest_bytes(), sep, n);
+    input.advance(end);
+    m
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline]
+pub fn bytes_class<'a, C: Ctx, E: RtError>(input: &mut ParseBytesOf<'a, C>, class: &AsciiClass<'_>, min: i64) -> Result<&'a str, nikaia_std::error::Thrown<ErrMode<E>>> {
+    let n = class.run(input.rest_bytes());
+    if n < min { return Err(nikaia_std::error::throwing(unmatched::<ParseBytesOf<'_, C>, E>(input), &"bytes_class")); }
+    let start = input.kept();
+    input.advance(n);
+    Ok(text_of::<C, E>(input, start, input.kept())?)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bytes_class_not<'a, C: Ctx, E: RtError>(input: &mut ParseBytesOf<'a, C>, class: &AsciiClass<'_>, min: i64) -> Result<&'a [u8], nikaia_std::error::Thrown<ErrMode<E>>> {
+    let n = class.run_not(input.rest_bytes());
+    if n < min { return Err(nikaia_std::error::throwing(unmatched::<ParseBytesOf<'_, C>, E>(input), &"bytes_class_not")); }
+    Ok(input.take(n))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bytes_one_of<C: Ctx, E: RtError>(input: &mut ParseBytesOf<'_, C>, class: &AsciiClass<'_>) -> Result<scalar, nikaia_std::error::Thrown<ErrMode<E>>> {
+    let rest = input.rest_bytes();
+    if rest.is_empty() || !class.contains(*unsafe { nikaia_std::proven::read(&rest, (0) as usize) }) { return Err(nikaia_std::error::throwing(unmatched::<ParseBytesOf<'_, C>, E>(input), &"bytes_one_of")); }
+    let found = *unsafe { nikaia_std::proven::read(&rest, (0) as usize) } as scalar;
+    input.advance(1);
+    Ok(found)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bytes_class_or_wide<'a, C: Ctx, E: RtError>(input: &mut ParseBytesOf<'a, C>, class: &AsciiClass<'_>, wide: &mut impl ::core::ops::FnMut(scalar) -> bool, min: i64) -> Result<&'a str, nikaia_std::error::Thrown<ErrMode<E>>> {
+    let n = match wide_end(class, input.rest_bytes(), &mut *wide) {
+        WideEnd::At(n) => n,
+        WideEnd::Bad(bad) => return Err(nikaia_std::error::throwing(not_text::<C, E>(input, input.kept(), bad), &"bytes_class_or_wide")),
+    };
+    if n < min { return Err(nikaia_std::error::throwing(unmatched::<ParseBytesOf<'_, C>, E>(input), &"bytes_class_or_wide")); }
+    let start = input.kept();
+    input.advance(n);
+    Ok(text_of::<C, E>(input, start, input.kept())?)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bytes_char_except<C: Ctx, E: RtError>(input: &mut ParseBytesOf<'_, C>, except: &[u8]) -> Result<scalar, nikaia_std::error::Thrown<ErrMode<E>>> {
+    let rest = input.rest_bytes();
+    if !rest.is_empty() && except.find(*unsafe { nikaia_std::proven::read(&rest, (0) as usize) }, 0).is_some() { return Err(nikaia_std::error::throwing(unmatched::<ParseBytesOf<'_, C>, E>(input), &"bytes_char_except")); }
+    match decode_char(rest) {
+        Decoded::Char(c, width) => {
+            input.advance(width);
+            return Ok(c);
+        },
+        Decoded::End => return Err(nikaia_std::error::throwing(unmatched::<ParseBytesOf<'_, C>, E>(input), &"bytes_char_except")),
+        Decoded::Bad(bad) => return Err(nikaia_std::error::throwing(not_text::<C, E>(input, input.kept(), bad), &"bytes_char_except")),
+    }
+}
+
+pub async fn bytes_text<'a, C: Ctx, E: RtError>(input: &mut ParseBytesOf<'a, C>, p: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>) -> Result<(i64, i64), std::boxed::Box<dyn std::error::Error>>) -> Result<&'a str, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    let (from, to) = (match p(input).await { __nikaia_result => __nikaia_result? });
+    Ok((match text_of::<C, E>(input, from, to) { __nikaia_result => __nikaia_result? }))
+}
+
+pub async fn bytes_dec_run<T, C: Ctx, E: RtError>(input: &mut ParseBytesOf<'_, C>, p: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>) -> Result<(i64, i64), std::boxed::Box<dyn std::error::Error>>, read: &mut impl ::core::ops::AsyncFnMut(&str) -> Result<T, std::boxed::Box<dyn std::error::Error>>) -> Result<T, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    let start = input.kept();
+    let (from, to) = (match p(input).await { __nikaia_result => __nikaia_result? });
+    let text = (match text_of::<C, E>(input, from, to) { __nikaia_result => __nikaia_result? });
+    Ok(match read(text).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            { match error {
+                    _ => {
+                        input.reset(&start);
+                        return Err(nikaia_std::error::raise(ErrMode::Backtrack(E::external(input.offset(), input.rest_bytes(), &nikaia_std::block::Text::from(error.to_string()))), &"bytes_dec_run"))
+                    },
+                } }
+        },
+    } })
+}
+
+pub async fn bytes_intern<C: Ctx, E: RtError>(input: &mut ParseBytesOf<'_, C>, p: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>) -> Result<(i64, i64), std::boxed::Box<dyn std::error::Error>>) -> Result<Symbol, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    let (from, to) = (match p(input).await { __nikaia_result => __nikaia_result? });
+    let taken = piece_of(input, from, to);
+    let mut bad: i64 = 0;
+    let known: Option<Symbol> = input.with_context(&mut |cx| {
+        Some(match (*cx).intern_bytes(taken) {
+            Ok(value) => value,
+            Err(error) => {
+                let (error, __nikaia_site) = error.split();
+                match error {
+                    io::IoError::NotText(ref e) => {
+                        bad = e.offset;
+                        return None;
+                    },
+                    _ => return None,
+                }
+            },
+        })
+    });
+    Ok(match known { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(not_text::<C, E>(input, from, bad), &"bytes_intern")) })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn symbol_of<I: Interner>(interner: &mut I, bytes: &[u8]) -> Result<Symbol, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    Ok(match interner.lookup_bytes(&bytes) { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => interner.intern(bytes.text()?) })
+}
+
+pub async fn bytes_intern_declared<C: Ctx, E: RtError>(input: &mut ParseBytesOf<'_, C>, p: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>) -> Result<(i64, i64), std::boxed::Box<dyn std::error::Error>>, held: &mut impl ::core::ops::FnMut(&mut C::State, &[u8]) -> Result<Symbol, std::boxed::Box<dyn std::error::Error>>) -> Result<Symbol, std::boxed::Box<dyn std::error::Error>> where E: ::core::fmt::Debug + 'static {
+    let (from, to) = (match p(input).await { __nikaia_result => __nikaia_result? });
+    let taken = piece_of(input, from, to);
+    let mut bad: i64 = 0;
+    let known: Option<Symbol> = input.with_context(&mut |cx| {
+        Some(match held(&mut (*cx).user_state, taken) { __nikaia_result => match __nikaia_result {
+            Ok(value) => value,
+            Err(error) => {
+                let error: std::boxed::Box<dyn std::error::Error> = error.into();
+                if nikaia_std::error::holds::<nikaia_std::io::IoError>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<nikaia_std::io::IoError>(error).split(); match error {
+                        io::IoError::NotText(e) => {
+                            bad = e.offset;
+                            return None;
+                        },
+                        #[allow(unreachable_patterns)] _ => return None,
+                    } } else { match error {
+                        _ => return None,
+                    } }
+            },
+        } })
+    });
+    Ok(match known { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(not_text::<C, E>(input, from, bad), &"bytes_intern_declared")) })
+}
+
 pub(crate) fn any_by_loop(b: &[u8], needles: &[Bytes], line_ending: bool) -> i64 {
     for at in 0..b.len() as i64 {
         for needle in needles.iter() { if unsafe { nikaia_std::proven::cut(&b, (at) as usize, (b.len() as i64) as usize) }.starts_with(needle) { return if needle.len() == 1 && line_ending { before_return(&b, at) } else { at }; } }
@@ -333,6 +595,437 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn second_of(text: &[u8]) -> ParseBytesOf<'_, ParseContext<i64>> {
+    let mut input = ParseBytesOf::new(text, ParseContext::new(0));
+    input.advance(1);
+    input
+}
+
+pub(crate) fn mode_of(e: &ErrMode<ParseError>) -> String {
+    match e {
+        ErrMode::Backtrack(e) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(e.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1), __nikaia_f1 = e.headline()] 26 + nikaia_std::block::room(__nikaia_f1), "back {} {}", __nikaia_f0, __nikaia_f1),
+        ErrMode::Cut(e) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(e.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1), __nikaia_f1 = e.headline()] 25 + nikaia_std::block::room(__nikaia_f1), "cut {} {}", __nikaia_f0, __nikaia_f1),
+    }
+}
+
+pub(crate) fn lit_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_lit_byte::<ParseContext<i64>, ParseError>(&mut input, b',', "`,`") {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mode_of(&error), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+            }
+        },
+    };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given.text_lossy(), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = lit_seen(&"-,b".as_bytes());
+    if !(seen_0 == ", at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \", at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = lit_seen(&"-b".as_bytes());
+    if !(seen_1 == "back 1 expected `,`; found unexpected token `b` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 expected `,`; found unexpected token `b` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = lit_seen(&"-".as_bytes());
+    if !(seen_2 == "back 1 unexpected end of input, expected `,` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input, expected `,` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn literal_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = bytes_scan_to_literal(&mut input, &"--".as_bytes());
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given.text_lossy(), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = literal_seen(&"-a--b".as_bytes());
+    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = literal_seen(&"-a-".as_bytes());
+    if !(seen_1 == "a- at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a- at 3\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = literal_seen(&"-".as_bytes());
+    if !(seen_2 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \" at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn line_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = bytes_scan_to_line_ending(&mut input);
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given.text_lossy(), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = line_seen(&"-a\r\nb".as_bytes());
+    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = line_seen(&"-ab".as_bytes());
+    if !(seen_1 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"ab at 3\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = line_seen(&"-".as_bytes());
+    if !(seen_2 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \" at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn any_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = bytes_scan_to_any(&mut input, &vec![nikaia_std::bytes::Bytes::from(";".as_bytes()), nikaia_std::bytes::Bytes::from("::".as_bytes())], true);
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given.text_lossy(), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = any_seen(&"-a;b".as_bytes());
+    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = any_seen(&"-a\nb;".as_bytes());
+    if !(seen_1 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a at 2\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = any_seen(&"-ab".as_bytes());
+    if !(seen_2 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"ab at 3\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = any_seen(&"-".as_bytes());
+    if !(seen_3 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \" at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn set_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = bytes_scan_to_set(&mut input, &FindBytes2::new(b';', b'\x0a'), true);
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given.text_lossy(), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = set_seen(&"-a;b".as_bytes());
+    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = set_seen(&"-a\nb;".as_bytes());
+    if !(seen_1 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a at 2\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = set_seen(&"-ab".as_bytes());
+    if !(seen_2 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"ab at 3\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = set_seen(&"-".as_bytes());
+    if !(seen_3 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \" at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    let seen_4 = set_seen(&"-a\r\nb".as_bytes());
+    if !(seen_4 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_4 == \"a at 2\"; message: seen_4)", Some(&(seen_4)), &[("seen_4", (&&nikaia_std::abort::Operand(&(seen_4))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn fields_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = bytes_fields(&mut input, &FindBytes2::new(b';', b'\x0a'), b';', 2);
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = input.kept()] 44, "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = fields_seen(&"-a;b;c\n".as_bytes());
+    if !(seen_0 == "2 at 5") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"2 at 5\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = fields_seen(&"-a;b".as_bytes());
+    if !(seen_1 == "1 at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"1 at 3\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = fields_seen(&"-".as_bytes());
+    if !(seen_2 == "0 at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"0 at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn class_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_class::<ParseContext<i64>, ParseError>(&mut input, &DIGIT, 1) {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mode_of(&error), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+            }
+        },
+    };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = class_seen(&"-12a".as_bytes());
+    if !(seen_0 == "12 at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"12 at 3\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = class_seen(&"-1".as_bytes());
+    if !(seen_1 == "1 at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"1 at 2\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = class_seen(&"-a".as_bytes());
+    if !(seen_2 == "back 1 unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected token `a` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = class_seen(&"-".as_bytes());
+    if !(seen_3 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"back 1 unexpected end of input at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn not_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_class_not::<ParseContext<i64>, ParseError>(&mut input, &DIGIT, 1) {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mode_of(&error), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+            }
+        },
+    };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given.text_lossy(), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = not_seen(&"-ab1".as_bytes());
+    if !(seen_0 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"ab at 3\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = not_seen(&"-1".as_bytes());
+    if !(seen_1 == "back 1 unexpected token `1` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `1` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = not_seen(&"-".as_bytes());
+    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn one_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_one_of::<ParseContext<i64>, ParseError>(&mut input, &DIGIT) {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mode_of(&error), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+            }
+        },
+    };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = input.kept()] 28, "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_19() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = one_seen(&"-7a".as_bytes());
+    if !(seen_0 == "7 at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"7 at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = one_seen(&"-a".as_bytes());
+    if !(seen_1 == "back 1 unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `a` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = one_seen(&"-".as_bytes());
+    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn wide_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_class_or_wide::<ParseContext<i64>, ParseError>(&mut input, &IDENT, &mut |c| { c.is_alphanumeric() }, 1) {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mode_of(&error), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+            }
+        },
+    };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = wide_seen(&"-aäb;".as_bytes());
+    if !(seen_0 == "aäb at 5") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aäb at 5\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = wide_seen(&"-;".as_bytes());
+    if !(seen_1 == "back 1 unexpected token `;` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `;` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = wide_seen(&"-".as_bytes());
+    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = wide_seen(&Bytes(vec![45, 97, 255]));
+    if !(seen_3 == "cut 2 invalid UTF-8 at byte 2: 0xff at 2") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"cut 2 invalid UTF-8 at byte 2: 0xff at 2\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    let seen_4 = wide_seen(&Bytes(vec![45, 97, 195]));
+    if !(seen_4 == "cut 2 invalid UTF-8 at byte 2: 0xc3 at 2") { nikaia_std::abort::assertion_failed("assert(seen_4 == \"cut 2 invalid UTF-8 at byte 2: 0xc3 at 2\"; message: seen_4)", Some(&(seen_4)), &[("seen_4", (&&nikaia_std::abort::Operand(&(seen_4))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn char_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_char_except::<ParseContext<i64>, ParseError>(&mut input, &"'".as_bytes()) {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mode_of(&error), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+            }
+        },
+    };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = input.kept()] 28, "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) fn __nikaia_test_21() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = char_seen(&"-äb".as_bytes());
+    if !(seen_0 == "ä at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"ä at 3\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = char_seen(&"-'".as_bytes());
+    if !(seen_1 == "back 1 unexpected token `'` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `'` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = char_seen(&"-".as_bytes());
+    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = char_seen(&Bytes(vec![45, 255]));
+    if !(seen_3 == "cut 1 invalid UTF-8 at byte 1: 0xff at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"cut 1 invalid UTF-8 at byte 1: 0xff at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn digits_of(input: &mut ParseBytesOf<'_, ParseContext<i64>>) -> Result<(i64, i64), nikaia_std::error::Thrown<ErrMode<ParseError>>> {
+    let from = input.kept();
+    let n = DIGIT.run(input.rest_bytes());
+    if n == 0 { return Err(nikaia_std::error::throwing::<ErrMode<ParseError>>(unmatched::<ParseBytesOf<'_, ParseContext<i64>>, ParseError>(input), &"digits_of")); }
+    input.advance(n);
+    Ok((from, input.kept()))
+}
+
+pub(crate) fn quoted_of(input: &mut ParseBytesOf<'_, ParseContext<i64>>) -> Result<(i64, i64), nikaia_std::error::Thrown<ErrMode<ParseError>>> {
+    bytes_lit_byte::<ParseContext<i64>, ParseError>(input, b'"', "`\"`")?;
+    let from = input.kept();
+    bytes_scan_to_literal(input, &"\"".as_bytes());
+    let to = input.kept();
+    bytes_lit_byte::<ParseContext<i64>, ParseError>(input, b'"', "`\"`")?;
+    Ok((from, to))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct TooLarge {
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TooLarge {
+    fn heap(&self) -> usize {
+        0
+    }
+}
+
+impl TooLarge {
+    pub(crate) fn message(&self) -> String { String::from("number too large to fit in target type") }
+}
+impl std::fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+impl std::error::Error for TooLarge {}
+
+pub(crate) fn u8_of(text: &str) -> Result<u8, nikaia_std::error::Thrown<TooLarge>> {
+    Ok(match text::parse_u8(text) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(TooLarge {  }, &"u8_of")) })
+}
+
+pub(crate) async fn text_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_text::<ParseContext<i64>, ParseError>(&mut input, &mut async |__nikaia_a0| quoted_of(__nikaia_a0).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            { match error {
+                    _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(error.to_string()), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+                } }
+        },
+    } };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) async fn __nikaia_test_22() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = text_seen(&"-\"aä\"b".as_bytes()).await;
+    if !(seen_0 == "aä at 6") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 6\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = text_seen(&"-a".as_bytes()).await;
+    if !(seen_1 == "expected `\"`; found unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"expected `\\\"`; found unexpected token `a` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = text_seen(&"-".as_bytes()).await;
+    if !(seen_2 == "unexpected end of input, expected `\"` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input, expected `\\\"` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = text_seen(&Bytes(vec![45, 34, 97, 255, 34])).await;
+    if !(seen_3 == "invalid UTF-8 at byte 3: 0xff at 3") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 3: 0xff at 3\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) async fn dec_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_dec_run::<u8, ParseContext<i64>, ParseError>(&mut input, &mut async |__nikaia_a0| digits_of(__nikaia_a0).map_err(::core::convert::Into::into), &mut async |__nikaia_a0| u8_of(__nikaia_a0).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            { match error {
+                    _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(error.to_string()), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+                } }
+        },
+    } };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = input.kept()] 44, "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) async fn __nikaia_test_23() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = dec_seen(&"-12a".as_bytes()).await;
+    if !(seen_0 == "12 at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"12 at 3\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = dec_seen(&"-999".as_bytes()).await;
+    if !(seen_1 == "number too large to fit in target type at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"number too large to fit in target type at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = dec_seen(&"-a".as_bytes()).await;
+    if !(seen_2 == "unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected token `a` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = dec_seen(&"-".as_bytes()).await;
+    if !(seen_3 == "unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"unexpected end of input at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) async fn intern_seen(text: &[u8]) -> String {
+    let mut input = second_of(&text);
+    let given = match bytes_intern::<ParseContext<i64>, ParseError>(&mut input, &mut async |__nikaia_a0| quoted_of(__nikaia_a0).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            { match error {
+                    _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(error.to_string()), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+                } }
+        },
+    } };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = input.state.interner.resolve(&given), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) async fn __nikaia_test_24() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = intern_seen(&"-\"aä\"b".as_bytes()).await;
+    if !(seen_0 == "aä at 6") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 6\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = intern_seen(&"-a".as_bytes()).await;
+    if !(seen_1 == "expected `\"`; found unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"expected `\\\"`; found unexpected token `a` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = intern_seen(&"-".as_bytes()).await;
+    if !(seen_2 == "unexpected end of input, expected `\"` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input, expected `\\\"` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = intern_seen(&Bytes(vec![45, 34, 97, 255, 34])).await;
+    if !(seen_3 == "invalid UTF-8 at byte 3: 0xff at 3") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 3: 0xff at 3\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    Ok(())
+}
+
+#[derive(Debug)]
+pub(crate) struct Named {
+    pub(crate) names: InternerContext,
+    pub(crate) asked: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Named {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.asked)
+    }
+}
+
+pub(crate) fn own_digits(input: &mut ParseBytesOf<'_, ParseContext<Named>>) -> Result<(i64, i64), nikaia_std::error::Thrown<ErrMode<ParseError>>> {
+    let from = input.kept();
+    bytes_class_not::<ParseContext<Named>, ParseError>(input, &SPACE, 1)?;
+    Ok((from, input.kept()))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn own_symbol(state: &mut Named, bytes: &[u8]) -> Result<Symbol, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    state.asked = state.asked.saturating_add(1);
+    Ok(symbol_of(&mut state.names, &bytes)?)
+}
+
+pub(crate) async fn declared_seen(text: Bytes) -> String {
+    let mut input = ParseBytesOf::new(&text, ParseContext::new(Named { names: InternerContext::new(), asked: 0 }));
+    input.advance(1);
+    let given = match bytes_intern_declared::<ParseContext<Named>, ParseError>(&mut input, &mut async |__nikaia_a0| own_digits(__nikaia_a0).map_err(::core::convert::Into::into), &mut |__nikaia_a0, __nikaia_a1| own_symbol(__nikaia_a0, __nikaia_a1).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            { match error {
+                    _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(error.to_string()), __nikaia_f1 = input.kept()] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1),
+                } }
+        },
+    } };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = input.state.user_state.names.resolve(&given), __nikaia_f1 = input.kept(), __nikaia_f2 = input.state.user_state.asked] 52 + nikaia_std::block::room(__nikaia_f0), "{} at {}, asked {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+}
+
+pub(crate) async fn __nikaia_test_25() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let seen_0 = declared_seen(nikaia_std::bytes::Bytes::from("-aä b".as_bytes())).await;
+    if !(seen_0 == "aä at 4, asked 1") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 4, asked 1\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    let seen_1 = declared_seen(nikaia_std::bytes::Bytes::from("- ".as_bytes())).await;
+    if !(seen_1 == "unexpected token ` ` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"unexpected token ` ` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    let seen_2 = declared_seen(nikaia_std::bytes::Bytes::from("-".as_bytes())).await;
+    if !(seen_2 == "unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    let seen_3 = declared_seen(Bytes(vec![45, 97, 255])).await;
+    if !(seen_3 == "invalid UTF-8 at byte 2: 0xff at 2") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 2: 0xff at 2\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_26() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match (&(class_text(&"12ab".as_bytes(), &DIGIT)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "12") { nikaia_std::abort::assertion_failed("assert(class_text(\"12ab\".bytes, DIGIT) == \"12\")", None, &[("class_text(\"12ab\".bytes, DIGIT)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(class_text(&"ab".as_bytes(), &DIGIT)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "") { nikaia_std::abort::assertion_failed("assert(class_text(\"ab\".bytes, DIGIT) == \"\")", None, &[("class_text(\"ab\".bytes, DIGIT)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(class_text(&"".as_bytes(), &DIGIT)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "") { nikaia_std::abort::assertion_failed("assert(class_text(\"\".bytes, DIGIT) == \"\")", None, &[("class_text(\"\".bytes, DIGIT)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn bytes_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -348,5 +1041,41 @@ pub(crate) fn bytes_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std:
         ("bytes::a_frame_lies_in_the_piece_that_finds_its_end", __nikaia_test_8),
         ("bytes::pieces_without_a_boundary_near_begin_at_equal_ranges", __nikaia_test_9),
         ("bytes::the_pieces_of_any_split_are_the_whole_input", __nikaia_test_10),
+        ("bytes::a_literal_of_one_byte_is_taken_or_expected", __nikaia_test_11),
+        ("bytes::a_scan_to_a_literal_stops_before_it_or_at_the_end", __nikaia_test_12),
+        ("bytes::a_scan_to_the_line_s_end_stops_before_its_line_feed", __nikaia_test_13),
+        ("bytes::a_scan_to_any_needle_stops_at_the_first_of_them", __nikaia_test_14),
+        ("bytes::a_scan_to_a_set_stops_at_the_first_of_its_bytes", __nikaia_test_15),
+        ("bytes::fields_are_counted_and_passed", __nikaia_test_16),
+        ("bytes::a_run_of_a_class_is_text", __nikaia_test_17),
+        ("bytes::a_run_outside_a_class_is_taken_as_it_is", __nikaia_test_18),
+        ("bytes::one_byte_of_a_class_is_its_character", __nikaia_test_19),
+        ("bytes::an_identifier_goes_on_through_letters_beyond_ascii", __nikaia_test_20),
+        ("bytes::one_character_is_read_unless_it_is_excepted", __nikaia_test_21),
+        ("bytes::the_piece_a_pattern_names_is_text", __nikaia_test_22_to_its_end),
+        ("bytes::the_piece_a_pattern_names_is_read_as_a_value", __nikaia_test_23_to_its_end),
+        ("bytes::the_piece_a_pattern_names_is_a_symbol", __nikaia_test_24_to_its_end),
+        ("bytes::a_declared_interner_gives_the_symbol", __nikaia_test_25_to_its_end),
+        ("bytes::the_prefix_a_class_accepts_is_text", __nikaia_test_26),
     ]
+}
+
+pub(crate) fn __nikaia_test_22_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_22())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_23_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_23())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_24_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_24())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_25_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_25())?;
+    Ok(())
 }

@@ -1,0 +1,12 @@
+// The bytes a method or a function lends are bytes that lie in what it was
+// given also where another file of the package declares it, so their text may
+// be handed on (#5898).
+use compiler_tests
+
+fn main() throws {
+	let mut input = compiler_tests::BytesBeside("abcdefgh".bytes, 7)
+	println(f"{compiler_tests::bytes_beside_at_once(input, 2)}")
+	println(f"{compiler_tests::bytes_beside_by_name(input, 2)}")
+	println(f"{compiler_tests::bytes_beside_counted(input, 3)}")
+	println(f"{compiler_tests::bytes_beside_of_head("xyz".bytes, 2)}")
+}

@@ -18,7 +18,8 @@ use std::node_id
 /// #1831), those declared to hand back a list of text of its own
 /// (`tier_beside_lists`, #1510), and the methods that hand back a view of
 /// their receiver only (`tier_beside_views`, #585), those that hand back a view
-/// another file hands on (`tier_beside_texts`, #5899), the structs a grammar's
+/// another file hands on (`tier_beside_texts`, #5899), those that lend bytes
+/// (`tier_beside_bytes`, #5898), the structs a grammar's
 /// `members[S]` fills (`tier_beside_members`, #4619), what the methods of the
 /// packages it depends on hand back (`TierAsk.beneath`, #4656), and the
 /// function fields, with what each parameter takes
@@ -30,6 +31,7 @@ pub struct TierBeside {
 	pub lists: collections::BTreeSet[String],
 	pub views: collections::BTreeSet[String],
 	pub texts: collections::BTreeSet[String],
+	pub bytes: collections::BTreeSet[String],
 	pub beneath: collections::BTreeMap[String, bool],
 	pub members: collections::BTreeSet[String],
 	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
@@ -51,6 +53,7 @@ pub fn tier_beside(
 		lists: tier_beside_lists(files),
 		views: tier_beside_views(files),
 		texts: collections::BTreeSet(),
+		bytes: tier_beside_bytes(files),
 		beneath: beneath,
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
@@ -127,6 +130,7 @@ fn tier_ask(
 		beside_lists: beside.lists,
 		beside_views: beside.views,
 		beside_texts: beside.texts,
+		beside_bytes: beside.bytes,
 		beneath: beside.beneath,
 		members: beside.members,
 		code_fields: beside.code_fields,
@@ -143,6 +147,7 @@ pub fn tier_alone(file: ParsedView) -> TierBeside {
 		lists: collections::BTreeSet(),
 		views: collections::BTreeSet(),
 		texts: collections::BTreeSet(),
+		bytes: collections::BTreeSet(),
 		beneath: collections::BTreeMap(),
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),

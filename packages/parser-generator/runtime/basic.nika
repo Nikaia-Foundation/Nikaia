@@ -1,0 +1,574 @@
+// packages/parser-generator/runtime/basic.nika
+//
+// **The plain rules of a generated parser** (#5903, step 3g of #3931): what
+// the generator took from the winnow crate itself, on the inputs of
+// `input.nika`. Each gives the results and the error offsets of its winnow
+// counterpart.
+//
+// What stands at the start of some bytes is a function of those bytes alone
+// (`float_end`, `escaped_end`); the rules are built on them: they move the
+// input, and a rule that does not match throws. None adds an expectation: the
+// generator wraps those that have one.
+
+use std::text
+
+/// The error of a rule that does not match where `input` stands.
+fn unmatched[I: ParserInput + Ctx, E: RtError](input: I) -> ErrMode[E] sync {
+	return ErrMode::Backtrack(E::from_parse_error(ParseError::from_input(input)))
+}
+
+/// How far a pattern goes through some bytes.
+pub enum Reached {
+	/// It matches the first bytes, this many.
+	End(i64),
+	/// It does not match, which shows at this byte.
+	Not(i64),
+}
+
+/// Whether `b` has at `at` one of the bytes `these`.
+fn stands_at(b: Bytes, at: i64, these: Bytes) -> bool sync {
+	return at >= 0 && at < b.len() && these.iter().any(fn(one) { one == b[at] })
+}
+
+/// Where the decimal digits from `at` on end; null where none stands there.
+fn digits_end(b: Bytes, at: i64) -> i64? sync {
+	if at < 0 || at >= b.len() {
+		return null
+	}
+	let rest = b[at..]
+	let n = DIGIT.run(rest)
+	if n < 1 || n > rest.len() {
+		return null
+	}
+	return b.len() - (rest.len() - n)
+}
+
+/// The place after `at`, and the end of `b` where that is none in it.
+fn after(b: Bytes, at: i64) -> i64 sync {
+	if at < 0 || at >= b.len() {
+		return b.len()
+	}
+	return b.len() - (b[at..].len() - 1)
+}
+
+/// The end of an exponent at `at`, which may be missing. An `e` that no digits
+/// follow is no end of the number but a failure.
+fn exponent_end(b: Bytes, at: i64) -> Reached sync {
+	if !stands_at(b, at, "eE".bytes) {
+		return Reached::End(at)
+	}
+	let mut from = after(b, at)
+	if stands_at(b, from, "+-".bytes) {
+		from = after(b, from)
+	}
+	let end = digits_end(b, from) ?? return Reached::Not(from)
+	return Reached::End(end)
+}
+
+/// Whether the bytes from `at` on begin with `word`, in any case; `word` is in
+/// small letters.
+fn word_at(b: Bytes, at: i64, word: Bytes) -> bool sync {
+	if at < 0 || at > b.len() {
+		return false
+	}
+	let rest = b[at..]
+	return rest.len() >= word.len()
+		&& rest.iter().zip(word.iter()).all(fn((have, want)) { (have | 0x20) == want })
+}
+
+/// **How far a number with an optional fraction and exponent goes**: `1`,
+/// `1.`, `.5`, `1.5e-3`, `inf`, `infinity`, each with an optional sign, and
+/// `nan` without one, the words in any case.
+pub fn float_end(b: Bytes) -> Reached sync {
+	if stands_at(b, 0, "nN".bytes) {
+		return if word_at(b, 0, "nan".bytes) { Reached::End(3) } else { Reached::Not(0) }
+	}
+	let start = if stands_at(b, 0, "+-".bytes) { 1 } else { 0 }
+	if stands_at(b, start, "iI".bytes) {
+		if word_at(b, start, "infinity".bytes) {
+			return Reached::End(if start == 1 { 9 } else { 8 })
+		}
+		if word_at(b, start, "inf".bytes) {
+			return Reached::End(if start == 1 { 4 } else { 3 })
+		}
+		return Reached::Not(start)
+	}
+	if stands_at(b, start, ".".bytes) {
+		let from = after(b, start)
+		let end = digits_end(b, from) ?? return Reached::Not(from)
+		return exponent_end(b, end)
+	}
+	let whole = digits_end(b, start) ?? return Reached::Not(start)
+	if !stands_at(b, whole, ".".bytes) {
+		return exponent_end(b, whole)
+	}
+	let from = after(b, whole)
+	return exponent_end(b, digits_end(b, from) ?? from)
+}
+
+/// **How far a text goes in which a backslash hides the byte after it**: up to
+/// the first of `stops` that no backslash hides, or to the end. Only one of
+/// `escapes` may follow a backslash.
+pub fn escaped_end(b: Bytes, stops: FindBytes2, escapes: Bytes) -> Reached sync {
+	let mut at = 0
+	while at >= 0 && at < b.len() {
+		let rest = b[at..]
+		let hit = stops.find(rest) ?? break
+		if hit < 0 || hit >= rest.len() {
+			break
+		}
+		let here = b.len() - (rest.len() - hit)
+		if rest[hit] != '\\' {
+			return Reached::End(here)
+		}
+		let hidden = after(b, here)
+		if !stands_at(b, hidden, escapes) {
+			return Reached::Not(hidden)
+		}
+		at = after(b, hidden)
+	}
+	return Reached::End(b.len())
+}
+
+/// `number` as `text::parse_f64` wants it where it refuses what `float_end`
+/// lets through: with the digits it leaves out before or after its point, and
+/// `inf` for `infinity`.
+fn float_written(number: String) -> String sync {
+	let sign = if number.starts_with("-") { "-" } else { "" }
+	let digits = number.strip_prefix("-") ?? number.strip_prefix("+") ?? number
+	let (whole, part) = digits.split_once(".") ?? return f"{sign}inf"
+	let zero = if whole.is_empty() { "0" } else { "" }
+	let more = if stands_at(part.bytes, 0, "0123456789".bytes) { "" } else { "0" }
+	return f"{sign}{whole}{zero}.{more}{part}"
+}
+
+/// Moves on by what `reached` says and gives how far that was, or fails at the
+/// byte where the pattern does not go on.
+fn move_to[I: ParserInput + Ctx, E: RtError](mut input: I, reached: Reached) -> i64 throws {
+	match reached {
+		Reached::End(n) => {
+			input.advance(n)
+			return n
+		}
+		Reached::Not(at) => {
+			input.advance(at)
+			throw unmatched[I, E](input)
+		}
+	}
+}
+
+/// The first `n` bytes of `b` as text.
+fn text_before(b: Bytes, n: i64) -> String from b sync {
+	if n < 0 || n > b.len() {
+		return ""
+	}
+	return b[0..<n].text_lossy()
+}
+
+/// The text of the number that `float_end` found in `b`; empty where it found
+/// none.
+fn number_in(b: Bytes, reached: Reached) -> String from b sync {
+	return match reached {
+		Reached::End(n) => text_before(b, n),
+		Reached::Not(_) => "",
+	}
+}
+
+/// How many bytes `c` takes in a text.
+@inline
+fn written_width(c: scalar) -> i64 sync {
+	if c < '\u{80}' {
+		return 1
+	}
+	if c < '\u{800}' {
+		return 2
+	}
+	return if c < '\u{10000}' { 3 } else { 4 }
+}
+
+/// The next character of a text.
+@inline
+pub fn any_char[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> scalar sync throws {
+	let c = input.rest().scalars.next() ?? throw unmatched[ParseInputOf[C], E](input)
+	input.advance(written_width(c))
+	return c
+}
+
+/// The next character of a text, if it is none of the ASCII bytes `except`.
+@inline
+pub fn none_of[C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	except: Bytes,
+) -> scalar sync throws {
+	if stands_at(input.rest_bytes(), 0, except) {
+		throw unmatched[ParseInputOf[C], E](input)
+	}
+	return any_char[C, E](input)
+}
+
+/// The next byte of the input.
+@inline
+pub fn any_byte[C: Ctx, E: RtError](mut input: ParseBytesOf[C]) -> u8 sync throws {
+	let rest = input.rest_bytes()
+	if rest.is_empty() {
+		throw unmatched[ParseBytesOf[C], E](input)
+	}
+	let byte = rest[0]
+	input.advance(1)
+	return byte
+}
+
+/// All of the text that is left.
+pub fn rest_text[C: Ctx](mut input: ParseInputOf[C]) -> String from input sync {
+	return input.take(input.rest_bytes().len())
+}
+
+/// All of the bytes that are left.
+pub fn rest_all[C: Ctx](mut input: ParseBytesOf[C]) -> Bytes from input sync {
+	return input.take(input.rest_bytes().len())
+}
+
+/// Moves past `what`, which stands next.
+@inline
+pub fn literal[I: ParserInput + Ctx, E: RtError](mut input: I, what: Bytes) sync throws {
+	if !input.rest_bytes().starts_with(what) {
+		throw unmatched[I, E](input)
+	}
+	input.advance(what.len())
+}
+
+/// Moves past a line feed, or a carriage return and a line feed, and gives
+/// them.
+pub fn line_ending[I: ParserInput + Ctx, E: RtError](mut input: I) -> String sync throws {
+	if input.rest_bytes().starts_with("\n".bytes) {
+		input.advance(1)
+		return "\n"
+	}
+	literal[I, E](input, "\r\n".bytes)
+	return "\r\n"
+}
+
+/// The word `true` or `false`.
+pub fn bool_word[I: ParserInput + Ctx, E: RtError](mut input: I) -> bool sync throws {
+	if input.rest_bytes().starts_with("true".bytes) {
+		input.advance(4)
+		return true
+	}
+	literal[I, E](input, "false".bytes)
+	return false
+}
+
+/// Nothing is left of the input.
+@inline
+pub fn eof[I: ParserInput + Ctx, E: RtError](mut input: I) sync throws {
+	if !input.rest_bytes().is_empty() {
+		throw unmatched[I, E](input)
+	}
+}
+
+/// A number as an `f64`: what `float_end` describes, rounded to the nearest.
+pub fn float_64[I: ParserInput + Ctx, E: RtError](mut input: I) -> f64 sync throws {
+	let rest = input.rest_bytes()
+	let reached = float_end(rest)
+	let number = number_in(rest, reached)
+	let value = text::parse_f64(number) ?? text::parse_f64(float_written(number))
+	move_to[I, E](input, reached)
+	return value ?? throw unmatched[I, E](input)
+}
+
+/// A number as an `f32`: what `float_end` describes, rounded to the nearest.
+pub fn float_32[I: ParserInput + Ctx, E: RtError](mut input: I) -> f32 sync throws {
+	let rest = input.rest_bytes()
+	let reached = float_end(rest)
+	let number = number_in(rest, reached)
+	let value = text::parse_f32(number) ?? text::parse_f32(float_written(number))
+	move_to[I, E](input, reached)
+	return value ?? throw unmatched[I, E](input)
+}
+
+/// The text up to the quote `"` that no backslash hides, its escapes as they
+/// are written; the input then stands at the quote.
+pub fn quoted_text[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> String from input sync throws {
+	let start = input.kept()
+	let n = move_to[ParseInputOf[C], E](input, quoted_end(input.rest_bytes()))
+	input.reset(start)
+	return input.take(n)
+}
+
+/// `quoted_text` over bytes, not checked: where it lies in the input.
+pub fn quoted_bytes[C: Ctx, E: RtError](mut input: ParseBytesOf[C]) -> (i64, i64) sync throws {
+	let start = input.kept()
+	move_to[ParseBytesOf[C], E](input, quoted_end(input.rest_bytes()))
+	return (start, input.kept())
+}
+
+/// `escaped_end` of what stands between two quotes `"`.
+fn quoted_end(b: Bytes) -> Reached sync {
+	return escaped_end(b, FindBytes2('\\', '"'), "\\\"".bytes)
+}
+
+/// What `reached` says, in words.
+fn reached_seen(reached: Reached) -> String sync {
+	return match reached {
+		Reached::End(n) => f"{n}",
+		Reached::Not(at) => f"not at {at}",
+	}
+}
+
+test "a number ends where no part of it follows" {
+	let cases = [
+		("1", "1"), ("12.5e-3x", "7"), ("1.", "2"), ("1.e5", "4"), (".5", "2"),
+		("+.5E+2", "6"), ("-1", "2"), ("1-", "1"), ("1..2", "2"),
+		("nan", "3"), ("NaNs", "3"), ("inf", "3"), ("-Infinity", "9"), ("infinite", "3"),
+	]
+	for (text, end) in cases {
+		let seen = reached_seen(float_end(text.bytes))
+		assert(seen == end; message: f"{text}: {seen}")
+	}
+}
+
+test "what is no number fails at the byte that shows it" {
+	let cases = [
+		("", "not at 0"), ("x", "not at 0"), ("+", "not at 1"), ("+nan", "not at 1"),
+		(".", "not at 1"), ("-.e", "not at 2"), ("1e", "not at 2"), ("1e+", "not at 3"),
+		("1em", "not at 2"), ("na", "not at 0"), ("-in", "not at 1"),
+	]
+	for (text, end) in cases {
+		let seen = reached_seen(float_end(text.bytes))
+		assert(seen == end; message: f"{text}: {seen}")
+	}
+}
+
+test "a backslash hides the quote after it" {
+	let cases = [
+		("ab\"c", "2"), ("a\\\"b\"", "4"), ("\\\\\"", "2"), ("ab", "2"), ("", "0"),
+		("a\\n", "not at 2"), ("a\\", "not at 2"),
+	]
+	for (text, end) in cases {
+		let seen = reached_seen(quoted_end(text.bytes))
+		assert(seen == end; message: f"{text}: {seen}")
+	}
+}
+
+test "a number is written as std reads it" {
+	let cases = [
+		("1.", "1.0"), ("1.e5", "1.0e5"), (".5", "0.5"), ("-.5", "-0.5"),
+		("+.5e3", "0.5e3"), ("-Infinity", "-inf"), ("infinity", "inf"),
+	]
+	for (number, want) in cases {
+		let seen = float_written(number)
+		assert(seen == want; message: f"{number}: {seen}")
+	}
+}
+
+/// A context that keeps what a failure needs to be told.
+fn telling() -> ParseContext[i64] sync {
+	let mut context = ParseContext(0)
+	context.diagnosing = true
+	return context
+}
+
+/// Whether a failure cuts, and its offset.
+fn failed_at(e: ErrMode[ParseError]) -> String {
+	return match e {
+		ErrMode::Backtrack(e) => f"back {e.core?.offset ?? -1}",
+		ErrMode::Cut(e) => f"cut {e.core?.offset ?? -1}",
+	}
+}
+
+fn any_char_seen(source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let c = any_char[ParseContext[i64], ParseError](input) catch { else => return failed_at(error) }
+	return f"{c} at {input.offset()}"
+}
+
+fn none_of_seen(source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let c = none_of[ParseContext[i64], ParseError](input, "\\'".bytes) catch {
+		else => return failed_at(error)
+	}
+	return f"{c} at {input.offset()}"
+}
+
+fn any_byte_seen(source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	let b = any_byte[ParseContext[i64], ParseError](input) catch { else => return failed_at(error) }
+	return f"{b} at {input.offset()}"
+}
+
+test "one character or one byte is taken" {
+	let wide = any_char_seen("-äb")
+	assert(wide == "ä at 3"; message: wide)
+	let no_char = any_char_seen("-")
+	assert(no_char == "back 1"; message: no_char)
+	let other = none_of_seen("-äb")
+	assert(other == "ä at 3"; message: other)
+	let quote = none_of_seen("-'b")
+	assert(quote == "back 1"; message: quote)
+	let none = none_of_seen("-")
+	assert(none == "back 1"; message: none)
+	let byte = any_byte_seen("-ä")
+	assert(byte == "195 at 2"; message: byte)
+	let no_byte = any_byte_seen("-")
+	assert(no_byte == "back 1"; message: no_byte)
+}
+
+fn literal_text_seen(source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	literal[ParseInputOf[ParseContext[i64]], ParseError](input, "ab".bytes) catch {
+		else => return failed_at(error)
+	}
+	return f"at {input.offset()}"
+}
+
+fn literal_bytes_seen(source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	literal[ParseBytesOf[ParseContext[i64]], ParseError](input, "ab".bytes) catch {
+		else => return failed_at(error)
+	}
+	return f"at {input.offset()}"
+}
+
+test "a literal matches whole or not at all" {
+	let cases = [("-abc", "at 3"), ("-ac", "back 1"), ("-a", "back 1"), ("-", "back 1")]
+	for (source, want) in cases {
+		let text = literal_text_seen(source.clone())
+		assert(text == want; message: f"text {source}: {text}")
+		let bytes = literal_bytes_seen(source.clone())
+		assert(bytes == want; message: f"bytes {source}: {bytes}")
+	}
+}
+
+fn line_ending_seen(source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let found = line_ending[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found.bytes.len()} at {input.offset()}"
+}
+
+test "a line ends with a line feed or with both" {
+	let cases = [("-\na", "1 at 2"), ("-\r\na", "2 at 3"), ("-\ra", "back 1"), ("-", "back 1")]
+	for (source, want) in cases {
+		let seen = line_ending_seen(source.clone())
+		assert(seen == want; message: f"{source}: {seen}")
+	}
+}
+
+fn bool_seen(source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let found = bool_word[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found} at {input.offset()}"
+}
+
+test "true and false are words" {
+	let cases = [
+		("-true", "true at 5"),
+		("-falsey", "false at 6"),
+		("-tru", "back 1"),
+		("-", "back 1"),
+	]
+	for (source, want) in cases {
+		let seen = bool_seen(source.clone())
+		assert(seen == want; message: f"{source}: {seen}")
+	}
+}
+
+fn eof_seen(source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	eof[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"at {input.offset()}"
+}
+
+test "the end matches only at the end" {
+	let end = eof_seen("-")
+	assert(end == "at 1"; message: end)
+	let more = eof_seen("-a")
+	assert(more == "back 1"; message: more)
+}
+
+fn float_seen(source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let found = float_64[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found} at {input.offset()}"
+}
+
+fn float_32_seen(source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	let found = float_32[ParseBytesOf[ParseContext[i64]], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found} at {input.offset()}"
+}
+
+test "a number is read and the input stands behind it" {
+	let cases = [
+		("-1.5;", "1.5 at 4"), ("-.5", "0.5 at 3"), ("--Infinity", "-inf at 10"),
+		("-1e;", "back 3"), ("-x", "back 1"), ("-", "back 1"),
+	]
+	for (source, want) in cases {
+		let seen = float_seen(source.clone())
+		assert(seen == want; message: f"{source}: {seen}")
+		let small = float_32_seen(source.clone())
+		assert(small == want; message: f"f32 {source}: {small}")
+	}
+}
+
+fn quoted_text_seen(source: String) -> String {
+	let mut input = ParseInputOf(source, telling())
+	input.advance(1)
+	let found = quoted_text[ParseContext[i64], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{found} at {input.offset()}"
+}
+
+fn quoted_bytes_seen(source: String) -> String {
+	let mut input = ParseBytesOf(source.bytes, telling())
+	input.advance(1)
+	let (from, to) = quoted_bytes[ParseContext[i64], ParseError](input) catch {
+		else => return failed_at(error)
+	}
+	return f"{from} {to} at {input.offset()}"
+}
+
+test "what stands between quotes keeps its escapes" {
+	let text = quoted_text_seen("\"ä\\\"b\"c")
+	assert(text == "ä\\\"b at 6"; message: text)
+	let bytes = quoted_bytes_seen("\"ä\\\"b\"c")
+	assert(bytes == "1 6 at 6"; message: bytes)
+	let wrong = quoted_text_seen("\"a\\n\"")
+	assert(wrong == "back 3"; message: wrong)
+	let end = quoted_text_seen("\"")
+	assert(end == " at 1"; message: end)
+}
+
+test "the rest is all that is left" {
+	let mut text = ParseInputOf("-ab", telling())
+	text.advance(1)
+	let words = rest_text(text)
+	assert(words == "ab")
+	let none = rest_text(text)
+	assert(none == "")
+	let mut bytes = ParseBytesOf("-ab".bytes, telling())
+	bytes.advance(1)
+	let left = rest_all(bytes)
+	assert(left == "ab".bytes)
+	assert(bytes.offset() == 3)
+}

@@ -28,6 +28,33 @@ panics = false
 touches = []
 signature = "[E](self: ref BesideSlow[E]) -> String"
 
+[fn."BytesBeside::bytes_beside_copied"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["self: borrowed"]
+signature = "[C](mut self: ref BytesBeside[C], n: i64) -> Bytes"
+
+[fn."BytesBeside::bytes_beside_cut"]
+pub = true
+sync = true
+views_through = true
+panics = true
+touches = []
+views = ["self: borrowed", "<result>: borrowed"]
+signature = "[C](mut self: ref BytesBeside[C], n: i64) -> Bytes from self"
+
+[fn."BytesBeside::new"]
+pub = true
+sync = true
+returns = "source: from source"
+keeps = ["state"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](source: Bytes, keep state: C) -> BytesBeside[C]"
+
 [fn."CopyShelf::opt"]
 lends = ["x"]
 panics = true
@@ -338,6 +365,51 @@ locks = "?"
 reaches = ["readiness", "tasks", "timers"]
 boxes = ["K"]
 signature = "[K](rule: fn() -> i64 sync throws, like: K) -> i64"
+
+[fn."bytes_beside_at_once"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+views_through = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](mut input: BytesBeside[C], n: i64) -> String from input"
+
+[fn."bytes_beside_by_name"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+views_through = true
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](mut input: BytesBeside[C], n: i64) -> String from input"
+
+[fn."bytes_beside_counted"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+signature = "[C](mut input: BytesBeside[C], n: i64) -> i64"
+
+[fn."bytes_beside_head"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["b: borrowed", "<result>: borrowed"]
+signature = "(b: ref Bytes, n: i64) -> Bytes from b"
+
+[fn."bytes_beside_of_head"]
+pub = true
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+views = ["<result>: borrowed"]
+signature = "(b: Bytes, n: i64) -> String from b"
 
 [fn."code_beside_each"]
 pub = true
@@ -1188,6 +1260,15 @@ variants = ["Leaf(i64)", "Fork { left: Branching, right: Branching, id: i64 }"]
 compares = true
 equates = true
 hashes = true
+
+[type."BytesBeside"]
+pub = true
+fields = ["source: ref Bytes", "at: i64", "pub state: $C"]
+compares = true
+equates = true
+hashes = true
+functions = ["bytes_beside_cut", "bytes_beside_copied"]
+tethered = ["source"]
 
 [type."CopyShelf"]
 pub = true
