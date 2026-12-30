@@ -1,0 +1,9 @@
+/home/user/Nikaia/docs/briefs/compiler/qa/qa-task.md 1460915 31 1382927 68183 9747
+/home/user/Nikaia/docs/briefs/compiler/issue-6263.md 3199709 71 2893718 261575 44326
+/home/user/Nikaia/docs/briefs/compiler/issue-6261.md 151634 4 143368 6691 1567
+/home/user/Nikaia/docs/briefs/compiler/issue-5899.md 15324343 201 13946623 1204714 172606
+/home/user/Nikaia/docs/briefs/compiler/qa/qa-task.md 976974 23 904499 64580 7855
+/home/user/Nikaia/docs/briefs/compiler/issue-6299.md 7403122 164 6554359 740056 108511
+/home/user/Nikaia/docs/briefs/compiler/qa/qa-task.md 149313 3 145977 2441 889
+/home/user/Nikaia/docs/briefs/compiler/qa/qa-task.md 529874 13 479729 46060 4061
+/home/user/Nikaia/docs/briefs/compiler/issue-5899.md 14587436 201 13202539 1201774 182723

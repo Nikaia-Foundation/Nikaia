@@ -1,0 +1,2 @@
+Fact: Core | Run `scripts/pre-push.nika` in the background with `timeout: 3600000` when a compiler or `std` source is staged: it then runs the 1577 expectation tests and passed 10 minutes on a busy machine (2026-12-29, 10709a26)
+Fact: Lowering | A new `std` handle without `Clone` goes into `COMPARE_UNCOPIED` in `check_compare.nika`, and the compiler is built with it before a runtime file with a struct holding the handle is lowered (2026-12-29, 10709a26)
