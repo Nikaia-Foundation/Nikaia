@@ -1,0 +1,2 @@
+Fact: Core | A `crate` directory without its own `nikaia.toml` shares its project's `nikaia.lock`, but its units are named relative to the directory itself (`shapes.nika`, not `src/shapes/shapes.nika`), so take the lock's path from `layout.lock`, never from `root.join("nikaia.lock")` (2026-12-29, ef5831cdf7).
+Fact: Core | An `ok` from `nikaia test` can be a remembered last run, so compare an old and a new binary with `--run-all` (2026-12-29, ef5831cdf7).

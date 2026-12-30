@@ -1,0 +1,3 @@
+Fact: Probes | Copy a fixture of `tests/compiler/directory_packages/` without its git-ignored `target/`, or old `build-time/comptime/*/main.rs` files show up as the probe's output.
+Fact: Probes | A build-time value already in the user cache writes no `main.rs` under `target/nikaia/build-time`, so a probe that reads that file needs a fresh number in the value (`date +%s%N`).
+Fact: Lowering and lower-std | An item whose `ComptimePiece` has empty `names` and no `owner` is part of every build-time run and makes its directory a module there, so a new `Item` kind needs a name in `comptime_piece` (`comptime_tree.nika`).
