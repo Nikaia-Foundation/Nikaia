@@ -3112,13 +3112,14 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A name bound to a cut of a lent `Bytes`, only read, is a view of
 	// the run** (ADR-views-v5 D23, D35, #4144), as the cut passed directly
 	// is: nothing is handed over, so nothing is copied. Kept, it is a view
-	// (`NK1102`, `NK1104`), as the cut is.
-	let lent_cut = !mutable
-		&& !bytes_view
+	// (`NK1102`, `NK1104`), as the cut is. **So is a `let mut` given only
+	// further cuts of the run** (#6147), and read only in place.
+	let lent_cut = !bytes_view
 		&& ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& state.a_cut_of_a_lent_bytes(world, value)
+		&& (!mutable || state.a_name_only_cut_on(world, world.words.resolve(names[0])))
 	let mut moved_out = false
 	let mut handing_refused = false
 	// **A `let mut` over a struct field of a `mut` place is a view of it**
@@ -3285,7 +3286,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// #4744): it keeps the cut, which is a `Bytes` of its own below, as every
 	// value assigned to the name later is.
 	if !moved_out
-		&& !(mutable && state.facts.kept_text_bytes.contains(node_key(value)))
+		&& !(mutable && (lent_cut || state.facts.kept_text_bytes.contains(node_key(value))))
 		&& over_a_place
 		&& (view_home || state.takes_away(world, found))
 		&& !state.facts.text_bytes.contains(node_key(value)) {
@@ -3293,7 +3294,7 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	// **The place a `let mut` is a view of**, for the messages that name it
 	// (ADR-views-v5 D18).
-	if mutable && names.len() == 1 && shape.len() == 0 {
+	if mutable && !lent_cut && names.len() == 1 && shape.len() == 0 {
 		let place = check_core_stmt_view_place(state, world, value)
 		if place != null {
 			let mut depth = state.scope.len() as i64 - 1
@@ -5912,8 +5913,10 @@ fn check_core_stmt_assign[H: CheckHost](
 		let lent = check_core_stmt_a_name(target)
 			&& into.is_a_view()
 			&& state.lent_views_assigned(world, value, found)
-		if check_core_stmt_a_run_assigned(state, world, value, found, into) {
+		if check_core_stmt_a_run_assigned(state, world, value, found, into)
+			|| (check_core_stmt_a_name(target) && state.a_lent_cut_name(world, target)) {
 			// Nothing is handed over: the list stays, and the name looks at it.
+			// So does a name that views a lent run, given another cut (#6147).
 		} else if lent {
 			found = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
 		} else {
@@ -7666,6 +7669,19 @@ fn check_core_stmt_for[H: CheckHost](
 			&& !an_option_that_copies
 			&& an_option_viewed
 		if option_lent {
+			bound = view_of_type(element)
+		}
+		// **So is a part of a lent tuple the head takes apart** (Part I 3.3):
+		// `for (name, kind) in params.iter()` hands `&(String, Kind)` below,
+		// so a `match` on `kind` binds by reference as over `params`. A text
+		// is marked below.
+		if walk_lent
+			&& !mutable
+			&& name != "_"
+			&& named
+			&& !a_copy_by_value(element)
+			&& !check_core_stmt_a_view_copies(state, world, element)
+			&& !check_owned_text(element) {
 			bound = view_of_type(element)
 		}
 		let id = state.a_new_binding()

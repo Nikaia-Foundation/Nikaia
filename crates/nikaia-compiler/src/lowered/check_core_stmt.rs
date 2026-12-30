@@ -2082,7 +2082,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if check_core_stmt_a_run_opened(&state, value, &found, &want) { state.facts.run_option_results.insert(node_key(value)); }
     }
     let bytes_view = !mutable && names.len() == 1 && shape.is_empty() && (state.a_text_bytes_view(world, value) || ty.is_none() && state.a_text_bytes_choice(world, value));
-    let lent_cut = !mutable && !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_cut_of_a_lent_bytes(world, value);
+    let lent_cut = !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_cut_of_a_lent_bytes(world, value) && (!mutable || state.a_name_only_cut_on(world, world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })));
     let mut moved_out = false;
     let mut handing_refused = false;
     let viewed_struct_field = mutable && ty.is_none() && check_core_stmt_a_mut_view_of_a_struct_field(&state, world, names, shape, value, &found);
@@ -2122,8 +2122,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let view_home = !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_a_place(&state, value) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bound_names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { check_core_stmt_a_view_home(&state, world, n, &found) }) { __nikaia_found = true; break; } } __nikaia_found } } });
     let fields_place = !mutable && names.len() == 1 && shape.is_empty() && check_core_ops_a_fields_place(&state, world, value);
     let over_a_place = fields_place || check_core_stmt_a_place(&state, value);
-    if !moved_out && !(mutable && state.facts.kept_text_bytes.contains(&node_key(value))) && over_a_place && (view_home || state.takes_away(world, &found)) && !state.facts.text_bytes.contains(&node_key(value)) { check_core_stmt_lent_let(state, world, names, span); }
-    if mutable && names.len() == 1 && shape.is_empty() {
+    if !moved_out && !(mutable && (lent_cut || state.facts.kept_text_bytes.contains(&node_key(value)))) && over_a_place && (view_home || state.takes_away(world, &found)) && !state.facts.text_bytes.contains(&node_key(value)) { check_core_stmt_lent_let(state, world, names, span); }
+    if mutable && !lent_cut && names.len() == 1 && shape.is_empty() {
         let place = check_core_stmt_view_place(&state, world, value);
         if place.is_some() {
             let mut depth = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
@@ -3469,7 +3469,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() && check_core_stmt_a_run_in_a_field(state, world, target, &found, &into, span) { return check_core_stmt_unit(); }
     if op.is_none() && !cut_write && !lent_to_field {
         let lent = check_core_stmt_a_name(target) && into.is_a_view() && state.lent_views_assigned(world, value, &found);
-        if check_core_stmt_a_run_assigned(state, world, value, &found, &into) { } else if lent { found = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; } else {
+        if check_core_stmt_a_run_assigned(state, world, value, &found, &into) || check_core_stmt_a_name(target) && state.a_lent_cut_name(world, target) { } else if lent { found = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; } else {
             let to: String = if into.is_a_view() { String::from("lent to a name that holds a view") } else if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };
             state.hands_over(world, value, &found, &to, span);
             check_core_places_give_handle(state, world, value, &found, span);
@@ -4472,6 +4472,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         };
         let option_lent = (lent || lent_by_a_call || walk_lent) && !mutable && name != "_" && !mut_view && !copied && !an_option_that_copies && an_option_viewed;
         if option_lent { bound = view_of_type(&element); }
+        if walk_lent && !mutable && name != "_" && named && !a_copy_by_value(&element) && !check_core_stmt_a_view_copies(&state, world, &element) && !check_owned_text(&element) { bound = view_of_type(&element); }
         let id = state.a_new_binding();
         if streams { state.flow.stream_lines.insert(id); }
         if !lent && name != "_" && (state.flow.lent_walks.contains(&(id_of(iter) as i64)) || element.is_a_view() || nikaia_std::index::or(nested_lent.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })).copied(), || false)) && check_owned_text(&bound) { state.flow.lent_text_params.insert(id); }

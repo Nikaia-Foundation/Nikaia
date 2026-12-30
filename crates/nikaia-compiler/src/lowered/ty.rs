@@ -2011,7 +2011,7 @@ pub(crate) fn bind_code(pattern_params: &[Ty], pattern_result: Option<&Ty>, actu
     match actual {
         Ty::Fn { params, result, .. } => {
             let result = nikaia_std::boxed::open(result);
-            for (pattern, actual_param) in pattern_params.iter().zip(params.iter()) { bind(&pattern, actual_param, out); }
+            for (pattern, actual_param) in pattern_params.iter().zip(params.iter()) { bind(pattern, actual_param, out); }
             if pattern_result.is_some() && result.is_some() {
                 let pattern = nikaia_std::index::or(match pattern_result {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),

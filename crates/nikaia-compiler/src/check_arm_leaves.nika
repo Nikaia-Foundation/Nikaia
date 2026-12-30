@@ -792,7 +792,8 @@ impl CheckState {
 		}
 		// A literal beside values made there is made one of them by the
 		// rules before (ADR-text-representation-v2 D5): only a name lent here needs this.
-		if (!a_name && owned.len() == 0) || (made.len() == 0 && owned.len() == 0 && changing.len() == 0) {
+		if (!a_name && owned.len() == 0)
+			|| (made.len() == 0 && owned.len() == 0 && changing.len() == 0) {
 			return false
 		}
 		self.facts.lent_heads.extend(changing)
@@ -1681,10 +1682,10 @@ impl CheckState {
 					}
 				} else if self.a_proved_read_kept(world, read)
 					&& self.changes_what_it_names(self.rooted_at(world, read) ?? "") {
-						proved.push(read)
-					} else {
-						return false
-					}
+					proved.push(read)
+				} else {
+					return false
+				}
 			}
 		}
 		for place in chosen.places {
@@ -2315,6 +2316,21 @@ impl CheckState {
 			Expr::Variable(name, _) => world.words.resolve(name).clone(),
 			else => return false,
 		}
+		return self.a_lent_bytes_parameter_named(world, name)
+	}
+
+	/// Whether a `let mut` of `name` holds only cuts of runs lent to this
+	/// function, for as long as it lives, and is read only in place
+	/// (ADR-views-v5 D23, #6147).
+	fn a_name_only_cut_on(ref self, world: ref CheckWorld, name: String) -> bool sync {
+		let roots = self.flow.recut_names.get(name) ?? return false
+		return !self.flow.kept_names.contains(name)
+			&& roots.iter().all(fn(root) {
+				root == name || self.a_lent_bytes_parameter_named(world, root)
+			})
+	}
+
+	fn a_lent_bytes_parameter_named(ref self, world: ref CheckWorld, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
 		let held = local.without_mut ?? return false
 		if held.kind != CheckKind::Parameter {
@@ -3076,8 +3092,8 @@ impl CheckState {
 						|| self.flow.lent_text_bytes.contains(node_key(arm))
 						|| (self.facts.text_bytes.contains(node_key(arm))
 								&& self.a_place_of_a_lent_parameter(world, arm))) {
-									ty = a_view_of_type(ty) ?? ty
-								}
+				ty = a_view_of_type(ty) ?? ty
+			}
 			let here = check_span_at(world, arm, span)
 			// A name of one (`let n = 12`) is #554's refusal.
 			if ty.is_open() {

@@ -900,6 +900,216 @@ fn check_function_kept_names(
 	return out
 }
 
+/// **The names a body only cuts on** (ADR-views-v5 D23, #6147): every
+/// assignment to such a name gives it another cut of bytes, and it is read
+/// only in place: cut or indexed, asked a method, compared, walked, or lent
+/// to a parameter. With each name, what its cuts are cut from. A `let mut`
+/// over a cut of a lent `Bytes` that binds one stays a view of the run, as a
+/// `let` is; one read in any other place, or inside a lambda or a task,
+/// keeps a `Bytes` of its own (#4744).
+///
+/// Syntactic, as `check_function_kept_names` is, because it is asked at the
+/// `let`, before the uses have been walked: each read of a name is counted,
+/// and so is each read in a place that only looks at it.
+fn check_function_recut_names(
+	world: ref CheckWorld,
+	body: ref Block,
+) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
+	let words = world.here.words
+	let mut out: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut looks: Vec[ref Expr] = []
+	let mut other: collections::BTreeSet[String] = collections::BTreeSet()
+	// The names the body binds itself: a cut of one is no cut of the
+	// parameter it hides.
+	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, .. } => {
+					for name in names {
+						bound.insert(words.resolve(name).clone())
+					}
+				},
+				Stmt::Assign { target, op, value } => {
+					match target {
+						Expr::Variable(name, _) => {
+							let text = words.resolve(name)
+							let root = if op == null {
+								check_function_cut_root(value, words)
+							} else {
+								null
+							}
+							match root {
+								null => {
+									other.insert(text.clone())
+								},
+								cut => {
+									out.entry(text.clone()).or_insert_with(fn() {
+										collections::BTreeSet()
+									}).insert(cut)
+									looks.push(target)
+									looks.push(value)
+								},
+							}
+						},
+						else => check_function_names_in(target, words, other),
+					}
+				},
+				Stmt::For { bindings, iter, .. } => {
+					looks.push(iter)
+					for name in bindings {
+						bound.insert(words.resolve(name).clone())
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	if out.len() == 0 {
+		return out
+	}
+	let mut reads: Vec[String] = []
+	let mut looked: Vec[String] = []
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if out.contains_key(text) {
+					reads.push(text.clone())
+				}
+			},
+			// An element is read out; what a cut of it is for is asked below.
+			Expr::Index { base, index, .. } => {
+				if !check_function_a_range(index) {
+					looks.push(base)
+				}
+			},
+			Expr::MethodCall { receiver, .. } => looks.push(receiver),
+			Expr::Binary { lhs, rhs, .. } => {
+				looks.push(lhs)
+				looks.push(rhs)
+			},
+			Expr::Call { func, args, .. } => check_function_lent_args(world, func, args, looks),
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					bound.extend(pattern_names(world, arm.pattern))
+				}
+			},
+			Expr::Closure { .. } => check_function_names_in(each, words, other),
+			Expr::Spawn { .. } => check_function_names_in(each, words, other),
+			Expr::Async(_, _, _, _, _) => check_function_names_in(each, words, other),
+			Expr::AsyncGroup(_, _, _, _, _) => check_function_names_in(each, words, other),
+			Expr::Select(_, _, _, _, _, _) => check_function_names_in(each, words, other),
+			// What a `dsl` block reads is not in the tree.
+			Expr::Dsl { .. } => return collections::BTreeMap(),
+			else => {},
+		}
+	}
+	while looks.len() > 0 {
+		let look = looks.pop() ?? break
+		match look {
+			// A cut looked at only looks at what it is cut from.
+			Expr::Index { base, index, .. } => {
+				if check_function_a_range(index) {
+					looks.push(base)
+				}
+			},
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if out.contains_key(text) {
+					looked.push(text.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	for (name, roots) in out {
+		let read = reads.iter().filter(fn(n) { n == name }).count()
+		if read != looked.iter().filter(fn(n) { n == name }).count() {
+			other.insert(name.clone())
+		}
+		if roots.iter().any(fn(root) { root != name && bound.contains(root) }) {
+			other.insert(name.clone())
+		}
+	}
+	for name in other {
+		out.remove(name)
+	}
+	return out
+}
+
+/// Whether an index is a range, so that what it reads is a cut.
+fn check_function_a_range(index: ref Expr) -> bool sync {
+	return match index {
+		Expr::Range { .. } => true,
+		else => false,
+	}
+}
+
+/// The name a cut is cut from, through any cuts between: `b` of
+/// `b[2..][..<n]`; null for a value that is no cut of a name.
+fn check_function_cut_root(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	return match value {
+		Expr::Index { base, index, .. } => {
+			if !check_function_a_range(index) {
+				return null
+			}
+			match base {
+				Expr::Variable(name, _) => words.resolve(name).clone(),
+				else => check_function_cut_root(base, words),
+			}
+		},
+		else => null,
+	}
+}
+
+/// Every name read inside `expr`, put into `out`.
+fn check_function_names_in(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for each in visited_in_expr(expr) {
+		match each {
+			Expr::Variable(name, _) => {
+				out.insert(words.resolve(name).clone())
+			},
+			else => {},
+		}
+	}
+}
+
+/// The arguments of a call that a `Bytes` parameter is lent: one the callee
+/// neither changes, keeps nor points its result into.
+fn check_function_lent_args(
+	world: ref CheckWorld,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	mut out: Vec[ref Expr],
+) {
+	let key = match func {
+		Expr::Variable(name, _) => world.here.words.resolve(name),
+		else => return,
+	}
+	let contract = world.own.functions.get(key) ?? return
+	let signature = contract.signature ?? return
+	for (arg, (name, ty)) in args.iter().zip(signature.params.iter()) {
+		let is_bytes = match ty {
+			Ty::Named { name: n, args: inner, .. } => n == "Bytes" && inner.len() == 0,
+			else => false,
+		}
+		if is_bytes
+			&& !signature.mutable.contains(name)
+			&& !contract.keeps.contains(name)
+			&& !contract.borrows.contains(name) {
+			out.push(arg)
+		}
+	}
+}
+
 /// **Where a body puts its names** (#5120, ADR-views-v5 D5): what it returns,
 /// what goes into a container, a struct literal, a typed `let` or an assigned
 /// place, and the arguments a callee keeps or hands back. Syntactic, as
@@ -2621,6 +2831,8 @@ fn check_function_fn[H: CheckHost](
 	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
 	let outer_kept = state.flow.kept_names.clone()
 	state.flow.kept_names = check_function_kept_names(state, world, body)
+	let outer_recut = state.flow.recut_names.clone()
+	state.flow.recut_names = check_function_recut_names(world, body)
 	let outer_homes = state.flow.homes.clone()
 	let outer_home_types = state.flow.home_types.clone()
 	check_function_homes(state, world, body, expected)
@@ -2678,6 +2890,7 @@ fn check_function_fn[H: CheckHost](
 	state.flow.grown_text = outer_grown
 	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept
+	state.flow.recut_names = outer_recut
 	state.flow.homes = outer_homes
 	state.flow.home_types = outer_home_types
 	state.flow.mixed_text = outer_mixed

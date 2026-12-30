@@ -546,6 +546,162 @@ pub(crate) fn check_function_kept_names(state: &CheckState, world: &CheckWorld<'
     out
 }
 
+pub(crate) fn check_function_recut_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+    let words = world.here.words;
+    let mut out: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    let mut looks: Vec<&Expr> = vec![];
+    let mut other: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for block in check_visit_blocks_within(body) {
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { names, .. } => {
+                    for name in names.iter() {
+                        let name = *name;
+                        bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                    }
+                },
+                Stmt::Assign { target, op, value } => {
+                    match target {
+                        Expr::Variable(name, _) => {
+                            let name = *name;
+                            let text = words.resolve(name);
+                            let root = if op.is_none() { check_function_cut_root(value, words) } else { None };
+                            match root {
+                                None => { other.insert(nikaia_std::block::Text::from(text.to_string())); },
+                                Some(cut) => {
+                                    out.entry(nikaia_std::block::Text::from(text.to_string())).or_insert_with(|| { collections::BTreeSet::new() }).insert(cut);
+                                    looks.push(target);
+                                    looks.push(value);
+                                },
+                            }
+                        },
+                        _ => { check_function_names_in(target, words, &mut other); },
+                    }
+                },
+                Stmt::For { bindings, iter, .. } => {
+                    looks.push(iter);
+                    for name in bindings.iter() {
+                        let name = *name;
+                        bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+    if out.is_empty() { return out; }
+    #[allow(unused_mut)] let mut reads: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut looked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
+    for each in visited_in_block(body) {
+        match each {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let text = words.resolve(name);
+                if out.contains_key(nikaia_std::index::as_text(&text)) { reads.push_in(nikaia_std::block::Text::from(text.to_string()), nikaia_std::block::place::Block); }
+            },
+            Expr::Index { base, index, .. } => {
+                let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                if !check_function_a_range(index) { looks.push(base); }
+            },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); looks.push(receiver); },
+            Expr::Binary { lhs, rhs, .. } => {
+                let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+                looks.push(lhs);
+                looks.push(rhs);
+            },
+            Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); check_function_lent_args(world, func, args, &mut looks); },
+            Expr::Match { arms, .. } => { for arm in arms.iter() { bound.extend(pattern_names(world, &arm.pattern)); } },
+            Expr::Closure { .. } => { check_function_names_in(each, words, &mut other); },
+            Expr::Spawn { .. } => { check_function_names_in(each, words, &mut other); },
+            Expr::Async(_, _, _, _, _) => { check_function_names_in(each, words, &mut other); },
+            Expr::AsyncGroup(_, _, _, _, _) => { check_function_names_in(each, words, &mut other); },
+            Expr::Select(_, _, _, _, _, _) => { check_function_names_in(each, words, &mut other); },
+            Expr::Dsl { .. } => { return collections::BTreeMap::new(); },
+            _ => { },
+        }
+    }
+    while !looks.is_empty() {
+        let look = match looks.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        match look {
+            Expr::Index { base, index, .. } => {
+                let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                if check_function_a_range(index) { looks.push(base); }
+            },
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let text = words.resolve(name);
+                if out.contains_key(nikaia_std::index::as_text(&text)) { looked.push_in(nikaia_std::block::Text::from(text.to_string()), nikaia_std::block::place::Block); }
+            },
+            _ => { },
+        }
+    }
+    for (name, roots) in out.iter() {
+        let read = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match reads.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, move |&n| { ::core::convert::AsRef::<str>::as_ref(&(n)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) as i64; } __nikaia_count } } });
+        if read != ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match looked.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, move |&n| { ::core::convert::AsRef::<str>::as_ref(&(n)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) as i64; } __nikaia_count } } }) { other.insert(nikaia_std::block::Text::from(name.to_string())); }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match roots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |root| { ::core::convert::AsRef::<str>::as_ref(&(root)) != ::core::convert::AsRef::<str>::as_ref(&(name)) && bound.contains(nikaia_std::index::as_text(&root)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { other.insert(nikaia_std::block::Text::from(name.to_string())); }
+    }
+    for name in other.iter() { out.remove(nikaia_std::index::as_text(&name)); }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_function_a_range(index: &Expr) -> bool { matches!(index, Expr::Range { .. }) }
+
+pub(crate) fn check_function_cut_root(value: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match value {
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            if !check_function_a_range(index) { return None; }
+            match base {
+                Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+                _ => break '__nikaia_again base,
+            }
+        },
+        _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn check_function_names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    for each in visited_in_expr(expr) {
+        match each {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            },
+            _ => { },
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn check_function_lent_args<'a>(world: &'a CheckWorld<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>, func: &'a Expr, args: &'a [Expr], out: &mut Vec<&'a Expr>) {
+    let key = match func {
+        Expr::Variable(name, _) => { let name = *name; world.here.words.resolve(name) },
+        _ => return,
+    };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    for (arg, (name, ty)) in args.iter().zip(signature.params.iter()) {
+        let is_bytes = match ty {
+            Ty::Named { name: n, args: inner, .. } => n == "Bytes" && inner.is_empty(),
+            _ => false,
+        };
+        if is_bytes && !nikaia_std::list::contains(&signature.mutable, &name) && !nikaia_std::list::contains(&contract.keeps, &name) && !nikaia_std::list::contains(&contract.borrows, &name) { out.push(arg); }
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_function_homes(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, result: Option<&Ty>) {
@@ -1659,6 +1815,8 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.grown_only_text = grown_only_text_of(world.here.words, body);
     let outer_kept = state.flow.kept_names.copy_owned();
     state.flow.kept_names = check_function_kept_names(&state, world, body);
+    let outer_recut = state.flow.recut_names.copy_owned();
+    state.flow.recut_names = check_function_recut_names(world, body);
     let outer_homes = state.flow.homes.copy_owned();
     let outer_home_types = state.flow.home_types.copy_owned();
     check_function_homes(state, world, body, (expected).as_ref());
@@ -1691,6 +1849,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
     state.flow.kept_names = outer_kept;
+    state.flow.recut_names = outer_recut;
     state.flow.homes = outer_homes;
     state.flow.home_types = outer_home_types;
     state.flow.mixed_text = outer_mixed;
