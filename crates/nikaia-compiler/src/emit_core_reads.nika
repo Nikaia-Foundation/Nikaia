@@ -476,6 +476,26 @@ impl EmitState {
 		let value = match stmt {
 			Stmt::Let { value, .. } => value,
 			Stmt::Assign { value, .. } => value,
+			// **What a `return` hands back a view of is put into the caller's
+			// keep first**; a base only the statement reads stays in its chain.
+			Stmt::Return(value) => {
+				let returned = value ?? return
+				walk.holds_kept_only = true
+				self.emit_core_hold_chain_base(
+					world,
+					walk,
+					out,
+					host,
+					returned,
+					node_key(returned),
+					false,
+					depth,
+					flow,
+					scope,
+				)
+				walk.holds_kept_only = false
+				return
+			},
 			else => return,
 		}
 		// A chain that ends in text of its own holds nothing of the receiver.
@@ -908,6 +928,9 @@ impl EmitState {
 		// **Kept past its block, it goes into the keep** (ADR-tether-v1 D24,
 		// #1922): `c = make().split(" ")` read after the block.
 		let keep = self.held_keep(walk, scope.function, flow.statement, key)
+		if keep == null && walk.holds_kept_only {
+			return
+		}
 		if keep != null {
 			out.push(f"let {name} = {emit_stmt_put_call(keep ?? KeepAt::Frame, true)}")
 			self.emit_expr(world, walk, out, host, at, depth, flow, scope)

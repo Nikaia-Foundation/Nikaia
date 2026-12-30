@@ -4167,7 +4167,7 @@ pub mod diffs {
 }
 pub mod directories {
     #[allow(unused_imports)]
-    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_of_a_package_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused, directories_is_crate, directories_crate_above, directories_units_gone};
+    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused, directories_is_crate, directories_crate_above, directories_units_gone};
 }
 pub mod dsl {
     #[allow(unused_imports)]
@@ -4440,7 +4440,7 @@ pub mod migrate_views3 {
 }
 pub mod modules {
     #[allow(unused_imports)]
-    pub use super::{declared_at, a_use_refused, ModulesUsable, ModulesPackage, ModulesUses, modules_uses, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, ModulesTheirLedgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_paths_as_words, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading, modules_directory_root};
+    pub use super::{declared_at, a_use_refused, ModulesUses, modules_uses, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, ModulesTheirLedgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_paths_as_words, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading, modules_directory_root};
 }
 pub mod named_steps {
     #[allow(unused_imports)]
@@ -4916,4 +4916,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5ecc295c29f03d9a700b1b343fa6fdbb9128f199eae8514ae54b6c4f18ded0ae";
+pub const LOWERED_DIGEST: &str = "a7ab5a36f95a025b6a023aad1bf4ed9b540fa224773a2da5b81074911557f318";

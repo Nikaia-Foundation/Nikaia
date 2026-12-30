@@ -3718,7 +3718,13 @@ fn walked_statement(
 			note_moved(returned, ask, walk)
 			spawns_in(returned, ask, holes_of, walk)
 			nested_blocks(returned, at, ask, holes_of, unaliased, walk)
+			// A call the views handed back are cut from is bound first, into the
+			// caller's keep, as a `let`'s is.
+			if walk.result_carries {
+				walk.held_bases = held_receivers(returned, ask)
+			}
 			let origins = origins_of(returned, ask, holes_of, unaliased, walk)
+			walk.held_bases.clear()
 			// Only a result that can hold a view hands one back, and a buffer
 			// handed back whole is a move.
 			if walk.result_carries && !is_the_buffer(returned, ask, walk) {
@@ -7362,8 +7368,8 @@ fn held_whole(arg: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> (i64, 
 }
 
 // **The origins of an expression's value**: where its views may point.
-/// The calls the emitter binds first in the value of a `let` or an
-/// assignment, by node (`emit_core_hold_chain_base`, #559, #1894): the base
+/// The calls the emitter binds first in the value of a `let`, an assignment
+/// or a `return`, by node (`emit_core_hold_chain_base`, #559, #1894): the base
 /// of a chain a method on the way views, read through fields and elements.
 /// A chain that ends in text of its own holds nothing.
 fn held_receivers(value: ref Expr, ask: ref BufferAsk) -> collections::BTreeSet[i64] {

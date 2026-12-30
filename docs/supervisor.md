@@ -108,28 +108,28 @@ reports under *Briefs and reports*.
 
 * **The supervisor checks CI on `develop` with `nikaia run scripts/release.nika
   -- --loop 20 DIR` in the background, or `scripts/status.nika` by hand.** A red
-  run is fixed forward at once by the red lane (*Lanes*), because `main` and
+  run is fixed forward at once by the integrator's driver, because `main` and
   everything that hangs on it (the website, `promote`) stands still while
   `develop` is red.
 * **One background call per push**: `gh run watch <run id> --exit-status`
   wakes the session at the end; no polling. `nikaia run scripts/release.nika
   -- --dry-run DIR` prints one `CI` line; never the MCP `actions_list` (tens of
   k tokens). CI logs: the proxy refuses the blob download; failing test names
-  come from `gh api .../check-runs/<job id>/annotations`. A red run gets a
-  fix-forward through an issue (owner, 2026-12-05): **only the red lane
-  repairs a red `develop`.** It searches the open issues for the run id and
-  the commits (`gh api -X GET search/issues -f q='repo:OWNER/REPO is:issue
-  is:open <run id>'`, and the same with the sha); none there, it files the
-  issue with the references in the title, so the next search finds it:
-  `develop red: <job or test> (run <id>, <sha8 of the guilty commit>)`,
-  labels `red` and `wip`, and repairs it (a builder or its QA agent: the `#N`
-  line first in its `batch.txt`), or reverts. One issue per cause.
+  come from `gh api .../check-runs/<job id>/annotations`.
+* **A red run is repaired by the integrator's driver, without an issue**
+  (owner, 2026-12-30; before, a session of its own, the red lane, filed and
+  repaired it). `--integrator` watches beside its packages, silently while they
+  are green, the runs of `develop` and `stage` and the weekly and nightly ones
+  on `main`: the suite, the slow tests, Kani, Z3, the certificates,
+  `bench-history` and `main-checks`. The failed jobs of a red run go again
+  once; red again, an agent repairs it at once on `develop`'s head, one repair
+  at a time, and it lands as a priority package before every lane. The packages
+  go on meanwhile; `stage` is never written over, only repaired forward. The
+  session is woken only when the repair brought nothing or something is to be
+  decided (a baseline, a time limit).
 * **The other sessions do not repair a red `develop`**: they file no issue,
   start no QA or builder for it and send no other session a message; their
-  drivers wait until it is green. A session writes on the red lane's issue
-  only when its own push turned `develop` red (`DIR/develop-pushed.txt`
-  holds the red head) and it knows the cause: one comment with the commit and
-  the cause. Is there no issue yet, it waits for the red lane's.
+  drivers wait until it is green.
 * A revert of a commit that said `Fixes #N`
   says `Reopens #N` on a line of its own: the driver skips an issue a `Fixes`
   on `develop` names until a newer `Reopens` takes it back (#2152), and the
@@ -182,8 +182,8 @@ reports under *Briefs and reports*.
   where the changes since `main` need it: the unsafe crates with Miri, Kani's
   proofs of them and the tests on 64-bit ARM; on green its own `promote`
   fast-forwards `main`, deploys the website and closes the issues. Runs on
-  `stage` queue, none is cancelled. A red `stage` run is the red lane's like
-  a red `develop` run.
+  `stage` queue, none is cancelled. A red `stage` run is repaired
+  forward by the integrator's driver, like a red `develop` run (*Watching CI*).
 * **A package lands by itself from `ci/integrator`** (owner, 2026-12-24). The
   integrator pushes the whole package there, version, `CHANGELOG.md`, badges
   and generated files included, so that the tested commit is the one that
@@ -230,7 +230,10 @@ reports under *Briefs and reports*.
     (owner, 2026-12-27). Helper scripts, their tests, `.md` files of `docs/`
     and `scripts/` and badges alone: the tests of the changed scripts and
     changed tests, the gate, the ADR citations and, for `guide/` or
-    `website/`, the page examples; minutes. One other path, a deleted one
+    `website/`, the page examples; minutes. The same check is enough for a
+    repair of only such files on a commit the package's check found green, even
+    where the package itself changed the compiler; a `develop` merged since
+    counts as changed. One other path, a deleted one
     too: the whole check, where every test program goes through `nikaia
     check` and every program the `it` tests accept through `rustc`; what they
     print is CI's.
@@ -269,14 +272,16 @@ reports under *Briefs and reports*.
     decides.
   * **The whole way in one call** (owner, 2026-12-29):
     `nikaia run scripts/drive.nika -- --watch target/package --integrator`
-    (`--max N` packages, 1 without it), as a `run_in_background` task with
+    (`--max N` packages, 10 without it), as a `run_in_background` task with
     `timeout` 7200000 like a lane's driver. It collects, builds, checks and
     pushes as above, follows the CI run and ends once `develop` and `stage`
-    stand on the package, with `INTEGRATOR-DONE`; `main` is the red lane's. It
+    stand on the package, with `INTEGRATOR-DONE`; what runs after
+    that it watches beside the next packages, every ten minutes
+    (`NIKAIA_DRIVE_CI_WAIT` seconds; *Watching CI*). It
     ends before only with a `WAKE` line (*Woken only for what matters*); the
     same command goes on from there. One at a time, in a checkout of its own
     without changes. `--integrator` without `--watch` starts the same detached
-    run and watches it. With `--max` above 1 it keeps the script it started with.
+    run and watches it. It keeps the script it started with.
     It does by itself:
     * **A lane in conflict** is left out (`PACKAGE-LEFT`) until it is marked
       anew; the rest goes on.
@@ -300,7 +305,9 @@ reports under *Briefs and reports*.
     * **The repairs** are in `target/package/repair/`, each in a worktree with a
       `target/` of its own (disk) and with builds beside the integrator's. They
       are removed once `develop` holds their commits. They file no issue; an open one
-      that names the test is given to them. A repair alone makes no package.
+      that names the test is given to them. A repair alone makes no package, but for
+      that of a watched run (*Watching CI*): it goes first, as
+      `queue/<day.month>.priority.<run>`.
   * **Taking a lane out** (owner, 2026-12-29): the other lanes are built and
     checked again on `develop`, as a package of a new name; the old one stays on
     its refs. Only this push of `--integrator` may write over `ci/integrator`,
@@ -377,19 +384,14 @@ reports under *Briefs and reports*.
   #482`). An issue left open on purpose gets a comment saying exactly what is
   still missing. One that no commit can finish - a process note, a duplicate,
   an answered question - is closed by hand, with the reason.
-* **Integrator and red lane are two sessions** (owner, 2026-12-23). The
-  integrator takes the queue refs, puts together the packages with the sessions the
-  owner names to prepare one, and releases and lands them through
-  `ci/integrator` (*Packages*, above). The red lane only
-  looks after a red `develop` (files it, tells the sessions it concerns, fixes
-  forward and hands the repair over), after `stage` and the other CI jobs
-  (main-checks, the nightly and weekly runs, the website's deploy); it merges
-  no queue and lands no package. The red lane tells the integrator when
-  `develop` or `stage` turns red, with the cause. Its repair is a priority
-  package of its own (*Packages*, above; owner, 2026-12-24), on `develop`
-  alone and not on top of an unlanded package, so its run answers for the
-  repair; the red lane does not push `ci/integrator`, which would cancel the
-  run in progress. While `develop` is red the integrator lands nothing else.
+* **The integrator also watches CI** (owner, 2026-12-30; from 2026-12-23 on
+  the red lane was a session of its own). It takes the queue refs, puts
+  together the packages with the sessions the owner names to prepare one, and
+  releases and lands them through `ci/integrator` (*Packages*, above); its
+  driver repairs a red `develop`, `stage`, nightly or weekly run beside them
+  (*Watching CI*). That repair is a priority package on `develop` alone, not on
+  top of an unlanded package, so its run answers for the repair. While
+  `develop` is red nothing else lands.
 * **The lanes queue, the integrator lands** (owner, 2026-12-14, #3826;
   2026-12-23).
   A lane's driver does not push `develop`: its landing (below) pushes HEAD
@@ -420,7 +422,7 @@ reports under *Briefs and reports*.
   takes their `Changelog:` lines).
   It is responsible for the outcome: packages that leave `develop`
   green, and every queued ref landed or handed back to its lane with a reason (a comment on
-  the lane's issue or a `red` issue naming the ref). Without an integrator
+  the lane's issue). Without an integrator
   nothing lands; the queue waits. No ref waits unseen: the integrator's CI
   watcher also wakes it on each new queue tip ahead of `develop` and again on
   one that has waited over three hours, and each round starts from the whole
@@ -509,7 +511,7 @@ reports under *Briefs and reports*.
     the changed scripts and the changed tests, and the tests of the areas the
     change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
     `area-tests` runs the same list before each commit). When a red run on
-    `develop` shows an area the list lacks, the red lane adds its line; a batch
+    `develop` shows an area the list lacks, the integrator's repair adds its line; a batch
     that touches `crates/`, `packages/logic` or `packages/logic-sound` also
     runs the tests of `packages/logic-sound`, in a copy; the ADR citations,
     `cargo fmt`, clippy, the samples, the tests of the other workspace crates,
@@ -535,11 +537,10 @@ reports under *Briefs and reports*.
     until `develop` is green, then merges the green `develop` and pushes.
     Before each issue the driver takes `origin/develop` while that is green
     or pending;
-  * **only the red lane repairs a red `develop`, through an issue** (owner,
-    2026-12-05; *Watching CI* has the search, the title and what the other
-    sessions write): a red CI run, whoever's push it was, is the red lane's;
-    its fix is the one change a red `develop` takes, landed by the integrator
-    as a priority package (*Packages*), the other lanes wait. Red
+  * **only the integrator's driver repairs a red `develop`** (owner,
+    2026-12-30; *Watching CI*), whoever's push it was; its fix is the one
+    change a red `develop` takes, landed as a priority package (*Packages*),
+    the other lanes wait. Red
     short checks before a push stay the lane's own: they
     start a QA agent (`.claude/agents/qa.md`) with the briefs and reports of
     the commits, at most two rounds, then the driver escalates.
@@ -721,11 +722,12 @@ What the owner expects from such a round:
   | `STOP` | - | restart the driver (time limit, `--max` reached) |
   | `CUT` | the report | accept it with a `Supervisor:` line, or file what it names; restart (`brief missing`: `DIR/batch.txt`, put the issue's `#N` line in its place or drop the line; `Result: blocked`, which no `Supervisor:` line clears: file or decide what `Found:` names and write its `#M` under the report's `Needs:`; the restarted driver drops the brief and blocks the issue until `#M` is closed, as it does by itself when it filed the Founds, #1857) |
   | `OWNER` | the report (`DIR/owner.txt` for the open questions) | tell the owner the question; restart |
-  | `RED` | `DIR/qa-input.txt` (short checks red after two QA rounds); - (CI red on `develop`: the line names the jobs) | short checks: file the fix-forward as a `ready` issue and put its `#N` line first in `DIR/batch.txt` (`batch.nika` writes its brief); restart. CI red on `develop`: the red lane files and repairs it (*Watching CI*); any other lane comments on its issue only when its own push turned it red and it knows the cause, and restarts once `develop` is green |
+  | `RED` | `DIR/qa-input.txt` (short checks red after two QA rounds); - (CI red on `develop`: the line names the jobs) | short checks: file the fix-forward as a `ready` issue and put its `#N` line first in `DIR/batch.txt` (`batch.nika` writes its brief); restart. CI red on `develop`: nothing to repair, the integrator's driver does it (*Watching CI*); restart once `develop` is green |
   | `MERGE` | - | merge `origin/develop` by hand and resolve the sources the line names (`merge left open`: finish or abort it now); restart |
   | `PACKAGE` (`--integrator`) | - | the package cannot go on: do what the line says; start the integrator again |
   | `LOOK` (`--integrator`) | - | look at what the line names (`.github`, a baseline, the unproved ledger, a pin); starting the integrator again accepts it |
   | `RED` (`--integrator`) | the red log (`target/package/red-<commit>.txt`) | no repair in time and no lane to take out: repair it on top of HEAD, or start the integrator again to wait on for the repair |
+  | `RED` (`--integrator`, `the watched run`) | the repair's report (`target/package/repair/<commit>/agent.out`) | the repair ended without a commit: commit one in its `tree`, or leave it where the report says why; start the integrator again, it does not ask twice |
   | `BATCH` | - | no `ready` issue left in the lane: decide or file the waiting ones (`ready`); restart |
   | `ESCALATE` | - | fix the cause the line names; restart |
   | `PROVED` | `DIR/proved.log` | find the commit of the range that lowered the proof figure and file it for the solver lane; the driver goes on |
@@ -876,8 +878,8 @@ What the owner expects from such a round:
     green (`agent.nika`), and `DIR/qa-input.txt` stays from the last red round:
     neither says the checks are red now; `DIR/suite.log` and
     `DIR/unpushed.txt` do (prover lane, 2026-10-31).
-  * **Every lane but the red one runs with `--ignore-ci-red`** (#3826): a red
-    `develop` is the red lane's alone, so it does not stop the others; only a
+  * **Every lane runs with `--ignore-ci-red`** (#3826): a red
+    `develop` is the integrator's alone, so it does not stop the others; only a
     bump waits for green.
 * **Gaps and defects from reports** (owner, 2026-10-31; 2026-11-01): the
   supervisor files every `partial|blocked` report's defect (issue `ready` and
@@ -925,14 +927,12 @@ What the owner expects from such a round:
 | Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, ends; the driver runs the short checks and pushes |
 | QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks, before a push or for the mark; reads the unpushed briefs and reports, fixes forward, commits locally |
 | Lane session | a main session on one entry of *Lanes*, with its own driver | Works its lane's issues; pushes only `queue/<lane>` (and, by its driver, the two marks) |
-| Integrator | one session (*Lanes*) | Lands packages through `ci/integrator`, answers for the waiting times, starts its helpers; the only one that pushes `ci/integrator` |
+| Integrator | one session (*Lanes*) | Lands packages through `ci/integrator`, answers for the waiting times, starts its helpers; the only one that pushes `ci/integrator`. Its driver repairs a red `develop` or `stage` and the nightly and weekly runs (*Watching CI*) |
 | Integrator's helper | none, or one or two sessions the integrator starts, tag `integrator-helper` | Prepares the next package and the one after it with `--package`; pushes new `queue/<day.month>` branches |
-| Red lane | one session (*Lanes*) | Repairs a red `develop` or `stage` and watches the nightly and weekly runs; hands the repair over as a priority package |
 | Collector | one session | Checks queue refs that no driver has marked for 12 hours, with `--check-branch`, so that the work of an ended session is not lost |
 | Accelerator | one session | Watches how long the way from a lane to `main` takes and makes it shorter; measures before and after, recommends to the others, lands nothing itself |
 
-"Integrator" and "red lane" are often said for one another; they are two
-sessions (*Trunk, CI and issues*).
+"Red lane" in an older text is the integrator (owner, 2026-12-30).
 
 ### The way from a lane to `main` (as of 2026-12-25)
 
@@ -953,12 +953,13 @@ sessions (*Trunk, CI and issues*).
    taken out and gets its work back with the reason. Red with a cause still
    unclear after 30 minutes: the package is halved and built again.
 6. **Stage**: its slow tests start directly. Green moves `main`, publishes the
-   website and closes the issues. Red is the red lane's.
+   website and closes the issues. Red is repaired by the integrator's
+   driver as the next package (*Watching CI*).
 
 ### Starting and ending the process sessions
 
 * **Order of a new start**, for instance in another account: the integrator,
-  which starts its helpers; the red lane; the collector; the bug lane and the
+  which starts its helpers; the collector; the bug lane and the
   improvement lane; then the other lanes, as many as the integrator can land;
   the accelerator last. Each reads `CLAUDE.md` and this file, then its entry
   in *Lanes* and the newest open `note` issue about its work.
@@ -1118,7 +1119,7 @@ landing at a time per checkout, lock `target/suite.lock`). The check for
 the lane's mark runs beside the issues (*The checked mark*, above); the complete
 suite runs in CI only. Red short checks write `qa-input.txt` and start QA
 (`docs/qa-task.md`), at most two rounds, then `ESCALATE`. A red run of its
-own push is the red lane's (owner, 2026-12-05): the driver logs it and waits
+own push is the integrator's (owner, 2026-12-30): the driver logs it and waits
 for green like any red `develop`; the other lanes neither merge nor push
 meanwhile.
 
@@ -1139,7 +1140,7 @@ meanwhile.
   that wins the figure back, anywhere in the compiler or the measured code,
   not only in the change that tipped it (owner, 2026-12-02). A raise that
   seems needed goes to the owner as a `decision` issue with its measurement.
-  The red lane may raise a baseline itself where it is sensible (owner,
+  The integrator may raise a baseline itself where it is sensible (owner,
   2026-12-19): the work grew with an intended feature (a lane's new solver
   code, not a slower path for the same work), no optimization in reach wins
   it back, and the commit raises only the rows that grew, to the figures CI
@@ -1275,8 +1276,10 @@ own driver run:
   of the z3 pipeline (`.github/workflows/z3.yml`, #1989) regularly, on the
   Actions page or with `scripts/status.nika`. Nightly, it compares every
   status stated under `tests/solver/` and a differential fuzz run with a
-  pinned z3 (`tests/solver/SOURCES.md`). It files each disagreement as its
-  own issue (the job files none): a wrong expectation for the solver lane,
+  pinned z3 (`tests/solver/SOURCES.md`). The integrator's driver
+  repairs what is red there by itself (*Watching CI*; owner, 2026-12-30); this
+  lane files only what that repair left open, each disagreement as its own
+  issue (the job files none): a wrong expectation for the solver lane,
   a wrong verdict as a `solver` defect, each with the file from the run's
   `z3-findings` artifact, and `fuzz N SEED` where the fuzzer found it.
   It checks the daily run on `main` that builds the tests' programs at `keep`
@@ -1289,16 +1292,10 @@ own driver run:
   And the weekly Carcara run on `main`, on Saturday
   (`.github/workflows/certificates.yml`; owner, 2026-12-24): an invalid or
   not exported certificate is a `prover` defect, filed with the run.
-* **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
-  `red`: a red CI run on `develop`, whoever's push it was. Its session, the
-  red session, is the only one that files and repairs them (*Watching CI*);
-  its driver runs with `--ignore-ci-red`, so a red `develop` does
-  not stop its own fix-forward, which it hands to the integrator as a
-  priority package (*Packages*; owner, 2026-12-24). It also watches `stage` and the other CI jobs,
-  and asks the guilty lane's session for hints.
 * **Integrator, `docs/briefs/integrator/`** (owner, 2026-12-23): no issues of
   its own; it lands the lanes' queue refs as packages through `ci/integrator`
-  (*Packages*), starting each round from the whole `--queue-list`.
+  (*Packages*), starting each round from the whole `--queue-list`, and
+  repairs red CI runs (*Watching CI*).
 * **Async lane, `docs/briefs/async/`** (owner, 2026-11-21): the issues
   labelled `async`: the build of ADR-async-v7 (the umbrella "async: one
   concept, task" (#983) is closed; its steps are the lane). They run in the
