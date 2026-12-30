@@ -1046,8 +1046,10 @@ pub fn bound_edge(
 ) -> String sync {
 	let mut edge: String = callee.clone()
 	for (name, ty) in bound {
-		if !ty.holds_unknown() {
-			let written = ty.parameterise(own).text()
+		// An integer literal is `i64` where nothing else says it (#6290).
+		let settled = parse(ty.text())
+		if !settled.holds_unknown() {
+			let written = settled.parameterise(own).text()
 			edge = f"{edge}\n{name}={written}"
 		}
 	}

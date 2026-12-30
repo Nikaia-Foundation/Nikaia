@@ -232,7 +232,7 @@ fn check_core_expr_hold_a_task(mut state: CheckState) -> CheckHeldTask sync {
 		probing: state.flow.task_probe,
 		held: state.flow.task_held,
 	}
-	state.flow.guarded = CheckGuarded::nothing()
+	state.flow.guarded = CheckGuarded::within(saved.guarded)
 	state.flow.caught = true
 	state.flow.swallowed = collections::BTreeSet()
 	state.handed_over = null
@@ -311,7 +311,7 @@ fn check_core_task_walked[H: CheckHost](
 	let enclosing: CheckGuarded? = state.flow.guarded?.clone()
 	let probing = state.flow.task_probe
 	let caught = state.flow.caught
-	state.flow.guarded = CheckGuarded::nothing()
+	state.flow.guarded = CheckGuarded::within(enclosing)
 	state.flow.task_probe = enclosing == null || probing || past != null
 	if past != null {
 		state.flow.caught = past ?? caught
@@ -340,6 +340,7 @@ fn check_core_task_walked[H: CheckHost](
 			merged.unanswered = merged.unanswered || found.unanswered
 			merged.unnamed_fatal = merged.unnamed_fatal || found.unnamed_fatal
 			merged.thrown.extend(found.thrown)
+			merged.fails_beside(found.fails_once, found.fails_twice)
 			state.flow.guarded = merged
 		},
 		null => {
@@ -1724,6 +1725,12 @@ fn check_core_expr_throw[H: CheckHost](
 				let settled = error_named(thrown.text())
 				let raised = if settled.holds_unknown() { "?" } else {
 					settled.parameterise(own).text()
+				}
+				if raised.contains("$") && check_fails_in_the_box(state, -1) {
+					let current = state.current?.clone() ?? ""
+					state.facts.boxed_errors.entry(current).or_insert_with(fn() {
+						collections::BTreeSet()
+					}).insert(raised.clone())
 				}
 				state.facts.thrown_types.insert(id_of(inner) as i64, raised)
 			}

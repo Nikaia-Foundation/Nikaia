@@ -1144,6 +1144,14 @@ impl EmitState {
                 let weighed = self.facts.weighed_of(&key);
                 let mut clauses: Vec<String> = projected_bounds;
                 for each in weighed.iter() { if !substitutes || walk.specialised_for(each).is_none() { clauses.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 29 + nikaia_std::block::room(__nikaia_f0), "{}: nikaia_std::block::DeepSize", __nikaia_f0)); } }
+                let at_the_impl = self.answers_a_trait(world, &key);
+                for each in nikaia_std::index::or(match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| &__nikaia_it.boxes) {
+                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                    None => None,
+                }, || vec![].into()) {
+                    let its_own = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one.name) == each }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                    if (!at_the_impl || its_own) && (!substitutes || walk.specialised_for(&each).is_none()) { clauses.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 30 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::fmt::Debug + 'static", __nikaia_f0)); }
+                }
                 if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
                     ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ret, __nikaia_f1 = joined] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} where {}", __nikaia_f0, __nikaia_f1);

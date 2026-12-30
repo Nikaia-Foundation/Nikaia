@@ -1533,6 +1533,7 @@ fn check_core_call_described[H: CheckHost](
 		for (parameter, ty) in filled ?? collections::BTreeMap() {
 			bound.entry(parameter.clone()).or_insert(ty.clone())
 		}
+		check_arguments_thrown_literals(state, contract, args, bound)
 		let through_a_bound = state.facts.bound_calls.contains_key(node)
 		check_errors_bound(state, key, node, bound, through_a_bound)
 		given.fails_with = bound_errors(

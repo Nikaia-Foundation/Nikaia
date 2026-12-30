@@ -109,16 +109,27 @@ pub struct CheckGuarded {
     pub unanswered: bool,
     pub thrown: collections::BTreeSet<String>,
     pub unnamed_fatal: bool,
+    pub at: i64,
+    pub fails_once: bool,
+    pub fails_twice: bool,
+    pub whole: String,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckGuarded {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fallible) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.thrown) + nikaia_std::__nikaia_deep_size!(self.unnamed_fatal)
+        nikaia_std::__nikaia_deep_size!(self.fallible) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.thrown) + nikaia_std::__nikaia_deep_size!(self.unnamed_fatal) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.fails_once) + nikaia_std::__nikaia_deep_size!(self.fails_twice) + nikaia_std::__nikaia_deep_size!(self.whole)
     }
 }
 
 impl CheckGuarded {
-    pub fn nothing() -> CheckGuarded { CheckGuarded { fallible: false, unanswered: false, thrown: collections::BTreeSet::new(), unnamed_fatal: false } }
+    pub fn nothing() -> CheckGuarded { CheckGuarded { fallible: false, unanswered: false, thrown: collections::BTreeSet::new(), unnamed_fatal: false, at: 0, fails_once: false, fails_twice: false, whole: String::from("") } }
+    pub fn within(around: Option<&CheckGuarded>) -> CheckGuarded { CheckGuarded { at: nikaia_std::index::or(around.as_ref().map(|__nikaia_it| __nikaia_it.at), || 0), ..CheckGuarded::nothing() } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn fails_beside(&mut self, once: bool, twice: bool) {
+        self.fails_twice = self.fails_twice || twice || self.fails_once && once;
+        self.fails_once = self.fails_once || once;
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

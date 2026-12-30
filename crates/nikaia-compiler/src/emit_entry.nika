@@ -346,7 +346,8 @@ impl EmitState {
 					|| emit_is_fatal(world.library, member) {
 					fatal_member = true
 				}
-				if self.borrows_named(world, member) {
+				// Nor can one with a parameter of its function be (#6290).
+				if member.contains("$") || self.borrows_named(world, member) {
 					borrows = true
 				}
 			}

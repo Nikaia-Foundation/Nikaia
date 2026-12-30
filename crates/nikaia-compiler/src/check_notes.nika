@@ -139,7 +139,9 @@ impl CheckState {
 		if self.flow.guarded == null || self.flow.task_probe || gained.len() == 0 {
 			return
 		}
-		let named = names_listed(gained)
+		// A parameter is told of by its name, without the ledger's `$`.
+		let shown: Vec[String] = gained.iter().map(fn(error) { error.replace("$", "") }).collect()
+		let named = names_listed(shown)
 		let notes: Vec[String] = [
 			f"`{key}` couldn't throw {named} when this handler was written. A `catch` takes everything that reaches it, so it handles the new error the same way as the others.",
 			"Nothing is wrong: this is just to let you know. Once the updated `nikaia.contracts` is committed, you won't see this note again.",

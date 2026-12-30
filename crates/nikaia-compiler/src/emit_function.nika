@@ -2476,6 +2476,19 @@ impl EmitState {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
 					}
 				}
+				// **A type parameter whose error goes into the box shows itself
+				// and views nothing** (#6290). A method of a trait may not ask
+				// more than its declaration: its `impl` asks (`emit_item_boxes`).
+				let at_the_impl = self.answers_a_trait(world, key)
+				for each in self.own_contracts.functions.get(key)?.boxes?.clone() ?? [] {
+					let its_own = generics.iter().any(fn(one) {
+						world.words.resolve(one.name) == each
+					})
+					if (!at_the_impl || its_own)
+						&& (!substitutes || walk.specialised_for(each) == null) {
+						clauses.push(f"{each}: ::core::fmt::Debug + 'static")
+					}
+				}
 				if !clauses.is_empty() {
 					let joined = clauses.join(", ")
 					ret = f"{ret} where {joined}"

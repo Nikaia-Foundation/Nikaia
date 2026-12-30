@@ -298,9 +298,15 @@ pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, 
     out
 }
 
-pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() { out.extend(declared_errors(unit.words, unit.items)); }
+    out
+}
+
+pub fn emit_tables_bounded_types(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for unit in units.iter() { out.extend(bounded_types(unit.words, unit.items)); }
     out
 }
 
@@ -403,11 +409,11 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
 }
 
 pub fn emit_tables_lent_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
-    ledger.types.iter().filter(|&__nikaia_tuple19311| {
-        let (name, contract) = __nikaia_tuple19311;
+    ledger.types.iter().filter(|&__nikaia_tuple19646| {
+        let (name, contract) = __nikaia_tuple19646;
         name.contains("::") && !contract.tethered.is_empty()
-    }).map(|__nikaia_tuple19397| {
-        let (name, _) = __nikaia_tuple19397;
+    }).map(|__nikaia_tuple19732| {
+        let (name, _) = __nikaia_tuple19732;
         nikaia_std::block::Text::from(name.to_string())
     }).collect()
 }

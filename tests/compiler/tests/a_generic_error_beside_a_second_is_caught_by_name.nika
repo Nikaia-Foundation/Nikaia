@@ -1,0 +1,66 @@
+// A generic function that throws an error of its own type parameter beside a
+// second one (#6290): caught by name, passed on by a generic caller, thrown
+// again out of a handler.
+struct Plain { n: i64 }
+struct Slow[T] { n: T }
+
+impl Error for Plain {
+	fn message(self) -> String {
+		return "plain"
+	}
+}
+
+impl[T] Error for Slow[T] {
+	fn message(self) -> String {
+		return "slow"
+	}
+}
+
+fn own[E](given: E, n: i64) -> i64 throws {
+	if n > 3 {
+		throw Plain { n }
+	}
+	throw Slow { n: given }
+}
+
+fn passed[T](given: T, n: i64) -> i64 throws {
+	return own(given, n) + 1
+}
+
+fn again[T](given: T, n: i64) -> i64 throws {
+	return own(given, n) catch {
+		match error {
+			Plain { n } => n
+			else => throw error
+		}
+	}
+}
+
+fn told(n: i64) -> i64 {
+	return own(40, n) catch {
+		match error {
+			Plain { n } => n
+			Slow { n } => n + 2
+		}
+	}
+}
+
+fn through(n: i64) -> String {
+	let got = passed("abc", n) catch {
+		match error {
+			Plain { n } => return f"plain {n}"
+			Slow { n } => return f"slow {n}"
+		}
+	}
+	return f"{got}"
+}
+
+fn main() throws {
+	println(own(4, 1) catch { else => 7 })
+	println(told(1))
+	println(told(9))
+	println(through(1))
+	println(through(9))
+	println(again(true, 9) catch { else => 0 })
+	println(again(true, 1) catch { else => 3 })
+}

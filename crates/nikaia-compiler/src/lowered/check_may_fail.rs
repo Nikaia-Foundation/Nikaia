@@ -16,10 +16,49 @@ pub(crate) fn check_errors_are_bound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_fails_as_a_whole(guarded: &Expr) -> i64 {
+    match guarded {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); node_key(func) },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); node_key(receiver) },
+        _ => node_key(guarded),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_fails_in_the_box(state: &CheckState, node: i64) -> bool {
+    let caught = nikaia_std::index::or(state.handed_over.as_ref().map(|__nikaia_it| __nikaia_it.caught), || true);
+    let at = nikaia_std::index::or(state.flow.guarded.as_ref().map(|__nikaia_it| __nikaia_it.at), || 0);
+    !caught || at != 0 && at != node
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_errors_boxed(state: &mut CheckState, edge: &str) {
+    let current = match match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.facts.boxed_calls.entry(String::from(current)).or_insert_with(|| { collections::BTreeSet::new() }).insert(nikaia_std::block::Text::from(edge.to_string()));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_errors_bound(state: &mut CheckState, key: &str, node: i64, bound: &collections::BTreeMap<String, Ty>, as_a_method: bool) {
     let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, _) in state.type_parameters.iter() { own.insert(nikaia_std::block::Text::from(name.to_string())); }
     let edge = bound_edge(key, bound, &own);
+    if edge.contains('$') {
+        if check_fails_in_the_box(&state, node) { check_errors_boxed(state, &edge); } else if state.flow.guarded.is_some() {
+            let held: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            let mut guarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
+            guarded.whole = nikaia_std::block::Text::from(edge.to_string());
+            state.flow.guarded = Some(guarded);
+        }
+    }
     if !as_a_method {
         state.facts.call_edges.insert(node, edge);
         return;
@@ -142,6 +181,7 @@ impl CheckState {
                 };
                 let mut guarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
                 guarded.fallible = true;
+                guarded.fails_beside(true, false);
                 for error in contract.fails_with.iter() { if !error.contains('$') { guarded.thrown.insert(nikaia_std::block::Text::from(error.to_string())); } }
                 self.flow.guarded = Some(guarded);
             }

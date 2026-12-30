@@ -4360,10 +4360,13 @@ pub mod emit_state {
     pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitLent, EmitWalk, EmitCopied};
 }
 pub mod emit_stmt {}
-pub mod emit_sums {}
+pub mod emit_sums {
+    #[allow(unused_imports)]
+    pub use super::{boxes_record};
+}
 pub mod emit_tables {
     #[allow(unused_imports)]
-    pub use super::{emit_tables_borrowing_structs_beside, EmitTablesItems, emit_tables_described_maps, emit_tables_lent_elsewhere, emit_tables_package_borrowing};
+    pub use super::{emit_tables_borrowing_structs_beside, EmitTablesItems, emit_tables_declared_errors, emit_tables_bounded_types, emit_tables_described_maps, emit_tables_lent_elsewhere, emit_tables_package_borrowing};
 }
 pub mod emit_tail_adds {
     #[allow(unused_imports)]
@@ -5023,4 +5026,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ba80ac9307e89e8c6aeca9da48e21d54f277f3c28d00509493d5939928108d80";
+pub const LOWERED_DIGEST: &str = "d032927007b00a4bc0c46230ff49c83eaaf5be5627c947554c3178bfb8900fa7";

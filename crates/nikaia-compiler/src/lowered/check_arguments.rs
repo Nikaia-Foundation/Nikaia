@@ -136,6 +136,43 @@ pub(crate) fn check_arguments_built_parts_bind(state: &CheckState, declared: &Ty
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_thrown_literals(state: &mut CheckState, contract: &FnContract, args: &[Expr], bound: &collections::BTreeMap<String, Ty>) {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let named = variables(&nikaia_std::block::Text::from(contract.fails_with.join(" ")));
+    for ((_, declared), arg) in call_arguments(signature).iter().zip(args.iter()) { check_arguments_thrown_literal(state, &named, declared, arg, bound); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_thrown_literal(state: &mut CheckState, named: &[String], declared: &Ty, value: &Expr, bound: &collections::BTreeMap<String, Ty>) {
+    let var = check_arguments_var_name(declared);
+    if var.is_some() {
+        let name = match var { Some(__nikaia_value) => __nikaia_value, None => return };
+        let held = match bound.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let open = matches!(held, Ty::OpenInteger);
+        if open && nikaia_std::list::contains(&named, &name) { state.literals_are(value, "i64"); }
+        return;
+    }
+    match value {
+        Expr::ListLit { items, .. } => {
+            let element = match declared {
+                Ty::Named { name, args, .. } => if name == "Vec" && args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return; },
+                _ => return,
+            };
+            for item in items.iter() { check_arguments_thrown_literal(state, named, &element, item, bound); }
+        },
+        Expr::Tuple(parts, _) => {
+            match declared {
+                Ty::Tuple(each) => { for (part, want) in parts.iter().zip(each.iter()) { check_arguments_thrown_literal(state, named, want, part, bound); } },
+                _ => { },
+            }
+        },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_text_inside(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, wanted: &[(String, Ty)], arguments: &[CheckArgument<'_>]) -> collections::BTreeMap<String, Ty> {
     let text = string_ty();
     let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();

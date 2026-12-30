@@ -175,7 +175,7 @@ impl EmitState {
             let mut borrows = false;
             for member in members.iter() {
                 if emit_is_fatal(&self.own_contracts, member) || emit_is_fatal(world.library, member) { fatal_member = true; }
-                if self.borrows_named(world, member) { borrows = true; }
+                if member.contains('$') || self.borrows_named(world, member) { borrows = true; }
             }
             if fatal_member && !borrows { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = self.sum_root(), __nikaia_f2 = name] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}    nikaia_std::process::fatal::<{}{}>();\n", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
             if !borrows { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = self.sum_root(), __nikaia_f2 = name] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}    nikaia_std::error::sum::<{}{}>();\n", __nikaia_f0, __nikaia_f1, __nikaia_f2); }

@@ -1908,6 +1908,13 @@ pub struct CheckFacts {
 	/// the callee, the callee's parameter, and the caller's parameter in the
 	/// type it is bound to. Where the callee weighs it, the caller does.
 	pub weighed_through: collections::BTreeMap[String, collections::BTreeSet[(String, String, String)]],
+	/// **The generic errors thrown in code that fails through a function
+	/// value**, whose failure travels in the box (#6290), by the function
+	/// around it: `Slow[$E]`, as `thrown_types` names one.
+	pub boxed_errors: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// The calls there whose callee's errors the call binds, as `bound_edge`
+	/// writes one: what they fail with is known once the sets are.
+	pub boxed_calls: collections::BTreeMap[String, collections::BTreeSet[String]],
 	pub settle_lets: collections::BTreeMap[i64, bool],
 	pub lent_lets: collections::BTreeSet[i64],
 	pub lent_returns: collections::BTreeSet[i64],
@@ -2754,6 +2761,8 @@ impl CheckFacts {
 			settle_fns: collections::BTreeMap(),
 			weighed: collections::BTreeMap(),
 			weighed_through: collections::BTreeMap(),
+			boxed_errors: collections::BTreeMap(),
+			boxed_calls: collections::BTreeMap(),
 			settle_lets: collections::BTreeMap(),
 			lent_lets: collections::BTreeSet(),
 			lent_returns: collections::BTreeSet(),

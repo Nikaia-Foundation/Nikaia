@@ -1,0 +1,63 @@
+// The error of a type parameter out of a lambda that a function value runs
+// travels in the box (#6290): the generic function around it says what the box
+// asks of the parameter, and so does its generic caller.
+struct Plain { n: i64 }
+struct Slow[T] { n: T }
+
+impl Error for Plain {
+	fn message(self) -> String {
+		return "plain"
+	}
+}
+
+impl[T] Error for Slow[T] {
+	fn message(self) -> String {
+		return "slow"
+	}
+}
+
+fn own[E](given: E, n: i64) -> i64 throws {
+	if n > 3 {
+		throw Plain { n }
+	}
+	throw Slow { n: given }
+}
+
+fn single[E](given: E, n: i64) -> i64 throws {
+	if n > 90 {
+		return n
+	}
+	throw Slow { n: given }
+}
+
+fn run(n: i64, f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(n)
+}
+
+fn sum_in_a_lambda[T: Clone](given: T, n: i64) -> i64 throws {
+	return run(n, fn(x) { own(given.clone(), x) })
+}
+
+fn one_in_a_lambda[T: Clone](given: T, n: i64) -> i64 throws {
+	return run(n, fn(x) { single(given.clone(), x) })
+}
+
+fn outer[U: Clone](given: U, n: i64) -> i64 throws {
+	return sum_in_a_lambda(given, n) + one_in_a_lambda(given, n)
+}
+
+fn beside[E](given: E, n: i64, f: fn(i64) -> i64 throws) -> i64 throws {
+	let got = f(n)
+	if got > 3 {
+		throw Plain { n: got }
+	}
+	throw Slow { n: given }
+}
+
+fn main() throws {
+	println(sum_in_a_lambda(4, 1) catch { else => 7 })
+	println(one_in_a_lambda(4, 1) catch { else => 8 })
+	println(one_in_a_lambda(4, 91) catch { else => 8 })
+	println(outer(true, 1) catch { else => 9 })
+	println(beside(4, 1, fn(x) { x }) catch { else => 10 })
+}
