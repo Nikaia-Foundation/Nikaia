@@ -2026,6 +2026,46 @@ Where nothing is replaced, the search is the same conflict for conflict
 proof is still checked beside the search, without a second copy of the query:
 24 MiB on termination-analysis/ad9e, 21 MiB off.
 
+### 7.18 Sweeping (#4996, step 3): faster refutations, one file lost
+
+Measured on 2026-12-30 with 54b4633a93, 60 s of processor time per run,
+several at once, vivification off, one seed. Sweeping (`sv_sweep.nika`) follows
+kissat's `sweep.c`; `sweep=N` is its effort per mille, `0` off.
+
+| files | `sweep=0` | `sweep=100` (kissat's) | `sweep=1000` |
+| :--- | ---: | ---: | ---: |
+| 60 runs of the usual sample: solved, PAR-2 | 46, 38.2 s | 46, 38.5 s | 47, 33.5 s |
+| 30 fresh shuffled copies (15 files, two seeds) | 17, 63.5 s | | 22, 50.9 s |
+| 52 files, one of each family not used before | 4, 112.8 s | | 3, 115.5 s |
+
+The 15 files of the second row were picked from the 16 whose search sweeping
+changed in the first, so that row favours neither setting but says nothing of
+other files; the gain there is on satisfiable files (9 solved, then 15),
+whose times vary most. No answer contradicted a known one or the other
+settings'.
+
+* **Better on every copy**: termination-analysis/ad9e needs 1 000 to 2 024
+  conflicts instead of 370 753 to 694 988, belpyramid-puzzle/09cd 5 479 to
+  6 869 instead of 28 481 to 36 571.
+* **Worse on every copy**: oddball-weighing/296f and 1c30 need 1.8 to
+  3.5 times the conflicts, and one copy of 1c30 is no longer refuted in 60 s.
+  kissat solves neither in 60 s, with sweeping or without, so it does not tell
+  whether that is ours alone.
+* **bitvector/9b5f is no win yet.** The file itself is refuted with 531
+  conflicts at `sweep=1000`; neither shuffled copy is within 60 s. kissat
+  refutes one of the two copies, in 54 s, and none without sweeping.
+* **cryptography-simon/8428 is lost by the merging itself.** Four shuffled
+  copies are solved with 5 800 to 137 286 conflicts, none with `sweep=1000`,
+  which merges 895 literals. The native XOR rows are not the cause (`rows=0`
+  is the same). kissat does likewise: without sweeping, congruence closure and
+  equal literals it solves the three copies tried (115 604 to 234 521
+  conflicts); with only sweeping back on, none in 50 s.
+
+**The default stays `sweep=0`.** The gain is on files already known to react to
+sweeping; on the 52 others there is none. The default is decided again once
+equal literals (#4439) are replaced in the learned clauses as well, which kissat
+does right after sweeping and we do not yet.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
