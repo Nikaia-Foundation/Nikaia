@@ -18,3 +18,10 @@ body-steps: reads.nika reads a body as a tree, and step 29 that takes it in is b
 body-steps: 1 lines of the kind `file` say `old` and 0 may: a new piece names its step
 --add -> 2
 body-steps: usage: nikaia run scripts/body-steps.nika [-- --check | --add STEP | --refresh | --measure]
+--check -> 0
+body-steps: 0 tables, 3 files: current
+--check -> 1
+body-steps: owner_check.nika uses `Owners` of owners.nika: the checker of the owners shares nothing with what it checks
+body-steps: owner_check.nika uses `owners_end` of owners.nika: the checker of the owners shares nothing with what it checks
+--check -> 1
+body-steps: owners.nika uses `owner_at` of owner_check.nika: the checker of the owners shares nothing with what it checks
