@@ -206,6 +206,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     if !contract.mixed.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("mixed = [{}]\n", quoted_all(&contract.mixed))); }; }
     if !contract.lends.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("lends = [{}]\n", quoted_all(&contract.lends))); }; }
     if !contract.copies_whole.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("copies_whole = [{}]\n", quoted_all(&contract.copies_whole))); }; }
+    if !contract.once.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("once = [{}]\n", quoted_all(&contract.once))); }; }
     if contract.views_through { out.push_str("views_through = true\n"); }
     if !contract.copies_run.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("copies_run = [{}]\n", quoted_all(&contract.copies_run))); }; }
     if contract.mutates && !mutates_said { out.push_str("mutates = true\n"); }

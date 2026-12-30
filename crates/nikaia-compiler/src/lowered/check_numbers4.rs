@@ -972,7 +972,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_number_typed(&mut self, number: i64) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.typed = true;
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1007,13 +1007,13 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn open_number_let(&mut self, number: i64, value: i64, at: i64) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.lets.push((value, at));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn open_number_arm(&mut self, number: i64, body: i64, name: String) {
-        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let entry = match ({ let __nikaia_arg0 = &self.open_root(number); self.flow.open_numbers.get_mut(__nikaia_arg0) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.arms.push((body, name));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -4670,6 +4670,8 @@ panics = false
 sync = "sync(f)"
 # No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 returns = "from self"
+# Runs `f` at most once: there is one entry, and it has one value (ADR-lambdas-v2 D2).
+once = ["f"]
 signature = "[V](self: Entry[V], f: fn(ref V)) -> Entry[V]"
 
 # The value that is there, putting this one in first where there is none.
@@ -4692,6 +4694,8 @@ pub = true
 panics = false
 sync = "sync(f)"
 # No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
+# Runs `f` at most once: only where the entry is empty (ADR-lambdas-v2 D2).
+once = ["f"]
 signature = "[V](self: Entry[V], f: fn() -> V) -> ref(self) V"
 
 # The same as `or_insert_with(fn { V() })`: the value that is there, putting in
@@ -6006,6 +6010,8 @@ panics = true
 touches = ["lock read"]
 sync = "sync(f)"
 locks = true
+# The block runs once (Part II 12.2, ADR-lambdas-v2 D2).
+once = ["f"]
 signature = "[T, R](self: ref Locked[T], f: fn(ref T) -> R) -> R"
 
 # **Pause until the block answers `true` of the value** (ADR-281 D39). Each try
@@ -6128,6 +6134,8 @@ panics = true
 touches = ["lock read"]
 sync = "sync(f)"
 locks = true
+# The block runs once (Part II 12.2, ADR-lambdas-v2 D2).
+once = ["f"]
 signature = "[T, R](self: ref SharedMut[T], f: fn(ref T) -> R) -> R"
 
 # **Pause until the block answers `true` of the value** (ADR-281 D39). Each try

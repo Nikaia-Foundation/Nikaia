@@ -585,6 +585,8 @@ fn function_key(
 		entry.lends = entries(value, n)
 	} else if key == "copies_whole" {
 		entry.copies_whole = entries(value, n)
+	} else if key == "once" {
+		entry.once = entries(value, n)
 	} else if key == "views_through" {
 		entry.views_through = value == "true"
 	} else if key == "copies_run" {

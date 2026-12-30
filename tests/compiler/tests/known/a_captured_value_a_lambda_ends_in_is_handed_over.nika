@@ -1,0 +1,9 @@
+// Known defect: A captured value a lambda ends in is not seen as handed over, and rustc refuses the program (#6318)
+use std::collections
+
+fn main() throws {
+	let mut shelves: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	let rows: Vec[i64] = [1]
+	shelves.entry("k").or_insert_with(fn() { rows })
+	println(rows.len())
+}

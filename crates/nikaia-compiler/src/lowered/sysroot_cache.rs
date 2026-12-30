@@ -902,6 +902,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     take.stores = vec![String::from("a:b")];
     take.held_whole = vec![String::from("b")];
     take.copies_whole = vec![String::from("a:out:t")];
+    take.once = vec![String::from("b")];
     take.returns_nothing = true;
     take.views_through = true;
     take.lends = vec![String::from("b")];
@@ -936,6 +937,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(text.contains("s\ttake\ta:b\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"s\\ttake\\ta:b\\n\"))", None, &[]) };
     if !(text.contains("h\ttake\tb\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"h\\ttake\\tb\\n\"))", None, &[]) };
     if !(text.contains("copies_whole = [\"a:out:t\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"copies_whole = [\\\"a:out:t\\\"]\\n\"))", None, &[]) };
+    if !(text.contains("once = [\"b\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"once = [\\\"b\\\"]\\n\"))", None, &[]) };
     if !(text.contains("returns = []\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"returns = []\\n\"))", None, &[]) };
     if !(text.contains("views_through = true\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"views_through = true\\n\"))", None, &[]) };
     if !(text.contains("lends = [\"b\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"lends = [\\\"b\\\"]\\n\"))", None, &[]) };

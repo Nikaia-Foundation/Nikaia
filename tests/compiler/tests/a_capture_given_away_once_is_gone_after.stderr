@@ -1,0 +1,37 @@
+error[NK2105]: You're using `rows` again, but it was stored in `Held.rows`.
+   --> tests/a_capture_given_away_once_is_gone_after.nika:17:2
+    |
+ 17 | 	return rows.len()
+    |  ^
+    |
+    = note: `rows` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `rows.clone()`.
+error[NK2105]: `rows` is stored in `Held.rows` inside a loop, but it was declared outside it.
+   --> tests/a_capture_given_away_once_is_gone_after.nika:24:47
+    |
+ 24 | 		shelves.entry(f"{i}").or_insert_with(fn() { Held { rows: rows } })
+    |                                               ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `rows` is a `Vec[i64]`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `rows.clone()`.
+error[NK2105]: `rows` is stored in `Held.rows` inside a loop, but it was declared outside it.
+   --> tests/a_capture_given_away_once_is_gone_after.nika:32:47
+    |
+ 32 | 		shelves.entry(f"{i}").or_insert_with(fn() { Held { rows: rows } })
+    |                                               ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `rows` is a `Vec[i64]`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `rows.clone()`.
+error[NK2105]: `rows` is passed to `push`, which keeps it inside a lambda, but it was declared outside it.
+   --> tests/a_capture_given_away_once_is_gone_after.nika:41:33
+    |
+ 41 | 	till.rows.update(fn(mut all) { all.push(rows) })
+    |                                 ^^^^^^^^^^^^^^
+    |
+    = note: `rows` is a `Vec[i64]`, so it's handed over itself, not a copy - a lambda may run more than once, and the second run would find it gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `rows.clone()`.
+

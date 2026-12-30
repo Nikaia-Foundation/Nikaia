@@ -944,6 +944,15 @@ impl CheckState {
         let what = nikaia_std::block::Text::from((&self.repeats[nikaia_std::index::at(around)]).what.to_string());
         self.handed_over_again(world, &what, name, ty, &to, span, false);
     }
+    #[inline(always)]
+    pub(crate) fn the_innermost_repeat(&self) -> Option<i64> {
+        let mut found: Option<i64> = None;
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.repeats.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, around) = __nikaia_item; 
+            if !around.once { found = Some(at); }
+        } } } }
+        found
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn held_in_a_loop(&mut self, bound: i64, taken: &CheckTaken, again: &CheckAgain) {
@@ -956,7 +965,8 @@ impl CheckState {
             } { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::place::Block);
         }
         if places.is_empty() { places.push_in((self.flow.turns.len() as i64, self.stands_under()), nikaia_std::block::place::Block); }
-        let around = match self.repeats.last_mut() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let innermost = match self.the_innermost_repeat() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let around = match self.repeats.get_mut::<usize>(nikaia_std::count::of(innermost)) { Some(__nikaia_value) => __nikaia_value, None => return };
         if around.what != "loop" || around.frame <= bound { return; }
         for (at, under) in places { around.held.push(CheckHeldTaking { taken: taken.clone(), again: again.clone(), under: under.copy_owned(), at, out: at, bound }); }
     }
@@ -978,7 +988,8 @@ impl CheckState {
             }
             if !after.1 { continue; }
             taking.out = last;
-            let out = match self.repeats.last_mut() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let innermost = match self.the_innermost_repeat() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let out = match self.repeats.get_mut::<usize>(nikaia_std::count::of(innermost)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if out.what == "loop" && out.frame > taking.bound { out.held.push(taking.clone()); }
         }
         self.repeats.push(ending);

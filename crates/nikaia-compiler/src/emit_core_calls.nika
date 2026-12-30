@@ -3406,7 +3406,13 @@ impl EmitState {
 					)
 				}
 				if lent != "" && bound.len() == 0 {
-					let hoisted = self.emit_method_hoisted(world, host, receiver, args)
+					let hoisted = self.emit_method_hoisted(
+						world,
+						host,
+						receiver,
+						args,
+						self.emit_call_lends_ahead(on_node),
+					)
 					self.emit_core_bind_indices(
 						world,
 						walk,
@@ -3831,7 +3837,13 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		let hoisted = self.emit_method_hoisted(world, host, receiver, args)
+		let hoisted = self.emit_method_hoisted(
+			world,
+			host,
+			receiver,
+			args,
+			self.emit_call_lends_ahead(on_node),
+		)
 		if hoisted.len() == 0 {
 			walk.hoisted_args = null
 			self.emit_core_method_call_body(
@@ -3880,6 +3892,18 @@ impl EmitState {
 		out.push(" })")
 	}
 
+	/// Whether a call lends its receiver to be changed **before** its
+	/// arguments are worked out: a list's method that Rust's slice has and its
+	/// `Vec` or array has not, which goes through `deref_mut` first. `push(xs.len())`
+	/// lends the list only once its argument stands.
+	fn emit_call_lends_ahead(ref self, on_node: i64) -> bool sync {
+		if self.facts.mut_view_gets.contains(on_node) {
+			return true
+		}
+		let key = self.facts.method_callees[on_node] ?? ""
+		return key == "Vec::swap" || key == "Vec::fill" || key == "Array::swap" || key == "Array::fill"
+	}
+
 	/// The arguments of a method call bound before it: none, unless one is
 	/// made in the call and lends the local the receiver, or an earlier
 	/// argument lent to a `mut` parameter, is rooted in to a `mut`
@@ -3892,12 +3916,17 @@ impl EmitState {
 	/// argument, so `w[0].push(w[1][1])` is `({ let a = w[1][1];
 	/// w[0].push(a) })`. So is one that reads it through a view, `x[0]` with
 	/// `let x = w[1]` (`view_reads`, #4925).
+	///
+	/// **And one that only reads the receiver's root, where the call lends it
+	/// `ahead`** (`emit_call_lends_ahead`): `rows.get(rows.len() - 1)` as a
+	/// changeable view is `({ let a = rows.len() - 1; rows.get_mut(a) })`.
 	fn emit_method_hoisted[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		host: ref H,
 		receiver: ref Expr?,
 		args: ref Vec[Expr],
+		ahead: bool,
 	) -> Vec[i64] sync {
 		let lent = match receiver {
 			on => self.emit_place_lent(world, on),
@@ -3915,7 +3944,8 @@ impl EmitState {
 					if name != ""
 						&& made_in_the_call(later)
 						&& !emit_arg_is_closure(later)
-						&& self.emit_lends_mut(world, later, name) {
+						&& (self.emit_lends_mut(world, later, name)
+								|| (ahead && emit_mentions(world, later, name))) {
 						last = j
 					}
 					j += 1
