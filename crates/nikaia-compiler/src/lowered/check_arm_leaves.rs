@@ -1470,7 +1470,18 @@ impl CheckState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
             _ => return false,
         };
-        let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.a_lent_bytes_parameter_named(world, &name)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_name_only_cut_on(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+        let roots = match self.flow.recut_names.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        !self.flow.kept_names.contains(nikaia_std::index::as_text(&name)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match roots.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |root| { ::core::convert::AsRef::<str>::as_ref(&(root)) == ::core::convert::AsRef::<str>::as_ref(&(name)) || self.a_lent_bytes_parameter_named(world, root) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_bytes_parameter_named(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+        let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let held = match local.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
         if held.kind != CheckKind::Parameter { return false; }
         let current: String = match match self.current.as_ref() {

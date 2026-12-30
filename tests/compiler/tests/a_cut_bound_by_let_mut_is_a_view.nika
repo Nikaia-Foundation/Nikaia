@@ -1,4 +1,3 @@
-// Known defect: A cut of a lent `Bytes` that is assigned again copies the bytes without a word (#6147)
 // A cut of a lent `Bytes` is a view, bound by `let` or by `let mut`.
 use std::mem
 

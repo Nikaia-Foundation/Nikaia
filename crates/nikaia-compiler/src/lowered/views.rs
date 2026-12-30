@@ -4077,7 +4077,7 @@ pub(crate) fn rsrc_kept_by_bound(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow
         let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         let contract = match *nikaia_std::index::get(&asked.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => continue } };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        for ((param, held), reach) in signature.params.iter().zip(positional.iter()) { if ::core::convert::AsRef::<str>::as_ref(&(param)) != ::core::convert::AsRef::<str>::as_ref(&("self")) && nikaia_std::list::contains(&contract.keeps, &param) && (held.is_a_view() || keeps_a_held_view(&held, asked.own, asked.library)) { rsrc_join(&mut kept, reach); } }
+        for ((param, held), reach) in signature.params.iter().zip(positional.iter()) { if ::core::convert::AsRef::<str>::as_ref(&(param)) != ::core::convert::AsRef::<str>::as_ref(&("self")) && nikaia_std::list::contains(&contract.keeps, &param) && (held.is_a_view() || keeps_a_held_view(held, asked.own, asked.library)) { rsrc_join(&mut kept, reach); } }
     }
     kept
 }

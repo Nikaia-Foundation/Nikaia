@@ -1053,6 +1053,9 @@ pub struct CheckFlow {
 	/// stored into a place that is not a local, or put into a container. A
 	/// `let` over a part of a `mut` place that binds one takes the part.
 	pub kept_names: collections::BTreeSet[String],
+	/// **The names this body only cuts on** (ADR-views-v5 D23, #6147), each
+	/// with the names its cuts are cut from.
+	pub recut_names: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// **Where this body puts each of its names** (#5120): a `let` over a
 	/// value that copies is typed the view where one of them holds a view.
 	pub homes: collections::BTreeMap[String, Vec[CheckHome]],
@@ -1562,6 +1565,7 @@ impl CheckFlow {
 			grown_text: collections::BTreeSet(),
 			grown_only_text: collections::BTreeSet(),
 			kept_names: collections::BTreeSet(),
+			recut_names: collections::BTreeMap(),
 			homes: collections::BTreeMap(),
 			home_types: collections::BTreeMap(),
 			mixed_text: collections::BTreeSet(),

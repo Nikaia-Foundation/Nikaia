@@ -983,7 +983,7 @@ pub fn head_fits(pattern: &Ty, actual: &Ty, scope: &collections::BTreeMap<String
 }
 
 pub(crate) fn heads_fit(patterns: &[Ty], actuals: &[Ty], scope: &collections::BTreeMap<String, Vec<String>>, slots: &mut collections::BTreeMap<String, Ty>) -> bool {
-    for (pattern, actual) in patterns.iter().zip(actuals.iter()) { if !head_fits(&pattern, &actual, scope, slots) { return false; } }
+    for (pattern, actual) in patterns.iter().zip(actuals.iter()) { if !head_fits(pattern, actual, scope, slots) { return false; } }
     true
 }
 
