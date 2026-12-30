@@ -1,0 +1,2 @@
+Fact: Core | `scripts/pre-push.nika` took 6 min 51 s with 52 files staged (2026-12-28, tree of `2beb1cb4`) and an earlier run was cut off by a 590 s timeout, so run it in the background
+Fact: self-hosting | `NK1308` takes every argument of a call as a source of its result, so a helper that returns a path and also takes the manifest adds findings at its callers; a loop in the same function that only counts by the manifest does not (2026-12-28, `2beb1cb4`)
