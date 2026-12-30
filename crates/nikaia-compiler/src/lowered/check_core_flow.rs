@@ -310,6 +310,7 @@ pub(crate) fn check_core_flow_meet(state: &mut CheckState, world: &CheckWorld<'_
     if check_core_flow_tuples_meet_at_text(state, world, arms, span, false).is_some() { return nikaia_std::index::or(check_core_flow_tuples_meet_at_text(state, world, arms, span, true), || Ty::Unknown); }
     let at_null = state.arms_meet_at_null(world, arms);
     if at_null.is_some() { return nikaia_std::index::or(at_null, || Ty::Unknown); }
+    if state.a_lent_bytes_choice(world, expr) { return Ty::Named { name: String::from("Bytes"), args: vec![], view: true }; }
     let met_tuples = state.tuples_meet_at_null(world, arms);
     let mut met: Vec<CheckArm<'_>> = vec![];
     if met_tuples.is_some() { for (arm, ty) in arms.iter().zip(nikaia_std::index::or(met_tuples, || vec![].into()).iter()) { met.push(CheckArm { tail: arm.tail, ty: ty.clone() }); } }

@@ -1981,7 +1981,9 @@ pub struct CheckFacts {
 	pub lent_cut_names: collections::BTreeSet[i64],
 	/// The reads of a struct's field that is a view of a `Bytes`: a run of
 	/// bytes somebody else keeps, so a cut of it kept is copied, as one of
-	/// a lent `Bytes` is (ADR-views-v5 D5, D35, #3932).
+	/// a lent `Bytes` is (ADR-views-v5 D5, D35, #3932). So are the calls
+	/// that hand such a view back, and the reads, at a cut, of a name in
+	/// `lent_cut_names` (D8, #6265).
 	pub lent_bytes_fields: collections::BTreeSet[i64],
 	/// **The uses of a given name where its text leaves** (returned, pushed,
 	/// stored in a place, the body's last value): the emitter shrinks the

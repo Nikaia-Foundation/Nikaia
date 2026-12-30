@@ -1,0 +1,121 @@
+use std::mem
+
+// An `if` or `match` between a lent `Bytes` and a cut of it is a view of the
+// run, and nothing is copied (ADR-views-v5 D23, D35, #6264). Kept, it is a
+// `Bytes` of its own.
+fn head(b: Bytes, n: i64) -> i64 {
+	let seq = if b.len() < n { b } else { b[..<n] }
+	return seq.len()
+}
+
+fn by_if(b: Bytes, n: i64) -> i64 {
+	let seq = if b.len() < n { b } else { b[..<n] }
+	return seq.len()
+}
+
+fn swapped(b: Bytes, n: i64) -> i64 {
+	let seq = if b.len() >= n { b[..<n] } else { b }
+	return seq.len()
+}
+
+fn by_match(b: Bytes, n: i64) -> i64 {
+	let seq = match n {
+		0 => b,
+		else => b[..<n],
+	}
+	return seq.len()
+}
+
+// A cut of the choice, and a choice of a name bound to a cut.
+fn again(b: Bytes, n: i64) -> i64 {
+	let tail = b[1..]
+	let seq = if n > 1 { tail } else { b }
+	let short = seq[1..]
+	return short.len()
+}
+
+fn two_cuts(b: Bytes, n: i64) -> i64 {
+	let seq = if n > 1 { b[1..] } else { b[2..] }
+	return seq.len()
+}
+
+struct Held {
+	b: Bytes,
+}
+
+fn kept(b: Bytes, n: i64) -> Bytes {
+	let seq = if b.len() < n { b } else { b[..<n] }
+	return seq
+}
+
+fn stored(b: Bytes, n: i64) -> Held {
+	let seq = match n {
+		0 => b,
+		else => b[..<n],
+	}
+	return Held { b: seq }
+}
+
+fn viewed(b: Bytes, n: i64) -> Bytes from b {
+	let seq = if b.len() < n { b } else { b[..<n] }
+	return seq
+}
+
+fn changed(b: Bytes, n: i64) -> i64 {
+	let mut seq = if b.len() < n { b } else { b[..<n] }
+	let first = seq.len()
+	seq = seq[1..]
+	return first * 10 + seq.len()
+}
+
+fn own(n: i64) -> i64 {
+	let b = Bytes([1, 2, 3, 4])
+	let seq = if n > 4 { b } else { b[..<n] }
+	return seq.len()
+}
+
+fn cuts(b: Bytes, n: i64) -> Bytes {
+	let x = if n > 1 { b[1..] } else { b[2..] }
+	return x
+}
+
+fn cuts_stored(b: Bytes, n: i64) -> Held {
+	let x = if n > 1 { b[1..] } else { b[2..] }
+	return Held { b: x }
+}
+
+fn direct(b: Bytes, n: i64) -> Bytes {
+	return if n > 1 { b } else { b[2..] }
+}
+
+fn direct_view(b: Bytes, n: i64) -> Bytes from b {
+	return if n > 1 { b } else { b[2..] }
+}
+
+fn handed(b: Bytes, n: i64) -> i64 {
+	return count(if n > 1 { b } else { b[2..] })
+}
+
+fn count(b: Bytes) -> i64 {
+	return b.len()
+}
+
+fn main() throws {
+	println(f"{head("abc".bytes, 2)} {head("abc".bytes, 5)}")
+	let b = "abcdef".bytes
+	let before = mem::allocations()
+	let mut sum = 0
+	for i in 0..<100 {
+		sum += by_if(b, 2) + by_if(b, 9) + swapped(b, 3) + swapped(b, 9)
+		sum += by_match(b, 0) + by_match(b, 4) + again(b, 1) + again(b, 2) + two_cuts(b, i)
+	}
+	let used = mem::allocations() - before
+	println(f"{by_if(b, 2)} {by_if(b, 9)} {swapped(b, 3)} {swapped(b, 9)}")
+	println(f"{by_match(b, 0)} {by_match(b, 4)} {again(b, 1)} {again(b, 2)}")
+	println(f"{sum} {used}")
+	println(f"{kept(b, 2).len()} {kept(b, 9).len()} {stored(b, 0).b.len()} {stored(b, 3).b.len()}")
+	println(f"{viewed(b, 2).len()} {viewed(b, 9).len()} {changed(b, 3)} {own(2)} {own(9)}")
+	println(f"{cuts(b, 2).len()} {cuts_stored(b, 1).b.len()}")
+	println(f"{direct(b, 2).len()} {direct(b, 1).len()} {direct_view(b, 2).len()} {direct_view(b, 1).len()}")
+	println(f"{handed(b, 2)} {handed(b, 1)}")
+}

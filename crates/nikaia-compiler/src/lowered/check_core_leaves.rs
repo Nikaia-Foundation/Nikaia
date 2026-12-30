@@ -432,6 +432,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
     }
     if state.a_text_bytes_view(world, value) { return; }
     if !handed_back && state.facts.bytes_cuts.contains(&node_key(value)) { return; }
+    if handed_back && state.flow.lambda_returns.is_empty() && state.a_cut_of_a_lent_bytes(world, value) { return; }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = path, __nikaia_f2 = ty.shown()] 196 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)];
     let copy = check_core_clone_word(&ty);
     let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = copy] 115 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}{}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;

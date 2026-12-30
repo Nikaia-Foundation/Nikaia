@@ -656,6 +656,15 @@ pub(crate) fn check_core_stmt_a_viewed_held_value(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_bytes_view(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; name == "Bytes" && args.is_empty() && view },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_name_or_field(value: &Expr) -> bool { matches!(value, Expr::Variable(_, _) | Expr::Field { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2082,7 +2091,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if check_core_stmt_a_run_opened(&state, value, &found, &want) { state.facts.run_option_results.insert(node_key(value)); }
     }
     let bytes_view = !mutable && names.len() == 1 && shape.is_empty() && (state.a_text_bytes_view(world, value) || ty.is_none() && state.a_text_bytes_choice(world, value));
-    let lent_cut = !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_cut_of_a_lent_bytes(world, value) && (!mutable || state.a_name_only_cut_on(world, world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })));
+    let lent_cut = !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && (state.a_cut_of_a_lent_bytes(world, value) || state.a_lent_bytes_choice_bound(world, value, world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }))) && (!mutable || state.a_name_only_cut_on(world, world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })));
     let mut moved_out = false;
     let mut handing_refused = false;
     let viewed_struct_field = mutable && ty.is_none() && check_core_stmt_a_mut_view_of_a_struct_field(&state, world, names, shape, value, &found);
@@ -2092,7 +2101,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         None => Ty::Unknown,
         Some(written) => written_ty(world.words, world.here.aliases, written),
     };
-    let choosing = over_part == 0 && !bytes_view && !lent_by_arms && names.len() == 1 && shape.is_empty() && is_a_choice(value) && same_type;
+    let choosing = over_part == 0 && !bytes_view && !lent_cut && !lent_by_arms && names.len() == 1 && shape.is_empty() && is_a_choice(value) && same_type;
     let kept_name = choosing && state.flow.kept_names.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }))));
     let changing_choice = choosing && mutable && ty.is_none() && !kept_name && state.changing_choice_bound(world, value);
     let chosen_view: Option<Ty> = if choosing && !changing_choice { state.lent_choice_bound(world, value, kept_name) } else { None };
@@ -2528,6 +2537,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let changed: Option<String> = state.flow.lambda_outer_changes.remove(&(id_of(value) as i64));
         if changed.is_some() { state.a_kept_lambda_changes_a_capture(nikaia_std::index::or(changed.as_deref(), || ""), &check_span_at(world, value, span)); }
     }
+    if check_core_stmt_a_call(value) && check_core_stmt_a_bytes_view(&found) { state.facts.lent_bytes_fields.insert(node_key(value)); }
     let lent_run = !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_lent_cut_name(world, value);
     if lent_cut || lent_run { state.facts.lent_cut_names.insert(id); }
     if bytes_view {
@@ -2649,6 +2659,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if !mutable && ty.is_none() && check_core_stmt_a_struct_read_off_a_loan(&state, world, value) { state.flow.lent_elements.insert(id); }
     if !mutable && ty.is_none() && one_name && bound.is_a_view() && state.a_lent_result(world, value) { state.flow.lent_elements.insert(id); }
+    if !mutable && lent_cut && (state.a_place_of_a_lent_parameter(world, value) || state.a_part_of_a_lent_result(world, value)) { state.flow.lent_elements.insert(id); }
     let mut without_mut: Option<CheckImmutable> = None;
     if !mutable {
         let mut kind = CheckKind::Let;
