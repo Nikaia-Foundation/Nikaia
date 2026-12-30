@@ -432,7 +432,12 @@ pub mod runtime {
     clippy::result_large_err,
     // A `return` of a call that may fail is lowered `Ok(call()?)`, the
     // propagation as it is everywhere else (`basic.nika`'s `none_of`).
-    clippy::needless_question_mark
+    clippy::needless_question_mark,
+    // A call that may wait and fail is lowered in parentheses, and a function
+    // names a type's bounds both beside it and in its `where` (`bytes.nika`'s
+    // rules over a pattern).
+    unused_parens,
+    clippy::multiple_bound_locations
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
