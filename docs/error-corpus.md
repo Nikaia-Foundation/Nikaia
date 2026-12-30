@@ -30,7 +30,7 @@ A parse stops where the input stopped making sense, and that is often a line
 after the mistake: a missing `,` fails at the next field, a missing value at
 the `}` below it, an unclosed `{` at the end of the file. What the parser
 *expected* there is true and says little. So a failed parse is read once more
-(`a_better_reading` in `crates/nikaia/src/parser/mod.rs`), for the mistake a
+(`a_better_reading` in `crates/nikaia-compiler/src/parse_errors.nika`), for the mistake a
 reader made:
 
 * **A reading that proposes a change is offered only where the program,

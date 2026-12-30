@@ -9,8 +9,8 @@ autotests = false
 
 [features]
 default = []
-# Turn on winnow's parser trace (`cargo run --features trace`). The grammar!
-# expansion checks this feature, so it must exist here too.
+# Turn on winnow's parser trace (`cargo run --features trace`): on in the
+# compiler crate, which holds the grammar.
 trace = ["winnow-grammar/trace", "nikaia-compiler/trace"]
 
 # No test harness of the library: it would compile the whole crate a second
@@ -51,9 +51,12 @@ nikaia-std = { workspace = true }
 # started (`nikaia test`, #1672): the `kill` of a process group, which is
 # `unsafe` and lives there.
 child-usage = { path = "../unsafe/child-usage" }
-winnow = { workspace = true }
 winnow-grammar = { workspace = true }
 # `nikaia.toml`'s build switches (ADR-037 D5).
 toml = "0.9"
 anyhow = { workspace = true }
 clap = { version = "4.5", features = ["derive"] }
+
+[dev-dependencies]
+# The snapshots of an emitted parser (`tests/fixtures`) name it.
+winnow = { workspace = true }

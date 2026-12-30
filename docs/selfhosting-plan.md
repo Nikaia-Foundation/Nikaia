@@ -641,6 +641,7 @@ after the other. Line ranges are at 62a07a1: re-grep the names before cutting.
 
 ## Large files: project.rs and parser/mod.rs
 
+(The grammar has moved since, #557, #4784; what this says of it is history.)
 Read at 6f5b548 (`project.rs` 4,851 lines, `parser/mod.rs` 4,351). Line ranges are
 at that commit: re-grep the names before cutting.
 

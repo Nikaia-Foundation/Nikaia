@@ -1,16 +1,22 @@
 //! `nikaia fmt` ([ADR-337](../../../docs/specification/adr/adr-337.md),
 //! Part III 13.2). The printer is Nikaia (`tools/fmt.nika`); this is the
-//! adapter: it parses the file for its comments (D2), hands the printer their
+//! adapter: it scans the file for its comments (D2), hands the printer their
 //! places in characters, and guards what comes back (D3).
 
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use orchestrator::cache::Layout;
 
 use crate::parser::parse_to_ast;
+use nikaia_compiler::parser_grammar::pg_comments;
+
+/// The places of a source's comments, in order.
+fn scanned(source: &str) -> Result<Vec<crate::ast::Span>> {
+    pg_comments(source).map_err(|thrown| anyhow!("{thrown}"))
+}
 
 /// The file in the one style, or why it cannot be formatted.
 ///
@@ -20,9 +26,10 @@ use crate::parser::parse_to_ast;
 /// refused here rather than written.
 pub fn format(source: &str) -> Result<String> {
     let parsed = parse_to_ast(source)?;
-    let mut starts = Vec::with_capacity(parsed.comments.len());
-    let mut ends = Vec::with_capacity(parsed.comments.len());
-    for span in &parsed.comments {
+    let comments = scanned(source)?;
+    let mut starts = Vec::with_capacity(comments.len());
+    let mut ends = Vec::with_capacity(comments.len());
+    for span in &comments {
         starts.push(characters_before(source, span.start as usize));
         ends.push(characters_before(source, span.end as usize));
     }
@@ -32,7 +39,7 @@ pub fn format(source: &str) -> Result<String> {
         Ok(again) => again,
         Err(error) => bail!("the formatted file does not parse: {error}"),
     };
-    if comments_of(source, &parsed.comments) != comments_of(&formatted, &again.comments) {
+    if comments_of(source, &comments) != comments_of(&formatted, &scanned(&formatted)?) {
         bail!("formatting would move or lose a comment");
     }
     let before = placeless(&format!("{:?}", parsed.program));

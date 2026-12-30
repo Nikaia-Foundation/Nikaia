@@ -1,18 +1,14 @@
 // crates/nikaia-compiler/src/parser_grammar.nika
 //
-// **The compiler's grammar, in Nikaia** (#557 step 4c, #4032): every rule of
-// the `grammar!` block of `crates/nikaia/src/parser/mod.rs`. The Rust block
-// stays what the compiler parses with until the switch (#557); until then
-// `parser_compare.nika` holds the two trees equal, over every `.nika` file
-// of the tests and of this crate.
+// **The compiler's grammar, in Nikaia** (#557, #4784): every rule the compiler
+// parses a file with. `crates/nikaia/src/parser/mod.rs` calls its entries
+// (`program`, `hole`) and turns a refusal into findings.
 //
-// **What the Rust grammar needed from outside, and how this one says it**
-// (ADR-grammar-syntax-v1):
+// **What it leans on in the grammar language** (ADR-grammar-syntax-v1):
 //
-// * `same_line` and `here` are built-ins of the grammar language (D1, D2):
-//   the lowering keeps the line breaks the trivia ran over, so no rule here
-//   records them. One difference from the Rust `Trivia`: a line break inside
-//   a block comment counts as one here.
+// * `same_line` and `here` are built-ins (D1, D2): the lowering keeps the line
+//   breaks the trivia ran over, so no rule here records them. A line break
+//   inside a block comment counts as one.
 // * A `///` doc is an ordinary rule (D4): `WS` skips `//` and `////` but not
 //   `///`, so a doc where no rule asks for one is a parse error.
 // * A span ends at the last element's end (ADR-383): the generator skips
@@ -21,13 +17,12 @@
 // * The grammar has no state (D3), so `WS` collects no comments: the comment
 //   list of ADR-337 D2 is a scan of its own (`ParserComments`) over the
 //   comments and the literals, so a `//` inside a string is text.
-// * What the Rust grammar noted in its state and refused once the parse was
-//   through, a rule refuses where it stands with `fail` (D18): `async` before
-//   a declaration, a `let` or a loop (`NK2115`), `limit:` on one task
-//   (`NK2112`), `mut` in a lambda's tuple pattern (`NK1307`). Such a `fail`
-//   says its code alone, at the byte the finding points at:
-//   `parse_findings_coded` holds the words. The cut before it makes it the
-//   refusal, whatever another reading of the text reached.
+// * What stands where the language refuses it, a rule refuses with `fail`
+//   (D18): `async` before a declaration, a `let` or a loop (`NK2115`),
+//   `limit:` on one task (`NK2112`), `mut` in a lambda's tuple pattern
+//   (`NK1307`). Such a `fail` says its code alone, at the byte the finding
+//   points at: `parse_findings_coded` holds the words. The cut before it makes
+//   it the refusal, whatever another reading of the text reached.
 // * A bare range `a..b` is `a..=b` whose node keeps where its dots stand
 //   (`dots`), for the checker's warning (`NK1434`).
 // * An action cannot read a symbol's text, so a name built from parts takes
@@ -37,55 +32,7 @@ use std::node_id
 use std::text
 use std::winnow_grammar
 
-// One token of the `tokens` scan: what it is and where it starts.
-pub struct PgToken {
-	pub kind: PgKind,
-	pub start: u32,
-	// A line break stands before it
-	// (ADR-135 D3).
-	pub broke: bool,
-}
-
-pub enum PgKind {
-	// A word only some places read as a keyword: `entry`, `fold`, `type`.
-	Keyword(String),
-	// A word no name may be (`RESERVED`).
-	Reserved(String),
-	Name(String),
-	Underscore,
-	// A string literal's body as written, escapes whole.
-	Str(String),
-	// A character literal's body as written.
-	Char(String),
-	// A run of decimal digits, its separators left out (ADR-285 D3).
-	Digits(String),
-	// A `///` run, its lines joined.
-	Doc(String),
-	Other(String),
-}
-
 grammar ParserGrammar {
-
-	// ---- the scan ------------------------------------------------------
-
-	// Every token of a source, trivia skipped: what a test reads the lexical
-	// rules through.
-	entry rule tokens -> Vec[PgToken] = ts:token* eof -> { ts }
-
-	rule token -> PgToken = b:BREAK at:here k:kind -> { PgToken { kind: k, start: at, broke: b } }
-
-	rule BREAK -> bool = same_line -> { false } | "" -> { true }
-
-	rule kind -> PgKind =
-		d:docs -> { PgKind::Doc(d) }
-		| s:STRING -> { PgKind::Str(s) }
-		| c:CHAR -> { PgKind::Char(c) }
-		| n:DIGITS -> { PgKind::Digits(n) }
-		| w:text(RESERVED) -> { PgKind::Reserved(w.clone()) }
-		| w:text(KEYWORD) -> { PgKind::Keyword(w.clone()) }
-		| UNDERSCORE -> { PgKind::Underscore }
-		| w:text(NAME) -> { PgKind::Name(w.clone()) }
-		| c:text(any) -> { PgKind::Other(c.clone()) }
 
 	// ---- trivia (ADR-135 D3, ADR-307, ADR-grammar-syntax-v1 D19) -----------------------
 
@@ -117,63 +64,6 @@ grammar ParserGrammar {
 	rule docs -> String = lines:DOC_LINE+ -> { lines.join("\n") }
 
 	// ---- words -----------------------------------------------------------
-
-	rule KEYWORD =
-		KW_AS -> { }
-		| KW_ASYNC -> { }
-		| KW_BOUNDARY -> { }
-		| KW_ENTRY -> { }
-		| KW_BREAK -> { }
-		| KW_CATCH -> { }
-		| KW_COMPTIME -> { }
-		| KW_TEST -> { }
-		| KW_CONTINUE -> { }
-		| KW_DSL -> { }
-		| KW_ELSE -> { }
-		| KW_EMIT -> { }
-		| KW_ENUM -> { }
-		| KW_EXTERN -> { }
-		| KW_FALSE -> { }
-		| KW_FN -> { }
-		| KW_FOLD -> { }
-		| KW_FOR -> { }
-		| KW_FROM -> { }
-		| KW_GRAMMAR -> { }
-		| KW_IF -> { }
-		| KW_IMMUTABLE -> { }
-		| KW_IMPL -> { }
-		| KW_IN -> { }
-		| KW_LET -> { }
-		| KW_MATCH -> { }
-		| KW_MUT -> { }
-		| KW_NULL -> { }
-		| KW_PAR_FOLD -> { }
-		| KW_PUB -> { }
-		| KW_RETURN -> { }
-		| KW_RULE -> { }
-		| KW_SELECT -> { }
-		| KW_SELF -> { }
-		| KW_STRUCT -> { }
-		| KW_SYNC -> { }
-		| KW_THROW -> { }
-		| KW_THROWS -> { }
-		| KW_TRAIT -> { }
-		| KW_TRUE -> { }
-		| KW_UNCHECKED -> { }
-		| KW_UNSAFE -> { }
-		| KW_REF -> { }
-		| KW_KEEP -> { }
-		| KW_OPAQUE -> { }
-		| KW_TYPE -> { }
-		| KW_RELEASED -> { }
-		| KW_BY -> { }
-		| KW_OF -> { }
-		| KW_LEN -> { }
-		| KW_GROWN -> { }
-		| KW_LIBRARY -> { }
-		| KW_USE -> { }
-		| KW_WHILE -> { }
-		| KW_WITH -> { }
 
 	rule KW_AS = "as" not(ident) -> { }
 	rule KW_ASYNC = "async" not(ident) -> { }
@@ -352,9 +242,8 @@ grammar ParserGrammar {
 
 	// What may not follow a float's digits (ADR-322): a scale, which stands
 	// on a whole number, and an exponent written `E`. Consumes nothing; the
-	// words are `parse_numbers.nika`'s. The Rust grammar's `float_end`, in
-	// capitals here: a lowercase rule skips trivia first, and `1.5 G` is a
-	// float and a name.
+	// words are `parse_numbers.nika`'s. Named in capitals:
+	// a lowercase rule skips trivia first, and `1.5 G` is a float and a name.
 	rule FLOAT_END = p:peek(text(NUMBER_PREFIX)) -> { pg_float_end(p) }
 
 	// Part I 2.2's number in its four spellings (ADR-285 D16): `255`,
@@ -600,9 +489,6 @@ grammar ParserGrammar {
 	// path's `::` a type.
 	rule code_param_name -> winnow_grammar::Symbol = n:NAME ":" not(":") -> { n }
 
-	// What may stand between two tokens, for `parser_compare.nika`.
-	entry rule trivia = docs* eof -> { }
-
 	// ---- items -------------------------------------------------------------
 
 	entry rule program -> Program = items:item
@@ -739,12 +625,13 @@ grammar ParserGrammar {
 		}
 
 	// An impl fixes each associated type beside its methods
-	// (ADR-associated-types-v1 D2).
+	// (ADR-associated-types-v1 D2). The method is tried first, so its prose is
+	// read once; an associated type may carry prose, which nothing keeps yet.
 	rule impl_entry -> PgImplEntry =
-		KW_TYPE name:NAME "=" ty:type_ref -> {
+		m:impl_method -> { PgImplEntry::Method(m) }
+		| docs? KW_TYPE name:NAME "=" ty:type_ref -> {
 			PgImplEntry::Fixed(FixedType { name: name, ty: ty })
 		}
-		| m:impl_method -> { PgImplEntry::Method(m) }
 
 	rule impl_for_target -> (Type, Vec[GenericParam]) = KW_FOR t:impl_type -> { t }
 
@@ -800,12 +687,12 @@ grammar ParserGrammar {
 		}
 
 	// `type Slice: Eq` (ADR-associated-types-v1 D1): a name with the bounds a
-	// parameter takes.
+	// parameter takes; the order is `impl_entry`'s.
 	rule trait_entry -> PgTraitEntry =
-		KW_TYPE name:NAME bounds:generic_bound? -> {
+		m:trait_method -> { PgTraitEntry::Method(m) }
+		| docs? KW_TYPE name:NAME bounds:generic_bound? -> {
 			PgTraitEntry::Declared(pg_generic_param(name, bounds))
 		}
-		| m:trait_method -> { PgTraitEntry::Method(m) }
 
 	// A trait method's `sync(f)` is not built: it reads as a method that may
 	// pause, the promise's weaker side.
@@ -1943,6 +1830,10 @@ grammar ParserGrammar {
 		}
 
 	// ---- expressions -------------------------------------------------------
+
+	// The expression in a hole of an `f"…"`, and the byte up to which the text
+	// is read: what stands after it isn't part of the expression.
+	entry rule hole -> (Expr, u32) = e:expr at:here -> { (e, at) }
 
 	entry rule expr -> Expr # "expression" = range:span(e:expr_bare) -> { pg_at(e, range) }
 
@@ -3142,25 +3033,6 @@ grammar ParserGrammar {
 	rule int_lit -> Expr = n:number_lit -> { pg_int(n) }
 
 	rule digits -> String = d:DIGIT_RUN -> { d }
-
-	// ---- the pieces the scan does not reach, one entry each, for the tests
-
-	entry rule exponent -> String = e:EXPONENT eof -> { e }
-	entry rule segment -> String = s:text(SEGMENT) eof -> { s.clone() }
-	entry rule g_builtin -> String = s:text(G_BUILTIN) eof -> { s.clone() }
-	entry rule f_text -> String = t:F_TEXT eof -> { t }
-	entry rule f_spec -> String = s:F_SPEC eof -> { s }
-	entry rule float -> String = f:FLOAT eof -> { f }
-	entry rule number -> String = n:number_lit eof -> { pg_number_text(n) }
-	entry rule negative_number -> String = n:negative_number_lit eof -> { pg_number_text(n) }
-	entry rule a_type -> Type = t:type_ref eof -> { t }
-	entry rule a_receiver -> Receiver = r:receiver eof -> { r }
-	entry rule generics -> Vec[GenericParam] = g:generic_list eof -> { g }
-	entry rule a_from -> winnow_grammar::Symbol = f:param_from eof -> { f }
-	// What follows a function's parameters, up to its body.
-	entry rule fn_tail -> ((Type?, Vec[winnow_grammar::Symbol])?, (bool, Vec[winnow_grammar::Symbol], bool)) =
-		promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof -> { (r, p) }
-	entry rule fn_word = async_before_fn? KW_FN eof -> { }
 }
 
 // Every comment of a source the grammar above reads, a `///` line among them,
@@ -3215,7 +3087,7 @@ grammar ParserComments {
 }
 
 // The spans of a source's comments, in order.
-fn pg_comments(source: String) -> Vec[Span] sync throws {
+pub fn pg_comments(source: String) -> Vec[Span] sync throws {
 	return ParserComments::comments(Bytes(source.bytes().collect()))
 }
 
@@ -3275,71 +3147,6 @@ fn pg_number_taken(n: ref Number) -> (u64, bool) sync throws {
 		Number::Taken { magnitude, negative, .. } => (magnitude, negative),
 		Number::Refused { message, .. } => throw PgNumberRefused { message: message.clone() },
 		Number::Not => throw PgNumberRefused { message: "digits" },
-	}
-}
-
-fn pg_number_text(n: (u64, bool)) -> String sync {
-	let sign = if n.1 { "-" } else { "" }
-	return f"{sign}{n.0}"
-}
-
-// **The scan as text**, for the tests and for comparing with the Rust
-// grammar: each token as `kind word@start`, a `\n` before one a line break
-// stands in front of, or the refusal.
-pub fn pg_render(source: String) -> String sync {
-	let input = Bytes(source.bytes().collect())
-	let ts = ParserGrammar::tokens(input) catch {
-		return f"refused: {error}"
-	}
-	let mut parts: Vec[String] = Vec()
-	for t in ts {
-		let b = if t.broke { "\\n" } else { "" }
-		parts.push(f"{b}{pg_kind_text(t.kind)}@{t.start}")
-	}
-	return parts.join(" | ")
-}
-
-// **The scan counted**, for a whole program: how many tokens of each kind,
-// and how many stand after a line break.
-pub fn pg_count(source: String) -> String sync {
-	let input = Bytes(source.bytes().collect())
-	let ts = ParserGrammar::tokens(input) catch {
-		return f"refused: {error}"
-	}
-	let mut words = 0
-	let mut names = 0
-	let mut docs = 0
-	let mut literals = 0
-	let mut other = 0
-	let mut breaks = 0
-	for t in ts {
-		if t.broke { breaks += 1 }
-		match t.kind {
-			PgKind::Keyword(_) => { words += 1 }
-			PgKind::Reserved(_) => { words += 1 }
-			PgKind::Name(_) => { names += 1 }
-			PgKind::Underscore => { names += 1 }
-			PgKind::Doc(_) => { docs += 1 }
-			PgKind::Str(_) => { literals += 1 }
-			PgKind::Char(_) => { literals += 1 }
-			PgKind::Digits(_) => { literals += 1 }
-			PgKind::Other(_) => { other += 1 }
-		}
-	}
-	return f"{words} words, {names} names, {docs} docs, {literals} literals, {other} other, {breaks} after a line break"
-}
-
-fn pg_kind_text(kind: ref PgKind) -> String {
-	return match kind {
-		PgKind::Keyword(w) => f"kw {w}",
-		PgKind::Reserved(w) => f"res {w}",
-		PgKind::Name(w) => f"name {w}",
-		PgKind::Underscore => "_",
-		PgKind::Str(t) => f"str {t}",
-		PgKind::Char(t) => f"char {t}",
-		PgKind::Digits(t) => f"digits {t}",
-		PgKind::Doc(d) => f"doc {d.replace("\n", "\\n")}",
-		PgKind::Other(c) => f"other {c}",
 	}
 }
 
@@ -3450,148 +3257,6 @@ fn pg_mut_type(t: Type, written: bool) -> Type sync {
 		out.is_mut = true
 	}
 	return out
-}
-
-// **One function-head rule run on a source, as text**, for the tests:
-// `kind` names the entry (`type`, `receiver`, `generics`, `from`, `tail`,
-// `fn`), and a refusal comes back as `refused: …`.
-pub fn pg_head(kind: String, source: String) -> String {
-	let input = Bytes(source.bytes().collect())
-	let words = winnow_grammar::InternerContext()
-	if kind == "type" {
-		let t = ParserGrammar::a_type(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		return pg_type_text(t, words)
-	}
-	if kind == "receiver" {
-		let r = ParserGrammar::a_receiver(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		return pg_receiver_text(r)
-	}
-	if kind == "generics" {
-		let gs = ParserGrammar::generics(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		let mut parts: Vec[String] = Vec()
-		for g in gs {
-			let mut bounds: Vec[String] = Vec()
-			for b in g.bounds {
-				bounds.push(words.resolve(b).clone())
-			}
-			let name = words.resolve(g.name)
-			parts.push(if bounds.is_empty() { f"{name}" } else { f"{name}: {bounds.join(" + ")}" })
-		}
-		return f"[{parts.join(", ")}]"
-	}
-	if kind == "from" {
-		let f = ParserGrammar::a_from(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		return f"from {words.resolve(f)}"
-	}
-	if kind == "tail" {
-		let (r, p) = ParserGrammar::fn_tail(input; words: words) catch {
-			return pg_refused(f"{error}")
-		}
-		let (ret, from) = r ?? (null, [])
-		return f"{pg_result_text(ret, from, words)}{pg_promise_text(p.0, p.1, p.2, words)}"
-	}
-	ParserGrammar::fn_word(input; words: words) catch {
-		return pg_refused(f"{error}")
-	}
-	return "fn"
-}
-
-fn pg_receiver_text(r: Receiver) -> String {
-	if r.is_keep {
-		return "keep self"
-	}
-	let m = if r.is_mut { "mut " } else { "" }
-	let v = if r.is_ref { "ref " } else { "" }
-	return f"{v}{m}self"
-}
-
-fn pg_result_text(
-	ret: Type?,
-	from: Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
-) -> String {
-	let t = ret ?? return ""
-	let mut names: Vec[String] = Vec()
-	for f in from {
-		names.push(words.resolve(f).clone())
-	}
-	let tail = if names.is_empty() { "" } else { f" from {names.join(" | ")}" }
-	return f" -> {pg_type_text(t, words)}{tail}"
-}
-
-fn pg_promise_text(
-	is_sync: bool,
-	by: Vec[winnow_grammar::Symbol],
-	can_throw: bool,
-	words: ref winnow_grammar::InternerContext,
-) -> String {
-	let mut names: Vec[String] = Vec()
-	for b in by {
-		names.push(words.resolve(b).clone())
-	}
-	let s = if is_sync { " sync" } else if names.is_empty() { "" } else {
-		f" sync({names.join(", ")})"
-	}
-	let t = if can_throw { " throws" } else { "" }
-	return f"{s}{t}"
-}
-
-// A type as it is written, a count (ADR-152 D1) as `#3`.
-fn pg_type_text(t: Type, words: ref winnow_grammar::InternerContext) -> String {
-	let mut args: Vec[String] = Vec()
-	for g in t.generics {
-		args.push(pg_type_text(g, words))
-	}
-	let code = t.code ?? return pg_plain_type_text(t, args, words)
-	let mut params: Vec[String] = Vec()
-	let mut i = 0
-	for a in args {
-		let k = if code.param_keeps[i] { "keep " } else { "" }
-		let n = match code.param_names[i] {
-			null => "",
-			name => f"{words.resolve(name)}: ",
-		}
-		params.push(f"{k}{n}{a}")
-		i += 1
-	}
-	let tail = pg_result_text(code.result, code.result_from, words)
-	let s = if code.is_sync { " sync" } else { "" }
-	let c = if code.can_throw { " throws" } else { "" }
-	let code_text = f"fn({params.join(", ")}){tail}{s}{c}"
-	return if t.is_nullable { f"({code_text})?" } else { code_text }
-}
-
-// A type that is no function type: a tuple, a count or a name.
-fn pg_plain_type_text(
-	t: Type,
-	args: Vec[String],
-	words: ref winnow_grammar::InternerContext,
-) -> String {
-	let q = if t.is_nullable { "?" } else { "" }
-	if t.is_tuple {
-		return f"({args.join(", ")}){q}"
-	}
-	let view = if t.is_view { "ref " } else { "" }
-	let m = if t.is_mut { "mut " } else { "" }
-	let list = if args.is_empty() { "" } else { f"[{args.join(", ")}]" }
-	return match t.count {
-		null => f"{view}{m}{words.resolve(t.name)}{list}{q}",
-		n => f"#{n}",
-	}
-}
-
-// A refusal's first line: the message and where.
-fn pg_refused(message: String) -> String {
-	let at = message.find("\n") ?? return f"refused: {message}"
-	return f"refused: {message.before(at.start)}"
 }
 
 // ---- what the syntactic rules build ----------------------------------------

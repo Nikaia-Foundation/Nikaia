@@ -7,7 +7,7 @@
 // limit of 128 allows** since the ledger inference and the bounds walk read
 // conditions back through `parse_to_ast` (ADR-prover-stated-facts-v1 D3). At the `dev` profile
 // (`opt-level = 1`) rustc 1.97 needs more than 256 for the grammar's closure
-// (`parser/mod.rs`); the depth is finite (512 builds), so this is a limit, not
+// (`parser_grammar.nika`); the depth is finite (512 builds), so this is a limit, not
 // a cycle: release and `fast` build at 256 too.
 #![recursion_limit = "512"]
 // **What the lowered files below may write** (ADR-294 D23): the lints the
