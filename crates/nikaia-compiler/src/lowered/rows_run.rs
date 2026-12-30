@@ -1779,15 +1779,15 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 		set p=2
 		use x=p how=mo
 		leave/return p=1
-		block p=5
+		block p=4
 		--
 	", __nikaia_f0))?;
-    if !(got == "P(a: hi)") { nikaia_std::abort::assertion_failed("assert(got == \"P(a: hi)\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    if !(got == "P(hi)") { nikaia_std::abort::assertion_failed("assert(got == \"P(hi)\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     let got = rows_stuck(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whole] 79 + nikaia_std::block::room(__nikaia_f0), "{}
 		use x=p
 		use/field t=a p=1 how=mo
 		call fn=say p=1
-		block p=4 on=b
+		block p=3 on=b
 		--
 	", __nikaia_f0));
     if !(got.ends_with("whose value moved or ended")) { nikaia_std::abort::assertion_failed("assert(got.ends_with(\"whose value moved or ended\"))", None, &[]) };
@@ -1797,7 +1797,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 		use/field t=c p=1
 		make/number t=1
 		set p=2
-		block p=4 on=b
+		block p=3 on=b
 		--
 	", __nikaia_f0));
     if !(got.ends_with("whose value moved or ended")) { nikaia_std::abort::assertion_failed("assert(got.ends_with(\"whose value moved or ended\"))", None, &[]) };

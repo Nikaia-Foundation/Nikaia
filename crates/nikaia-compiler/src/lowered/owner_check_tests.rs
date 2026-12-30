@@ -210,7 +210,7 @@ pub(crate) fn owner_match(kind: &str, second: &str) -> String {
 }
 
 pub(crate) fn owner_alternative(name: &str, sets: &str) -> String {
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sets] 173 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sets] 179 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "
 		use x=p how=lo
 		use/field t=0 p=1 how=lo looks=p
 		make/text t={}
@@ -219,7 +219,7 @@ pub(crate) fn owner_alternative(name: &str, sets: &str) -> String {
 		use/field t=0 p=1
 		use/field t=0 p=1 how=mo own=yes
 		{}
-		block p=2
+		block/tests p=2
 	", __nikaia_f0, __nikaia_f1)
 }
 
@@ -236,10 +236,10 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let without = owner_said(&owner_match("A", "set/pattern x=w p=1"));
     if !(without == "row 21: the alternatives of the pattern do not set the same names") { nikaia_std::abort::assertion_failed("assert(without == \"row 21: the alternatives of the pattern do not set the same names\")", None, &[("without", (&&nikaia_std::abort::Operand(&(without))).shown()), ]) };
-    let twice = nikaia_std::block::Text::from(owner_match("A", "set/pattern x=v p=1").replace("block p=2", "
+    let twice = nikaia_std::block::Text::from(owner_match("A", "set/pattern x=v p=1").replace("block/tests p=2", "
 		make/number t=1
 		set/pattern x=v p=1
-		block p=3"));
+		block/tests p=3"));
     let got = owner_said(&twice);
     if !(got == "row 13: the pattern sets `v` twice") { nikaia_std::abort::assertion_failed("assert(got == \"row 13: the pattern sets `v` twice\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     Ok(())
@@ -545,7 +545,7 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
 		use x=v how=lo looks=v,p
 		make/text t=no
 		call fn=== p=2
-		block p=2
+		block/tests p=2
 		use x=v how=mo
 		set x=r p=1
 		block p=1
@@ -561,7 +561,7 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
 	");
     let ran = owner_runs(&body)?;
     if !(ran == "none; ended p") { nikaia_std::abort::assertion_failed("assert(ran == \"none; ended p\")", None, &[("ran", (&&nikaia_std::abort::Operand(&(ran))).shown()), ]) };
-    let others = owner_refuses(&body, &vec![(6, "use x=v how=mo", "row 6: its cell `how` says less than the row does"), (9, "block p=2 on=v", "row 9: its cell `ends here` says less than the row does"), (13, "use x=v how=mo", "row 13: `v` is not set on any way here"), (18, "use x=p\nuse/field t=0 p=1 how=mo own=yes", "row 19: the value of `p` moved or ended before"), (19, "leave/return p=1", "row 19: the value of `p` is left and never ends")]);
+    let others = owner_refuses(&body, &vec![(6, "use x=v how=mo", "row 6: its cell `how` says less than the row does"), (9, "block/tests p=2 on=v", "row 9: its cell `ends here` says less than the row does"), (13, "use x=v how=mo", "row 13: `v` is not set on any way here"), (18, "use x=p\nuse/field t=0 p=1 how=mo own=yes", "row 19: the value of `p` moved or ended before"), (19, "leave/return p=1", "row 19: the value of `p` is left and never ends")]);
     if !(others == "") { nikaia_std::abort::assertion_failed("assert(others == \"\")", None, &[("others", (&&nikaia_std::abort::Operand(&(others))).shown()), ]) };
     Ok(())
 }

@@ -2009,16 +2009,16 @@ test "set: its parts run as written, and its place is reached last" {
 		set p=2
 		use x=p how=mo
 		leave/return p=1
-		block p=5
+		block p=4
 		--
 	")
-	assert(got == "P(a: hi)")
+	assert(got == "P(hi)")
 	// Without the write it is not there.
 	let got = rows_stuck(f"{whole}
 		use x=p
 		use/field t=a p=1 how=mo
 		call fn=say p=1
-		block p=4 on=b
+		block p=3 on=b
 		--
 	")
 	assert(got.ends_with("whose value moved or ended"))
@@ -2029,7 +2029,7 @@ test "set: its parts run as written, and its place is reached last" {
 		use/field t=c p=1
 		make/number t=1
 		set p=2
-		block p=4 on=b
+		block p=3 on=b
 		--
 	")
 	assert(got.ends_with("whose value moved or ended"))
