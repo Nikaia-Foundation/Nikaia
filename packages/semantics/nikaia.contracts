@@ -9,6 +9,24 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."add_i32"]
+sync = true
+panics = true
+touches = []
+signature = "(exact: i64)"
+
+[fn."add_u32"]
+sync = true
+panics = false
+touches = []
+signature = "(exact: i64)"
+
+[fn."add_u8"]
+sync = true
+panics = false
+touches = []
+signature = "(exact: i64)"
+
 [fn."means_add"]
 pub = true
 sync = true
@@ -94,6 +112,24 @@ reaches = ["stack"]
 touches = []
 signature = "(condition: Expr, body: Vec[Stmt], keep world: World) -> Outcome"
 
+[fn."mul_i32"]
+sync = true
+panics = true
+touches = []
+signature = "(exact: i64)"
+
+[fn."mul_u32"]
+sync = true
+panics = false
+touches = []
+signature = "(exact: i64)"
+
+[fn."mul_u8"]
+sync = true
+panics = false
+touches = []
+signature = "(exact: i64)"
+
 [fn."run_shown"]
 pub = true
 sync = true
@@ -101,6 +137,33 @@ panics = false
 reaches = ["stack"]
 touches = []
 signature = "(program: Vec[Stmt]) -> Vec[String]"
+
+[fn."rust_i32"]
+sync = true
+panics = true
+touches = []
+ensures = ["result == exact + 2147483648 - 4294967296 * ((exact + 2147483648) / 4294967296) - 2147483648"]
+inferred = ["result == exact + 2147483648 - 4294967296 * ((exact + 2147483648) / 4294967296) - 2147483648"]
+from = ["return"]
+signature = "(exact: i64) -> i64"
+
+[fn."rust_u32"]
+sync = true
+panics = false
+touches = []
+ensures = ["result == exact - 4294967296 * (exact / 4294967296)"]
+inferred = ["result == exact - 4294967296 * (exact / 4294967296)"]
+from = ["return"]
+signature = "(exact: i64) -> i64"
+
+[fn."rust_u8"]
+sync = true
+panics = false
+touches = []
+ensures = ["result == exact - 256 * (exact / 256)"]
+inferred = ["result == exact - 256 * (exact / 256)"]
+from = ["return"]
+signature = "(exact: i64) -> i64"
 
 [fn."value_shown"]
 sync = true

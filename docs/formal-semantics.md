@@ -129,9 +129,15 @@ The proof obligation is then one closed formula **per rule**, not per
 program: for all `a` and `b`, where the facts that allowed dropping the check
 hold, `means_mul(a, b) == Value(rust_mul(a, b))`. Our solver proves it and
 writes a certificate, the checker replays it, and z3 or cvc5 can prove the
-same formula through the SMT-LIB export (ADR-270 D6). What is missing for this
-rule is non-linear arithmetic ("Products and quotients of two unknowns",
-#386).
+same formula through the SMT-LIB export (ADR-270 D6).
+
+For `*` and `+` at `i32`, `u8` and `u32` this is built
+(ADR-proven-lowerings-v1 D3): the formula is written from the compiler's table
+of lowerings into `packages/semantics/src/lowerings.nika` and proved there. It
+speaks of the exact product as one number, so it needs no non-linear
+arithmetic. At `i64` and `u64` a number outside the type cannot be written
+down in Nikaia; these, and every operation without a meaning function, are on
+the list `crates/nikaia-compiler/src/proven_lowerings.axioms`.
 
 **Where it gets hard.** Arithmetic and indexing are rules that stand alone. For
 `while`, `match`, calls or ownership the statement becomes "for **every**
