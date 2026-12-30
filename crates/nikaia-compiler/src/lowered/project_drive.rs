@@ -1557,6 +1557,7 @@ pub async fn project_drive_spliced(root: &std::path::Path, file: &ManifestFile, 
 
 pub async fn project_drive_hand_modules(root: &std::path::Path, file: &ManifestFile) -> String {
     let table = match file.rust_library.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    if !project_tests_is_file(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts")))), std::path::Path::new(&("crate.contracts")))) { return String::from(""); }
     let hand = nikaia_std::fs::path::join(&(root), std::path::Path::new(&(nikaia_std::index::or(table.root.as_deref(), || ""))));
     let text = match fs::read_to_string(&hand, &fs::Root::Anywhere).await {
         Ok(value) => value,
@@ -1578,7 +1579,7 @@ pub(crate) async fn project_drive_written_under(at: &fs::Root, name: &std::path:
         Ok(_) => {},
         Err(error) => { return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("making {}: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(nikaia_std::runtime::root_path(&(at))), &parent))), error)), &"project_drive_written_under")); },
     };
-    let same = if let Ok(value) = '__nikaia_caught_4291: { Ok::<_, std::boxed::Box<dyn std::error::Error>>((match fs::read(name, at).await { Ok(value) => value, Err(error) => break '__nikaia_caught_4291 Err(error.into()) }) == *bytes) } { value } else { false };
+    let same = if let Ok(value) = '__nikaia_caught_4301: { Ok::<_, std::boxed::Box<dyn std::error::Error>>((match fs::read(name, at).await { Ok(value) => value, Err(error) => break '__nikaia_caught_4301 Err(error.into()) }) == *bytes) } { value } else { false };
     if !same {
         match fs::write(name, at, bytes, false, true).await {
             Ok(_) => {},
@@ -1840,8 +1841,8 @@ pub async fn project_drive_wrapper<H: ProjectDriveWrapperHost>(host: &H) -> Resu
     };
     let no_cache = env::var("NIKAIA_NO_CACHE").is_some();
     let args = host.args();
-    let a_program = args.iter().zip(args.iter().skip(1)).any(|__nikaia_tuple122785| {
-        let (a, b) = __nikaia_tuple122785;
+    let a_program = args.iter().zip(args.iter().skip(1)).any(|__nikaia_tuple123081| {
+        let (a, b) = __nikaia_tuple123081;
         ::core::convert::AsRef::<str>::as_ref(&(a)) == ::core::convert::AsRef::<str>::as_ref(&("--crate-type")) && ::core::convert::AsRef::<str>::as_ref(&(b)) == ::core::convert::AsRef::<str>::as_ref(&("bin"))
     });
     match env::var(&project_test_runs_var()) {
@@ -2307,8 +2308,8 @@ pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDri
     for word in nikaia_std::block::Text::from(listed.replace("\\ ", "\u{1f}")).split(' ') {
         let path: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(word.replace("\u{1f}", " ")));
         if word.is_empty() || nikaia_std::fs::path::same(&(path), &(store.generated)) { continue; }
-        let __keep_148706 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below((&__keep_148706).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let __keep_149002 = nikaia_std::tether::Keep::new();
+        let below = match project_drive_rustc_below((&__keep_149002).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let bytes = match fs::read(std::path::Path::new(&(below)), &store.sources).await {
             Ok(value) => value,
             Err(_error) => { return None; },
