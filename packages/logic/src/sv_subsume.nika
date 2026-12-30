@@ -105,7 +105,7 @@ fn sv_sub_fresh(arena: ref Array[u32], glue: i64, seen: i64, mut fresh: Array[bo
 
 /// Whether a clause with the header word `info` takes part.
 fn sv_sub_takes(info: u32, glue: i64) -> bool {
-	return (info & 2) == 0 && ((info & 1) == 0 || (info >> 2) as i64 <= glue)
+	return (info & 2) == 0 && ((info & 1) == 0 || sv_glue_of(info) <= glue)
 }
 
 /// The clauses to visit, of at most `most` literals and with two variables
@@ -292,7 +292,7 @@ impl SvSat {
 			self.assign_unit(kept[0], id)
 			return -1
 		}
-		let glue = (info >> 2) as i64
+		let glue = sv_glue_of(info)
 		let most = kept.len() - 1
 		return self.attach(kept, id, if glue < most { glue } else { most }, learned) as i64
 	}

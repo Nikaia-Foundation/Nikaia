@@ -1808,6 +1808,187 @@ other, and is the one to read. The seconds of the files that differ there:
 * **The 22 files were chosen because one of the settings had solved them**, so
   the second row says nothing about the other 106.
 
+### 7.13 The learned clauses in use stay (#5683)
+
+After Tactix's `reduce`: analysis marks a learned clause it reads as used and
+lowers its glue where its literals now stand on fewer levels. A reduction keeps
+the clauses used of late, by two limits read off a histogram of the used glues,
+and deletes `cut` percent of the others, the worst glue and then the largest
+first. The setting `cut=N` changes it; 75 is the default.
+
+Measured on 2026-12-29 with 60 s for each file, three runs side by side on an
+otherwise idle machine, the first reduction after 1000 conflicts. "Root" is
+Tactix's interval, which grows with the square root of the number of
+reductions; without it each interval is 300 conflicts longer than the last. On
+28 files of the sample of #4071:
+
+| variant | solved | PAR-2 | termination-analysis: conflicts | seconds | belpyramid-puzzle: conflicts | set-covering: conflicts |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| before | 21 | 39.0 s | 644,142 | 47.4 | 45,876 | 188,066 |
+| cut 50 | 20 | 47.1 s | 433,360 | 55.8 | 33,524 | 125,141 |
+| cut 50, root | 17 | 55.4 s | 365,146 | 33.4 | 35,680 | 123,429 |
+| **cut 75** | 22 | 39.1 s | 482,849 | 57.0 | 36,571 | 131,844 |
+| cut 75, root | 21 | 44.9 s | 477,817 | 41.6 | 37,290 | 131,538 |
+
+One run of a file is mostly luck, so 23 files also ran in three scrambled
+copies each (variables renamed, clauses in another order): 69 runs for each
+variant, and no two answers disagree. The conflicts and seconds are geometric
+means over the 18 runs that every variant solved:
+
+| variant | solved | PAR-2 | conflicts | seconds | satisfiable (45): solved | PAR-2 | unsatisfiable (12): solved | PAR-2 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| before | 34 | 69.2 s | 65,834 | 5.53 | 24 | 64.8 s | 10 | 34.9 s |
+| cut 50 | 29 | 76.0 s | 47,251 | 4.67 | 20 | 73.7 s | 9 | 40.5 s |
+| cut 50, root | 28 | 77.9 s | 64,665 | 6.43 | 19 | 76.6 s | 9 | 40.3 s |
+| **cut 75** | 34 | 70.4 s | 50,178 | 4.92 | 24 | 67.3 s | 10 | 32.6 s |
+| cut 75, root | 29 | 77.9 s | 59,245 | 5.38 | 17 | 81.7 s | 12 | 21.1 s |
+
+* **It saves about a quarter of the conflicts, and solves no more files**
+  within 60 s: 34 of the 69 runs before and after.
+* **Deleting half is worse than deleting 75 %**: fewer conflicts, but five runs
+  fewer solved.
+* **The square-root interval is left out.** It solves two unsatisfiable runs
+  more and seven satisfiable ones fewer.
+
+As a check of the finished commit, the 22 files of
+`tests/solver/milestones.txt` that are not `open` ran before and after it on
+2026-12-29, each as it is and in one newly scrambled copy, 60 s each and three
+runs side by side. No answer was wrong and no run was lost:
+
+| runs | solved before | solved after | PAR-2 before | PAR-2 after | conflicts, after / before |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| satisfiable (26) | 19 | 21 | 40.0 s | 35.4 s | 0.70 (0.34 to 1.63) |
+| unsatisfiable (18) | 18 | 18 | 9.9 s | 10.3 s | 0.79 (0.65 to 0.94) |
+
+The ratio is the geometric mean over the runs both solved with at least 100
+conflicts (17 and 11), with its 95 % bootstrap interval.
+
+* **On unsatisfiable files the saving of conflicts is shown**; on satisfiable
+  ones the luck of a run is larger than the effect, single files move by ten
+  times and more in both directions.
+* **The seconds gain less than the conflicts**: 0.91 of before over all runs,
+  within the noise.
+* **Not measured, by the owner's decision of 2026-12-29**: instruction counts,
+  and the run over all 128 files. That run is due once more of the search's
+  changes are in.
+
+### 7.14 A move-to-front queue and bumped reasons (#5684): left out
+
+After Tactix (and kissat): in the focused mode the search decides the variable
+a conflict moved to the front of a queue last, in place of the one of highest
+activity; and with the variables an analysis met it bumps those in the reasons
+of the learned clause's literals (limit 10, rate 10, with the delay). **Neither
+helps our search, so neither is in the code.** The code measured is commit
+4138216fef; with both parts off it made the search of before step for step on
+three files.
+
+Measured on 2026-12-29, 60 s for each run, three side by side. First the 44
+runs of section 7.13 (22 files we solve, each as it is and once scrambled);
+the ratios are conflicts against the search without the change, over the runs
+both solved, with their 95 % bootstrap interval:
+
+| variant | solved of 44 | PAR-2 | conflicts, unsatisfiable | conflicts, satisfiable |
+| :--- | ---: | ---: | ---: | ---: |
+| without | 39 | 25.1 s | 1 | 1 |
+| queue | 36 | 31.5 s | 1.15 (0.96 to 1.35) | 1.73 (0.64 to 4.30) |
+| reasons | 34 | 36.3 s | 1.10 (1.03 to 1.21) | 1.00 (0.39 to 2.69) |
+| both | 36 | 32.4 s | 1.28 (1.13 to 1.46) | 1.33 (0.56 to 3.08) |
+
+These files were chosen because an older state of our search solved them, which
+favours it. So the 15 files of `tests/solver/milestones.txt` marked `open`,
+which only kissat or CaDiCaL solved, ran as well: 2 solved without the change,
+1 with the queue, 2 with the reasons, 1 with both. No answer was wrong in any
+run.
+
+* **On termination-analysis the queue does save conflicts**, 11 % on the file
+  and 31 % on its scrambled copy; kissat needs less than a tenth of ours there,
+  so the order of decisions is not what separates us.
+* **On set-covering/0ccb the queue costs the answer**, in both copies.
+* **Not ruled out**: the queue beside other parts of kissat that our search does
+  not have yet. Instruction counts and all 128 files were not measured.
+
+### 7.15 Vivification (#4438): built, off by default
+
+`sv_vivify.nika` follows Tactix's `src/rules/vivify` (after kissat's
+`vivify.c`): learned clauses (`vivify=N`, per mille of the propagations) and
+clauses of the query (`vivify_irr=N`). With both at `0`, the default, the
+search is that of before step for step on three files. Measured on 2026-12-29
+at d0f4078a37, 60 s for each run, three side by side: the 44 runs of section
+7.13, the 15 open files of section 7.14, and three fresh scrambled copies of 13
+of the files, 98 runs. No answer was wrong.
+
+| variant | satisfiable, solved of 69 | PAR-2 | unsatisfiable, solved of 29 | PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| without | 43 | 55 s | 21 | 40 s |
+| learned clauses (70) | 41 | 58 s | 22 | 38 s |
+| clauses of the query (30) | 48 | 48 s | 16 | 59 s |
+| both | 44 | 53 s | 17 | 56 s |
+| query clauses only shortened, never deleted | 46 | 48 s | 22 | 38 s |
+| the same with learned clauses | 45 | 51 s | 22 | 38 s |
+
+* **Deleting clauses of the query costs `oddball-weighing/296f`**, in all five
+  copies. Tactix deletes a clause of the query the others subsume or imply;
+  where that was left out the file came back. Turning variable elimination off
+  did not bring it back. The last two rows are a trial, not in the code.
+* **The best row did not hold.** It was chosen from this table, so it ran again
+  on 66 copies that played no part in the choice, with the rule set before the
+  run: more files solved and a better PAR-2, no unsatisfiable family lost. It
+  solved 39, as many as the search without it, at the same PAR-2 (59.3 s).
+  With learned clauses it solved 41 (55.1 s); that variant was not the one the
+  rule was set for, and the difference is within the noise.
+* **One run of a satisfiable file says little**: the same file took between
+  4 661 and 46 449 conflicts by its copy alone (`hamiltonian/695d`).
+
+### 7.16 What separates us from kissat: its simplifications, not its search
+
+Measured on 2026-12-29 with kissat 4.0.5 (tag `rel-4.0.5`, 33c079a734) on
+unsatisfiable files, one technique switched off at a time; conflicts, which do
+not depend on the machine's load. *Search alone* is kissat with
+`--simplify=false --preprocess=false --lucky=false`; ours is the search of
+section 7.13.
+
+| file | kissat | kissat, search alone | ours |
+| :--- | ---: | ---: | ---: |
+| termination-analysis/ad9e | 34 100 | 670 142 | 482 849 |
+| set-covering/663b | 225 785 | 201 182 | 131 844 |
+| set-covering/0ccb | 900 016 | 861 658 | 504 409 |
+| oddball-weighing/296f | over 4 274 658 | 1 991 783 | 316 944 |
+| belpyramid-puzzle/09cd | 25 549 | 29 260 | 36 571 |
+| battleship/d88c | 665 483 | over 2 822 632 | not solved |
+| bitvector/9b5f | 451 616 | over 691 680 | not solved |
+
+**On four of the five files ours solves, our search needs fewer conflicts than
+kissat's search alone.** The gap on the others is what kissat does to the
+formula. Section 7 said of these families that no single technique decides and
+that the gap is the search core; it had switched off only four techniques, and
+none of the ones below.
+
+| switched off | termination-analysis | reg-n/4635 | battleship | bitvector | hardware-verification/d672 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| nothing | 34 100 | 5 263 | 665 483 | 451 616 | 519 363 |
+| sweeping | **over 200 000** | 5 263 | 665 483 | **over 1 062 212** | 487 132 |
+| variable addition (`factor`) | 33 481 | **over 100 000** | **over 2 000 000** | 552 015 | **1 103 510** |
+| equal literals (`substitute`) | 18 933 | 5 302 | 723 470 | **1 351 999** | 888 153 |
+| congruence closure | 33 899 | 5 263 | 918 082 | **1 280 310** | 509 434 |
+| vivification | 29 453 | 5 200 | 779 438 | 722 426 | 701 585 |
+| variable elimination | 33 099 | 5 263 | 563 944 | 16 505 | 616 546 |
+
+"Over" is a run that ended at its limit. Bold is at least twice the
+conflicts. These are single runs but for two: with four other seeds each,
+termination-analysis is solved with 19 190 to 33 670 conflicts, and without
+sweeping never within 150 000; reg-n/4635 with 5 450 to 5 953, and without
+variable addition never within 60 000. Elimination and sweeping alone, the
+other probing off, solve termination-analysis with 35 600.
+
+* **Sweeping** (step 3 of #4996) is the largest piece we do not have.
+* **Variable addition we have, switched off** (section 7.6). It was measured
+  with a budget of 10 000 000, which does nothing for reg-n/4635: the file is
+  still not solved in 60 s. With `bva=1000000000` ours refutes it with 1 119
+  conflicts (366 definitions replace 953 472 clauses by 133 023). battleship
+  stays unsolved with it.
+* **Equal literals** (#4439) and **congruence closure** (#4730) come next, both
+  on bitvector.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
@@ -1900,8 +2081,9 @@ LymphoSAT's archive holds no licence of its own: its ideas may be described,
 its code not taken. From kissat and Tactix we may take code
 as well as ideas: a file that closely follows one of them names it, the commit
 and its copyright line in its head comment, and the full licence text stands
-in `packages/logic/NOTICE`. From the others we take ideas only. So far one
-file follows one of them: `sv_subsume.nika`, after Tactix (#4437).
+in `packages/logic/NOTICE`. From the others we take ideas only. So far two
+files follow Tactix that closely: `sv_subsume.nika` (#4437), and in `sv_sat.nika`
+which learned clauses a reduction keeps (section 7.13, #5683).
 
 ### 8.4 What we take
 
