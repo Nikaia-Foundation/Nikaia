@@ -236,6 +236,11 @@ pub struct TierAsk {
 	/// (`tier_beside_texts`, #5899): a call of one in that file hands on a
 	/// view, as a call of one of its own does.
 	pub beside_texts: ref collections::BTreeSet[String],
+	/// **The functions and methods of the package's files that lend bytes**,
+	/// `rest` and `Reader::take`, and `.take` where every method of that name
+	/// does (`tier_beside_bytes`, #5898): the text of what a call of one in
+	/// another file hands back is a view, as of one of its own is.
+	pub beside_bytes: ref collections::BTreeSet[String],
 	/// **The methods of the packages this one depends on** (#4656), as this
 	/// package writes them, `http1::Head::path`, and whether each hands back
 	/// a view of text (`tier_beneath_views`, `tier_ledger_views`): a call of
@@ -400,6 +405,60 @@ pub fn tier_beside_views(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 		}
 	}
 	return out
+}
+
+/// **The functions and methods of a package's files that lend bytes**
+/// (#5898): a result written `ref Bytes`, or `Bytes` with `from`
+/// (`TierAsk.beside_bytes`). Read before any file is decided.
+pub fn tier_beside_bytes(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut others: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Fn { name, .. } => {
+					if lends_bytes(item.node, file.words) {
+						out.insert(own_name(name, file.words))
+					}
+				},
+				Item::Impl { target, methods, .. } => {
+					let owner = file.words.resolve(target.name)
+					for method in methods {
+						match method.node {
+							Item::Fn { name, .. } => {
+								let own = own_name(name, file.words)
+								if lends_bytes(method.node, file.words) {
+									out.insert(tier_key(owner, own))
+									out.insert(f".{own}")
+								} else {
+									others.insert(f".{own}")
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out.difference(others).cloned().collect()
+}
+
+/// Whether a function hands back bytes that lie in what it was given.
+fn lends_bytes(item: ref Item, words: ref winnow_grammar::InternerContext) -> bool {
+	return match item {
+		Item::Fn { ret_type, ret_from, .. } => {
+			let returned = ret_type ?? return false
+			let bytes = words.resolve(returned.name) == "Bytes"
+				&& !returned.is_nullable
+				&& !returned.is_tuple
+				&& !returned.is_slice
+				&& returned.code == null
+			bytes && (returned.is_view || !ret_from.is_empty())
+		},
+		else => false,
+	}
 }
 
 /// **The calls a text result hands back**, by the bare names of the functions
@@ -7858,7 +7917,8 @@ fn tier_struct_of(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Strin
 		// **A struct a function of the program returns** (#803): its fields
 		// read through the name it is bound to are that struct's.
 		Expr::Call { func, .. } => called_struct(func, ask, walk)
-			?? bytes_lent_by_code(expr, func, ask, walk),
+			?? bytes_lent_by_code(expr, func, ask, walk)
+			?? bytes_lent_by_function(func, ask, walk),
 		// **A copy of one is of its struct** (#1242): `s.clone() with { … }`
 		// over a `ref S` meets `S`'s fields, as `s with { … }` does.
 		Expr::MethodCall { receiver, method, args, .. } => {
@@ -7883,11 +7943,47 @@ fn bytes_lent_by_method(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> String? {
-	let found = method_result(receiver, method, ask, walk) ?? return null
+	let found = method_result(receiver, method, ask, walk)
+		?? return bytes_lent_beside(receiver, method, ask, walk)
 	if !found.ty.is_view && !returned_from_something(found.owner, walk) {
 		return null
 	}
 	return lent_bytes_named(found.ty, ask)
+}
+
+/// The same of a method another file of the package declares
+/// (`TierAsk.beside_bytes`): by the receiver's type, and by the name alone
+/// where the type is not known and neither this file nor `std` has it.
+fn bytes_lent_beside(
+	receiver: ref Expr,
+	method: String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> String? {
+	if ask.beside_bytes.is_empty() {
+		return null
+	}
+	let of = tier_struct_of(receiver, ask, walk)
+	let lent = if of_no_known_type(of, walk) {
+		ask.beside_bytes.contains(f".{method}")
+			&& !walk.declared.methods.contains_key(method)
+			&& !std_has_method(method, ask)
+	} else {
+		let owner = of ?? return null
+		ask.beside_bytes.contains(f"{owner}::{method}")
+	}
+	return if lent { "Bytes" } else { null }
+}
+
+/// And of a function another file declares: `rest(b).text()`.
+fn bytes_lent_by_function(func: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> String? {
+	let callee = tier_callee(func, ask) ?? return null
+	if walk.declared.fns.contains_key(callee)
+		|| ask.library.functions.contains_key(callee)
+		|| tier_local(callee, walk) != null {
+		return null
+	}
+	return if ask.beside_bytes.contains(callee) { "Bytes" } else { null }
 }
 
 /// Whether the function whose result this is writes `from` on it.
