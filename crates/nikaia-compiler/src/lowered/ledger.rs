@@ -343,7 +343,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
     } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "pauses-on" { entry.pauses_on = entries(value, n)?; } else if key == "throws" {
         let through = throws_through(value);
         if !through.is_empty() { entry.throws_from = through; } else { entry.fails_with = throws_of(value, n)?; }
-    } else if key == "returns" {
+    } else if key == "returns" && value.trim() == "[]" { entry.returns_nothing = true; } else if key == "returns" {
         let written = unquoted(value, n)?;
         entry.borrows = borrows_of(&written, n)?;
         if written.contains(':') { entry.returns = written; }

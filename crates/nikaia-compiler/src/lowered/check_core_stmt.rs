@@ -1839,7 +1839,8 @@ pub(crate) fn check_core_stmt_handed_out(state: &CheckState, world: &CheckWorld<
             let receiver = nikaia_std::boxed::open(receiver);
             let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
             let contract = match *nikaia_std::index::get(&world.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            !contract.borrows.is_empty()
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+            !contract.borrows.is_empty() && !signature.takes_its_receiver_whole()
         },
         _ => false,
     }

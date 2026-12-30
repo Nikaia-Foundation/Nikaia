@@ -39,7 +39,7 @@ pub fn translate(
 	types: ref collections::BTreeSet[String],
 	mut mentioned: collections::BTreeSet[String],
 ) -> Translated {
-	let text = written.trim()
+	let text = signature_unnamed(written)
 	// `&mut T` is *changed in place*, which the ledger says with `mutates` on
 	// the entry rather than on the type - and there is no place for it here.
 	if text.starts_with("&mut ") {
@@ -213,8 +213,8 @@ pub fn sends(bounds: String) -> Vec[String] {
 			&& !name.is_empty()
 			&& !name.starts_with("'")
 			&& !out.contains(name.clone()) {
-				out.push(name.clone())
-			}
+			out.push(name.clone())
+		}
 	}
 	out.sort()
 	return out
@@ -246,6 +246,10 @@ pub struct WrittenFn {
 	pub result: String,
 	pub pauses: bool,
 	pub parameters: Vec[String],
+	/// The receiver as written (`&self`), empty where there is none.
+	pub receiver: String,
+	/// The `<…>` list and the `where` clause, joined.
+	pub bounds: String,
 }
 
 /// **One `pub fn`'s entry, from its signature** (ADR-rust-boundary-1 D3): each parameter
@@ -314,7 +318,162 @@ pub fn contract(
 	entry.keeps = keeps
 	entry.os_text = os_text
 	entry.signature = signature
+	match signature_sources(written) {
+		null => {},
+		sources => {
+			entry.returns_nothing = sources.is_empty()
+			entry.borrows = sources
+		},
+	}
 	return entry
+}
+
+// A type without the lifetime behind a leading `&`: `&'a str` is `&str`.
+fn signature_unnamed(written: String) -> String {
+	let text = written.trim()
+	if !text.starts_with("&'") {
+		return text.clone()
+	}
+	let (_, rest) = text.split_once(" ") ?? return text.clone()
+	return f"&{rest.trim()}"
+}
+
+// Whether a type holds a function's or a trait object's own signature, whose
+// lifetimes are not the ones of the `fn` it stands in.
+fn signature_holds_another(written: String) -> bool {
+	return ["fn(", "Fn", "for<", "impl ", "dyn "].iter().any(fn(word) { written.contains(word) })
+}
+
+// The lifetimes a written type names, `'_` for one left out behind a `&`.
+fn signature_lifetimes(written: String) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut name: String = ""
+	let mut naming = false
+	let mut behind = false
+	for c in written.scalars {
+		if naming {
+			if c == '_' || c.is_alphanumeric() {
+				name.push(c)
+				continue
+			}
+			out.insert(name.clone())
+			naming = false
+		}
+		if c == '\'' {
+			name = "'"
+			naming = true
+			behind = false
+			continue
+		}
+		if behind && c != ' ' {
+			out.insert("'_")
+			behind = false
+		}
+		if c == '&' {
+			behind = true
+		}
+	}
+	if naming {
+		out.insert(name)
+	}
+	return out
+}
+
+// The lifetimes of `wanted` and every one the bounds say outlives one of
+// them (`'long: 'short`): what has it may be handed back as the shorter.
+fn signature_outlives(
+	wanted: ref collections::BTreeSet[String],
+	bounds: String,
+) -> collections::BTreeSet[String] {
+	let mut out = wanted.clone()
+	let written = split_top_level(bounds)
+	let mut grew = true
+	while grew {
+		grew = false
+		for one in written {
+			let (head, shorter) = one.split_once(":") ?? continue
+			let longer = head.trim()
+			if !longer.starts_with("'") || out.contains(longer) {
+				continue
+			}
+			if signature_lifetimes(shorter).iter().any(fn(life) { out.contains(life) }) {
+				out.insert(longer.clone())
+				grew = true
+			}
+		}
+	}
+	return out
+}
+
+/// **What the result looks into, as Rust's own signature says it**
+/// (ADR-body-steps-v1 D4): the parameters whose type has a lifetime the
+/// result has. A lifetime left out is the receiver's where that is a
+/// reference, else the one of the only parameter that has one. Empty where the result is
+/// `'static`. `null` where the signature has no lifetime in its result, or
+/// has it in a function or a trait object, or where the parameter it stands
+/// for cannot be read off: the entry then says nothing, and `NK2736` asks.
+fn signature_sources(written: ref WrittenFn) -> Vec[String]? {
+	if signature_holds_another(written.result) {
+		return null
+	}
+	let mut wanted = signature_lifetimes(written.result)
+	if wanted.is_empty() {
+		return null
+	}
+	wanted.remove("'static")
+	let mut out: Vec[String] = []
+	if wanted.is_empty() {
+		return out
+	}
+	let reaching = signature_outlives(wanted, written.bounds)
+	let lent = written.receiver.contains("&")
+	let mut from_self = wanted.contains("'_") && lent
+	let mut left_out: Vec[String] = []
+	let mut found = signature_lifetimes(written.receiver)
+	for at in 0..<written.names.len() {
+		let mut lives = signature_lifetimes(written.types[at])
+		if signature_holds_another(written.types[at]) {
+			lives.remove("'_")
+		}
+		for life in lives {
+			found.insert(life.clone())
+		}
+		if !lives.is_empty() {
+			left_out.push(written.names[at].clone())
+		}
+		if lives.iter().any(fn(life) { life != "'_" && reaching.contains(life) }) {
+			out.push(written.names[at].clone())
+		}
+	}
+	for life in signature_lifetimes(written.receiver) {
+		if life != "'_" && reaching.contains(life) {
+			from_self = true
+		}
+	}
+	for life in wanted {
+		if life == "'_" {
+			if lent {
+				continue
+			}
+			if left_out.len() != 1 {
+				return null
+			}
+			let only = left_out[0].clone()
+			if !out.contains(only) {
+				out.push(only)
+			}
+		} else if !found.contains(life) {
+			// The trait's own lifetime, which the receiver's type carries.
+			if written.receiver.is_empty() {
+				return null
+			}
+			from_self = true
+		}
+	}
+	if from_self {
+		out.insert(0, "self")
+	}
+	return out
 }
 
 /// Whether a parameter's written Rust type is `&OsStr`, by any of the paths
@@ -363,12 +522,63 @@ test "an os str parameter reads as os text" {
 		result: "bool",
 		pauses: false,
 		parameters: [],
+		receiver: "",
+		bounds: "",
 	}
 	let entry = contract(written, "process", types, mentioned)
 	assert(entry.os_text == ["a", "b"])
 	let said = entry.signature?.text() ?? ""
 	assert(said.starts_with("(a: ref String, b: ref String, windows: bool, c: "))
 	assert(!entry.keeps.contains("a"))
+}
+
+// What a signature with these parts says its result looks into, `silent`
+// where it says nothing.
+fn signature_said(receiver: String, types: Vec[String], result: String, bounds: String) -> String {
+	let names = ["a", "b", "c"]
+	let mut named: Vec[String] = []
+	for at in 0..<types.len() {
+		named.push(names[at].clone())
+	}
+	let written = WrittenFn {
+		names: named,
+		types: types,
+		result: result,
+		pauses: false,
+		parameters: [],
+		receiver: receiver,
+		bounds: bounds,
+	}
+	let sources = signature_sources(written) ?? return "silent"
+	return if sources.is_empty() { "nothing" } else { sources.join(" | ") }
+}
+
+/// The lifetimes of a Rust signature say what its result looks into
+/// (ADR-body-steps-v1 D4); where they do not, the entry stays silent.
+test "a signature says what its result looks into" {
+	assert(signature_said("", ["&str"], "&str", "") == "a")
+	assert(signature_said("", ["&str", "u32"], "Option<&str>", "") == "a")
+	assert(signature_said("", ["&'x str", "&str"], "Result<&'x str, E>", "'x") == "a")
+	assert(signature_said("", ["&'x str", "&'x [u8]", "&'y u8"], "&'x str", "'x, 'y") == "a | b")
+	assert(signature_said("", ["&'x str", "&'y str"], "&'x str", "'x, 'y: 'x, ") == "a | b")
+	assert(signature_said("", ["&str"], "&'static str", "") == "nothing")
+	assert(signature_said("&self", ["&str"], "&str", "") == "self")
+	assert(signature_said("&self", ["&'x str"], "&'x str", "'x") == "a")
+	assert(signature_said("&self", [], "&'t str", "") == "self")
+	assert(signature_said("", ["Token<'_>"], "&str", "") == "a")
+	assert(signature_said("", ["Token"], "&str", "") == "silent")
+	assert(signature_said("", ["&str"], "Box<dyn Fn(&str) -> &str>", "") == "silent")
+	assert(signature_said("", ["&str"], "u32", "") == "silent")
+	assert(signature_said("", ["&str", "fn(&u8) -> &u8"], "&str", "") == "a")
+}
+
+/// A lifetime behind a `&` is not part of the type.
+test "a named lifetime is left out of the type" {
+	let types: collections::BTreeSet[String] = collections::BTreeSet()
+	let none: Vec[String] = []
+	let mut mentioned: collections::BTreeSet[String] = collections::BTreeSet()
+	assert(translate("&'a str", "db", none, types, mentioned).ty.text() == "ref String")
+	assert(translate("&'a mut u8", "db", none, types, mentioned).ty.text() == "?")
 }
 
 /// A `Result` throws the crate's own error by its path, and `?` for any

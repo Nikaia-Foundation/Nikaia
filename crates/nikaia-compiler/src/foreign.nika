@@ -985,18 +985,8 @@ pub fn foreign_own_published(own: ref ProjectMembersOwnRust) -> Vec[CheckFinding
 	if own.published.is_empty() {
 		return out
 	}
-	let lines: Vec[String] = own.entries.split("\n").map(fn(line) { line.clone() }).collect()
 	for (name, line) in own.published {
-		let mut start: i64 = 0
-		let mut end: i64 = 0
-		for (at, text) in lines.iter().enumerate() {
-			if at as i64 + 1 == line {
-				end = start + text.trim_end().bytes.len() as i64
-				break
-			}
-			start += text.bytes.len() as i64 + 1
-		}
-		let span = Span { start: start as u32, end: end as u32 }
+		let span = foreign_entry_span(own.entries, line)
 		let notes: Vec[String] = ["What a package publishes is its Nikaia API and what its `[rust-library] root` re-exports; the entries for its own Rust are for its own code, and no dependent sees them."]
 		out.push(check_refusal(
 			"NK2508",
@@ -1004,6 +994,41 @@ pub fn foreign_own_published(own: ref ProjectMembersOwnRust) -> Vec[CheckFinding
 			f"`{name}` is described with `pub = true`, and the package's own Rust stays the package's.",
 			notes,
 			"Write `pub = false` in this entry.",
+		))
+	}
+	return out
+}
+
+/// Where line `line` of `text`, counted from 1, stands: what `NK2508` and
+/// `NK2736` point at, in a description of Rust.
+fn foreign_entry_span(text: String, line: i64) -> Span {
+	let mut start: i64 = 0
+	let mut end: i64 = 0
+	for (at, written) in text.split("\n").enumerate() {
+		if at as i64 + 1 == line {
+			end = start + written.trim_end().bytes.len() as i64
+			break
+		}
+		start += written.bytes.len() as i64 + 1
+	}
+	return Span { start: start as u32, end: end as u32 }
+}
+
+/// **The entries that do not say what their result looks into**
+/// (ADR-body-steps-v1 D4): each is `NK2736` at its line in the description
+/// `silent` is of.
+pub fn foreign_silent_said(silent: ref ProjectMembersSilent) -> Vec[CheckFinding] {
+	let mut out: Vec[CheckFinding] = []
+	for (name, line) in silent.entries {
+		let notes: Vec[String] = [
+			"Its result can look into what the call was given. Until the entry says so, a change of that value while the result is still used isn't noticed.",
+		]
+		out.push(check_refusal(
+			"NK2736",
+			foreign_entry_span(silent.text, line),
+			f"The entry of `{name}` doesn't say what its result looks into.",
+			notes,
+			"Add `returns = \"from NAME\"`, with the parameter the result points into (`self` for the value the method is called on), or `returns = []` where it points into nothing the call was given.",
 		))
 	}
 	return out

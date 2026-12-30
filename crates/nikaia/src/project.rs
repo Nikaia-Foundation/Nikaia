@@ -2738,25 +2738,32 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
 
     fn check_package(&self) -> Option<project_lower::UnitSaid> {
         let foreign = self.foreign.borrow();
-        let found = nikaia_compiler::foreign::foreign_own_published(&foreign.as_ref()?.own);
+        let foreign = foreign.as_ref()?;
+        let here = std::env::current_dir().unwrap_or_default();
+        // Named as the files of the program are: from where the build runs.
+        let told =
+            |path: &Path, text: &str, found: &[nikaia_compiler::check_state::CheckFinding]| {
+                let shown = path.strip_prefix(&here).unwrap_or(path).display().to_text();
+                let lines: Vec<&str> = text.split('\n').collect();
+                for finding in found {
+                    let rendered = diagnostics::render_finding_in(finding, &shown, &lines);
+                    if !diagnostics::is_collecting() {
+                        say(&format!("{rendered}"));
+                    }
+                }
+            };
+        let mut found = Vec::new();
+        for silent in &foreign.silent {
+            let said = nikaia_compiler::foreign::foreign_silent_said(silent);
+            told(&silent.file, &silent.text, &said);
+            found.extend(said);
+        }
+        let published = nikaia_compiler::foreign::foreign_own_published(&foreign.own);
+        let path = self.layout.root.join(CONTRACTS).join("crate.contracts");
+        told(&path, &foreign.own.entries, &published);
+        found.extend(published);
         if found.is_empty() {
             return None;
-        }
-        // Named as the files of the program are: from where the build runs.
-        let path = self.layout.root.join(CONTRACTS).join("crate.contracts");
-        let here = std::env::current_dir().unwrap_or_default();
-        let shown = path
-            .strip_prefix(&here)
-            .unwrap_or(&path)
-            .display()
-            .to_text();
-        let text = &foreign.as_ref()?.own.entries;
-        let lines: Vec<&str> = text.split('\n').collect();
-        for finding in &found {
-            let rendered = diagnostics::render_finding_in(finding, &shown, &lines);
-            if !diagnostics::is_collecting() {
-                say(&format!("{rendered}"));
-            }
         }
         Some(project_lower::UnitSaid::Refused(
             project_check::project_check_summary(&found, 0),

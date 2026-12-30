@@ -187,7 +187,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
         mutates_said = said.mutates_said;
         signature_line = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ledger_escaped(&said.text)] 18 + nikaia_std::block::room(__nikaia_f0), "signature = \"{}\"\n", __nikaia_f0);
     }
-    if !contract.returns.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("returns = \"{}\"\n", contract.returns)); }; } else if !contract.borrows.is_empty() && !borrows_said { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("returns = \"from {}\"\n", nikaia_std::block::Text::from(contract.borrows.join(" | ")))); }; }
+    if contract.returns_nothing { out.push_str("returns = []\n"); } else if !contract.returns.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("returns = \"{}\"\n", contract.returns)); }; } else if !contract.borrows.is_empty() && !borrows_said { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("returns = \"from {}\"\n", nikaia_std::block::Text::from(contract.borrows.join(" | ")))); }; }
     if !contract.keeps.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("keeps = [{}]\n", quoted_all(&contract.keeps))); }; }
     if !contract.at_once.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("at_once = [{}]\n", quoted_all(&contract.at_once))); }; }
     if !contract.parameter_attributes.is_empty() {
