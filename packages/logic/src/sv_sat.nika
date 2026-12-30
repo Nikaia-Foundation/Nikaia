@@ -33,7 +33,9 @@
 //   a literal redundant stops at one assigned before every literal the
 //   conflict met on its level, as CaDiCaL and kissat do.
 // * **Search**: unit propagation, first-UIP conflict analysis, backjumping
-//   to the second highest level of the learned clause, VSIDS activity in a
+//   to the second highest level of the learned clause - or, where that is more
+//   than `chrono` levels, back by one alone, the trail then `mixed`: a literal
+//   may stand on a level below its neighbours' (`back_level`) -, VSIDS activity in a
 //   heap; a focused mode (restarts on glue, saved phases) and a stable mode
 //   (Luby restarts in large units, target phases, rephasing, one kind of it
 //   the local walk of `sv_probsat.nika`) taking turns.
@@ -59,7 +61,8 @@
 // mode has of its own (activities and averages of glue) follow `src/rephase.c`,
 // `src/restart.c` and `src/mode.c` of kissat 4.0.5, commit 33c079a734,
 // Copyright (c) 2021-2026 Armin Biere, University of Freiburg, and others, MIT
-// licence (`NOTICE`, #6315). Variables are false at first; the search of a CNF
+// licence (`NOTICE`, #6315); going back one level alone and the conflict on a
+// lower level follow its `src/backtrack.c`, `src/analyze.c` and `src/learn.c`. Variables are false at first; the search of a CNF
 // file sets them true, as kissat's are (`sv_branch.nika`).
 //
 // Integers only: activities are `i64`, rescaled before they reach `2^60`.
@@ -220,6 +223,12 @@ pub struct SvSat {
 	/// `restartmargin` (a percentage), `emafast`, `emaslow`,
 	/// `reluctantint`, `reluctantlim`, `modeinit`, `rephaseint`.
 	stable: bool,
+	/// The most levels a conflict jumps back over; where it would be more it
+	/// goes back one level alone (kissat's `chronolevels`). 0 always jumps.
+	chrono: i64,
+	/// The place on the trail from which on literals may stand on a level
+	/// below their place's, `sv_sat_in_order()` where none does.
+	mixed_from: i64,
 	/// The least conflicts between two focused restarts, to which
 	/// `log10(restarts + 9)`, rounded down, is added: one conflict more than
 	/// kissat waits, and measured so (`docs/solver-research.md` section 7.24).
@@ -412,6 +421,11 @@ fn sv_sat_no_place() -> u32 {
 	return 4294967295
 }
 
+/// `SvSat.mixed_from` of a trail in the order of its levels: past every place.
+fn sv_sat_in_order() -> i64 {
+	return 4294967296
+}
+
 /// What a watch of a binary clause names it by: its log entry and whether it
 /// was learned.
 fn sv_two_tag(id: u32, learned: bool) -> u32 {
@@ -521,6 +535,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		restart_unit: 100,
 		minimize: true,
 		stable: false,
+		chrono: 0,
+		mixed_from: sv_sat_in_order(),
 		restart_int: 1,
 		restart_margin: 10,
 		ema_fast: 33,
@@ -673,10 +689,14 @@ fn sv_scan_binaries(
 /// The clauses `list` watching `f`, which is false now: each keeps its watch,
 /// moves it to another literal not false (into `moved`), or implies its other
 /// watched literal. A visit that moves nothing writes no clause.
+///
+/// The search is at level `top`; `f` stands on `level`. Where that is lower, what
+/// a clause implies stands on the highest level of its false literals.
 @inline(always)
 fn sv_scan(
 	f: u32,
 	level: u32,
+	top: u32,
 	mut list: Array[SvWatch],
 	mut arena: Array[u32],
 	mut value: Array[u8],
@@ -735,7 +755,16 @@ fn sv_scan(
 			conflict = c
 			break
 		}
-		sv_scan_imply(other, level, c, value, vars, trail)
+		let mut at = level
+		if level < top {
+			for q in lits {
+				let below = vars[(q >> 1) as i64].level
+				if q != other && below > at {
+					at = below
+				}
+			}
+		}
+		sv_scan_imply(other, at, c, value, vars, trail)
 	}
 	if j < i {
 		while i < list.len() {
@@ -753,11 +782,13 @@ fn sv_scan(
 /// `at` on, until one conflicts or the trail ends; at level zero one literal
 /// alone. `kept` is the place it came to, `conflict` the conflicting clause (a
 /// binary one as the reason it would be), or `-1`. Every list the scans read
-/// is lent to them once for all the literals.
+/// is lent to them once for all the literals. Where the trail is `mixed`, each
+/// literal's level is read, for it may be below `level`.
 @inline(never)
 fn sv_propagate(
 	at: i64,
 	level: u32,
+	mixed: bool,
 	two_spans: ref Array[SvSpan],
 	two: ref Array[SvWatch],
 	mut watches: SvLists[SvWatch],
@@ -772,12 +803,13 @@ fn sv_propagate(
 	while next < trail.len() {
 		let f = trail[next] ^ 1
 		next += 1
+		let own = if mixed { vars[(f >> 1) as i64].level } else { level }
 		let short = two_spans[f as i64]
 		if short.size > 0 {
 			let from = short.from as i64
 			conflict = sv_scan_binaries(
 				f,
-				level,
+				own,
 				two[from..<from + short.size as i64],
 				value,
 				vars,
@@ -792,6 +824,7 @@ fn sv_propagate(
 			let from = long.from as i64
 			let done = sv_scan(
 				f,
+				own,
 				level,
 				watches.items[from..<from + long.size as i64],
 				arena,
@@ -1186,15 +1219,20 @@ impl SvSat {
 	/// Makes `l` true at the current level, implied by clause `reason` (or
 	/// `-1`). At level zero its unit clause is learned from the reason.
 	fn assign(ref mut self, l: u32, reason: i64) {
+		self.assign_at(l, reason, self.decision_level())
+	}
+
+	/// `assign` at `level`, which may be below the current one.
+	fn assign_at(ref mut self, l: u32, reason: i64, level: i64) {
 		let v = sv_sat_var(l)
 		self.set_value(v, l % 2 == 0)
-		self.vars[v] = SvVar {
-			level: self.limits.len() as u32,
-			place: self.trail.len() as u32,
-			reason: reason,
+		let place = self.trail.len()
+		self.vars[v] = SvVar { level: level as u32, place: place as u32, reason: reason }
+		if level < self.decision_level() && place < self.mixed_from {
+			self.mixed_from = place
 		}
 		self.trail.push(l)
-		if self.decision_level() == 0 && reason >= 0 {
+		if level == 0 && reason >= 0 {
 			self.learn_unit(l, reason)
 		}
 	}
@@ -1231,7 +1269,7 @@ impl SvSat {
 			}
 			return
 		}
-		self.assign(l, -1)
+		self.assign_at(l, -1, 0)
 		self.unit[v] = id as i64
 	}
 
@@ -1283,9 +1321,11 @@ impl SvSat {
 		let mut conflict: i64 = -1
 		while at < self.trail.len() && conflict < 0 {
 			let before = self.trail.len()
+			let mixed = self.mixed_from < before
 			let done = sv_propagate(
 				at,
 				level,
+				mixed,
 				self.binaries.spans[0..<self.binaries.spans.len()],
 				self.binaries.items[0..<self.binaries.items.len()],
 				self.watches,
@@ -1297,10 +1337,13 @@ impl SvSat {
 			)
 			at = done.kept
 			conflict = done.conflict
-			if level == 0 {
+			if level == 0 || mixed {
 				for i in before..<self.trail.len() {
 					let l = self.trail[i]
-					self.learn_unit(l, self.vars[sv_sat_var(l)].reason)
+					let how = self.vars[sv_sat_var(l)]
+					if how.level == 0 {
+						self.learn_unit(l, how.reason)
+					}
 				}
 			}
 			// Only now: `learn_unit` spells its reason in the same place.
@@ -1372,7 +1415,8 @@ impl SvSat {
 				self.work.zero,
 				self.met,
 			)
-			while !self.seen[sv_sat_var(self.trail[index])] {
+			while !self.seen[sv_sat_var(self.trail[index])]
+				|| self.vars[sv_sat_var(self.trail[index])].level as i64 != current {
 				index -= 1
 			}
 			p = self.trail[index]
@@ -1714,7 +1758,9 @@ impl SvSat {
 		if self.stable {
 			self.keep_phases(self.limits[self.limits.len() - 1])
 		}
-		let mut at = self.trail.len() - 1
+		let mixed = self.mixed_from < self.trail.len()
+		let kept = if mixed { self.undo_mixed(start, target) } else { start }
+		let mut at = if mixed { -1 } else { self.trail.len() - 1 }
 		while at >= start {
 			let l = self.trail[at]
 			let v = sv_sat_var(l)
@@ -1729,9 +1775,147 @@ impl SvSat {
 		if start < self.undone {
 			self.undone = start
 		}
-		self.trail.truncate(start)
+		self.trail.truncate(kept)
 		self.limits.truncate(target)
 		self.head = start
+	}
+
+	/// The part of `backjump` that undoes the trail from place `start` on where
+	/// it is not in the order of its levels: what stands on `target` or below
+	/// moves down and is propagated again. The length left.
+	fn undo_mixed(ref mut self, start: i64, target: i64) -> i64 {
+		if self.mixed_from >= start {
+			self.mixed_from = sv_sat_in_order()
+		}
+		let mut to = start
+		for at in start..<self.trail.len() {
+			let l = self.trail[at]
+			let v = sv_sat_var(l)
+			let level = self.vars[v].level as i64
+			if level <= target {
+				self.trail[to] = l
+				self.vars[v].place = to as u32
+				if level < target && to < self.mixed_from {
+					self.mixed_from = to
+				}
+				to += 1
+				continue
+			}
+			self.value[l as i64] = 1
+			self.value[(l ^ 1) as i64] = 1
+			self.phase[v] = (l & 1) == 0
+			if self.place[v] < 0 {
+				self.heap_insert(l >> 1)
+			}
+		}
+		return to
+	}
+
+	/// The level a conflict on the current one goes back to where its clause
+	/// asserts its literal on level `jump`: that one, or the one before the
+	/// current where the jump is too far to do its levels again. The XOR rows
+	/// and the pseudo-Boolean constraints read the trail in the order of its
+	/// levels, so a search with them always jumps.
+	fn back_level(ref self, jump: i64) -> i64 {
+		let last = self.decision_level() - 1
+		if self.chrono > 0 && last - jump > self.chrono && self.gauss.kind.len() == 0
+			&& !self.pb.on {
+			return last
+		}
+		return jump
+	}
+
+	/// Takes the search to the level of the conflicting clause `c`, which on a
+	/// mixed trail may be below the current one, and watches two literals of
+	/// its highest levels. Where one literal alone stands on that level, the
+	/// clause asserts its negation (kissat's `one_literal_on_conflict_level`);
+	/// whether the conflict is done with by that, or refutes the query.
+	fn settle_conflict(ref mut self, c: i64) -> bool {
+		let size = self.arena[c] as i64
+		let mut top: i64 = -1
+		let mut second: i64 = -1
+		let mut on_top = 0
+		let mut forced: u32 = 0
+		for k in 0..<size {
+			let l = self.arena[c + 3 + k]
+			let level = self.level_of(l)
+			if level > top {
+				second = top
+				top = level
+				on_top = 1
+				forced = l
+			} else {
+				if level == top {
+					on_top += 1
+				}
+				if level > second {
+					second = level
+				}
+			}
+		}
+		if top == 0 {
+			self.refute(c)
+			self.backjump(0)
+			return true
+		}
+		self.backjump(top)
+		if size > 2 {
+			self.watch_highest(c)
+		}
+		if on_top > 1 {
+			return false
+		}
+		self.backjump(self.back_level(second))
+		let reason = if size > 2 { c } else {
+			let other = self.arena[c + 3] ^ self.arena[c + 4] ^ forced
+			sv_two_reason(other, sv_two_tag(self.arena[c + 2], false))
+		}
+		self.assign_at(forced, reason, second)
+		return true
+	}
+
+	/// Makes two literals of the highest levels the watched ones of clause
+	/// `c`, all of whose literals are false.
+	fn watch_highest(ref mut self, c: i64) {
+		for i in 0..<2 {
+			let l = self.arena[c + 3 + i]
+			let mut best = i
+			let mut highest = self.level_of(l)
+			for k in i + 1..<(self.arena[c] as i64) {
+				let level = self.level_of(self.arena[c + 3 + k])
+				if level > highest {
+					highest = level
+					best = k
+				}
+			}
+			if best == i {
+				continue
+			}
+			let to = self.arena[c + 3 + best]
+			self.arena[c + 3 + best] = l
+			self.arena[c + 3 + i] = to
+			if best > 1 {
+				self.unwatch(l, c as u32)
+				self.watches.push(
+					to as i64,
+					SvWatch { clause: c as u32, blocker: self.arena[c + 4 - i] },
+				)
+			}
+		}
+	}
+
+	/// Takes clause `c` out of the list of literal `l`, which watches it.
+	fn unwatch(ref mut self, l: u32, c: u32) {
+		let size = self.watches.len(l as i64)
+		let mut to = 0
+		for at in 0..<size {
+			let w = self.watches.at(l as i64, at)
+			if w.clause != c {
+				self.watches.set(l as i64, to, w)
+				to += 1
+			}
+		}
+		self.watches.truncate(l as i64, to)
 	}
 
 	/// Records the first `kept` trail entries, a conflict-free trail, as the
@@ -2029,9 +2213,12 @@ impl SvSat {
 				conflict = self.pb_clause(k, 4294967295, self.trail.len())
 			}
 		}
+		if self.mixed_from < self.trail.len() && self.settle_conflict(conflict) {
+			return
+		}
 		let learned = self.analyze(conflict)
 		self.average_glue(learned.glue)
-		self.backjump(learned.level)
+		self.backjump(self.back_level(learned.level))
 		let id = self.book.log.learn(learned.lits, learned.hints)
 		self.stats.learned += 1
 		if learned.lits.len() == 1 {
@@ -2039,7 +2226,7 @@ impl SvSat {
 		} else {
 			let first = learned.lits[0]
 			let c = self.add_clause(learned.lits, id, learned.glue, true)
-			self.assign(first, c)
+			self.assign_at(first, c, learned.level)
 		}
 		self.bump = self.bump + self.bump / 19
 		if self.bump > 1152921504606846976 {

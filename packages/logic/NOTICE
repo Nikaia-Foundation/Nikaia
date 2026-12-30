@@ -46,7 +46,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 kissat 4.0.5, commit 33c079a734
-(src/rephase.c, src/restart.c, src/mode.c):
+(src/rephase.c, src/restart.c, src/mode.c, src/backtrack.c, src/analyze.c,
+src/learn.c):
   packages/logic/src/sv_sat.nika
 (src/sweep.c):
   packages/logic/src/sv_sweep.nika

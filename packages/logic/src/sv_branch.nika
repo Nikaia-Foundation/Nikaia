@@ -82,6 +82,11 @@ struct SvSimplify {
 	fraig_most: i64,
 }
 
+/// The most levels a conflict of a CNF jumps back over, before it goes back one
+/// level alone (kissat's `chronolevels`, there 100). 0, always the whole jump, until
+/// it is measured in files answered (#6315).
+comptime SV_CHRONO_LEVELS: i64 = 0
+
 /// The settings of a search on a CNF, as the rod's `xor` engine names them
 /// (`sv_xor_line`).
 struct SvSearch {
@@ -90,6 +95,7 @@ struct SvSearch {
 	concat: i64,
 	steps: i64,
 	minimize: bool,
+	chrono: i64,
 	bva: i64,
 	elim: i64,
 	walk: i64,
@@ -109,6 +115,7 @@ fn sv_search_settings() -> SvSearch {
 		concat: 12,
 		steps: 0,
 		minimize: true,
+		chrono: SV_CHRONO_LEVELS,
 		bva: SV_BVA_WORK,
 		elim: 2,
 		walk: SV_PROBSAT_EFFORT,
@@ -174,6 +181,7 @@ fn sv_search_solver(
 	}
 	s.book.log.limit = set.steps
 	s.minimize = set.minimize
+	s.chrono = set.chrono
 	s.walk.effort = set.walk
 	// Every variable is true at first, as kissat's are (its option `phase`).
 	for v in 0..<s.phase.len() {
