@@ -41,10 +41,24 @@ pub fn grown(given: ref Names) -> Names {
 	return made
 }
 
+pub struct Outer {
+	names: Names,
+	size: i64,
+}
+
+/// So does the one that is handed back inside another type.
+pub fn wrapped(given: ref Names) -> Outer {
+	let made = Names()
+	let size = count(given) + count(made)
+	return Outer { names: made, size }
+}
+
 fn main() throws {
 	let mut names = Names()
 	names.add("a")
 	names.add("b")
 	println(f"{both(names)}")
 	println(f"{count(grown(names))}")
+	let outer = wrapped(names)
+	println(f"{outer.size} {count(outer.names)}")
 }
