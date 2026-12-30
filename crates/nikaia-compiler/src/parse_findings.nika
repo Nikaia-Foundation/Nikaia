@@ -110,6 +110,18 @@ pub fn parse_findings_of(error: ref ParseError, source: String) -> Finding {
 	return coded
 }
 
+/// **What the failed parse of an `f"…"` hole is refused with**: a refusal with
+/// a code of its own, or the parse error.
+pub fn parse_findings_of_a_hole(error: ref ParseError, source: String) -> Finding {
+	let coded = parse_findings_coded(error.reason() ?? "", error.offset())
+		?? return parse_findings_parse_error(
+			parse_findings_reported(error, source),
+			source,
+			parse_findings_stops_at,
+		)
+	return coded
+}
+
 /// The finding of a `fail` of `parser_grammar.nika` that says a code: at
 /// the byte it stands at.
 fn parse_findings_coded(reason: String, at: i64) -> Finding? {

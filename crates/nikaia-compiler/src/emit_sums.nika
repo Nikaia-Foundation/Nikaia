@@ -1249,7 +1249,9 @@ pub fn boxes_record(
 		for one in facts {
 			for (caller, edges) in one.weighed_through {
 				for (callee, param, own) in edges {
-					if boxed.get(callee)?.contains(param) ?? false {
+					// A function of another package says so in its ledger (#6309).
+					let there = library.functions.get(callee)?.boxes?.contains(param) ?? false
+					if there || (boxed.get(callee)?.contains(param) ?? false) {
 						changed = boxes_join(boxed, caller, [own.clone()]) || changed
 					}
 				}

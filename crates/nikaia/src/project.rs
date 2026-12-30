@@ -5804,7 +5804,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
 
     /// **The libraries the `extern` blocks of `own` name**, each with the
     /// first file naming it (ADR-324 D2): a read of the parsed tree, which
-    /// stays with the parser (#557); the checks are `libraries.nika`'s.
+    /// the host holds; the checks are `libraries.nika`'s.
     fn extern_libraries(&self, own: &[PathBuf]) -> BTreeMap<String, PathBuf> {
         let mut out = BTreeMap::new();
         for source in own {

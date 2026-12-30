@@ -489,7 +489,12 @@ impl<'a> compiler::CheckHost for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     fn impl_parameters(&self, target: &compiler::Type) -> Vec<String> { compiler::impl_parameters(&self.parsed.interner, target, &compiler::types_this_file_declares(&self.parsed.program, &self.parsed.interner)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn instantiations_beside(&self, at: i64, modules: &collections::BTreeSet<String>, copies: &collections::BTreeMap<(String, String), collections::BTreeMap<String, compiler::BuildValue>>) -> compiler::CheckFacts { instantiations_in(*(&self.beside[nikaia_std::index::at(at)]), self.beside, self.own, self.library, modules, copies, self.reads) }
+    fn instantiations_beside(&self, at: i64, modules: &collections::BTreeSet<String>, copies: &collections::BTreeMap<(String, String), collections::BTreeMap<String, compiler::BuildValue>>) -> compiler::CheckFacts {
+        let mut units: Vec<&Parsed> = vec![];
+        if self.here.is_none() { units.push(self.parsed); }
+        units.extend(self.beside.iter().copied());
+        instantiations_in(*(&self.beside[nikaia_std::index::at(at)]), &units, self.own, self.library, modules, copies, self.reads)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -15,122 +15,119 @@
 // asks it a second question (D16): where the last part that matched ended, the
 // whitespace skipped before the absent one left out. Its `WS` calls `skipped`
 // with each run, and `cut` takes the runs off a range's end.
-//
-// The logic is `PrTrivia`'s `ran` / `began_a_line` (`tools/parser_leaves.nika`)
-// without the doc-comment bookkeeping the compiler's own parser needs.
 
 /// The end of the last whitespace run skipped and whether a line break was in
 /// it (or in the run that ended where it began), and each run that held
 /// something (its start and end) for `cut`, by where they start.
 pub struct LineBreaks {
-    pub end: i64,
-    pub newline: bool,
-    pub runs: Vec[(i64, i64)],
+	pub end: i64,
+	pub newline: bool,
+	pub runs: Vec[(i64, i64)],
 }
 
 /// The record before anything was skipped: no token began a line.
 pub fn line_breaks() -> LineBreaks {
-    return LineBreaks { end: 0, newline: false, runs: [] }
+	return LineBreaks { end: 0, newline: false, runs: [] }
 }
 
 impl LineBreaks {
-    /// Records a run of whitespace from `start` to `end`. A run that starts
-    /// where the last one ended carries its line break on.
-    pub fn ran(ref mut self, start: i64, end: i64, newline: bool) {
-        let carried = self.end == start && self.newline
-        self.end = end
-        self.newline = newline || carried
-    }
+	/// Records a run of whitespace from `start` to `end`. A run that starts
+	/// where the last one ended carries its line break on.
+	pub fn ran(ref mut self, start: i64, end: i64, newline: bool) {
+		let carried = self.end == start && self.newline
+		self.end = end
+		self.newline = newline || carried
+	}
 
-    /// Whether the token at `at` came right after a run with a line break.
-    pub fn began_a_line(ref self, at: i64) -> bool {
-        return self.end == at && self.newline
-    }
+	/// Whether the token at `at` came right after a run with a line break.
+	pub fn began_a_line(ref self, at: i64) -> bool {
+		return self.end == at && self.newline
+	}
 
-    /// Records a run of whitespace from `start` to `end` for `cut`. A run from
-    /// a place the parser went back to replaces what it had recorded from there
-    /// on. `origin` is where the input still to be read began: a stream never
-    /// goes back before it, so what ended there is let go.
-    pub fn skipped(ref mut self, start: i64, end: i64, origin: i64) {
-        while self.runs.len() > 0 {
-            let (from, to) = self.runs[self.runs.len() - 1]
-            if from < start && to > origin {
-                break
-            }
-            self.runs.pop()
-        }
-        if end > start {
-            self.runs.push((start, end))
-        }
-    }
+	/// Records a run of whitespace from `start` to `end` for `cut`. A run from
+	/// a place the parser went back to replaces what it had recorded from there
+	/// on. `origin` is where the input still to be read began: a stream never
+	/// goes back before it, so what ended there is let go.
+	pub fn skipped(ref mut self, start: i64, end: i64, origin: i64) {
+		while self.runs.len() > 0 {
+			let (from, to) = self.runs[self.runs.len() - 1]
+			if from < start && to > origin {
+				break
+			}
+			self.runs.pop()
+		}
+		if end > start {
+			self.runs.push((start, end))
+		}
+	}
 
-    /// Where a range from `start` to `end` ends without the whitespace skipped
-    /// last in it. The last run recorded nearly always starts before `end`;
-    /// only a look ahead leaves runs past it, which `before` passes over.
-    pub fn cut(ref self, start: i64, end: i64) -> i64 {
-        let mut at = end
-        for (from, to) in self.runs.iter().rev() {
-            if from >= at {
-                return self.cut_past_a_look_ahead(start, end)
-            }
-            if to != at || from < start {
-                break
-            }
-            at = from
-        }
-        return at
-    }
+	/// Where a range from `start` to `end` ends without the whitespace skipped
+	/// last in it. The last run recorded nearly always starts before `end`;
+	/// only a look ahead leaves runs past it, which `before` passes over.
+	pub fn cut(ref self, start: i64, end: i64) -> i64 {
+		let mut at = end
+		for (from, to) in self.runs.iter().rev() {
+			if from >= at {
+				return self.cut_past_a_look_ahead(start, end)
+			}
+			if to != at || from < start {
+				break
+			}
+			at = from
+		}
+		return at
+	}
 
-    /// `cut` where a look ahead left runs from `end` on: `before` passes over
-    /// them, and the walk back starts there.
-    fn cut_past_a_look_ahead(ref self, start: i64, end: i64) -> i64 {
-        let count = self.runs.len() as i64
-        let mut low = self.before(end)
-        let mut at = end
-        while low >= 0 && low < count {
-            let (from, to) = self.runs[low]
-            if to != at || from < start {
-                break
-            }
-            at = from
-            low -= 1
-        }
-        return at
-    }
+	/// `cut` where a look ahead left runs from `end` on: `before` passes over
+	/// them, and the walk back starts there.
+	fn cut_past_a_look_ahead(ref self, start: i64, end: i64) -> i64 {
+		let count = self.runs.len() as i64
+		let mut low = self.before(end)
+		let mut at = end
+		while low >= 0 && low < count {
+			let (from, to) = self.runs[low]
+			if to != at || from < start {
+				break
+			}
+			at = from
+			low -= 1
+		}
+		return at
+	}
 
-    /// The place of the last run that starts before `end`, -1 where none does:
-    /// the runs are ordered by where they start. The record grows with the
-    /// input, so it is asked from its young end (#5000): the last run first,
-    /// then twice as far back each time until one starts before `end`, then by
-    /// halving in between. The cost follows how far the look ahead went, not
-    /// how long the input is.
-    fn before(ref self, end: i64) -> i64 {
-        let count = self.runs.len() as i64
-        let mut high = count
-        let mut low = count - 1
-        while low >= 0 && low < count {
-            let (from, _) = self.runs[low]
-            if from < end {
-                break
-            }
-            high = low
-            low -= count - low
-        }
-        if low < 0 {
-            low = -1
-        }
-        while low >= -1 && low < high && high <= count {
-            let middle = low + (high - low) / 2
-            if middle <= low || middle >= count {
-                break
-            }
-            let (from, _) = self.runs[middle]
-            if from < end {
-                low = middle
-            } else {
-                high = middle
-            }
-        }
-        return low
-    }
+	/// The place of the last run that starts before `end`, -1 where none does:
+	/// the runs are ordered by where they start. The record grows with the
+	/// input, so it is asked from its young end (#5000): the last run first,
+	/// then twice as far back each time until one starts before `end`, then by
+	/// halving in between. The cost follows how far the look ahead went, not
+	/// how long the input is.
+	fn before(ref self, end: i64) -> i64 {
+		let count = self.runs.len() as i64
+		let mut high = count
+		let mut low = count - 1
+		while low >= 0 && low < count {
+			let (from, _) = self.runs[low]
+			if from < end {
+				break
+			}
+			high = low
+			low -= count - low
+		}
+		if low < 0 {
+			low = -1
+		}
+		while low >= -1 && low < high && high <= count {
+			let middle = low + (high - low) / 2
+			if middle <= low || middle >= count {
+				break
+			}
+			let (from, _) = self.runs[middle]
+			if from < end {
+				low = middle
+			} else {
+				high = middle
+			}
+		}
+		return low
+	}
 }

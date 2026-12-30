@@ -588,7 +588,11 @@ pub fn boxes_record(ledger: &mut Ledger, library: &Ledger, units: &[ParsedView<'
             let one = *one;
             for (caller, edges) in one.weighed_through.iter() {
                 for (callee, param, own) in edges.iter() {
-                    if nikaia_std::index::or(match boxed.get(nikaia_std::index::as_text(&callee)) {
+                    let there = nikaia_std::index::or(match library.functions.get(nikaia_std::index::as_text(&callee)).map(|__nikaia_it| &__nikaia_it.boxes) {
+                        Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, &param)),
+                        None => None,
+                    }, || false);
+                    if there || nikaia_std::index::or(match boxed.get(nikaia_std::index::as_text(&callee)) {
                         Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&param))),
                         None => None,
                     }, || false) { changed = { let __nikaia_value = boxes_join(&mut boxed, caller, &vec![nikaia_std::block::Text::from(own.to_string())]) || changed; __nikaia_value }; }
