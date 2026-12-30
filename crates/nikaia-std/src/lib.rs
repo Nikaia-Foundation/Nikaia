@@ -437,7 +437,11 @@ pub mod runtime {
     // names a type's bounds both beside it and in its `where` (`bytes.nika`'s
     // rules over a pattern).
     unused_parens,
-    clippy::multiple_bound_locations
+    clippy::multiple_bound_locations,
+    // A caught error whose method comes from a bound is bound `mut`, as the
+    // lowering cannot say that the method leaves it alone (`basic.nika`'s
+    // `alt`); the compiler crate's list allows it too.
+    unused_mut
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
