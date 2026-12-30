@@ -1,0 +1,173 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/compiler/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2789
+....................................................................................... 261/2789
+....................................................................................... 348/2789
+....................................................................................... 435/2789
+....................................................................................... 522/2789
+....................................................................................... 609/2789
+....................................................................................... 696/2789
+................................................................................iii.... 783/2789
+.................................................................ii.................... 870/2789
+....................................................................................... 957/2789
+....................................................................................... 1044/2789
+....................................................................................... 1131/2789
+....................................................................................... 1218/2789
+....................................................................................... 1305/2789
+...........................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+............................................ 1392/2789
+............iiiii...................................................................... 1479/2789
+....................................................................................... 1566/2789
+....................................................................................... 1653/2789
+i...................................................................................... 1740/2789
+....................................................................................... 1827/2789
+....................................................................................... 1914/2789
+....................................................................................... 2001/2789
+......................... 2026/2789
+result_source::plain_string_longest_is_accepted_since_adr353 --- FAILED
+.. 2029/2789
+result_source::trait_decl_is_accepted --- FAILED
+....................................................................................... 2117/2789
+....................................................................................... 2204/2789
+....................................................................................... 2291/2789
+......test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+................................................................................. 2378/2789
+....................................................................................... 2465/2789
+....................................................................................... 2552/2789
+....................................................................................... 2639/2789
+....................................................................................... 2726/2789
+...............................................................
+failures:
+
+---- result_source::plain_string_longest_is_accepted_since_adr353 stdout ----
+
+thread 'result_source::plain_string_longest_is_accepted_since_adr353' (28576) panicked at crates/nikaia/tests/it/result_source.rs:32:39:
+the source parses: The file ended too early. (line 11, column 1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- result_source::trait_decl_is_accepted stdout ----
+
+thread 'result_source::trait_decl_is_accepted' (28583) panicked at crates/nikaia/tests/it/result_source.rs:32:39:
+the source parses: The file ended too early. (line 15, column 1)
+
+
+failures:
+    result_source::plain_string_longest_is_accepted_since_adr353
+    result_source::trait_decl_is_accepted
+
+test result: FAILED. 2775 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 421.65s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+fd60647aa1 Two tests of the result's source no longer end in a doc comment that documents nothing (#4784)
+3a4fdf090d A known defect as a test: the error of code handed in, given to a parameter of a type (#6319)
+fea2a46571 badges: regenerate for the tree under test
+4af3a21a18 The work gate's baseline takes the fourth proof of sv_sat.nika (Part of #6273)
+5773f5e10f Merge claude/parser-runtime: the basic rules and the rules over bytes in Nikaia (Part of #5898, Part of #5903)
+84e148bd85 Merge the grammar switch: the compiler parses with its Nikaia grammar (#4784)
+de20cee2a3 Merge commit a4cdbf0240 of claude/vigilant-meitner-qzkvzr into claude/parser-runtime
+fb495c901c A thrown error owns what it carries, and what a box asks of a type parameter crosses packages (Fixes #6309, Fixes #6310)
+c86526ca6b The compiler parses with its Nikaia grammar; the Rust one is gone (#4784)
+00207c4d9b lower-std reads what another file enters a grammar with (Part of #4784)
+ce81d9f7a7 Two known defects as tests (#6313, #6314)
+d120ccfe84 The rules over an input of bytes, in Nikaia (Part of #5898)
+a4cdbf0240 Merge branch 'claude/parser-runtime' into claude/vigilant-meitner-qzkvzr
+8abb25002d Text and bytes cut through a local outlive the next read (Part of #5898)
+0cd4482948 The runtime's basic rules in Nikaia: basic.nika (#5903)
+06d5f7fafa Text of bytes a function of another file lends is a view
+4285daa39d text::parse_f32: an f32 read from text is rounded once (#5903)
+2365cc73b8 Merge claude/dreamy-cannon-amkg6o: the facts a description must give, generated tables, sums without order and the meaning of a loop (#6180, #6294, #6296, #6220, #3006, #4362)
+7ebb1b183e Part I says how an arm names a generic error out of code handed in (Fixes #6299)
+55d861752b A pattern writes its type's arguments, `Mode[E]::Back(p)`, and over an open set it has to (#6299)
+07f0cce031 Text of lent bytes is a view; a lent parameter keeps its one reference (#5898)
+7805f03bbe Merge branch 'claude/vigilant-meitner-qzkvzr' into claude/parser-runtime
+5c8019ae71 A generic function throwing its own parameter beside a second error builds (Fixes #6290)
+9c4f9c3c50 Each lowering that drops a check is proved or listed with its reason (Fixes #4362)
+a71502009c A view of a text built in place is refused, and a division above 32 bits builds (Part of #4362)
+eddc38d76e Ledgers: `taken_text` views through, as inferred since d7c06e4ace (Part of #5899)
+b842b6652c Merge branch 'claude/parser-runtime': the views a call hands back, and a choice between a Bytes and a cut of it
+74de52ae0e Over an open set, an arm names a generic error with its arguments: decided (Part of #6299)
+d7c06e4ace Text read out of an input through a function outlives the next read (Part of #5899)
+070baa574a The meaning of `*`, `while` and `match` runs as Nikaia functions (Fixes #3006)
+c403751bef Five places where the checker and the emitted Rust disagreed (Fixes #6220)
+51e93aebd1 Every emitter takes the form that drops a check from one table (Fixes #6296)
+566cfa8e76 A cut of a `Bytes` view a call hands back is a view, and owned where it is kept
+042819cfe6 A handed-on text, a generic error and a named lambda reach rustc as they are written (Part of #5899)
+abfb57023f Merge the lane compiler (b29eba79b9) into parser-runtime
+81c9ed5996 Every index and sum of the rows' files is proved again (Fixes #6294)
+9a0d0e82c1 An `if` or `match` between a lent `Bytes` and a cut of it is a view
+bad43cf528 Merge the last two items of #6180 into the compiler lane (Part of #6180)
+b29eba79b9 The unproved ledger is raised by the twelve places of the body rows (Part of #6294)
+4a5a03a59d An entry of described Rust that leaves out what its result looks into is refused (Fixes #6180)
+e019092be8 Merge claude/parser-runtime: a `let mut` that only cuts on is a view of the run (#6147)
+14e32627bd Merge the lane compiler (d3a01de917) into parser-runtime
+0e81ef76e3 A description that leaves out what a result looks into is named, and `nikaia describe` writes it (Part of #6180)
+07aa42969f Merge origin/develop into lane compiler
+c8f8c43c66 A `let mut` that only cuts on is a view of the run
+d3a01de917 Merge origin/develop into lane compiler
+12c0cc0d0b Every std line says what its result looks into; `returns = []` says nothing (Part of #6180)
+a71aced768 Merge claude/dreamy-cannon-amkg6o: the counting tool, the order of an assignment, a body as rows (#6158, #6273, #5962, #6289, #6160, #6162, part of #6161)
+d47a84ba86 Merge claude/parser-runtime: generic error types in an error set, a catch that panics keeps a view (#6262, #6266, #5898, #5896)
+cfed97ca12 A Rust trait whose method takes or answers a `String` can be implemented (Fixes #6259)
+a9f185f6aa The known test of a catch that panics is gone (#6266)
+1384e1cd0e A catch that ends in a panic keeps its text a view
+ac3b158cc0 A text made in a call is kept for a list of views, and for a grammar of another file (#6259)
+f6c8f02697 Merge branch 'claude/vigilant-meitner-qzkvzr' of https://github.com/Nikaia-Foundation/Nikaia into claude/parser-runtime
+868d281dd6 A generic error keeps its type arguments in the error set (#6262)
+36f285b4b7 What a row means, an interpreter for it, and the count of what is not proven (Fixes #6162)
+305c9bfc38 Print the rows of a body (Part of #6161)
+d686f00ace The rows of a function body and their cells, each filled once (Fixes #6160)
+1b417e435f A test takes its result as `String`, not `ref String` (Part of #6289)
+f1d76e9f0c Known defect: a name a match arm binds of a lent value is not handed back (Part of #4191)
+8755a9668f Known defect: a tuple pattern matched on a `T?` without a `null` arm (Part of #6288)
+d6c237cf4c A part of a lent result is handed back as what it is (#5962)
+597d9ef9ff An assignment runs from left to right and reaches its target last (Fixes #6273)
+289c3463c5 A method is judged by its receiver's type, not by its name (#6289)
+71a82f522d Merge claude/vigilant-meitner-qzkvzr: the parser runtime's spare room and an arm's name with its type
+c5477ea512 Merge the compiler session's branch: `Spare`/`KeptSpare` and the names an arm binds
+2d19152312 A grammar writes into an output with `append(item)` and never reads it (Part of #6159)
+616f020b65 ledgers: regenerate for the tree under test
+63c11ddf5b An impl of Error for a generic type is written with its parameters
+02d8df9ce3 Four programs the checker accepts and rustc refuses stand as known defects (Part of #6280, #6281, #6282, #6283)
+19db23a1cc A name an arm binds has that arm's type in its body (Fixes #6261)
+c61d347aaa The tool that counts the parts of a function body still outside the table measures the expressions left without a type
+901e901d3e Merge branch 'claude/vigilant-meitner-qzkvzr' into claude/parser-runtime
+cec72d5b0a A copy of a text that may be missing holds nothing of what it was read from (#6158)
+4dedd04da5 Parser runtime: `Spare` and `KeptSpare` keep the room of an emptied list (Fixes #6263)
+10709a2688 std.contracts: the room of an emptied list and a thread's mark, for the parser runtime only (#6263)
+7330b84afb A record whose text is its own on one path is kept over a loop (#6158)
+a0e075feb4 A tool counts what is still outside the table of a function body, and pre-push refuses a rise (#6158)
+110011d162 Merge ADR-body-steps-v1 D14, its amendment, into lane compiler (#6155)
+d625eb5876 ADR-body-steps-v1 D14: today's order depends on the index, and it is built before the rows
+299fa4f8be Merge the ADR-body-steps-v1 commits (D13, D14 and Part I 2.1) into lane compiler (#6155)
+e29a1735de The memory of an emptied list is kept without its item type: the crate kept-room (#6263)
+b884f611d7 ADR-body-steps-v1: a method is chosen by the name of the type alone, view or not
+5d0dda3451 ADR-body-steps-v1: whether a value is a view is a cell, not a part of its type, and the ledger line is in the list of D5
+c5f042b2d0 The parser runtime's byte scans that cannot fail in Nikaia (#5898)
+78f70aa06f Known test: a cut bound by `let mut` is a view (#6147)
+0c9e78ad4a `bytes::first_run`: where one run of bytes first stands in another (#5898)
+42082001a5 `take` on a byte input checks its end before it cuts (#5898)
+ee58c0caef Merge the parser runtime's byte search into its lane (#5896)
+110e97f220 Merge the compiler lane's branch into the parser runtime's lane
+3d079fe482 The parser's inputs hand out a cut: `take` (Part of #5898)
+fcb7584a79 Known tests: four refused views of the parser runtime (#6264, #6265, #6266, #6267)
+df1d29112d Merge the compiler lane's branch into the parser runtime's lane
+40fab56a9d An assignment runs its parts from left to right and reaches its target last
+4deb7cc593 ADR-body-steps-v1: loops, ways out, values moved on some ways, and a body that does not parse
+f50d046eb8 The parser runtime's search for two or three bytes in Nikaia (Fixes #5896)
+c1b9df3ea4 `f(x) ?? return` is bounded by what the ledger ensures of `f` (#5896)
+
+Briefs and reports of this batch (docs/briefs/compiler/unpushed.txt, untracked working files):
+docs/briefs/compiler/qa/qa-task.md
+docs/briefs/compiler/qa/qa-task.report.md
+/home/user/Nikaia/docs/briefs/compiler/issue-6299.md
+/home/user/Nikaia/docs/briefs/compiler/issue-6299.report.md
