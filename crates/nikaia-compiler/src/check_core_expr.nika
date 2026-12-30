@@ -1721,8 +1721,10 @@ fn check_core_expr_throw[H: CheckHost](
 					own.insert(parameter.clone())
 				}
 				// A number nothing gave a type is an `i64` (Part I 2.2), as
-				// its text says: `throw Slow { n: 3 }` raises a `Slow[i64]`.
-				let settled = error_named(thrown.text())
+				// its text says: `throw Slow { n: 3 }` raises a `Slow[i64]`. And
+				// **it owns what it carries** (D8, `NK1104` above): a parameter
+				// moved into it, `throw Mode::Back(e)`, is no view there.
+				let settled = error_named(check_core_expr_all_owned(thrown).text())
 				let raised = if settled.holds_unknown() { "?" } else {
 					settled.parameterise(own).text()
 				}
@@ -1768,7 +1770,7 @@ fn check_core_expr_throw[H: CheckHost](
 					guarded.thrown.insert(each.text())
 				}
 				if several.is_empty() {
-					guarded.thrown.insert(thrown.text())
+					guarded.thrown.insert(check_core_expr_all_owned(thrown).text())
 				}
 			},
 		}
