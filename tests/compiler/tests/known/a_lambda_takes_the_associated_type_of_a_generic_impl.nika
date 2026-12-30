@@ -1,0 +1,33 @@
+// Known defect: A lambda given where a generic impl names the associated type `State = S` has a parameter of no known type (#6313)
+trait Held {
+	type State
+	fn with_state(mut self, body: fn(mut state: Self.State) -> i64) -> i64
+}
+
+struct Counter {
+	seen: i64,
+}
+
+struct Holder[S] {
+	inner: S,
+}
+
+impl[S] Held for Holder[S] {
+	type State = S
+	fn with_state(mut self, body: fn(mut state: S) -> i64) -> i64 {
+		return body(self.inner)
+	}
+}
+
+fn over[C: Held](mut held: C, body: fn(mut state: C.State) -> i64) -> i64 {
+	return held.with_state(fn(mut state) { body(state) })
+}
+
+fn main() throws {
+	let mut held = Holder { inner: Counter { seen: 1 } }
+	let seen = over(held, fn(mut state) {
+		state.seen += 1
+		return state.seen
+	})
+	println(f"{seen}")
+}
