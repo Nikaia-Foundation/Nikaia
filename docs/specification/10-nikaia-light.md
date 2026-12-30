@@ -4818,6 +4818,11 @@ project**, named by its path: `src/model/` is `model`, `src/model/rows/` is
 prefix, `rows::Row`. Packages of one project may use one another, in a cycle
 too. Part III 13.3's `[directories]` treats a directory otherwise.
 
+**A directory of a dependency** is reached the same way, with the dependency's
+name in front: `use lib::model::rows`, then `rows::Row`. `use lib` alone reaches
+the package `lib` and none of its directories. Two packages with the same last
+segment are told apart with `as`: `use lib::model::rows as lib_rows`.
+
 `use std::fs` names the standard library rather than a package. **It brings no name in either**: it names a
 module and the module's items are reached through it, as a package's prefix
 works. A `use` whose last segment is a **type** is refused with `NK1156`. What

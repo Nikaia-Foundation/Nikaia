@@ -1,0 +1,79 @@
+// Known defect: `nikaia.lock` keeps entries of files that no longer exist (#6241)
+
+// ADR-021 D2: `nikaia.lock` records the sources that take part in a build. A
+// file that is gone leaves it with the next build, one the cache answers too,
+// and `--locked` refuses a lock that still names it. A `crate` directory
+// without a manifest (ADR-286 D40) is recorded in its project's lock by paths
+// below itself, and stays.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn units(p: ref fs::Root) -> String throws {
+	let lock = fs::read_to_string("nikaia.lock", p)
+	return lock.lines().filter(fn(line) { line.starts_with("[units.") }).collect().join(" ")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{at}/cache")]
+	process::command("mkdir", ["-p", f"{at}/p/src/shapes"]).run()
+	let p = tmp.join("p")
+	let dir = p.path().to_text()
+	fs::write(
+		"nikaia.toml",
+		p,
+		"[package]\nname = \"moved\"\nversion = \"0.1.0\"\n\n[directories]\n\"src/shapes\" = \"crate\"\n",
+	)
+	fs::write("src/shapes/shapes.nika", p, "pub fn sides() -> i64 sync { return 4 }\n")
+	fs::write(
+		"src/main.nika",
+		p,
+		"use shapes\n\nfn main() throws {\n\tprintln(shapes::sides())\n}\n",
+	)
+	fs::write("src/bits.nika", p, "pub fn two() -> i64 sync { return 2 }\n")
+
+	let built = process::command(nikaia, ["build"]).dir(dir).envs(env.clone()).run()
+	println(f"built: {built.code}")
+	let lowered = process::command(
+		nikaia,
+		["lower", "src/bits.nika"],
+	).dir(dir).envs(env.clone()).run()
+	println(f"one file lowered: {lowered.code}")
+	println(units(p))
+	let named = process::command(nikaia, ["build", "--locked"]).dir(dir).envs(env.clone()).run()
+	println(f"locked, the file is there: {named.code}")
+
+	process::command("rm", [f"{dir}/src/bits.nika", f"{dir}/src/bits.rs"]).run()
+	let again = process::command(nikaia, ["build"]).dir(dir).envs(env.clone()).run()
+	println(f"built without it: {again.code}")
+	println(units(p))
+
+	// A lock that is right but for the file, as builds before #6241 left it.
+	let main = "[units.\"src/main.nika\"]"
+	let old = fs::read_to_string("nikaia.lock", p).replace(
+		main,
+		"[units.\"src/bits.nika\"]\nsource = \"0\"\n\n" + main,
+	)
+	fs::write("nikaia.lock", p, old.clone())
+	let refused = process::command(nikaia, ["build", "--locked"]).dir(dir).envs(env.clone()).run()
+	let untouched = fs::read_to_string("nikaia.lock", p) == old
+	println(f"locked, the file is gone: {refused.code}, untouched: {untouched}")
+	println(refused.stderr.replace(dir, "P").trim())
+	let warm = process::command(nikaia, ["build"]).dir(dir).envs(env.clone()).run()
+	println(f"built from the cache: {warm.code}")
+	println(units(p))
+	let held = process::command(nikaia, ["build", "--locked"]).dir(dir).envs(env).run()
+	println(f"locked again: {held.code}")
+}

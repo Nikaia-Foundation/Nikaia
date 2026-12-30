@@ -476,3 +476,45 @@ pub fn directories_crate_above(
 	}
 	return null
 }
+
+/// **The units `nikaia.lock` names whose file is gone** (ADR-021 D2, #6241):
+/// the lock records what takes part in a build, so a build drops them and
+/// `--locked` refuses them. A unit is named from the project's directory, or
+/// from the `crate` directory (D40) it is in, where that has no manifest and
+/// so no lock of its own. `here` answers whether the project holds a file at
+/// a path from its directory; `built` is the unit at hand, never gone.
+pub fn directories_units_gone(
+	units: ref Vec[String],
+	built: String,
+	rows: ref Vec[(String, String)],
+	here: fn(String) -> bool sync,
+) -> Vec[String] {
+	let mut roots: Vec[String] = [""]
+	for (written, kind) in rows {
+		let dir = directories_key(written)
+		if kind == "crate" && !here(f"{dir}/nikaia.toml") {
+			roots.push(f"{dir}/")
+		}
+	}
+	let mut gone: Vec[String] = []
+	for unit in units {
+		if unit != built && !roots.iter().any(fn(root) { here(f"{root}{unit}") }) {
+			gone.push(unit.clone())
+		}
+	}
+	return gone
+}
+
+test "a unit of the lock is gone where no root sharing the lock holds its file" {
+	let rows = [("src/a", "crate"), ("src/own/", "crate"), ("src/kit", "tests")]
+	let files = [
+		"src/main.nika",
+		"src/a/a.nika",
+		"src/own/nikaia.toml",
+		"src/own/own.nika",
+		"src/kit/kit.nika",
+	]
+	let units = ["a.nika", "kit.nika", "linked.nika", "own.nika", "src/bits.nika", "src/main.nika"]
+	let gone = directories_units_gone(units, "linked.nika", rows, fn(path) { files.contains(path) })
+	assert(gone == ["kit.nika", "own.nika", "src/bits.nika"])
+}

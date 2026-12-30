@@ -356,6 +356,29 @@ pub fn layout_of(input: &Path) -> orchestrator::cache::Layout {
     layout
 }
 
+/// **The units `cache`'s lock names whose file is gone** (#6241), `built` never
+/// among them: `directories_units_gone`'s, over the directory of the lock's
+/// project, or of a file outside every project.
+pub fn units_gone(
+    layout: &orchestrator::cache::Layout,
+    cache: &orchestrator::cache::Cache,
+    built: &str,
+) -> Vec<String> {
+    let project = match layout.lock.parent() {
+        Some(dir) if layout.in_project => dir,
+        _ => &layout.root,
+    };
+    let units: Vec<String> = cache
+        .lockfile()
+        .units
+        .keys()
+        .map(|unit| unit.to_text())
+        .collect();
+    directories::directories_units_gone(&units, built, &directories_of(project), &mut |path| {
+        project.join(path).is_file()
+    })
+}
+
 /// The rows of `[directories]` in the `nikaia.toml` of `root`, or none.
 pub fn directories_of(root: &Path) -> Vec<(String, String)> {
     let text = std::fs::read_to_string(root.join("nikaia.toml")).unwrap_or_default();

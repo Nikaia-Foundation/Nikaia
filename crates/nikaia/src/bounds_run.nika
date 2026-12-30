@@ -144,14 +144,17 @@ pub struct BoundsAlike {
 	reads: lock::Once[BoundsKeyReads],
 }
 
-/// The [`BoundsAlike`] of the package `units` under its ledger `own` and
-/// `library`.
+/// The [`BoundsAlike`] of `parsed`'s package, whose files are among `units`,
+/// under its ledger `own` and `library`.
 pub fn bounds_alike(
+	parsed: ref Parsed,
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
 	units: ref Vec[ref Parsed],
 ) -> BoundsAlike sync {
-	let besides = units.iter().map(fn(unit) { unit.bounds_beside() }).collect()
+	let besides = bounds_package(parsed, units).iter().map(fn(unit) {
+		unit.bounds_beside()
+	}).collect()
 	return bounds_alike_over(own, library, besides)
 }
 
@@ -198,9 +201,25 @@ fn bounds_placed_in(
 	return bounds_placed(alike, hashed.place_of(parsed))
 }
 
-/// Where the unit `here` stands among a package's `units`.
-fn bounds_place_among(here: i64, units: ref Vec[ref Parsed]) -> i64? sync {
-	for (at, unit) in units.iter().enumerate() {
+/// **The files of `parsed`'s package among `units`**, in their order
+/// (ADR-prover-found-facts-v1 D3: the proof's reach is the package): a check
+/// and a lowering hand every file of the program, its directories and its
+/// dependencies with it, and the ledger's inference one package's. Every walk
+/// and every question reads these, so all three ask alike (#6242).
+fn bounds_package(parsed: ref Parsed, units: ref Vec[ref Parsed]) -> Vec[ref Parsed] sync {
+	let mut package: Vec[ref Parsed] = []
+	for unit in units {
+		if unit.package == parsed.package {
+			package.push(unit)
+		}
+	}
+	return package
+}
+
+/// Where `parsed` stands among its package's files, of `units`.
+fn bounds_place_among(parsed: ref Parsed, units: ref Vec[ref Parsed]) -> i64? sync {
+	let here = bounds::unit_of(parsed)
+	for (at, unit) in bounds_package(parsed, units).iter().enumerate() {
 		if bounds::unit_of(unit) == here {
 			return at as i64
 		}
@@ -276,8 +295,8 @@ fn bounds_run(
 	)
 }
 
-/// **Only the other files** (ADR-prover-found-facts-v1 D11): a caller that
-/// hands the whole package names `parsed` among them, and read beside itself
+/// **Only the package's other files** (ADR-prover-found-facts-v1 D11): a caller
+/// that hands the whole package names `parsed` among them, and read beside itself
 /// each field it declares is "declared in a file beside", no rule's
 /// candidate (#2447).
 fn bounds_others(
@@ -285,7 +304,7 @@ fn bounds_others(
 	beside: ref Vec[ref Parsed],
 ) -> Vec[ref compiler::BoundsBeside] sync {
 	let here = bounds::unit_of(parsed)
-	return beside
+	return bounds_package(parsed, beside)
 		.iter()
 		.filter(fn(other) { bounds::unit_of(other) != here })
 		.map(fn(other) { other.bounds_beside() })
@@ -606,7 +625,7 @@ pub fn bounds_kept_or_walked(
 	let question = bounds_question_of(parsed, beside, facts, ledgers, alike)
 	return parsed.bounds.state.access(fn(state) { bounds_answered(state.kept, question) }) ?? {
 		bounds::count_walk()
-		let placed = bounds_placed(alike, bounds_place_among(bounds::unit_of(parsed), beside))
+		let placed = bounds_placed(alike, bounds_place_among(parsed, beside))
 		let walked = bounds_run(
 			parsed,
 			beside,
@@ -686,7 +705,8 @@ pub struct BoundsCallers {
 	pub files: Vec[compiler::BoundsCallerFile],
 }
 
-/// `parsed`'s own proof first, then what was kept of each file `beside` it.
+/// `parsed`'s own proof first, then what was kept of each file `beside` it of
+/// its package.
 pub fn bounds_callers_of(
 	parsed: ref Parsed,
 	beside: ref Vec[ref Parsed],
@@ -700,7 +720,7 @@ pub fn bounds_callers_of(
 	programs.push(parsed.program)
 	words.push(parsed.interner)
 	let own = bounds::unit_of(parsed)
-	for other in beside {
+	for other in bounds_package(parsed, beside) {
 		if bounds::unit_of(other) == own {
 			continue
 		}
@@ -731,7 +751,7 @@ pub fn bounds_opened(
 	question.push(if proofs::book_open() { 1 } else { 0 })
 	return parsed.bounds.state.access(fn(state) { bounds_opened_before(state.opened, question) })
 		?? {
-			let placed = bounds_placed(alike, bounds_place_among(bounds::unit_of(parsed), beside))
+			let placed = bounds_placed(alike, bounds_place_among(parsed, beside))
 			let walked = bounds_run(
 				parsed,
 				beside,
@@ -1525,7 +1545,7 @@ fn bounds_twins_alike(ledgers: ref Vec[ref compiler::Ledger]) -> bool sync {
 		&& ledgers.iter().rev().skip(1).all(fn(ledger) { !compiler::bm_names_text(ledger) })
 }
 
-/// **What a proof of `parsed` reads**: the unit and the files beside it, by
+/// **What a proof of `parsed` reads**: the unit and its package's other files, by
 /// where their trees stand, what the package's other files handed it, the
 /// `facts` `bounds_proven.nika` reads, hashed, and `reads`, what the walk reads of the
 /// ledgers, however they are split ([`bounds_ledger_reads`]): the lowering,
@@ -1540,7 +1560,7 @@ fn bounds_question(
 	let here = bounds::unit_of(parsed)
 	let mut files = f"{here} {parsed.program.items.len()}"
 	parsed.bounds.state.access(fn(state) { bounds_across_put(files, state.across) })
-	for other in beside {
+	for other in bounds_package(parsed, beside) {
 		let at = bounds::unit_of(other)
 		if at != here {
 			files.push_str(f" {at}")
