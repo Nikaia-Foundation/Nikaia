@@ -431,6 +431,9 @@ fn signature_sources(written: ref WrittenFn) -> Vec[String]? {
 	let mut left_out: Vec[String] = []
 	let mut found = signature_lifetimes(written.receiver)
 	for at in 0..<written.names.len() {
+		if at >= written.types.len() {
+			break
+		}
 		let mut lives = signature_lifetimes(written.types[at])
 		if signature_holds_another(written.types[at]) {
 			lives.remove("'_")
@@ -538,6 +541,9 @@ fn signature_said(receiver: String, types: Vec[String], result: String, bounds: 
 	let names = ["a", "b", "c"]
 	let mut named: Vec[String] = []
 	for at in 0..<types.len() {
+		if at >= names.len() {
+			break
+		}
 		named.push(names[at].clone())
 	}
 	let written = WrittenFn {

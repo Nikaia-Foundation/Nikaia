@@ -120,7 +120,8 @@ impl<__S0: nikaia_std::hash::Seed> RowsTypes<__S0> {
                 let cell = *cell;
                 if nikaia_std::index::flat(self.cells.get::<usize>(nikaia_std::count::of(cell))).is_some() { return Err(nikaia_std::error::throwing(RowsFault::TypeFilledTwice { r#type: n }, &"fill")); }
                 if self.holds(is, n)? { return Err(nikaia_std::error::throwing(RowsFault::TypeInItself { r#type: n }, &"fill")); }
-                { let __nikaia_stored = Some(is); (self.cells)[nikaia_std::index::at(cell)] = __nikaia_stored; }
+                if cell < 0 || cell >= self.cells.len() as i64 { return Err(nikaia_std::error::throwing(RowsFault::NoSuchType { r#type: n }, &"fill")); }
+                { let __nikaia_stored = Some(is); unsafe { nikaia_std::proven::write(&mut self.cells, (cell) as usize, __nikaia_stored) }; }
             },
         }
         Ok(())

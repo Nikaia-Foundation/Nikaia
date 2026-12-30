@@ -1212,7 +1212,7 @@ impl nikaia_std::block::DeepSize for Signature {
 impl Signature {
     pub fn empty() -> Signature { Signature { type_params: vec![], bounds: vec![], params: vec![], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] } }
     pub(crate) fn takes_a_receiver(&self) -> bool { !self.params.is_empty() && unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.0 == "self" }
-    pub(crate) fn takes_its_receiver_whole(&self) -> bool { self.takes_a_receiver() && !(&self.params[0]).1.is_a_view() }
+    pub(crate) fn takes_its_receiver_whole(&self) -> bool { !self.params.is_empty() && unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.0 == "self" && !unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.1.is_a_view() }
     pub(crate) fn result_or_unit(&self) -> Ty {
         nikaia_std::index::or(match self.result.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

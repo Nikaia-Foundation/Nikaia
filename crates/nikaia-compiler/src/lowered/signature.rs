@@ -280,7 +280,8 @@ pub(crate) fn signature_sources(written: &WrittenFn) -> Option<Vec<String>> {
     #[allow(unused_mut)] let mut left_out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let mut found = signature_lifetimes(&written.receiver); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut left_out = left_out;
     for at in 0..written.names.len() as i64 {
-        let mut lives = signature_lifetimes((&written.types[(at) as usize]));
+        if ((at) as usize) >= written.types.len() { break; }
+        let mut lives = signature_lifetimes(unsafe { nikaia_std::proven::read(&written.types, (at) as usize) });
         if signature_holds_another(unsafe { nikaia_std::proven::read(&written.types, (at) as usize) }) { lives.remove("'_"); }
         for life in lives.iter() { found.insert(nikaia_std::block::Text::from(life.to_string())); }
         if !lives.is_empty() { left_out.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&written.names, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
@@ -352,7 +353,10 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn signature_said(receiver: String, types: Vec<String>, result: String, bounds: String) -> String {
     let names = vec!["a", "b", "c"];
     let mut named: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let names = names;
-    for at in 0..types.len() as i64 { named.push(nikaia_std::block::Text::from((*(&names[(at) as usize])).to_string())); }
+    for at in 0..types.len() as i64 {
+        if ((at) as usize) >= names.len() { break; }
+        named.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()));
+    } ::core::mem::drop(names);
     let written = WrittenFn { names: named, types, result, pauses: false, parameters: vec![], receiver, bounds };
     let sources = match signature_sources(&written) { Some(__nikaia_value) => __nikaia_value, None => return String::from("silent") };
     if sources.is_empty() { String::from("nothing") } else { nikaia_std::block::Text::from(sources.join(" | ")) }

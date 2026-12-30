@@ -252,7 +252,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	}
 	let others = findings.iter().filter(fn(f) {
 		f.severity == CheckSeverity::Error
-	}).count().saturating_sub(lost).saturating_sub(ungrown) -
+	}).count().saturating_sub(lost).saturating_sub(ungrown).saturating_sub(silent) -
 		locks -
 		rules -
 		refuted -
@@ -264,7 +264,6 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 		unfollowed -
 		clashing -
 		published -
-		silent -
 		aliases -
 		changed_under -
 		tethered -
