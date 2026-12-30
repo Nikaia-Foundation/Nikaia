@@ -11,57 +11,16 @@
 // left that nobody ends. Each names the row. That the checker of D8 refuses
 // every body that gets stuck is the theorem of D11; here one run can be tried.
 //
-// `RowForm` is what the entry of a construct (D4) adds to the kind: a `leave`
-// is a `break` or a `return`. The meaning of a row is its kind, its form and
-// its cells, and nothing else.
+// The meaning of a row is its kind, its form and its cells, and nothing else.
 
 use std::collections
 use std::text
-
-/// Which of the things its kind can mean a row means, as its construct says.
-pub enum RowForm {
-	/// The kind has one meaning, or this is the plain one.
-	Plain,
-	/// make: the text is a number.
-	Number,
-	/// make: the text is the value.
-	Text,
-	/// make: the text is `true` or `false`.
-	Truth,
-	/// make: `null`.
-	Null,
-	/// make: the error that was thrown, first in the block that catches it.
-	Caught,
-	/// use: a part of the place before it, by the name in the text.
-	Field,
-	/// use: an element of the first part, by the number the second part gives.
-	Index,
-	/// set: a part of the value the next `make` puts together, by its name.
-	Part,
-	/// set: a name of a pattern, in a condition. A value it takes moves when
-	/// the arm is taken.
-	Pattern,
-	/// branch: the second block where the first one fails.
-	Failure,
-	/// branch, as a condition: the first of its parts that says yes. The
-	/// alternatives of a pattern.
-	Either,
-	/// leave: out of a loop, the one with the text as its label or the inmost.
-	Break,
-	/// leave: to the next turn of a loop.
-	Continue,
-	/// leave: out of the function, with a value.
-	Return,
-	/// leave: to the block that catches it, or out of the function.
-	Throw,
-}
 
 /// One body with its cells, and the form of each construct by its number.
 pub struct RowsBody {
 	pub rows: Rows,
 	pub cells: RowsCells,
 	pub texts: RowsTexts,
-	pub forms: Vec[RowForm],
 }
 
 /// A value while a body runs.
@@ -332,7 +291,7 @@ impl RowsRun {
 			else => {}
 		}
 		let mut parts: Vec[RowPart] = []
-		for part in body.rows.parts(n) {
+		for part in rows_run_parts(body, n) {
 			let value = match self.run(body, part) {
 				RowWay::On(value) => value
 				way => return way
@@ -386,7 +345,7 @@ impl RowsRun {
 	/// nothing is asked of the place yet.
 	fn reach(mut self, body: ref RowsBody, n: i64) -> RowReached throws {
 		if body.rows.row(n).kind == RowKind::Use {
-			let parts = body.rows.parts(n)
+			let parts = rows_run_parts(body, n)
 			match rows_form(body, n) {
 				RowForm::Field => {
 					let base = parts.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
@@ -428,7 +387,7 @@ impl RowsRun {
 
 	/// **set**: its parts run as written, and the place is reached last (D14).
 	fn set(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
-		let parts = body.rows.parts(n)
+		let parts = rows_run_parts(body, n)
 		let last = parts.last() ?? throw RowsStuck::NoSuchPart { row: n }
 		match rows_form(body, n) {
 			RowForm::Part => return self.run(body, last)
@@ -518,11 +477,11 @@ impl RowsRun {
 	/// What the parts of a call or a `start` give, and those of the block with
 	/// what the program left out.
 	fn given(mut self, body: ref RowsBody, n: i64) -> RowsGiven throws {
-		let mut parts = body.rows.parts(n)
+		let mut parts = rows_run_parts(body, n)
 		match body.cells.filled_in.at(n) {
 			null => {}
 			(block, _) => {
-				for part in body.rows.parts(block) {
+				for part in rows_run_parts(body, block) {
 					parts.push(part)
 				}
 			}
@@ -605,7 +564,7 @@ impl RowsRun {
 	/// **branch**: pairs of a condition and a block, and perhaps a last block
 	/// alone. The first pair whose condition says yes runs its block.
 	fn branch(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
-		let parts = body.rows.parts(n)
+		let parts = rows_run_parts(body, n)
 		if rows_form(body, n) == RowForm::Failure { return self.failure(body, n, parts) }
 		let mut at = 0
 		while at < parts.len() - 1 {
@@ -637,7 +596,7 @@ impl RowsRun {
 		let either = rows_form(body, n) == RowForm::Either
 		if !either && body.rows.row(n).kind != RowKind::Block { return self.run(body, n) }
 		let outer = self.taking.clone()
-		for part in body.rows.parts(n) {
+		for part in rows_run_parts(body, n) {
 			let yes = match self.condition(body, part) {
 				RowWay::On(RowValue::Truth(yes)) => yes
 				RowWay::On(_) => continue
@@ -686,7 +645,7 @@ impl RowsRun {
 	/// **loop**: its block again, until a `leave` goes out of it.
 	fn turns(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
 		let label = rows_word(body, n)
-		let block = body.rows.parts(n).last() ?? throw RowsStuck::NoSuchPart { row: n }
+		let block = rows_run_parts(body, n).last() ?? throw RowsStuck::NoSuchPart { row: n }
 		while true {
 			self.turn(n, body.cells.at_turn.at(n))
 			match self.run(body, block) {
@@ -728,7 +687,7 @@ impl RowsRun {
 	/// **leave**: its value, then what ends on the way out, then it is gone.
 	fn leave(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
 		let mut value = RowValue::Nothing
-		for part in body.rows.parts(n) {
+		for part in rows_run_parts(body, n) {
 			match self.run(body, part) {
 				RowWay::On(given) => value = given
 				way => return way
@@ -771,7 +730,7 @@ impl RowsRun {
 
 	/// **wait**: the task's result is there, and what it borrowed is back.
 	fn wait(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
-		let part = body.rows.parts(n).last() ?? throw RowsStuck::NoSuchPart { row: n }
+		let part = rows_run_parts(body, n).last() ?? throw RowsStuck::NoSuchPart { row: n }
 		let task = match self.run(body, part) {
 			RowWay::On(RowValue::Task(task)) => self.tasks.get(task)
 				?? throw RowsStuck::NoSuchPart { row: n }
@@ -787,7 +746,7 @@ impl RowsRun {
 
 	/// **block**: its parts in turn, then its value, then what ends with it.
 	fn block(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
-		for part in body.rows.parts(n) {
+		for part in rows_run_parts(body, n) {
 			match self.run(body, part) {
 				RowWay::On(_) => {}
 				way => return way
@@ -978,8 +937,16 @@ fn rows_has_own(value: ref RowValue) -> bool {
 }
 
 fn rows_form(body: ref RowsBody, n: i64) -> RowForm throws {
-	let construct = body.rows.row(n).construct as i64
-	return body.forms.get(construct) ?? RowForm::Plain
+	return body.rows.row(n).form
+}
+
+/// The parts of a row that run: a type the program writes does nothing.
+fn rows_run_parts(body: ref RowsBody, n: i64) -> Vec[i64] throws {
+	let mut run: Vec[i64] = []
+	for part in body.rows.parts(n) {
+		if rows_form(body, part) != RowForm::Type { run.push(part) }
+	}
+	return run
 }
 
 /// The text of a row, or an empty one.
@@ -1091,7 +1058,9 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 }
 
 /// A body as a test writes it: a line for each row, its kind (with its form
-/// behind a `/`), then what is not empty of
+/// behind a `/`) or its construct (`Stmt::Let/1` is row 1 of that entry, which
+/// then says its kind, its form, how many parts and which cells it has), then
+/// what is not empty of
 ///
 /// * `t` its text, `p` how many parts it has, `x` the place it names, `fn` its
 ///   callee, `to` the callee of its conversion, `more` the row of the block
@@ -1102,7 +1071,7 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 ///
 /// A line `--` ends the body, and each block put in later.
 fn rows_written(text: String) -> RowsBody throws {
-	let mut body = RowsBody { rows: Rows(), cells: RowsCells(), texts: RowsTexts(), forms: [] }
+	let mut body = RowsBody { rows: Rows(), cells: RowsCells(), texts: RowsTexts() }
 	let every = RowsPass {
 		pass: RowPass::Owners,
 		fills: [
@@ -1158,17 +1127,43 @@ fn rows_written(text: String) -> RowsBody throws {
 			}
 		}
 		if turns { body.cells.at_turn.fill(n, turn, 0) }
+		let at = Span { start: 0, end: 0 }
+		if first.contains("::") {
+			let (construct, which) = first.split_once("/") ?? (first, "0")
+			let entry = construct_planned(construct.clone(), text::parse_i64(which) ?? 0)
+			rows_as_entry(body, n, entry)
+			body.rows.write(entry.writes, parts as u32, name, at)
+			continue
+		}
 		let (kind, form) = first.split_once("/") ?? (first, "plain")
-		body.forms.push(rows_form_of(form))
 		body.rows.append(Row {
 			kind: rows_kind_of(kind),
-			construct: n as u32,
+			form: rows_form_of(form),
+			construct: 0,
 			parts: parts as u32,
 			text: name,
-			at: Span { start: 0, end: 0 },
+			at: at,
 		})
 	}
 	return body
+}
+
+/// **Row `n` has the cells its entry says**: every one of the names and of the
+/// callees that is left open is filled by now, and none that the entry does not
+/// name.
+fn rows_as_entry(body: ref RowsBody, n: i64, entry: ref ConstructPlan) throws {
+	for (cell, filled) in [
+		(RowCell::Name, body.cells.name.at(n) != null),
+		(RowCell::ReadAs, body.cells.read_as.at(n) != null),
+		(RowCell::Callee, body.cells.callee.at(n) != null),
+		(RowCell::FilledIn, body.cells.filled_in.at(n) != null),
+	] {
+		if entry.open.contains(cell) {
+			if !filled { throw RowsStuck::Open { row: n, cell: cell } }
+		} else if filled && !entry.may.contains(cell) {
+			throw RowsStuck::NotFit { row: n, wants: f"no cell `{cell.word()}`" }
+		}
+	}
 }
 
 fn rows_kind_of(word: String) -> RowKind throws {
@@ -1190,25 +1185,32 @@ fn rows_kind_of(word: String) -> RowKind throws {
 }
 
 fn rows_form_of(word: String) -> RowForm throws {
-	return match word {
-		"plain" => RowForm::Plain
-		"number" => RowForm::Number
-		"text" => RowForm::Text
-		"truth" => RowForm::Truth
-		"null" => RowForm::Null
-		"caught" => RowForm::Caught
-		"field" => RowForm::Field
-		"index" => RowForm::Index
-		"part" => RowForm::Part
-		"pattern" => RowForm::Pattern
-		"failure" => RowForm::Failure
-		"either" => RowForm::Either
-		"break" => RowForm::Break
-		"continue" => RowForm::Continue
-		"return" => RowForm::Return
-		"throw" => RowForm::Throw
-		else => throw RowsStuck::NotFit { row: 0, wants: f"a form `{word}`" }
+	for form in [
+		RowForm::Plain,
+		RowForm::Number,
+		RowForm::Text,
+		RowForm::Truth,
+		RowForm::Null,
+		RowForm::Caught,
+		RowForm::Field,
+		RowForm::Index,
+		RowForm::Type,
+		RowForm::New,
+		RowForm::Changing,
+		RowForm::Fixed,
+		RowForm::Gives,
+		RowForm::Part,
+		RowForm::Pattern,
+		RowForm::Failure,
+		RowForm::Either,
+		RowForm::Break,
+		RowForm::Continue,
+		RowForm::Return,
+		RowForm::Throw,
+	] {
+		if form.word() == word { return form }
 	}
+	throw RowsStuck::NotFit { row: 0, wants: f"a form `{word}`" }
 }
 
 fn rows_how(word: String) -> RowHow throws {
@@ -1303,6 +1305,21 @@ test "make: a value from its text or from its parts" {
 		--
 	")
 	assert(got == "1; said 2 1")
+}
+
+test "a row written by its construct is what the entry says" {
+	// A type the program writes does nothing when the body runs.
+	let got = rows_tried("
+		use/type t=i64
+		use/type t=Vec p=1
+		make/number t=1
+		set/new x=a p=2
+		block p=1
+		--
+	")
+	assert(got == "nothing")
+	let strange = rows_stuck("Expr::Nothing\n--")
+	assert(strange == "the construct `Expr::Nothing` has no rows")
 }
 
 test "use: read, copied, moved, looked into or changed" {

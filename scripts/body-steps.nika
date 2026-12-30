@@ -178,14 +178,33 @@ fn steps_lines_of(sources: ref Vec[Source], name: String) -> Vec[String] {
 	return []
 }
 
+// Whether `line` holds an odd number of quotes, so a text goes on behind it.
+fn steps_quote_open(line: String) -> bool {
+	let bare = line.replace("\\\"", "").replace("'\"'", "")
+	return bare.split("\"").count() % 2 == 0
+}
+
 // How often a file names a variant of the tree of a body (C).
 fn steps_tree_places(source: ref Source) -> i64 throws {
 	let mut n = 0
+	let mut text = false
 	for line in source.lines {
-		if !line.contains("::") { continue }
+		// A text over several lines, as the rows of a body in a test are written:
+		// the names in it read no tree. It opens with an odd quote and ends with
+		// the next one; a function's last brace ends it for certain.
+		let (_, behind) = line.split_once("\"") ?? ("", "")
+		let seen = if text { behind } else { line }
+		if line.starts_with("}") {
+			text = false
+		} else if steps_quote_open(line) {
+			text = !text
+		}
+		if !seen.contains("::") { continue }
 		for word in ["Expr::", "Stmt::", "MatchPattern::"] {
-			// A name in quotes is a text, as in the table of constructs.
-			let shown = line.replace(f"\"{word}", "\"")
+			// A name in quotes is a text, as in the table of constructs, and so is
+			// one in backticks or behind a line end that is written out.
+			let quoted = seen.replace(f"\"{word}", "\"").replace(f"`{word}", "`")
+			let shown = quoted.replace(f"\\n{word}", "")
 			for named in steps_after(shown, word) {
 				if steps_capital(named) { n += 1 }
 			}
@@ -232,6 +251,7 @@ fn steps_constructs(sources: ref Vec[Source]) -> Vec[Construct] throws {
 		if !named.is_empty() { name = steps_word_path(named) }
 		if line.contains("says: ConstructSays::") && !name.is_empty() {
 			let later = line.contains("ConstructSays::Step(")
+				|| line.contains("ConstructSays::Later {")
 			out.push(Construct { name: name.clone(), later })
 			name = ""
 		}

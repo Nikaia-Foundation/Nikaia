@@ -4212,7 +4212,7 @@ pub mod comptime_tree {
 }
 pub mod construct_table {
     #[allow(unused_imports)]
-    pub use super::{ConstructEntry, ConstructSays, ConstructRow, ConstructWrites, constructs_of_a_body, constructs_of_a_grammar, CONSTRUCTS_LEFT, construct_row, construct_shown};
+    pub use super::{ConstructEntry, ConstructSays, ConstructRow, ConstructPlan, ConstructWrites, constructs_of_a_body, constructs_of_a_grammar, CONSTRUCTS_LEFT, construct_row, construct_planned, construct_shown};
 }
 pub mod constructs {
     #[allow(unused_imports)]
@@ -4740,7 +4740,7 @@ pub mod reuse_report {
 }
 pub mod rows {
     #[allow(unused_imports)]
-    pub use super::{RowKind, Row, Rows, RowsFault};
+    pub use super::{RowKind, RowForm, Row, Rows, RowsFault};
 }
 pub mod rows_cells {
     #[allow(unused_imports)]
@@ -4752,11 +4752,11 @@ pub mod rows_kept {
 }
 pub mod rows_print {
     #[allow(unused_imports)]
-    pub use super::{RowShown, rows_column_named, rows_shown, rows_type_text, rows_text, rows_json};
+    pub use super::{RowShown, rows_column_named, rows_shown, rows_kind_text, rows_type_text, rows_text, rows_json};
 }
 pub mod rows_run {
     #[allow(unused_imports)]
-    pub use super::{RowForm, RowsBody, RowValue, RowPart, RowWay, RowStep, RowSpot, RowCalled, RowsStuck, RowsTry, RowsRan, rows_run, rows_value_text};
+    pub use super::{RowsBody, RowValue, RowPart, RowWay, RowStep, RowSpot, RowCalled, RowsStuck, RowsTry, RowsRan, rows_run, rows_value_text};
 }
 pub mod rust {
     #[allow(unused_imports)]
@@ -5025,4 +5025,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "675dbe1edfe3411da140061e227e854ac32ffc3a6f6729cb8bfc3ee6d7108a2d";
+pub const LOWERED_DIGEST: &str = "2891811da02812893d0b7acb7fa2a92849a7b57c013cbee938ecc43fbb799669";

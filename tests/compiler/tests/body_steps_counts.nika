@@ -45,7 +45,7 @@ fn main() throws {
 	fs::write(
 		f"{src}/construct_table.nika",
 		tmp,
-		"pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry { construct: \"Expr::Null\", says: ConstructSays::Step(8) },\n\t\tConstructEntry { construct: \"Expr::Call\", says: ConstructSays::Step(10) },\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::If\",\n\t\t\tsays: ConstructSays::Rows {\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t]\n}\n\npub fn constructs_of_a_grammar() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry { construct: \"Pattern::Lit\", says: ConstructSays::Step(12) },\n\t]\n}\n\nfn tried() -> Vec[ConstructEntry] {\n\treturn [\n\t\tConstructEntry { construct: \"Try::One\", says: ConstructSays::Step(9) },\n\t]\n}\n",
+		"pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::Null\",\n\t\t\tsays: ConstructSays::Later {\n\t\t\t\tstep: 8,\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t\tConstructEntry { construct: \"Expr::Call\", says: ConstructSays::Step(10) },\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::If\",\n\t\t\tsays: ConstructSays::Rows {\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t]\n}\n\npub fn constructs_of_a_grammar() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry { construct: \"Pattern::Lit\", says: ConstructSays::Step(12) },\n\t]\n}\n\nfn tried() -> Vec[ConstructEntry] {\n\treturn [\n\t\tConstructEntry { construct: \"Try::One\", says: ConstructSays::Step(9) },\n\t]\n}\n",
 	)
 	// B: two tables keyed by a node; one keyed by a name and a list are none.
 	fs::write(
@@ -53,12 +53,13 @@ fn main() throws {
 		tmp,
 		"pub struct CheckFacts {\n\tpub moved: collections::BTreeSet[i64],\n\tpub kinds: collections::BTreeMap[(i64, i64), String],\n\tpub names: collections::BTreeMap[String, i64],\n\tpub sites: Vec[i64],\n}\n",
 	)
+	// C: the names in the texts of `rows` read no tree.
 	// H: `moved` is written by the file of step 30 and read by the one of step
 	// 17; `kinds` is written by both, `names` read by the file of step 30 only.
 	fs::write(
 		f"{src}/owns.nika",
 		tmp,
-		"fn o(state: CheckState) {\n\tstate.facts.moved.insert(1)\n\tstate.facts.kinds.insert((1, 2), a)\n\tif state.facts.names.contains_key(a) { Expr::Null(1) }\n}\n",
+		"fn o(state: CheckState) {\n\tstate.facts.moved.insert(1)\n\tstate.facts.kinds.insert((1, 2), a)\n\tif state.facts.names.contains_key(a) { Expr::Null(1) }\n}\n\nfn rows() {\n\ttried(\"\n\t\tExpr::Null t=1\n\t\tExpr::Call p=1\")\n\ttried(\"a\\nExpr::Null `Expr::Null`\")\n}\n",
 	)
 	fs::write(
 		f"{src}/types.nika",

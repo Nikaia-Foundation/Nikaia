@@ -61,9 +61,16 @@ pub fn rows_shown<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed>(ro
             None => None,
             Some(number) => Some(nikaia_std::block::Text::from(texts.text(number as i64)?.to_string())),
         };
-        shown.push(RowShown { number: n, kind: row.kind.word(), depth, parts: rows.parts(n)?, text, start: row.at.start as i64, end: row.at.end as i64, cells: held });
+        shown.push(RowShown { number: n, kind: rows_kind_text(&row.kind, &row.form), depth, parts: rows.parts(n)?, text, start: row.at.start as i64, end: row.at.end as i64, cells: held });
     } } } }
     Ok(shown)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn rows_kind_text(kind: &RowKind, form: &RowForm) -> String {
+    if *form == RowForm::Plain { return kind.word(); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind.word(), __nikaia_f1 = form.word()] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -247,13 +254,13 @@ pub(crate) fn rows_try_shown(only: Option<&RowCell>) -> Result<Vec<RowShown>, ni
     let mut texts = RowsTexts::<nikaia_std::hash::Keyed>::new();
     let mut types = RowsTypes::<nikaia_std::hash::Keyed>::new();
     let mut rows = Rows::new();
-    #[allow(unused_mut)] let mut named = |kind: RowKind, parts: u32, text: i64, start: u32, end: u32| { Row { kind, construct: 0u32, parts, text: Some(u32::try_from(text).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))), at: Span { start, end } } };
+    #[allow(unused_mut)] let mut named = |kind: RowKind, parts: u32, text: i64, start: u32, end: u32| { Row { kind, form: RowForm::Plain, construct: 0u32, parts, text: Some(u32::try_from(text).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))), at: Span { start, end } } };
     rows.append(named(RowKind::Use, 0u32, texts.number("a"), 3u32, 4u32));
     rows.append(named(RowKind::Make, 0u32, texts.number("1"), 9u32, 10u32));
     rows.append(named(RowKind::Call, 1u32, texts.number("f"), 7u32, 11u32));
-    rows.append(Row { kind: RowKind::Block, construct: 0u32, parts: 1u32, text: None, at: Span { start: 5u32, end: 13u32 } });
-    rows.append(Row { kind: RowKind::Branch, construct: 0u32, parts: 2u32, text: None, at: Span { start: 0u32, end: 13u32 } });
-    rows.append(Row { kind: RowKind::Block, construct: 0u32, parts: 1u32, text: None, at: Span { start: 0u32, end: 13u32 } });
+    rows.append(Row { kind: RowKind::Block, form: RowForm::Plain, construct: 0u32, parts: 1u32, text: None, at: Span { start: 5u32, end: 13u32 } });
+    rows.append(Row { kind: RowKind::Branch, form: RowForm::Plain, construct: 0u32, parts: 2u32, text: None, at: Span { start: 0u32, end: 13u32 } });
+    rows.append(Row { kind: RowKind::Block, form: RowForm::Plain, construct: 0u32, parts: 1u32, text: None, at: Span { start: 0u32, end: 13u32 } });
     rows.settle()?;
     let literal = texts.number("a literal");
     let lookup = texts.number("lookup");

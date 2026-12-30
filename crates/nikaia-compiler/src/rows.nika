@@ -60,9 +60,108 @@ impl RowKind {
 	}
 }
 
+/// **Which of the things its kind can mean a row means** (D4): a `leave` is a
+/// `break` or a `return`. It is written with the row, by its entry in the table
+/// of constructs, so a pass reads the kind and the form and never asks which
+/// construct a row comes from.
+pub enum RowForm {
+	/// The kind has one meaning, or this is the plain one.
+	Plain,
+	/// make: the text is a number.
+	Number,
+	/// make: the text is the value.
+	Text,
+	/// make: the text is `true` or `false`.
+	Truth,
+	/// make: `null`.
+	Null,
+	/// make: the error that was thrown, first in the block that catches it.
+	Caught,
+	/// use: a part of the place before it, by the name in the text.
+	Field,
+	/// use: an element of the first part, by the number the second part gives.
+	Index,
+	/// use: a type the program writes, by its name in the text (`()` for a
+	/// tuple and `fn` for a function, as `RowsTypes` has them), with its type
+	/// arguments as its parts. It says something of the row it is a part of and
+	/// does nothing when the body runs.
+	Type,
+	/// set: a new place, which no later `set` may write: `let x = 1`. Without a
+	/// text it holds a value the program gives no name, for the `use` rows
+	/// without a text that follow in its block.
+	New,
+	/// set: a new place that may be written again: `let mut x = 1`.
+	Changing,
+	/// set: a new place through which nothing ever changes: `immutable x = 1`.
+	Fixed,
+	/// set: the value of the block it ends, or of the branch that has the block.
+	Gives,
+	/// set: a part of the value the next `make` puts together, by its name.
+	Part,
+	/// set: a name of a pattern, in a condition. A value it takes moves when
+	/// the arm is taken.
+	Pattern,
+	/// branch: the second block where the first one fails.
+	Failure,
+	/// branch, as a condition: the first of its parts that says yes. The
+	/// alternatives of a pattern.
+	Either,
+	/// leave: out of a loop, the one with the text as its label or the inmost.
+	Break,
+	/// leave: to the next turn of a loop.
+	Continue,
+	/// leave: out of the function, with a value.
+	Return,
+	/// leave: to the block that catches it, or out of the function.
+	Throw,
+}
+
+impl RowForm {
+	/// The word a message and a print say.
+	pub fn word(self) -> String sync {
+		return match self {
+			RowForm::Plain => "plain",
+			RowForm::Number => "number",
+			RowForm::Text => "text",
+			RowForm::Truth => "truth",
+			RowForm::Null => "null",
+			RowForm::Caught => "caught",
+			RowForm::Field => "field",
+			RowForm::Index => "index",
+			RowForm::Type => "type",
+			RowForm::New => "new",
+			RowForm::Changing => "changing",
+			RowForm::Fixed => "fixed",
+			RowForm::Gives => "gives",
+			RowForm::Part => "part",
+			RowForm::Pattern => "pattern",
+			RowForm::Failure => "failure",
+			RowForm::Either => "either",
+			RowForm::Break => "break",
+			RowForm::Continue => "continue",
+			RowForm::Return => "return",
+			RowForm::Throw => "throw",
+		}
+	}
+
+	/// The kind of row it is a form of, or `null` for the plain one, which every
+	/// kind has.
+	pub fn kind(self) -> RowKind? sync {
+		return match self {
+			RowForm::Plain => null,
+			RowForm::Number | RowForm::Text | RowForm::Truth | RowForm::Null | RowForm::Caught => RowKind::Make,
+			RowForm::Field | RowForm::Index | RowForm::Type => RowKind::Use,
+			RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Gives | RowForm::Part | RowForm::Pattern => RowKind::Set,
+			RowForm::Failure | RowForm::Either => RowKind::Branch,
+			RowForm::Break | RowForm::Continue | RowForm::Return | RowForm::Throw => RowKind::Leave,
+		}
+	}
+}
+
 /// One row as it is written: nothing in it is known only later.
 pub struct Row {
 	pub kind: RowKind,
+	pub form: RowForm,
 	/// The entry of D4's table it was written by.
 	pub construct: u32,
 	/// How many rows it is made from. They stand directly before it.
@@ -113,11 +212,12 @@ impl Rows {
 		at: Span,
 	) -> i64 sync throws {
 		let has = parts as i64
-		if has < entry.parts || (has > entry.parts && !entry.more) {
+		if has < entry.parts || has > (entry.most ?? has) {
 			throw RowsFault::NotAsItsEntry { row: self.rows.len(), has: has, wants: entry.parts }
 		}
 		return self.append(Row {
 			kind: entry.kind,
+			form: entry.form,
 			construct: entry.construct,
 			parts: parts,
 			text: text,
@@ -195,6 +295,7 @@ pub enum RowsFault {
 	TooFewParts { row: i64, has: i64, wants: i64 },
 	LeftOver { row: i64 },
 	NotAsItsEntry { row: i64, has: i64, wants: i64 },
+	NoSuchEntry { construct: String },
 	FilledTwice { cell: RowCell, row: i64, pass: RowPass },
 	StillOpen { cell: RowCell, row: i64, pass: RowPass },
 	NotFilledHere { cell: RowCell, row: i64, pass: RowPass },
@@ -215,6 +316,7 @@ impl Error for RowsFault {
 			RowsFault::TooFewParts { row, has, wants } => f"row {row} says it has {wants} parts, and only {has} stand before it",
 			RowsFault::LeftOver { row } => f"row {row} is a part of no other row",
 			RowsFault::NotAsItsEntry { row, has, wants } => f"row {row} is written with {has} parts, and its entry says {wants}",
+			RowsFault::NoSuchEntry { construct } => f"the construct `{construct}` has no rows",
 			RowsFault::FilledTwice { cell, row, pass } => f"the pass `{pass.word()}` fills `{cell.word()}` of row {row} a second time",
 			RowsFault::StillOpen { cell, row, pass } => f"the pass `{pass.word()}` reads `{cell.word()}` of row {row}, which is still open",
 			RowsFault::NotFilledHere { cell, row, pass } => f"the pass `{pass.word()}` fills `{cell.word()}` of row {row}, which is not one of its columns",
@@ -230,7 +332,14 @@ impl Error for RowsFault {
 
 /// A row for the tests of the three files.
 fn rows_try(kind: RowKind, parts: u32) -> Row {
-	return Row { kind: kind, construct: 0, parts: parts, text: null, at: Span { start: 0, end: 0 } }
+	return Row {
+		kind: kind,
+		form: RowForm::Plain,
+		construct: 0,
+		parts: parts,
+		text: null,
+		at: Span { start: 0, end: 0 },
+	}
 }
 
 test "rows are appended, cut back and settled, and a row knows its parts" {

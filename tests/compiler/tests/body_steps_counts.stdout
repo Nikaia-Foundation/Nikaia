@@ -9,7 +9,7 @@
 | F. `std` lines that do not say what their result looks into | 0 | 0 | 24 |
 | G. Kinds of walk the type check makes over a body | 1 | 1 | 35 |
 | H. Facts the type check reads that are worked out later | 1 | 0 | 35 |
-| I. Function bodies in this repository written by the old emitter | 5 | 0 | 45 |
+| I. Function bodies in this repository written by the old emitter | 6 | 0 | 45 |
 | J. Traced defects of this family still open | 0 | 0 | 35 |
 | K. Table entries and emitter forms without a proof | 4 | 0 | 51 |
 | L. Instructions of `nikaia check` on kani, spec-coverage and strategy-search | not measured | below today | 48 |

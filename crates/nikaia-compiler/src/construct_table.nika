@@ -11,7 +11,8 @@
 // the message names the construct.
 //
 // **A construct whose rows are not written yet carries the step that writes
-// them** (`ConstructSays::Step`, a step of #6155). These marks are what number A of
+// them** (`ConstructSays::Step`, and `Later` where its rows are known already; a
+// step of #6155). These marks are what number A of
 // `scripts/body-steps.nika` counts, which reads this file line by line:
 // `construct: "…"` begins an entry, and a mark stands on the same line.
 //
@@ -28,22 +29,56 @@ pub struct ConstructEntry {
 }
 
 pub enum ConstructSays {
-	/// Not covered: the step of #6155 that writes its rows.
+	/// Not covered, and its rows are not said yet: the step of #6155 that
+	/// writes them.
 	Step(i64),
-	/// Its rows, in the order they are written, and the section of the
-	/// specification that says so.
+	/// Not covered: its rows are known, and the parser writes them in the step
+	/// `step` of #6155.
+	Later { step: i64, rows: Vec[ConstructRow], section: String },
+	/// Its rows, numbered from 0, and the section of the specification they
+	/// follow from. A construct writes one of them or several, as the entry's
+	/// comment says.
 	Rows { rows: Vec[ConstructRow], section: String },
 }
 
 /// One row of an entry.
 pub struct ConstructRow {
 	pub kind: RowKind,
+	pub form: RowForm,
 	/// How many rows it is made from, at least.
 	pub parts: i64,
-	/// Whether it may be made from more than that, as a call is.
-	pub more: bool,
-	/// The cells the parser leaves open.
+	/// And at most: `null` for any number, as a call has.
+	pub most: i64?,
+	/// The cells the parser leaves open and a pass has to fill: one that is
+	/// open where its pass ends is an error (D2).
 	pub open: Vec[RowCell],
+	/// The cells that a pass fills where there is something to say. Not named
+	/// is what every row may have: a conversion, and what ends at it.
+	pub may: Vec[RowCell],
+}
+
+/// A row of just `parts` parts whose cells `open` are all to be filled.
+fn construct_is(
+	kind: RowKind,
+	form: RowForm,
+	parts: i64,
+	open: Vec[RowCell],
+) -> ConstructRow sync {
+	return ConstructRow {
+		kind: kind,
+		form: form,
+		parts: parts,
+		most: parts,
+		open: open,
+		may: [],
+	}
+}
+
+/// One row of an entry, for the tests that write bodies by their constructs.
+pub struct ConstructPlan {
+	pub writes: ConstructWrites,
+	pub open: Vec[RowCell],
+	pub may: Vec[RowCell],
 }
 
 /// One row of the table as an action holds it: what `Rows::write` needs of it.
@@ -51,8 +86,9 @@ pub struct ConstructWrites {
 	/// The number of its entry.
 	pub construct: u32,
 	pub kind: RowKind,
+	pub form: RowForm,
 	pub parts: i64,
-	pub more: bool,
+	pub most: i64?,
 }
 
 /// **The constructs of a body.** A row holds the number of its entry here.
@@ -213,6 +249,7 @@ fn constructs_named[T: Enum](of: String) -> Vec[String] sync {
 fn constructs_marked(entry: ref ConstructEntry) -> bool sync {
 	return match entry.says {
 		ConstructSays::Step(_) => true
+		ConstructSays::Later { .. } => true
 		ConstructSays::Rows { .. } => false
 	}
 }
@@ -229,25 +266,59 @@ fn constructs_fault(
 		if seen.contains(name) { return f"the construct `{name}` has two entries" }
 		if !known.contains(name) { return f"`{name}` has an entry and is no construct" }
 		seen.push(name.clone())
-		match entry.says {
-			ConstructSays::Step(_) => {}
-			ConstructSays::Rows { rows, section } => {
-				if section.is_empty() {
-					return f"the entry of `{name}` does not name its section of the specification"
-				}
-				if rows.is_empty() { return f"the entry of `{name}` has no rows" }
-				for row in rows {
-					for cell in row.open {
-						if !constructs_filled(cell, passes) {
-							return f"the entry of `{name}` leaves `{cell.word()}` open, which no pass fills"
-						}
-					}
-				}
-			}
+		let wrong = match entry.says {
+			ConstructSays::Step(_) => null
+			ConstructSays::Later { rows, section, .. } => constructs_rows_fault(
+				name,
+				rows,
+				section,
+				passes,
+			)
+			ConstructSays::Rows { rows, section } => constructs_rows_fault(
+				name,
+				rows,
+				section,
+				passes,
+			)
 		}
+		if wrong != null { return wrong }
 	}
 	for name in known {
 		if !seen.contains(name) { return f"the construct `{name}` has no entry" }
+	}
+	return null
+}
+
+/// What is wrong with the rows of the entry `name`, or `null`.
+fn constructs_rows_fault(
+	name: String,
+	rows: ref Vec[ConstructRow],
+	section: String,
+	passes: ref Vec[RowsPass],
+) -> String? sync {
+	if section.is_empty() {
+		return f"the entry of `{name}` does not name its section of the specification"
+	}
+	if rows.is_empty() { return f"the entry of `{name}` has no rows" }
+	for row in rows {
+		if (row.form.kind() ?? row.kind) != row.kind {
+			return f"the entry of `{name}` has a `{row.kind.word()}` of the form `{row.form.word()}`, which is none"
+		}
+		if (row.most ?? row.parts) < row.parts {
+			return f"the entry of `{name}` has a row of at least {row.parts} parts and at most fewer"
+		}
+		let unfilled = constructs_unfilled(row.open, passes) ?? constructs_unfilled(row.may, passes)
+		if (unfilled ?? "") != "" {
+			return f"the entry of `{name}` leaves `{unfilled ?? ""}` open, which no pass fills"
+		}
+	}
+	return null
+}
+
+/// The first of `cells` that none of `passes` fills, by its word.
+fn constructs_unfilled(cells: ref Vec[RowCell], passes: ref Vec[RowsPass]) -> String? sync {
+	for cell in cells {
+		if !constructs_filled(cell, passes) { return cell.word() }
 	}
 	return null
 }
@@ -285,32 +356,57 @@ fn construct_row_of(
 	let number = constructs_number(entries, construct)
 		?? panic(f"the construct `{construct}` has no entry")
 	let entry = entries.get(number) ?? panic(f"the construct `{construct}` has no entry")
-	match entry.says {
-		ConstructSays::Step(_) => {
-			if which == 0 {
-				return ConstructWrites {
-					construct: number as u32,
-					kind: RowKind::Block,
-					parts: 0,
-					more: true,
-				}
+	if constructs_marked(entry) {
+		if which == 0 {
+			return ConstructWrites {
+				construct: number as u32,
+				kind: RowKind::Block,
+				form: RowForm::Plain,
+				parts: 0,
+				most: null,
 			}
 		}
-		ConstructSays::Rows { rows, .. } => {
-			match rows.get(which) {
-				null => {}
-				row => {
-					return ConstructWrites {
-						construct: number as u32,
-						kind: row.kind,
-						parts: row.parts,
-						more: row.more,
-					}
-				}
-			}
-		}
+	} else {
+		let plan = construct_plan_of(number, entry, which)
+		if plan != null { return plan.writes }
 	}
 	panic(f"the entry of `{construct}` has no row {which}")
+}
+
+/// Row `which` of the entry `entry` with the number `number`, whether the parser
+/// writes it already or not; `null` where the entry has none.
+fn construct_plan_of(number: i64, entry: ref ConstructEntry, which: i64) -> ConstructPlan? sync {
+	let row = match entry.says {
+		ConstructSays::Step(_) => null
+		ConstructSays::Later { rows, .. } => rows.get(which)
+		ConstructSays::Rows { rows, .. } => rows.get(which)
+	} ?? return null
+	return ConstructPlan {
+		writes: ConstructWrites {
+			construct: number as u32,
+			kind: row.kind,
+			form: row.form,
+			parts: row.parts,
+			most: row.most,
+		},
+		open: row.open.clone(),
+		may: row.may.clone(),
+	}
+}
+
+/// **Row `which` of the entry of `construct`, also where the parser does not
+/// write it yet**: for a test that runs the rows of a construct before that.
+pub fn construct_planned(construct: String, which: i64) -> ConstructPlan sync throws {
+	let entries = constructs_of_a_body()
+	let number = constructs_number(entries, construct) ?? throw RowsFault::NoSuchEntry {
+		construct: construct,
+	}
+	let entry = entries.get(number) ?? throw RowsFault::NoSuchEntry { construct: construct }
+	return construct_plan_of(
+		number,
+		entry,
+		which,
+	) ?? throw RowsFault::NoSuchEntry { construct: construct }
 }
 
 /// What the table says of `construct`, in one line for a person, or `null`
@@ -327,6 +423,7 @@ pub fn construct_shown(construct: String) -> String? sync {
 fn construct_said(says: ref ConstructSays) -> String sync {
 	return match says {
 		ConstructSays::Step(n) => f"not covered, step {n}",
+		ConstructSays::Later { step, .. } => f"not covered, step {step}",
 		ConstructSays::Rows { rows, section } => {
 			let mut said: Vec[String] = []
 			for row in rows { said.push(construct_row_said(row)) }
@@ -336,8 +433,11 @@ fn construct_said(says: ref ConstructSays) -> String sync {
 }
 
 fn construct_row_said(row: ref ConstructRow) -> String sync {
-	let more = if row.more { " or more" } else { "" }
-	let mut said = f"{row.kind.word()} of {row.parts}{more}"
+	let more = match row.most {
+		null => " or more"
+		most => if most > row.parts { f" to {most}" } else { "" }
+	}
+	let mut said = f"{rows_kind_text(row.kind, row.form)} of {row.parts}{more}"
 	let mut before = ", open: "
 	for cell in row.open {
 		said.push_str(f"{before}{cell.word()}")
@@ -355,12 +455,12 @@ fn constructs_try() -> Vec[ConstructEntry] sync {
 			construct: "Try::Sum",
 			says: ConstructSays::Rows {
 				rows: [
-					ConstructRow {
-						kind: RowKind::Call,
-						parts: 2,
-						more: false,
-						open: [RowCell::Callee, RowCell::Type],
-					},
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						2,
+						[RowCell::Callee, RowCell::Type],
+					),
 				],
 				section: "Part I 2.4",
 			},
@@ -441,4 +541,43 @@ test "an entry is shown in one line" {
 	assert(construct_said(table[1].says) == "call of 2, open: callee, type (Part I 2.4)")
 	assert((construct_shown("Expr::Match") ?? "") == "not covered, step 9")
 	assert(construct_shown("Item::Fn") == null)
+	let row = construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name])
+	assert(construct_row_said(row.clone() with { most: 2 }) == "set/new of 1 to 2, open: name")
+	assert(construct_row_said(row.clone() with {
+		most: null
+	}) == "set/new of 1 or more, open: name")
+}
+
+test "rows that are known and not written yet are a block to the parser" {
+	let entry = ConstructEntry {
+		construct: "Try::Sum",
+		says: ConstructSays::Later {
+			step: 8,
+			rows: [construct_is(RowKind::Leave, RowForm::Return, 0, [])],
+			section: "Part I 5.1",
+		},
+	}
+	assert(constructs_marked(entry))
+	assert(construct_said(entry.says) == "not covered, step 8")
+	let table = [entry]
+	assert(construct_row_of(table, "Try::Sum", 0).kind == RowKind::Block)
+	let plan = construct_plan_of(0, table[0], 0)
+	assert((plan?.writes?.kind ?? RowKind::Set) == RowKind::Leave)
+	assert(construct_plan_of(0, table[0], 1) == null)
+	let known: Vec[String] = ["Try::Sum"]
+	assert(constructs_fault(table, known, rows_passes()) == null)
+	let wrong = [
+		ConstructEntry {
+			construct: "Try::Sum",
+			says: ConstructSays::Rows {
+				rows: [construct_is(RowKind::Make, RowForm::Return, 0, [])],
+				section: "Part I 5.1",
+			},
+		},
+	]
+	assert((constructs_fault(
+		wrong,
+		known,
+		rows_passes(),
+	) ?? "") == "the entry of `Try::Sum` has a `make` of the form `return`, which is none")
 }

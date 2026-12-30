@@ -236,6 +236,10 @@ place of its row. Then the cell *how* says what happens at this row:
 
 Where `hold(s)` is `outside`, the way is `stop`.
 
+A `use` of the form *type* is a type the program writes, with its type arguments
+as its parts. It stands for no spot and never runs: where another row's parts run
+in turn, it is not one of them.
+
 **set.** One part: the target is the place in the cell *name*. Two parts: the
 first is the target, a `use`, and its spot is worked out in its turn; the last
 is the value. **The place is reached last** (D14): both parts have run, and now,
@@ -255,6 +259,11 @@ side that shortens the list is seen by the check of the index.
 A `set` of the form *pattern* gives a name of a pattern its value. Where its part
 says *move*, the name holds `look` of that part for now, and **the value moves
 when the arm is taken** (`branch`, 3).
+
+The forms *new*, *changing* and *fixed* (`let`, `let mut`, `immutable`) say what
+may be written later and through what; the form *gives* writes the value of the
+block it ends, or of the branch that has the block. A run treats all four as the
+plain `set` of one part.
 
 **call.** The parts run in turn, then those of the block in the cell *filled in*.
 Then the callee gets what they gave. What a callee does is its ledger line's

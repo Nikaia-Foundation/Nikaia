@@ -125,6 +125,12 @@ rows. Each kind of cell is one column, indexed by the row's number.
 
 * Operators, casts, an index and the parts of a formatted text are calls or
   uses. A call such as `map` or `sort` stays one `call`.
+* A row carries its **form** beside its kind, from its entry: a `leave` is a
+  `break` or a `return`, a `set` is a `let` or an assignment. So no pass asks
+  which construct a row comes from.
+* **A type the program writes in a body** (`let x: i64`, `f[T](x)`, `x as u8`)
+  is a `use` of the form *type*, with its type arguments as its parts. It says
+  something of the row it is a part of and does nothing when the body runs.
 * The end of a value is not a row: the parser does not know it. The cell *ends
   here* lists the values that end at a row.
 * Places and views are numbered; a set of facts is a row of bits.
@@ -169,6 +175,12 @@ operator and part of a formatted text. A grammar's own patterns have a table
 of the same shape. An entry holds the construct, its rows, which of their
 cells are open, and the section of the specification that says so.
 
+* An entry says of a row how many parts it has, at least and at most, which open
+  cells a pass has to fill, and which ones it may fill. A construct may have
+  several rows, numbered in its entry; a statement such as `let (a, b) = pair()`
+  writes one after another into its block.
+* An entry can hold its rows before the parser writes them. It is still counted
+  as not covered, with its step.
 * The actions of the compiler's grammar write rows through these entries only.
 * A construct without an entry stops the compiler's own build.
 * A rule of a grammar can write into the **output** of its grammar. Writing

@@ -16,26 +16,46 @@ impl nikaia_std::block::DeepSize for ConstructEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConstructSays {
     Step(i64),
+    Later { step: i64, rows: Vec<ConstructRow>, section: String },
     Rows { rows: Vec<ConstructRow>, section: String },
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ConstructSays {
     fn heap(&self) -> usize {
-        match self { Self::Step(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Rows { rows, section } => nikaia_std::__nikaia_deep_size!(*rows) + nikaia_std::__nikaia_deep_size!(*section) }
+        match self { Self::Step(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Later { step, rows, section } => nikaia_std::__nikaia_deep_size!(*step) + nikaia_std::__nikaia_deep_size!(*rows) + nikaia_std::__nikaia_deep_size!(*section), Self::Rows { rows, section } => nikaia_std::__nikaia_deep_size!(*rows) + nikaia_std::__nikaia_deep_size!(*section) }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ConstructRow {
     pub kind: RowKind,
+    pub form: RowForm,
     pub parts: i64,
-    pub more: bool,
+    pub most: Option<i64>,
     pub open: Vec<RowCell>,
+    pub may: Vec<RowCell>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ConstructRow {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.more) + nikaia_std::__nikaia_deep_size!(self.open)
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.form) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.most) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.may)
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn construct_is(kind: RowKind, form: RowForm, parts: i64, open: Vec<RowCell>) -> ConstructRow { ConstructRow { kind, form, parts, most: Some(parts), open, may: vec![] } }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ConstructPlan {
+    pub writes: ConstructWrites,
+    pub open: Vec<RowCell>,
+    pub may: Vec<RowCell>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ConstructPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.writes) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.may)
     }
 }
 
@@ -43,13 +63,14 @@ impl nikaia_std::block::DeepSize for ConstructRow {
 pub struct ConstructWrites {
     pub construct: u32,
     pub kind: RowKind,
+    pub form: RowForm,
     pub parts: i64,
-    pub more: bool,
+    pub most: Option<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ConstructWrites {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.construct) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.more)
+        nikaia_std::__nikaia_deep_size!(self.construct) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.form) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.most)
     }
 }
 
@@ -176,6 +197,7 @@ pub(crate) fn constructs_named__UnaryOp(#[allow(unused_variables)] of: &str) -> 
 pub(crate) fn constructs_marked(entry: &ConstructEntry) -> bool {
     match &entry.says {
         ConstructSays::Step(_) => true,
+        ConstructSays::Later { .. } => true,
         ConstructSays::Rows { .. } => false,
     }
 }
@@ -190,21 +212,42 @@ pub(crate) fn constructs_fault(entries: &[ConstructEntry], known: &[String], pas
         if nikaia_std::list::contains(&seen, &name) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 32 + nikaia_std::block::room(__nikaia_f0), "the construct `{}` has two entries", __nikaia_f0)); }
         if !nikaia_std::list::contains(&known, &name) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 35 + nikaia_std::block::room(__nikaia_f0), "`{}` has an entry and is no construct", __nikaia_f0)); }
         seen.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
-        match &entry.says {
-            ConstructSays::Step(_) => { },
-            ConstructSays::Rows { rows, section } => {
-                if section.is_empty() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 62 + nikaia_std::block::room(__nikaia_f0), "the entry of `{}` does not name its section of the specification", __nikaia_f0)); }
-                if rows.is_empty() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 27 + nikaia_std::block::room(__nikaia_f0), "the entry of `{}` has no rows", __nikaia_f0)); }
-                for row in rows.iter() {
-                    for cell in row.open.iter() {
-                        let cell = *cell;
-                        if !constructs_filled(&cell, passes) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = cell.word()] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the entry of `{}` leaves `{}` open, which no pass fills", __nikaia_f0, __nikaia_f1)); }
-                    }
-                }
-            },
-        }
+        let wrong = match &entry.says {
+            ConstructSays::Step(_) => None,
+            ConstructSays::Later { rows, section, .. } => constructs_rows_fault(name, rows, section, passes),
+            ConstructSays::Rows { rows, section } => constructs_rows_fault(name, rows, section, passes),
+        };
+        if wrong.is_some() { return std::convert::identity(wrong); }
     }
     for name in known.iter() { if !nikaia_std::list::contains(&seen, &name) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 29 + nikaia_std::block::room(__nikaia_f0), "the construct `{}` has no entry", __nikaia_f0)); } }
+    None
+}
+
+#[allow(dead_code)]
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn constructs_rows_fault(name: &str, rows: &[ConstructRow], section: &str, passes: &[RowsPass]) -> Option<String> {
+    if section.is_empty() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 62 + nikaia_std::block::room(__nikaia_f0), "the entry of `{}` does not name its section of the specification", __nikaia_f0)); }
+    if rows.is_empty() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 27 + nikaia_std::block::room(__nikaia_f0), "the entry of `{}` has no rows", __nikaia_f0)); }
+    for row in rows.iter() {
+        if nikaia_std::index::or(row.form.kind(), || row.kind) != row.kind { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = row.kind.word(), __nikaia_f2 = row.form.word()] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "the entry of `{}` has a `{}` of the form `{}`, which is none", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
+        if nikaia_std::index::or(row.most, || row.parts.into()) < row.parts { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = row.parts] 82 + nikaia_std::block::room(__nikaia_f0), "the entry of `{}` has a row of at least {} parts and at most fewer", __nikaia_f0, __nikaia_f1)); }
+        let unfilled = nikaia_std::index::or_maybe(constructs_unfilled(&row.open, passes), || constructs_unfilled(&row.may, passes));
+        if nikaia_std::index::or(unfilled.as_deref(), || "") != "" { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::index::or(unfilled.as_deref(), || "")] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the entry of `{}` leaves `{}` open, which no pass fills", __nikaia_f0, __nikaia_f1)); }
+    }
+    None
+}
+
+#[allow(dead_code)]
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn constructs_unfilled(cells: &[RowCell], passes: &[RowsPass]) -> Option<String> {
+    for cell in cells.iter() {
+        let cell = *cell;
+        if !constructs_filled(&cell, passes) { return Some(cell.word()); }
+    }
     None
 }
 
@@ -219,7 +262,6 @@ pub(crate) fn constructs_filled(cell: &RowCell, passes: &[RowsPass]) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn constructs_number(entries: &[ConstructEntry], construct: &str) -> Option<i64> {
     let mut n: i64 = 0;
     for entry in entries.iter() {
@@ -238,16 +280,31 @@ pub fn construct_row(construct: &str, which: i64) -> ConstructWrites { construct
 pub(crate) fn construct_row_of(entries: &[ConstructEntry], construct: &str, which: i64) -> ConstructWrites {
     let number = match constructs_number(entries, construct) { Some(__nikaia_value) => __nikaia_value, None => panic(format!("the construct `{}` has no entry", nikaia_std::text::escape_control(&format!("{}", construct)))) };
     let entry = match entries.get::<usize>(nikaia_std::count::of(number)) { Some(__nikaia_value) => __nikaia_value, None => panic(format!("the construct `{}` has no entry", nikaia_std::text::escape_control(&format!("{}", construct)))) };
-    match &entry.says {
-        ConstructSays::Step(_) => { if which == 0 { return ConstructWrites { construct: u32::try_from(number).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), kind: RowKind::Block, parts: 0, more: true }; } },
-        ConstructSays::Rows { rows, .. } => {
-            match rows.get::<usize>(nikaia_std::count::of(which)) {
-                None => { },
-                Some(row) => { return ConstructWrites { construct: u32::try_from(number).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), kind: row.kind, parts: row.parts, more: row.more }; },
-            }
-        },
+    if constructs_marked(entry) { if which == 0 { return ConstructWrites { construct: u32::try_from(number).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), kind: RowKind::Block, form: RowForm::Plain, parts: 0, most: None }; } } else {
+        let plan = construct_plan_of(number, entry, which);
+        if plan.is_some() { return plan.as_ref().unwrap().writes; }
     }
     panic(format!("the entry of `{}` has no row {}", nikaia_std::text::escape_control(&format!("{}", construct)), nikaia_std::text::escape_control(&format!("{}", which))))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn construct_plan_of(number: i64, entry: &ConstructEntry, which: i64) -> Option<ConstructPlan> {
+    let row = match match &entry.says {
+        ConstructSays::Step(_) => None,
+        ConstructSays::Later { rows, .. } => rows.get::<usize>(nikaia_std::count::of(which)),
+        ConstructSays::Rows { rows, .. } => rows.get::<usize>(nikaia_std::count::of(which)),
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(ConstructPlan { writes: ConstructWrites { construct: u32::try_from(number).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), kind: row.kind, form: row.form, parts: row.parts, most: row.most }, open: row.open.copy_owned(), may: row.may.copy_owned() })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn construct_planned(construct: String, which: i64) -> Result<ConstructPlan, nikaia_std::error::Thrown<RowsFault>> {
+    let entries = constructs_of_a_body();
+    let number = match constructs_number(&entries, &construct) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchEntry { construct }, &"construct_planned")) };
+    let entry = match entries.get::<usize>(nikaia_std::count::of(number)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchEntry { construct }, &"construct_planned")) };
+    Ok(match construct_plan_of(number, entry, which) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchEntry { construct }, &"construct_planned")) })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -266,6 +323,7 @@ pub fn construct_shown(construct: &str) -> Option<String> {
 pub(crate) fn construct_said(says: &ConstructSays) -> String {
     match says {
         ConstructSays::Step(n) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 38, "not covered, step {}", __nikaia_f0) },
+        ConstructSays::Later { step, .. } => { let step = *step; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = step] 38, "not covered, step {}", __nikaia_f0) },
         ConstructSays::Rows { rows, section } => {
             let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             said.reserve_in(rows.iter().size_hint().0, nikaia_std::block::place::Block); for row in rows.iter() { said.push_in(construct_row_said(row), nikaia_std::block::place::Block); }
@@ -276,10 +334,12 @@ pub(crate) fn construct_said(says: &ConstructSays) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn construct_row_said(row: &ConstructRow) -> String {
-    let more = if row.more { " or more" } else { "" };
-    let mut said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row.kind.word(), __nikaia_f1 = row.parts, __nikaia_f2 = more] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} of {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let more = match row.most {
+        None => String::from(" or more"),
+        Some(most) => if most > row.parts { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = most] 24, " to {}", __nikaia_f0) } else { String::from("") },
+    };
+    let mut said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rows_kind_text(&row.kind, &row.form), __nikaia_f1 = row.parts, __nikaia_f2 = more] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} of {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
     let mut before = ", open: ";
     for cell in row.open.iter() {
         let cell = *cell;
@@ -291,7 +351,7 @@ pub(crate) fn construct_row_said(row: &ConstructRow) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn constructs_try() -> Vec<ConstructEntry> { vec![ConstructEntry { construct: String::from("Try::Later"), says: ConstructSays::Step(9) }, ConstructEntry { construct: String::from("Try::Sum"), says: ConstructSays::Rows { rows: vec![ConstructRow { kind: RowKind::Call, parts: 2, more: false, open: vec![RowCell::Callee, RowCell::Type] }], section: String::from("Part I 2.4") } }] }
+pub(crate) fn constructs_try() -> Vec<ConstructEntry> { vec![ConstructEntry { construct: String::from("Try::Later"), says: ConstructSays::Step(9) }, ConstructEntry { construct: String::from("Try::Sum"), says: ConstructSays::Rows { rows: vec![construct_is(RowKind::Call, RowForm::Plain, 2, vec![RowCell::Callee, RowCell::Type])], section: String::from("Part I 2.4") } }] }
 
 pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let table = constructs_try();
@@ -342,6 +402,25 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     match (&(construct_said(&(&table[1]).says)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "call of 2, open: callee, type (Part I 2.4)") { nikaia_std::abort::assertion_failed("assert(construct_said(table[1].says) == \"call of 2, open: callee, type (Part I 2.4)\")", None, &[("construct_said(table[1].says)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(nikaia_std::index::or(construct_shown("Expr::Match"), || "".into())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "not covered, step 9") { nikaia_std::abort::assertion_failed("assert((construct_shown(\"Expr::Match\") ?? \"\") == \"not covered, step 9\")", None, &[("construct_shown(\"Expr::Match\") ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(construct_shown("Item::Fn")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(construct_shown(\"Item::Fn\") == null)", None, &[("construct_shown(\"Item::Fn\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let row = construct_is(RowKind::Set, RowForm::New, 1, vec![RowCell::Name]);
+    match (&(construct_row_said(&ConstructRow { most: Some(2), ..row.clone() })), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "set/new of 1 to 2, open: name") { nikaia_std::abort::assertion_failed("assert(construct_row_said(…) == \"set/new of 1 to 2, open: name\")", None, &[("construct_row_said(…)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(construct_row_said(&ConstructRow { most: None, ..row.clone() })), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "set/new of 1 or more, open: name") { nikaia_std::abort::assertion_failed("assert(construct_row_said(…) == \"set/new of 1 or more, open: name\")", None, &[("construct_row_said(…)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let entry = ConstructEntry { construct: String::from("Try::Sum"), says: ConstructSays::Later { step: 8, rows: vec![construct_is(RowKind::Leave, RowForm::Return, 0, vec![])], section: String::from("Part I 5.1") } };
+    if !(constructs_marked(&entry)) { nikaia_std::abort::assertion_failed("assert(constructs_marked(entry))", None, &[]) };
+    match (&(construct_said(&entry.says)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "not covered, step 8") { nikaia_std::abort::assertion_failed("assert(construct_said(entry.says) == \"not covered, step 8\")", None, &[("construct_said(entry.says)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let table = vec![entry];
+    match ((construct_row_of(&table, "Try::Sum", 0).kind), ) { (__nikaia_left, ) => if !(__nikaia_left == RowKind::Block) { nikaia_std::abort::assertion_failed("assert(construct_row_of(table, \"Try::Sum\", 0).kind == RowKind::Block)", None, &[("construct_row_of(table, \"Try::Sum\", 0).kind", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("RowKind::Block", (&&nikaia_std::abort::Operand(&(RowKind::Block))).shown()), ]) } };
+    let plan = construct_plan_of(0, (&table[0]), 0);
+    match ((nikaia_std::index::or(plan.as_ref().map(|__nikaia_it| &__nikaia_it.writes).as_ref().map(|__nikaia_it| &__nikaia_it.kind), || RowKind::Set)), ) { (__nikaia_left, ) => if !(__nikaia_left == RowKind::Leave) { nikaia_std::abort::assertion_failed("assert((plan?.writes?.kind ?? RowKind::Set) == RowKind::Leave)", None, &[("plan?.writes?.kind ?? RowKind::Set", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("RowKind::Leave", (&&nikaia_std::abort::Operand(&(RowKind::Leave))).shown()), ]) } };
+    match (&(construct_plan_of(0, (&table[0]), 1)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(construct_plan_of(0, table[0], 1) == null)", None, &[("construct_plan_of(0, table[0], 1)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let known: Vec<String> = vec![String::from("Try::Sum")];
+    match (&(constructs_fault(&table, &known, &rows_passes())), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(constructs_fault(table, known, rows_passes()) == null)", None, &[("constructs_fault(table, known, rows_passes())", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let wrong = vec![ConstructEntry { construct: String::from("Try::Sum"), says: ConstructSays::Rows { rows: vec![construct_is(RowKind::Make, RowForm::Return, 0, vec![])], section: String::from("Part I 5.1") } }];
+    match (&(nikaia_std::index::or(constructs_fault(&wrong, &known, &rows_passes()), || "".into())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "the entry of `Try::Sum` has a `make` of the form `return`, which is none") { nikaia_std::abort::assertion_failed("assert((constructs_fault(wrong, known, rows_passes()) ?? \"\") == \"the entry of `Try::Sum` has a `make` of the form `return`, which is none\")", None, &[("constructs_fault(wrong, known, rows_passes()) ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
@@ -352,6 +431,7 @@ pub(crate) fn construct_table_nikaia_tests() -> Vec<(&'static str, fn() -> Resul
         ("construct_table::a_row_is_written_through_its_entry_with_the_parts_the_entry_says", __nikaia_test_0_to_its_end),
         ("construct_table::a_table_with_a_construct_missing_a_stranger_or_a_hole_is_refused", __nikaia_test_1),
         ("construct_table::an_entry_is_shown_in_one_line", __nikaia_test_2),
+        ("construct_table::rows_that_are_known_and_not_written_yet_are_a_block_to_the_parser", __nikaia_test_3),
     ]
 }
 
