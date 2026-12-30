@@ -460,6 +460,22 @@ pub fn sv_sat_xor_bva(
 	sym: i64,
 	plan: SvBvaPlan,
 ) -> SvSat? sync {
+	let mut breaks: Vec[SvBreak] = []
+	if sym > 0 {
+		breaks = sv_sym_breaks(query, sym, 4 * query.atoms.len() + 16)
+	}
+	return sv_sat_xor_broken(query, max_rows, gather, concat, breaks, plan)
+}
+
+/// `sv_sat_xor_bva` with the symmetry breaks `breaks` found before.
+fn sv_sat_xor_broken(
+	query: ref SvQuery,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	breaks: Vec[SvBreak],
+	plan: SvBvaPlan,
+) -> SvSat? sync {
 	let log = sv_log(query) ?? return null
 	let fresh = plan.defs.len().checked_u32() ?? return null
 	let atoms = log.atoms.checked_add(fresh) ?? return null
@@ -474,12 +490,10 @@ pub fn sv_sat_xor_bva(
 		}
 		c += 1
 	}
-	if sym > 0 {
-		for b in sv_sym_breaks(query, sym, 4 * query.atoms.len() + 16) {
-			let id = s.book.log.substitute(b.lits.clone(), b.witness)
-			s.add_input(b.lits, id)
-			s.stats.breaks += 1
-		}
+	for b in breaks {
+		let id = s.book.log.substitute(b.lits.clone(), b.witness.clone())
+		s.add_input(b.lits, id)
+		s.stats.breaks += 1
 	}
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []

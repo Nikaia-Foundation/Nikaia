@@ -1,0 +1,148 @@
+// packages/logic/src/sv_choice.nika
+//
+// **What is done about a CNF before the search, chosen from its profile**
+// (#4731): `sv_choose` reads the clauses as given (`sv_profile.nika`), before
+// variable addition rewrites them, and nothing else of the file. A setting
+// given by hand goes before the choice; the XOR layer is as it is set.
+//
+// * **The multiplier's polynomials** (`sv_miter.nika`, `sv_alg.nika`) where
+//   every clause but one says an AND or OR of two inputs or an XOR of two.
+//   What they do not answer is searched. Our own rule: Tactix has no such
+//   engine.
+// * **Symmetries** (`sv_sym.nika`) where at most `SV_CHOICE_EDGES` literals
+//   are in the clauses, each an edge of the graph, and some share a colour.
+//   A round of the search may spend
+//   `max(SV_CHOICE_WINDOW, SV_CHOICE_WINDOW_VAR * variables)`, all of them
+//   `SV_CHOICE_SYM`. The breaks are taken where the first round has a unit
+//   among them: clauses of two literals alone make the search another one, but
+//   no smaller.
+//
+// The window and the last rule are those of Tactix, commit
+// 5634f677b660829c7864f27ad19108321927e893, MIT licence, Copyright (c) 2026
+// Haoze Wu (`packages/logic/NOTICE`): `structured_root_progress_minimum_ticks`
+// and `structured_root_progress_ticks_per_variable`
+// (`src/policies/default_setting_fields.hpp`, used in `default_policy.cpp`)
+// and `RequireCompoundProgress` (`src/policies/structured_root_strategy.cpp`).
+//
+// Two of its limits are not ours, for one reason: a tick there is a vertex an
+// individualized one changed, here each refinement visits the whole graph.
+//
+// * It takes 1 000 000 edges (`SYMMETRY_GRAPH_EDGE_LIMIT_DEFAULT`,
+//   `src/policies/default_strategy_config.hpp`), where a window of ours would
+//   end after a dozen refinements, before a path to one symmetry is through.
+//   With 200 000 it holds about eighty.
+// * It takes 20 000 000 000 ticks in all; ours is the 100 000 000 that section
+//   7.3 of `docs/solver-research.md` is measured with.
+
+/// The most edges of a graph whose symmetries are looked for.
+comptime SV_CHOICE_EDGES: i64 = 200000
+
+/// The work of a round of the search for symmetries, at least, and per
+/// variable.
+comptime SV_CHOICE_WINDOW: i64 = 16777216
+comptime SV_CHOICE_WINDOW_VAR: i64 = 16
+
+/// The work of the search for symmetries in all.
+comptime SV_CHOICE_SYM: i64 = 100000000
+
+/// What is done before the search.
+struct SvChoice {
+	/// The clauses that break symmetries, and whether they were asked for or
+	/// found, so that the log is kept as one that may hold them.
+	breaks: Vec[SvBreak],
+	sought: bool,
+	/// The answer of the multiplier's polynomials.
+	miter: SvMiterRun,
+	/// The profile and the choice, for the stats line; empty where nothing was
+	/// left to choose.
+	text: String,
+}
+
+impl SvProfile {
+	/// Whether every clause but one says a gate of two inputs.
+	fn is_miter(ref self) -> bool {
+		return self.xors > 0
+			&& self.in_gates == self.clauses - 1
+			&& 3 * self.ands + 4 * self.xors == self.in_gates
+	}
+
+	/// Why no symmetry is looked for, else empty.
+	fn why_no_symmetry(ref self) -> String {
+		if self.literals > SV_CHOICE_EDGES {
+			return f"over {SV_CHOICE_EDGES} edges"
+		}
+		if self.colours == self.occurring {
+			return "each literal has a colour of its own"
+		}
+		return ""
+	}
+
+	fn text(ref self) -> String {
+		let colours = if self.literals > SV_CHOICE_EDGES { "" } else {
+			f", {self.colours} colours of {self.occurring} literals after {self.rounds} rounds"
+		}
+		return f"{self.vars} variables, {self.clauses} clauses of {self.literals} literals, {self.two} of two, {self.three} of three, {self.longest} in the longest, {self.xors} XORs, {self.ands} ANDs, {self.ites} if-then-elses, {self.in_gates} clauses in gates{colours}"
+	}
+}
+
+/// The search for symmetries the profile `p` asks for; what came of it goes
+/// to `text`.
+fn sv_choose_breaks(cnf: ref SvDimacsFile, p: ref SvProfile, mut text: String) -> Vec[SvBreak] {
+	let why = if cnf.inputs.xors.len() > 0 { "the file has XOR lines" } else { p.why_no_symmetry() }
+	if why != "" {
+		text += f"symmetry off ({why})"
+		return []
+	}
+	let by_vars = SV_CHOICE_WINDOW_VAR * p.vars
+	let limits = SvSymLimits {
+		window: if by_vars > SV_CHOICE_WINDOW { by_vars } else { SV_CHOICE_WINDOW },
+		total: SV_CHOICE_SYM,
+		most: 4 * cnf.vars + 16,
+		chosen: true,
+	}
+	let mut spent: i64 = 0
+	let breaks = sv_sym_search(sv_dimacs_query(cnf), limits, spent)
+	if breaks.len() == 0 {
+		text += f"symmetry off (none forces a literal, work {spent})"
+	} else {
+		text += f"symmetry on ({breaks.len()} clauses, work {spent})"
+	}
+	return breaks
+}
+
+/// **What is done about `cnf` before the search.** `sym` is the work the
+/// search for symmetries may spend and `alg` the monomials the polynomials may
+/// write per gate, `0` for neither; below 0 the profile chooses.
+fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64) -> SvChoice {
+	let mut out = SvChoice { breaks: [], sought: sym > 0, miter: sv_miter_none(""), text: "" }
+	if sym < 0 || alg != 0 {
+		let p = sv_profile(cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES)
+		let mut text = f"; profile: {p.text()}; choice: "
+		if alg == 0 {
+			text += "multiplier as set, "
+		} else if cnf.inputs.xors.len() > 0 || !p.is_miter() {
+			text += "multiplier off (the gates are no miter), "
+		} else {
+			let most = if alg < 0 { SV_ALG_MONOS } else { alg }
+			out.miter = sv_miter_run(sv_dimacs_query(cnf), cnf.inputs.clauses, most)
+			if out.miter.answer == "" {
+				text += f"multiplier off ({out.miter.why}), "
+			} else {
+				text += f"multiplier on ({out.miter.width} bits), "
+			}
+		}
+		if out.miter.answer != "" {
+			text += "symmetry off (answered)"
+		} else if sym >= 0 {
+			text += "symmetry as set"
+		} else {
+			out.breaks = sv_choose_breaks(cnf, p, text)
+			out.sought = out.breaks.len() > 0
+		}
+		out.text = if sym < 0 || alg < 0 { text } else { "" }
+	}
+	if sym > 0 && out.miter.answer == "" {
+		out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
+	}
+	return out
+}

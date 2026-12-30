@@ -264,6 +264,7 @@ pub fn sv_dimacs_line_set(
 		SV_SUBST_EFFORT,
 		SV_BACKBONE_EFFORT,
 		SV_CONGR_EFFORT,
+		0,
 		stats,
 	)
 }
@@ -291,8 +292,15 @@ fn sv_dimacs_file_line(
 	subst: i64,
 	backbone: i64,
 	congr: i64,
+	alg: i64,
 	stats: bool,
 ) -> String {
+	// Read before variable addition: the choice is made on the file as given.
+	let choice = sv_choose(cnf, sym, alg)
+	if choice.miter.answer != "" {
+		let told = f"\nstats: by polynomials, {choice.miter.width} bits a factor; log steps {choice.miter.steps.len()}"
+		return choice.miter.answer + (if stats { told + choice.text } else { "" })
+	}
 	let mut query = sv_stream_query([], [])
 	let mut plan = sv_bva_none()
 	if bva > 0 && cnf.vars < SV_BVA_ATOMS {
@@ -301,11 +309,12 @@ fn sv_dimacs_file_line(
 	}
 	// A symmetry break and a definition are steps for the whole checker,
 	// which wants the query beside its log, as `sv_check` does at the end.
-	let rich = sym > 0 || plan.defs.len() > 0
+	let rich = choice.sought || plan.defs.len() > 0
 	let whole = rich || keep == 0
 	query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
 	let mut s = if whole {
-		sv_sat_xor_bva(query, max_rows, gather, concat, sym, plan) ?? return "unknown (overflow)"
+		sv_sat_xor_broken(query, max_rows, gather, concat, choice.breaks, plan)
+			?? return "unknown (overflow)"
 	} else {
 		sv_sat_xor_stream(cnf.inputs, cnf.vars, max_rows, gather, concat, keep)
 			?? return "unknown (overflow)"
@@ -412,6 +421,7 @@ fn sv_dimacs_file_line(
 			out = out
 				+ f"; xor switched off: {g.switched_off} of {s.xor_dense_components()} dense components, {g.checks} checks, {g.hits} propagated or conflicted"
 		}
+		out = out + choice.text
 	}
 	return out
 }

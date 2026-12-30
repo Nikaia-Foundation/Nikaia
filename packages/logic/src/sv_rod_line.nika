@@ -274,7 +274,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N,sweep=N,subst=N,backbone=N,congr=N]`
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N,sweep=N,subst=N,backbone=N,congr=N,choose=N,alg=N]`
 /// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
 /// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
@@ -282,8 +282,10 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// eliminated, within `budget` conflicts (10 000 000) and a proof log of
 /// at most `steps` steps (none; `unknown (steps)` past it, #4085;
 /// `rows=0` is the plain CDCL search), learned clauses minimized unless
-/// `minimize=0` (#4436), symmetries broken within `sym` work (none,
-/// #4448), products of clauses replaced by fresh atoms within `bva` work
+/// `minimize=0` (#4436), symmetries broken within `sym` work (#4448), a
+/// multiplier's miter proved by polynomials of at most `alg` monomials a gate
+/// (#4449), neither unless given or, with `choose=1`, called for by the
+/// clauses (`sv_choice.nika`, #4731), products of clauses replaced by fresh atoms within `bva` work
 /// (`SV_BVA_WORK`; `0`: none, #4447), variables eliminated between restarts unless `elim=0`,
 /// and by their gate definitions unless `elim=1` (#4435), and the local
 /// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496),
@@ -309,7 +311,11 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut concat: i64 = 12
 	let mut steps: i64 = 0
 	let mut minimize = true
-	let mut sym: i64 = 0
+	// Off: symmetry breaks cost a satisfiable file of the usual sample its
+	// answer (`edge-matching/64cb3656`: 41 s without them, none in 400 s with).
+	let mut choose = false
+	let mut sym: i64 = -1
+	let mut alg: i64 = -1
 	let mut bva = SV_BVA_WORK
 	let mut elim: i64 = 2
 	let mut walk: i64 = 0
@@ -340,8 +346,12 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				steps = value
 			} else if name == "minimize" {
 				minimize = value != 0
+			} else if name == "choose" {
+				choose = value != 0
 			} else if name == "sym" {
 				sym = value
+			} else if name == "alg" {
+				alg = value
 			} else if name == "bva" {
 				bva = value
 			} else if name == "elim" {
@@ -370,6 +380,10 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				return f"unknown (settings {settings})"
 			}
 		}
+	}
+	if !choose {
+		sym = if sym < 0 { 0 } else { sym }
+		alg = if alg < 0 { 0 } else { alg }
 	}
 	let mut expect: String = ""
 	for raw in source.lines() {
@@ -404,6 +418,7 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		subst,
 		backbone,
 		congr,
+		alg,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")

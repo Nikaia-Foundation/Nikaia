@@ -1,0 +1,648 @@
+// packages/logic/src/sv_miter.nika
+//
+// **A multiplier's miter read from a CNF** (#4731): `sv_alg.nika` proves two
+// circuits over the same inputs to be the same product, given the circuits.
+// Here they are read from the clauses of a file, whatever the numbers of its
+// variables and the order of its clauses. The file has to be such a miter
+// as a whole, else it is none:
+//
+// * Every clause but one belongs to a gate of two inputs: an AND, an OR or an
+//   XOR (`sv_profile` counts them before anything is read). The one left names
+//   XORs of a bit of each circuit.
+// * **Directions.** An AND's clauses say which variable is its output, an
+//   XOR's do not. The inputs are the variables no AND makes and no XOR has.
+//   From them on, a gate whose inputs are known makes its output known, and of
+//   an XOR the third variable is the output once two are known. That is right
+//   in every circuit: were the output among the two, another gate would have
+//   made it known.
+// * **Sides.** The two circuits share the inputs and may share the products of
+//   two of them, so the gates above these fall apart in two.
+// * **Weights.** Bit `k` of a product is the first that depends on bit `k` of
+//   either factor, so the outputs are ordered by how many inputs they depend
+//   on, the upper ones, which depend on all, by how many gates they do. The
+//   factors are told apart by the products: a bit is joined with the other
+//   factor's bits only.
+//
+// Nothing of this is relied on: the proof is checked against the file's
+// clauses, and a model is.
+//
+// `sv_congr_gates.nika` reads gates too, from the search's own clauses, which
+// variable addition has changed and with binary clauses it derives on the way.
+// The proof here needs the ids of the clauses as given, so the ANDs come from
+// `SvGateReader` (`sv_profile.nika`) and the XORs from `sv_xor_gather`.
+
+use std::bigint
+
+/// A gate of the file: `kind`, `a` and `b` as in `SvGate`, the variable `out`
+/// it makes, and its clauses in the order of `sv_gate_clauses`. An XOR whose
+/// output is not known has its first variable in `out`.
+struct SvMiterGate {
+	kind: u32,
+	out: u32,
+	a: u32,
+	b: u32,
+	ids: Vec[u32],
+	/// Of its variables, those not known yet.
+	open: i64,
+}
+
+/// The miter: its circuit, the atoms the inputs first, then each gate's.
+struct SvMiter {
+	/// Why the file is none, else empty.
+	why: String,
+	circuit: SvCircuit,
+	/// Per atom of `circuit` its variable of the file, and the other way.
+	names: Vec[u32],
+	at: Vec[u32],
+	/// Per gate its clauses.
+	ids: Vec[Vec[u32]],
+	/// The factors and the two products as literals of `circuit`, the lowest
+	/// bit first, and per bit the gate that compares.
+	xs: Vec[u32],
+	ys: Vec[u32],
+	left: Vec[u32],
+	right: Vec[u32],
+	diffs: Vec[i64],
+	/// The clause that a bit differs.
+	differ: u32,
+}
+
+/// What the polynomials say of a file: `unsat` with its proof, `sat` with a
+/// value per variable, or neither and why.
+struct SvMiterRun {
+	answer: String,
+	why: String,
+	width: i64,
+	steps: SvSteps,
+	model: Vec[bool],
+}
+
+fn sv_miter_none(why: String) -> SvMiterRun {
+	return SvMiterRun { answer: "", why: why, width: 0, steps: sv_steps(), model: [] }
+}
+
+fn sv_miter_not(why: String) -> SvMiter {
+	return SvMiter {
+		why: why,
+		circuit: sv_circuit(0),
+		names: [],
+		at: [],
+		ids: [],
+		xs: [],
+		ys: [],
+		left: [],
+		right: [],
+		diffs: [],
+		differ: 0,
+	}
+}
+
+/// The gates of `clauses`, and the last clause that is in none.
+fn sv_miter_gates(clauses: ref SvClauses, vars: i64) -> (Vec[SvMiterGate], u32) {
+	let mut gates: Vec[SvMiterGate] = []
+	let mut reader = sv_gate_reader(clauses, vars, true)
+	reader.read_ands(clauses)
+	for p in reader.pairs {
+		// `-o` as the AND of `-a` and `-b` is `o = a | b`.
+		let turn = p.out & 1
+		gates.push(SvMiterGate {
+			kind: 2 * turn,
+			out: p.out >> 1,
+			a: p.a ^ turn,
+			b: p.b ^ turn,
+			ids: [p.first, p.second, p.long],
+			open: 2,
+		})
+	}
+	for g in sv_xor_gather(clauses, SV_PROFILE_XOR) {
+		if g.vars.len() == 3 && g.clauses.len() == 4 {
+			let odd: u32 = if g.odd { 1 } else { 0 }
+			for c in g.clauses {
+				reader.used[c as i64] = true
+			}
+			gates.push(SvMiterGate {
+				kind: 1,
+				out: g.vars[0],
+				a: 2 * g.vars[1],
+				b: 2 * g.vars[2] + odd,
+				ids: g.clauses.clone(),
+				open: 3,
+			})
+		}
+	}
+	let mut rest: u32 = 0
+	for c in 0..<clauses.len() {
+		if !reader.used[c] {
+			rest = c as u32
+		}
+	}
+	return (gates, rest)
+}
+
+impl SvMiterGate {
+	/// Makes `out` the output of this XOR, its clauses in order.
+	fn turn(ref mut self, clauses: ref SvClauses, out: u32) {
+		let odd = self.b & 1
+		if out == (self.a >> 1) {
+			self.a = 2 * self.out
+		} else if out == (self.b >> 1) {
+			self.b = 2 * self.out + odd
+		}
+		self.out = out
+		let mut ids: Vec[u32] = [0, 0, 0, 0]
+		for c in self.ids {
+			let mut made = false
+			let mut one = false
+			for i in 0..<3 {
+				let l = clauses.lit(c as i64, i)
+				if l == 2 * out {
+					made = true
+				}
+				if l == self.a {
+					one = true
+				}
+			}
+			let k = if made { if one { 3 } else { 2 } } else if one { 0 } else { 1 }
+			ids[k] = c
+		}
+		self.ids = ids
+	}
+}
+
+/// The gates in an order in which each is after those it reads, the XORs
+/// turned to their outputs; `inputs` are the variables known at first. Fewer
+/// than all where that does not work out.
+fn sv_miter_order(
+	clauses: ref SvClauses,
+	mut gates: Vec[SvMiterGate],
+	inputs: ref Vec[u32],
+	vars: i64,
+) -> Vec[i64] {
+	let mut readers: Vec[Vec[i64]] = []
+	let mut made: Vec[bool] = []
+	let mut known: Vec[bool] = []
+	for _ in 0..<vars {
+		readers.push([])
+		made.push(false)
+		known.push(false)
+	}
+	for i in 0..<gates.len() {
+		let g = ref gates[i]
+		readers[(g.a >> 1) as i64].push(i)
+		readers[(g.b >> 1) as i64].push(i)
+		if g.kind == 1 {
+			readers[g.out as i64].push(i)
+		} else if made[g.out as i64] {
+			return []
+		} else {
+			made[g.out as i64] = true
+		}
+	}
+	let mut queue: Vec[u32] = []
+	for v in inputs {
+		known[v as i64] = true
+		queue.push(v)
+	}
+	let mut order: Vec[i64] = []
+	let mut at = 0
+	while at < queue.len() {
+		let v = queue[at]
+		at += 1
+		for i in readers[v as i64] {
+			gates[i].open -= 1
+			let is_xor = gates[i].kind == 1
+			if gates[i].open != (if is_xor { 1 } else { 0 }) {
+				continue
+			}
+			let mut out = gates[i].out
+			if is_xor {
+				for o in [gates[i].a >> 1, gates[i].b >> 1] {
+					if known[out as i64] {
+						out = o
+					}
+				}
+				if made[out as i64] {
+					return []
+				}
+				made[out as i64] = true
+				gates[i].turn(clauses, out)
+			}
+			if known[out as i64] {
+				return []
+			}
+			known[out as i64] = true
+			queue.push(out)
+			order.push(i)
+		}
+	}
+	return order
+}
+
+/// The variables that are in a clause, that no AND makes and no XOR has.
+fn sv_miter_inputs(clauses: ref SvClauses, gates: ref Vec[SvMiterGate], vars: i64) -> Vec[u32] {
+	let mut free: Vec[bool] = []
+	for _ in 0..<vars {
+		free.push(false)
+	}
+	for l in clauses.words {
+		free[(l >> 1) as i64] = true
+	}
+	for g in gates {
+		free[g.out as i64] = false
+		if g.kind == 1 {
+			free[(g.a >> 1) as i64] = false
+			free[(g.b >> 1) as i64] = false
+		}
+	}
+	let mut out: Vec[u32] = []
+	for v in 0..<vars {
+		if free[v] {
+			out.push(v as u32)
+		}
+	}
+	return out
+}
+
+/// **The miter `clauses` are**, over `vars` variables, of which every clause
+/// but one is known to say a gate.
+fn sv_miter_read(clauses: ref SvClauses, vars: i64) -> SvMiter {
+	let (mut gates, differ) = sv_miter_gates(clauses, vars)
+	let inputs = sv_miter_inputs(clauses, gates, vars)
+	if inputs.len() < 4 || inputs.len() != clauses.size(differ as i64) {
+		return sv_miter_not("not as many inputs as compared bits")
+	}
+	let order = sv_miter_order(clauses, gates, inputs, vars)
+	if order.len() < gates.len() {
+		return sv_miter_not("the gates are no circuit over its inputs")
+	}
+	let mut first = sv_miter_named(gates, inputs, order, differ, vars)
+	first.why = first.compared(clauses, inputs.len())
+	if first.why != "" {
+		return first
+	}
+	let mut m = sv_miter_named(gates, inputs, first.columns(inputs.len(), order), differ, vars)
+	m.why = m.compared(clauses, inputs.len())
+	if m.why == "" {
+		m.why = m.factors(inputs.len())
+	}
+	return m
+}
+
+/// The circuit of `inputs` and then `gates` in the order `order`, nothing
+/// known of its sides.
+fn sv_miter_named(
+	gates: ref Vec[SvMiterGate],
+	inputs: ref Vec[u32],
+	order: ref Vec[i64],
+	differ: u32,
+	vars: i64,
+) -> SvMiter {
+	let mut m = sv_miter_not("")
+	m.differ = differ
+	for _ in 0..<vars {
+		m.at.push(0)
+	}
+	for v in inputs {
+		m.at[v as i64] = m.names.len() as u32
+		m.names.push(v)
+	}
+	for i in order {
+		let g = ref gates[i]
+		let out = m.names.len() as u32
+		m.at[g.out as i64] = out
+		m.names.push(g.out)
+		m.circuit.gates.push(SvGate {
+			out: out,
+			a: 2 * m.at[(g.a >> 1) as i64] + (g.a & 1),
+			b: 2 * m.at[(g.b >> 1) as i64] + (g.b & 1),
+			kind: g.kind,
+		})
+		m.ids.push(g.ids.clone())
+	}
+	m.circuit.atoms = m.names.len() as u32
+	return m
+}
+
+impl SvMiter {
+	/// Whether gate `i` is the product of two of the `n` inputs.
+	fn is_product(ref self, i: i64, n: i64) -> bool {
+		let g = ref self.circuit.gates[i]
+		return g.kind == 0 && (g.a >> 1) as i64 < n && (g.b >> 1) as i64 < n
+	}
+
+	/// Reads the bits compared and tells the sides apart; why not, else
+	/// empty.
+	fn compared(ref mut self, clauses: ref SvClauses, n: i64) -> String {
+		let mut compares: Vec[bool] = []
+		for _ in self.circuit.gates {
+			compares.push(false)
+		}
+		for k in 0..<n {
+			let l = clauses.lit(self.differ as i64, k)
+			let i = self.at[(l >> 1) as i64] as i64 - n
+			if (l & 1) == 1 || i < 0 {
+				return "a compared bit is no gate"
+			}
+			let g = self.circuit.gates[i]
+			if g.kind != 1 || (g.b & 1) == 1 || (g.a >> 1) as i64 < n || (g.b >> 1) as i64 < n {
+				return "a compared bit is no XOR of two gates"
+			}
+			compares[i] = true
+			self.diffs.push(i)
+			self.left.push(g.a)
+			self.right.push(g.b)
+		}
+		let mut side: Vec[i64] = []
+		for a in 0..<self.names.len() {
+			side.push(a)
+		}
+		for i in 0..<self.circuit.gates.len() {
+			if compares[i] || self.is_product(i, n) {
+				continue
+			}
+			let g = self.circuit.gates[i]
+			for l in [g.a, g.b] {
+				let a = (l >> 1) as i64
+				if a >= n && !self.is_product(a - n, n) {
+					let x = sv_sym_root(side, a)
+					side[x] = sv_sym_root(side, g.out as i64)
+				}
+			}
+		}
+		let order = self.bits(n)
+		self.pick(order)
+		// The highest bit, the last carry, is above the most of its circuit.
+		let l = sv_sym_root(side, (self.left[n - 1] >> 1) as i64)
+		let r = sv_sym_root(side, (self.right[n - 1] >> 1) as i64)
+		for k in 0..<n {
+			let a = self.left[k]
+			let b = self.right[k]
+			if sv_sym_root(side, (a >> 1) as i64) == r || sv_sym_root(side, (b >> 1) as i64) == l {
+				self.left[k] = b
+				self.right[k] = a
+			}
+		}
+		return ""
+	}
+
+	/// `order`, the order of this circuit's gates, made one of columns: the
+	/// gates below the lowest compared bit first, then what the next bit adds,
+	/// each gate straight after the ones it alone reads. Reduced from its end,
+	/// a sum bit then meets the carry of its own adder at once and their
+	/// products cancel; in an order by depth they multiply over the rows.
+	fn columns(ref self, n: i64, order: ref Vec[i64]) -> Vec[i64] {
+		let mut done: Vec[bool] = []
+		for a in 0..<self.names.len() {
+			done.push(a < n)
+		}
+		let mut out: Vec[i64] = []
+		for d in self.diffs {
+			let mut stack: Vec[i64] = [d + n]
+			while stack.len() > 0 {
+				let a = stack[stack.len() - 1]
+				let before = stack.len()
+				if !done[a] {
+					let g = self.circuit.gates[a - n]
+					for l in [g.a, g.b] {
+						if !done[(l >> 1) as i64] {
+							stack.push((l >> 1) as i64)
+						}
+					}
+				}
+				if stack.len() == before {
+					stack.pop()
+					if !done[a] {
+						done[a] = true
+						out.push(order[a - n])
+					}
+				}
+			}
+		}
+		for i in 0..<order.len() {
+			if !done[i + n] {
+				out.push(order[i])
+			}
+		}
+		return out
+	}
+
+	/// The compared bits in the order `order`.
+	fn pick(ref mut self, order: ref Vec[i64]) {
+		let left = self.left.clone()
+		let right = self.right.clone()
+		let diffs = self.diffs.clone()
+		for k in 0..<order.len() {
+			self.left[k] = left[order[k]]
+			self.right[k] = right[order[k]]
+			self.diffs[k] = diffs[order[k]]
+		}
+	}
+
+	/// The inputs and the number of the gates below atom `top`; `seen` marks
+	/// the atoms with `stamp`.
+	fn below(ref self, top: i64, n: i64, stamp: i64, mut seen: Vec[i64]) -> (Vec[i64], i64) {
+		let mut inputs: Vec[i64] = []
+		let mut gates: i64 = 0
+		let mut stack: Vec[i64] = [top]
+		seen[top] = stamp
+		while stack.len() > 0 {
+			let a = stack.pop() ?? break
+			if a < n {
+				inputs.push(a)
+				continue
+			}
+			gates += 1
+			let g = self.circuit.gates[a - n]
+			for l in [g.a, g.b] {
+				let b = (l >> 1) as i64
+				if seen[b] != stamp {
+					seen[b] = stamp
+					stack.push(b)
+				}
+			}
+		}
+		return (inputs, gates)
+	}
+
+	/// The compared bits, the lowest first.
+	fn bits(ref self, n: i64) -> Vec[i64] {
+		let mut seen: Vec[i64] = []
+		for _ in self.names {
+			seen.push(-1)
+		}
+		let mut keys: Vec[(i64, i64, i64)] = []
+		for k in 0..<self.left.len() {
+			let (inputs, gates) = self.below((self.left[k] >> 1) as i64, n, k, seen)
+			keys.push((inputs.len(), gates, k))
+		}
+		keys.sort()
+		let mut out: Vec[i64] = []
+		for (_, _, k) in keys {
+			out.push(k)
+		}
+		return out
+	}
+
+	/// The factor of each of the `n` inputs, 0 or 1, by the products; empty
+	/// where a factor's bits are multiplied with each other.
+	fn sides(ref self, n: i64) -> Vec[i64] {
+		let mut joined: Vec[Vec[i64]] = []
+		let mut factor: Vec[i64] = []
+		for _ in 0..<n {
+			joined.push([])
+			factor.push(-1)
+		}
+		for i in 0..<self.circuit.gates.len() {
+			if self.is_product(i, n) {
+				let a = (self.circuit.gates[i].a >> 1) as i64
+				let b = (self.circuit.gates[i].b >> 1) as i64
+				joined[a].push(b)
+				joined[b].push(a)
+			}
+		}
+		let mut queue: Vec[i64] = [0]
+		factor[0] = 0
+		let mut at = 0
+		while at < queue.len() {
+			let a = queue[at]
+			at += 1
+			for b in joined[a] {
+				if factor[b] < 0 {
+					factor[b] = 1 - factor[a]
+					queue.push(b)
+				} else if factor[b] == factor[a] {
+					return []
+				}
+			}
+		}
+		return factor
+	}
+
+	/// Reads the factors, the lowest bit first; why not, else empty.
+	fn factors(ref mut self, n: i64) -> String {
+		let factor = self.sides(n)
+		if factor.len() == 0 {
+			return "its inputs are not two factors"
+		}
+		let mut seen: Vec[i64] = []
+		for _ in self.names {
+			seen.push(-1)
+		}
+		let mut had: Vec[bool] = []
+		for _ in 0..<n {
+			had.push(false)
+		}
+		for k in 0..<n / 2 {
+			let (inputs, _) = self.below((self.left[k] >> 1) as i64, n, k, seen)
+			for a in inputs {
+				if !had[a] {
+					had[a] = true
+					if factor[a] == 0 {
+						self.xs.push(2 * (a as u32))
+					} else {
+						self.ys.push(2 * (a as u32))
+					}
+				}
+			}
+			if self.xs.len() != k + 1 || self.ys.len() != k + 1 {
+				return "a compared bit adds no bit of each factor"
+			}
+		}
+		return ""
+	}
+
+	/// `p` over the variables of the file.
+	fn named(ref self, p: ref SvPoly) -> SvPoly {
+		let mut monos: Vec[Vec[u32]] = []
+		for m in p.monos {
+			let mut mono: Vec[u32] = []
+			for a in m {
+				mono.push(self.names[a as i64])
+			}
+			monos.push(mono)
+		}
+		return sv_poly_of(monos, p.coefs)
+	}
+
+	/// The literals `ls` over the variables of the file.
+	fn named_lits(ref self, ls: ref Vec[u32]) -> Vec[u32] {
+		let mut out: Vec[u32] = []
+		for l in ls {
+			out.push(2 * self.names[(l >> 1) as i64] + (l & 1))
+		}
+		return out
+	}
+
+	/// What the proof speaks of, over the variables of the file.
+	fn told(ref self) -> SvAlgNames {
+		let mut gates: Vec[SvGate] = []
+		for g in self.circuit.gates {
+			let ls = self.named_lits([2 * g.out, g.a, g.b])
+			gates.push(SvGate { out: ls[0] >> 1, a: ls[1], b: ls[2], kind: g.kind })
+		}
+		return SvAlgNames {
+			gates: gates,
+			ids: self.ids.clone(),
+			left: self.named_lits(self.left),
+			right: self.named_lits(self.right),
+			diffs: self.diffs.clone(),
+			differ: self.differ,
+		}
+	}
+
+	/// The cofactors `used` over the variables of the file.
+	fn told_all(ref self, used: ref Vec[(i64, SvPoly)]) -> Vec[(i64, SvPoly)] {
+		let mut out: Vec[(i64, SvPoly)] = []
+		for (i, q) in used {
+			out.push((i, self.named(q)))
+		}
+		return out
+	}
+
+	/// The model of `query` that the remainder `rest` gives.
+	fn refuted(ref self, query: ref SvQuery, rest: ref SvPoly) -> SvMiterRun {
+		let values = sv_alg_model(self.circuit, rest)
+		let mut model: Vec[bool] = []
+		for _ in query.atoms {
+			model.push(false)
+		}
+		for a in 0..<self.names.len() {
+			model[self.names[a] as i64] = values[a]
+		}
+		if !sv_alg_holds(query.clauses, model) {
+			return sv_miter_none("the remainder's input makes both circuits agree")
+		}
+		return SvMiterRun {
+			answer: "sat",
+			why: "",
+			width: self.xs.len(),
+			steps: sv_steps(),
+			model: model,
+		}
+	}
+}
+
+/// **The answer of the polynomials** on `query`, the clauses `clauses`: every
+/// clause but one is known to say a gate. `most` is the monomials a gate that
+/// the reduction may write, over all gates.
+fn sv_miter_run(query: ref SvQuery, clauses: ref SvClauses, most: i64) -> SvMiterRun {
+	let m = sv_miter_read(clauses, query.atoms.len())
+	if m.why != "" {
+		return sv_miter_none(m.why.clone())
+	}
+	let mut used: Vec[Vec[(i64, SvPoly)]] = []
+	for outs in [m.left.clone(), m.right.clone()] {
+		let (rest, by) = sv_alg_reduce(m.circuit, sv_alg_spec(outs, m.xs, m.ys), most)
+			?? return sv_miter_none("the polynomials grow too large")
+		if rest.monos.len() != 0 {
+			return m.refuted(query, rest)
+		}
+		used.push(m.told_all(by))
+	}
+	let steps = sv_steps_of(sv_alg_steps(m.told(), clauses.len(), used[0], used[1]))
+	let v = sv_check(query, steps)
+	if !v.ok {
+		return sv_miter_none(f"the proof is rejected at step {v.step}: {v.reason}")
+	}
+	return SvMiterRun { answer: "unsat", why: "", width: m.xs.len(), steps: steps, model: [] }
+}

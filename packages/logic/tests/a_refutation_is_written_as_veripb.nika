@@ -6,7 +6,7 @@ use logic
 
 fn show(name: String, source: String, xor: bool, sym: i64) throws {
     println(f"{name}:")
-    let run = logic::sv_cnf_run(source, 100000, xor, sym)
+    let run = logic::sv_cnf_run(source, 100000, xor, sym, 0)
     println(logic::sv_solution_line(run))
     let mut proof = logic::sv_veripb()
     while true {

@@ -17,6 +17,11 @@ the clauses a reduction deletes):
 (src/rules/congruence/congruence.cpp):
   packages/logic/src/sv_congruence.nika
   packages/logic/src/sv_congr_gates.nika
+(src/policies/structured_root_strategy.cpp, src/policies/default_policy.cpp,
+src/policies/default_setting_fields.hpp,
+src/policies/default_strategy_config.hpp: when symmetries are looked for, for
+how long and which breaks are taken):
+  packages/logic/src/sv_choice.nika
 
 MIT License
 

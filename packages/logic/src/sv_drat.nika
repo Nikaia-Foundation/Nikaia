@@ -56,22 +56,38 @@ fn sv_cnf_unknown(why: String) -> SvCnfRun {
 
 /// **Solves the DIMACS CNF `source`** within `budget` conflicts. `xor` lets
 /// the search eliminate the XORs the clauses spell out (`sv_dimacs_line`'s
-/// settings), `sym` is the work it may spend on symmetries (`0`: none);
-/// without both, a refutation is one DRAT can say. A model that breaks a
-/// clause or a log `sv_check` rejects is answered `unknown`, never given out:
-/// one wrong answer disqualifies a solver.
-pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64) -> SvCnfRun sync {
-	let query = match sv_dimacs_read(source) {
-		SvDimacsRead::Query(q) => q,
-		SvDimacsRead::Failed(why) => return sv_cnf_unknown(f"malformed ({why})"),
+/// settings), `sym` is the work it may spend on symmetries and `alg` the
+/// monomials per gate a multiplier's polynomials may write (`0`: none; below
+/// 0 the clauses choose, `sv_choice.nika`). Without the three, a refutation is
+/// one DRAT can say. A model that breaks a clause or a log `sv_check` rejects
+/// is answered `unknown`, never given out: one wrong answer disqualifies a
+/// solver.
+pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64, alg: i64) -> SvCnfRun sync {
+	let cnf = match sv_dimacs_parse(source) {
+		SvDimacsParsed::File(c) => c,
+		SvDimacsParsed::Failed(why) => return sv_cnf_unknown(f"malformed ({why})"),
 	}
-	if query.xors.len() > 0 {
+	if cnf.inputs.xors.len() > 0 {
 		return sv_cnf_unknown("an XOR line is no clause of a CNF")
+	}
+	let query = sv_dimacs_query(cnf)
+	let choice = sv_choose(cnf, sym, alg)
+	if choice.miter.answer != "" {
+		return SvCnfRun {
+			answer: choice.miter.answer.clone(),
+			why: "",
+			model: choice.miter.model,
+			conflicts: 0,
+			rounds: 0,
+			eliminated: 0,
+			query: query,
+			steps: choice.miter.steps,
+		}
 	}
 	let rows: i64 = if xor { 300 } else { 0 }
 	let gather: i64 = if xor { 5 } else { 0 }
 	let concat: i64 = if xor { 12 } else { 0 }
-	let mut s = sv_sat_xor_sym(query, rows, gather, concat, sym)
+	let mut s = sv_sat_xor_broken(query, rows, gather, concat, choice.breaks, sv_bva_none())
 		?? return sv_cnf_unknown("overflow")
 	return match s.solve(budget) {
 		SvSatAnswer::Sat => {
