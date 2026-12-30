@@ -35,6 +35,9 @@ pub enum ConstructSays {
 	/// Not covered: its rows are known, and the parser writes them in the step
 	/// `step` of #6155.
 	Later { step: i64, rows: Vec[ConstructRow], section: String },
+	/// It writes no row of its own: its rows are those of the construct it
+	/// holds, one of the entries `by::…`.
+	Held { by: String, section: String },
 	/// Its rows, numbered from 0, and the section of the specification they
 	/// follow from. A construct writes one of them or several, as the entry's
 	/// comment says.
@@ -74,6 +77,83 @@ fn construct_is(
 	}
 }
 
+/// A name that is used, alone or behind its package. One that a build-time
+/// value has stands for that value.
+fn constructs_name() -> Vec[ConstructRow] sync {
+	return [
+		construct_is(
+			RowKind::Use,
+			RowForm::Plain,
+			0,
+			[RowCell::Name, RowCell::Type, RowCell::How],
+		) with {
+			may: [RowCell::ReadAs, RowCell::Built],
+		},
+	]
+}
+
+/// The use of a place that the construct itself has set.
+fn constructs_use() -> ConstructRow sync {
+	return construct_is(
+		RowKind::Use,
+		RowForm::Plain,
+		0,
+		[RowCell::Name, RowCell::Type, RowCell::How],
+	)
+}
+
+/// A part of the place before it, by its name or its number.
+fn constructs_part() -> ConstructRow sync {
+	return construct_is(RowKind::Use, RowForm::Field, 1, [RowCell::Type, RowCell::How])
+}
+
+/// Whether the value before it is there, and is not `null`.
+fn constructs_there() -> ConstructRow sync {
+	return construct_is(RowKind::Call, RowForm::Plain, 1, [RowCell::Callee, RowCell::Type])
+}
+
+/// A way out, with the value it takes along.
+fn constructs_exit(form: RowForm, parts: i64, most: i64) -> Vec[ConstructRow] sync {
+	return [construct_is(RowKind::Leave, form, parts, []) with { most: most }]
+}
+
+/// **A pattern is one part, that says yes or no**, and writes what it asks and
+/// what it names in the order it is written. `Full(a, _)` and `Full { x: a }`
+/// are row 4, tests. Where there is a path, row 0, the use of the value, and
+/// row 1, whether it is that variant, come first. Then for each part row 0,
+/// row 2, the part by its number or name, and what names it: row 1 of
+/// `MatchPattern::Path` for a name; for a pattern row 3, a place without a
+/// text, and the pattern's own rows, which ask that place. `_` and `..` are
+/// `MatchPattern::Otherwise` and `MatchPattern::Rest` alone.
+fn constructs_taken_apart() -> Vec[ConstructRow] sync {
+	return [
+		constructs_use(),
+		construct_is(RowKind::Call, RowForm::Plain, 1, [RowCell::Callee, RowCell::Type]),
+		constructs_part(),
+		construct_is(RowKind::Set, RowForm::Pattern, 1, [RowCell::Name]),
+		construct_is(RowKind::Block, RowForm::Tests, 0, []) with { most: null },
+	]
+}
+
+/// An operator is a call of its `parts` operands, with the operator as its text.
+fn constructs_operator(parts: i64) -> Vec[ConstructRow] sync {
+	return [
+		construct_is(RowKind::Call, RowForm::Plain, parts, [RowCell::Callee, RowCell::Type]),
+	]
+}
+
+/// `and` and `or`, whose right side may not run: a branch (row 3) of the left
+/// side and two blocks (row 1) that each give a value (row 0). For `a and b`
+/// they are `b` and `false` (row 2), for `a or b` they are `true` and `b`.
+fn constructs_may_skip() -> Vec[ConstructRow] sync {
+	return [
+		construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+		construct_is(RowKind::Block, RowForm::Plain, 1, []),
+		construct_is(RowKind::Make, RowForm::Truth, 0, [RowCell::Type]),
+		construct_is(RowKind::Branch, RowForm::Plain, 3, [RowCell::Name, RowCell::Type]),
+	]
+}
+
 /// One row of an entry, for the tests that write bodies by their constructs.
 pub struct ConstructPlan {
 	pub writes: ConstructWrites,
@@ -94,92 +174,861 @@ pub struct ConstructWrites {
 /// **The constructs of a body.** A row holds the number of its entry here.
 pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 	return [
-		ConstructEntry { construct: "Stmt::Let", says: ConstructSays::Step(8) },
+		// Row 0 is `let`, row 1 `let mut`, row 2 `immutable`: the written type, if
+		// there is one, then the value. `let (a, b) = pair()` is row 0 without a text
+		// for the whole value, then for each name row 3, the use of that value, row 4,
+		// its part by its number, and the name's own row 0 or 1; `_` writes none.
+		// `let _ = e` is row 5, a block: what `e` made ends with the line.
+		ConstructEntry {
+			construct: "Stmt::Let",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]) with { most: 2 },
+					construct_is(RowKind::Set, RowForm::Changing, 1, [RowCell::Name]) with {
+						most: 2
+					},
+					construct_is(RowKind::Set, RowForm::Fixed, 1, [RowCell::Name]) with { most: 2 },
+					constructs_use(),
+					constructs_part(),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []),
+				],
+				section: "Part I 2.1",
+			},
+		},
 		ConstructEntry { construct: "Stmt::Comptime", says: ConstructSays::Step(12) },
-		ConstructEntry { construct: "Stmt::Assign", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Stmt::For", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Stmt::While", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Stmt::Return", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Stmt::Break", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Stmt::Continue", says: ConstructSays::Step(9) },
+		// Row 0 is `=`, row 1 `+=` and its like, with the operator as its text: the
+		// target, then the value. A write to a map is read as the call it means.
+		// `(a, b) = pair()` is row 2 without a text for the right side, then for each
+		// position row 3, the use of that value, row 4, its part, and row 0.
+		ConstructEntry {
+			construct: "Stmt::Assign",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Set, RowForm::Plain, 2, []) with {
+						may: [RowCell::ReadAs]
+					},
+					construct_is(RowKind::Set, RowForm::Plain, 2, [RowCell::Callee]),
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					constructs_use(),
+					constructs_part(),
+				],
+				section: "Part I 2.1",
+			},
+		},
+		// `for x in list { … }`: row 0, `iter` of what is written behind `in`, is row 1,
+		// a place without a text; then row 10, the loop. Its block is row 7 of two
+		// parts: row 1, the answer of row 3, `next` of that place (row 2); and row 9,
+		// which asks whether there is one (row 4). The first block of that branch
+		// (row 7) names the element (row 5 of the answer, row 1, or row 6 for `mut`; a
+		// tuple is taken apart as in `Stmt::Let`) and has the lines of the loop; the
+		// second is row 8, out of the loop.
+		// With a `catch` the answer is row 14: row 11 in a block (row 7), and the
+		// handler, a block whose first line is `error` (row 12 in row 1) and whose last
+		// is row 13, filled in with whether the loop reads on or ends. A handler with
+		// arms is a `match` of the error, and each of its arms ends with row 13.
+		ConstructEntry {
+			construct: "Stmt::For",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						1,
+						[RowCell::Callee, RowCell::Type, RowCell::Fails, RowCell::Pauses],
+					),
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					constructs_use(),
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						1,
+						[RowCell::Callee, RowCell::Type, RowCell::Fails, RowCell::Pauses],
+					),
+					constructs_there(),
+					constructs_part(),
+					construct_is(RowKind::Set, RowForm::Changing, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 0, []) with { most: null },
+					construct_is(RowKind::Leave, RowForm::Break, 0, []),
+					construct_is(RowKind::Branch, RowForm::Plain, 3, []),
+					construct_is(RowKind::Loop, RowForm::Plain, 1, [RowCell::Turn]),
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(RowKind::Make, RowForm::Caught, 0, [RowCell::Type]),
+					construct_is(RowKind::Block, RowForm::Plain, 0, [RowCell::FilledIn]),
+					construct_is(
+						RowKind::Branch,
+						RowForm::Failure,
+						2,
+						[RowCell::Name, RowCell::Type],
+					),
+				],
+				section: "Part I 3.3",
+			},
+		},
+		// Row 5 is the loop; its block (row 4) is a branch (row 3) of the condition, the
+		// lines of the loop (row 0), and a block (row 2) that leaves it (row 1).
+		ConstructEntry {
+			construct: "Stmt::While",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Block, RowForm::Plain, 0, []) with { most: null },
+					construct_is(RowKind::Leave, RowForm::Break, 0, []),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []),
+					construct_is(RowKind::Branch, RowForm::Plain, 3, []),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []),
+					construct_is(RowKind::Loop, RowForm::Plain, 1, [RowCell::Turn]),
+				],
+				section: "Part I 3.3",
+			},
+		},
+		ConstructEntry {
+			construct: "Stmt::Return",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_exit(RowForm::Return, 0, 1),
+				section: "Part I 3.1",
+			},
+		},
+		ConstructEntry {
+			construct: "Stmt::Break",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_exit(RowForm::Break, 0, 0),
+				section: "Part I 3.3",
+			},
+		},
+		ConstructEntry {
+			construct: "Stmt::Continue",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_exit(RowForm::Continue, 0, 0),
+				section: "Part I 3.3",
+			},
+		},
 		ConstructEntry { construct: "Stmt::Emit", says: ConstructSays::Step(11) },
-		ConstructEntry { construct: "Stmt::Expr", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::LitInt", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::Match", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Expr::Range", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::Tuple", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::ListLit", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::ListRepeat", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::LitStr", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::LitInterpolated", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::LitChar", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::LitBool", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::LitNull", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::Variable", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::Block", says: ConstructSays::Step(9) },
+		// Row 0 is the last expression of a block, which is the block's value; row 1
+		// is any other: what its line made ends with it.
+		ConstructEntry {
+			construct: "Stmt::Expr",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []),
+				],
+				section: "Part I 3.1",
+			},
+		},
+		// The text has the sign where a `-` stands against the digits.
+		ConstructEntry {
+			construct: "Expr::LitInt",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Number, 0, [RowCell::Type]),
+				],
+				section: "Part I 2.2",
+			},
+		},
+		// Row 5 is the whole: row 0, the value as a place without a text, which the
+		// patterns ask, and row 4, the branch. Each arm is a condition, row 3, the
+		// pattern and then the guard, and a block (row 2) that gives its value (row 1).
+		ConstructEntry {
+			construct: "Expr::Match",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []) with { most: 2 },
+					construct_is(RowKind::Block, RowForm::Tests, 1, []) with { most: 2 },
+					construct_is(RowKind::Branch, RowForm::Plain, 2, []) with { most: null },
+					construct_is(RowKind::Block, RowForm::Plain, 2, [RowCell::Type]) with {
+						may: [RowCell::Name]
+					},
+				],
+				section: "Part I 3.4",
+			},
+		},
+		// The text is `..<` or `..=`; the start, then the end.
+		ConstructEntry {
+			construct: "Expr::Range",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Plain, 2, [RowCell::Type]),
+				],
+				section: "Part I 3.3",
+			},
+		},
+		// The text is `()`, as `RowsTypes` names a tuple.
+		ConstructEntry {
+			construct: "Expr::Tuple",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Plain, 2, [RowCell::Type]) with {
+						most: null
+					},
+				],
+				section: "Part I 4.5",
+			},
+		},
+		// The text is `Vec`; the type says where it is an `Array`.
+		ConstructEntry {
+			construct: "Expr::ListLit",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Plain, 0, [RowCell::Type]) with {
+						most: null
+					},
+				],
+				section: "Part I 4.5",
+			},
+		},
+		// The text is `[;]`: the value, worked out once, then how many copies of it.
+		ConstructEntry {
+			construct: "Expr::ListRepeat",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						2,
+						[RowCell::Callee, RowCell::Type],
+					),
+				],
+				section: "Part I 4.5",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::LitStr",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Text, 0, [RowCell::Type]),
+				],
+				section: "Part I 2.5",
+			},
+		},
+		// The text is `f`; its pieces, in the order they are written.
+		ConstructEntry {
+			construct: "Expr::LitInterpolated",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						0,
+						[RowCell::Callee, RowCell::Type],
+					) with {
+						most: null
+					},
+				],
+				section: "Part I 2.5",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::LitChar",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Scalar, 0, [RowCell::Type]),
+				],
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::LitBool",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Truth, 0, [RowCell::Type]),
+				],
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::LitNull",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Null, 0, [RowCell::Type]),
+				],
+				section: "Part I 2.3",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::Variable",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_name(),
+				section: "Part I 2.1",
+			},
+		},
+		// The value is what row 0 of `Stmt::Expr` in it gives, if it has one.
+		ConstructEntry {
+			construct: "Expr::Block",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Block, RowForm::Plain, 0, [RowCell::Type]) with {
+						most: null,
+						may: [RowCell::Name],
+					},
+				],
+				section: "Part I 3.1",
+			},
+		},
 		ConstructEntry { construct: "Expr::Select", says: ConstructSays::Step(11) },
-		ConstructEntry { construct: "Expr::If", says: ConstructSays::Step(9) },
+		// Row 0 is each of its blocks, row 1 the branch: the condition, then what runs
+		// where it holds, then `else`. An `else if` is a block with that `if` in it.
+		ConstructEntry {
+			construct: "Expr::If",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Block, RowForm::Plain, 0, []) with { most: null },
+					construct_is(RowKind::Branch, RowForm::Plain, 2, [RowCell::Type]) with {
+						most: 3,
+						may: [RowCell::Name],
+					},
+				],
+				section: "Part I 3.2",
+			},
+		},
 		ConstructEntry { construct: "Expr::Call", says: ConstructSays::Step(10) },
 		ConstructEntry { construct: "Expr::Spawn", says: ConstructSays::Step(11) },
 		ConstructEntry { construct: "Expr::Async", says: ConstructSays::Step(11) },
 		ConstructEntry { construct: "Expr::AsyncGroup", says: ConstructSays::Step(11) },
 		ConstructEntry { construct: "Expr::Dsl", says: ConstructSays::Step(12) },
-		ConstructEntry { construct: "Expr::Path", says: ConstructSays::Step(8) },
+		ConstructEntry {
+			construct: "Expr::Path",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_name(),
+				section: "Part I 9.1",
+			},
+		},
 		ConstructEntry { construct: "Expr::MethodCall", says: ConstructSays::Step(10) },
-		ConstructEntry { construct: "Expr::Field", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::StructLit", says: ConstructSays::Step(8) },
+		ConstructEntry {
+			construct: "Expr::Field",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [constructs_part()],
+				section: "Part I 4.1",
+			},
+		},
+		// Row 0 for each field, in the order they are written, then row 1 with the
+		// type's name as its text. A field that is left out is filled in.
+		ConstructEntry {
+			construct: "Expr::StructLit",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Set, RowForm::Part, 1, []),
+					construct_is(RowKind::Make, RowForm::Plain, 0, [RowCell::Type]) with {
+						most: null,
+						may: [RowCell::FilledIn],
+					},
+				],
+				section: "Part I 4.1",
+			},
+		},
 		ConstructEntry { construct: "Expr::With", says: ConstructSays::Step(10) },
 		ConstructEntry { construct: "Expr::Closure", says: ConstructSays::Step(10) },
-		ConstructEntry { construct: "Expr::Unary", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::Binary", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::SafeField", says: ConstructSays::Step(9) },
+		ConstructEntry {
+			construct: "Expr::Unary",
+			says: ConstructSays::Held { by: "UnaryOp", section: "Part I 2.2" },
+		},
+		ConstructEntry {
+			construct: "Expr::Binary",
+			says: ConstructSays::Held { by: "BinaryOp", section: "Part I 2.2" },
+		},
+		// Row 8 is the whole: row 0, the value as a place without a text, and row 7,
+		// which asks (row 2) whether it is there (row 1): a block (row 6) that gives
+		// (row 5) the field (row 3 of row 1), and one that gives `null` (row 4).
+		ConstructEntry {
+			construct: "Expr::SafeField",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					constructs_use(),
+					constructs_there(),
+					constructs_part(),
+					construct_is(RowKind::Make, RowForm::Null, 0, [RowCell::Type]),
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []),
+					construct_is(RowKind::Branch, RowForm::Plain, 3, []),
+					construct_is(RowKind::Block, RowForm::Plain, 2, [RowCell::Name, RowCell::Type]),
+				],
+				section: "Part I 3.5",
+			},
+		},
 		ConstructEntry { construct: "Expr::SafeMethod", says: ConstructSays::Step(10) },
+		// A node that no source can write: `f()?` is refused (Part I 7.1).
 		ConstructEntry { construct: "Expr::Try", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Expr::Throw", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Expr::Return", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Expr::Break", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Expr::Continue", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "Expr::LitFloat", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "Expr::Index", says: ConstructSays::Step(8) },
+		ConstructEntry {
+			construct: "Expr::Throw",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_exit(RowForm::Throw, 1, 1),
+				section: "Part I 7.1",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::Return",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_exit(RowForm::Return, 0, 1),
+				section: "Part I 3.1",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::Break",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_exit(RowForm::Break, 0, 0),
+				section: "Part I 3.3",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::Continue",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_exit(RowForm::Continue, 0, 0),
+				section: "Part I 3.3",
+			},
+		},
+		ConstructEntry {
+			construct: "Expr::LitFloat",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Decimal, 0, [RowCell::Type]),
+				],
+				section: "Part I 2.2",
+			},
+		},
+		// The list, then the index. An index by a range or into a map is read as the
+		// call it means.
+		ConstructEntry {
+			construct: "Expr::Index",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(
+						RowKind::Use,
+						RowForm::Index,
+						2,
+						[RowCell::Type, RowCell::How],
+					) with {
+						may: [RowCell::ReadAs]
+					},
+				],
+				section: "Part I 4.5",
+			},
+		},
 		ConstructEntry { construct: "Expr::TypeArgument", says: ConstructSays::Step(10) },
 		ConstructEntry { construct: "Expr::Cast", says: ConstructSays::Step(10) },
-		ConstructEntry { construct: "Expr::Coalesce", says: ConstructSays::Step(9) },
+		// Row 6 is the whole: row 0, the left side as a place without a text, and row 5,
+		// which asks (row 2) whether it is there (row 1): a block (row 4) that gives
+		// (row 3) that place, and one that gives the right side or jumps.
+		ConstructEntry {
+			construct: "Expr::Coalesce",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					constructs_use(),
+					constructs_there(),
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []),
+					construct_is(RowKind::Branch, RowForm::Plain, 3, []),
+					construct_is(RowKind::Block, RowForm::Plain, 2, [RowCell::Name, RowCell::Type]),
+				],
+				section: "Part I 3.5",
+			},
+		},
 		ConstructEntry { construct: "Expr::Asm", says: ConstructSays::Step(10) },
 		ConstructEntry { construct: "Expr::Unsafe", says: ConstructSays::Step(10) },
-		ConstructEntry { construct: "Expr::TryCatch", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "FPart::Text", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "FPart::Hole", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "UnaryOp::Neg", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "UnaryOp::Not", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "UnaryOp::Ref", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Add", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Sub", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Mul", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Div", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Rem", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Eq", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Ne", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Lt", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Le", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Gt", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Ge", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::And", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Or", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::BitAnd", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::BitOr", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::BitXor", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Shl", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "BinaryOp::Shr", says: ConstructSays::Step(8) },
-		ConstructEntry { construct: "MatchPattern::Otherwise", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::Rest", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::RestNamed", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::List", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::Literal", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::Path", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::Tuple", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::Named", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::Or", says: ConstructSays::Step(9) },
-		ConstructEntry { construct: "MatchPattern::Range", says: ConstructSays::Step(9) },
+		// Row 5 is the branch by a failure: row 1, a block that gives (row 0) the value,
+		// then row 2, the handler, whose first line is `error` (row 3 in row 4).
+		ConstructEntry {
+			construct: "Expr::TryCatch",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []),
+					construct_is(RowKind::Block, RowForm::Plain, 0, []) with { most: null },
+					construct_is(RowKind::Make, RowForm::Caught, 0, [RowCell::Type]),
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					construct_is(RowKind::Branch, RowForm::Failure, 2, [RowCell::Type]) with {
+						may: [RowCell::Name]
+					},
+				],
+				section: "Part I 7.1",
+			},
+		},
+		ConstructEntry {
+			construct: "FPart::Text",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Text, 0, [RowCell::Type]),
+				],
+				section: "Part I 2.5",
+			},
+		},
+		// The text is the format after the `:`, if there is one: the value's text.
+		ConstructEntry {
+			construct: "FPart::Hole",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: [
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						1,
+						[RowCell::Callee, RowCell::Type],
+					),
+				],
+				section: "Part I 2.5",
+			},
+		},
+		ConstructEntry {
+			construct: "UnaryOp::Neg",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(1),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "UnaryOp::Not",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(1),
+				section: "Part I 2.2",
+			},
+		},
+		// No callee has this name: a written `ref` is refused (`NK1137`).
+		ConstructEntry {
+			construct: "UnaryOp::Ref",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(1),
+				section: "Part I 6.5",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Add",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Sub",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Mul",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Div",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Rem",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Eq",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Ne",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Lt",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Le",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Gt",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Ge",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::And",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_may_skip(),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Or",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_may_skip(),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::BitAnd",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::BitOr",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::BitXor",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Shl",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		ConstructEntry {
+			construct: "BinaryOp::Shr",
+			says: ConstructSays::Later {
+				step: 8,
+				rows: constructs_operator(2),
+				section: "Part I 2.2",
+			},
+		},
+		// `_` or `else`: it asks nothing, and says yes.
+		ConstructEntry {
+			construct: "MatchPattern::Otherwise",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Block, RowForm::Tests, 0, []),
+				],
+				section: "Part I 3.4",
+			},
+		},
+		// `..`: it asks nothing, and says yes.
+		ConstructEntry {
+			construct: "MatchPattern::Rest",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Block, RowForm::Tests, 0, []),
+				],
+				section: "Part I 3.4",
+			},
+		},
+		// `..rest`: row 2 of the list (row 0) and of two numbers (row 1), how many parts
+		// stand before it and how many behind it, is what row 3 names.
+		ConstructEntry {
+			construct: "MatchPattern::RestNamed",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					constructs_use(),
+					construct_is(RowKind::Make, RowForm::Number, 0, [RowCell::Type]),
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						3,
+						[RowCell::Callee, RowCell::Type],
+					),
+					construct_is(RowKind::Set, RowForm::Pattern, 1, [RowCell::Name]),
+				],
+				section: "Part I 3.4",
+			},
+		},
+		// Row 6: how long the value (row 0) is (row 3) against a number (row 4), by
+		// row 5, `==`, or `>=` where a `..` is written; then each part as in
+		// `MatchPattern::Tuple` (rows 0, 1 and 2). One behind the `..` has a number that
+		// counts from the end, `-1` for the last.
+		ConstructEntry {
+			construct: "MatchPattern::List",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					constructs_use(),
+					constructs_part(),
+					construct_is(RowKind::Set, RowForm::Pattern, 1, [RowCell::Name]),
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						1,
+						[RowCell::Callee, RowCell::Type],
+					),
+					construct_is(RowKind::Make, RowForm::Number, 0, [RowCell::Type]),
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						2,
+						[RowCell::Callee, RowCell::Type],
+					),
+					construct_is(RowKind::Block, RowForm::Tests, 1, []) with { most: null },
+				],
+				section: "Part I 3.4",
+			},
+		},
+		// Row 1 is `==` of the value (row 0) and the literal's own row.
+		ConstructEntry {
+			construct: "MatchPattern::Literal",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					constructs_use(),
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						2,
+						[RowCell::Callee, RowCell::Type],
+					),
+				],
+				section: "Part I 3.4",
+			},
+		},
+		// A name is row 1, which names the value (row 0); a variant without parts, or a
+		// constant, is row 2, whether the value (row 0) is that one. The pass over the
+		// names tells them apart: `ReadAs` of row 1 is row 2.
+		ConstructEntry {
+			construct: "MatchPattern::Path",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					constructs_use(),
+					construct_is(RowKind::Set, RowForm::Pattern, 1, [RowCell::Name]) with {
+						may: [RowCell::ReadAs]
+					},
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						1,
+						[RowCell::Callee, RowCell::Type],
+					),
+				],
+				section: "Part I 3.4",
+			},
+		},
+		ConstructEntry {
+			construct: "MatchPattern::Tuple",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_taken_apart(),
+				section: "Part I 3.4",
+			},
+		},
+		ConstructEntry {
+			construct: "MatchPattern::Named",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: constructs_taken_apart(),
+				section: "Part I 3.4",
+			},
+		},
+		// Its alternatives: the first that says yes decides.
+		ConstructEntry {
+			construct: "MatchPattern::Or",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					construct_is(RowKind::Branch, RowForm::Either, 2, []) with { most: null },
+				],
+				section: "Part I 3.4",
+			},
+		},
+		// Row 1, with `..<` or `..=` as its text, of the value (row 0) and the rows of the
+		// start and of the end.
+		ConstructEntry {
+			construct: "MatchPattern::Range",
+			says: ConstructSays::Later {
+				step: 9,
+				rows: [
+					constructs_use(),
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						3,
+						[RowCell::Callee, RowCell::Type],
+					),
+				],
+				section: "Part I 3.4",
+			},
+		},
 	]
 }
 
@@ -233,7 +1082,7 @@ fn constructs_checked() -> i64 sync {
 	let wrong = constructs_fault(patterns, rules, passes)
 	if wrong != null { panic(wrong ?? "") }
 	body.extend(patterns)
-	return body.iter().filter(fn(entry) { constructs_marked(entry) }).count()
+	return body.iter().filter(fn(entry) { constructs_marked(body, entry) }).count()
 }
 
 /// The names of `T`'s variants, as the table writes them.
@@ -245,13 +1094,26 @@ fn constructs_named[T: Enum](of: String) -> Vec[String] sync {
 	return out
 }
 
-/// Whether `entry` carries the mark of a step.
-fn constructs_marked(entry: ref ConstructEntry) -> bool sync {
+/// Whether `entry` carries the mark of a step, or stands for constructs of
+/// `entries` of which one does.
+fn constructs_marked(entries: ref Vec[ConstructEntry], entry: ref ConstructEntry) -> bool sync {
 	return match entry.says {
 		ConstructSays::Step(_) => true
 		ConstructSays::Later { .. } => true
+		ConstructSays::Held { by, .. } => entries.iter().any(fn(held) {
+			constructs_of_kind(held, by) && match held.says {
+				ConstructSays::Step(_) => true
+				ConstructSays::Later { .. } => true
+				else => false
+			}
+		})
 		ConstructSays::Rows { .. } => false
 	}
+}
+
+/// Whether `entry` is one of the constructs `by::…`.
+fn constructs_of_kind(entry: ref ConstructEntry, by: String) -> bool sync {
+	return entry.construct.starts_with(f"{by}::")
 }
 
 /// What is wrong with the table `entries` of the constructs `known`, or `null`.
@@ -280,6 +1142,11 @@ fn constructs_fault(
 				section,
 				passes,
 			)
+			ConstructSays::Held { by, section } => if section.is_empty() {
+				f"the entry of `{name}` does not name its section of the specification"
+			} else if !entries.iter().any(fn(held) { constructs_of_kind(held, by) }) {
+				f"the entry of `{name}` stands for the constructs `{by}`, and there is none"
+			} else { null }
 		}
 		if wrong != null { return wrong }
 	}
@@ -356,7 +1223,7 @@ fn construct_row_of(
 	let number = constructs_number(entries, construct)
 		?? panic(f"the construct `{construct}` has no entry")
 	let entry = entries.get(number) ?? panic(f"the construct `{construct}` has no entry")
-	if constructs_marked(entry) {
+	if constructs_marked(entries, entry) {
 		if which == 0 {
 			return ConstructWrites {
 				construct: number as u32,
@@ -378,6 +1245,7 @@ fn construct_row_of(
 fn construct_plan_of(number: i64, entry: ref ConstructEntry, which: i64) -> ConstructPlan? sync {
 	let row = match entry.says {
 		ConstructSays::Step(_) => null
+		ConstructSays::Held { .. } => null
 		ConstructSays::Later { rows, .. } => rows.get(which)
 		ConstructSays::Rows { rows, .. } => rows.get(which)
 	} ?? return null
@@ -424,6 +1292,7 @@ fn construct_said(says: ref ConstructSays) -> String sync {
 	return match says {
 		ConstructSays::Step(n) => f"not covered, step {n}",
 		ConstructSays::Later { step, .. } => f"not covered, step {step}",
+		ConstructSays::Held { by, section } => f"the rows of its `{by}` ({section})",
 		ConstructSays::Rows { rows, section } => {
 			let mut said: Vec[String] = []
 			for row in rows { said.push(construct_row_said(row)) }
@@ -557,9 +1426,9 @@ test "rows that are known and not written yet are a block to the parser" {
 			section: "Part I 5.1",
 		},
 	}
-	assert(constructs_marked(entry))
 	assert(construct_said(entry.says) == "not covered, step 8")
 	let table = [entry]
+	assert(constructs_marked(table, table[0]))
 	assert(construct_row_of(table, "Try::Sum", 0).kind == RowKind::Block)
 	let plan = construct_plan_of(0, table[0], 0)
 	assert((plan?.writes?.kind ?? RowKind::Set) == RowKind::Leave)
@@ -580,4 +1449,33 @@ test "rows that are known and not written yet are a block to the parser" {
 		known,
 		rows_passes(),
 	) ?? "") == "the entry of `Try::Sum` has a `make` of the form `return`, which is none")
+}
+
+test "a construct that holds another has its rows, and its mark" {
+	let known: Vec[String] = ["Try::Holds", "Op::Add"]
+	let holds = fn(by: String, says: ConstructSays) {
+		[
+			ConstructEntry {
+				construct: "Try::Holds",
+				says: ConstructSays::Held { by: by, section: "Part I 2.2" },
+			},
+			ConstructEntry { construct: "Op::Add", says: says },
+		]
+	}
+	let table = holds("Op", ConstructSays::Step(8))
+	assert(constructs_marked(table, table[0]))
+	assert(construct_row_of(table, "Try::Holds", 0).kind == RowKind::Block)
+	assert(constructs_fault(table, known, rows_passes()) == null)
+	assert(construct_said(table[0].says) == "the rows of its `Op` (Part I 2.2)")
+	let table = holds(
+		"Op",
+		ConstructSays::Rows { rows: constructs_operator(2), section: "Part I 2.2" },
+	)
+	assert(!constructs_marked(table, table[0]))
+	let table = holds("Other", ConstructSays::Step(8))
+	assert((constructs_fault(
+		table,
+		known,
+		rows_passes(),
+	) ?? "") == "the entry of `Try::Holds` stands for the constructs `Other`, and there is none")
 }

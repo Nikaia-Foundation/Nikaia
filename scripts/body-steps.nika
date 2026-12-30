@@ -241,6 +241,8 @@ struct Construct {
 // holds them against `ast.nika`: no construct is without an entry.
 fn steps_constructs(sources: ref Vec[Source]) -> Vec[Construct] throws {
 	let mut out: Vec[Construct] = []
+	// The constructs that only hold another, and the kind each holds.
+	let mut held: Vec[(String, String)] = []
 	let mut name: String = ""
 	let mut within = false
 	for line in steps_lines_of(sources, "construct_table.nika") {
@@ -255,8 +257,21 @@ fn steps_constructs(sources: ref Vec[Source]) -> Vec[Construct] throws {
 			out.push(Construct { name: name.clone(), later })
 			name = ""
 		}
+		let (_, by) = line.split_once("by: \"") ?? continue
+		let last = out.last() ?? continue
+		held.push((last.name.clone(), steps_word_path(by)))
 	}
-	return out
+	// Its mark is that of what it holds: it is covered once each of them is.
+	let mut all: Vec[Construct] = []
+	for entry in out {
+		let mut later = entry.later
+		for (holds, by) in held {
+			if holds != entry.name { continue }
+			later = out.iter().any(fn(held) { held.later && held.name.starts_with(f"{by}::") })
+		}
+		all.push(Construct { name: entry.name.clone(), later: later })
+	}
+	return all
 }
 
 // The tables of `CheckFacts` keyed by a node: a map or a set whose key is a

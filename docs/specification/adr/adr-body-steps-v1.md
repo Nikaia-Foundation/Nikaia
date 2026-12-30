@@ -148,9 +148,13 @@ rows. Each kind of cell is one column, indexed by the row's number.
   name found again side by side is the error. The parser writes the
   alternatives as they stand and does not multiply them out, so the rows grow
   with the source.
-* In a pattern the tests of an alternative come first, then its `set` rows,
-  then the guard. If the guard says no, the next alternative that fits is
-  tried. A guard only looks at the names; a value moves when the arm is taken.
+* **A pattern is one row that says yes or no**: a block of the form *tests*, or
+  a branch of the form *either* for its alternatives. In a block of tests the
+  rows stand as the pattern is written, a test or the `set` of a name, and a
+  pattern inside a pattern is one of them; the first that says no decides, and
+  the names set until then are gone. The guard is the last. If it says no, the
+  next arm that fits is tried. A guard only looks at the names; a value moves
+  when the arm is taken.
 * **A call that can fail is also a way out.** A value can end on that way and
   live on, or have moved, on the other, so *ends here* has two lists: for the
   way that goes on, and for the way out. A `wait` has the second list too, for

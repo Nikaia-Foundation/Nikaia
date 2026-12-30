@@ -69,15 +69,20 @@ pub enum RowForm {
 	Plain,
 	/// make: the text is a number.
 	Number,
+	/// make: the text is a number with a point or an exponent.
+	Decimal,
 	/// make: the text is the value.
 	Text,
+	/// make: the text is one character, a `char`.
+	Scalar,
 	/// make: the text is `true` or `false`.
 	Truth,
 	/// make: `null`.
 	Null,
 	/// make: the error that was thrown, first in the block that catches it.
 	Caught,
-	/// use: a part of the place before it, by the name in the text.
+	/// use: a part of the place before it, by the name in the text or by its
+	/// number, which counts from the end where it is below zero.
 	Field,
 	/// use: an element of the first part, by the number the second part gives.
 	Index,
@@ -106,6 +111,9 @@ pub enum RowForm {
 	/// branch, as a condition: the first of its parts that says yes. The
 	/// alternatives of a pattern.
 	Either,
+	/// block, as a condition: its parts are tests that run in turn, and the
+	/// first that says no decides. A pattern, with its guard.
+	Tests,
 	/// leave: out of a loop, the one with the text as its label or the inmost.
 	Break,
 	/// leave: to the next turn of a loop.
@@ -122,7 +130,9 @@ impl RowForm {
 		return match self {
 			RowForm::Plain => "plain",
 			RowForm::Number => "number",
+			RowForm::Decimal => "decimal",
 			RowForm::Text => "text",
+			RowForm::Scalar => "scalar",
 			RowForm::Truth => "truth",
 			RowForm::Null => "null",
 			RowForm::Caught => "caught",
@@ -137,6 +147,7 @@ impl RowForm {
 			RowForm::Pattern => "pattern",
 			RowForm::Failure => "failure",
 			RowForm::Either => "either",
+			RowForm::Tests => "tests",
 			RowForm::Break => "break",
 			RowForm::Continue => "continue",
 			RowForm::Return => "return",
@@ -149,10 +160,11 @@ impl RowForm {
 	pub fn kind(self) -> RowKind? sync {
 		return match self {
 			RowForm::Plain => null,
-			RowForm::Number | RowForm::Text | RowForm::Truth | RowForm::Null | RowForm::Caught => RowKind::Make,
+			RowForm::Number | RowForm::Decimal | RowForm::Text | RowForm::Scalar | RowForm::Truth | RowForm::Null | RowForm::Caught => RowKind::Make,
 			RowForm::Field | RowForm::Index | RowForm::Type => RowKind::Use,
 			RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Gives | RowForm::Part | RowForm::Pattern => RowKind::Set,
 			RowForm::Failure | RowForm::Either => RowKind::Branch,
+			RowForm::Tests => RowKind::Block,
 			RowForm::Break | RowForm::Continue | RowForm::Return | RowForm::Throw => RowKind::Leave,
 		}
 	}

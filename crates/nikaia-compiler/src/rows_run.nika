@@ -32,7 +32,10 @@ pub enum RowValue {
 	Null,
 	Truth(bool),
 	Number(i64),
+	Decimal(f64),
 	Text(String),
+	/// One character.
+	Scalar(String),
 	/// A struct, a case of an enum, a tuple or a list.
 	Made { name: String, parts: Vec[RowPart] },
 	/// It looks into a place: the number of the view.
@@ -284,14 +287,18 @@ impl RowsRun {
 					?? { throw RowsStuck::NotFit { row: n, wants: "a number" } }
 				return RowWay::On(RowValue::Number(number))
 			}
+			RowForm::Decimal => return RowWay::On(RowValue::Decimal(
+				text::parse_f64(text) ?? throw RowsStuck::NotFit { row: n, wants: "a number" },
+			))
 			RowForm::Text => return RowWay::On(RowValue::Text(text))
+			RowForm::Scalar => return RowWay::On(RowValue::Scalar(text))
 			RowForm::Truth => return RowWay::On(RowValue::Truth(text == "true"))
 			RowForm::Null => return RowWay::On(RowValue::Null)
 			RowForm::Caught => return RowWay::On(self.caught.clone())
 			else => {}
 		}
 		let mut parts: Vec[RowPart] = []
-		for part in rows_run_parts(body, n) {
+		for part in rows_given_parts(body, n) {
 			let value = match self.run(body, part) {
 				RowWay::On(value) => value
 				way => return way
@@ -353,7 +360,11 @@ impl RowsRun {
 						RowReached::Spot(spot) => spot
 						out => return out
 					}
-					spot.steps.push(RowStep::Field(rows_word(body, n)))
+					let name = rows_word(body, n)
+					match text::parse_i64(name) {
+						null => spot.steps.push(RowStep::Field(name))
+						number => spot.steps.push(RowStep::Index(self.counted(n, spot, number)))
+					}
 					return RowReached::Spot(spot)
 				}
 				RowForm::Index => {
@@ -370,7 +381,17 @@ impl RowsRun {
 					}
 					return RowReached::Spot(spot)
 				}
-				else => return RowReached::Spot(RowSpot { place: rows_place(body, n), steps: [] })
+				else => {
+					let place = rows_place(body, n)
+					// A value nobody named stands for what it looks into.
+					if body.rows.row(n).text == null {
+						match self.places.get(place)?.clone() ?? RowValue::Nothing {
+							RowValue::View(view) => return RowReached::Spot(self.view(n, view))
+							else => {}
+						}
+					}
+					return RowReached::Spot(RowSpot { place: place, steps: [] })
+				}
 			}
 		}
 		// A value nobody named gets a place, so that it can be looked into.
@@ -383,6 +404,17 @@ impl RowsRun {
 			}
 			way => return RowReached::Out(way)
 		}
+	}
+
+	/// The number of a part of what stands at `spot`: one below zero counts
+	/// from the end, as behind the `..` of a pattern.
+	fn counted(self, n: i64, spot: ref RowSpot, number: i64) -> i64 throws {
+		if number >= 0 { return number }
+		let many = match self.held(n, self.real(n, spot.clone())) ?? RowValue::Nothing {
+			RowValue::Made { parts, .. } => parts.len()
+			else => throw RowsStuck::NoSuchPart { row: n }
+		}
+		return number.checked_add(many) ?? throw RowsStuck::NoSuchPart { row: n }
 	}
 
 	/// **set**: its parts run as written, and the place is reached last (D14).
@@ -439,29 +471,33 @@ impl RowsRun {
 		return self.held(n, spot)
 	}
 
-	/// A name of a pattern: it looks into its part until the arm is taken.
+	/// A name of a pattern: it says yes, or no where the list has no such part.
+	/// It looks into its part until the arm is taken.
 	fn pattern(mut self, body: ref RowsBody, n: i64, part: i64) -> RowWay throws {
 		let place = rows_place(body, n)
-		let how = match body.cells.how.at(part) {
-			null => RowHow::Copy
-			(how, _) => how
-		}
-		if !self.how.owners || how != RowHow::Move {
-			match self.run(body, part) {
-				RowWay::On(value) => self.places.insert(place, value)
-				way => return way
+		if body.rows.row(part).kind == RowKind::Use {
+			let spot = match self.reach(body, part) {
+				RowReached::Spot(spot) => spot
+				RowReached::Out(way) => return way
 			}
-			return RowWay::On(RowValue::Nothing)
+			let spot = self.real(n, spot)
+			if self.held(n, spot) == null { return RowWay::On(RowValue::Truth(false)) }
+			let how = match body.cells.how.at(part) {
+				null => RowHow::Copy
+				(how, _) => how
+			}
+			if self.how.owners && how == RowHow::Move {
+				let view = self.look(RowValue::Nothing, spot.clone())
+				self.places.insert(place, view)
+				self.taking.push((place, spot))
+				return RowWay::On(RowValue::Truth(true))
+			}
 		}
-		let spot = match self.reach(body, part) {
-			RowReached::Spot(spot) => spot
-			RowReached::Out(way) => return way
+		match self.run(body, part) {
+			RowWay::On(value) => self.places.insert(place, value)
+			way => return way
 		}
-		let spot = self.real(n, spot)
-		let view = self.look(RowValue::Nothing, spot.clone())
-		self.places.insert(place, view)
-		self.taking.push((place, spot))
-		return RowWay::On(RowValue::Nothing)
+		return RowWay::On(RowValue::Truth(true))
 	}
 
 	/// **call**: its parts in turn, then the callee, then what it changed.
@@ -477,17 +513,8 @@ impl RowsRun {
 	/// What the parts of a call or a `start` give, and those of the block with
 	/// what the program left out.
 	fn given(mut self, body: ref RowsBody, n: i64) -> RowsGiven throws {
-		let mut parts = rows_run_parts(body, n)
-		match body.cells.filled_in.at(n) {
-			null => {}
-			(block, _) => {
-				for part in rows_run_parts(body, block) {
-					parts.push(part)
-				}
-			}
-		}
 		let mut given: Vec[RowGiven] = []
-		for part in parts {
+		for part in rows_given_parts(body, n) {
 			let value = match self.run(body, part) {
 				RowWay::On(value) => value
 				way => return RowsGiven::Out(way)
@@ -503,12 +530,30 @@ impl RowsRun {
 	}
 
 	/// Runs the callee on what it got.
-	fn callee(self, n: i64, callee: String, given: ref Vec[RowGiven]) -> RowCalled throws {
+	fn callee(
+		mut self,
+		n: i64,
+		callee: String,
+		given: ref Vec[RowGiven],
+	) -> RowCalled throws {
+		if callee == "next" { return self.next(n, given) }
 		let mut args: Vec[RowValue] = []
 		for part in given {
 			args.push(self.seen(n, part.value.clone()))
 		}
 		let called = rows_call(callee, args)
+		// A loop over a place looks into it until the loop ends.
+		if callee == "iter" {
+			match given.get(0)?.value?.clone() ?? RowValue::Nothing {
+				RowValue::View(view) => return called with {
+					value: RowValue::Made { name: "looking", parts: [
+						RowPart { name: "0", value: RowValue::View(view) },
+						RowPart { name: "1", value: RowValue::Number(0) },
+					] }
+				}
+				else => return called
+			}
+		}
 		// What it hands back of a view it got is that view.
 		if callee == "itself" {
 			let first = given.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
@@ -518,6 +563,59 @@ impl RowsRun {
 				stops: null,
 				changed: [],
 				said: null,
+			}
+		}
+		return called
+	}
+
+	/// The next element of what a loop goes through: `null` where there is none,
+	/// else a value whose only part is the element, which may be `null` itself.
+	/// An element `bad` fails with its part.
+	fn next(mut self, n: i64, given: ref Vec[RowGiven]) -> RowCalled throws {
+		let spot = given.get(0)?.changes?.clone() ?? throw RowsStuck::NoSuchPart { row: n }
+		let mut called = RowCalled {
+			value: RowValue::Null,
+			fails: false,
+			stops: null,
+			changed: [],
+			said: null,
+		}
+		let (name, parts) = match self.held(n, spot) ?? RowValue::Nothing {
+			RowValue::Made { name, parts } => (name, parts)
+			else => throw RowsStuck::NotFit { row: n, wants: "what a loop goes through" }
+		}
+		let mut element = RowValue::Nothing
+		if name == "looking" {
+			let (list, at) = match (parts.get(0)?.value?.clone(), parts.get(1)?.value?.clone()) {
+				(RowValue::View(list), RowValue::Number(at)) => (list, at)
+				else => throw RowsStuck::NoSuchPart { row: n }
+			}
+			let mut there = self.view(n, list)
+			there.steps.push(RowStep::Index(at))
+			let there = self.real(n, there)
+			element = self.held(n, there) ?? return called
+			if rows_has_own(element) { element = self.look(RowValue::Nothing, there) }
+			let after = at.checked_add(1) ?? throw RowsStuck::TooLong
+			called.changed.push(RowValue::Made { name: name, parts: [
+				RowPart { name: "0", value: RowValue::View(list) },
+				RowPart { name: "1", value: RowValue::Number(after) },
+			] })
+		} else {
+			let mut rest: Vec[RowPart] = []
+			for (at, part) in parts.iter().enumerate() {
+				if at == 0 { element = part.value.clone() } else { rest.push(part.clone()) }
+			}
+			if parts.is_empty() { return called }
+			called.changed.push(RowValue::Made { name: name, parts: rest })
+		}
+		match element {
+			RowValue::Made { name, parts } if name == "bad" => {
+				called.fails = true
+				called.value = parts.get(0)?.value?.clone() ?? RowValue::Nothing
+			}
+			element => called.value = RowValue::Made {
+				name: "next",
+				parts: [RowPart { name: "0", value: element }],
 			}
 		}
 		return called
@@ -564,11 +662,24 @@ impl RowsRun {
 	/// **branch**: pairs of a condition and a block, and perhaps a last block
 	/// alone. The first pair whose condition says yes runs its block.
 	fn branch(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
-		let parts = rows_run_parts(body, n)
-		if rows_form(body, n) == RowForm::Failure { return self.failure(body, n, parts) }
+		match rows_form(body, n) {
+			RowForm::Failure => return self.failure(body, n, rows_run_parts(body, n))
+			RowForm::Either => return self.tests(body, n, true)
+			else => {}
+		}
+		// A branch in a guard takes the names of its own patterns, not those of
+		// the pattern the guard belongs to.
+		let outer = self.taking.clone()
+		self.taking.clear()
+		let way = self.arms(body, n, rows_run_parts(body, n))
+		self.taking = outer
+		return way
+	}
+
+	fn arms(mut self, body: ref RowsBody, n: i64, parts: ref Vec[i64]) -> RowWay throws {
 		let mut at = 0
 		while at < parts.len() - 1 {
-			let yes = match self.condition(body, parts.get(at) ?? n) {
+			let yes = match self.run(body, parts.get(at) ?? n) {
 				RowWay::On(RowValue::Truth(yes)) => yes
 				RowWay::On(_) => throw RowsStuck::NotFit { row: n, wants: "a condition" }
 				way => return way
@@ -588,24 +699,22 @@ impl RowsRun {
 		return RowWay::On(RowValue::Nothing)
 	}
 
-	/// **A condition** is a value that says yes or no, or a block of tests: its
-	/// parts run in turn, the first that says no decides, and what gives nothing
-	/// (a name of a pattern gets its value) goes on. What the names of a pattern
-	/// that did not fit hold is gone.
-	fn condition(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
-		let either = rows_form(body, n) == RowForm::Either
-		if !either && body.rows.row(n).kind != RowKind::Block { return self.run(body, n) }
+	/// **Tests**, which say yes or no: a block of them says no with its first
+	/// part that does, a branch by alternatives yes with its first part that
+	/// does. What the names of a pattern that did not fit hold is gone.
+	fn tests(mut self, body: ref RowsBody, n: i64, either: bool) -> RowWay throws {
 		let outer = self.taking.clone()
 		for part in rows_run_parts(body, n) {
-			let yes = match self.condition(body, part) {
+			let yes = match self.run(body, part) {
 				RowWay::On(RowValue::Truth(yes)) => yes
-				RowWay::On(_) => continue
+				RowWay::On(_) => throw RowsStuck::NotFit { row: part, wants: "yes or no" }
 				way => return way
 			}
 			if either && yes { return RowWay::On(RowValue::Truth(true)) }
 			if !either && !yes {
-				for (place, _) in self.taking[outer.len()..] {
-					self.places.insert(place, RowValue::Gone)
+				let taking = self.taking.clone()
+				for (at, (place, _)) in taking.iter().enumerate() {
+					if at >= outer.len() { self.places.insert(place, RowValue::Gone) }
 				}
 				self.taking = outer
 				return RowWay::On(RowValue::Truth(false))
@@ -739,14 +848,16 @@ impl RowsRun {
 		}
 		let given = task.given.clone()
 		let ran = task.ran?.clone()
-		let callee = task.callee
+		let callee = task.callee.clone()
 		let called = ran ?? self.callee(n, callee, given)
 		return self.called(body, n, given, called)
 	}
 
-	/// **block**: its parts in turn, then its value, then what ends with it.
+	/// **block**: its parts in turn, then what a pass filled in, then its value,
+	/// then what ends with it.
 	fn block(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
-		for part in rows_run_parts(body, n) {
+		if rows_form(body, n) == RowForm::Tests { return self.tests(body, n, false) }
+		for part in rows_given_parts(body, n) {
 			match self.run(body, part) {
 				RowWay::On(_) => {}
 				way => return way
@@ -949,6 +1060,17 @@ fn rows_run_parts(body: ref RowsBody, n: i64) -> Vec[i64] throws {
 	return run
 }
 
+/// The parts of a row that run, then those of the block with what the program
+/// left out.
+fn rows_given_parts(body: ref RowsBody, n: i64) -> Vec[i64] throws {
+	let mut parts = rows_run_parts(body, n)
+	match body.cells.filled_in.at(n) {
+		null => {}
+		(block, _) => parts.extend(rows_run_parts(body, block))
+	}
+	return parts
+}
+
 /// The text of a row, or an empty one.
 fn rows_word(body: ref RowsBody, n: i64) -> String throws {
 	return match body.rows.row(n).text {
@@ -992,13 +1114,51 @@ fn rows_call(callee: String, args: Vec[RowValue]) -> RowCalled throws {
 			called.value = a
 		}
 		"==" => called.value = RowValue::Truth(a == b)
-		"+" | "-" | "*" | "<" => match (a, b) {
-			(RowValue::Number(a), RowValue::Number(b)) => match callee {
-				"<" => called.value = RowValue::Truth(a < b)
-				"+" => called.value = rows_number(a.checked_add(b), called)
-				"-" => called.value = rows_number(a.checked_sub(b), called)
-				else => called.value = rows_number(a.checked_mul(b), called)
+		"!=" => called.value = RowValue::Truth(a != b)
+		"!" => called.value = match a {
+			RowValue::Truth(yes) => RowValue::Truth(!yes)
+			// It flips every bit.
+			RowValue::Number(number) => RowValue::Number(number ^ -1)
+			else => throw RowsStuck::NotFit { row: 0, wants: "yes, no or a number" }
+		}
+		"text" => called.value = RowValue::Text(rows_value_text(a))
+		"joined" => {
+			let mut whole = ""
+			for arg in args {
+				whole.push_str(rows_value_text(arg))
 			}
+			called.value = RowValue::Text(whole)
+		}
+		"[;]" => called.value = match b {
+			RowValue::Number(many) => {
+				let mut parts: Vec[RowPart] = []
+				for at in 0..<many {
+					parts.push(RowPart { name: f"{at}", value: a.clone() })
+				}
+				RowValue::Made { name: "Vec", parts: parts }
+			}
+			else => throw RowsStuck::NotFit { row: 0, wants: "how many copies" }
+		}
+		"-" if args.len() == 1 => match a {
+			RowValue::Number(number) => called.value = rows_number(number.checked_neg(), called)
+			RowValue::Decimal(number) => called.value = RowValue::Decimal(-number)
+			else => throw RowsStuck::NotFit { row: 0, wants: "a number" }
+		}
+		"+" | "-" | "*" | "/" | "%" | "<" | "<=" | ">" | ">=" | "&" | "|" | "^" | "<<" | ">>" => match (
+			a,
+			b,
+		) {
+			(RowValue::Number(a), RowValue::Number(b)) => called.value = rows_numbers(
+				callee,
+				a,
+				b,
+				called,
+			)
+			(RowValue::Decimal(a), RowValue::Decimal(b)) => called.value = rows_decimals(
+				callee,
+				a,
+				b,
+			)
 			else => throw RowsStuck::NotFit { row: 0, wants: "two numbers" }
 		}
 		"len" => called.value = match a {
@@ -1023,9 +1183,101 @@ fn rows_call(callee: String, args: Vec[RowValue]) -> RowCalled throws {
 			(RowValue::Made { name, .. }, RowValue::Text(wants)) => RowValue::Truth(name == wants)
 			else => RowValue::Truth(false)
 		}
-		else => throw RowsStuck::NotFit { row: 0, wants: f"a callee `{callee}`" }
+		"there" => called.value = RowValue::Truth(a != RowValue::Null)
+		// `1..=5` as a pattern: the value, then the two ends.
+		"..=" | "..<" => called.value = match (a, b, args.get(2)) {
+			(RowValue::Number(a), RowValue::Number(from), RowValue::Number(to)) => RowValue::Truth(
+				from <= a && (a < to || (callee == "..=" && a == to)),
+			)
+			else => throw RowsStuck::NotFit { row: 0, wants: "three numbers" }
+		}
+		// What `..rest` names: from a number on, without that many at the end.
+		"rest" => called.value = match (a, b, args.get(2)) {
+			(RowValue::Made { name, parts }, RowValue::Number(from), RowValue::Number(end)) => {
+				let kept = parts.len().checked_sub(end) ?? 0
+				let mut rest: Vec[RowPart] = []
+				for (at, part) in parts.iter().enumerate() {
+					if at >= from && at < kept {
+						rest.push(RowPart { name: f"{rest.len()}", value: part.value.clone() })
+					}
+				}
+				RowValue::Made { name: name, parts: rest }
+			}
+			else => throw RowsStuck::NotFit { row: 0, wants: "a list and two numbers" }
+		}
+		"iter" => called.value = match a {
+			RowValue::Made { name, parts } => RowValue::Made {
+				name: "iter",
+				parts: rows_goes_through(name, parts),
+			}
+			else => throw RowsStuck::NotFit { row: 0, wants: "a list or a range" }
+		}
+		else => {
+			// `is_Full`: whether the value is that variant.
+			let variant = callee.strip_prefix("is_")
+				?? throw RowsStuck::NotFit { row: 0, wants: f"a callee `{callee}`" }
+			called.value = match a {
+				RowValue::Made { name, .. } => RowValue::Truth(name == variant)
+				else => RowValue::Truth(false)
+			}
+		}
 	}
 	return called
+}
+
+/// The elements a loop goes through: a range's numbers, or a list's parts.
+fn rows_goes_through(name: String, parts: Vec[RowPart]) -> Vec[RowPart] {
+	let (from, to) = match (parts.get(0)?.value?.clone(), parts.get(1)?.value?.clone()) {
+		(RowValue::Number(from), RowValue::Number(to)) if name.starts_with("..") => (from, to)
+		else => return parts
+	}
+	let mut numbers: Vec[RowPart] = []
+	for at in from..<to {
+		numbers.push(RowPart { name: f"{numbers.len()}", value: RowValue::Number(at) })
+	}
+	if name == "..=" && from <= to {
+		numbers.push(RowPart { name: f"{numbers.len()}", value: RowValue::Number(to) })
+	}
+	return numbers
+}
+
+/// What an operator gives for two whole numbers (Part I 2.2), as `i64`.
+fn rows_numbers(callee: String, a: i64, b: i64, mut called: ref RowCalled) -> RowValue {
+	return match callee {
+		"<" => RowValue::Truth(a < b)
+		"<=" => RowValue::Truth(a <= b)
+		">" => RowValue::Truth(a > b)
+		">=" => RowValue::Truth(a >= b)
+		"&" => RowValue::Number(a & b)
+		"|" => RowValue::Number(a | b)
+		"^" => RowValue::Number(a ^ b)
+		"+" => rows_number(a.checked_add(b), called)
+		"-" => rows_number(a.checked_sub(b), called)
+		"*" => rows_number(a.checked_mul(b), called)
+		"/" => rows_number(a.checked_div(b), called)
+		"%" => rows_number(a.checked_rem(b), called)
+		else => {
+			let fits = b >= 0 && b < 64
+			let moved = if callee == "<<" { a.wrapping_shl(b) } else { a.wrapping_shr(b) }
+			rows_number(if fits { moved } else { null }, called)
+		}
+	}
+}
+
+/// What an operator gives for two numbers with a point.
+fn rows_decimals(callee: String, a: f64, b: f64) -> RowValue throws {
+	return match callee {
+		"<" => RowValue::Truth(a < b)
+		"<=" => RowValue::Truth(a <= b)
+		">" => RowValue::Truth(a > b)
+		">=" => RowValue::Truth(a >= b)
+		"+" => RowValue::Decimal(a + b)
+		"-" => RowValue::Decimal(a - b)
+		"*" => RowValue::Decimal(a * b)
+		"/" => RowValue::Decimal(a / b)
+		"%" => RowValue::Decimal(a % b)
+		else => throw RowsStuck::NotFit { row: 0, wants: f"two whole numbers for `{callee}`" }
+	}
 }
 
 /// A result that does not fit stops the program (Part I 2.2).
@@ -1047,7 +1299,9 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 		RowValue::Null => "null"
 		RowValue::Truth(yes) => f"{yes}"
 		RowValue::Number(number) => f"{number}"
+		RowValue::Decimal(number) => f"{number}"
 		RowValue::Text(text) => text.clone()
+		RowValue::Scalar(text) => text.clone()
 		RowValue::Made { name, parts } => {
 			let inside = parts.iter().map(fn(part) { rows_value_text(part.value) }).join(", ")
 			f"{name}({inside})"
@@ -1062,7 +1316,8 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 /// then says its kind, its form, how many parts and which cells it has), then
 /// what is not empty of
 ///
-/// * `t` its text, `p` how many parts it has, `x` the place it names, `fn` its
+/// * `t` its text, `p` how many parts it has, `x` the place it names (`x=1st`,
+///   with a digit in front, is one the program gives no name), `fn` its
 ///   callee, `to` the callee of its conversion, `more` the row of the block
 ///   with what is filled in, `as` the row of the block that stands for it;
 /// * `how` the first two letters of the word for it;
@@ -1100,6 +1355,7 @@ fn rows_written(text: String) -> RowsBody throws {
 		let n = body.rows.len()
 		let mut parts = 0
 		let mut name: u32? = null
+		let mut named: u32? = null
 		let mut turn = RowTurn { set: [], moved: [], perhaps: [], looks: [], read: [] }
 		let mut turns = false
 		for word in words[1..] {
@@ -1107,7 +1363,11 @@ fn rows_written(text: String) -> RowsBody throws {
 			match key {
 				"t" => name = body.texts.number(value) as u32
 				"p" => parts = text::parse_i64(value) ?? 0
-				"x" => body.cells.name.fill(n, RowMeans::Place(body.texts.number(value)), 0)
+				"x" => {
+					let place = body.texts.number(value)
+					if !value.starts_with(fn(c) { c.is_ascii_digit() }) { named = place as u32 }
+					body.cells.name.fill(n, RowMeans::Place(place), 0)
+				}
 				"fn" => body.cells.callee.fill(n, body.texts.number(value), 0)
 				"to" => body.cells.conversion.fill(n, body.texts.number(value), 0)
 				"more" => body.cells.filled_in.fill(n, text::parse_i64(value) ?? 0, 0)
@@ -1132,10 +1392,12 @@ fn rows_written(text: String) -> RowsBody throws {
 			let (construct, which) = first.split_once("/") ?? (first, "0")
 			let entry = construct_planned(construct.clone(), text::parse_i64(which) ?? 0)
 			rows_as_entry(body, n, entry)
+			if entry.writes.kind == RowKind::Use { name = name ?? named }
 			body.rows.write(entry.writes, parts as u32, name, at)
 			continue
 		}
 		let (kind, form) = first.split_once("/") ?? (first, "plain")
+		if kind == "use" { name = name ?? named }
 		body.rows.append(Row {
 			kind: rows_kind_of(kind),
 			form: rows_form_of(form),
@@ -1188,7 +1450,9 @@ fn rows_form_of(word: String) -> RowForm throws {
 	for form in [
 		RowForm::Plain,
 		RowForm::Number,
+		RowForm::Decimal,
 		RowForm::Text,
+		RowForm::Scalar,
 		RowForm::Truth,
 		RowForm::Null,
 		RowForm::Caught,
@@ -1203,6 +1467,7 @@ fn rows_form_of(word: String) -> RowForm throws {
 		RowForm::Pattern,
 		RowForm::Failure,
 		RowForm::Either,
+		RowForm::Tests,
 		RowForm::Break,
 		RowForm::Continue,
 		RowForm::Return,
@@ -1534,7 +1799,7 @@ fn rows_alternative(name: String, guard: String) -> String {
 		use/field t=0 p=1 how=mo
 		set/pattern x=v p=1
 		make/truth t={guard}
-		block p=3
+		block/tests p=3
 	"
 }
 
@@ -1686,4 +1951,732 @@ test "block: its values end with it, each once" {
 	assert(kept.ends_with("is never ended"))
 	let twice = rows_stuck(f"{two} on=b,a,b\n--")
 	assert(twice.contains(" ends, and has nothing to end"))
+}
+
+/// `lines`, then the value of `x`: what a construct gave, run by its entry.
+fn rows_of_entry(lines: String) -> String throws {
+	return rows_tried(f"{lines}\nblock x=r p=1\n--")
+}
+
+test "each literal gives its value" {
+	let got = rows_of_entry("Expr::LitInt t=-5\nStmt::Expr x=r p=1")
+	assert(got == "-5")
+	let got = rows_of_entry("Expr::LitFloat t=1.5\nStmt::Expr x=r p=1")
+	assert(got == "1.5")
+	let got = rows_of_entry("Expr::LitChar t=c\nStmt::Expr x=r p=1")
+	assert(got == "c")
+	let got = rows_of_entry("Expr::LitBool t=true\nStmt::Expr x=r p=1")
+	assert(got == "true")
+	let got = rows_of_entry("Expr::LitNull\nStmt::Expr x=r p=1")
+	assert(got == "null")
+	let got = rows_of_entry("Expr::LitStr t=hi\nStmt::Expr x=r p=1")
+	assert(got == "hi")
+}
+
+test "let, an assignment and a line that gives nothing" {
+	// `let a: i64 = 1; let mut b = 2; immutable c = 4; b += a; b = b * c; b;`
+	let got = rows_tried("
+		use/type t=i64
+		Expr::LitInt t=1
+		Stmt::Let/0 x=a p=2
+		Expr::LitInt t=2
+		Stmt::Let/1 x=b p=1
+		Expr::LitInt t=4
+		Stmt::Let/2 x=c p=1
+		Expr::Variable x=b how=ch
+		Expr::Variable x=a how=co
+		Stmt::Assign/1 t=+= fn=+ p=2
+		Expr::Variable x=b how=ch
+		Expr::Variable x=b how=co
+		Expr::Variable x=c how=co
+		BinaryOp::Mul t=* fn=* p=2
+		Stmt::Assign p=2
+		Expr::Variable x=b how=re
+		call fn=say p=1
+		Stmt::Expr/1 p=1
+		Expr::Variable x=b how=co
+		Stmt::Expr x=r p=1
+		block x=r p=7
+		--
+	")
+	assert(got == "12; said 12")
+	// `let _ = told("a"); 1`
+	let got = rows_tried("
+		Expr::LitStr t=a
+		call fn=told p=1
+		Stmt::Let/5 p=1
+		Expr::LitInt t=1
+		Stmt::Expr x=r p=1
+		block x=r p=2
+		--
+	")
+	assert(got == "1; said a")
+	let open = rows_stuck("Expr::LitInt t=1\nStmt::Let p=1\nblock p=1\n--")
+	assert(open == "row 1 runs with `name` open")
+	let parts = rows_said_of("Expr::LitInt t=1\nExpr::LitInt t=2\nBinaryOp::Add fn=+ p=1\nblock p=1\n--")
+	assert(parts == "row 2 is written with 1 parts, and its entry says 2")
+}
+
+test "a tuple is taken apart, and two places change their values" {
+	// `let (mut a, mut b) = (1, 2); (a, b) = (b, a); (a, b)`
+	let got = rows_tried("
+		Expr::LitInt t=1
+		Expr::LitInt t=2
+		Expr::Tuple t=() p=2
+		Stmt::Let/0 x=1st p=1
+		Stmt::Let/3 x=1st
+		Stmt::Let/4 t=0 how=co p=1
+		Stmt::Let/1 x=a p=1
+		Stmt::Let/3 x=1st
+		Stmt::Let/4 t=1 how=co p=1
+		Stmt::Let/1 x=b p=1
+		Expr::Variable x=b how=co
+		Expr::Variable x=a how=co
+		Expr::Tuple t=() p=2
+		Stmt::Assign/2 x=2nd p=1
+		Expr::Variable x=a how=ch
+		Stmt::Assign/3 x=2nd
+		Stmt::Assign/4 t=0 how=co p=1
+		Stmt::Assign/0 p=2
+		Expr::Variable x=b how=ch
+		Stmt::Assign/3 x=2nd
+		Stmt::Assign/4 t=1 how=co p=1
+		Stmt::Assign/0 p=2
+		Expr::Variable x=a how=co
+		Expr::Variable x=b how=co
+		Expr::Tuple t=() p=2
+		Stmt::Expr x=r p=1
+		block x=r p=7
+		--
+	")
+	assert(got == "()(2, 1)")
+}
+
+test "a list, a struct and a range, and what is read from them" {
+	// `let mut v = [1, 2]; v[0] += 5; (v[0], [7; 2], 0..<3)`
+	let got = rows_tried("
+		Expr::LitInt t=1
+		Expr::LitInt t=2
+		Expr::ListLit t=Vec p=2
+		Stmt::Let/1 x=v p=1
+		Expr::Variable x=v
+		Expr::LitInt t=0
+		Expr::Index how=ch p=2
+		Expr::LitInt t=5
+		Stmt::Assign/1 t=+= fn=+ p=2
+		Expr::Variable x=v
+		Expr::LitInt t=0
+		Expr::Index how=co p=2
+		Expr::LitInt t=7
+		Expr::LitInt t=2
+		Expr::ListRepeat t=[;] fn=[;] p=2
+		Expr::LitInt t=0
+		Expr::LitInt t=3
+		Expr::Range t=..< p=2
+		Expr::Tuple t=() p=3
+		Stmt::Expr x=r p=1
+		block x=r p=3
+		--
+	")
+	assert(got == "()(6, Vec(7, 7), ..<(0, 3))")
+	// `let p = Point { y: told(2) }; p.x`, with `x` filled in: `told(1)`.
+	let body = rows_written("
+		Expr::LitInt t=2
+		call fn=told p=1
+		Expr::StructLit/0 t=y p=1
+		Expr::StructLit/1 t=Point more=11 p=1
+		Stmt::Let x=p p=1
+		Expr::Variable x=p
+		Expr::Field t=x how=co p=1
+		Stmt::Expr x=r p=1
+		block x=r p=2
+		--
+		make/number t=1
+		set/part t=x p=1
+		block p=1
+		--
+	")
+	let got = rows_told_of(body, 8, true, false)
+	assert(got == "1; said 2")
+}
+
+/// `a sign b` through the entry of `construct`.
+fn rows_of_two(construct: String, sign: String, a: String, b: String) -> String throws {
+	return rows_of_entry(f"Expr::LitInt t={a}\nExpr::LitInt t={b}\n{construct} t={sign} fn={sign} p=2\nStmt::Expr x=r p=1")
+}
+
+test "each operator gives what Part I says of it" {
+	for (construct, sign, gives) in [
+		("Add", "+", "9"),
+		("Sub", "-", "5"),
+		("Mul", "*", "14"),
+		("Div", "/", "3"),
+		("Rem", "%", "1"),
+		("Eq", "==", "false"),
+		("Ne", "!=", "true"),
+		("Lt", "<", "false"),
+		("Le", "<=", "false"),
+		("Gt", ">", "true"),
+		("Ge", ">=", "true"),
+		("BitAnd", "&", "2"),
+		("BitOr", "|", "7"),
+		("BitXor", "^", "5"),
+		("Shl", "<<", "28"),
+		("Shr", ">>", "1"),
+	] {
+		let got = rows_of_two(f"BinaryOp::{construct}", sign, "7", "2")
+		assert(got == gives)
+	}
+	let got = rows_of_two("BinaryOp::Div", "/", "7", "0")
+	assert(got == "stops: the result does not fit")
+	let got = rows_of_two("BinaryOp::Shl", "<<", "7", "64")
+	assert(got == "stops: the result does not fit")
+	let got = rows_of_entry("Expr::LitInt t=5\nUnaryOp::Neg t=- fn=- p=1\nStmt::Expr x=r p=1")
+	assert(got == "-5")
+	let got = rows_of_entry("Expr::LitInt t=5\nUnaryOp::Not t=! fn=! p=1\nStmt::Expr x=r p=1")
+	assert(got == "-6")
+	let got = rows_of_entry("Expr::LitBool t=true\nUnaryOp::Not t=! fn=! p=1\nStmt::Expr x=r p=1")
+	assert(got == "false")
+}
+
+/// `left and told(true)`.
+fn rows_of_and(left: String) -> String throws {
+	return rows_of_entry(f"
+		Expr::LitBool t={left}
+		Expr::LitBool t=true
+		call fn=told p=1
+		BinaryOp::And/0 x=r p=1
+		BinaryOp::And/1 p=1
+		BinaryOp::And/2 t=false
+		BinaryOp::And/0 x=r p=1
+		BinaryOp::And/1 p=1
+		BinaryOp::And/3 x=r p=3
+		Stmt::Expr x=r p=1")
+}
+
+/// `left or told(false)`.
+fn rows_of_or(left: String) -> String throws {
+	return rows_of_entry(f"
+		Expr::LitBool t={left}
+		BinaryOp::Or/2 t=true
+		BinaryOp::Or/0 x=r p=1
+		BinaryOp::Or/1 p=1
+		Expr::LitBool t=false
+		call fn=told p=1
+		BinaryOp::Or/0 x=r p=1
+		BinaryOp::Or/1 p=1
+		BinaryOp::Or/3 x=r p=3
+		Stmt::Expr x=r p=1")
+}
+
+test "the right side of `and` and of `or` runs only where it decides" {
+	let got = rows_of_and("true")
+	assert(got == "true; said true")
+	let got = rows_of_and("false")
+	assert(got == "false")
+	let got = rows_of_or("true")
+	assert(got == "true")
+	let got = rows_of_or("false")
+	assert(got == "false; said false")
+}
+
+test "a formatted text joins its pieces" {
+	// f"a{1}b"
+	let got = rows_of_entry("
+		FPart::Text t=a
+		Expr::LitInt t=1
+		FPart::Hole fn=text p=1
+		FPart::Text t=b
+		Expr::LitInterpolated t=f fn=joined p=3
+		Stmt::Expr x=r p=1")
+	assert(got == "a1b")
+}
+
+/// `match value { pattern => gives, else => "none" }`. The pattern is one row
+/// with its parts, and `tests` is 2 where the lines of a guard follow it.
+fn rows_of_arm(value: String, pattern: String, tests: i64, gives: String) -> String throws {
+	return rows_of_entry(f"
+		{value}
+		Expr::Match/0 x=1st p=1
+		{pattern}
+		Expr::Match/3 p={tests}
+		{gives}
+		Expr::Match/1 x=r p=1
+		Expr::Match/2 p=1
+		MatchPattern::Otherwise
+		Expr::Match/3 p=1
+		Expr::LitStr t=none
+		Expr::Match/1 x=r p=1
+		Expr::Match/2 p=1
+		Expr::Match/4 p=4
+		Expr::Match/5 x=r p=2
+		Stmt::Expr x=r p=1")
+}
+
+/// Whether the pattern fits the value, without a name of it.
+fn rows_fits(value: String, pattern: String) -> bool throws {
+	return rows_of_arm(value, pattern, 1, "Expr::LitStr t=yes") == "yes"
+}
+
+/// The list of the numbers `numbers`.
+fn rows_list(numbers: Vec[i64]) -> String {
+	let lines = numbers.iter().map(fn(number) { f"Expr::LitInt t={number}" }).join("\n")
+	return f"{lines}\nExpr::ListLit t=Vec p={numbers.len()}"
+}
+
+test "if: the first condition that holds, and `else if`" {
+	// `if a { 1 } else if b { 2 } else { 3 }`
+	for (a, b, gives) in [("true", "true", "1"), ("false", "true", "2"), ("false", "false", "3")] {
+		let got = rows_of_entry(f"
+			Expr::LitBool t={a}
+			Expr::LitInt t=1
+			Stmt::Expr x=r p=1
+			Expr::If/0 p=1
+			Expr::LitBool t={b}
+			Expr::LitInt t=2
+			Stmt::Expr x=r p=1
+			Expr::If/0 p=1
+			Expr::LitInt t=3
+			Stmt::Expr x=r p=1
+			Expr::If/0 p=1
+			Expr::If/1 x=r p=3
+			Stmt::Expr x=r p=1
+			Expr::If/0 p=1
+			Expr::If/1 x=r p=3
+			Stmt::Expr x=r p=1")
+		assert(got == gives)
+	}
+	// `{ let a = 1; a }`
+	let got = rows_of_entry("
+		Expr::LitInt t=1
+		Stmt::Let x=a p=1
+		Expr::Variable x=a how=co
+		Stmt::Expr x=r p=1
+		Expr::Block x=r p=2
+		Stmt::Expr x=r p=1")
+	assert(got == "1")
+}
+
+test "match: a literal, a range and alternatives" {
+	let literal = "MatchPattern::Literal/0 x=1st how=re\nExpr::LitInt t=5\nMatchPattern::Literal/1 t=== fn=== p=2"
+	let got = rows_fits("Expr::LitInt t=5", literal)
+	assert(got)
+	let got = rows_fits("Expr::LitInt t=6", literal)
+	assert(!got)
+	for (dots, value, fits) in [
+		("..<", 1, true),
+		("..<", 5, false),
+		("..=", 5, true),
+		("..=", 6, false),
+		("..=", 0, false),
+	] {
+		let range = f"
+			MatchPattern::Range/0 x=1st how=re
+			Expr::LitInt t=1
+			Expr::LitInt t=5
+			MatchPattern::Range/1 t={dots} fn={dots} p=3"
+		let got = rows_fits(f"Expr::LitInt t={value}", range)
+		assert(got == fits)
+		// `5 | 1..<5`
+		let either = f"{literal}\n{range}\nMatchPattern::Or p=2"
+		let got = rows_fits(f"Expr::LitInt t={value}", either)
+		assert(got == (fits || value == 5))
+	}
+}
+
+test "match: a name, a variant without parts and `_`" {
+	// `x => x`
+	let got = rows_of_arm(
+		"Expr::LitInt t=5",
+		"MatchPattern::Path/0 x=1st how=co\nMatchPattern::Path/1 x=x p=1",
+		1,
+		"Expr::Variable x=x how=co",
+	)
+	assert(got == "5")
+	let none = "MatchPattern::Path/0 x=1st how=re\nMatchPattern::Path/2 fn=is_Pair p=1"
+	let pair = "Expr::LitInt t=1\nExpr::LitInt t=2\nExpr::StructLit/1 t=Pair p=2"
+	let got = rows_fits(pair, none)
+	assert(got)
+	let got = rows_fits("Expr::LitInt t=5", none)
+	assert(!got)
+	let got = rows_fits(pair, "MatchPattern::Otherwise")
+	assert(got)
+	// `Pair { b: 2, a: x } => x`
+	let named = "
+		Expr::LitInt t=7
+		Expr::StructLit/0 t=a p=1
+		Expr::LitInt t=2
+		Expr::StructLit/0 t=b p=1
+		Expr::StructLit/1 t=Pair p=2"
+	let got = rows_of_arm(named, "
+		MatchPattern::Named/0 x=1st how=re
+		MatchPattern::Named/1 fn=is_Pair p=1
+		MatchPattern::Named/0 x=1st
+		MatchPattern::Named/2 t=b how=co p=1
+		MatchPattern::Named/3 x=2nd p=1
+		MatchPattern::Literal/0 x=2nd how=re
+		Expr::LitInt t=2
+		MatchPattern::Literal/1 t=== fn=== p=2
+		MatchPattern::Named/0 x=1st
+		MatchPattern::Named/2 t=a how=co p=1
+		MatchPattern::Path/1 x=x p=1
+		MatchPattern::Named/4 p=4", 1, "Expr::Variable x=x how=co")
+	assert(got == "7")
+}
+
+/// `[a, ..rest, z]`, which names `(a, rest, z)`.
+fn rows_ends_of(numbers: Vec[i64]) -> String throws {
+	return rows_of_arm(rows_list(numbers), "
+		MatchPattern::List/0 x=1st how=re
+		MatchPattern::List/3 fn=len p=1
+		MatchPattern::List/4 t=2
+		MatchPattern::List/5 fn=>= p=2
+		MatchPattern::List/0 x=1st
+		MatchPattern::List/1 t=0 how=co p=1
+		MatchPattern::Path/1 x=a p=1
+		MatchPattern::RestNamed/0 x=1st how=re
+		MatchPattern::RestNamed/1 t=1
+		MatchPattern::RestNamed/1 t=1
+		MatchPattern::RestNamed/2 fn=rest p=3
+		MatchPattern::RestNamed/3 x=rest p=1
+		MatchPattern::List/0 x=1st
+		MatchPattern::List/1 t=-1 how=co p=1
+		MatchPattern::Path/1 x=z p=1
+		MatchPattern::List/6 p=4", 1, "
+		Expr::Variable x=a how=co
+		Expr::Variable x=rest how=co
+		Expr::Variable x=z how=co
+		Expr::Tuple t=() p=3")
+}
+
+test "match: a list by its length, its ends and its rest" {
+	let got = rows_ends_of([1, 2, 3, 4])
+	assert(got == "()(1, Vec(2, 3), 4)")
+	let got = rows_ends_of([1])
+	assert(got == "none")
+	// `[_, ..]` and `[5, _]`
+	let some = "
+		MatchPattern::List/0 x=1st how=re
+		MatchPattern::List/3 fn=len p=1
+		MatchPattern::List/4 t=1
+		MatchPattern::List/5 fn=>= p=2
+		MatchPattern::Otherwise
+		MatchPattern::Rest
+		MatchPattern::List/6 p=3"
+	let two = "
+		MatchPattern::List/0 x=1st how=re
+		MatchPattern::List/3 fn=len p=1
+		MatchPattern::List/4 t=2
+		MatchPattern::List/5 fn=== p=2
+		MatchPattern::List/0 x=1st
+		MatchPattern::List/1 t=0 how=co p=1
+		MatchPattern::List/2 x=2nd p=1
+		MatchPattern::Literal/0 x=2nd how=re
+		Expr::LitInt t=5
+		MatchPattern::Literal/1 t=== fn=== p=2
+		MatchPattern::Otherwise
+		MatchPattern::List/6 p=4"
+	for (numbers, any, both) in [([5, 6], true, true), ([4, 6], true, false), ([5], true, false)] {
+		let got = rows_fits(rows_list(numbers), some)
+		assert(got == any)
+		let got = rows_fits(rows_list(numbers), two)
+		assert(got == both)
+	}
+}
+
+/// `Full(…)` around the pattern `inner`, which asks the place `under`.
+fn rows_around(name: String, asks: String, under: String, inner: String) -> String {
+	return f"
+		MatchPattern::Tuple/0 x={asks} how=re
+		MatchPattern::Tuple/1 fn=is_{name} p=1
+		MatchPattern::Tuple/0 x={asks}
+		MatchPattern::Tuple/2 t=0 how=lo p=1
+		MatchPattern::Tuple/3 x={under} p=1
+		{inner}
+		MatchPattern::Tuple/4 p=3"
+}
+
+/// `A(v)`, which asks the place `asks` and names `v`.
+fn rows_names_v(name: String, asks: String) -> String {
+	return f"
+		MatchPattern::Tuple/0 x={asks} how=re
+		MatchPattern::Tuple/1 fn=is_{name} p=1
+		MatchPattern::Tuple/0 x={asks}
+		MatchPattern::Tuple/2 t=0 how=mo p=1
+		MatchPattern::Path/1 x=v p=1
+		MatchPattern::Tuple/4 p=2"
+}
+
+/// `let p = outer(inner("hi"));
+/// match p { Full(A(v) | B(v)) | Half(C(v)) if match v { "hi" => says, … } => v, … }`.
+fn rows_of_nested(outer: String, inner: String, says: String) -> String throws {
+	let first = f"{rows_names_v("A", "2nd")}\n{rows_names_v("B", "2nd")}\nMatchPattern::Or p=2"
+	return rows_tried(f"
+		Expr::LitStr t=hi
+		Expr::StructLit/1 t={inner} p=1
+		Expr::StructLit/1 t={outer} p=1
+		Stmt::Let x=p p=1
+		Expr::Variable x=p how=lo
+		Expr::Match/0 x=1st p=1
+		{rows_around("Full", "1st", "2nd", first)}
+		{rows_around("Half", "1st", "3rd", rows_names_v("C", "3rd"))}
+		MatchPattern::Or p=2
+		Expr::Variable x=v how=lo
+		Expr::Match/0 x=4th p=1
+		MatchPattern::Path/0 x=4th how=lo
+		MatchPattern::Path/1 x=w p=1
+		Expr::Match/3 p=1
+		Expr::LitBool t={says}
+		Expr::Match/1 x=g p=1
+		Expr::Match/2 p=1
+		Expr::Match/4 p=2
+		Expr::Match/5 x=g p=2
+		Expr::Match/3 p=2
+		Expr::Variable x=v how=mo
+		Expr::Match/1 x=r p=1
+		Expr::Match/2 p=1
+		MatchPattern::Otherwise
+		Expr::Match/3 p=1
+		Expr::LitStr t=none
+		Expr::Match/1 x=r p=1
+		Expr::Match/2 p=1
+		Expr::Match/4 p=4
+		Expr::Match/5 x=r p=2
+		Stmt::Expr x=r p=1
+		block x=r p=2 on=p?
+		--
+	")
+}
+
+test "match: a name with several origins moves when its arm is taken" {
+	for (outer, inner) in [("Full", "A"), ("Full", "B"), ("Half", "C")] {
+		let got = rows_of_nested(outer, inner, "true")
+		assert(got == "hi; ended p")
+		// The guard, a `match` itself, says no: nothing moved.
+		let got = rows_of_nested(outer, inner, "false")
+		assert(got == "none; ended p")
+	}
+	let got = rows_of_nested("Full", "C", "true")
+	assert(got == "none; ended p")
+	let got = rows_of_nested("Half", "A", "true")
+	assert(got == "none; ended p")
+}
+
+test "while: its lines while the condition holds, with `continue` and `break`" {
+	// `while i < 9 { i += 1; if i == 2 { continue }; if i == 4 { break }; say(i) }`
+	let got = rows_tried("
+		Expr::LitInt t=0
+		Stmt::Let/1 x=i p=1
+		Expr::Variable x=i how=co
+		Expr::LitInt t=9
+		BinaryOp::Lt t=< fn=< p=2
+		Expr::Variable x=i how=ch
+		Expr::LitInt t=1
+		Stmt::Assign/1 t=+= fn=+ p=2
+		Expr::Variable x=i how=co
+		Expr::LitInt t=2
+		BinaryOp::Eq t=== fn=== p=2
+		Stmt::Continue
+		Expr::If/0 p=1
+		Expr::If/1 p=2
+		Stmt::Expr/1 p=1
+		Expr::Variable x=i how=co
+		Expr::LitInt t=4
+		BinaryOp::Eq t=== fn=== p=2
+		Stmt::Break
+		Expr::If/0 p=1
+		Expr::If/1 p=2
+		Stmt::Expr/1 p=1
+		Expr::Variable x=i how=re
+		call fn=say p=1
+		Stmt::Expr/1 p=1
+		Stmt::While/0 p=4
+		Stmt::While/1
+		Stmt::While/2 p=1
+		Stmt::While/3 p=3
+		Stmt::While/4 p=1
+		Stmt::While/5 p=1 set=i
+		Expr::Variable x=i how=co
+		Stmt::Return p=1
+		block p=3
+		--
+	")
+	assert(got == "4; said 1 3")
+}
+
+/// `for x in source { say(x); lines }`, where `answer` are the rows of the next
+/// element.
+fn rows_of_for(source: String, answer: String, lines: String, ends: String) -> String {
+	return f"
+		{source}
+		Stmt::For/0 fn=iter p=1
+		Stmt::For/1 x=1st p=1
+		{answer}
+		Stmt::For/1 x=2nd p=1
+		Stmt::For/2 x=2nd how=re
+		Stmt::For/4 fn=there p=1
+		Stmt::For/2 x=2nd
+		Stmt::For/5 t=0 how=co p=1
+		Stmt::For/1 x=x p=1
+		Expr::Variable x=x how=re
+		call fn=say p=1
+		Stmt::Expr/1 p=1
+		{lines}
+		Stmt::For/7 p=3
+		Stmt::For/8
+		Stmt::For/7 p=1
+		Stmt::For/9 p=3
+		Stmt::For/7 p=2
+		Stmt::For/10 p=1 set=1st
+		Stmt::For/7 p=2 {ends}"
+}
+
+test "for: a range, a list it looks into, and a `break`" {
+	let next = "Stmt::For/2 x=1st how=ch\nStmt::For/3 fn=next p=1"
+	let nothing = "Stmt::Expr/1 p=1"
+	let quiet = f"Expr::LitNull\n{nothing}"
+	let range = "Expr::LitInt t=1\nExpr::LitInt t=3\nExpr::Range t=..= p=2"
+	let got = rows_tried(f"{rows_of_for(range, next, quiet, "on=1st")}\nblock p=1\n--")
+	assert(got == "nothing; said 1 2 3; ended 1st")
+	let empty = "Expr::LitInt t=3\nExpr::LitInt t=3\nExpr::Range t=..< p=2"
+	let got = rows_tried(f"{rows_of_for(empty, next, quiet, "on=1st")}\nblock p=1\n--")
+	assert(got == "nothing; ended 1st")
+	// The list is still there behind the loop.
+	let list = f"{rows_list([4, 5, 6])}\nStmt::Let x=v p=1\nExpr::Variable x=v how=lo"
+	let got = rows_tried(f"
+		{rows_of_for(list, next, quiet, "")}
+		Expr::Variable x=v how=co
+		Stmt::Expr x=r p=1
+		block x=r p=3
+		--
+	")
+	assert(got == "Vec(4, 5, 6); said 4 5 6")
+	// `if x == 5 { break }`
+	let leaves = "
+		Expr::Variable x=x how=co
+		Expr::LitInt t=5
+		BinaryOp::Eq t=== fn=== p=2
+		Expr::Break
+		Stmt::Expr/1 p=1
+		Expr::If/0 p=1
+		Expr::If/1 p=2
+		Stmt::Expr/1 p=1"
+	let got = rows_tried(f"{rows_of_for(list, next, leaves, "")}\nblock p=2\n--")
+	assert(got == "nothing; said 4 5")
+}
+
+/// `for x in [1, bad 7, 3] { say(x) } catch { say(error) }`, whose handler ends
+/// with a `leave` of the form `way`.
+fn rows_of_handler(way: String) -> String throws {
+	let source = "
+		Expr::LitInt t=1
+		Expr::LitInt t=7
+		Expr::StructLit/1 t=bad p=1
+		Expr::LitInt t=3
+		Expr::ListLit t=Vec p=3"
+	let answer = "
+		Stmt::For/2 x=1st how=ch
+		Stmt::For/3 fn=next p=1
+		Stmt::For/11 x=a p=1
+		Stmt::For/7 p=1
+		Stmt::For/12
+		Stmt::For/1 x=error p=1
+		Expr::Variable x=error how=re
+		call fn=say p=1
+		Stmt::Expr/1 p=1
+		Stmt::For/13 more=MORE
+		Stmt::For/7 p=3
+		Stmt::For/14 x=a p=2"
+	let text = f"{rows_of_for(source, answer, "Expr::LitNull\nStmt::Expr/1 p=1", "on=1st?")}\nblock p=1"
+	let rows = text.lines().filter(fn(line) { !line.trim().is_empty() }).count()
+	let text = text.replace("MORE", f"{rows + 1}")
+	let body = rows_written(f"{text}\n--\nleave/{way}\nblock p=1\n--")
+	return rows_told_of(body, rows - 1, true, false)
+}
+
+test "for: the handler of a loop reads on or leaves it" {
+	let got = rows_of_handler("continue")
+	assert(got == "nothing; said 1 7 3; ended 1st")
+	// What is left to go through ends with the loop all the same.
+	let got = rows_of_handler("break")
+	assert(got == "nothing; said 1 7; ended 1st")
+}
+
+test "a value or a jump behind `??`, a field behind `?.`" {
+	let coalesce = fn(value: String, fallback: String) {
+		f"
+		{value}
+		Expr::Coalesce/0 x=1st p=1
+		Expr::Coalesce/1 x=1st how=re
+		Expr::Coalesce/2 fn=there p=1
+		Expr::Coalesce/1 x=1st how=mo
+		Expr::Coalesce/3 x=r p=1
+		Expr::Coalesce/4 p=1
+		{fallback}
+		Expr::Coalesce/3 x=r p=1
+		Expr::Coalesce/4 p=1
+		Expr::Coalesce/5 p=3
+		Expr::Coalesce/6 x=r p=2
+		Stmt::Expr x=r p=1"
+	}
+	let told = "Expr::LitInt t=9\ncall fn=told p=1"
+	let got = rows_of_entry(coalesce("Expr::LitInt t=5", told.clone()))
+	assert(got == "5")
+	let got = rows_of_entry(coalesce("Expr::LitNull", told))
+	assert(got == "9; said 9")
+	let got = rows_of_entry(coalesce("Expr::LitNull", "Expr::LitInt t=8\nExpr::Return p=1"))
+	assert(got == "8")
+	let field = fn(value: String) {
+		f"
+		{value}
+		Expr::SafeField/0 x=1st p=1
+		Expr::SafeField/1 x=1st how=re
+		Expr::SafeField/2 fn=there p=1
+		Expr::SafeField/1 x=1st
+		Expr::SafeField/3 t=x how=mo p=1
+		Expr::SafeField/5 x=r p=1
+		Expr::SafeField/6 p=1
+		Expr::SafeField/4
+		Expr::SafeField/5 x=r p=1
+		Expr::SafeField/6 p=1
+		Expr::SafeField/7 p=3
+		Expr::SafeField/8 x=r p=2
+		Stmt::Expr x=r p=1"
+	}
+	let point = "Expr::LitInt t=3\nExpr::StructLit/0 t=x p=1\nExpr::StructLit/1 t=Point p=1"
+	let got = rows_of_entry(field(point))
+	assert(got == "3")
+	let got = rows_of_entry(field("Expr::LitNull"))
+	assert(got == "null")
+}
+
+test "catch: the value, or what the handler makes of the error" {
+	let caught = fn(value: String) {
+		f"
+		{value}
+		Expr::TryCatch/0 x=r p=1
+		Expr::TryCatch/1 p=1
+		Expr::TryCatch/3
+		Expr::TryCatch/4 x=error p=1
+		Expr::Variable x=error how=co
+		Expr::LitInt t=1
+		BinaryOp::Add t=+ fn=+ p=2
+		Stmt::Expr x=r p=1
+		Expr::TryCatch/2 p=2
+		Expr::TryCatch/5 x=r p=2
+		Stmt::Expr x=r p=1"
+	}
+	let got = rows_of_entry(caught("Expr::LitInt t=5"))
+	assert(got == "5")
+	let got = rows_of_entry(caught("Expr::LitInt t=7\nExpr::Throw p=1"))
+	assert(got == "8")
+	// A `return` in the value is no error.
+	let got = rows_of_entry(caught("Expr::LitInt t=7\nExpr::Return p=1"))
+	assert(got == "7")
+}
+
+/// What stops a body from being written.
+fn rows_said_of(text: String) -> String {
+	rows_written(text) catch { return error.message() }
+	return ""
 }

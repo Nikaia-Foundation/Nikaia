@@ -40,12 +40,13 @@ fn folder() -> fs::Root throws {
 fn main() throws {
 	let tmp = folder()
 	let src = "crates/nikaia-compiler/src"
-	// A: three marked entries. One with its rows is none, and neither is an entry
-	// of another table or a name in quotes.
+	// A: four marked entries, and `Expr::Binary`, which holds a marked one. One
+	// with its rows is none, and neither is `Expr::Unary`, which holds only such,
+	// an entry of another table or a name in quotes.
 	fs::write(
 		f"{src}/construct_table.nika",
 		tmp,
-		"pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::Null\",\n\t\t\tsays: ConstructSays::Later {\n\t\t\t\tstep: 8,\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t\tConstructEntry { construct: \"Expr::Call\", says: ConstructSays::Step(10) },\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::If\",\n\t\t\tsays: ConstructSays::Rows {\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t]\n}\n\npub fn constructs_of_a_grammar() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry { construct: \"Pattern::Lit\", says: ConstructSays::Step(12) },\n\t]\n}\n\nfn tried() -> Vec[ConstructEntry] {\n\treturn [\n\t\tConstructEntry { construct: \"Try::One\", says: ConstructSays::Step(9) },\n\t]\n}\n",
+		"pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::Null\",\n\t\t\tsays: ConstructSays::Later {\n\t\t\t\tstep: 8,\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t\tConstructEntry { construct: \"Expr::Call\", says: ConstructSays::Step(10) },\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::Unary\",\n\t\t\tsays: ConstructSays::Held {\n\t\t\t\tby: \"UnaryOp\",\n\t\t\t\tsection: \"Part I 2.2\",\n\t\t\t},\n\t\t},\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::Binary\",\n\t\t\tsays: ConstructSays::Held {\n\t\t\t\tby: \"BinaryOp\",\n\t\t\t\tsection: \"Part I 2.2\",\n\t\t\t},\n\t\t},\n\t\tConstructEntry {\n\t\t\tconstruct: \"UnaryOp::Neg\",\n\t\t\tsays: ConstructSays::Rows {\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t\tConstructEntry { construct: \"BinaryOp::Add\", says: ConstructSays::Step(8) },\n\t\tConstructEntry {\n\t\t\tconstruct: \"Expr::If\",\n\t\t\tsays: ConstructSays::Rows {\n\t\t\t\trows: [],\n\t\t\t},\n\t\t},\n\t]\n}\n\npub fn constructs_of_a_grammar() -> Vec[ConstructEntry] sync {\n\treturn [\n\t\tConstructEntry { construct: \"Pattern::Lit\", says: ConstructSays::Step(12) },\n\t]\n}\n\nfn tried() -> Vec[ConstructEntry] {\n\treturn [\n\t\tConstructEntry { construct: \"Try::One\", says: ConstructSays::Step(9) },\n\t]\n}\n",
 	)
 	// B: two tables keyed by a node; one keyed by a name and a list are none.
 	fs::write(
@@ -69,7 +70,7 @@ fn main() throws {
 	fs::write(
 		"scripts/body-steps.txt",
 		tmp,
-		"construct Expr::Call old\nconstruct Expr::Null old\nconstruct Pattern::Lit old\nfile check_facts.nika none -\nfile construct_table.nika none -\nfile owns.nika tree 30\nfile types.nika tree 17\nlater moved old\nlimit construct 3\nlimit later 1\nlimit table 2\nlimit unproved 4\nlimit walk 1\ntable kinds old\ntable moved old\nunproved construct Expr::Call old\nunproved construct Expr::If old\nunproved construct Expr::Null old\nunproved construct Pattern::Lit old\nwalk types.nika walk_all old\n",
+		"construct BinaryOp::Add old\nconstruct Expr::Binary old\nconstruct Expr::Call old\nconstruct Expr::Null old\nconstruct Pattern::Lit old\nfile check_facts.nika none -\nfile construct_table.nika none -\nfile owns.nika tree 30\nfile types.nika tree 17\nlater moved old\nlimit construct 5\nlimit later 1\nlimit table 2\nlimit unproved 8\nlimit walk 1\ntable kinds old\ntable moved old\nunproved construct BinaryOp::Add old\nunproved construct Expr::Binary old\nunproved construct Expr::Call old\nunproved construct Expr::If old\nunproved construct Expr::Null old\nunproved construct Expr::Unary old\nunproved construct Pattern::Lit old\nunproved construct UnaryOp::Neg old\nwalk types.nika walk_all old\n",
 	)
 	steps(tmp, [])
 	// The walk is gone, and with it its line and its place in the limit.

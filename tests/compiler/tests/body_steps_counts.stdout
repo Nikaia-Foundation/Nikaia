@@ -1,7 +1,7 @@
  -> 0
 | Number | Today | Goal | Reached with step |
 |---|---:|---:|---:|
-| A. Constructs the parser does not write as rows | 3 | 0 | 12 |
+| A. Constructs the parser does not write as rows | 5 | 0 | 12 |
 | B. Tables in `CheckFacts` keyed by a place in the source tree | 2 | 0 | 48 |
 | C. Files of the compiler that read a body as a tree (4 places) | 2 | 0 | 48 |
 | D. Of these, files that work out ownership, views and copies | 1 | 0 | 35 |
@@ -11,13 +11,15 @@
 | H. Facts the type check reads that are worked out later | 1 | 0 | 35 |
 | I. Function bodies in this repository written by the old emitter | 6 | 0 | 45 |
 | J. Traced defects of this family still open | 0 | 0 | 35 |
-| K. Table entries and emitter forms without a proof | 4 | 0 | 51 |
+| K. Table entries and emitter forms without a proof | 8 | 0 | 51 |
 | L. Instructions of `nikaia check` on kani, spec-coverage and strategy-search | not measured | below today | 48 |
 --check -> 0
 body-steps: 2 tables, 4 files: current, 1 lines are done, --refresh drops them
 --refresh -> 0
 body-steps: 2 tables, 4 files: current
 # Written and read by scripts/body-steps.nika, whose head says what each line means.
+construct BinaryOp::Add old
+construct Expr::Binary old
 construct Expr::Call old
 construct Expr::Null old
 construct Pattern::Lit old
@@ -26,13 +28,17 @@ file construct_table.nika none -
 file owns.nika tree 30
 file types.nika tree 17
 later moved old
-limit construct 3
+limit construct 5
 limit later 1
 limit table 2
-limit unproved 4
+limit unproved 8
 table kinds old
 table moved old
+unproved construct BinaryOp::Add old
+unproved construct Expr::Binary old
 unproved construct Expr::Call old
 unproved construct Expr::If old
 unproved construct Expr::Null old
+unproved construct Expr::Unary old
 unproved construct Pattern::Lit old
+unproved construct UnaryOp::Neg old

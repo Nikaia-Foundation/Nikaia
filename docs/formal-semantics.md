@@ -214,16 +214,20 @@ Four operations on the state are used below.
 
 ### Kind by kind
 
-**make.** With a text: `on` that number, text, `true`, `false` or `null`. In the
+**make.** With a text: `on` that number (the form
+*decimal* one with a point), text, character (*scalar*), `true`, `false` or `null`. In the
 block that catches, the form *caught* gives the error that was thrown. With
-parts: they run in turn, and it is `on` the value put together from what they
-gave. A part of a struct is a `set` row of the form *part*, which carries the
+parts: they run in turn, then those of the block in the cell *filled in* (the
+fields a literal leaves out), and it is `on` the value put together from what
+they gave. A part of a struct is a `set` row of the form *part*, which carries the
 name of its field and gives what its own part gave.
 
-**use.** It stands for a spot: its place; or the spot of its first part and a
-field; or the spot of its first part and an index, which its second part works
-out, in its turn. A first part that is no `use` runs, and its value gets the
-place of its row. Then the cell *how* says what happens at this row:
+**use.** It stands for a spot: its place, or, where the row has no text and a view
+stands at that place, what the view looks into (the program gave that place no
+name); or the spot of its first part and a field; or the spot of its first part
+and an index, which its second part works out, in its turn. A field that is a
+number is that part in order; below zero it counts from the end. A first part
+that is no `use` runs, and its value gets the place of its row. Then the cell *how* says what happens at this row:
 
 | *how* | way | state |
 | :--- | :--- | :--- |
@@ -256,9 +260,10 @@ in one step,
 So a right side that fails or stops leaves the target as it was, and a right
 side that shortens the list is seen by the check of the index.
 
-A `set` of the form *pattern* gives a name of a pattern its value. Where its part
-says *move*, the name holds `look` of that part for now, and **the value moves
-when the arm is taken** (`branch`, 3).
+A `set` of the form *pattern* gives a place of a pattern its value and is a test
+too: it is `on true`, or `on false` where its part is `outside` (a list pattern
+names more than the list has). Where its part says *move*, the place holds `look`
+of that part for now, and **the value moves when the arm is taken** (`branch`, 3).
 
 The forms *new*, *changing* and *fixed* (`let`, `let mut`, `immutable`) say what
 may be written later and through what; the form *gives* writes the value of the
@@ -286,15 +291,14 @@ block alone.
 1. The conditions run in turn until one says yes; its block runs, and no later
    condition does. Where none does, the last block alone runs; without one it is
    `on` nothing.
-2. A condition is a value that says yes or no, or a block of tests. In a block of
-   tests the parts run in turn, the first that says no decides, and a part that
-   gives nothing (the `set` of a pattern's name) goes on. The guard is the last
-   part. So a guard that says no goes on to the next pair. Of a branch of the
-   form *either* (the alternatives of a pattern) the first part that says yes
-   decides.
+2. A condition is a row that says yes or no. For a pattern it is a block of the
+   form *tests* (`block`), whose last part is the guard. So a guard that says no
+   goes on to the next pair. A branch of the form *either* (the alternatives of a
+   pattern) has only parts that say yes or no: the first that says yes decides,
+   and it is `on` whether one did.
 3. Where a condition says yes, the names of its pattern that wait for their value
-   take it now: `hold(s)`, then `put(s, gone)`. Where it says no, its names are
-   `gone` and nothing has moved.
+   take it now: `hold(s)`, then `put(s, gone)`. A branch inside a guard takes only
+   the names of its own patterns.
 4. The value is what the place in the cell *name* holds, taken out of it. So each
    block writes its value with a `set`, and a block that leaves writes none.
 
@@ -321,9 +325,14 @@ same with both, and the interpreter runs its tests with each.
 **wait.** Its part gives the task. What the task borrowed is back in its place,
 and the lines 1 to 4 of a `call` follow, at this row.
 
-**block.** The parts run in turn. Then it is `on` what the place in the cell
-*name* holds, or nothing; its values end with the first list of *ends here*
-(*Every row*, 4).
+**block.** The parts run in turn, then those of the block in the cell *filled in*
+(whether the handler of a loop reads on or leaves it). Then it is `on` what the
+place in the cell *name* holds, or nothing; its values end with the first list of
+*ends here* (*Every row*, 4).
+
+In the form *tests* each part says yes or no, and the first that says no decides:
+the block is `on false`, nothing has moved, and the names of the pattern that
+waited for their value are `gone`. Where none says no it is `on true`.
 
 ### What the owners' cells may not do
 
