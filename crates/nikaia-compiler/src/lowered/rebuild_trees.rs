@@ -355,9 +355,8 @@ pub(crate) fn rebuild_handed_in(state: &CheckState, world: &CheckWorld<'_, '_, '
     let shown = state.a_rebuilding_call_shown(call.node, &call.whose);
     for expr in visited_in_block(body) {
         if node_key(expr) != call.node { continue; }
-        let __keep_16440 = nikaia_std::tether::Keep::new();
         let made: &Expr = match expr {
-            Expr::Variable(name, _) => { let name = *name; match rebuild_only_let(world, body, (&__keep_16440).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => {
+            Expr::Variable(name, _) => { let name = *name; match rebuild_only_let(world, body, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => {
                 why.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 40 + nikaia_std::block::room(__nikaia_f0), "{} is not bound by one `let` without `mut`", __nikaia_f0));
                 return None;
             } } },

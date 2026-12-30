@@ -252,8 +252,7 @@ impl CheckState {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0); }
         let direct = ledger_function(world, name).is_some();
-        let __keep_22709 = nikaia_std::tether::Keep::new();
-        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22709).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))).is_some()) { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0); }
+        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)).is_some()) { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0); }
         key
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

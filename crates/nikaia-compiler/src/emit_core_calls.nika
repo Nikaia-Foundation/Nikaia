@@ -3167,16 +3167,37 @@ impl EmitState {
 						table = c.value.clone()
 					}
 				}
+				let entry_name = f"{package}{book}::{rule}"
 				match table {
 					words => {
-						out.push(f"nikaia_std::grammar::parse{over}_in(&*")
-						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+						out.push(f"nikaia_std::grammar::parse{over}_in(")
+						self.emit_grammar_input(
+							world,
+							walk,
+							out,
+							host,
+							entry_name,
+							args[0],
+							depth,
+							flow,
+							scope,
+						)
 						out.push(", &")
 						self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					},
 					null => {
-						out.push(f"nikaia_std::grammar::parse{over}(&*")
-						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+						out.push(f"nikaia_std::grammar::parse{over}(")
+						self.emit_grammar_input(
+							world,
+							walk,
+							out,
+							host,
+							entry_name,
+							args[0],
+							depth,
+							flow,
+							scope,
+						)
 					},
 				}
 				out.push(f", {package}{lowered}::parse_{rule}()){question}")

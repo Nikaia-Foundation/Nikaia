@@ -1296,7 +1296,6 @@ pub(crate) fn vc_walk_part(at: &Span, name: &str, given: &Expr, outer: &[VcView]
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     let node = id_of(given) as i64;
-    let __keep_68999 = nikaia_std::tether::Keep::new();
     match given {
         Expr::Variable(other, _) => { let other = *other; if ask.walks.contains(&node) { vc_sure(vc_place_view(at, name, given, outer, ask)) } else {
             vc_sure(match vc_named_view(ask.names.resolve(other), outer) {
@@ -1989,7 +1988,6 @@ pub(crate) fn vc_view_beside_mut(call: &VcCall, at: &Span, views: &[VcView], ask
 }
 
 pub(crate) fn vc_handed_view(at: &Span, arg: &Expr, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
-    let __keep_112350 = nikaia_std::tether::Keep::new();
     match arg {
         Expr::Variable(name, _) => { let name = *name; match vc_named_view(ask.names.resolve(name), views) {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -2798,18 +2796,17 @@ pub(crate) fn vc_reads_map(expr: &Expr, view: &VcView, views: &[VcView], ask: &V
 
 pub(crate) fn vc_entry_held(part: &Expr, holes: bool, at: &Span, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
     let node = id_of(part) as i64;
-    let __keep_154651 = nikaia_std::tether::Keep::new();
     let found = match part {
         Expr::Variable(_, _) => {
             if !holes && ask.read_copies.contains(&node) { return None; }
-            match vc_named_view((&__keep_154651).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
+            match vc_named_view(&nikaia_std::index::or(root_of(ask.names, part), || "".into()), views) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }
         },
         Expr::Field { .. } | Expr::Index { .. } => {
             if !holes && !ask.lent_args.contains(&node) { return None; }
-            nikaia_std::index::or_maybe(match vc_named_view((&__keep_154651).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
+            nikaia_std::index::or_maybe(match vc_named_view(&nikaia_std::index::or(root_of(ask.names, part), || "".into()), views) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, || vc_entry_view(at, "", part, views, ask))
@@ -2977,7 +2974,6 @@ pub(crate) fn vc_loop_view(iter: &Expr, at: &Span, outer: &[VcView], ask: &VcAsk
     match iter {
         Expr::Variable(name, _) => {
             let name = *name;
-            let __keep_162164 = nikaia_std::tether::Keep::new();
             let bound = vc_sure(match vc_named_view(ask.names.resolve(name), outer) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
@@ -4417,7 +4413,6 @@ pub(crate) fn vc_arm_view(at: &Span, pattern: &MatchPattern, value: &Expr, outer
     match value {
         Expr::Variable(other, _) => {
             let other = *other;
-            let __keep_229502 = nikaia_std::tether::Keep::new();
             let mut view = match match vc_named_view(ask.names.resolve(other), outer) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,

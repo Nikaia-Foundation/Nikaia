@@ -89,7 +89,6 @@ pub(crate) fn check_functions_record_for(state: &mut CheckState, world: &CheckWo
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_functions_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &str) {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on] 11 + nikaia_std::block::room(__nikaia_f0), "{}::functions", __nikaia_f0);
     if state.facts.type_fields.contains_key(nikaia_std::index::as_text(&key)) { return; }
     let contract: Option<TypeContract> = nikaia_std::index::or_maybe(match world.own.types.get(nikaia_std::index::as_text(&on)) {
@@ -104,7 +103,7 @@ pub(crate) fn check_functions_record(state: &mut CheckState, world: &CheckWorld<
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }, || vec![].into()) {
-        let function: FnContract = match match ledger_function(world, (&__keep_frame).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))) {
+        let function: FnContract = match match ledger_function(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)) {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };

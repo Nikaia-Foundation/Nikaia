@@ -8225,6 +8225,7 @@ fn made_method_arguments(
 		}
 		if !made
 			|| !lends_in_own(contract, k + 1, copying)
+			|| !a_result_may_view(contract, k + 1)
 			|| buffers_view_call(args[k], ask, unaliased) {
 			continue
 		}
@@ -8658,6 +8659,9 @@ fn made_arguments(
 		if !makes_a_source(args[k]) || !lent || buffers_view_call(args[k], ask, unaliased) {
 			continue
 		}
+		if views && !a_result_may_view(contract, k) {
+			continue
+		}
 		let id = (walk.statement, f"{named}#{k}")
 		let loan = match args[k] {
 			Expr::StructLit { name, .. } => a_loan_of_views(ask.names.resolve(name), result, ask),
@@ -8878,11 +8882,42 @@ fn stored_arguments(
 	}
 }
 
+/// Whether a result may view the parameter at `k`: the contract names what
+/// the result is from, and this is one of them. Any may be viewed where the
+/// contract names nothing, or something that is no parameter.
+fn a_result_may_view(contract: ref FnContract, k: i64) -> bool {
+	let signature = contract.signature ?? return true
+	if contract.borrows.is_empty() {
+		return true
+	}
+	for b in contract.borrows {
+		let root = b.split(".").next() ?? b
+		let mut found = false
+		for (at, (name, _)) in signature.params.iter().enumerate() {
+			if name == root {
+				found = true
+				if at == k {
+					return true
+				}
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	return false
+}
+
 /// A result that may view an argument: a view, a struct of views, or a
-/// tuple one part of which is either (`(ref(s) String, i64)`, #1036).
+/// tuple one part of which is either (`(ref(s) String, i64)`, #1036), or a
+/// list or an option of one: `Vec[Pair]` views what each `Pair` does.
 fn a_result_of_views(result: ref Ty, ask: ref BufferAsk) -> bool {
 	return match result {
 		Ty::Tuple(parts) => parts.iter().any(fn(part) { a_result_of_views(part, ask) }),
+		Ty::Nullable(inner) => result.is_a_view() || a_result_of_views(inner, ask),
+		Ty::Named { args, .. } => result.is_a_view()
+			|| a_struct_of_views(result, ask)
+			|| args.iter().any(fn(arg) { a_result_of_views(arg, ask) }),
 		else => result.is_a_view() || a_struct_of_views(result, ask),
 	}
 }

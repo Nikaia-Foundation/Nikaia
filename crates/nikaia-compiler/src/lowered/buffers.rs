@@ -5471,7 +5471,7 @@ pub(crate) fn made_method_arguments(method: &str, args: &[Expr], ask: &BufferAsk
             Expr::SafeMethod { .. } => false,
             _ => makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }),
         };
-        if !made || !lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(k, 1) }, &copying) || buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
+        if !made || !lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(k, 1) }, &copying) || !a_result_may_view(contract, unsafe { nikaia_std::proven::add::<i64>(k, 1) }) || buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
         let id: (i64, String) = (walk.statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1));
         if !walk.sources.contains_key(&id) {
             let source = Source::Argument { at: walk.statement, callee: nikaia_std::block::Text::from(method.to_string()), index: k, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
@@ -5748,6 +5748,7 @@ pub(crate) fn made_arguments(contract: &FnContract, named: &str, args: &[Expr], 
     for k in 0..args.len() as i64 {
         let lent = lends_in(contract, k, &copying) || k == 0 && a_grammar_entry(contract);
         if !makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }) || !lent || buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
+        if views && !a_result_may_view(contract, k) { continue; }
         let id: (i64, String) = (walk.statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1));
         let loan = match unsafe { nikaia_std::proven::read(&args, (k) as usize) } {
             Expr::StructLit { name, .. } => { let name = *name; a_loan_of_views(ask.names.resolve(name), result, ask) },
@@ -5891,9 +5892,29 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, receiver: Opt
     }
 }
 
+pub(crate) fn a_result_may_view(contract: &FnContract, k: i64) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+    if contract.borrows.is_empty() { return true; }
+    for b in contract.borrows.iter() {
+        let root = nikaia_std::index::or(b.split('.').next(), || std::convert::AsRef::<str>::as_ref(b));
+        let mut found = false;
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (name, _)) = __nikaia_item; 
+            if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(root)) {
+                found = true;
+                if at == k { return true; }
+            }
+        } } } }
+        if !found { return true; }
+    }
+    false
+}
+
 pub(crate) fn a_result_of_views(result: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     match result {
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_result_of_views(part, ask) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); result.is_a_view() || a_result_of_views(inner, ask) },
+        Ty::Named { args, .. } => result.is_a_view() || a_struct_of_views(result, ask) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_result_of_views(arg, ask) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => result.is_a_view() || a_struct_of_views(result, ask),
     }
 }

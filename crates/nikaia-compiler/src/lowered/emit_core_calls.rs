@@ -1716,16 +1716,17 @@ impl EmitState {
                 }
                 let mut table: Option<Expr> = None;
                 for c in config.iter() { if emit_text(world, c.name) == "words" && !nikaia_std::list::contains(&options, &"words") { table = Some(c.value.clone()); } }
+                let entry_name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = book, __nikaia_f2 = rule] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}::{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
                 match table {
                     Some(ref words) => {
-                        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 32 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::grammar::parse{}_in(&*", __nikaia_f0));
-                        self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
+                        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 30 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::grammar::parse{}_in(", __nikaia_f0));
+                        self.emit_grammar_input(world, walk, out, host, &entry_name, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                         out.push(", &");
                         self.emit_expr(world, walk, out, host, words, depth, flow, scope)?;
                     },
                     None => {
-                        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 29 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::grammar::parse{}(&*", __nikaia_f0));
-                        self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
+                        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 27 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::grammar::parse{}(", __nikaia_f0));
+                        self.emit_grammar_input(world, walk, out, host, &entry_name, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                     },
                 }
                 out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = lowered, __nikaia_f2 = rule, __nikaia_f3 = question] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), ", {}{}::parse_{}()){}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
@@ -4736,8 +4737,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple343748| {
-        let (i, word) = __nikaia_tuple343748;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple343978| {
+        let (i, word) = __nikaia_tuple343978;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }] 3 + nikaia_std::block::room(__nikaia_f0), "({},)", __nikaia_f0); }

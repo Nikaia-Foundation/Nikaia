@@ -1334,28 +1334,35 @@ impl EmitState {
 			return
 		}
 		// A sequential entry rule: the parser is driven over the whole input once.
-		// **An input made in the call is kept beside it** (Part II 10.6,
-		// #2496): what the entry hands back may view it.
-		let keep = if made_in_the_call(input) {
-			self.argument_keep(walk, scope.function, flow.statement, f"{name}::{rule_name}", 0)
-				?? ""
-		} else {
-			""
-		}
+		let entry_name = f"{name}::{rule_name}"
 		match table {
 			null => {
-				if keep != "" {
-					out.push(f"nikaia_std::grammar::parse{over}(&**({keep}).put(")
-					self.emit_expr(world, walk, out, host, input, depth, flow, scope)
-					out.push(")")
-				} else {
-					out.push(f"nikaia_std::grammar::parse{over}(&*")
-					self.emit_expr(world, walk, out, host, input, depth, flow, scope)
-				}
+				out.push(f"nikaia_std::grammar::parse{over}(")
+				self.emit_grammar_input(
+					world,
+					walk,
+					out,
+					host,
+					entry_name,
+					input,
+					depth,
+					flow,
+					scope,
+				)
 			},
 			words => {
-				out.push(f"nikaia_std::grammar::parse{over}_in(&*")
-				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(f"nikaia_std::grammar::parse{over}_in(")
+				self.emit_grammar_input(
+					world,
+					walk,
+					out,
+					host,
+					entry_name,
+					input,
+					depth,
+					flow,
+					scope,
+				)
 				out.push(", &")
 				self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 			},
@@ -1402,6 +1409,39 @@ impl EmitState {
 			null => {},
 		}
 		out.push(f")){question}")
+	}
+
+	/// What the entry `entry` parses, lent. **An input made in the call is
+	/// kept beside it** (Part II 10.6, #2496): what the entry hands back may
+	/// view it, from a grammar of this file or of another (#6259).
+	fn emit_grammar_input[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		entry: String,
+		input: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let keep = if made_in_the_call(input) {
+			self.argument_keep(walk, scope.function, flow.statement, entry, 0)
+		} else {
+			null
+		}
+		match keep {
+			null => {
+				out.push("&*")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+			},
+			held => {
+				out.push(f"&**({held}).put(")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(")")
+			},
+		}
 	}
 
 	/// The pieces of a template, appended to `__html` in order.
