@@ -2347,6 +2347,61 @@ allows: ktf/86173292 157395 (13000 allowed), purdom-instances/d07b7175 170993
 as many before the choice was on, so it is not the cause; the budgets are of
 2026-12-24, before the changes of sections 7.13 to 7.22. They stand unchanged.
 
+### 7.24 What each mode owns, and what a restart keeps, as in kissat (#6315)
+
+Measured on 2026-12-30, vivification off, 60 s of processor time a run. Looked for
+with the three files of the milestones over budget (section 7.23): shuffled
+copies of each, since one run of one file says little. Six differences to kissat
+4.0.5 were found in `src/mode.c`, `src/restart.c`, `src/rephase.c` and `src/decide.c`;
+five are taken over, and one is measured to go further than kissat does.
+
+**On 12 copies of ktf/86173292**: all of them together, and each left out alone
+(PAR-2 counts an unanswered run as 120 s).
+
+| search | answered | PAR-2 |
+| :--- | ---: | ---: |
+| before | 6 of 12 | 79.2 s |
+| **the six below** | **12 of 12** | **30.0 s** |
+| without the targets kept from one stable mode to the next | 6 of 12 | 72.4 s |
+| without the part of the trail a restart keeps | 10 of 12 | 41.6 s |
+| without new averages of glue in each mode | 9 of 12 | 54.5 s |
+| without variables true at first | 9 of 12 | 53.9 s |
+| without the longer interval of focused restarts | 5 of 12 | 80.3 s |
+| without each mode's own activities | 10 of 12 | 44.1 s |
+| with a rephasing interval that grows by the cube of the logarithm too | 11 of 12 | 34.3 s |
+
+* The interval of focused restarts is `restart_int + log10(restarts + 9)`, rounded
+  down; kissat's is one conflict shorter. The last row is kissat's rule and did not pay here.
+* **One technique alone did not show it**: targets kept, alone, answered 4 of 6
+  where the old search answered 5.
+
+**On two copies each of the 38 files answered near the limit** by the old or the new search:
+43 of 76 before, **53 of 76** after, PAR-2 63.9 s and 52.7 s, no answer wrong.
+Slower on both copies: edge-matching/64cb, fpga-routing/1890, multiplier-circuits/362d,
+summle/6ef0. Slower on one: maximum-constraint-partition/53c2 (8 s, then unanswered),
+random-csp/9b99 (18 s, then unanswered; its other copy the reverse).
+Each of the six left out alone on two copies of four of these (53c2, 362d, 9b99, 64cb)
+names no culprit: without the averages of each mode 53c2 and 64cb come back, but 362d is
+at its slowest; the others move answers about in no order. It is scatter, not one part.
+
+**On all 129 files**, with two trial rules more for files whose attempt is
+dropped: 45 answered, 42 before, kissat 44; none wrong. New are edge-matching/cbd0,
+erdos-discrepancy/9dcb, purdom-instances/e318, puzzle/a2fe, random-modularity/59fc,
+unknown-cases/2de9 and /3bfa; lost are argumentation/1656, edge-matching/64cb,
+ensemble-computation/67aa and pythagorean-triples/4c7e. No copy of the first is
+answered before or after, so its answer was luck. The two rules are not taken over: on 16 runs of
+files made of gates they answered 7 where the search without them answered 9, and on 6 copies of
+purdom-instances/d07b7175 4 where it answered 5 (either rule alone 4 and 5).
+
+**school-timetabling/1d18837c gains nothing**: 2 of 12 copies before and after, and
+neither more walking, nor no elimination, nor a gentler reduction moves it by
+more than one copy of six. kissat answers 3 of 6, and turning off its warm-up,
+bumping of reasons, reordering, chronological backtracking or walk loses none of
+them, so no single one of these is what it has over us. It makes about 6100 conflicts a
+second there, ours 4200, with 65 decisions a conflict against 100.
+
+**The milestones** stand unchanged: the three files are still over their lines.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

@@ -3177,11 +3177,23 @@ panics = false
 touches = []
 signature = "(ref mut self)"
 
+[fn."SvSat::reused_level"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> i64"
+
 [fn."SvSat::rewatch"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self)"
+
+[fn."SvSat::root_due"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> bool"
 
 [fn."SvSat::search"]
 sync = "inferred"
@@ -3303,6 +3315,12 @@ locks = "?"
 panics = true
 places = true
 signature = "(ref mut self) -> i64"
+
+[fn."SvSat::swap_activities"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
 
 [fn."SvSat::sweep"]
 sync = "inferred"
@@ -15415,7 +15433,7 @@ hashes = true
 
 [type."SvSat"]
 pub = true
-fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "reduce_cut: i64", "used_glue: Vec[i64]", "stamps: Vec[i64]", "stamp: i64", "restart_unit: i64", "minimize: bool", "stable: bool", "restart_int: i64", "restart_margin: i64", "ema_fast: i64", "ema_slow: i64", "reluctant_int: i64", "reluctant_limit: i64", "mode_init: i64", "rephase_int: i64", "glue_fast: i64", "glue_slow: i64", "glue_count: i64", "mode_ticks: i64", "mode_limit: i64", "next_rephase: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watches: SvLists[SvWatch]", "loading: bool", "binaries: SvLists[SvWatch]", "moved: Vec[SvMoved]", "value: Vec[u8]", "vars: Vec[SvVar]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "target: Vec[bool]", "best: Vec[bool]", "target_len: i64", "best_len: i64", "seen: Vec[bool]", "poison: Vec[bool]", "low: Vec[u32]", "met: Vec[u32]", "path: Vec[SvTrace]", "work: SvScratch", "block: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb", "pub inproc: SvInproc", "pub walk: SvProbsat"]
+fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "reduce_cut: i64", "used_glue: Vec[i64]", "stamps: Vec[i64]", "stamp: i64", "restart_unit: i64", "minimize: bool", "stable: bool", "restart_int: i64", "restart_margin: i64", "ema_fast: i64", "ema_slow: i64", "reluctant_int: i64", "reluctant_limit: i64", "mode_init: i64", "rephase_int: i64", "glue_fast: i64", "glue_slow: i64", "glue_count: i64", "mode_ticks: i64", "mode_limit: i64", "next_rephase: i64", "other_activity: Vec[i64]", "other_bump: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watches: SvLists[SvWatch]", "loading: bool", "binaries: SvLists[SvWatch]", "moved: Vec[SvMoved]", "value: Vec[u8]", "vars: Vec[SvVar]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "target: Vec[bool]", "best: Vec[bool]", "target_len: i64", "best_len: i64", "seen: Vec[bool]", "poison: Vec[bool]", "low: Vec[u32]", "met: Vec[u32]", "path: Vec[SvTrace]", "work: SvScratch", "block: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb", "pub inproc: SvInproc", "pub walk: SvProbsat"]
 compares = true
 equates = true
 hashes = true
@@ -15431,7 +15449,7 @@ copies = true
 
 [type."SvSatStats"]
 pub = true
-fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "learned_lits: i64", "minimized: i64", "shrinkable: i64", "shrunk: i64", "breaks: i64", "defined: i64", "replaced: i64", "added: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "promoted: i64", "in_use: i64"]
+fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "learned_lits: i64", "minimized: i64", "shrinkable: i64", "shrunk: i64", "breaks: i64", "defined: i64", "replaced: i64", "added: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "reused: i64", "promoted: i64", "in_use: i64"]
 compares = true
 equates = true
 hashes = true

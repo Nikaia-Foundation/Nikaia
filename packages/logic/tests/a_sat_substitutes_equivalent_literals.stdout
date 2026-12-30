@@ -1,6 +1,6 @@
 pigeonhole 8-into-7 with rings, subst=0: unsat, rounds 4, substituted 0, failed roots 0, units 0
 pigeonhole 8-into-7 with rings, subst=10: unsat, rounds 4, substituted 20, failed roots 0, units 0
-random 3-SAT 150/639 with rings, subst=0: sat, rounds 2, substituted 0, failed roots 0, units 0
+random 3-SAT 150/639 with rings, subst=0: sat, rounds 3, substituted 0, failed roots 0, units 0
 random 3-SAT 150/639 with rings, subst=10: sat, rounds 3, substituted 40, failed roots 0, units 0
-random 3-SAT 150/639 with failing literals, subst=0: sat, rounds 1, substituted 0, failed roots 0, units 0
-random 3-SAT 150/639 with failing literals, subst=10: sat, rounds 1, substituted 0, failed roots 6, units 6
+random 3-SAT 150/639 with failing literals, subst=0: sat, rounds 3, substituted 0, failed roots 0, units 0
+random 3-SAT 150/639 with failing literals, subst=10: sat, rounds 3, substituted 0, failed roots 6, units 6

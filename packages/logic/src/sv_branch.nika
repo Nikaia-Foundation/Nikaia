@@ -175,6 +175,10 @@ fn sv_search_solver(
 	s.book.log.limit = set.steps
 	s.minimize = set.minimize
 	s.walk.effort = set.walk
+	// Every variable is true at first, as kissat's are (its option `phase`).
+	for v in 0..<s.phase.len() {
+		s.phase[v] = true
+	}
 	s.reduce_cut = set.cut
 	s.inproc.elim = set.elim
 	s.inproc.subsume = set.subsume

@@ -1,8 +1,8 @@
 pigeonhole 6-into-5, vivify=0: unsat, rounds 0, shortened 0 by 0 literals, subsumed 0, implied 0
 pigeonhole 6-into-5, vivify=70: unsat, rounds 0, shortened 0 by 0 literals, subsumed 0, implied 0
-pigeonhole 7-into-6, vivify=0: unsat, rounds 1, shortened 0 by 0 literals, subsumed 0, implied 0
-pigeonhole 7-into-6, vivify=70: unsat, rounds 1, shortened 15 by 18 literals, subsumed 15, implied 1
-random 3-SAT 150/639 seed 7, vivify=0: sat, rounds 1, shortened 0 by 0 literals, subsumed 0, implied 0
-random 3-SAT 150/639 seed 7, vivify=70: sat, rounds 3, shortened 142 by 383 literals, subsumed 509, implied 63
+pigeonhole 7-into-6, vivify=0: unsat, rounds 2, shortened 0 by 0 literals, subsumed 0, implied 0
+pigeonhole 7-into-6, vivify=70: unsat, rounds 2, shortened 23 by 71 literals, subsumed 54, implied 0
+random 3-SAT 150/639 seed 7, vivify=0: sat, rounds 3, shortened 0 by 0 literals, subsumed 0, implied 0
+random 3-SAT 150/639 seed 7, vivify=70: sat, rounds 2, shortened 149 by 468 literals, subsumed 224, implied 52
 random 3-SAT 200/852 seed 3, vivify=0: unsat, rounds 5, shortened 0 by 0 literals, subsumed 0, implied 0
-random 3-SAT 200/852 seed 3, vivify=70: unsat, rounds 5, shortened 353 by 855 literals, subsumed 215, implied 361
+random 3-SAT 200/852 seed 3, vivify=70: unsat, rounds 5, shortened 311 by 1040 literals, subsumed 453, implied 304

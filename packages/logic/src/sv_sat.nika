@@ -54,11 +54,13 @@
 //   resolved on in the order they were assigned, then the conflict - each
 //   unit in turn when the clause is assumed false (LRAT).
 //
-// The target and the best phases and the order of the rephasings follow
-// `src/rephase.c` and `src/restart.c` of kissat 4.0.5, commit 33c079a734,
+// The target and the best phases, the order of the rephasings, the interval of
+// the focused restarts, the part of the trail a restart keeps, and what each
+// mode has of its own (activities and averages of glue) follow `src/rephase.c`,
+// `src/restart.c` and `src/mode.c` of kissat 4.0.5, commit 33c079a734,
 // Copyright (c) 2021-2026 Armin Biere, University of Freiburg, and others, MIT
-// licence (`NOTICE`, #6315). kissat's variables are true at first, ours false,
-// but the third rephasing sets all false and the sixth all true, as there.
+// licence (`NOTICE`, #6315). Variables are false at first; the search of a CNF
+// file sets them true, as kissat's are (`sv_branch.nika`).
 //
 // Integers only: activities are `i64`, rescaled before they reach `2^60`.
 
@@ -98,10 +100,12 @@ pub struct SvSatStats {
 	replaced: i64,
 	added: i64,
 	/// Switches between the focused and the stable mode, the restarts made
-	/// in the stable mode, and the rephasings.
+	/// in the stable mode, the rephasings, and the restarts that kept a part
+	/// of the trail.
 	mode_switches: i64,
 	stable_restarts: i64,
 	rephases: i64,
+	reused: i64,
 	/// The learned clauses whose glue fell when analysis read them again,
 	/// and the clauses the reductions kept because they were in use (#5683).
 	promoted: i64,
@@ -216,6 +220,9 @@ pub struct SvSat {
 	/// `restartmargin` (a percentage), `emafast`, `emaslow`,
 	/// `reluctantint`, `reluctantlim`, `modeinit`, `rephaseint`.
 	stable: bool,
+	/// The least conflicts between two focused restarts, to which
+	/// `log10(restarts + 9)`, rounded down, is added: one conflict more than
+	/// kissat waits, and measured so (`docs/solver-research.md` section 7.24).
 	restart_int: i64,
 	restart_margin: i64,
 	ema_fast: i64,
@@ -238,6 +245,10 @@ pub struct SvSat {
 	/// The conflicts where the next rephasing is due (`0` before the
 	/// first stable mode).
 	next_rephase: i64,
+	/// The activities of the mode that is not running, and its bump: each
+	/// mode orders its decisions by the conflicts it met itself.
+	other_activity: Vec[i64],
+	other_bump: i64,
 	arena: Vec[u32],
 	/// The words of deleted clauses still in the arena.
 	wasted: i64,
@@ -493,6 +504,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			mode_switches: 0,
 			stable_restarts: 0,
 			rephases: 0,
+			reused: 0,
 			promoted: 0,
 			in_use: 0,
 			defined: 0,
@@ -523,6 +535,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		mode_ticks: 0,
 		mode_limit: 0,
 		next_rephase: 0,
+		other_activity: [],
+		other_bump: 1024,
 		// The clause at the front, marked deleted, is `spell_two`'s.
 		arena: [2, 3, 0, 0, 0],
 		wasted: 0,
@@ -1798,11 +1812,16 @@ impl SvSat {
 			if self.stats.conflicts >= budget || self.book.log.over() {
 				return SvSatAnswer::Unknown
 			}
-			self.backjump(0)
+			let kept = if self.root_due() { 0 } else { self.reused_level() }
+			self.backjump(kept)
 			self.stats.restarts += 1
 			if self.stable {
 				restart += 1
 				self.stats.stable_restarts += 1
+			}
+			if kept > 0 {
+				self.stats.reused += 1
+				continue
 			}
 			if self.mode_due() {
 				self.switch_mode()
@@ -1828,6 +1847,58 @@ impl SvSat {
 		}
 	}
 
+	/// Whether a restart has work that is done at level zero: a switch of the
+	/// mode, a rephasing, XOR rows to build or their reasons to drop, a
+	/// reduction or a round of inprocessing.
+	fn root_due(ref self) -> bool {
+		return self.mode_due() || (self.stable && self.stats.conflicts >= self.next_rephase)
+			|| self.gauss.later.len() > 0 || self.gauss.reasons.len() > self.gauss.keep_reasons
+			|| self.stats.conflicts >= self.next_reduce || self.inproc_due()
+	}
+
+	/// The level a restart may keep: the search would decide the same
+	/// variables again up to the first one that the next decision outranks.
+	fn reused_level(ref mut self) -> i64 {
+		while self.heap.len() > 0 && !self.is_open(self.heap[0] as i64) {
+			// Assigned: `backjump` puts it back where its level goes.
+			let _assigned = self.heap_pop()
+		}
+		if self.heap.len() == 0 {
+			return 0
+		}
+		let next = self.activity[self.heap[0] as i64]
+		let mut level: i64 = 0
+		while level < self.limits.len() && self.limits[level] < self.trail.len()
+			&& self.activity[sv_sat_var(self.trail[self.limits[level]])] > next
+		{
+			level += 1
+		}
+		return level
+	}
+
+	/// Changes to the other mode's activities and orders the heap by them.
+	fn swap_activities(ref mut self) {
+		while self.other_activity.len() < self.activity.len() {
+			self.other_activity.push(0)
+		}
+		for v in 0..<self.activity.len() {
+			let activity = self.activity[v]
+			self.activity[v] = self.other_activity[v]
+			self.other_activity[v] = activity
+		}
+		let bump = self.bump
+		self.bump = self.other_bump
+		self.other_bump = bump
+		let old = self.heap.clone()
+		self.heap.truncate(0)
+		for v in old {
+			self.place[v as i64] = -1
+		}
+		for v in old {
+			self.heap_insert(v)
+		}
+	}
+
 	/// Whether the mode's time is up: `mode_init` conflicts for the first
 	/// mode, its search ticks for the others.
 	fn mode_due(ref self) -> bool {
@@ -1843,8 +1914,10 @@ impl SvSat {
 	/// files of the SAT Competition 2025 sample, 60 s, the square solved 24,
 	/// kissat 4.0.5's `update_mode_limit` 22, a constant length 19 and one
 	/// linear in the round 15, all with no wrong answer.
-	/// The stable mode starts from the saved phases as its targets, their
-	/// trail's length anew; kissat keeps both from the last stable mode.
+	/// The first stable mode starts from the saved phases as its targets, each
+	/// later one from the targets of the last, as in kissat. The averages of
+	/// glue start anew and each mode has its own activities: glue and conflicts
+	/// of the other mode say little about this one (#6315).
 	fn switch_mode(ref mut self) {
 		let ticks = self.stats.propagations
 		if self.mode_ticks == 0 {
@@ -1852,16 +1925,18 @@ impl SvSat {
 		}
 		self.stats.mode_switches += 1
 		self.stable = !self.stable
+		self.swap_activities()
+		self.glue_count = 0
+		self.glue_fast = 0
+		self.glue_slow = 0
 		let round = (self.stats.mode_switches + 1) / 2
 		self.mode_limit = ticks + self.mode_ticks * round * round
-		if self.stable {
+		if self.stable && self.next_rephase == 0 {
 			for v in 0..<self.phase.len() {
 				self.target[v] = self.phase[v]
 			}
 			self.target_len = 0
-			if self.next_rephase == 0 {
-				self.next_rephase = self.stats.conflicts + self.rephase_int
-			}
+			self.next_rephase = self.stats.conflicts + self.rephase_int
 		}
 	}
 
@@ -1921,7 +1996,7 @@ impl SvSat {
 					if met >= limit {
 						return SvSatAnswer::Unknown
 					}
-				} else if met >= self.restart_int
+				} else if met >= self.restart_int + sv_inproc_log10(self.stats.restarts + 9) / 1024
 					&& self.glue_fast * 100 > self.glue_slow * (100 + self.restart_margin)
 				{
 					return SvSatAnswer::Unknown
@@ -2643,9 +2718,9 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	assert(out == expected.join("\n") + "\n")
 }
 
-test "pigeonhole 7-into-6 reduced and compacted on the way is still accepted" {
-	let seven = sv_sat_test_pigeons(7, 6)
-	let made = sv_sat_of(seven)
+test "pigeonhole 8-into-7 reduced and compacted on the way is still accepted" {
+	let eight = sv_sat_test_pigeons(8, 7)
+	let made = sv_sat_of(eight)
 	assert(made != null)
 	let mut small = made ?? return
 	small.reduce_first = 20
@@ -2653,12 +2728,12 @@ test "pigeonhole 7-into-6 reduced and compacted on the way is still accepted" {
 	small.reduce_cut = 100
 	// An inprocessing round squeezes the arena too, uncounted.
 	small.inproc.on = false
-	let out = sv_sat_test_run("pigeonhole 7-into-6, reduced and compacted", seven, small, 1000000)
+	let out = sv_sat_test_run("pigeonhole 8-into-7, reduced and compacted", eight, small, 1000000)
 	let expected = [
-		"pigeonhole 7-into-6, reduced and compacted: unsat",
-		"  work: decisions 2295, propagations 17136, conflicts 1062, learned 1096, deleted 519, restarts 132, reductions 13, compactions 1, mode switches 1, stable restarts 1, rephases 0",
-		"  log: 1748 steps, longest hint chain 34",
-		"  sv_check: accepted (1748 steps)",
+		"pigeonhole 8-into-7, reduced and compacted: unsat",
+		"  work: decisions 8732, propagations 103638, conflicts 6619, learned 6657, deleted 3439, restarts 127, reductions 34, compactions 1, mode switches 3, stable restarts 18, rephases 2",
+		"  log: 10300 steps, longest hint chain 40",
+		"  sv_check: accepted (10300 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -2765,7 +2840,8 @@ fn sv_sat_test_rephase(mut s: SvSat, n: i64) -> String {
 		let mut text = ""
 		for v in 0..<4 {
 			let p = s.phase[v]
-			text = text + if s.target[v] != p || s.target_len != 0 { "?" } else if p { "1" } else { "0" }
+			text = text
+				+ if s.target[v] != p || s.target_len != 0 { "?" } else if p { "1" } else { "0" }
 		}
 		seen.push(f"{text}/{s.best_len}")
 	}
