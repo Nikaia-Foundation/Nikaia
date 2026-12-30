@@ -2646,7 +2646,8 @@ fn check_core_stmt_handed_out(
 		Expr::MethodCall { receiver, .. } => {
 			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
 			let contract = world.library.functions[key] ?? return false
-			contract.borrows.len() > 0
+			let signature = contract.signature ?? return false
+			contract.borrows.len() > 0 && !signature.takes_its_receiver_whole()
 		},
 		else => false,
 	}

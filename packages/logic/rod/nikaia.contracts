@@ -5417,6 +5417,7 @@ signature = "(name: String, a: ref collections::BTreeMap[String, bigint::BigInt]
 
 [fn."logic::lg_meaning_test_truth"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(b: bool) -> ref String"
@@ -6222,6 +6223,7 @@ signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budge
 
 [fn."logic::sv_ask_fm_kind"]
 sync = "inferred"
+returns = []
 locks = "?"
 panics = true
 places = true
@@ -6232,6 +6234,7 @@ signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, fm: r
 
 [fn."logic::sv_ask_new_kind"]
 sync = "inferred"
+returns = []
 locks = "?"
 panics = true
 places = true
@@ -7826,6 +7829,7 @@ signature = "(mut book: logic::SvBook, l: u32, k: i64) -> logic::SvSrc?"
 
 [fn."logic::sv_fast_shape"]
 sync = "inferred"
+returns = []
 panics = true
 touches = []
 views = ["book: borrowed", "cnf: borrowed"]
@@ -8631,6 +8635,7 @@ signature = "(name: String, a: ref Vec[bigint::BigInt]) -> String"
 
 [fn."logic::sv_meaning_test_truth"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(b: bool) -> ref String"
@@ -10081,6 +10086,7 @@ signature = "(query: ref logic::SvQuery) -> logic::SvSat?"
 
 [fn."logic::sv_sat_test_answer_text"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(a: logic::SvSatAnswer) -> ref String"

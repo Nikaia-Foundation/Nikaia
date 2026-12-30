@@ -83,13 +83,19 @@ fn result_from_as_written(
 		let named = written.remove(source.key) ?? continue
 		source.borrows = named
 		source.returns = ""
+		source.nothing = false
 	}
 	// **A `from` the body gives the inference no way to see** (ADR-views-v5
 	// D8, D14, #1254): `return f(s)` through a `fn(s: String) -> String from
 	// s` reaches nothing the views pass follows, and the written sources are
 	// the ledger's all the same.
 	for (key, named) in written {
-		sources.push(ResultSource { key: key.clone(), borrows: named.clone(), returns: "" })
+		sources.push(ResultSource {
+			key: key.clone(),
+			borrows: named.clone(),
+			returns: "",
+			nothing: false,
+		})
 	}
 }
 
