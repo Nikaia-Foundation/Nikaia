@@ -124,6 +124,7 @@ panics = false
 sync = true
 touches = []
 throws = []
+returns = []
 signature = "() -> ref compiler::Ledger"
 
 # The program's `[trust]` (ADR-trust-v1 D1-D3).
@@ -598,6 +599,7 @@ panics = false
 sync = true
 touches = []
 throws = []
+returns = "from self"
 signature = "(ref self) -> ref grammar_run::BuildTimeDir"
 
 # These reads, building a grammar's run at `at`.
@@ -638,6 +640,7 @@ panics = false
 sync = true
 touches = []
 throws = []
+returns = "from self"
 signature = "(ref self) -> (ref fs::Path)?"
 
 # What a run there may spend.

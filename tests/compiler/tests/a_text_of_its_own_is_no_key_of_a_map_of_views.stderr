@@ -1,0 +1,15 @@
+error[NK1102]: This value is a `String` of its own, but a map keeps its keys, and this one declares them as a view of a `String`.
+  --> tests/a_text_of_its_own_is_no_key_of_a_map_of_views.nika:9:4
+   |
+ 9 | 	n[k] = 3
+   |    ^
+   |
+   = help: Declare the keys without `ref`, so that they are values of their own (ADR-views-v5 D4), or use a view of a value that outlives the map.
+error[NK1102]: This value is a `String` of its own, but a map keeps its keys, and this one declares them as a view of a `String`.
+   --> tests/a_text_of_its_own_is_no_key_of_a_map_of_views.nika:10:4
+    |
+ 10 | 	n[f"y{2}"] = 4
+    |    ^^^^^^^
+    |
+    = help: Declare the keys without `ref`, so that they are values of their own (ADR-views-v5 D4), or use a view of a value that outlives the map.
+2 type errors

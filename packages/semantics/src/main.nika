@@ -1,0 +1,283 @@
+// packages/semantics/src/main.nika
+//
+// **The meaning of three constructs, one function per rule** (#3006): `*`
+// (Part I 2.2), `while` (3.3) and `match` with `else` (3.4), and the least
+// they need to be written: numbers, names, `+`, `<`, a line printed, `let`,
+// an assignment and a block. A program is a value of `Expr` and `Stmt`; a rule takes
+// it and the world it runs in and says what comes out.
+//
+// The prose of Part I governs. Each rule cites the sentence it states; where
+// the prose does not say what a rule needs, the rule says so (`Not said`).
+
+use std::collections
+
+/// An expression of the three constructs.
+pub enum Expr {
+	Number(i64),
+	Name(String),
+	/// `left * right`, `left + right`, `left < right`.
+	Two { op: Op, left: Expr, right: Expr },
+	Match { subject: Expr, arms: Vec[Arm] },
+	/// `println` of a text with values in it.
+	Print(Vec[Part]),
+}
+
+pub enum Op {
+	Mul,
+	Add,
+	Less,
+}
+
+/// A piece of a printed line: its text, or a value.
+pub enum Part {
+	Text(String),
+	Hole(Expr),
+}
+
+/// An arm of a `match`: `1 => body`, or `else => body` where `on` is `null`.
+pub struct Arm {
+	pub on: i64?,
+	pub body: Expr,
+}
+
+pub enum Stmt {
+	/// `let x = value`, `let mut x = value`.
+	Let { name: String, value: Expr },
+	/// `x = value`.
+	Assign { name: String, value: Expr },
+	/// `while condition { body }`.
+	While { condition: Expr, body: Vec[Stmt] },
+	/// An expression as a statement.
+	Run(Expr),
+}
+
+/// What an expression comes out as.
+pub enum Value {
+	Int(i64),
+	Truth(bool),
+	/// What `println` hands back.
+	Nothing,
+}
+
+/// The store, from names to numbers, and the lines printed so far.
+pub struct World {
+	pub names: collections::BTreeMap[String, i64],
+	pub printed: Vec[String],
+}
+
+/// What a rule gives: a value and the world after it, or the stop of the
+/// program with the world it stopped in. `Stuck` is a program that no rule
+/// gives a meaning; the compiler refuses each of them (a name nobody
+/// declared, a number where a `bool` is wanted, a `match` without its `else`).
+pub enum Outcome {
+	Value { value: Value, world: World },
+	Stop { why: String, world: World },
+	Stuck(String),
+}
+
+/// A world with no name and nothing printed.
+pub fn world_empty() -> World sync {
+	return World { names: collections::BTreeMap(), printed: [] }
+}
+
+/// `*` on two numbers.
+///
+/// Part I 2.2: "An arithmetic result that does not fit is an inconsistent
+/// program state, like an index past the end of a list or a division by zero
+/// (Part III, A.2), and the program stops."
+pub fn means_mul(left: i64, right: i64, keep world: World) -> Outcome sync {
+	let product = left.checked_mul(right) ?? return Outcome::Stop {
+		why: "attempt to multiply with overflow",
+		world: world,
+	}
+	return Outcome::Value { value: Value::Int(product), world: world }
+}
+
+/// `+` on two numbers, by the same sentence of Part I 2.2.
+pub fn means_add(left: i64, right: i64, keep world: World) -> Outcome sync {
+	let sum = left.checked_add(right) ?? return Outcome::Stop {
+		why: "attempt to add with overflow",
+		world: world,
+	}
+	return Outcome::Value { value: Value::Int(sum), world: world }
+}
+
+/// An operator: its left side, then its right side in the world the left one
+/// leaves, then the operation.
+///
+/// Not said: Part I gives the order of statements (8.1.1) and of an
+/// assignment (2.1), not that of an operator's two sides. This rule takes
+/// left before right, as the compiler does.
+fn means_two(op: Op, left: Expr, right: Expr, keep world: World) -> Outcome sync {
+	return match means_expr(left, world) {
+		Outcome::Value { value: Value::Int(a), world: between } => match means_expr(
+			right,
+			between,
+		) {
+			Outcome::Value { value: Value::Int(b), world: after } => match op {
+				Op::Mul => means_mul(a, b, after),
+				Op::Add => means_add(a, b, after),
+				Op::Less => Outcome::Value { value: Value::Truth(a < b), world: after },
+			},
+			Outcome::Value { .. } => Outcome::Stuck("an operator on what is no number"),
+			other => other,
+		},
+		Outcome::Value { .. } => Outcome::Stuck("an operator on what is no number"),
+		other => other,
+	}
+}
+
+/// `match` over a number.
+///
+/// Part I 3.4: "The `match` expression compares a value against a series of
+/// patterns." A number as a pattern matches "that value"; `else` is "the arm
+/// taken when none above it matched". So the subject is worked out once, the
+/// first arm that matches it is the one taken, and its body gives the
+/// `match` its value.
+///
+/// A `match` over a number without an `else` is stuck: "Every case is
+/// covered", and the compiler refuses the program (`NK1151`).
+pub fn means_match(subject: Expr, arms: Vec[Arm], keep world: World) -> Outcome sync {
+	return match means_expr(subject, world) {
+		Outcome::Value { value: Value::Int(n), world: after } => {
+			for arm in arms {
+				if (arm.on ?? n) == n {
+					return means_expr(arm.body, after)
+				}
+			}
+			Outcome::Stuck("a `match` no arm of which matched")
+		},
+		Outcome::Value { .. } => Outcome::Stuck("a `match` over what is no number"),
+		other => other,
+	}
+}
+
+/// `println(f"…")`: its holes from left to right, then the line.
+fn means_print(parts: Vec[Part], keep world: World) -> Outcome sync {
+	let mut now = world
+	let mut line = ""
+	for part in parts {
+		match part {
+			Part::Text(text) => { line += text },
+			Part::Hole(hole) => match means_expr(hole, now) {
+				Outcome::Value { value, world: after } => {
+					line += value_shown(value)
+					now = after
+				},
+				other => return other,
+			},
+		}
+	}
+	now.printed.push(line)
+	return Outcome::Value { value: Value::Nothing, world: now }
+}
+
+/// A value as `println` writes it.
+fn value_shown(value: Value) -> String sync {
+	return match value {
+		Value::Int(n) => f"{n}",
+		Value::Truth(b) => f"{b}",
+		Value::Nothing => "()",
+	}
+}
+
+/// An expression: the rule its form names.
+pub fn means_expr(expr: Expr, keep world: World) -> Outcome sync {
+	return match expr {
+		Expr::Number(n) => Outcome::Value { value: Value::Int(n), world: world },
+		Expr::Name(name) => match world.names[name] {
+			null => Outcome::Stuck(f"`{name}` is declared nowhere"),
+			n => Outcome::Value { value: Value::Int(n), world: world },
+		},
+		Expr::Two { op, left, right } => means_two(op, left, right, world),
+		Expr::Match { subject, arms } => means_match(subject, arms, world),
+		Expr::Print(parts) => means_print(parts, world),
+	}
+}
+
+/// `x = value`, and `let x = value` for a new name.
+///
+/// Part I 2.1: "The parts of an assignment run as they are written, from
+/// left to right, and its target is reached last."
+///
+/// A name is one cell here, whatever block declares it: a name declared
+/// again in an inner block is not modelled.
+fn means_assign(name: String, value: Expr, new: bool, keep world: World) -> Outcome sync {
+	return match means_expr(value, world) {
+		Outcome::Value { value: Value::Int(n), world: after } => {
+			if !new && !after.names.contains_key(name) {
+				return Outcome::Stuck(f"`{name}` is declared nowhere")
+			}
+			let mut then = after
+			then.names[name.clone()] = n
+			Outcome::Value { value: Value::Nothing, world: then }
+		},
+		Outcome::Value { .. } => Outcome::Stuck("a name that holds what is no number"),
+		other => other,
+	}
+}
+
+/// `while condition { body }`.
+///
+/// Part I 3.3: "A `while` loop repeats its body as long as its condition is
+/// true." So where the condition is false the loop is over; where it is true
+/// the body runs and the whole loop means what it means after that.
+///
+/// Not said: that the condition is worked out again before every turn, and
+/// also before the first. The sentence is read so.
+///
+/// A loop that does not end has no outcome, and this function does not
+/// return for it.
+pub fn means_while(condition: Expr, body: Vec[Stmt], keep world: World) -> Outcome sync {
+	return match means_expr(condition, world) {
+		Outcome::Value { value: Value::Truth(false), world: after } => {
+			Outcome::Value { value: Value::Nothing, world: after }
+		},
+		Outcome::Value { value: Value::Truth(true), world: after } => match means_block(
+			body,
+			after,
+		) {
+			Outcome::Value { world: turned, .. } => means_while(condition, body, turned),
+			other => other,
+		},
+		Outcome::Value { .. } => Outcome::Stuck("a condition that is no `bool`"),
+		other => other,
+	}
+}
+
+fn means_stmt(stmt: Stmt, keep world: World) -> Outcome sync {
+	return match stmt {
+		Stmt::Let { name, value } => means_assign(name, value, true, world),
+		Stmt::Assign { name, value } => means_assign(name, value, false, world),
+		Stmt::While { condition, body } => means_while(condition, body, world),
+		Stmt::Run(expr) => means_expr(expr, world),
+	}
+}
+
+/// Statements one after the other.
+///
+/// Part I 8.1.1: "Two statements run in the order they are written, whether
+/// or not they touch anything in common."
+pub fn means_block(stmts: Vec[Stmt], keep world: World) -> Outcome sync {
+	let mut now = world
+	for stmt in stmts {
+		match means_stmt(stmt, now) {
+			Outcome::Value { world: after, .. } => { now = after },
+			other => return other,
+		}
+	}
+	return Outcome::Value { value: Value::Nothing, world: now }
+}
+
+/// The lines a program prints, and how it ends, one entry per line.
+pub fn run_shown(program: Vec[Stmt]) -> Vec[String] sync {
+	return match means_block(program, world_empty()) {
+		Outcome::Value { world, .. } => world.printed,
+		Outcome::Stop { why, world } => {
+			let mut lines = world.printed
+			lines.push(f"the program stopped: {why}")
+			lines
+		},
+		Outcome::Stuck(why) => [f"no meaning: {why}"],
+	}
+}

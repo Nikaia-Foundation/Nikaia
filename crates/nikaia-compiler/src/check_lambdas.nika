@@ -1107,7 +1107,7 @@ impl CheckState {
 		let key = self.facts.method_callees.get(node_key(receiver)) ?? return (false, false)
 		let contract = ledger_function(world, key) ?? return (false, false)
 		let on_a_view = self.flow.made_views.contains_key(node_key(receiver))
-		if contract.borrows.is_empty() {
+		if contract.borrows.is_empty() || check_lambdas_hands_on(world, key, contract) {
 			// **A step hands on what it walks** (`filter`, `nth`, `collect`), and
 			// a lazy one holds it: of `std`'s methods, one whose signature names
 			// no second type a lambda could bring in.
@@ -1139,7 +1139,7 @@ impl CheckState {
 	) -> bool sync {
 		let key = self.facts.method_callees.get(node_key(receiver)) ?? return true
 		let contract = ledger_function(world, key) ?? return true
-		if !contract.borrows.is_empty() {
+		if !contract.borrows.is_empty() && !check_lambdas_hands_on(world, key, contract) {
 			return true
 		}
 		if self.flow.made_walks.contains(node_key(receiver)) {
@@ -1295,6 +1295,21 @@ impl CheckState {
 			))
 		}
 	}
+}
+
+/// Whether a method goes on over its receiver, `walk.map(f)`: what its result
+/// looks into is what the receiver looked into. A program's own `self` is lent
+/// though its signature may show no `ref`, so only a described method's counts.
+fn check_lambdas_hands_on(
+	world: ref CheckWorld,
+	key: String,
+	contract: ref FnContract,
+) -> bool sync {
+	if world.own.functions.contains_key(key) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	return signature.takes_its_receiver_whole()
 }
 
 /// The values an expression comes to one of, or hands on: what a mark of one

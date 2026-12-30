@@ -446,8 +446,9 @@ fn emit_needs_check_kind(what: String) -> String {
 /// brackets and say more after it than that they end or an `else` begins.
 fn emit_needs_behind_blocks(rust: String) -> Vec[i64] {
 	let mut found: Vec[i64] = []
-	for (at, line) in rust.lines().enumerate() {
-		let said = line.trim()
+	let lines = rust.lines().collect()
+	for at in 0..<lines.len() {
+		let said = lines[at].trim()
 		if !(said.starts_with("}") || said.starts_with(")") || said.starts_with("]")) {
 			continue
 		}
@@ -455,7 +456,7 @@ fn emit_needs_behind_blocks(rust: String) -> Vec[i64] {
 		let ending = [32, 41, 44, 59, 63, 93, 125]
 		let more = said.bytes().any(fn(b) { !ending.contains(b as i64) })
 		if more && said != "} else {" {
-			found.push(at as i64 + 1)
+			found.push(at + 1)
 		}
 	}
 	return found

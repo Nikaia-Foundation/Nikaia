@@ -1,0 +1,87 @@
+// #4362, ADR-proven-lowerings-v1 D3 and D4: `scripts/lowerings.nika` writes the
+// proof obligation of each lowering that drops a check from the compiler's
+// table, and holds every entry to a proved obligation or a line on the list
+// with a reason. The table, the list and the semantics as they are checked in
+// are green. An entry whose condition is changed gives another formula, which
+// is not proved. A line struck, a line for a proved entry and a line without a
+// reason are red.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn ran(tmp: ref fs::Root, name: String, mode: String) throws {
+	let out = process::command(
+		toolchain(),
+		["run", f"{root()}/scripts/lowerings.nika", "--", mode.clone()],
+	).dir(tmp.path().to_text()).run()
+	println(f"== {name}: {mode}")
+	for line in out.stdout.lines() { println(line) }
+	println(f"exit {out.code}")
+}
+
+// The generated function NAME.
+fn shown(tmp: ref fs::Root, name: String) throws {
+	let text = fs::read_to_string("packages/semantics/src/lowerings.nika", tmp)
+	let mut inside = false
+	for line in text.lines() {
+		if line.starts_with(f"fn {name}(") { inside = true }
+		if inside { println(f"  | {line}") }
+		if line == "}" { inside = false }
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let source = "crates/nikaia-compiler/src"
+	process::command("mkdir", ["-p", f"{at}/{source}", f"{at}/packages/semantics"]).run()
+	for name in ["proven_lowerings.nika", "proven_lowerings.axioms"] {
+		process::command("cp", [f"{root()}/{source}/{name}", f"{at}/{source}/"]).run()
+	}
+	for name in ["nikaia.toml", "src"] {
+		process::command(
+			"cp",
+			["-r", f"{root()}/packages/semantics/{name}", f"{at}/packages/semantics/"],
+		).run()
+	}
+	let table = fs::read_to_string(f"{source}/proven_lowerings.nika", tmp)
+	let list = fs::read_to_string(f"{source}/proven_lowerings.axioms", tmp)
+	ran(tmp, "as checked in", "--check")
+	shown(tmp, "mul_i32")
+
+	fs::write(
+		f"{source}/proven_lowerings.nika",
+		tmp,
+		table.replace("T::MIN <= a * b && a * b <= T::MAX", "T::MIN <= a * b"),
+	)
+	ran(tmp, "mul without its upper bound", "--check")
+	ran(tmp, "mul without its upper bound", "--refresh")
+	shown(tmp, "mul_i32")
+	fs::write(f"{source}/proven_lowerings.nika", tmp, table)
+	ran(tmp, "the table as it was", "--refresh")
+
+	fs::write(
+		f"{source}/proven_lowerings.axioms",
+		tmp,
+		list.replace("read * no meaning function yet\n", ""),
+	)
+	ran(tmp, "a line struck", "--check")
+	fs::write(f"{source}/proven_lowerings.axioms", tmp, f"{list}mul i32 not needed\n")
+	ran(tmp, "a line for a proved entry", "--check")
+	fs::write(
+		f"{source}/proven_lowerings.axioms",
+		tmp,
+		list.replace("read * no meaning function yet\n", "read *\n"),
+	)
+	ran(tmp, "a line without a reason", "--check")
+}

@@ -1164,6 +1164,12 @@ jobs:
         if: matrix.shard == 'ledgers'
         run: ./target/release/nikaia run scripts/unproved.nika -- --check
 
+      # Every lowering that drops a check has a proved obligation or a line on
+      # the list with the reason (#4362, ADR-proven-lowerings-v1 D4).
+      - name: The lowerings that drop a check are proved or listed
+        if: matrix.shard == 'ledgers'
+        run: ./target/release/nikaia run scripts/lowerings.nika -- --check
+
       # The accepted-programs sweep (#705) of this shard's own dump, right
       # after its tests: no job waits for the slowest shard to sweep them all.
       - name: Accepted-programs sweep of this shard (accepted-sweep)

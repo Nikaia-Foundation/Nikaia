@@ -10,7 +10,7 @@
 version = 4
 
 [fn."main"]
-throws = ["?", "io::IoError"]
+throws = ["io::IoError"]
 locks = true
 panics = true
 places = true
@@ -2059,6 +2059,7 @@ signature = "(attr: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok
 
 [fn."parser_generator::attr_help"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"
@@ -2193,6 +2194,7 @@ signature = "() -> Vec[parser_generator::BuiltIn]"
 
 [fn."parser_generator::byte_builtin"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"
@@ -2221,6 +2223,7 @@ signature = "(lit: ref parser_generator::Tok) -> i64?"
 
 [fn."parser_generator::bytes_builtin"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"
@@ -3850,6 +3853,7 @@ signature = "(bs: Bytes, k: i64, end: i64) -> i64"
 
 [fn."parser_generator::opening"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(c: u8) -> ref String"

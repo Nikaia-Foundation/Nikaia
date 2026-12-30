@@ -163,7 +163,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_hold_temporaries<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, stmt: &Stmt, span: &Span, depth: i64, tail: &EmitTail, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let noticed = match stmt {
-            Stmt::Assign { target, value, .. } => self.emit_order_noticed(world, host, target, value),
+            Stmt::Assign { target, value, .. } => self.facts.taken_after_target.contains(&node_key(target)) || self.emit_order_noticed(world, host, target, value),
             _ => false,
         };
         if noticed { self.emit_core_hold_indices_read_from_the_target(world, walk, out, host, stmt, noticed, depth, flow, scope)?; }
@@ -274,13 +274,12 @@ impl EmitState {
                 if only_literals(index) { return Ok(()); }
                 let keyed = self.map_key(index, true).is_some();
                 if !noticed {
-                    if keyed { return Ok(()); }
                     let mut mentions = false;
                     for name in self.emit_holes_names_read(world, host, index) { if name == root { mentions = true; } }
                     if !mentions { return Ok(()); }
                 }
                 if keyed {
-                    self.emit_core_hold_key(world, walk, out, host, index, depth, flow, scope)?;
+                    self.emit_core_hold_key(world, walk, out, host, index, noticed, depth, flow, scope)?;
                     return Ok(());
                 }
                 match index {
@@ -326,11 +325,11 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_hold_key<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_hold_key<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, index: &Expr, noticed: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let key = node_key(index);
         walk.held.remove(&key);
         let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.held.len() as i64] 34, "__nikaia_held_{}", __nikaia_f0);
-        let of_a_place = check_arm_is_a_place(index);
+        let of_a_place = noticed && check_arm_is_a_place(index);
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "let {} = ", __nikaia_f0));
         if of_a_place { out.push("("); }
         self.emit_expr(world, walk, out, host, index, depth, flow, scope)?;
@@ -806,7 +805,7 @@ impl EmitState {
         let nested = self.emit_read_nested(world, &walk, &scope.function, base);
         if !slicing && self.proven_indices.contains(&node_key(base)) && self.map_key(index, false).is_none() {
             out.open_unsafe(walk.in_program_unsafe);
-            out.push("nikaia_std::proven::read(");
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Read)] 1 + nikaia_std::block::room(__nikaia_f0), "{}(", __nikaia_f0));
             if nested { self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?; } else {
                 if self.a_lent_fixed_array(world, &scope.function, base) || self.facts.lent_fixed_arrays.contains(&node_key(base)) || self.emit_stmt_a_kept_name(world, &walk, base) { out.push("&*"); } else { out.push("&"); }
                 self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
@@ -824,7 +823,7 @@ impl EmitState {
                 Expr::Range { start, end, inclusive, .. } => {
                     let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
                     out.open_unsafe(walk.in_program_unsafe);
-                    out.push("nikaia_std::proven::cut(&");
+                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Cut)] 2 + nikaia_std::block::room(__nikaia_f0), "{}(&", __nikaia_f0));
                     self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
                     out.push(", (");
                     if only_literals(start) { self.emit_expr(world, walk, out, host, start, depth, flow.inferred(), scope)?; } else { self.emit_expr(world, walk, out, host, start, depth, flow, scope)?; }

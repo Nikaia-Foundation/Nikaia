@@ -1,0 +1,10 @@
+# What three constructs of Nikaia mean, as functions that run (#3006, a proof
+# of concept): `*` with its stop, `while` and `match` with `else`.
+#
+#     nikaia test --project packages/semantics
+#
+# The prose of Part I governs; a rule here that disagrees with it is a finding
+# (docs/formal-semantics.md).
+[package]
+name = "semantics"
+version = "0.1.0"

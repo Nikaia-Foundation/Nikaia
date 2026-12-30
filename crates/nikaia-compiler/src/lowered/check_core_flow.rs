@@ -1485,6 +1485,7 @@ pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, w
                 if named && state.facts.views_handed_on.remove(&node_key(arg)) { state.facts.lent_args.insert(node_key(arg)); }
             }
         }
+        for expr in visited_in_expr(body) { check_core_flow_a_taken_key_is_lent(state, world, expr, &taken); }
         return;
     }
     let mut handed: Vec<i64> = vec![];
@@ -1493,6 +1494,20 @@ pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, w
         if in_place.contains(&binding) { handed.push(node); }
     }
     state.facts.reborrowed_args.extend(handed);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_a_taken_key_is_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, taken: &collections::BTreeSet<String>) {
+    let index = match expr {
+        Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); index },
+        _ => return,
+    };
+    let named = match index {
+        Expr::Variable(name, _) => { let name = *name; taken.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
+        _ => false,
+    };
+    if named && state.facts.views_handed_on.remove(&node_key(index)) { state.facts.map_keys.insert((node_key(index), false), FactKeyForm::Lent); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

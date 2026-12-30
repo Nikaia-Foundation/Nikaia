@@ -90,7 +90,7 @@ pub(crate) fn ld_columns(ledger: &Ledger) -> Vec<String> {
     out.reserve(ledger.functions.iter().size_hint().0); for (_, contract) in ledger.functions.iter() {
         let borrows = nikaia_std::block::Text::from(contract.borrows.join("\n"));
         let stores = nikaia_std::block::Text::from(contract.stores.join("\n"));
-        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = borrows, __nikaia_f1 = contract.returns, __nikaia_f2 = stores] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} | {} | {}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = borrows, __nikaia_f1 = contract.returns, __nikaia_f2 = contract.returns_nothing, __nikaia_f3 = stores] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f3), "{} | {} | {} | {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
     }
     out
 }
@@ -111,6 +111,7 @@ pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: &mu
                 let contract = match nikaia_std::index::get_mut(&mut ledger.functions, &source.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 contract.borrows = source.borrows;
                 contract.returns = source.returns;
+                contract.returns_nothing = source.nothing;
             }
             for kept in stored(unit, &ledger, &shared) { fresh.insert(kept.key, kept.stores); }
         }

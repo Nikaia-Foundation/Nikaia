@@ -195,9 +195,9 @@ fn emit_flow_is_whole(ty: String) -> bool {
 /// operation without its check, `debug_assert`ed, from `proven-index`.
 fn emit_flow_proven(op: BinaryOp) -> String {
 	return match op {
-		BinaryOp::Add => "nikaia_std::proven::add",
-		BinaryOp::Sub => "nikaia_std::proven::sub",
-		else => "nikaia_std::proven::mul",
+		BinaryOp::Add => proven_call(ProvenOp::Add),
+		BinaryOp::Sub => proven_call(ProvenOp::Sub),
+		else => proven_call(ProvenOp::Mul),
 	}
 }
 
@@ -1419,7 +1419,12 @@ impl EmitState {
 			out.push("((")
 			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
 			out.push(f") as {twin} {binary_op(op)} ")
-			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+			// The literal is written without a type and takes the twin's: one
+			// above 32 bits would be written `4294967296i64` here.
+			match rhs {
+				Expr::LitInt { value, .. } => out.push(f"{value}"),
+				else => self.emit_expr(world, walk, out, host, rhs, depth, wide, scope),
+			}
 			out.push(").cast_signed()")
 			return
 		}
@@ -1458,8 +1463,8 @@ impl EmitState {
 			// `x & (ONES >> (64 - 8 * n))` is `x`'s low `8 * n` bits. It is
 			// `proven-index`'s, as every dropped check is (ADR-378 D2).
 			if op == BinaryOp::Shl || op == BinaryOp::Shr {
-				let shift = if op == BinaryOp::Shl { "nikaia_std::proven::shl" } else {
-					"nikaia_std::proven::shr"
+				let shift = if op == BinaryOp::Shl { proven_call(ProvenOp::Shl) } else {
+					proven_call(ProvenOp::Shr)
 				}
 				out.open_unsafe(walk.in_program_unsafe)
 				out.push(f"{shift}::<{ty}>(")

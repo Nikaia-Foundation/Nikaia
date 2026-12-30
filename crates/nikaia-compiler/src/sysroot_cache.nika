@@ -1270,6 +1270,7 @@ test "a kept ledger reads back as it was written" {
 	take.stores = ["a:b"]
 	take.held_whole = ["b"]
 	take.copies_whole = ["a:out:t"]
+	take.returns_nothing = true
 	take.views_through = true
 	take.lends = ["b"]
 	take.copies_run = ["a,#0,@b,", "a,@b,len,incl"]
@@ -1302,6 +1303,7 @@ test "a kept ledger reads back as it was written" {
 	assert(text.contains("s\ttake\ta:b\n"))
 	assert(text.contains("h\ttake\tb\n"))
 	assert(text.contains("copies_whole = [\"a:out:t\"]\n"))
+	assert(text.contains("returns = []\n"))
 	assert(text.contains("views_through = true\n"))
 	assert(text.contains("lends = [\"b\"]\n"))
 	assert(text.contains("copies_run = [\"a,#0,@b,\", \"a,@b,len,incl\"]\n"))

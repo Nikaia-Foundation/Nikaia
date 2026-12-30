@@ -1372,6 +1372,38 @@ fn check_core_stmt_a_part_of_an_owned_let_mut(
 	}
 }
 
+/// A field path whose root is a part an arm bound as a value of its own: not
+/// lent, not a `&mut` of the place it was matched in, not read out of a
+/// reference.
+fn check_core_stmt_a_part_of_an_arms_own(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => match base {
+			Expr::Variable(symbol, _) => {
+				check_core_stmt_an_arms_own(state, f"{world.words.resolve(symbol)}")
+			},
+			else => check_core_stmt_a_part_of_an_arms_own(state, world, base),
+		},
+		else => false,
+	}
+}
+
+fn check_core_stmt_an_arms_own(state: ref CheckState, name: String) -> bool sync {
+	if name == "self" || state.lent_here(name) || state.got_past_a_jump.contains(name) {
+		return false
+	}
+	let local: CheckLocal = state.binding(name) ?? return false
+	return state.arm_bound.contains_key(local.id)
+		&& !local.changing
+		&& local.view_of == ""
+		&& !state.flow.reference_names.contains(local.id)
+		&& !state.narrowing.in_place_refs.contains(local.id)
+		&& !state.narrowing.lent_part_refs.contains(local.id)
+}
+
 /// A name bound by a `let mut` that owns its value.
 fn check_core_stmt_an_owned_let_mut(state: ref CheckState, name: String) -> bool sync {
 	if name == "self" || state.lent_here(name) || state.got_past_a_jump.contains(name) {
@@ -2654,7 +2686,8 @@ fn check_core_stmt_handed_out(
 		Expr::MethodCall { receiver, .. } => {
 			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
 			let contract = world.library.functions[key] ?? return false
-			contract.borrows.len() > 0
+			let signature = contract.signature ?? return false
+			contract.borrows.len() > 0 && !signature.takes_its_receiver_whole()
 		},
 		else => false,
 	}
@@ -3253,12 +3286,14 @@ fn check_core_stmt_let[H: CheckHost](
 				// **Kept, a `let mut` over a part of a `let mut` the function owns
 				// takes the part** (ADR-views-v5 D23, #3958): returned or put away,
 				// the name holds what it holds, as one over a plain `let` does.
+				// So does one over a part of what an arm bound and owns.
 				let owned_root = check_core_stmt_a_part_of_an_owned_parameter(state, world, value)
 					|| (mutable && check_core_stmt_a_part_of_an_unchanged_let(state, world, value))
 					|| (mutable
 							&& names.len() == 1
 							&& state.flow.kept_names.contains(world.words.resolve(names[0]))
-							&& check_core_stmt_a_part_of_an_owned_let_mut(state, world, value))
+							&& (check_core_stmt_a_part_of_an_owned_let_mut(state, world, value)
+									|| check_core_stmt_a_part_of_an_arms_own(state, world, value)))
 				moved_out = a_name_or_a_field(value) && owned_root && state.findings.len() == before
 				handing_refused = state.findings.len() > before
 				check_core_places_give_handle(state, world, value, found, span)
@@ -5595,6 +5630,56 @@ fn check_core_stmt_owns_whole(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// **The value takes a name that a part of the target reads** (#6220):
+/// `xs[p.id] = p`, `m[l.clone()] = l`. The target's parts are worked out first
+/// (ADR-body-steps-v1 D14), so the lowering gives them a name in front of the
+/// statement. `before`: how much was handed over when the value was reached.
+fn check_core_stmt_value_takes_what_the_target_reads[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	target: ref Expr,
+	before: i64,
+) sync {
+	let taken: collections::BTreeSet[String] = state.handed.iter().skip(before).map(fn(each) {
+		a_root_segment(each.path)
+	}).collect()
+	if taken.is_empty() {
+		return
+	}
+	for part in emit_noticed_parts(target) {
+		if check_core_stmt_reads_one_of(world, host, part, taken) {
+			state.facts.taken_after_target.insert(node_key(target))
+			return
+		}
+	}
+}
+
+/// Whether `expr`, a hole of a text in it included, names one of `names`.
+fn check_core_stmt_reads_one_of[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	names: ref collections::BTreeSet[String],
+) -> bool sync {
+	for inner in visited_in_expr(expr) {
+		match inner {
+			Expr::Variable(name, _) => if names.contains(world.words.resolve(name)) {
+				return true
+			},
+			else => {},
+		}
+		if check_visit_has_holes(inner) {
+			for hole in host.literal_holes(inner) {
+				if check_core_stmt_reads_one_of(world, host, hole, names) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 fn check_core_stmt_assign[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -5788,6 +5873,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		check_core_code_wanted(state, world, value, into)
 		state.collects_in_arms_wanted(world, value, into)
 	}
+	let taken_before = state.handed.len()
 	let mut found = check_core_expr(state, world, host, value, span)
 	if op == null && check_core_stmt_a_name(target) && !is_text_type(found) {
 		state.holds_views_itself(value, found)
@@ -5953,6 +6039,13 @@ fn check_core_stmt_assign[H: CheckHost](
 			}
 			state.hands_over(world, value, found, to, span)
 			check_core_places_give_handle(state, world, value, found, span)
+			check_core_stmt_value_takes_what_the_target_reads(
+				state,
+				world,
+				host,
+				target,
+				taken_before,
+			)
 			// **A proved name assigned whole to a place that owns it is
 			// given up** (#888), as a `let`'s is.
 			if check_core_stmt_owns_whole(into) {

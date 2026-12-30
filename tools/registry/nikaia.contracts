@@ -486,6 +486,7 @@ signature = "(c: u8) -> bool"
 
 [fn."json::kind_of"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "(v: json::Value) -> ref String"
@@ -793,6 +794,7 @@ signature = "(keep index: String) -> Vec[IndexFile]"
 
 [fn."page_end"]
 sync = "inferred"
+returns = []
 panics = false
 touches = []
 signature = "() -> ref String"

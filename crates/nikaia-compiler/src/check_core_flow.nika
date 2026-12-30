@@ -2307,6 +2307,9 @@ fn check_core_flow_parts_handed_on_in_place(
 				}
 			}
 		}
+		for expr in visited_in_expr(body) {
+			check_core_flow_a_taken_key_is_lent(state, world, expr, taken)
+		}
 		return
 	}
 	let mut handed: Vec[i64] = []
@@ -2316,6 +2319,27 @@ fn check_core_flow_parts_handed_on_in_place(
 		}
 	}
 	state.facts.reborrowed_args.extend(handed)
+}
+
+/// **A part such an arm took is a value as a map's key too**: `m[name]` lends
+/// it again.
+fn check_core_flow_a_taken_key_is_lent(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	taken: ref collections::BTreeSet[String],
+) sync {
+	let index = match expr {
+		Expr::Index { index, .. } => index,
+		else => return,
+	}
+	let named = match index {
+		Expr::Variable(name, _) => taken.contains(world.words.resolve(name)),
+		else => false,
+	}
+	if named && state.facts.views_handed_on.remove(node_key(index)) {
+		state.facts.map_keys.insert((node_key(index), false), FactKeyForm::Lent)
+	}
 }
 
 /// **A part an arm keeps in place out of a field of a `mut` parameter**

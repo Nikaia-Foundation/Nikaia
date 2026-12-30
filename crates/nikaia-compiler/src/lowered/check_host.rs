@@ -739,6 +739,12 @@ impl CheckState {
                 self.facts.owned_patterns.remove(&node);
                 self.facts.view_patterns.insert(node);
             }
+            let lent = match self.facts.map_keys.get(&(node, false)).copied() {
+                None => false,
+                Some(FactKeyForm::Lent) => true,
+                _ => false,
+            };
+            if lent { self.facts.map_keys.insert((node, false), FactKeyForm::AsIs); }
         }
         self.facts.views_handed_on.extend(named);
     }

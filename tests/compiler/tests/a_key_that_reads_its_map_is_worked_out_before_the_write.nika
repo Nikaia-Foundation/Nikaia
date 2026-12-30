@@ -1,0 +1,41 @@
+// A key inside the target of an assignment may read the map, or the list the map
+// stands in, which the write borrows.
+use std::collections
+
+struct Place {
+	name: String,
+	line: i64,
+}
+
+struct P {
+	id: i64,
+	name: String,
+	numbers: collections::HashMap[i64, i64],
+	texts: collections::HashMap[String, i64],
+}
+
+fn p() -> P {
+	return P { id: 3, name: "n1", numbers: collections::HashMap(), texts: collections::HashMap() }
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+	m[m.len()] = 5
+	m[m.len()] = m.len() + 10
+	println(f"{m[0] ?? -1} {m[1] ?? -1}")
+	let mut points: collections::HashMap[Place, i64] = collections::HashMap()
+	points[Place { name: f"a{points.len()}", line: 2 }] = 5
+	println(points[Place { name: "a0", line: 2 }] ?? -1)
+	let mut texts: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	texts[f"k{texts.len()}"] = 7
+	texts[f"k{texts.len()}"] = (texts["k0"] ?? 0) + 1
+	println(f"{texts["k0"] ?? -1} {texts["k1"] ?? -1}")
+	let mut xs: Vec[P] = [p()]
+	xs[0].numbers[xs[0].id] = 5
+	xs[0].texts[xs[0].name.clone()] = 8
+	println(f"{xs[0].numbers[3] ?? -1} {xs[0].texts["n1"] ?? -1}")
+	let mut one = p()
+	one.numbers[one.id] = 6
+	one.texts[one.name.clone()] = 9
+	println(f"{one.numbers[3] ?? -1} {one.texts["n1"] ?? -1}")
+}

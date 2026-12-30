@@ -127,7 +127,12 @@ impl Rows {
 		}
 		let last = self.rows.len() - 1
 		if last < from { throw RowsFault::NothingToSettle { row: from } }
-		if self.first(last) != from { throw RowsFault::LeftOver { row: self.first(last) - 1 } }
+		// A row of this block before the last row's range is a part of nothing.
+		let first = self.first(last)
+		if first > 0 {
+			let before = first - 1
+			if before >= from { throw RowsFault::LeftOver { row: before } }
+		}
 		return last
 	}
 
@@ -148,8 +153,10 @@ impl Rows {
 		let mut found: Vec[i64] = []
 		let mut before = n
 		for _ in 0..<self.row(n).parts {
-			found.push(before - 1)
-			before = self.first(before - 1)
+			if before <= 0 { throw RowsFault::NoSuchRow { row: before } }
+			let part = before - 1
+			found.push(part)
+			before = self.first(part)
 		}
 		found.reverse()
 		return found

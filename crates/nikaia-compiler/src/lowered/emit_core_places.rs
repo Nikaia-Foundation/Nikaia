@@ -563,7 +563,7 @@ impl EmitState {
             let lent_on = self.changes_in_place(world, &scope.function, base);
             out.push("(*");
             out.open_unsafe(walk.in_program_unsafe);
-            if lent_on { out.push("nikaia_std::proven::slot(&mut *"); } else { out.push("nikaia_std::proven::slot(&mut "); }
+            if lent_on { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Slot)] 7 + nikaia_std::block::room(__nikaia_f0), "{}(&mut *", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proven_call(&ProvenOp::Slot)] 6 + nikaia_std::block::room(__nikaia_f0), "{}(&mut ", __nikaia_f0)); }
             self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
             out.push(", (");
             if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else { self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?; }
