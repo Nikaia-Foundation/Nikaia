@@ -644,6 +644,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// is built in is shared and outlives an edit to the compiler, so this
 	// line is what makes the program's crates stale after one - and only
 	// them, not `std` and what is under it, which the compiler never wrote.
+	// The file is this project's own; what a library shared with another
+	// project was lowered with is said by `project_drive_record_lowered_by`.
 	// **And how the C runtime is linked** (ADR-static-link-v1): a changed
 	// `[build] link` relinks the program, and so does an archive replaced
 	// since, whose code is in it.
@@ -1363,6 +1365,9 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 		env.push(("NIKAIA_PROGRAM_TAG", f"_{host.root_tag()}"))
 	}
 	env.push(("NIKAIA_LINK_FLAGS", link_flags.join("\u{1f}")))
+	let (build, backend) = host.choices()
+	let lowered_by = f"{build}\n{backend}\n{host.compiler()}"
+	env.push((PROJECT_DRIVE_LOWERED_BY.clone(), hash::sha256_hex(lowered_by.bytes().collect())))
 	// Where Cargo put each package by version (ADR-286 D25): the wrapper
 	// reads this build's resolution rather than asking Cargo from inside it.
 	if !fetched.is_empty() {
@@ -3085,8 +3090,55 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 			switches => inputs.push(switches),
 		}
 		host.record_dependencies(inputs)
+		project_drive_record_lowered_by(args)
 	}
 	return code
+}
+
+/// The variable that says what a build lowers with: the digest of its
+/// switches and of this compiler's identity.
+comptime PROJECT_DRIVE_LOWERED_BY: ref String = "NIKAIA_LOWERED_BY"
+
+/// **Says in the crate's dependency file what it was lowered with**, as a
+/// variable Cargo compares with its own environment. Projects that depend on
+/// one package share its library in the shared tree (ADR-002 D4), and the
+/// switches file recorded beside it is the one of the project that built it:
+/// the next project, building with `proven-bounds-checks:keep` or with another
+/// compiler, found that file as it was and linked a library without the
+/// checks, or one the compiler before had written (#2154). A build that asked
+/// for no dependency file has none to say it in.
+fn project_drive_record_lowered_by(args: ref Vec[String]) {
+	let lowered_by = env::var(PROJECT_DRIVE_LOWERED_BY) ?? return
+	let depends = project_drive_depends_at(args) ?? return
+	fs::write(
+		depends.below,
+		depends.at,
+		f"# env-dep:{PROJECT_DRIVE_LOWERED_BY}={lowered_by}\n";
+		append: true,
+		create: false,
+	) catch {}
+}
+
+/// The dependency file `rustc` writes for `args`, as Cargo names it, below
+/// the directory it writes to.
+fn project_drive_depends_at(args: ref Vec[String]) -> ProjectDriveRooted? {
+	let mut out_dir: String = ""
+	let mut name: String = ""
+	let mut extra: String = ""
+	for (arg, next) in args.iter().zip(args.iter().skip(1)) {
+		if arg == "--out-dir" {
+			out_dir = next.clone()
+		} else if arg == "--crate-name" {
+			name = next.clone()
+		} else if arg == "-C" && next.starts_with("extra-filename=") {
+			extra = next.strip_prefix("extra-filename=") ?? ""
+		}
+	}
+	if out_dir == "" || name == "" {
+		return null
+	}
+	let dir: fs::Path = out_dir
+	return ProjectDriveRooted { at: fs::Root::Dir(dir), below: f"{name}{extra}.d" }
 }
 
 /// **The dynamic link a static one falls back to** (ADR-static-link-v1 D2):

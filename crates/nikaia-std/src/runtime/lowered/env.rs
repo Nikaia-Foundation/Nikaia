@@ -7,9 +7,11 @@ pub const MAIN_VAR: &str = "NIKAIA_MAIN";
 
 pub const SHOWN_VAR: &str = "NIKAIA_SHOWN";
 
+pub const RUNTIME_FILE_VAR: &str = "NIKAIA_RUNTIME_FILE";
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn launcher_var(name: &str) -> bool { name == EXE_VAR || name == MAIN_VAR || name == SHOWN_VAR }
+pub fn launcher_var(name: &str) -> bool { name == EXE_VAR || name == MAIN_VAR || name == SHOWN_VAR || name == RUNTIME_FILE_VAR }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

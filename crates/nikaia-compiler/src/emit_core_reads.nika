@@ -370,11 +370,14 @@ impl EmitState {
 				flow,
 				scope,
 			)
+			// A statement written twice holds it twice (`emit_core_hold_base`).
+			let key = node_key(receiver)
+			walk.held.remove(key)
 			let name = f"__nikaia_held_{walk.held.len()}"
 			out.push(f"let {name} = ")
 			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
 			out.push(f";\n{"    ".repeat(depth)}")
-			walk.held.insert(node_key(receiver), name)
+			walk.held.insert(key, name)
 		}
 	}
 

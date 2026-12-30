@@ -559,8 +559,7 @@ impl CheckState {
         let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         let shape = written == "Struct" || written == "Enum" || written == "Fn";
         let mut declared = !shape && (written == "Error" || written == "Drop" || written == "Cleanup" || written == "Fatal" || written == "Eq" || written == "Ord" || written == "Hash" || written == "Iterator");
-        declared = declared || item_has_trait(world.own, written, &suffix) || item_has_trait(world.library, written, &suffix) || declares_a_type(view, written) || imports_a_package(view, written) || self.foreign_names.contains(nikaia_std::index::as_text(&written));
-        for other in world.beside.iter() { if declares_a_type(other, written) { declared = true; } }
+        declared = declared || item_has_trait(world.own, written, &suffix) || item_has_trait(world.library, written, &suffix) || declares_a_type(view, written) || imports_a_package(view, written) || self.foreign_names.contains(nikaia_std::index::as_text(&written)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.beside.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { declares_a_type(other, written) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if declared { return; }
         let mut because: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 178 + nikaia_std::block::room(__nikaia_f0), "An `impl` can name a trait declared with `trait {} {{ … }}` in this program or a package it uses, or one of `Error`, `Drop`, `Cleanup`, `Fatal`, `Eq`, `Ord`, `Hash` and `Iterator`.", __nikaia_f0);
         let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = written] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare `trait {}`, or name the package that declares it: `package::{}`.", __nikaia_f0, __nikaia_f1);
@@ -575,9 +574,8 @@ impl CheckState {
         let head = view.unaliased(head);
         let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
         let mut declared = self.structs.contains_key(nikaia_std::index::as_text(&head)) || self.enums.contains_key(nikaia_std::index::as_text(&head));
-        for other in world.beside.iter() { if declares_a_type(other, &head) { declared = true; } }
         declared = declared || self.grammars.contains_key(nikaia_std::index::as_text(&head)) || self.variant_owner.contains_key(nikaia_std::index::as_text(&head)) || self.type_parameters.contains_key(nikaia_std::index::as_text(&head)) || self.opaque_handles.contains(nikaia_std::index::as_text(&head)) || self.foreign_names.contains(nikaia_std::index::as_text(&head)) || world.own.types.contains_key(nikaia_std::index::as_text(&head)) || world.library.types.contains_key(nikaia_std::index::as_text(&head)) || self.modules.contains(nikaia_std::index::as_text(&head)) || self.std_modules.contains(nikaia_std::index::as_text(&head));
-        declared = declared || item_ledger_has(world.own, &prefix) || item_ledger_has(world.library, &prefix) || imports_a_package(view, &head);
+        declared = declared || item_ledger_has(world.own, &prefix) || item_ledger_has(world.library, &prefix) || imports_a_package(view, &head) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.beside.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { declares_a_type(other, &head) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if declared { return; }
         let mut heads: Vec<String> = vec![];
         heads.reserve(self.std_modules.iter().size_hint().0); for m in self.std_modules.iter() { heads.push(nikaia_std::block::Text::from(m.to_string())); }

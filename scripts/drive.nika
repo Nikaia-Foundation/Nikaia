@@ -3637,12 +3637,14 @@ fn drive_beside_feed(
 }
 
 // Whether SAID tells of a step the kernel ended: Cargo's words, those of
-// `xargs`, or those of scripts/unproved.nika, whose killed check leaves no
+// `xargs`, the shell's own line, which is all scripts/ledgers.nika prints of a
+// killed build, or those of scripts/unproved.nika, whose killed check leaves no
 // signal number.
 fn drive_killed(said: String) -> bool {
 	// The second is how `xargs` says it.
 	return said.contains("signal: 9, SIGKILL")
 		|| said.contains("terminated by signal 9")
+		|| said.contains("\nKilled\n")
 		|| said.contains("nikaia check was ended by a signal")
 		|| said.contains("nikaia check failed (exit -1,")
 }

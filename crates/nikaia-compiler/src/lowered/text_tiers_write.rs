@@ -11,19 +11,20 @@ pub struct TierBeside {
     pub beneath: collections::BTreeMap<String, bool>,
     pub members: collections::BTreeSet<String>,
     pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>>,
+    pub params: collections::BTreeMap<String, Vec<Option<Ty>>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TierBeside {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fills) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.code_fields)
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fills) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.code_fields) + nikaia_std::__nikaia_deep_size!(self.params)
     }
 }
 
-pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
+pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files), params: tier_beside_params(files) } }
 
 pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
     let files = vec![file];
-    TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), beneath: collections::BTreeMap::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
+    TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), beneath: collections::BTreeMap::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files), params: collections::BTreeMap::new() }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -47,7 +48,7 @@ impl nikaia_std::block::DeepSize for TierRefined {
 pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, library: &Ledger, methods: &MethodIndex, beside: &TierBeside) -> TierRefined {
     tier_separate_repeated_ids(program);
     tier_comptime_text_is_a_view(program, names);
-    let ask = TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beneath: &beside.beneath, members: &beside.members, code_fields: &beside.code_fields };
+    let ask = TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beneath: &beside.beneath, members: &beside.members, code_fields: &beside.code_fields, beside_params: &beside.params };
     let decided = text_tiers(&program, &ask);
     let handed = tier_hand_back(program, names, &beside.fills, &decided.tiers);
     let mut refined = TierRefined { viewed_arms: decided.viewed_arms.copy_owned(), given_pushes: decided.given_pushes.copy_owned(), grown_lets: decided.grown_lets.copy_owned(), dropped_views: decided.dropped_views.copy_owned(), refused_moves: decided.refused_moves.copy_owned(), hole_wraps: collections::BTreeMap::new(), said: None, views: handed.copy_owned() };

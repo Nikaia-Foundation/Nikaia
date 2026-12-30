@@ -244,6 +244,10 @@ pub struct TierAsk {
 	/// own** (`tier_code_fields`, #4963): a call through one hands its
 	/// arguments over as a call through a function parameter does.
 	pub code_fields: ref collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
+	/// **What the package's functions and methods declare their parameters
+	/// as** (`tier_beside_params`, #5408): a list or a tuple handed whole to
+	/// one of another file is declared as its parameter.
+	pub beside_params: ref collections::BTreeMap[String, Vec[Ty?]],
 }
 
 /// **What a function field's parameter asks of the argument handed there**
@@ -625,6 +629,80 @@ pub fn tier_code_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[Str
 		}
 	}
 	return out
+}
+
+/// **The parameters of the package's functions and methods** (#5408), by the
+/// function's name or `Type::method`, each as its file writes it and `null`
+/// where it names a type parameter. A name two of them share says nothing
+/// about which one a call means, and is left out.
+pub fn tier_beside_params(files: ref Vec[ParsedView]) -> collections::BTreeMap[String, Vec[Ty?]] {
+	let mut out: collections::BTreeMap[String, Vec[Ty?]] = collections::BTreeMap()
+	let mut shared: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Fn { .. } => beside_params_of(item.node, null, [], file, out, shared),
+				Item::Impl { target, methods, generics, .. } => {
+					let mut open: Vec[String] = []
+					for generic in generics {
+						open.push(file.text(generic.name))
+					}
+					for part in target.generics {
+						open.push(file.text(part.name))
+					}
+					for method in methods {
+						beside_params_of(
+							method.node,
+							file.text(target.name),
+							open,
+							file,
+							out,
+							shared,
+						)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for name in shared {
+		out.remove(name)
+	}
+	return out
+}
+
+/// One function's parameters into `out`, or its key into `shared` where
+/// another has it. `open` are the type parameters its `impl` writes.
+fn beside_params_of(
+	item: ref Item,
+	target: String?,
+	open: ref Vec[String],
+	file: ref ParsedView,
+	mut out: collections::BTreeMap[String, Vec[Ty?]],
+	mut shared: collections::BTreeSet[String],
+) {
+	let (name, generics, args) = match item {
+		Item::Fn { name, generics, args, .. } => (name, generics, args),
+		else => return,
+	}
+	let key = tier_key(target, own_name(name, file.words))
+	if out.contains_key(key) {
+		shared.insert(key)
+		return
+	}
+	let mut params: Vec[Ty?] = []
+	for arg in args {
+		let unknown = open.iter().any(fn(t) { names_the_type(file.words, arg.ty, t) })
+			|| generics.iter().any(fn(t) {
+				names_the_type(file.words, arg.ty, file.words.resolve(t.name))
+			})
+		if unknown {
+			params.push(null)
+		} else {
+			params.push(written_ty(file.words, file.aliases, handed_type(arg.ty)))
+		}
+	}
+	out.insert(key, params)
 }
 
 /// The type a value handed to a position of type `ty` is declared as: `ty`
@@ -10872,6 +10950,7 @@ fn call_kinds(
 		// or `f: fn(s: String) -> i64` lends `g`, so `g` goes in as a view,
 		// as it does into a function's plain parameter.
 		handed_to_code(func, args, ask, walk)
+		handed_whole_beside(callee, args, ask, walk)
 		let lent_at = from_named_positions(func, ask, walk)
 		let mut at = 0
 		for arg in args {
@@ -10964,6 +11043,20 @@ fn handed_to_code(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut wal
 		if at < declared.ty.generics.len() {
 			own_handed_whole(args[at], declared.ty.generics[at], ask, walk)
 		}
+	}
+}
+
+/// **The arguments a call of another file's function hands over whole**
+/// (#5408): that file's parameter holds text of its own, since what reaches
+/// it from here is not seen there (`tier_beside_calls`).
+fn handed_whole_beside(key: String, args: ref Vec[Expr], ask: ref TierAsk, mut walk: TierWalk) {
+	if tier_local(key, walk) != null {
+		return
+	}
+	let params = ask.beside_params[key] ?? return
+	for at in 0..<args.len() {
+		let want = params.get(at) ?? continue
+		own_handed_whole(args[at], tier_written_type(want, ask.names) ?? continue, ask, walk)
 	}
 }
 
@@ -11552,6 +11645,9 @@ fn method_kinds(
 	// file of the package - may keep what it is given (ADR-text-representation-v2 D29).
 	if !puts_its_argument(method) && any_still(given) && !std_has_method(method, ask) {
 		kept_args(args, given, ask, walk)
+	}
+	if of != null {
+		handed_whole_beside(f"{of ?? ""}::{method}", args, ask, walk)
 	}
 	// **Into or out of a container another file of the package publishes**
 	// (ADR-text-representation-v2 D17, #956).

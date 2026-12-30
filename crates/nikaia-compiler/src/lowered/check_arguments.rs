@@ -755,6 +755,9 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if given_here.is_some() && check_core_places_a_handle(&declared) {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.a_handle_handed_on(world, value, &found_here, span);
+        } else if kept && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            check_core_places_give_handle(state, world, value, &found_here, span);
         }
         let mut literal_wants = want.clone();
         if kept && at >= 0 && state.decided_by_this_argument(signature, &wanted, at) { literal_wants = Ty::Named { name: String::from("String"), args: vec![], view: false }; }
@@ -898,7 +901,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             }
             continue;
         }
-        let through: Option<Ty> = if given_here.is_some() { state.seen_through(world, &found_here) } else { None };
+        let through: Option<Ty> = if given_here.is_some() && !check_arguments_a_var(&want) { state.seen_through(world, &found_here) } else { None };
         let mut open = false;
         if through.is_some() {
             let seen = match through { Some(__nikaia_value) => __nikaia_value, None => continue };

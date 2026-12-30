@@ -170,7 +170,7 @@ pub mod check {
 }
 pub mod contracts {
     #[allow(unused_imports)]
-    pub use super::{std_ledger_key, std_ledger_made, std_shipped, std_library, toolchain, read_beside, derived_path, shipped_key, infer, infer_package, infer_checked, infer_package_checked, infer_package_parallel, infer_package_beside, infer_package_with};
+    pub use super::{std_ledger_key, std_ledger_made, std_shipped, std_library, toolchain, read_beside, derived_path, shipped_key, infer, infer_package, infer_checked, infer_package_checked, infer_package_parallel, infer_package_beside, infer_package_with, infer_placed};
 }
 pub mod host {
     #[allow(unused_imports)]
@@ -178,11 +178,11 @@ pub mod host {
 }
 pub mod ledger_columns {
     #[allow(unused_imports)]
-    pub use super::{touch_infer, keeps_infer, keeps_unit_bodies, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse_beside, sharing_outside_of, sharing_analyse, sharing_infer, sharing_report, sharing_report_beside, tether_infer, KeepGround, keep_unit_given_up, keep_unit_plans, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
+    pub use super::{touch_infer, keeps_infer, keeps_unit_bodies, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse_beside, sharing_outside_of, sharing_analyse, sharing_summed, sharing_written, sharing_report, sharing_report_beside, tether_infer, KeepGround, keep_unit_given_up, keep_unit_plans, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
 }
 pub mod panics {
     #[allow(unused_imports)]
-    pub use super::{KeptSummaries, KeptProof, panics_kept_none, panics_infer, panics_preconditions};
+    pub use super::{KeptSummaries, KeptProof, panics_kept_none, panics_infer, panics_differ, panics_handed, panics_preconditions};
 }
 pub mod parsed {
     #[allow(unused_imports)]
@@ -244,4 +244,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a353f40e4ffd5b6b94afe0aab6a7234f27dce0cb147d6553caafd640f24c37c1";
+pub const LOWERED_DIGEST: &str = "beb65d3395c0c051653e4ffcbd7a3a48d0af69b75e3b222fcf2b919e193aa340";

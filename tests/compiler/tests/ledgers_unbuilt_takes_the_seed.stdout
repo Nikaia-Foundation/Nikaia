@@ -1,0 +1,10 @@
+== the user's cache: exit 0
+build, own cache: yes, unbuilt: 1, seed: 'USER'
+== a seed handed: exit 0
+build, own cache: yes, unbuilt: 1, seed: 'WORK/other'
+== an empty seed handed: exit 0
+build, own cache: yes, unbuilt: 1, seed: 'USER'
+== a refresh that builds: exit 0
+build, own cache: yes, unbuilt: no, seed: 'unset'
+== the check: exit 0
+build --locked, own cache: yes, unbuilt: no, seed: 'unset'

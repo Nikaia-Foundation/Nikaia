@@ -1425,7 +1425,9 @@ impl EmitState {
 			out.push(self.dependency_sum_opened(world, key))
 		}
 		if leaves {
-			let held = walk.async_pausing && host.overlaps_user_code() && self.fails_in_the_box(world, key)
+			let held = walk.async_pausing
+				&& host.overlaps_user_code()
+				&& self.fails_in_the_box(world, key)
 			self.emit_expr_break_close(out, flow, held)
 		} else if fails && flow.can_throw && !flow.caught {
 			out.push(emit_async_settle(walk))
@@ -1631,7 +1633,11 @@ impl EmitState {
 		let mut lent: Vec[bool] = []
 		let mut at = 0
 		for arg in args {
-			lent.push(self.facts.mut_args.contains(node_key(arg)) || self.changes_at(callee, at))
+			lent.push(self.facts.mut_args.contains(node_key(arg)) || self.changes_at(
+				world,
+				callee,
+				at,
+			))
 			at += 1
 		}
 		let mut last = -1
@@ -1717,7 +1723,8 @@ impl EmitState {
 		let mut at = 0
 		for arg in args {
 			if made_in_the_call(arg) {
-				let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(name, at)
+				let lent = self.facts.mut_args.contains(node_key(arg))
+					|| self.changes_at(world, name, at)
 				let mut pointer = 0
 				if at < params.len() {
 					let ty = params[at]
@@ -1983,7 +1990,8 @@ impl EmitState {
 		let mut hoisted: Vec[i64] = []
 		let mut k = 0
 		for arg in args {
-			let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(callee, k)
+			let lent = self.facts.mut_args.contains(node_key(arg))
+				|| self.changes_at(world, callee, k)
 			if !lent && !emit_arg_is_closure(arg) {
 				hoisted.push(k)
 			}
@@ -3915,11 +3923,11 @@ impl EmitState {
 					&& !self.facts.mut_args.contains(node_key(arg))
 					&& (self.facts.view_reads.contains(node_key(arg))
 							|| self.emit_reads_place(world, host, arg, lent)) {
-								reading.push(j)
-								if j > last {
-									last = j
-								}
-							}
+					reading.push(j)
+					if j > last {
+						last = j
+					}
+				}
 				j += 1
 			}
 		}
@@ -5125,12 +5133,17 @@ impl EmitState {
 			// **A `let mut` past a jump is a mutable view of the entry**
 			// (#952), as `m[k]`'s is (#816).
 			written = "get_mut"
-		} else if (name == "first" || name == "last") && args.len() == 0 && self.facts.mut_view_gets.contains(on_node) {
+		} else if (name == "first" || name == "last")
+			&& args.len() == 0
+			&& self.facts.mut_view_gets.contains(on_node) {
 			// So is a list's first or last element (#3883).
 			written = f"{name}_mut"
 		} else if name == "set" && witness.len() > 0 {
 			written = "set_after"
-		} else if name == "join" && args.len() == 0 && limit.len() == 0 && self.facts.handed_joins.contains(on_node) {
+		} else if name == "join"
+			&& args.len() == 0
+			&& limit.len() == 0
+			&& self.facts.handed_joins.contains(on_node) {
 			// **A `join` under a `catch` takes the failure its task holds**
 			// (ADR-async-v7 D22, #2808): the handle says so before it waits.
 			written = "handing().join"
@@ -5195,7 +5208,7 @@ impl EmitState {
 		// a value below 1 panics at both.
 		if name == "par_iter"
 			&& args.len() == 0
-			&& emit_candidates(self.own_contracts, "par_iter").len() == 0 {
+			&& emit_candidates(self.own_contracts, world.own_methods, "par_iter").len() == 0 {
 			let piece = emit_call_option_named(world, config, "piece")
 			// **`limit:`, `within:` and `admission:` go with the walk to the
 			// step that ends it** (ADR-async-v7 D15, D27).
@@ -5315,7 +5328,7 @@ impl EmitState {
 		// D7); `piece:` is read at both.
 		if name == "par_pieces"
 			&& args.len() == 1
-			&& emit_candidates(self.own_contracts, "par_pieces").len() == 0 {
+			&& emit_candidates(self.own_contracts, world.own_methods, "par_pieces").len() == 0 {
 			let piece = emit_call_option_named(world, config, "piece")
 			if self.par_on_cores(host) {
 				out.push("nikaia_std::par::pieces(&")
@@ -5346,7 +5359,7 @@ impl EmitState {
 		// at each block.
 		if name == "find_all"
 			&& args.len() == 1
-			&& emit_candidates(self.own_contracts, "find_all").len() == 0 {
+			&& emit_candidates(self.own_contracts, world.own_methods, "find_all").len() == 0 {
 			let few = emit_call_few_bytes(world, args[0])
 			if few.len() > 0 {
 				self.emit_core_receiver(
@@ -5715,11 +5728,19 @@ impl EmitState {
 			if !kept_paused {
 				out.push("::<Vec<_>>")
 			}
-		} else if name == "collect" && args.len() == 0 && !own && !self.method_pauses(on_node) && failing_items {
+		} else if name == "collect"
+			&& args.len() == 0
+			&& !own
+			&& !self.method_pauses(on_node)
+			&& failing_items {
 			out.push(if declared { f"::<{self.rust_result()}<_, _>>" } else {
 				f"::<{self.rust_result()}<Vec<_>, _>>"
 			})
-		} else if name == "collect" && args.len() == 0 && !declared && !own && !self.method_pauses(on_node) {
+		} else if name == "collect"
+			&& args.len() == 0
+			&& !declared
+			&& !own
+			&& !self.method_pauses(on_node) {
 			out.push("::<Vec<_>>")
 		}
 		// **And a sequence's `sum` names what it hands back** (#1007): Rust
@@ -5778,7 +5799,12 @@ impl EmitState {
 		let copied: String? = self.emit_call_method_copy(walk, on_node)
 		if receiver != null && copied != null {
 			let callee = self.facts.method_callees[on_node] ?? ""
-			walk.comptime_skipped = emit_bound_slots_of(self.own_contracts, self.facts, callee, copied ?? "")
+			walk.comptime_skipped = emit_bound_slots_of(
+				self.own_contracts,
+				self.facts,
+				callee,
+				copied ?? "",
+			)
 		}
 		self.emit_core_args(world, walk, out, host, name, args, takes, depth, flow, scope)
 		out.push(through_suffix)
@@ -7416,8 +7442,8 @@ impl EmitState {
 		if walk.hoisted_args != null
 			|| !(self.facts.fused_maps.contains(node_key(node))
 					|| self.facts.float_maps.contains(node_key(node))) {
-						return false
-					}
+			return false
+		}
 		let mut steps: Vec[Expr] = []
 		let root = emit_kept_map_chain(world, self.facts, node, true, steps)
 		if steps.len() < 2 || !self.emit_list_steps_plain(world, steps) {
@@ -8886,39 +8912,39 @@ impl EmitState {
 					body = f"{body}if let Ok(__nikaia_view) = &__nikaia_item {{ if !(self.__nikaia_step_{k})(__nikaia_view){paused} {{ continue; }} }} "
 				} else if (over == 0
 						|| pausing) && self.facts.failing_lambdas.contains(node_key(args[0])) {
-							// **Over a stream's lines too** (ADR-loop-failure-v2 D1,
-							// #2974): the lambda's channel holds the stream's error
-							// (the checker joined them), so a failed line is lifted
-							// into it, and the items from here on fail in it.
-							let lifted = if over != 0 && !failing {
-								"match __nikaia_error {}"
-							} else {
-								"Err(::core::convert::From::from(__nikaia_error))"
-							}
-							if over == 0 || failing {
-								bounds.push(f"EF{k}: ::core::convert::From<{error}>")
-							}
-							generics.push(f"EF{k}")
-							fields.push(f"__nikaia_failed_{k}: ::core::marker::PhantomData<fn() -> EF{k}>")
-							phantoms.push(f"__nikaia_failed_{k}")
-							error = f"EF{k}"
-							failing = true
-							generics.push(f"U{k}")
-							bounds.push(f"F{k}: {calling}({seen}) -> ::core::result::Result<U{k}, EF{k}>")
-							fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
-							phantoms.push(f"__nikaia_out_{k}")
-							body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
-							still = false
-							item = f"U{k}"
-						} else {
-							generics.push(f"U{k}")
-							bounds.push(f"F{k}: {calling}({seen}) -> U{k}")
-							fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
-							phantoms.push(f"__nikaia_out_{k}")
-							body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok((self.__nikaia_step_{k})(__nikaia_view){paused}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
-							still = false
-							item = f"U{k}"
-						}
+					// **Over a stream's lines too** (ADR-loop-failure-v2 D1,
+					// #2974): the lambda's channel holds the stream's error
+					// (the checker joined them), so a failed line is lifted
+					// into it, and the items from here on fail in it.
+					let lifted = if over != 0 && !failing {
+						"match __nikaia_error {}"
+					} else {
+						"Err(::core::convert::From::from(__nikaia_error))"
+					}
+					if over == 0 || failing {
+						bounds.push(f"EF{k}: ::core::convert::From<{error}>")
+					}
+					generics.push(f"EF{k}")
+					fields.push(f"__nikaia_failed_{k}: ::core::marker::PhantomData<fn() -> EF{k}>")
+					phantoms.push(f"__nikaia_failed_{k}")
+					error = f"EF{k}"
+					failing = true
+					generics.push(f"U{k}")
+					bounds.push(f"F{k}: {calling}({seen}) -> ::core::result::Result<U{k}, EF{k}>")
+					fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
+					phantoms.push(f"__nikaia_out_{k}")
+					body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
+					still = false
+					item = f"U{k}"
+				} else {
+					generics.push(f"U{k}")
+					bounds.push(f"F{k}: {calling}({seen}) -> U{k}")
+					fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
+					phantoms.push(f"__nikaia_out_{k}")
+					body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok((self.__nikaia_step_{k})(__nikaia_view){paused}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
+					still = false
+					item = f"U{k}"
+				}
 			}
 		}
 		let mut inits: Vec[String] = []
@@ -10110,7 +10136,9 @@ impl EmitState {
 		// language below has no `Default` for the struct.
 		if name == "cloned" && args.len() == 0 && self.facts.owned_clones.contains(node_key(node)) {
 			self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)
-		} else if name == "or_default" && args.len() == 0 && self.facts.defaulted_entries.contains_key(node_key(node)) {
+		} else if name == "or_default"
+			&& args.len() == 0
+			&& self.facts.defaulted_entries.contains_key(node_key(node)) {
 			let made = self.emit_place_all_defaults(
 				world,
 				self.facts.defaulted_entries[node_key(node)] ?? "",
@@ -10120,26 +10148,26 @@ impl EmitState {
 		} else if name == "map"
 			&& !walk.fused.contains(node_key(node))
 			&& self.emit_kept_maps(world, walk, out, host, node, depth, flow, scope) {
-				// written as one pass of the list's own `map`
-			} else {
-				if name == "map" && walk.fused.contains(node_key(node)) {
-					walk.stepping_receiver = node_key(receiver)
-				}
-				self.emit_core_method_call(
-					world,
-					walk,
-					out,
-					host,
-					receiver,
-					node_key(receiver),
-					method,
-					args,
-					config,
-					depth,
-					flow,
-					scope,
-				)
+			// written as one pass of the list's own `map`
+		} else {
+			if name == "map" && walk.fused.contains(node_key(node)) {
+				walk.stepping_receiver = node_key(receiver)
 			}
+			self.emit_core_method_call(
+				world,
+				walk,
+				out,
+				host,
+				receiver,
+				node_key(receiver),
+				method,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			)
+		}
 		// **Views of values that copy are the values** (ADR-231 D1), copied
 		// here unless the loop walking them reads each through `*` (`dereffed_walks`).
 		if self.facts.copied_walks.contains(node_key(node))

@@ -72,6 +72,9 @@ struct BoundsState {
 /// value's block (ADR-327 D6).
 pub struct BoundsHeld {
 	state: Locked[BoundsState],
+	/// How many names the file's table held when it was first asked
+	/// (`Parsed::walk_words`).
+	words: lock::Once[u32],
 }
 
 impl BoundsHeld {
@@ -80,6 +83,7 @@ impl BoundsHeld {
 		let opened = BoundsOpened { question: [], found: collections::BTreeMap() }
 		return BoundsHeld {
 			state: Locked(BoundsState { across: Across::none(), kept: null, opened: opened, callers: null }),
+			words: lock::Once(),
 		}
 	}
 }
@@ -387,7 +391,7 @@ fn bounds_viewed(
 	}
 	let source = proofs::unit_text_here(at) ?? return null
 	let said = hashed.said[at].get(fn() {
-		let count = parsed.interner.len() as u32
+		let count = parsed.walk_words()
 		compiler::walk_own(
 			parsed.program,
 			parsed.interner,
@@ -1035,7 +1039,7 @@ pub fn bounds_required(
 	let ledgers = told ?? return prove::for_the_ledger(parsed, own, library, claims, comptimes)
 	let source = proofs::unit_text_here(at)
 		?? return prove::for_the_ledger(parsed, own, library, claims, comptimes)
-	let count = parsed.interner.len() as u32
+	let count = parsed.walk_words()
 	let checked = f"{claims:?}{comptimes:?}"
 	let invariants = f"{proofs::invariants_here():?}"
 	let rules = f"{proofs::rules_here():?}"

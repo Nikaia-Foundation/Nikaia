@@ -934,6 +934,8 @@ pub(crate) fn rec_place(place: &str, index: &collections::BTreeMap<String, i64>,
     why
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn rec_components(edges: &[Vec<i64>], without: i64) -> Vec<i64> {
     let count = edges.len() as i64;
     let mut number: Vec<i64> = vec![-1; nikaia_std::count::of(count)];
