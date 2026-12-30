@@ -660,7 +660,7 @@ pub(crate) fn walker_rust_read(rust: &WalkerRust, every: bool) -> Option<WalkerR
                 words.extend(others.iter().cloned());
                 let path = after == 58 && walker_mark(file, unsafe { nikaia_std::proven::add::<i64>(k, 2) }, item.to) == 58;
                 let large = name != name.to_lowercase();
-                if path && !large && walker_mark(file, k + 3, item.to) != 60 { continue; }
+                if path && !large && walker_mark(file, k.saturating_add(3), item.to) != 60 { continue; }
                 let mut before: String = String::from("");
                 if k > 0 && walker_mark(file, unsafe { nikaia_std::proven::sub::<i64>(k, 1) }, item.to) == 58 && walker_mark(file, unsafe { nikaia_std::proven::sub::<i64>(k, 2) }, item.to) == 58 {
                     before = nikaia_std::block::Text::from(walker_word(file, unsafe { nikaia_std::proven::sub::<i64>(k, 3) }, item.to).to_string());

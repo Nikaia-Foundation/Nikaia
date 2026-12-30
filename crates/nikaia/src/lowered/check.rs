@@ -66,7 +66,7 @@ pub struct PackageFacts<'a> {
     pub own_methods: compiler::MethodIndex,
     pub library_methods: compiler::MethodIndex,
     pub fields_by_base: collections::BTreeMap<String, Vec<compiler::Ty>>,
-    pub handed: Vec<(String, Option<compiler::HandedDiffer>)>,
+    pub handed: Vec<(u32, Option<compiler::HandedDiffer>)>,
 }
 impl<'a> PackageFacts<'a> {
     #[allow(dead_code)]
@@ -247,8 +247,8 @@ pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, inde
     let at = here_among(parsed, ask.beside);
     let here_at = nikaia_std::index::or(at, || -1);
     let here = parsed.view();
-    let world = compiler::CheckWorld { words: &parsed.interner, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, callees: compiler::check_callees(&here, indexed), here, parts_beside: compiler::check_parts_beside(&views, here_at), beside: views, here_at, fields_by_base: indexes.fields, package_files: indexes.files, newly_throws: ask.newly.thrown.copy_owned(), keepers: ask.newly.keepers.copy_owned(), newly_keeps: ask.newly.keeps.iter().map(|__nikaia_tuple11041| {
-        let (callee, all) = __nikaia_tuple11041;
+    let world = compiler::CheckWorld { words: &parsed.interner, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, callees: compiler::check_callees(&here, indexed), here, parts_beside: compiler::check_parts_beside(&views, here_at), beside: views, here_at, fields_by_base: indexes.fields, package_files: indexes.files, newly_throws: ask.newly.thrown.copy_owned(), keepers: ask.newly.keepers.copy_owned(), newly_keeps: ask.newly.keeps.iter().map(|__nikaia_tuple11038| {
+        let (callee, all) = __nikaia_tuple11038;
         let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |kept| { (nikaia_std::block::Text::from(kept.param.to_string()), kept.now, nikaia_std::block::Text::from(kept.ty.to_string())) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         (nikaia_std::block::Text::from(callee.to_string()), moved)
     }).collect(), package: ask.package.as_ref().map(|__nikaia_it| &__nikaia_it.check), raw_sinks_warn: build_state::raw_sinks_are_warn(), races: nikaia_std::block::List::from((build_state::program_races_table()).into_iter().map(|x0| nikaia_std::block::Text::from(x0)).collect::<::std::vec::Vec<_>>()) };
@@ -321,8 +321,8 @@ impl<'a> Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => return not_run(String::from("It is not a call of a function by name.")),
         };
         let value = compiler::Expr::Call { func: nikaia_std::block::Boxed::new(named), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |value| { ast::int_literal(compiler::integer_of_count(value).magnitude, value < 0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), config: vec![], id: compiler::fresh_id() };
-        let known: collections::BTreeMap<String, compiler::BuildValue> = comptimes.iter().map(|__nikaia_tuple17961| {
-            let (name, value) = __nikaia_tuple17961; let value = nikaia_std::num::value(value);
+        let known: collections::BTreeMap<String, compiler::BuildValue> = comptimes.iter().map(|__nikaia_tuple17958| {
+            let (name, value) = __nikaia_tuple17958; let value = nikaia_std::num::value(value);
             (nikaia_std::block::Text::from(name.to_string()), compiler::BuildValue::Int(compiler::integer_of_count(value)))
         }).collect();
         match self.compute_comptime(&value, result, CLAIM_BOUND, &known, &collections::BTreeMap::new(), None, None) {
@@ -522,7 +522,7 @@ impl<'a> compiler::CheckWalkedPasses for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a
     fn proved(&self, facts: &compiler::CheckFacts) -> compiler::CheckWalkedProved {
         let comptimes = compiler::prove_comptimes_of(&self.parsed.program, &self.parsed.interner, &facts.comptime_values, &facts.whole_lets, &facts.method_callees, &facts.field_owners, &facts.outside, &facts.zero_divisors, &facts.arithmetic, &facts.divisions, &facts.unfit_numbers, &facts.map_indices, compiler::prove_failures(facts), self.library);
         let claims: collections::BTreeSet<(i64, i64)> = facts.claims.keys().cloned().collect();
-        let compared: Vec<(String, Option<compiler::HandedDiffer>)> = vec![];
+        let compared: Vec<(u32, Option<compiler::HandedDiffer>)> = vec![];
         let package = nikaia_std::index::or(self.package.as_ref().map(|__nikaia_it| &__nikaia_it.handed), || &compared);
         match panics_handed(self.parsed, self.own, self.library, &claims, &comptimes, package) {
             None => { },

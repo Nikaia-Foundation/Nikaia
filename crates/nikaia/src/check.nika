@@ -73,7 +73,7 @@ pub struct PackageFacts {
 	pub fields_by_base: collections::BTreeMap[String, Vec[compiler::Ty]],
 	/// What the ledgers of the proofs handed to the files differ in from
 	/// these (`panics_differ`).
-	pub handed: Vec[(String, compiler::HandedDiffer?)],
+	pub handed: Vec[(u32, compiler::HandedDiffer?)],
 }
 
 impl PackageFacts {
@@ -886,7 +886,7 @@ impl compiler::CheckWalkedPasses for Host {
 		)
 		let claims: collections::BTreeSet[(i64, i64)] = facts.claims.keys().cloned().collect()
 		// The ledger's proof of this parse, where it answers (#5143).
-		let compared: Vec[(String, compiler::HandedDiffer?)] = []
+		let compared: Vec[(u32, compiler::HandedDiffer?)] = []
 		let package = self.package?.handed ?? compared
 		match panics_handed(self.parsed, self.own, self.library, claims, comptimes, package) {
 			null => {},

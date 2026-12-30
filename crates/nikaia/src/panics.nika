@@ -258,27 +258,26 @@ fn panics_prove_package(
 /// did. A parse that has one takes no other after.
 fn panics_hand_on(package: ref PanicsPackage) {
 	let library = Shared(package.library.clone())
-	let library_mark = compiler::handed_mark(package.library, "")
 	if package.afresh.iter().any(fn(one) { one.peek() != null }) {
 		let own = Shared(package.own.clone())
-		let mark = compiler::handed_mark(package.own, library_mark.clone())
+		let mark = compiler::handed_mark()
 		for (at, unit) in package.walking.iter().enumerate() {
 			let proof = package.afresh.get(at)?.peek() ?? continue
 			let facts = panics_checked(package.checked, at, compiler::CheckFacts::empty())
 			let comptimes = panics_comptimes(unit, facts, package.library)
-			panics_hand(unit, own, library, mark.clone(), panics_claims(facts), comptimes, proof)
+			panics_hand(unit, own, library, mark, panics_claims(facts), comptimes, proof)
 		}
 	}
 	// A round's files were asked with one ledger, which is marked once.
-	let mut marks: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let mut marks: collections::BTreeMap[i64, u32] = collections::BTreeMap()
 	for (at, unit) in package.walking.iter().enumerate() {
 		let kept = package.kept.of.get(at) ?? continue
 		if panics_walked_itself(package, at) {
 			let mark = match marks.get(kept.round) {
-				null => compiler::handed_mark(kept.own, library_mark.clone()),
-				known => known.clone(),
+				null => compiler::handed_mark(),
+				known => known,
 			}
-			marks.insert(kept.round, mark.clone())
+			marks.insert(kept.round, mark)
 			panics_hand(
 				unit,
 				kept.own,
@@ -298,7 +297,7 @@ fn panics_hand(
 	unit: ref Parsed,
 	own: Shared[compiler::Ledger],
 	library: Shared[compiler::Ledger],
-	mark: String,
+	mark: u32,
 	claims: collections::BTreeSet[(i64, i64)],
 	comptimes: compiler::ProveComptimes,
 	proof: ref ProvedAfresh,
@@ -325,13 +324,13 @@ pub fn panics_differ(
 	units: ref Vec[ref Parsed],
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
-) -> Vec[(String, compiler::HandedDiffer?)] sync {
-	let mut compared: Vec[(String, compiler::HandedDiffer?)] = []
+) -> Vec[(u32, compiler::HandedDiffer?)] sync {
+	let mut compared: Vec[(u32, compiler::HandedDiffer?)] = []
 	for unit in units {
 		let handed = unit.proof_handed.peek() ?? continue
 		if !compared.iter().any(fn((mark, _)) { mark == handed.asked.mark }) {
 			compared.push((
-				handed.asked.mark.clone(),
+				handed.asked.mark,
 				compiler::handed_differ(handed.asked, own, library),
 			))
 		}
@@ -350,10 +349,10 @@ pub fn panics_handed(
 	library: ref compiler::Ledger,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	comptimes: ref compiler::ProveComptimes,
-	package: ref Vec[(String, compiler::HandedDiffer?)],
+	package: ref Vec[(u32, compiler::HandedDiffer?)],
 ) -> compiler::CheckWalkedProved? sync {
 	let handed = unit.proof_handed.peek() ?? return null
-	let mut compared: Vec[(String, compiler::HandedDiffer?)] = []
+	let mut compared: Vec[(u32, compiler::HandedDiffer?)] = []
 	if !package.iter().any(fn((mark, _)) { mark == handed.asked.mark }) {
 		compared = panics_differ([unit], own, library)
 	}

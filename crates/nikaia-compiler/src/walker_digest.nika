@@ -967,7 +967,7 @@ fn walker_rust_read(rust: ref WalkerRust, every: bool) -> WalkerRead? {
 				let path = after == 58 && walker_mark(file, k + 2, item.to) == 58
 				let large = name != name.to_lowercase()
 				// `name::<T>` is a call, `name::` a module.
-				if path && !large && walker_mark(file, k + 3, item.to) != 60 {
+				if path && !large && walker_mark(file, k.saturating_add(3), item.to) != 60 {
 					continue
 				}
 				let mut before: String = ""

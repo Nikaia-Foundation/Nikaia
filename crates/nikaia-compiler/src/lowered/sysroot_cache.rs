@@ -332,23 +332,25 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
     let mut nexts: Vec<collections::BTreeSet<i64>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..count { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { collections::BTreeSet::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match groups.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (node, group) = __nikaia_item; 
-        for to in (*(&edges[nikaia_std::index::at(node)])).iter() {
+        let reaches = match edges.get::<usize>(nikaia_std::count::of(node)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for to in reaches.iter() {
             let to = *to;
-            let next = *(&groups[nikaia_std::index::at(to)]);
-            if next != group { nexts[nikaia_std::index::at(group)].insert(next); }
+            let next = match groups.get::<usize>(nikaia_std::count::of(to)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if next != group && group >= 0 && group < nexts.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut nexts, (group) as usize) }).insert(next); }
         }
     } } } }
     let mut texts: Vec<Vec<u8>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..count { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { vec![] }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut order: Vec<i64> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, one) = __nikaia_item; 
-        let group = *(&groups[nikaia_std::index::at(words.wrapping_add(at))]);
-        if (*(&texts[nikaia_std::index::at(group)])).is_empty() { order.push(group); }
-        sysroot_part(&mut texts[nikaia_std::index::at(group)], &one.text);
+        let group = match groups.get::<usize>(nikaia_std::count::of(words.wrapping_add(at))).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if group < 0 || group >= texts.len() as i64 { continue; }
+        if (*unsafe { nikaia_std::proven::read(&texts, (group) as usize) }).is_empty() { order.push(group); }
+        sysroot_part(&mut (*unsafe { nikaia_std::proven::slot(&mut texts, (group) as usize) }), &one.text);
     } } } }
-    SysrootNames { whole: hash::sha256_hex(&read), word_groups: word_ids.iter().map(|__nikaia_tuple22010| {
-        let (word, id) = __nikaia_tuple22010; let id = nikaia_std::num::value(id);
-        (nikaia_std::block::Text::from(word.to_string()), *(&groups[nikaia_std::index::at(id)]))
+    SysrootNames { whole: hash::sha256_hex(&read), word_groups: word_ids.iter().map(|__nikaia_tuple22179| {
+        let (word, id) = __nikaia_tuple22179; let id = nikaia_std::num::value(id);
+        (nikaia_std::block::Text::from(word.to_string()), nikaia_std::index::or(groups.get::<usize>(nikaia_std::count::of(id)).copied(), || -1))
     }).collect(), group_next: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nexts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |next| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match next.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), group_digests: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { hash::sha256_hex(text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), group_order: order }
 }
 
@@ -368,11 +370,12 @@ pub fn sysroot_named_key(names: &SysrootNames, name: &str, text: &str, only_test
     let mut work: Vec<i64> = sysroot_word_ids(&names.word_groups, text);
     while !work.is_empty() {
         let group = match work.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if *(&reached[nikaia_std::index::at(group)]) { continue; }
+        if group < 0 || group >= reached.len() as i64 || *unsafe { nikaia_std::proven::read(&reached, (group) as usize) } { continue; }
         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut reached, (group) as usize, __nikaia_stored) }; }
-        for next in (*(&names.group_next[nikaia_std::index::at(group)])).iter() {
+        let nexts = match names.group_next.get::<usize>(nikaia_std::count::of(group)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for next in nexts.iter() {
             let next = *next;
-            if !*(&reached[nikaia_std::index::at(next)]) { work.push(next); }
+            if !nikaia_std::index::or(reached.get::<usize>(nikaia_std::count::of(next)).copied(), || true) { work.push(next); }
         }
     }
     let mut read: Vec<u8> = vec![];
@@ -383,7 +386,7 @@ pub fn sysroot_named_key(names: &SysrootNames, name: &str, text: &str, only_test
     sysroot_part(&mut read, only_tests);
     for group in names.group_order.iter() {
         let group = *group;
-        if *(&reached[nikaia_std::index::at(group)]) { sysroot_part(&mut read, (&names.group_digests[nikaia_std::index::at(group)])); }
+        if nikaia_std::index::or(reached.get::<usize>(nikaia_std::count::of(group)).copied(), || false) { sysroot_part(&mut read, nikaia_std::index::or(names.group_digests.get::<usize>(nikaia_std::count::of(group)), || "")); }
     }
     hash::sha256_hex(&read)
 }

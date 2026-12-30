@@ -541,11 +541,14 @@ pub fn sysroot_names(
 	}
 	let groups = rec_components(edges, -1)
 	let count = (groups.iter().max() ?? -1).saturating_add(1)
-	let mut nexts: Vec[collections::BTreeSet[i64]] = (0..<count).map(fn(_) { collections::BTreeSet() }).collect()
+	let mut nexts: Vec[collections::BTreeSet[i64]] = (0..<count).map(fn(_) {
+		collections::BTreeSet()
+	}).collect()
 	for (node, group) in groups.iter().enumerate() {
-		for to in edges[node] {
-			let next = groups[to]
-			if next != group {
+		let reaches = edges.get(node) ?? continue
+		for to in reaches {
+			let next = groups.get(to) ?? continue
+			if next != group && group >= 0 && group < nexts.len() {
 				nexts[group].insert(next)
 			}
 		}
@@ -553,7 +556,10 @@ pub fn sysroot_names(
 	let mut texts: Vec[Vec[u8]] = (0..<count).map(fn(_) { [] }).collect()
 	let mut order: Vec[i64] = []
 	for (at, one) in all.iter().enumerate() {
-		let group = groups[words.wrapping_add(at)]
+		let group = groups.get(words.wrapping_add(at)) ?? continue
+		if group < 0 || group >= texts.len() {
+			continue
+		}
 		if texts[group].is_empty() {
 			order.push(group)
 		}
@@ -561,7 +567,9 @@ pub fn sysroot_names(
 	}
 	return SysrootNames {
 		whole: hash::sha256_hex(read),
-		word_groups: word_ids.iter().map(fn((word, id)) { (word.clone(), groups[id]) }).collect(),
+		word_groups: word_ids.iter().map(fn((word, id)) {
+			(word.clone(), groups.get(id) ?? -1)
+		}).collect(),
 		group_next: nexts.iter().map(fn(next) { next.iter().collect() }).collect(),
 		group_digests: texts.iter().map(fn(text) { hash::sha256_hex(text) }).collect(),
 		group_order: order,
@@ -599,12 +607,13 @@ pub fn sysroot_named_key(
 	let mut work: Vec[i64] = sysroot_word_ids(names.word_groups, text)
 	while !work.is_empty() {
 		let group = work.pop() ?? break
-		if reached[group] {
+		if group < 0 || group >= reached.len() || reached[group] {
 			continue
 		}
 		reached[group] = true
-		for next in names.group_next[group] {
-			if !reached[next] {
+		let nexts = names.group_next.get(group) ?? continue
+		for next in nexts {
+			if !(reached.get(next) ?? true) {
 				work.push(next)
 			}
 		}
@@ -616,8 +625,8 @@ pub fn sysroot_named_key(
 	sysroot_part(read, text)
 	sysroot_part(read, only_tests)
 	for group in names.group_order {
-		if reached[group] {
-			sysroot_part(read, names.group_digests[group])
+		if reached.get(group) ?? false {
+			sysroot_part(read, names.group_digests.get(group) ?? "")
 		}
 	}
 	return hash::sha256_hex(read)
@@ -1433,10 +1442,19 @@ fn sysroot_test_declared(far: String, other: String) -> Vec[(String, String)] sy
 /// key, also through names that name one another; nothing else is.
 test "a file's key reads what its text reaches by name" {
 	let one = sysroot_test_key(sysroot_test_declared("struct Far", "fn other() -> near"), "near()")
-	let further = sysroot_test_key(sysroot_test_declared("struct Far { x: i64 }", "fn other() -> near"), "near()")
+	let further = sysroot_test_key(
+		sysroot_test_declared("struct Far { x: i64 }", "fn other() -> near"),
+		"near()",
+	)
 	assert(one != further)
-	let beside = sysroot_test_key(sysroot_test_declared("struct Far", "fn other() -> Middle"), "near()")
+	let beside = sysroot_test_key(
+		sysroot_test_declared("struct Far", "fn other() -> Middle"),
+		"near()",
+	)
 	assert(one == beside)
-	let named = sysroot_test_key(sysroot_test_declared("struct Far", "fn other() -> Middle"), "other()")
+	let named = sysroot_test_key(
+		sysroot_test_declared("struct Far", "fn other() -> Middle"),
+		"other()",
+	)
 	assert(one != named)
 }

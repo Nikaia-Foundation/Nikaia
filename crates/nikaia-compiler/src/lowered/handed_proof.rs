@@ -67,7 +67,7 @@ impl nikaia_std::block::DeepSize for HandedProof {
 pub struct HandedAsked {
     pub own: std::sync::Arc<Ledger>,
     pub library: std::sync::Arc<Ledger>,
-    pub mark: String,
+    pub mark: u32,
     pub claims: collections::BTreeSet<(i64, i64)>,
     pub comptimes: ProveComptimes,
     pub contracts: collections::BTreeSet<String>,
@@ -97,7 +97,9 @@ impl nikaia_std::block::DeepSize for HandedDiffer {
     }
 }
 
-pub fn handed_mark(own: &Ledger, library: &str) -> String { hash::sha256_hex(format!("{} {:?}", library, own).as_bytes()) }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn handed_mark() -> u32 { fresh_id().get() }
 
 pub fn handed_differ(asked: &HandedAsked, own: &Ledger, library: &Ledger) -> Option<HandedDiffer> {
     if !handed_library_alike(&asked.library, library) { return None; }

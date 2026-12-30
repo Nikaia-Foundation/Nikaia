@@ -10,7 +10,6 @@
 // of, so that a second parse, whose nodes have other numbers, has none.
 
 use std::collections
-use std::hash
 
 /// How many of each question a walk counted (`NIKAIA_PROVER_COUNTS`).
 pub struct HandedCounts {
@@ -80,7 +79,7 @@ pub struct HandedAsked {
 	pub own: Shared[Ledger],
 	pub library: Shared[Ledger],
 	/// The two ledgers' `handed_mark`.
-	pub mark: String,
+	pub mark: u32,
 	pub claims: collections::BTreeSet[(i64, i64)],
 	pub comptimes: ProveComptimes,
 	/// The ledger's keys whose contract a call read.
@@ -118,9 +117,11 @@ pub struct HandedDiffer {
 	failing: Vec[String],
 }
 
-/// **What tells a round's ledgers from another's**: a digest of both.
-pub fn handed_mark(own: ref Ledger, library: String) -> String {
-	return hash::sha256_hex(f"{library} {own:?}".bytes().collect())
+/// **What tells a round's ledgers from another's** in this process: a number
+/// no other round and no node has. Not a digest of the ledgers: `std`'s alone
+/// cost a check more than half of its work (#2154).
+pub fn handed_mark() -> u32 sync {
+	return fresh_id().get()
 }
 
 /// What the ledgers a proof was asked with differ in from those now; `null`

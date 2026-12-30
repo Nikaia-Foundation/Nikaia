@@ -192,12 +192,12 @@ pub fn ledger_batch_next(size: i64, changed: bool, whole: i64) -> i64 {
 	if changed || size >= whole {
 		return if changed { 1 } else { size }
 	}
-	return size * 2
+	return size.saturating_mul(2)
 }
 
 /// The units of the batch of `size` from `at` on.
 pub fn ledger_batch(at: i64, size: i64, units: i64) -> Vec[i64] {
-	return (at..<(at + size).min(units)).collect()
+	return (at..<at.saturating_add(size).min(units)).collect()
 }
 
 /// `sources` written into `ledger`; whether that changed it.
@@ -253,7 +253,7 @@ fn write_result_sources(
 				for kept in asked ?? stored(unit, ledger, shared) {
 					fresh.insert(kept.key, kept.stores)
 				}
-				unit += 1
+				unit = unit.saturating_add(1)
 				if changed {
 					break
 				}

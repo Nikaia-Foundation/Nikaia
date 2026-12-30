@@ -109,10 +109,10 @@ impl nikaia_std::block::DeepSize for ResultColumns {
 
 pub fn ledger_batch_next(size: i64, changed: bool, whole: i64) -> i64 {
     if changed || size >= whole { return if changed { 1 } else { size }; }
-    size * 2
+    size.saturating_mul(2)
 }
 
-pub fn ledger_batch(at: i64, size: i64, units: i64) -> Vec<i64> { (nikaia_std::range::span(at, (at + size).min(units))).collect::<Vec<_>>() }
+pub fn ledger_batch(at: i64, size: i64, units: i64) -> Vec<i64> { (nikaia_std::range::span(at, at.saturating_add(size).min(units))).collect::<Vec<_>>() }
 
 #[inline(always)]
 pub(crate) fn result_sources_written(ledger: &mut Ledger, sources: &[ResultSource]) -> bool {
@@ -147,7 +147,7 @@ pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, whole: i64, 
                 changed = result_sources_written(ledger, &answer.sources);
                 let asked = if changed { None } else { answer.stored };
                 for kept in nikaia_std::index::or(asked, || stored(unit, &ledger, &shared).into()) { fresh.insert(kept.key, kept.stores); }
-                unit += 1;
+                unit = unit.saturating_add(1);
                 if changed { break; }
             }
             size = ledger_batch_next(size, changed, whole);
