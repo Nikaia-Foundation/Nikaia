@@ -242,6 +242,13 @@ pub(crate) fn qualified_head(written: &str, prefix: &str, qualified: bool, decla
 
 pub fn nothing_described(descriptions: &Ledger) -> bool { descriptions.functions.is_empty() && descriptions.types.is_empty() && descriptions.traits.is_empty() && descriptions.trait_params.is_empty() && descriptions.trait_supers.is_empty() && descriptions.trait_types.is_empty() && descriptions.trait_rust_types.is_empty() && descriptions.impl_types.is_empty() && descriptions.implementations.is_empty() }
 
+pub fn described_beyond(library: &Ledger, base: &Ledger) -> Ledger {
+    let mut beyond = Ledger::blank();
+    for (name, contract) in library.functions.iter() { if !base.functions.contains_key(nikaia_std::index::as_text(&name)) { beyond.functions.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
+    for (name, contract) in library.types.iter() { if !base.types.contains_key(nikaia_std::index::as_text(&name)) { beyond.types.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
+    beyond
+}
+
 pub fn described_into(library: &mut Ledger, descriptions: &Ledger) {
     for (name, contract) in descriptions.functions.iter() { if !library.functions.contains_key(nikaia_std::index::as_text(&name)) { library.functions.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
     for (name, contract) in descriptions.types.iter() { if !library.types.contains_key(nikaia_std::index::as_text(&name)) { library.types.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }

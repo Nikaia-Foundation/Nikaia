@@ -623,6 +623,7 @@ impl BinaryOp {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrammarDef {
     pub name: winnow_grammar::Symbol,
+    pub output: Option<Spanned<Type>>,
     pub rules: Vec<GrammarRule>,
     pub public: bool,
     pub closed: Vec<winnow_grammar::Symbol>,
@@ -630,7 +631,7 @@ pub struct GrammarDef {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for GrammarDef {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.closed)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.output) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.closed)
     }
 }
 

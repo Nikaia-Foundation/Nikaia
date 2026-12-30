@@ -20,7 +20,8 @@
 //     file NAME ROLE        a source of the compiler: `tree` reads a body as a
 //                           tree, `rows` reads rows, `none` reads no body (its
 //                           owner is `-`). C, and D: steps 29 to 35
-//     construct ENUM::NAME  a construct the parser writes as a tree. A
+//     construct ENUM::NAME  a construct whose entry in `construct_table.nika`
+//                           is marked: its rows are not written yet. A
 //     table FIELD           a table of `CheckFacts` keyed by a node. B
 //     walk FILE FUNCTION    a walk the type check makes over a body. G
 //     later FIELD           a fact only files of steps 29 to 35 write and a
@@ -49,6 +50,13 @@
 // in. `--refresh` drops the lines whose piece is gone, writes the files that
 // read no body, and lowers the limits; no limit ever rises. A walk is found by
 // its line only: a new one shows as a file that reads the tree.
+//
+// `--check` also refuses a checker of the owners (`owner_check.nika`, D8) that
+// is not a part of its own: one that calls a function or names a type of a
+// source other than the table's (`rows.nika`, `rows_cells.nika`,
+// `rows_run.nika`), and a source that calls a function of the checker other
+// than `owner_check`. What it shares with the computation it could not find
+// wrong. A call is a name before a bracket; a method is found by its type.
 //
 // `--measure` works out E and writes its `measured` line: it lets the toolchain
 // it runs in check the compiler with `std` and every package, each with
@@ -183,7 +191,9 @@ fn steps_tree_places(source: ref Source) -> i64 throws {
 	for line in source.lines {
 		if !line.contains("::") { continue }
 		for word in ["Expr::", "Stmt::", "MatchPattern::"] {
-			for named in steps_after(line, word) {
+			// A name in quotes is a text, as in the table of constructs.
+			let shown = line.replace(f"\"{word}", "\"")
+			for named in steps_after(shown, word) {
 				if steps_capital(named) { n += 1 }
 			}
 		}
@@ -208,18 +218,29 @@ fn steps_members(lines: ref Vec[String], head: String) -> Vec[String] {
 	return out
 }
 
-// The enums whose variants are the constructs of a body and of a grammar's
-// patterns (A).
-fn steps_construct_enums() -> Vec[String] {
-	return ["Expr", "Stmt", "MatchPattern", "FPart", "UnaryOp", "BinaryOp", "Pattern", "Repeat"]
+// One entry of the compiler's tables of constructs, and whether it is marked as
+// one whose rows a later step writes.
+struct Construct {
+	name: String,
+	later: bool,
 }
 
-fn steps_constructs(sources: ref Vec[Source]) -> Vec[String] throws {
-	let lines = steps_lines_of(sources, "ast.nika")
-	let mut out: Vec[String] = []
-	for named in steps_construct_enums() {
-		for member in steps_members(lines, f"pub enum {named} {{") {
-			if steps_capital(member) { out.push(f"{named}::{steps_word(member)}") }
+// The entries of the two tables (ADR-body-steps-v1 D4). The compiler's own build
+// holds them against `ast.nika`: no construct is without an entry.
+fn steps_constructs(sources: ref Vec[Source]) -> Vec[Construct] throws {
+	let mut out: Vec[Construct] = []
+	let mut name: String = ""
+	let mut within = false
+	for line in steps_lines_of(sources, "construct_table.nika") {
+		if line.starts_with("pub fn constructs_of_a_") { within = true }
+		if line == "}" { within = false }
+		if !within { continue }
+		let (_, named) = line.split_once("construct: \"") ?? ("", "")
+		if !named.is_empty() { name = steps_word_path(named) }
+		if line.contains("says: ConstructSays::") && !name.is_empty() {
+			let later = line.contains("ConstructSays::Step(")
+			out.push(Construct { name: name.clone(), later })
+			name = ""
 		}
 	}
 	return out
@@ -248,6 +269,83 @@ fn steps_has_function(sources: ref Vec[Source], file: String, function: String) 
 		if steps_after(line, "fn ").contains(function) { return true }
 	}
 	return false
+}
+
+// The checker of the owners, and the sources of the table it reads.
+fn steps_checker() -> String {
+	return "owner_check.nika"
+}
+
+fn steps_table() -> Vec[String] {
+	return ["rows.nika", "rows_cells.nika", "rows_run.nika"]
+}
+
+// The name LINE declares for all sources, a function's or a type's; "" for
+// none. What a type declares stands one tab deep and is its own.
+fn steps_declared(line: String) -> String throws {
+	let bare = line.strip_prefix("pub ") ?? line
+	for word in ["fn ", "struct ", "enum ", "trait ", "type "] {
+		let rest = bare.strip_prefix(word) ?? continue
+		return steps_word(rest)
+	}
+	return ""
+}
+
+// The functions LINE calls and the types it names: no methods, no variants.
+fn steps_named(line: String) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	let mut at = 0
+	while at < line.bytes.len() {
+		if !steps_in_word(line, at) {
+			at += 1
+			continue
+		}
+		let word = steps_word(line.bytes[at..].text())
+		let end = at + word.bytes.len()
+		let before = line.bytes[0..<at].text()
+		let own = before.ends_with(".") || before.ends_with("::") || before.ends_with("fn ")
+		let called = end < line.bytes.len() && line.bytes[end] as scalar == '('
+		if !own && (called || steps_capital(word)) { out.push(word) }
+		at = end
+	}
+	return out
+}
+
+// What the checker of the owners shares with the rest of the compiler (D8).
+fn steps_shared(sources: ref Vec[Source]) -> Vec[String] throws {
+	let mut where: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut mine: Vec[String] = []
+	let table = steps_table()
+	for source in sources {
+		if table.contains(source.name) { continue }
+		for line in source.lines {
+			let name = steps_declared(line)
+			if name.is_empty() { continue }
+			if source.name != steps_checker() {
+				where.insert(name, source.name.clone())
+			} else if name != "owner_check" && !steps_capital(name) {
+				mine.push(name)
+			}
+		}
+	}
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for line in steps_lines_of(sources, steps_checker()) {
+		for name in steps_named(line) {
+			let source = where.get(name) ?? continue
+			out.insert(f"{steps_checker()} uses `{name}` of {source}: the checker of the owners shares nothing with what it checks")
+		}
+	}
+	for source in sources {
+		if source.name == steps_checker() || source.name == "owner_check_tests.nika" { continue }
+		for line in source.lines {
+			if !mine.iter().any(fn(name) { line.contains(name) }) { continue }
+			for name in steps_named(line) {
+				if !mine.contains(name) { continue }
+				out.insert(f"{source.name} uses `{name}` of {steps_checker()}: the checker of the owners shares nothing with what it checks")
+			}
+		}
+	}
+	return out.iter().cloned().collect()
 }
 
 // Whether TAIL, what follows a field, writes it.
@@ -396,7 +494,7 @@ fn steps_ledger(views: ref Vec[String]) -> Vec[String] throws {
 // of row and the operations that drop a check.
 fn steps_obligations(sources: ref Vec[Source]) -> Vec[String] throws {
 	let mut out: Vec[String] = []
-	for name in steps_constructs(sources) { out.push(f"construct {name}") }
+	for entry in steps_constructs(sources) { out.push(f"construct {entry.name}") }
 	let kinds = steps_members(steps_lines_of(sources, "rows.nika"), "pub enum RowKind {")
 	if kinds.len() > 0 { out.push("theorem accepted-never-stuck") }
 	for member in kinds {
@@ -515,7 +613,9 @@ fn steps_found(sources: ref Vec[Source], list: ref Listed) -> Vec[Piece] throws 
 		if role == "none" && owners.contains_key(f"file {source.name} rows") { role = "rows" }
 		names.push(("file", f"{source.name} {role}"))
 	}
-	for name in steps_constructs(sources) { names.push(("construct", name)) }
+	for entry in steps_constructs(sources) {
+		if entry.later { names.push(("construct", entry.name.clone())) }
+	}
 	for name in steps_tables(sources) { names.push(("table", name)) }
 	for name in steps_later(sources, list) { names.push(("later", name)) }
 	for name in steps_ledger(list.views) { names.push(("silent", name)) }
@@ -556,7 +656,7 @@ fn steps_limit(list: ref Listed, kind: String) -> i64? {
 fn steps_said(piece: ref Piece) -> String {
 	let name = piece.name
 	if piece.kind == "construct" {
-		return f"`{name}` in ast.nika is a construct the parser writes as a tree"
+		return f"`{name}` is marked in construct_table.nika: the parser writes no rows for it"
 	}
 	if piece.kind == "table" {
 		return f"`{name}` in CheckFacts is a table keyed by a node of the tree"
@@ -758,7 +858,8 @@ fn main() throws {
 		list = steps_read_list()
 		found = steps_found(sources, list)
 	}
-	let faults = steps_faults(found, list)
+	let mut faults = steps_faults(found, list)
+	for fault in steps_shared(sources) { faults.push(fault) }
 	for fault in faults { println(f"body-steps: {fault}") }
 	if mode.is_empty() {
 		steps_print(found, list, sources)

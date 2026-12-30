@@ -307,7 +307,10 @@ pub fn throws_record(
 	)
 	for (name, errors) in answer {
 		if places.contains(name) {
-			ledger.code_throws.insert(name.clone(), errors.clone())
+			// One call's own place answers its call, not the ledger.
+			if !name.contains("@") {
+				ledger.code_throws.insert(name.clone(), errors.clone())
+			}
 			continue
 		}
 		let mut contract = ledger.functions.get(name) ?? continue
@@ -497,12 +500,23 @@ fn stored_throws(
 	if unresolved {
 		named.insert(UNNAMED.clone())
 	}
+	let one_call = field.contains("@")
 	for callee in free {
-		// **A parameter of code handed on** (ADR-351 D4): the place it is.
+		// **A parameter of code handed on** (ADR-351 D4): the place it is, and
+		// at one call `from(F::p)`, which only the callers of the function
+		// around that call replace (ADR-error-sets-1 D1).
 		if callee.starts_with("@") {
-			called.insert((callee.strip_prefix("@") ?? "").clone())
+			let place: String = (callee.strip_prefix("@") ?? "").clone()
+			if one_call {
+				named.insert(f"from({place})")
+			} else {
+				called.insert(place)
+			}
 		} else if own.functions.contains_key(callee) {
-			called.insert(callee.clone())
+			match bound[callee] {
+				null => called.insert(callee.clone()),
+				edges => called.extend(edges.clone()),
+			}
 		} else if library.functions.contains_key(callee) {
 			named.extend(bound_errors(callee, fails_with_of(library, callee)))
 			if callee == SUPERVISED {
@@ -783,11 +797,11 @@ fn throws_grow_unit(
 			let mut grown = before.clone()
 			let callees = calls[name]?.clone() ?? collections::BTreeSet()
 			for callee in callees {
-				grown.extend(theirs_stored(sets, stored, own, callee))
+				grown.extend(theirs_called(name, sets, stored, own, callee))
 			}
 			let caught = fatal_calls[name]?.clone() ?? collections::BTreeMap()
 			for (callee, named) in caught {
-				for error in theirs_stored(sets, stored, own, callee) {
+				for error in theirs(sets, stored, own, callee) {
 					if passes_what_catches(name, callee, error, named, fatal) {
 						grown.insert(error)
 					}
@@ -801,17 +815,30 @@ fn throws_grow_unit(
 	}
 }
 
-/// What a callee fails with, from the unit's sets, then the stored ones.
-fn theirs_stored(
+/// **What a call made by `name` adds to its set**: a call of its own code
+/// parameter is `from(F::p)`, whatever this package hands it
+/// (ADR-error-sets-1 D1); of anything else, what the callee fails with.
+fn theirs_called(
+	name: String,
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	stored: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
-	callee: String,
+	edge: String,
 ) -> Vec[String] {
-	if sets.contains_key(edge_callee(callee)) {
-		return theirs(sets, own, callee)
+	let param = edge.strip_prefix(f"{name}::") ?? return theirs(sets, stored, own, edge)
+	if a_code_parameter(own, name, param) {
+		return [f"from({edge})"]
 	}
-	return theirs(stored, own, callee)
+	return theirs(sets, stored, own, edge)
+}
+
+/// Whether `param` is a parameter of code of the function `name`.
+fn a_code_parameter(own: ref Ledger, name: String, param: String) -> bool {
+	let contract = own.functions.get(name) ?? return false
+	let signature: ref Signature = contract.signature ?? return false
+	return signature.params.iter().any(fn(one) {
+		one.0 == param && check_core_stmt_holds_code(one.1)
+	})
 }
 
 /// **The whole package, callees first** (ADR-100 D7): the graph's strongly
@@ -827,7 +854,7 @@ fn error_sets_callees_first(
 	places: ref collections::BTreeSet[String],
 ) -> collections::BTreeMap[String, Vec[String]] {
 	let mut stored: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-	for unit in throws_callees_first(direct, calls, fatal_calls) {
+	for unit in throws_callees_first(direct, calls, fatal_calls, own) {
 		let column = throws_of_unit(unit, direct, calls, fatal_calls, fatal, stored, own, places)
 		stored.extend(column)
 	}
@@ -853,6 +880,7 @@ fn throws_callees_first(
 	direct: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	fatal_calls: ref collections::BTreeMap[String, collections::BTreeMap[String, collections::BTreeSet[String]]],
+	own: ref Ledger,
 ) -> Vec[Vec[String]] {
 	let mut walk = ThrowsComponents {
 		index: collections::BTreeMap(),
@@ -864,7 +892,7 @@ fn throws_callees_first(
 	}
 	for (name, _) in direct {
 		if !walk.index.contains_key(name) {
-			throws_connect(direct, calls, fatal_calls, name, walk)
+			throws_connect(direct, calls, fatal_calls, own, name, walk)
 		}
 	}
 	return walk.units
@@ -874,6 +902,7 @@ fn throws_connect(
 	direct: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	fatal_calls: ref collections::BTreeMap[String, collections::BTreeMap[String, collections::BTreeSet[String]]],
+	own: ref Ledger,
 	name: String,
 	mut walk: ThrowsComponents,
 ) {
@@ -886,14 +915,14 @@ fn throws_connect(
 	for (callee, _) in (fatal_calls[name]?.clone() ?? collections::BTreeMap()) {
 		edges.insert(callee.clone())
 	}
-	for edge in edges {
-		let to = edge_callee(edge)
+	let reads: Vec[String] = edges.iter().flat_map(fn(edge) { edge_reads(edge, own) }).collect()
+	for to in reads {
 		if !direct.contains_key(to) {
 			continue
 		}
 		let mut reached = -1
 		if !walk.index.contains_key(to) {
-			throws_connect(direct, calls, fatal_calls, to, walk)
+			throws_connect(direct, calls, fatal_calls, own, to, walk)
 			reached = walk.low[to] ?? -1
 		} else if walk.open.contains(to) {
 			reached = walk.index[to] ?? -1
@@ -994,11 +1023,11 @@ fn throws_grow(
 			let before = sets[name]?.clone() ?? collections::BTreeSet()
 			let mut grown = before.clone()
 			for callee in callees {
-				grown.extend(theirs(sets, own, callee))
+				grown.extend(theirs_called(name, sets, sets, own, callee))
 			}
 			let caught = fatal_calls[name]?.clone() ?? collections::BTreeMap()
 			for (callee, named) in caught {
-				for error in theirs(sets, own, callee) {
+				for error in theirs(sets, sets, own, callee) {
 					if passes_what_catches(name, callee, error, named, fatal) {
 						grown.insert(error)
 					}
@@ -1017,27 +1046,84 @@ fn throws_grow(
 /// is written straight into the ledger (ADR-grammar-syntax-v1 D5). Read as nothing, what a
 /// parse throws reached no caller, and the caller's channel was inferred
 /// without it - a file `rustc` refused.
+///
+/// `sets` are the sets still growing, `stored` the final ones of the callees
+/// outside them.
 fn theirs(
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	stored: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
 	edge: String,
 ) -> Vec[String] {
 	let callee = edge_callee(edge)
 	let mut errors: Vec[String] = []
-	// **A callee's own `from(F::p)` is what its callers hand it** (ADR-351
-	// D4): the caller's arguments already reached the place `F::p`.
+	let mut handed: Vec[String] = []
+	// **A callee's own `from(F::p)` is what this call hands it**
+	// (ADR-error-sets-1 D1): the place of the call, and for a call that does
+	// not say, what every caller of the package hands it.
 	let prefix = f"from({callee}::"
-	if sets.contains_key(callee) {
-		let set = sets[callee] ?? return errors
-		for error in set {
-			if !error.starts_with(prefix) {
-				errors.push(error.clone())
-			}
-		}
-		return bound_errors(edge, errors)
+	if !sets.contains_key(callee) && !stored.contains_key(callee) {
+		let contract = own.functions[callee] ?? return errors
+		return bound_errors(edge, contract.fails_with)
 	}
-	let contract = own.functions[callee] ?? return errors
-	return bound_errors(edge, contract.fails_with)
+	let set = sets.get(callee) ?? stored.get(callee) ?? return errors
+	for error in set {
+		let inner = error.strip_prefix(prefix) ?? {
+			errors.push(error.clone())
+			continue
+		}
+		let param = inner.strip_suffix(")") ?? inner
+		let place = edge_handed(edge, param) ?? f"{callee}::{param}"
+		let given = sets.get(place) ?? stored.get(place) ?? continue
+		handed.extend(given.iter().filter(fn(each) { each != error }).cloned())
+	}
+	let mut all = bound_errors(edge, errors)
+	all.extend(handed)
+	return all
+}
+
+/// **The nodes an edge of the graph reads**: the callee, and the places of
+/// what it is handed, this call's or every caller's.
+fn edge_reads(edge: String, own: ref Ledger) -> Vec[String] {
+	let callee = edge_callee(edge)
+	let mut reads: Vec[String] = [callee.clone()]
+	for line in edge.split("\n").skip(1) {
+		let (name, place) = line.split_once("=") ?? continue
+		if name.starts_with("@") {
+			reads.push(place.clone())
+		}
+	}
+	let contract = own.functions.get(callee) ?? return reads
+	let signature: ref Signature = contract.signature ?? return reads
+	for (param, ty) in signature.params {
+		if check_core_stmt_holds_code(ty) {
+			reads.push(f"{callee}::{param}")
+		}
+	}
+	return reads
+}
+
+/// **The place of one call's argument** (ADR-error-sets-1 D1): what the call
+/// at `node` in the function `current` hands the parameter `param`.
+pub fn handed_place(current: String, node: i64, param: String) -> String sync {
+	return f"{current}@{node}::{param}"
+}
+
+/// The line of an edge that says which place the call hands `param`.
+pub fn edge_handing(param: String, place: String) -> String sync {
+	return f"\n@{param}={place}"
+}
+
+/// The place this call hands `param`, where its edge says one.
+pub fn edge_handed(edge: String, param: String) -> String? sync {
+	let marker = f"@{param}"
+	for line in edge.split("\n").skip(1) {
+		let (name, place) = line.split_once("=") ?? continue
+		if name == marker {
+			return place.clone()
+		}
+	}
+	return null
 }
 
 /// **The function an edge of the graph goes to**: a call that binds type
@@ -1078,7 +1164,9 @@ pub fn bound_errors(edge: String, errors: ref Vec[String]) -> Vec[String] sync {
 	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	for line in edge.split("\n").skip(1) {
 		let (name, written) = line.split_once("=") ?? continue
-		bound.insert(name.clone(), parse(written))
+		if !name.starts_with("@") {
+			bound.insert(name.clone(), parse(written))
+		}
 	}
 	let mut put: Vec[String] = []
 	for error in errors {
@@ -2461,7 +2549,7 @@ test "the per-function throws entry gives the whole-package column" {
 	// What the call binds is put in; a call that tells nothing names nothing.
 	assert((first["k"]?.clone() ?? []) == ["Mode[Lost]"])
 	assert((first["v"]?.clone() ?? []) == ["?"])
-	let units = throws_callees_first(direct, calls, fatal_calls)
+	let units = throws_callees_first(direct, calls, fatal_calls, own)
 	let mut groups = 0
 	for unit in units {
 		if unit.len() > 1 {

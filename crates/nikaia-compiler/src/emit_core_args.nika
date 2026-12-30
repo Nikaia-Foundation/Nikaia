@@ -1615,6 +1615,9 @@ impl EmitState {
 		if pointer == 0 {
 			if changing_code == 3 {
 				// `&mut &*` is written above.
+			} else if changing_code == 2 && self.held_boxed_code(world, walk, arg) != "" {
+				// The closure that puts its failures in the box, made here.
+				out.push("&mut ")
 			} else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world,
 				walk.keep_function,
 				arg) {
@@ -1981,6 +1984,15 @@ impl EmitState {
 				} else {
 					out.push(f"|{joined}| std::boxed::Box::pin(async move ")
 				}
+				// **What it fails with is the call's to say** (#6300).
+				let given = walk.handed_args.get(node_key(arg))
+				let (fails_as, fails_with) = given?.clone() ?? ("", [])
+				let named = runs
+					&& fails_as != ""
+					&& self.facts.failing_lambdas.contains(node_key(arg))
+				if named {
+					out.push(f"-> {self.rust_result()}<_, {fails_as}> ")
+				}
 				let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
 				changed.extend(mutable.clone())
 				for name in changes {
@@ -1988,9 +2000,12 @@ impl EmitState {
 						changed.push(world.words.intern_string(name))
 					}
 				}
-				let inner = EmitScope::plain() with {
+				let mut inner = EmitScope::plain() with {
 					origin: scope.origin.clone(),
 					changed: changed,
+				}
+				if named && fails_as != BOXED {
+					inner = inner with { channel: fails_as, fails_with: fails_with }
 				}
 				// **Code whose type says `throws` hands back a `Result`**
 				// (#1360), as a kept lambda does: a failing call in the body
@@ -2252,6 +2267,11 @@ impl EmitState {
 		// **A function that cannot fail, run by a `fn(..) throws` parameter**
 		// (ADR-351 D4, #732): a closure that calls it and hands its result
 		// over in an `Ok`, `async` where the parameter may pause.
+		let boxing = self.held_boxed_code(world, walk, arg)
+		if boxing != "" {
+			out.push(boxing)
+			return
+		}
 		let never_fails = self.facts.infallible_fn_values.get(node_key(arg)) ?? -1
 		if never_fails >= 0 {
 			let mut names: Vec[String] = []
@@ -2479,6 +2499,85 @@ impl EmitState {
 			Ty::Named { args, .. } => args.is_empty(),
 			else => false,
 		}
+	}
+
+	/// **A function's own code parameter, handed to code that fails in the
+	/// box** (#6300): it fails with the caller's type, which a closure puts in
+	/// the box. Empty for any other argument: one handed to a call whose
+	/// callee takes the caller's type goes as it is.
+	fn held_boxed_code(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		arg: ref Expr,
+	) -> String {
+		let name: String = match arg {
+			Expr::Variable(symbol, _) => emit_text(world, symbol),
+			else => return "",
+		}
+		if !self.passes_in(world, walk.keep_function, name) {
+			return ""
+		}
+		let (given, _) = walk.handed_args.get(node_key(arg))?.clone() ?? ("", [])
+		if given == HELD {
+			return ""
+		}
+		let contract = self.own_contracts.functions.get(walk.keep_function) ?? return ""
+		let signature = contract.signature ?? return ""
+		for (param, ty) in signature.params {
+			if param != name {
+				continue
+			}
+			match ty {
+				Ty::Fn { params, is_sync, .. } => {
+					let mut names: Vec[String] = []
+					for n in 0..<params.len() {
+						names.push(f"__nikaia_a{n}")
+					}
+					let joined = names.join(", ")
+					let local = emit_local_name(self.facts.comptime_names, name)
+					let head = if is_sync { "" } else { "async " }
+					let pause = if is_sync { "" } else { ".await" }
+					return f"{head}|{joined}| {local}({joined}){pause}.map_err(nikaia_std::error::boxed)"
+				},
+				else => return "",
+			}
+		}
+		return ""
+	}
+
+	/// **The code a call hands its callee, told what it fails with** (#6300),
+	/// before the arguments are written: answers `handed_error`.
+	fn emit_args_told(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		key: String,
+		node: i64,
+		args: ref Vec[Expr],
+	) -> String {
+		let error = self.handed_error(world, walk.keep_function, key, node, args)
+		if error == "" {
+			return ""
+		}
+		let passing = self.passing_params(world, key)
+		let set: Vec[String] = self.facts.handed_sets.get(node)?.clone() ?? []
+		let contract = self.own_contracts.functions.get(key)
+			?? world.library.functions.get(key)
+			?? return error
+		let signature = contract.signature ?? return error
+		let mut i = -1
+		for (param, _) in signature.params {
+			// A receiver is no argument of the call.
+			if param == "self" {
+				continue
+			}
+			i += 1
+			if i < args.len() as i64 && passing.contains(param) {
+				walk.handed_args.insert(node_key(args[i]), (error.clone(), set.clone()))
+			}
+		}
+		return error
 	}
 
 	/// Whether the function `node` names as a value pauses, in this unit's
@@ -2854,6 +2953,10 @@ fn emit_call_tasks_channel(flow: EmitFlow, scope: ref EmitScope) -> String {
 		return "std::boxed::Box<dyn std::error::Error>"
 	}
 	if flow.can_throw {
+		// A caller's own type says nothing of crossing to a worker (#6300).
+		if scope.channel == ENTERING || scope.channel == HELD {
+			return BOXED
+		}
 		return scope.channel.clone()
 	}
 	// **Under a `catch` in a function that throws nothing** (ADR-async-v7
@@ -3366,6 +3469,13 @@ impl EmitState {
 			&& walk.tail.adds.calls == self.emit_call_callee(world, func) {
 			out.push("__calls")
 		}
+		// What the handed code fails with is the callee's last type (#6300).
+		if path_types.ends_with(">") {
+			let asked = call_asked_name(world.words, world.aliases, self.facts.bound_calls, func)
+			if !self.passing_params(world, asked?.clone() ?? "").is_empty() {
+				path_types = f"{path_types.strip_suffix(">") ?? ""}, _>"
+			}
+		}
 		out.push(path_types)
 		// **A hidden map parameter no argument fixes is filled here** (ADR-010
 		// D9): the call names the hasher of the package it stands in.
@@ -3405,7 +3515,12 @@ impl EmitState {
 		let callee = self.emit_call_callee(world, func)
 		if value_copy != null {
 			let suffix = value_copy ?? ""
-			walk.comptime_skipped = emit_bound_slots_of(self.own_contracts, self.facts, callee, suffix)
+			walk.comptime_skipped = emit_bound_slots_of(
+				self.own_contracts,
+				self.facts,
+				callee,
+				suffix,
+			)
 		}
 		self.emit_core_args(world, walk, out, host, callee, args, takes, depth, flow, scope)
 		// **The buffer it reads into, after the path and the root**, as

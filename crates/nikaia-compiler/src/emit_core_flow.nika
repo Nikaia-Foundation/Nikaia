@@ -756,7 +756,14 @@ impl EmitState {
 				?.clone()
 			let mut failing_scope = inside_scope.clone()
 			let mut crosses = false
-			if through != null {
+			// **What it fails with is the call's to say** (#6300).
+			let (fails_as, fails_with) = walk.handed_args.get(node_key(node))?.clone() ?? ("", [])
+			if fails_as != "" {
+				out.push(f"-> {self.rust_result()}<_, {fails_as}> ")
+				if fails_as != BOXED {
+					failing_scope = inside_scope with { channel: fails_as, fails_with: fails_with }
+				}
+			} else if through != null {
 				let thrown: Vec[String] = through ?? []
 				// **An error with a view points into what the walk reads**
 				// (#3846): the closure's own lifetime, left to be inferred.
@@ -2367,16 +2374,20 @@ impl EmitState {
 		let fell = walk.async_fell.clone()
 		walk.async_fell = ""
 		let fell_here = fell != "" && a_block
+		// A function that fails with its caller's type starts its tasks in the
+		// box (`emit_call_tasks_channel`).
+		let entering = scope.channel == ENTERING || scope.channel == HELD
+		let task_channel: String = if entering { BOXED.clone() } else { scope.channel.clone() }
 		let held_fell = fell_here
 			&& hold != ""
-			&& scope.channel != "std::boxed::Box<dyn std::error::Error>"
+			&& task_channel != BOXED
 		let wrapped = bound_here || fell_here
 		if wrapped {
 			let mut boxed: String = "std::boxed::Box<dyn std::error::Error>"
 			// **A held task's block fails in the task's channel** (D22,
 			// #2940), where its failure is handed to the `join`.
 			if hold != "" {
-				boxed = scope.channel.clone()
+				boxed = task_channel.clone()
 			}
 			// Its own `async` block: a failing call in it leaves that block
 			// with `?`, and is not one the `catch` around would break out to.
@@ -2471,7 +2482,7 @@ impl EmitState {
 		}
 		let gated = hold != "" && a_block && (nested || wrapped)
 		if gated && !wrapped {
-			out.push(f"; Ok::<_, {scope.channel}>(__nikaia_value) }}")
+			out.push(f"; Ok::<_, {task_channel}>(__nikaia_value) }}")
 		} else if nested && a_block && !wrapped {
 			out.push("; Ok::<_, std::boxed::Box<dyn std::error::Error>>(__nikaia_value) }")
 		} else if nested && dropped && !wrapped {
@@ -2514,7 +2525,7 @@ impl EmitState {
 			let own_sum = self.sum_in(scope)
 			if own_sum != null {
 				sum = own_sum
-			} else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
+			} else if task_channel == BOXED {
 				sum = ""
 				boxed = true
 			} else if scope.channel.starts_with("nikaia_std::error::Thrown<")
@@ -2582,6 +2593,23 @@ impl EmitState {
 				sum = ""
 				boxed = true
 			}
+		// **A call that hands code on fails with what it handed** (#6300):
+		// the one error, the sum of the set, or the caller's own type.
+		let error_type = self.caught_error(world, walk, guarded_expr)
+		if caught && error_type != "" {
+			read_into = ""
+			sum = null
+			boxed = false
+			named = false
+			if error_type == BOXED || error_type == HELD {
+				sum = ""
+				boxed = true
+			} else if error_type.starts_with("nikaia_std::error::Thrown<") {
+				named = true
+			} else {
+				sum = (error_type.strip_prefix(self.sum_root()) ?? "").clone()
+			}
+		}
 		if caught && (nested || fallback || (bound_here && hold != "") || fell_here) {
 			sum = ""
 			boxed = true
@@ -2663,12 +2691,24 @@ impl EmitState {
 		let pausing = hold == ""
 			&& (boxed || opened_as != "")
 			&& self.emit_caught_pauses(world, walk, host, handler)
+		// **The caller's type arrives as itself** and stays so where the
+		// handler only asks its arms and throws it on; any other read, and a
+		// handler that pauses, holds the box.
+		let held_raw = error_type == HELD && !nested && !fallback && !wrapped
+		let caught_held = held_raw
+			&& reads
+			&& boxed
+			&& hold == ""
+			&& !pausing
+			&& self.emit_caught_only_asked(world, handler)
+		let into_box = if held_raw { "nikaia_std::error::boxed(error)" } else { "error.into()" }
 		let slotted = pausing && boxed && !emit_caught_is_its_own(world, "error", handler)
 		let leaves = slotted || (pausing && opened_as != "")
 		let inside_scope = scope.clone() with {
 			caught_sum: sum,
 			caught_boxed: boxed_names,
 			caught_slot: if slotted { 1 } else { 0 },
+			caught_held: caught_held,
 			caught_name: if slotted { "error" } else { "" },
 		}
 		// **The envelope is opened as the handler's first statement** (ADR-292
@@ -2686,9 +2726,9 @@ impl EmitState {
 			// **A task over its block is handed as `task::OverBudget`**
 			// (ADR-327 D13), and not as the crash that carried it.
 			opening = "let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::task::handed(error.into());"
-		} else if boxed {
+		} else if boxed && !caught_held {
 			// A handle whose body cannot fail hands `Crashed` or `Late` bare.
-			opening = "let error: std::boxed::Box<dyn std::error::Error> = error.into();"
+			opening = f"let error: std::boxed::Box<dyn std::error::Error> = {into_box};"
 		}
 		if gated {
 			// A crash is handed on raised again, as before its fallback took it.
@@ -2730,13 +2770,37 @@ impl EmitState {
 			"return"
 		}
 		let handler_takes = f"Err({bound}) => "
-		if passing.len() > 0 && !gated && passes_in_a_box {
+		if passing.len() > 0 && !gated && held_raw {
+			// **The caller's type is asked the same** (#6300), and what passes
+			// leaves as it is.
+			for ty in passing {
+				if ty == "?" {
+					continue
+				}
+				let bare = self.error_path(world, ty)
+				let left = self.held_left(
+					world,
+					f"nikaia_std::error::taken::<{bare}, _>(error)",
+					flow,
+					scope,
+				)
+				out.push(f"{pad}Err(error) if nikaia_std::error::holds_in::<{bare}, _>(&error) => {leave} Err({left}),\n")
+			}
+			if passing.contains("?") {
+				let mut unless: String = ""
+				for ty in fatal_named(handler, world.words) {
+					if emit_is_fatal(self.own_contracts, ty) || emit_is_fatal(world.library, ty) {
+						unless = f"{unless} && !nikaia_std::error::holds_in::<{self.error_path(world, ty)}, _>(&error)"
+					}
+				}
+				out.push(f"{pad}Err(error) if nikaia_std::process::fatal_held(&error).is_some(){unless} => {leave} Err({self.held_left(world, "error", flow, scope)}),\n")
+			}
+		} else if passing.len() > 0 && !gated && passes_in_a_box {
 			// **In the box, a fatal error is told by its type** (ADR-345 D2):
 			// one the handler does not name passes as itself. The `catch`
 			// around this one takes any (`leave`), the function what is in its
 			// set.
-			let hold_box = flow.breaks_to >= 0
-				|| scope.channel == "std::boxed::Box<dyn std::error::Error>"
+			let hold_box = flow.breaks_to >= 0 || task_channel == BOXED
 			let leaving = self.set_in(scope)
 			for ty in passing {
 				if ty == "?" || !hold_box && !leaving.contains(ty) {
@@ -2768,7 +2832,7 @@ impl EmitState {
 			let boxes = if fallback || fell_here {
 				"nikaia_std::task::handed(error.into())"
 			} else {
-				"error.into()"
+				into_box
 			}
 			let value = if dropped {
 				"if let Some(_) = __nikaia_value { }"
@@ -3009,7 +3073,10 @@ impl EmitState {
 				else => "",
 			}
 			if caught != "" && scope.caught_boxed.contains(caught) {
-				let local = emit_local_name(self.facts.comptime_names, caught)
+				let mut local = emit_local_name(self.facts.comptime_names, caught)
+				if scope.caught_held {
+					local = f"nikaia_std::error::boxed({local})"
+				}
 				out.push(f"break '__nikaia_caught_{flow.breaks_to} Err({local})")
 				return
 			}
@@ -3037,6 +3104,10 @@ impl EmitState {
 		}
 		if thrown_name != "" && scope.caught_boxed.contains(thrown_name) {
 			let local = emit_local_name(self.facts.comptime_names, thrown_name)
+			if scope.caught_held || scope.channel == HELD {
+				out.push(f"return Err({self.held_left(world, local, flow, scope)})")
+				return
+			}
 			// **Opened into a channel of one type** (#3727): the checker let
 			// the rest of the box through only where that type is all it can
 			// hold, and the envelope keeps the site it was raised at.
@@ -3086,6 +3157,10 @@ impl EmitState {
 				} else {
 					held = f"{self.sum_root()}{sum}::{sum_variant(member)}({held})"
 				}
+			}
+			if scope.channel == HELD {
+				let bare = held.strip_suffix(".into()")?.clone() ?? held.clone()
+				held = f"nikaia_std::error::passed::<_, {HELD}>({bare})"
 			}
 			out.push(f"return Err({held})")
 			return
@@ -3141,8 +3216,11 @@ impl EmitState {
 		// (`defects_found_running::a_typed_throw_in_a_trait_impl_is_boxed`): a trait's `throws` method is declared with the opaque channel
 		// whatever its impl throws, so a typed error is raised into it.
 		let named = self.emit_core_thrown_named(world, inner)
-		if self.named_error_of(world, self.set_in(scope)) != 0
-			&& scope.channel != "std::boxed::Box<dyn std::error::Error>" {
+		// **An error of its own enters its caller's type** (#6300).
+		let enters = scope.channel == ENTERING
+		if enters
+			|| (self.named_error_of(world, self.set_in(scope)) != 0
+					&& scope.channel != "std::boxed::Box<dyn std::error::Error>") {
 			out.push(f"return Err(nikaia_std::error::throwing{named}(")
 		} else {
 			out.push(f"return Err(nikaia_std::error::raise{named}(")
@@ -3160,7 +3238,97 @@ impl EmitState {
 		if owned {
 			out.push(").__owned()")
 		}
-		out.push(f", &{rust_string(scope.origin)}))")
+		out.push(f", &{rust_string(scope.origin)}){if enters { ".into()" } else { "" }})")
+	}
+
+	/// **What a call a `catch` guards fails with, where it is code handed on**
+	/// (#6300): `handed_error` of its callee, the caller's type where it calls
+	/// the function's own code, or empty for any other expression.
+	fn caught_error(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		guarded: ref Expr,
+	) -> String {
+		match guarded {
+			Expr::Call { func, args, .. } => {
+				if self.emit_call_of_own_code(world, walk, func) {
+					return HELD
+				}
+				let key = call_asked_name(world.words, world.aliases, self.facts.bound_calls, func)
+					?? return ""
+				return self.handed_error(world, walk.keep_function, key, node_key(func), args)
+			},
+			Expr::MethodCall { receiver, args, .. } => {
+				let at = node_key(receiver)
+				let key = self.facts.method_callees.get(at) ?? return ""
+				return self.handed_error(world, walk.keep_function, key, at, args)
+			},
+			else => return "",
+		}
+	}
+
+	/// **Whether a handler only asks what it caught** (#6300): each read of
+	/// `error` is what a `match` with no binding of its own looks at, or what
+	/// a `throw` hands on.
+	fn emit_caught_only_asked(ref self, world: ref EmitWorld, handler: ref Block) -> bool {
+		let nodes = visited_in_block(handler)
+		let mut asked: Vec[i64] = []
+		for node in emit_caught_with_guards(nodes) {
+			match node {
+				Expr::Throw(inner, _) => {
+					asked.push(node_key(inner))
+				},
+				Expr::Match { value, arms, .. } => {
+					let binds = arms.iter().any(fn(arm) {
+						match arm.pattern {
+							MatchPattern::Path(parts, ..) => parts.len() == 1
+								&& member_of(
+									world.words,
+									self.declared_errors,
+									world.library,
+									self.own_contracts,
+									arm.pattern,
+								) == null,
+							else => false,
+						}
+					})
+					if !binds {
+						asked.push(node_key(value))
+					}
+				},
+				else => {},
+			}
+		}
+		return emit_caught_reads(world, "error", visited_in_block(handler)).iter().all(fn(read) {
+			asked.contains(node_key(read))
+		})
+	}
+
+	/// **How an error of the caller's type leaves** (#6300): in the box out of
+	/// a guarded block, as itself into the function's own channel, and opened
+	/// from the box into any other.
+	fn held_left(
+		ref self,
+		world: ref EmitWorld,
+		error: String,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> String {
+		if flow.breaks_to >= 0 || scope.channel == BOXED {
+			return f"nikaia_std::error::boxed({error})"
+		}
+		if scope.channel == ENTERING {
+			return f"{error}.into()"
+		}
+		if scope.channel == HELD {
+			return f"nikaia_std::error::passed::<_, {HELD}>({error})"
+		}
+		let opening = self.box_opening(world, scope)
+		if opening == "" {
+			return f"nikaia_std::error::boxed({error}).into()"
+		}
+		return f"({opening})(nikaia_std::error::boxed({error}))"
 	}
 
 	/// **A generic error is raised by its whole type**

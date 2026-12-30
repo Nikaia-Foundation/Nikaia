@@ -13,12 +13,11 @@ pub(crate) fn note_end<I: Ctx>(input: &mut I, k: i64, left: i64) { if left < k {
 // this was written - see `contracts::sync`.
 pub(crate) fn note_reach<I: Ctx>(input: &mut I, left: i64) { input.with_context(|cx| { (*cx).reach = (*cx).reach.min(left); }); }
 
-pub async fn edge<O, I: ParserInput + Ctx>(input: &mut I, k: i64, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> {
+pub async fn edge<O, I: ParserInput + Ctx, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, k: i64, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> {
     let before = left_of(input);
     let found = match rule(input).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             { match error {
                     _ => {
                         note_end(input, k, before);
@@ -32,12 +31,11 @@ pub async fn edge<O, I: ParserInput + Ctx>(input: &mut I, k: i64, rule: impl ::c
     Ok(found)
 }
 
-pub async fn edge_reach<O, I: ParserInput + Ctx>(input: &mut I, k: i64, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> {
+pub async fn edge_reach<O, I: ParserInput + Ctx, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, k: i64, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> {
     let before = left_of(input);
     let found = match rule(input).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             { match error {
                     _ => {
                         let left = left_of(input);
@@ -53,12 +51,11 @@ pub async fn edge_reach<O, I: ParserInput + Ctx>(input: &mut I, k: i64, rule: im
     Ok(found)
 }
 
-pub async fn edge_exact<O, I: ParserInput + Ctx>(input: &mut I, k: i64, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> {
+pub async fn edge_exact<O, I: ParserInput + Ctx, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, k: i64, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> {
     let before = left_of(input);
     Ok(match rule(input).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             { match error {
                     _ => {
                         note_end(input, k, before);
@@ -69,12 +66,11 @@ pub async fn edge_exact<O, I: ParserInput + Ctx>(input: &mut I, k: i64, rule: im
     } })
 }
 
-pub async fn edge_reach_exact<O, I: ParserInput + Ctx>(input: &mut I, k: i64, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> {
+pub async fn edge_reach_exact<O, I: ParserInput + Ctx, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, k: i64, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> {
     let before = left_of(input);
     Ok(match rule(input).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             { match error {
                     _ => {
                         let left = left_of(input);
@@ -87,12 +83,11 @@ pub async fn edge_reach_exact<O, I: ParserInput + Ctx>(input: &mut I, k: i64, ru
     } })
 }
 
-pub async fn edge_quoted<O, I: ParserInput + Ctx>(input: &mut I, k: i64, quote: u8, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> {
+pub async fn edge_quoted<O, I: ParserInput + Ctx, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, k: i64, quote: u8, rule: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<O, nikaia_std::error::Entering<__NikaiaFails>> {
     let start = input.kept();
-    Ok(match edge(input, k, rule).await { __nikaia_result => match __nikaia_result {
+    Ok(match edge(input, k, rule).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             { match error {
                     _ => {
                         input.reset(&start);
@@ -219,14 +214,14 @@ pub async fn diagnosed_item<O, C, E: RtError>(input: &mut ParseBytesOf<'_, C>, i
 // this was written - see `contracts::sync`.
 pub fn commit<I: ParserInput + Ctx>(input: &I, pass: &Pass) -> bool { !pass.replay && input.offset() > 0 && (pass.last || !input.cx().touched) }
 
-pub async fn slice_passes<S: Clone, T>(context: &mut ParseContext<S>, run: &mut impl ::core::ops::AsyncFnMut(&mut ParseContext<S>, bool) -> Result<T, std::boxed::Box<dyn std::error::Error>>) -> Result<T, std::boxed::Box<dyn std::error::Error>> {
+pub async fn slice_passes<S: Clone, T, __NikaiaFails: nikaia_std::error::Held>(context: &mut ParseContext<S>, run: &mut impl ::core::ops::AsyncFnMut(&mut ParseContext<S>, bool) -> Result<T, __NikaiaFails>) -> Result<T, nikaia_std::error::Entering<__NikaiaFails>> {
     let mode = context.diagnose;
     if mode == Diagnose::Eager { return Ok((match run(context, false).await { __nikaia_result => __nikaia_result? })); }
     let before = if mode == Diagnose::Replay { Some(context.user_state.clone()) } else { None };
     context.diagnose = Diagnose::Off;
     let fast = match match run(context, false).await { __nikaia_result => match __nikaia_result {
         Ok(value) => (Some(value), None),
-        Err(error) => (None, Some(error.into())),
+        Err(error) => (None, Some(nikaia_std::error::boxed(error))),
     } } { __nikaia_result => { let (__nikaia_value, __nikaia_caught): (_, ::core::option::Option<std::boxed::Box<dyn std::error::Error>>) = { __nikaia_result }; if let Some(value) = __nikaia_value { value } else {
         let __nikaia_caught = __nikaia_caught.unwrap();
         { {
@@ -236,20 +231,19 @@ pub async fn slice_passes<S: Clone, T>(context: &mut ParseContext<S>, run: &mut 
                     None => { },
                     Some(state) => { context.user_state = state; },
                 }
-                return Ok((match diagnosed_pass(context, &mut *run).await { __nikaia_result => __nikaia_result? }));
+                return Ok((match diagnosed_pass(context, &mut *run).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? }));
             } }
     } } };
     context.diagnose = mode;
     Ok(fast)
 }
 
-pub(crate) async fn diagnosed_pass<S, T>(context: &mut ParseContext<S>, run: impl ::core::ops::AsyncFnOnce(&mut ParseContext<S>, bool) -> Result<T, std::boxed::Box<dyn std::error::Error>>) -> Result<T, std::boxed::Box<dyn std::error::Error>> {
+pub(crate) async fn diagnosed_pass<S, T, __NikaiaFails: nikaia_std::error::Held>(context: &mut ParseContext<S>, run: impl ::core::ops::AsyncFnOnce(&mut ParseContext<S>, bool) -> Result<T, __NikaiaFails>) -> Result<T, nikaia_std::error::Entering<__NikaiaFails>> {
     let mode = context.diagnose;
     context.diagnose = Diagnose::Eager;
     let found = match run(context, true).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             { match error {
                     _ => {
                         context.diagnose = mode;
@@ -449,13 +443,13 @@ pub(crate) fn noted_of(found: Option<i64>, input: &ParseBytesOf<'_, ParseContext
 
 pub(crate) async fn edge_seen(source: &str, k: i64) -> String {
     let mut input = window(&source.as_bytes());
-    let found: Option<i64> = match edge(&mut input, k, async |__nikaia_a0| ab(__nikaia_a0).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+    let found: Option<i64> = match edge(&mut input, k, async |__nikaia_a0| ab(__nikaia_a0).map_err(::core::convert::Into::into)).await.map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<ErrMode<ParseError>>>::held) { __nikaia_result => match __nikaia_result {
         Ok(value) => Some(value),
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
-            { match error {
-                    _ => None,
-                } }
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => None,
+            }
         },
     } };
     noted_of(found, &input)
@@ -463,13 +457,13 @@ pub(crate) async fn edge_seen(source: &str, k: i64) -> String {
 
 pub(crate) async fn edge_reach_seen(source: &str, k: i64) -> String {
     let mut input = window(&source.as_bytes());
-    let found: Option<i64> = match edge_reach(&mut input, k, async |__nikaia_a0| a_then_b(__nikaia_a0).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+    let found: Option<i64> = match edge_reach(&mut input, k, async |__nikaia_a0| a_then_b(__nikaia_a0).map_err(::core::convert::Into::into)).await.map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<ErrMode<ParseError>>>::held) { __nikaia_result => match __nikaia_result {
         Ok(value) => Some(value),
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
-            { match error {
-                    _ => None,
-                } }
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => None,
+            }
         },
     } };
     noted_of(found, &input)
@@ -477,13 +471,13 @@ pub(crate) async fn edge_reach_seen(source: &str, k: i64) -> String {
 
 pub(crate) async fn edge_exact_seen(source: &str, k: i64) -> String {
     let mut input = window(&source.as_bytes());
-    let found: Option<i64> = match edge_exact(&mut input, k, async |__nikaia_a0| ab(__nikaia_a0).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+    let found: Option<i64> = match edge_exact(&mut input, k, async |__nikaia_a0| ab(__nikaia_a0).map_err(::core::convert::Into::into)).await.map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<ErrMode<ParseError>>>::held) { __nikaia_result => match __nikaia_result {
         Ok(value) => Some(value),
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
-            { match error {
-                    _ => None,
-                } }
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => None,
+            }
         },
     } };
     noted_of(found, &input)
@@ -491,13 +485,13 @@ pub(crate) async fn edge_exact_seen(source: &str, k: i64) -> String {
 
 pub(crate) async fn edge_reach_exact_seen(source: &str, k: i64) -> String {
     let mut input = window(&source.as_bytes());
-    let found: Option<i64> = match edge_reach_exact(&mut input, k, async |__nikaia_a0| a_then_b(__nikaia_a0).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+    let found: Option<i64> = match edge_reach_exact(&mut input, k, async |__nikaia_a0| a_then_b(__nikaia_a0).map_err(::core::convert::Into::into)).await.map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<ErrMode<ParseError>>>::held) { __nikaia_result => match __nikaia_result {
         Ok(value) => Some(value),
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
-            { match error {
-                    _ => None,
-                } }
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => None,
+            }
         },
     } };
     noted_of(found, &input)
@@ -505,13 +499,13 @@ pub(crate) async fn edge_reach_exact_seen(source: &str, k: i64) -> String {
 
 pub(crate) async fn edge_quoted_seen(source: &str) -> String {
     let mut input = window(&source.as_bytes());
-    let found: Option<i64> = match edge_quoted(&mut input, 1, b'"', async |__nikaia_a0| in_quotes(__nikaia_a0).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
+    let found: Option<i64> = match edge_quoted(&mut input, 1, b'"', async |__nikaia_a0| in_quotes(__nikaia_a0).map_err(::core::convert::Into::into)).await.map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<ErrMode<ParseError>>>::held) { __nikaia_result => match __nikaia_result {
         Ok(value) => Some(value),
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
-            { match error {
-                    _ => None,
-                } }
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => None,
+            }
         },
     } };
     noted_of(found, &input)
@@ -645,18 +639,18 @@ pub(crate) async fn passes_seen(mode: Diagnose, failing: i64) -> String {
     #[allow(unused_mut)] let mut context = ParseContext::new(5);
     context.diagnose = mode;
     let mut told: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut context = context;
-    let outcome = match slice_passes(&mut context, &mut async |context, again| { let __nikaia_done = {
+    let outcome = match slice_passes(&mut context, &mut async |context, again| -> Result<_, nikaia_std::error::Thrown<Fail>> { let __nikaia_done = {
         told.push(format!("{}{}{}", (*context).user_state, if again { " again" } else { "" }, if (*context).diagnose == Diagnose::Eager { " told" } else { "" }));
         (*context).user_state += 1;
-        if (told.len() as i64) <= failing { return Err(nikaia_std::error::raise(Fail::Backtrack(None), &"passes_seen")); }
+        if (told.len() as i64) <= failing { return Err(nikaia_std::error::throwing(Fail::Backtrack(None), &"passes_seen").into()); }
         nikaia_std::block::Text::from("done")
-    }; Ok(__nikaia_done) }).await { __nikaia_result => match __nikaia_result {
+    }; Ok(__nikaia_done) }).await.map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<Fail>>::held) { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
-            { match error {
-                    _ => nikaia_std::block::Text::from("failed"),
-                } }
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => nikaia_std::block::Text::from("failed"),
+            }
         },
     } };
     let kept = if context.diagnose == mode { "kept" } else { "changed" };

@@ -396,6 +396,12 @@ impl EmitState {
 					count,
 				)))
 			}
+			let held = walk.in_parameter
+				&& walk.code_parameter_runs
+				&& walk.code_parameter_fails != ""
+			let failure: String = if held { walk.code_parameter_fails.clone() } else {
+				BOXED.clone()
+			}
 			let mut outcome: String = "()"
 			if code.result != null {
 				let result = code.result ?? return ""
@@ -411,12 +417,12 @@ impl EmitState {
 					count,
 				))
 				if code.can_throw {
-					outcome = f"{self.rust_result()}<{inner}, std::boxed::Box<dyn std::error::Error>>"
+					outcome = f"{self.rust_result()}<{inner}, {failure}>"
 				} else {
 					outcome = inner
 				}
 			} else if code.can_throw {
-				outcome = f"{self.rust_result()}<(), std::boxed::Box<dyn std::error::Error>>"
+				outcome = f"{self.rust_result()}<(), {failure}>"
 			}
 			let runs = walk.in_parameter && walk.code_parameter_runs
 			// **A view handed back from two views or none says which it is
@@ -478,7 +484,7 @@ impl EmitState {
 					))
 					let mut each = inner.clone()
 					if code.can_throw {
-						each = f"{self.rust_result()}<{inner}, std::boxed::Box<dyn std::error::Error>>"
+						each = f"{self.rust_result()}<{inner}, {failure}>"
 					}
 					if runs {
 						if code.is_sync {

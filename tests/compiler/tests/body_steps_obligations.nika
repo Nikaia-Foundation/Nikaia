@@ -51,10 +51,21 @@ fn shown(tmp: ref fs::Root) throws {
 	}
 }
 
+// The table of constructs, with what it says of `Neg` and of `Not`.
+fn entries(says: Vec[String]) -> String {
+	let names: Vec[String] = ["Neg", "Not"]
+	let mut out = "pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {\n\treturn [\n"
+	for (said, name) in says.iter().zip(names.iter()) {
+		out += f"\t\tConstructEntry {{ construct: \"UnaryOp::{name}\", says: {said} }},\n"
+	}
+	return f"{out}\t]\n}}\n"
+}
+
 fn main() throws {
 	let tmp = folder()
 	let src = "crates/nikaia-compiler/src"
-	fs::write(f"{src}/ast.nika", tmp, "pub enum UnaryOp {\n\tNeg,\n}\n")
+	let table = f"{src}/construct_table.nika"
+	fs::write(table, tmp, entries(["ConstructSays::Step(8)"]))
 	fs::write(
 		f"{src}/rows.nika",
 		tmp,
@@ -78,6 +89,9 @@ fn main() throws {
 	steps(tmp, ["--refresh"])
 	shown(tmp)
 	// A new construct has to be proved too.
-	fs::write(f"{src}/ast.nika", tmp, "pub enum UnaryOp {\n\tNeg,\n\tNot,\n}\n")
+	fs::write(table, tmp, entries(["ConstructSays::Step(8)", "ConstructSays::Step(8)"]))
+	steps(tmp, ["--check"])
+	// Its rows written, the mark goes and the proof stays owed.
+	fs::write(table, tmp, entries(["ConstructSays::Rows {", "ConstructSays::Step(8)"]))
 	steps(tmp, ["--check"])
 }

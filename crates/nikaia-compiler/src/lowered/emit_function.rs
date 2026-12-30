@@ -921,6 +921,8 @@ impl EmitState {
                         let runs = !self.emit_fn_keeps(&key, &pname);
                         let held = walk.code_parameter_runs;
                         walk.code_parameter_runs = runs;
+                        let passes = self.passes_in(world, &key, &pname);
+                        walk.code_parameter_fails = if passes { nikaia_std::block::Text::from(HELD.to_string()) } else { String::from("") };
                         let inside = walk.in_parameter;
                         walk.in_parameter = true;
                         let mut position = how;
@@ -956,6 +958,7 @@ impl EmitState {
                         if runs && (*ty.code).is_some() && !ty.is_nullable && host.overlaps_user_code() && self.emit_fn_code_at_once(&key, &pname) { spelled = emit_fn_code_that_crosses(&spelled); }
                         walk.in_parameter = inside;
                         walk.code_parameter_runs = held;
+                        walk.code_parameter_fails = String::from("");
                     }
                     let type_name = emit_text(world, each.ty.name);
                     let copied_text = walk.slotted && walk.specialised_for(&type_name).is_some() && spelled == "String";
@@ -1036,6 +1039,7 @@ impl EmitState {
                 }
                 if has_dsl { declared.push(String::from("NikaiaDsl")); }
                 declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
+                if !self.passing_params(world, &key).is_empty() { declared.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = HELD] 25 + nikaia_std::block::room(__nikaia_f0), "{}: nikaia_std::error::Held", __nikaia_f0)); }
                 if has_kept && emit_is_kept(&kept_lt) {
                     let both = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match stores.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |pair| { self.tethered_position(&key, &pair.first) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                     declared.insert(0, if both { String::from("'k: 'a") } else { String::from("'k") });

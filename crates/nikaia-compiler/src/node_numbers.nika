@@ -521,6 +521,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 			}
 			return Item::Grammar(GrammarDef {
 				name: def.name,
+				output: def.output,
 				rules: rules,
 				public: def.public,
 				closed: def.closed,

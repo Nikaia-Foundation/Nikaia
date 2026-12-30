@@ -1,0 +1,444 @@
+// crates/nikaia-compiler/src/construct_table.nika
+//
+// **Which rows each construct of the language stands for** (ADR-body-steps-v1
+// D4): one entry per construct, a kind of statement, expression, operator,
+// pattern or part of a formatted text, and a second table of the same shape
+// for the patterns of a grammar's own rules.
+//
+// **The build of the compiler checks both tables** (`CONSTRUCTS_LEFT`): a
+// construct of `ast.nika` without an entry, an entry whose open cell no pass
+// fills, and an entry without its section of the specification stop it, and
+// the message names the construct.
+//
+// **A construct whose rows are not written yet carries the step that writes
+// them** (`ConstructSays::Step`, a step of #6155). These marks are what number A of
+// `scripts/body-steps.nika` counts, which reads this file line by line:
+// `construct: "…"` begins an entry, and a mark stands on the same line.
+//
+// **An action of the compiler's grammar writes a row through its entry only**:
+// it names the row once, in a `comptime` (`construct_row("Expr::If", 0)`), which
+// stops the build where the table has no such row, and hands it to
+// `Rows::write`.
+
+/// One entry: a construct, by its name in `ast.nika`, and what the table says
+/// of it.
+pub struct ConstructEntry {
+	pub construct: String,
+	pub says: ConstructSays,
+}
+
+pub enum ConstructSays {
+	/// Not covered: the step of #6155 that writes its rows.
+	Step(i64),
+	/// Its rows, in the order they are written, and the section of the
+	/// specification that says so.
+	Rows { rows: Vec[ConstructRow], section: String },
+}
+
+/// One row of an entry.
+pub struct ConstructRow {
+	pub kind: RowKind,
+	/// How many rows it is made from, at least.
+	pub parts: i64,
+	/// Whether it may be made from more than that, as a call is.
+	pub more: bool,
+	/// The cells the parser leaves open.
+	pub open: Vec[RowCell],
+}
+
+/// One row of the table as an action holds it: what `Rows::write` needs of it.
+pub struct ConstructWrites {
+	/// The number of its entry.
+	pub construct: u32,
+	pub kind: RowKind,
+	pub parts: i64,
+	pub more: bool,
+}
+
+/// **The constructs of a body.** A row holds the number of its entry here.
+pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
+	return [
+		ConstructEntry { construct: "Stmt::Let", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Stmt::Comptime", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Stmt::Assign", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Stmt::For", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Stmt::While", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Stmt::Return", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Stmt::Break", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Stmt::Continue", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Stmt::Emit", says: ConstructSays::Step(11) },
+		ConstructEntry { construct: "Stmt::Expr", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::LitInt", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::Match", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::Range", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::Tuple", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::ListLit", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::ListRepeat", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::LitStr", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::LitInterpolated", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::LitChar", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::LitBool", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::LitNull", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::Variable", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::Block", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::Select", says: ConstructSays::Step(11) },
+		ConstructEntry { construct: "Expr::If", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::Call", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::Spawn", says: ConstructSays::Step(11) },
+		ConstructEntry { construct: "Expr::Async", says: ConstructSays::Step(11) },
+		ConstructEntry { construct: "Expr::AsyncGroup", says: ConstructSays::Step(11) },
+		ConstructEntry { construct: "Expr::Dsl", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Expr::Path", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::MethodCall", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::Field", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::StructLit", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::With", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::Closure", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::Unary", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::Binary", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::SafeField", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::SafeMethod", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::Try", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::Throw", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::Return", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::Break", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::Continue", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::LitFloat", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::Index", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "Expr::TypeArgument", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::Cast", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::Coalesce", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "Expr::Asm", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::Unsafe", says: ConstructSays::Step(10) },
+		ConstructEntry { construct: "Expr::TryCatch", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "FPart::Text", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "FPart::Hole", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "UnaryOp::Neg", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "UnaryOp::Not", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "UnaryOp::Ref", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Add", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Sub", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Mul", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Div", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Rem", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Eq", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Ne", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Lt", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Le", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Gt", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Ge", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::And", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Or", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::BitAnd", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::BitOr", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::BitXor", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Shl", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "BinaryOp::Shr", says: ConstructSays::Step(8) },
+		ConstructEntry { construct: "MatchPattern::Otherwise", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::Rest", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::RestNamed", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::List", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::Literal", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::Path", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::Tuple", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::Named", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::Or", says: ConstructSays::Step(9) },
+		ConstructEntry { construct: "MatchPattern::Range", says: ConstructSays::Step(9) },
+	]
+}
+
+/// **The patterns of a grammar's own rules.**
+pub fn constructs_of_a_grammar() -> Vec[ConstructEntry] sync {
+	return [
+		ConstructEntry { construct: "Pattern::Seq", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Choice", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Bind", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Literal", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Ref", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Repeat", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Group", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Cut", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Fold", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Call", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Counted", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Guard", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Choose", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Pattern::Members", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Repeat::Star", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Repeat::Plus", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Repeat::Optional", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Repeat::Exactly", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Repeat::AtLeast", says: ConstructSays::Step(12) },
+		ConstructEntry { construct: "Repeat::Between", says: ConstructSays::Step(12) },
+	]
+}
+
+/// How many constructs are not covered. **The build works it out, and stops
+/// where a table is wrong.**
+pub comptime CONSTRUCTS_LEFT: i64 = constructs_checked()
+
+fn constructs_checked() -> i64 sync {
+	let mut body = constructs_of_a_body()
+	let patterns = constructs_of_a_grammar()
+	let mut known = constructs_named[Stmt]("Stmt")
+	known.extend(constructs_named[Expr]("Expr"))
+	known.extend(constructs_named[FPart]("FPart"))
+	known.extend(constructs_named[UnaryOp]("UnaryOp"))
+	known.extend(constructs_named[BinaryOp]("BinaryOp"))
+	known.extend(constructs_named[MatchPattern]("MatchPattern"))
+	let mut rules = constructs_named[Pattern]("Pattern")
+	rules.extend(constructs_named[Repeat]("Repeat"))
+	let passes = rows_passes()
+	// D5: a pass that reads what no pass before it fills stops the build too.
+	let wrong = rows_passes_fault(passes)
+	if wrong != null { panic(wrong ?? "") }
+	let wrong = constructs_fault(body, known, passes)
+	if wrong != null { panic(wrong ?? "") }
+	let wrong = constructs_fault(patterns, rules, passes)
+	if wrong != null { panic(wrong ?? "") }
+	body.extend(patterns)
+	return body.iter().filter(fn(entry) { constructs_marked(entry) }).count()
+}
+
+/// The names of `T`'s variants, as the table writes them.
+fn constructs_named[T: Enum](of: String) -> Vec[String] sync {
+	let mut out: Vec[String] = []
+	for variant in T::variants {
+		out.push(f"{of}::{variant.name}")
+	}
+	return out
+}
+
+/// Whether `entry` carries the mark of a step.
+fn constructs_marked(entry: ref ConstructEntry) -> bool sync {
+	return match entry.says {
+		ConstructSays::Step(_) => true
+		ConstructSays::Rows { .. } => false
+	}
+}
+
+/// What is wrong with the table `entries` of the constructs `known`, or `null`.
+fn constructs_fault(
+	entries: ref Vec[ConstructEntry],
+	known: ref Vec[String],
+	passes: ref Vec[RowsPass],
+) -> String? sync {
+	let mut seen: Vec[String] = []
+	for entry in entries {
+		let name = entry.construct
+		if seen.contains(name) { return f"the construct `{name}` has two entries" }
+		if !known.contains(name) { return f"`{name}` has an entry and is no construct" }
+		seen.push(name.clone())
+		match entry.says {
+			ConstructSays::Step(_) => {}
+			ConstructSays::Rows { rows, section } => {
+				if section.is_empty() {
+					return f"the entry of `{name}` does not name its section of the specification"
+				}
+				if rows.is_empty() { return f"the entry of `{name}` has no rows" }
+				for row in rows {
+					for cell in row.open {
+						if !constructs_filled(cell, passes) {
+							return f"the entry of `{name}` leaves `{cell.word()}` open, which no pass fills"
+						}
+					}
+				}
+			}
+		}
+	}
+	for name in known {
+		if !seen.contains(name) { return f"the construct `{name}` has no entry" }
+	}
+	return null
+}
+
+/// Whether one of `passes` fills `cell`.
+fn constructs_filled(cell: ref RowCell, passes: ref Vec[RowsPass]) -> bool sync {
+	for pass in passes {
+		if pass.fills.contains(cell) { return true }
+	}
+	return false
+}
+
+/// The entry of `construct` in `entries`, by its number.
+fn constructs_number(entries: ref Vec[ConstructEntry], construct: String) -> i64? sync {
+	let mut n = 0
+	for entry in entries {
+		if entry.construct == construct { return n }
+		n += 1
+	}
+	return null
+}
+
+/// **Row `which` of the entry of `construct`**, for the `comptime` of an action:
+/// the build stops where the table has none. A construct that is not covered
+/// has one, a block of whatever was written for its parts.
+pub fn construct_row(construct: String, which: i64) -> ConstructWrites sync {
+	return construct_row_of(constructs_of_a_body(), construct, which)
+}
+
+fn construct_row_of(
+	entries: ref Vec[ConstructEntry],
+	construct: String,
+	which: i64,
+) -> ConstructWrites sync {
+	let number = constructs_number(entries, construct)
+		?? panic(f"the construct `{construct}` has no entry")
+	let entry = entries.get(number) ?? panic(f"the construct `{construct}` has no entry")
+	match entry.says {
+		ConstructSays::Step(_) => {
+			if which == 0 {
+				return ConstructWrites {
+					construct: number as u32,
+					kind: RowKind::Block,
+					parts: 0,
+					more: true,
+				}
+			}
+		}
+		ConstructSays::Rows { rows, .. } => {
+			match rows.get(which) {
+				null => {}
+				row => {
+					return ConstructWrites {
+						construct: number as u32,
+						kind: row.kind,
+						parts: row.parts,
+						more: row.more,
+					}
+				}
+			}
+		}
+	}
+	panic(f"the entry of `{construct}` has no row {which}")
+}
+
+/// What the table says of `construct`, in one line for a person, or `null`
+/// where it is no construct of a body or of a grammar.
+pub fn construct_shown(construct: String) -> String? sync {
+	for table in [constructs_of_a_body(), constructs_of_a_grammar()] {
+		let number = constructs_number(table, construct) ?? continue
+		let entry = table.get(number) ?? continue
+		return construct_said(entry.says)
+	}
+	return null
+}
+
+fn construct_said(says: ref ConstructSays) -> String sync {
+	return match says {
+		ConstructSays::Step(n) => f"not covered, step {n}",
+		ConstructSays::Rows { rows, section } => {
+			let mut said: Vec[String] = []
+			for row in rows { said.push(construct_row_said(row)) }
+			f"{said.join("; ")} ({section})"
+		},
+	}
+}
+
+fn construct_row_said(row: ref ConstructRow) -> String sync {
+	let more = if row.more { " or more" } else { "" }
+	let mut said = f"{row.kind.word()} of {row.parts}{more}"
+	let mut before = ", open: "
+	for cell in row.open {
+		said.push_str(f"{before}{cell.word()}")
+		before = ", "
+	}
+	return said
+}
+
+/// A table for the tests below: a sum as it may be written one day, and a
+/// construct that is not covered.
+fn constructs_try() -> Vec[ConstructEntry] sync {
+	return [
+		ConstructEntry { construct: "Try::Later", says: ConstructSays::Step(9) },
+		ConstructEntry {
+			construct: "Try::Sum",
+			says: ConstructSays::Rows {
+				rows: [
+					ConstructRow {
+						kind: RowKind::Call,
+						parts: 2,
+						more: false,
+						open: [RowCell::Callee, RowCell::Type],
+					},
+				],
+				section: "Part I 2.4",
+			},
+		},
+	]
+}
+
+test "a row is written through its entry, with the parts the entry says" {
+	let table = constructs_try()
+	let sum = construct_row_of(table, "Try::Sum", 0)
+	let later = construct_row_of(table, "Try::Later", 0)
+	let at = rows_try(RowKind::Make, 0).at
+	let mut rows = Rows()
+	rows.append(rows_try(RowKind::Make, 0))
+	rows.append(rows_try(RowKind::Make, 0))
+	let got = rows.write(sum, 2, 5, at)
+	assert(got == 2)
+	let kind = rows.row(2).kind
+	assert(kind == RowKind::Call)
+	let construct = rows.row(2).construct
+	assert(construct == 1)
+	let text = rows.row(2).text
+	assert((text ?? 0) == 5)
+	// What is not covered is one block of whatever was written for it.
+	let got = rows.write(later, 1, null, at)
+	assert(got == 3)
+	let kind = rows.row(3).kind
+	assert(kind == RowKind::Block)
+	let got = rows_said(fn() { rows.write(sum, 1, null, at) })
+	assert(got == "row 4 is written with 1 parts, and its entry says 2")
+}
+
+test "a table with a construct missing, a stranger or a hole is refused" {
+	let known: Vec[String] = ["Try::Later", "Try::Sum"]
+	let passes = rows_passes()
+	assert(constructs_fault(constructs_try(), known, passes) == null)
+	let more: Vec[String] = ["Try::Later", "Try::New", "Try::Sum"]
+	assert((constructs_fault(
+		constructs_try(),
+		more,
+		passes,
+	) ?? "") == "the construct `Try::New` has no entry")
+	let fewer: Vec[String] = ["Try::Later"]
+	assert((constructs_fault(
+		constructs_try(),
+		fewer,
+		passes,
+	) ?? "") == "`Try::Sum` has an entry and is no construct")
+	let nobody: Vec[RowsPass] = []
+	assert((constructs_fault(
+		constructs_try(),
+		known,
+		nobody,
+	) ?? "") == "the entry of `Try::Sum` leaves `callee` open, which no pass fills")
+	let mut twice = constructs_try()
+	twice.extend(constructs_try())
+	assert((constructs_fault(
+		twice,
+		known,
+		passes,
+	) ?? "") == "the construct `Try::Later` has two entries")
+	let bare = [
+		ConstructEntry {
+			construct: "Try::Sum",
+			says: ConstructSays::Rows { rows: [], section: "" },
+		},
+	]
+	assert((constructs_fault(
+		bare,
+		known,
+		passes,
+	) ?? "") == "the entry of `Try::Sum` does not name its section of the specification")
+}
+
+test "an entry is shown in one line" {
+	let table = constructs_try()
+	assert(construct_said(table[0].says) == "not covered, step 9")
+	assert(construct_said(table[1].says) == "call of 2, open: callee, type (Part I 2.4)")
+	assert((construct_shown("Expr::Match") ?? "") == "not covered, step 9")
+	assert(construct_shown("Item::Fn") == null)
+}

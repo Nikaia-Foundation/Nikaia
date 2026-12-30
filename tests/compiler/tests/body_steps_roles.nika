@@ -71,4 +71,38 @@ fn main() throws {
 	)
 	steps(tmp, ["--check"])
 	steps(tmp, ["--add"])
+	shared()
+}
+
+// The checker of the owners is a part of its own (ADR-body-steps-v1 D8): what
+// it may name, then a function and a type of the computation, then a function
+// of the checker in the computation.
+fn shared() throws {
+	let tmp = folder()
+	let src = "crates/nikaia-compiler/src"
+	fs::write(
+		"scripts/body-steps.txt",
+		tmp,
+		"file owner_check.nika none -\nfile owners.nika none -\nfile rows.nika none -\n",
+	)
+	fs::write(f"{src}/rows.nika", tmp, "pub enum RowKind { Make }\nfn rows_at() {}\n")
+	let computes = "struct Owners { n: i64 }\nfn owners_end() {}\nfn end() {}\n"
+	fs::write(f"{src}/owners.nika", tmp, computes)
+	// Its own function `end` is a method, and `owners_end` a word of a comment.
+	let checks = "pub fn owner_check() { owner_at() }\nfn owner_at() { rows_at() }\n// owners_end()\n"
+	fs::write(f"{src}/owner_check.nika", tmp, f"{checks}fn owner_ends(w: ref Walk) {{ w.end() }}\n")
+	steps(tmp, ["--check"])
+	fs::write(
+		f"{src}/owner_check.nika",
+		tmp,
+		f"{checks}fn owner_ends(w: ref Owners) {{ owners_end() }}\n",
+	)
+	steps(tmp, ["--check"])
+	fs::write(f"{src}/owner_check.nika", tmp, checks)
+	fs::write(
+		f"{src}/owners.nika",
+		tmp,
+		f"{computes}fn owners_all() {{ owner_check()  owner_at() }}\n",
+	)
+	steps(tmp, ["--check"])
 }

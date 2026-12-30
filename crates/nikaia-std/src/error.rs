@@ -1384,3 +1384,245 @@ pub fn reopened<E: Error + 'static>(error: Box<dyn Error>) -> Thrown<E> {
         },
     }
 }
+
+/// `value` as a `B`, where that is the type it has; itself back otherwise.
+/// It moves through the stack, so nothing is allocated.
+fn moved<A: 'static, B: 'static>(value: A) -> Result<B, A> {
+    let mut slot = Some(value);
+    let here: &mut dyn std::any::Any = &mut slot;
+    if let Some(found) = here.downcast_mut::<Option<B>>()
+        && let Some(value) = found.take()
+    {
+        return Ok(value);
+    }
+    match slot {
+        Some(value) => Err(value),
+        None => unreachable!("the value is taken only where it is handed back"),
+    }
+}
+
+/// **What the code a function is handed can fail with** (ADR-351 D8, #6300):
+/// the caller's set, which the function knows as a type parameter alone. The
+/// envelope of one error, the sum the compiler writes for several
+/// (`write_error_sums`), and the box where nobody can name the set.
+///
+/// A member is looked at, taken out and put in by its type, in place.
+pub trait Held: fmt::Display + fmt::Debug + Sized + 'static {
+    /// The error itself, read in place.
+    fn error(&self) -> &(dyn Error + 'static);
+    /// Whether it is an `M`.
+    fn holds<M: Error + 'static>(&self) -> bool;
+    /// The `M` it is, in its envelope; itself back where it is another.
+    fn taken<M: Error + 'static>(self) -> Result<Thrown<M>, Self>;
+    /// An `M` as one of its members; the `M` back where it has none.
+    fn put<M: Error + 'static>(thrown: Thrown<M>) -> Result<Self, Thrown<M>>;
+    /// What a box holds as one of its members; the box back where it has none.
+    fn unboxed(error: Box<dyn Error>) -> Result<Self, Box<dyn Error>>;
+    /// The same error in another set, which has every member of this one.
+    fn passed<S: Held>(self) -> S;
+    /// The error in the box, for a place that has no name for the set.
+    fn boxed(self) -> Box<dyn Error>;
+}
+
+#[cold]
+fn outside_its_set() -> ! {
+    unreachable!("an error outside the set of the code that was handed (ADR-351)")
+}
+
+impl<E: Error + 'static> Held for Thrown<E> {
+    fn error(&self) -> &(dyn Error + 'static) {
+        &self.inner
+    }
+    fn holds<M: Error + 'static>(&self) -> bool {
+        std::any::TypeId::of::<M>() == std::any::TypeId::of::<E>()
+    }
+    fn taken<M: Error + 'static>(self) -> Result<Thrown<M>, Self> {
+        moved(self)
+    }
+    fn put<M: Error + 'static>(thrown: Thrown<M>) -> Result<Self, Thrown<M>> {
+        moved(thrown)
+    }
+    fn unboxed(error: Box<dyn Error>) -> Result<Self, Box<dyn Error>> {
+        if holds::<E>(&*error) {
+            return Ok(reopened(error));
+        }
+        Err(error)
+    }
+    fn passed<S: Held>(self) -> S {
+        S::put(self).unwrap_or_else(|_| outside_its_set())
+    }
+    fn boxed(self) -> Box<dyn Error> {
+        self.into()
+    }
+}
+
+/// `Held` and [`Members`] for a sum the compiler writes, by its variants.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __nikaia_held_sum {
+    ($sum:ident { $($variant:ident: $held:ty,)+ }) => {
+        impl $crate::error::Held for $sum {
+            fn error(&self) -> &(dyn ::std::error::Error + 'static) {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::error(e),)+
+                }
+            }
+            fn holds<M: ::std::error::Error + 'static>(&self) -> bool {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::holds::<M>(e),)+
+                }
+            }
+            fn taken<M: ::std::error::Error + 'static>(
+                self,
+            ) -> ::std::result::Result<$crate::error::Thrown<M>, Self> {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::taken::<M>(e).map_err($sum::$variant),)+
+                }
+            }
+            fn put<M: ::std::error::Error + 'static>(
+                thrown: $crate::error::Thrown<M>,
+            ) -> ::std::result::Result<Self, $crate::error::Thrown<M>> {
+                $(let thrown = match <$held as $crate::error::Held>::put(thrown) {
+                    Ok(e) => return Ok($sum::$variant(e)),
+                    Err(other) => other,
+                };)+
+                Err(thrown)
+            }
+            fn unboxed(
+                error: ::std::boxed::Box<dyn ::std::error::Error>,
+            ) -> ::std::result::Result<Self, ::std::boxed::Box<dyn ::std::error::Error>> {
+                $(let error = match <$held as $crate::error::Held>::unboxed(error) {
+                    Ok(e) => return Ok($sum::$variant(e)),
+                    Err(other) => other,
+                };)+
+                Err(error)
+            }
+            fn passed<S: $crate::error::Held>(self) -> S {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::passed(e),)+
+                }
+            }
+            fn boxed(self) -> ::std::boxed::Box<dyn ::std::error::Error> {
+                match self {
+                    $($sum::$variant(e) => $crate::error::Held::boxed(e),)+
+                }
+            }
+        }
+        impl $crate::error::Members for $sum {
+            fn member(&self) -> &(dyn ::std::error::Error + 'static) {
+                $crate::error::Held::error(self)
+            }
+            fn into_member(
+                self: ::std::boxed::Box<Self>,
+            ) -> ::std::boxed::Box<dyn ::std::error::Error> {
+                $crate::error::Held::boxed(*self)
+            }
+        }
+    };
+}
+
+impl Held for Box<dyn Error> {
+    fn error(&self) -> &(dyn Error + 'static) {
+        &**self
+    }
+    fn holds<M: Error + 'static>(&self) -> bool {
+        holds::<M>(&**self)
+    }
+    fn taken<M: Error + 'static>(self) -> Result<Thrown<M>, Self> {
+        if holds::<M>(&*self) {
+            return Ok(reopened(self));
+        }
+        Err(self)
+    }
+    fn put<M: Error + 'static>(thrown: Thrown<M>) -> Result<Self, Thrown<M>> {
+        Ok(thrown.into())
+    }
+    fn unboxed(error: Box<dyn Error>) -> Result<Self, Box<dyn Error>> {
+        Ok(error)
+    }
+    fn passed<S: Held>(self) -> S {
+        S::unboxed(self).unwrap_or_else(|_| outside_its_set())
+    }
+    fn boxed(self) -> Box<dyn Error> {
+        self
+    }
+}
+
+/// Whether the caught `error` is an `M`: what an arm of a `match error` asks.
+pub fn holds_in<M: Error + 'static, S: Held>(error: &S) -> bool {
+    error.holds::<M>()
+}
+
+/// The `M` that [`holds_in`] found, in its envelope.
+pub fn taken<M: Error + 'static, S: Held>(error: S) -> Thrown<M> {
+    error.taken().unwrap_or_else(|_| outside_its_set())
+}
+
+/// The error in the box, for a channel that has no name for the set.
+pub fn boxed<S: Held>(error: S) -> Box<dyn Error> {
+    error.boxed()
+}
+
+/// The error of code that is handed on, in the set of the call it goes to.
+pub fn passed<S: Held, T: Held>(error: S) -> T {
+    match moved(error) {
+        Ok(same) => same,
+        Err(error) => error.passed(),
+    }
+}
+
+/// **The failure channel of a function that hands on what its code fails
+/// with** (#6300): `S` in a type of `std`, so that a `?` puts into it both
+/// the code's own failure, an `S`, and an error the function names itself.
+/// The call takes the `S` out again with [`Entering::held`].
+pub struct Entering<S>(S);
+
+impl<S> Entering<S> {
+    pub fn held(self) -> S {
+        self.0
+    }
+}
+
+/// An error a `?` or a `throw` can put into an [`Entering`].
+pub trait Enters {
+    fn enter<S: Held>(self) -> S;
+}
+
+impl<T: Held> Enters for T {
+    fn enter<S: Held>(self) -> S {
+        passed(self)
+    }
+}
+
+impl<S: Held, E: Enters> From<E> for Entering<S> {
+    fn from(error: E) -> Entering<S> {
+        Entering(error.enter())
+    }
+}
+
+/// A library's error arrives bare, and enters in an envelope (ADR-280 D13).
+macro_rules! enters_bare {
+    ($($error:ty),* $(,)?) => {
+        $(impl Enters for $error {
+            fn enter<S: Held>(self) -> S {
+                Thrown::from(self).passed()
+            }
+        })*
+    };
+}
+
+enters_bare!(
+    crate::io::IoError,
+    crate::io::LineTooLong,
+    crate::process::Exit,
+    crate::task::TimedOut,
+);
+
+impl Enters for crate::io::ReadFailed {
+    fn enter<S: Held>(self) -> S {
+        match self {
+            crate::io::ReadFailed::Io(error) => error.enter(),
+            crate::io::ReadFailed::TimedOut(error) => error.enter(),
+        }
+    }
+}

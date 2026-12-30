@@ -116,6 +116,7 @@ grammar ParserGrammar {
 	rule KW_RELEASED = "released" not(ident) -> { }
 	rule KW_BY = "by" not(ident) -> { }
 	rule KW_OF = "of" not(ident) -> { }
+	rule KW_OUTPUT = "output" not(ident) -> { }
 	rule KW_LEN = "len" not(ident) -> { }
 	rule KW_GROWN = "grown" not(ident) -> { }
 	rule KW_LIBRARY = "library" not(ident) -> { }
@@ -187,7 +188,7 @@ grammar ParserGrammar {
 
 	rule G_BUILTIN_WORD =
 		("until" | "text" | "bytes" | "peek" | "not" | "list" | "dec" | "span"
-				| "count" | "recover" | "paren" | "fail" | "intern") not(ident) -> { }
+				| "count" | "recover" | "paren" | "fail" | "intern" | "output") not(ident) -> { }
 
 	// ---- literals (Part I 2.2 to 2.5) -----------------------------------
 
@@ -1138,12 +1139,30 @@ grammar ParserGrammar {
 	// ---- grammars (Part II 10) ---------------------------------------------
 
 	rule grammar_item -> Item =
-		KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
-			Item::Grammar(GrammarDef { name: name, rules: rules, public: true, closed: [] })
+		KW_PUB KW_GRAMMAR name:NAME "{" output:grammar_output? rules:grammar_rule* "}" -> {
+			Item::Grammar(GrammarDef {
+				name: name,
+				output: output,
+				rules: rules,
+				public: true,
+				closed: [],
+			})
 		}
-		| KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
-			Item::Grammar(GrammarDef { name: name, rules: rules, public: false, closed: [] })
+		| KW_GRAMMAR name:NAME "{" output:grammar_output? rules:grammar_rule* "}" -> {
+			Item::Grammar(GrammarDef {
+				name: name,
+				output: output,
+				rules: rules,
+				public: false,
+				closed: [],
+			})
 		}
+
+	// `output Row`, first in the grammar: what its actions write
+	// (ADR-grammar-syntax-v1 D23).
+	rule grammar_output -> Spanned[Type] = range:span(KW_OUTPUT => ty:type_ref) -> {
+		Spanned(ty, pg_span(range))
+	}
 
 	// A rule is not `pub` on its own (ADR-grammar-syntax-v1 D6), only an entry
 	// streams (ADR-grammar-typed-read-v2 D7), and a rule takes values as a

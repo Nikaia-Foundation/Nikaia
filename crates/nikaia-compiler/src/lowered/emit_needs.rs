@@ -39,24 +39,34 @@ pub struct EmitNeeds {
     pub uses_std: bool,
     pub fails: bool,
     pub foreign_traits: collections::BTreeSet<String>,
+    pub own_modules: collections::BTreeSet<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitNeeds {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.driver) + nikaia_std::__nikaia_deep_size!(self.uses_std) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.foreign_traits)
+        nikaia_std::__nikaia_deep_size!(self.driver) + nikaia_std::__nikaia_deep_size!(self.uses_std) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.foreign_traits) + nikaia_std::__nikaia_deep_size!(self.own_modules)
     }
 }
 
+pub(crate) const EMIT_NEEDS_OWN_MODULES: [&str; 1] = ["node_id"];
+
 impl EmitNeeds {
-    pub fn none() -> EmitNeeds { EmitNeeds { driver: false, uses_std: false, fails: false, foreign_traits: collections::BTreeSet::new() } }
+    pub fn none() -> EmitNeeds { EmitNeeds { driver: false, uses_std: false, fails: false, foreign_traits: collections::BTreeSet::new(), own_modules: collections::BTreeSet::new() } }
     pub fn of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> EmitNeeds {
         let mut grammars: collections::BTreeMap<String, GrammarDef> = collections::BTreeMap::new();
         let mut uses_std = false;
         let mut fails = false;
+        let mut own_modules: collections::BTreeSet<String> = collections::BTreeSet::new();
         for item in world.items.iter() {
             match &item.node {
                 Item::Grammar(def) => { grammars.insert(nikaia_std::block::Text::from(world.words.resolve(def.name).to_string()), def.clone()); },
-                Item::Import { .. } => { uses_std = true; },
+                Item::Import { path, .. } => {
+                    uses_std = true;
+                    if path.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "std" {
+                        let module = world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) });
+                        if nikaia_std::list::contains(&EMIT_NEEDS_OWN_MODULES, &module) { own_modules.insert(nikaia_std::block::Text::from(module.to_string())); }
+                    }
+                },
                 Item::Fn { can_throw, .. } => {
                     let can_throw = *can_throw;
                     if can_throw { fails = true; }
@@ -64,12 +74,14 @@ impl EmitNeeds {
                 _ => { },
             }
         }
-        EmitNeeds { driver: emit_uses_driver(world, &grammars), uses_std, fails, foreign_traits: foreign_traits(world.words, world.items) }
+        EmitNeeds { driver: emit_uses_driver(world, &grammars), uses_std, fails, foreign_traits: foreign_traits(world.words, world.items), own_modules }
     }
     pub fn join(&self, other: &EmitNeeds) -> EmitNeeds {
         let mut traits = self.foreign_traits.copy_owned();
         traits.extend(other.foreign_traits.iter().cloned());
-        EmitNeeds { driver: self.driver || other.driver, uses_std: self.uses_std || other.uses_std, fails: self.fails || other.fails, foreign_traits: traits }
+        let mut modules = self.own_modules.copy_owned();
+        modules.extend(other.own_modules.iter().cloned());
+        EmitNeeds { driver: self.driver || other.driver, uses_std: self.uses_std || other.uses_std, fails: self.fails || other.fails, foreign_traits: traits, own_modules: modules }
     }
     pub fn preamble(&self, root: bool, kani: bool) -> String {
         let mut out: String = String::from("");
@@ -86,6 +98,7 @@ impl EmitNeeds {
         out.push_str(&block_types_import(true));
         if self.fails { out.push_str("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n"); }
         for path in self.foreign_traits.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("#[allow(unused_imports)]\npub use {};\n", path)); }; }
+        for module in self.own_modules.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("#[allow(unused_imports)]\npub use nikaia_std::{};\n", module)); }; }
         out
     }
 }
