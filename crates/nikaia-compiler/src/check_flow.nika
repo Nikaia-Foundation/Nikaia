@@ -495,7 +495,8 @@ pub struct CheckFlow {
 	/// The calls of a local that is code, `f` in `f(1)`, which are no reads of
 	/// the name in `reads_on_paths` (#5724).
 	pub code_calls: Vec[CheckRead],
-	/// The `NK2105`s of a value handed over while such a name is still used,
+	/// The `NK2105`s of a value handed over while such a name is still used, or
+	/// read by the statement that takes it,
 	/// with the bytes the taking starts and ends at: said where no `NK2305`
 	/// refuses the same hand-over (#5724).
 	pub kept_moves: Vec[(i64, i64, CheckFinding)],
@@ -640,6 +641,10 @@ pub struct CheckFlow {
 	/// Those of `empty_lists` that are a `null` no use has typed yet
 	/// (ADR-278 D4, #5237): asked with `NK1342` where a list is with `NK1153`.
 	pub empty_nulls: collections::BTreeSet[i64],
+	/// Those of `empty_lists` that are a value of a generic type one of whose
+	/// parameters nothing has said yet (ADR-generic-enums-v1 D2, #6212), with
+	/// the type to write: asked with `NK1245`.
+	pub empty_arguments: collections::BTreeMap[i64, String],
 	/// The `let` of such a `null` the `match` being walked is over: a name an
 	/// arm binds to what it holds is typed by its uses as well.
 	pub matched_null: i64?,
@@ -954,6 +959,12 @@ pub struct CheckFlow {
 	/// (#3984): a leaf handed back after its arm block closed is settled by
 	/// the binding it read, not by its name where the `return` stands.
 	pub text_bytes_reads: collections::BTreeSet[i64],
+	/// **The reads of `t.bytes` where `t` is a view itself**, by the read, and
+	/// the reads of a name bound to one (ADR-views-v5 D5, D9): handed back,
+	/// they are a view of what `t` views, as `t` alone is.
+	pub lent_text_bytes: collections::BTreeSet[i64],
+	/// The `let`s that bound such a read, by the binding.
+	pub lent_text_bytes_lets: collections::BTreeSet[i64],
 	/// The reads of a name bound lent (an arm's binding of a part of a
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
@@ -1427,6 +1438,7 @@ impl CheckFlow {
 			set_numbers: collections::BTreeMap(),
 			looked_up: collections::BTreeSet(),
 			empty_nulls: collections::BTreeSet(),
+			empty_arguments: collections::BTreeMap(),
 			matched_null: null,
 			empty_hulls: collections::BTreeMap(),
 			taken_apart: collections::BTreeSet(),
@@ -1517,6 +1529,8 @@ impl CheckFlow {
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
+			lent_text_bytes: collections::BTreeSet(),
+			lent_text_bytes_lets: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
 			lent_root_reads: collections::BTreeSet(),
 			owned_place_reads: collections::BTreeSet(),

@@ -1,0 +1,65 @@
+// A bound gives the methods of a trait three steps away
+// (ADR-required-traits-v1 D2; Part I 4.7; #6223): `Fourth` requires `Third`,
+// that `Second`, that `First`, and `all` calls one method of each. The
+// traits stand in the file in the opposite order.
+
+trait Fourth: Third {
+	fn d(self) -> i64 sync
+}
+
+trait Third: Second {
+	fn c(self) -> i64 sync
+}
+
+trait Second: First {
+	fn b(self) -> i64 sync
+}
+
+trait First {
+	fn a(self) -> i64 sync
+}
+
+struct N {
+	n: i64,
+}
+
+impl First for N {
+	fn a(self) -> i64 sync {
+		return self.n
+	}
+}
+
+impl Second for N {
+	fn b(self) -> i64 sync {
+		return self.n * 10
+	}
+}
+
+impl Third for N {
+	fn c(self) -> i64 sync {
+		return self.n * 100
+	}
+}
+
+impl Fourth for N {
+	fn d(self) -> i64 sync {
+		return self.n * 1000
+	}
+}
+
+fn first[T: First](t: ref T) -> i64 sync {
+	return t.a()
+}
+
+fn all[T: Fourth](t: ref T) -> i64 sync {
+	return t.a() + t.b() + t.c() + t.d()
+}
+
+fn through[T: Fourth](t: ref T) -> i64 sync {
+	return first(t)
+}
+
+fn main() throws {
+	let n = N { n: 3 }
+	println(f"{all(n)} {through(n)}")
+}

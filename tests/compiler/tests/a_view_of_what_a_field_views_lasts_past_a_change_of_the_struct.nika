@@ -1,0 +1,59 @@
+// A view `rest()` cut of a text the struct only looks at was refused once the struct changed (#5897)
+//
+// `at` is a cursor and `word` a view: both look at a text somebody else owns.
+// What a method cuts of them views that text and not the struct (Part I 6.6,
+// ADR-views-v5 D5), so a change of the struct leaves it standing. It was
+// refused with `NK2305`.
+use std::text
+
+struct In {
+	at: text::Cursor,
+	word: ref String,
+	n: i64,
+}
+
+impl In {
+	fn rest(self) -> String {
+		return self.at.rest()
+	}
+
+	fn word(self) -> String {
+		return self.word
+	}
+
+	fn bump(mut self) {
+		self.n += 1
+	}
+}
+
+struct Held[C] {
+	at: text::Cursor,
+	state: C,
+}
+
+impl[C] Held[C] {
+	fn rest(self) -> String {
+		return self.at.rest()
+	}
+
+	fn set(mut self, keep state: C) {
+		self.state = state
+	}
+}
+
+fn skip(mut i: In) {
+	i.n += 1
+}
+
+fn main() throws {
+	let mut m = In { at: text::Cursor("ab cd"), word: "w", n: 1, }
+	let rest = m.rest()
+	let word = m.word()
+	m.bump()
+	skip(m)
+	println(f"{rest} {word} {m.n}")
+	let mut h = Held { at: text::Cursor("ef"), state: 1, }
+	let left = h.rest()
+	h.set(2)
+	println(f"{left} {h.state}")
+}

@@ -651,9 +651,9 @@ pub(crate) fn cx_handled_structs(words: &winnow_grammar::InternerContext, items:
                     out.push(CxHandled { name: nikaia_std::block::Text::from(words.resolve(name).to_string()), fields: shown, variants: vec![] });
                 }
             },
-            Item::Enum { name, variants, is_public, is_extern } => {
+            Item::Enum { name, generics, variants, is_public, is_extern } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
-                if !is_public || is_extern { continue; }
+                if !is_public || is_extern || !generics.is_empty() { continue; }
                 let mut payload = false;
                 for variant in variants.iter() {
                     match &variant.fields {

@@ -9,6 +9,13 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."BesideOutcome::waits"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "[E](self: ref BesideOutcome[E]) -> bool"
+
 [fn."CopyShelf::opt"]
 lends = ["x"]
 panics = true
@@ -113,6 +120,34 @@ panics = false
 touches = []
 signature = "(ref self; m: collections::HashMap[String, i64]? = None) -> i64"
 
+[fn."PackageCounted::count"]
+pub = true
+sync = true
+signature = "(ref self) -> i64"
+
+[fn."PackageCrate::shown_there"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref PackageCrate[i64]) -> String"
+
+[fn."PackageShelf::shown_there"]
+sync = true
+locks = "?"
+reaches = ["readiness", "tasks", "timers", "stack"]
+signature = "[T](self: ref PackageShelf[T]) -> String"
+
+[fn."PackageShow::shown_there"]
+pub = true
+sync = true
+signature = "(ref self) -> String"
+
+[fn."PackageStore::put"]
+pub = true
+sync = true
+keeps = ["item"]
+signature = "(ref mut self, keep item: T)"
+
 [fn."PackageTraitHolder::named"]
 panics = false
 touches = []
@@ -121,6 +156,11 @@ signature = "(ref self) -> String"
 [fn."PackageTraitNamed::named"]
 pub = true
 signature = "(ref self) -> String"
+
+[fn."PackageWords::longest"]
+pub = true
+sync = true
+signature = "(ref self) -> i64"
 
 [fn."SharedCountApart::text"]
 sync = "inferred"
@@ -137,7 +177,7 @@ signature = "(ref self) -> i64"
 pub = true
 sync = true
 keeps = ["item"]
-signature = "(ref self, keep item: T)"
+signature = "(ref mut self, keep item: T)"
 
 [fn."StoreShelf::count"]
 sync = true
@@ -164,7 +204,7 @@ signature = "(ref self) -> i64"
 [fn."TraitKeepBesideSink::put"]
 pub = true
 keeps = ["text"]
-signature = "(ref self, keep text: String) -> i64"
+signature = "(ref mut self, keep text: String) -> i64"
 
 [fn."TraitViewBesideLast::put"]
 keeps = ["e"]
@@ -181,12 +221,12 @@ signature = "(ref self) -> i64"
 
 [fn."TraitViewBesideLent::see"]
 pub = true
-signature = "(ref self, e: ref TraitViewBesideItem)"
+signature = "(ref mut self, e: ref TraitViewBesideItem)"
 
 [fn."TraitViewBesideSink::put"]
 pub = true
 keeps = ["e"]
-signature = "(ref self, keep e: ref TraitViewBesideItem)"
+signature = "(ref mut self, keep e: ref TraitViewBesideItem)"
 
 [fn."TraitViewBesideSink::total"]
 pub = true
@@ -214,11 +254,26 @@ touches = []
 views = ["word: borrowed"]
 signature = "(ref self, word: String) -> bool"
 
+[fn."beside_cut"]
+pub = true
+sync = "inferred"
+keeps = ["why"]
+panics = false
+touches = []
+signature = "[E](keep why: E, at: i64) -> BesideOutcome[E]"
+
 [fn."beside_grow"]
 sync = true
 panics = false
 touches = []
 signature = "(mut t: String)"
+
+[fn."beside_sum"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(o: BesideOutcome[i64]) -> i64"
 
 [fn."code_beside_each"]
 pub = true
@@ -379,6 +434,12 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "() -> String"
+
+[fn."i64::shown_there"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> String"
 
 [fn."keeps_beside_flag"]
 pub = true
@@ -602,6 +663,21 @@ panics = true
 touches = []
 inferred = ["result == cedar + dogwood + (elm + (alder + birch)) + 1 + 1 + 1 + 1 + 1 + 1 + 1"]
 signature = "(alder: i64, birch: i64, cedar: i64, dogwood: i64, elm: i64) -> i64"
+
+[fn."package_fill"]
+pub = true
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "[W: PackageWords](mut w: W) -> i64"
+
+[fn."package_say"]
+pub = true
+sync = "inferred"
+locks = "?"
+reaches = ["readiness", "tasks", "timers", "stack"]
+views = ["s: borrowed"]
+signature = "[S: PackageShow](s: ref S) -> String"
 
 [fn."package_trait_holder"]
 pub = true
@@ -942,7 +1018,18 @@ signature = "(text: String) -> Vec[String]"
 [trait."CopyStore"]
 params = ["T"]
 
+[trait."PackageCounted"]
+
+[trait."PackageShow"]
+
+[trait."PackageStore"]
+supertraits = ["PackageCounted"]
+params = ["T: Clone"]
+
 [trait."PackageTraitNamed"]
+
+[trait."PackageWords"]
+supertraits = ["PackageStore[String]", "Clone"]
 
 [trait."Store"]
 params = ["T: Clone"]
@@ -958,9 +1045,18 @@ types = ["Item"]
 
 [impl."CopyStore[i64] for CopyShelf"]
 
+[impl."PackageShow for PackageCrate"]
+holds_for = ["PackageCrate[i64]"]
+
+[impl."PackageShow for PackageShelf"]
+holds_for = ["[T: PackageShow] PackageShelf[$T]"]
+
+[impl."PackageShow for i64"]
+
 [impl."PackageTraitNamed for PackageTraitHolder"]
 
 [impl."Store[T] for StoreShelf[T]"]
+holds_for = ["[T: Clone] StoreShelf[$T]"]
 
 [impl."Tally for TallyMarks"]
 types = ["Item = i64"]
@@ -970,6 +1066,14 @@ types = ["Item = i64"]
 [type."BesideHolder"]
 pub = true
 fields = ["pub held: $T", "pub change: fn(mut String) sync"]
+
+[type."BesideOutcome"]
+pub = true
+params = ["E"]
+variants = ["Back($E)", "Cut { why: $E, at: i64 }", "Wait"]
+compares = true
+equates = true
+hashes = true
 
 [type."BesideStep"]
 pub = true
@@ -1138,6 +1242,20 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."PackageCrate"]
+pub = true
+fields = ["pub item: $T"]
+compares = true
+equates = true
+hashes = true
+
+[type."PackageShelf"]
+pub = true
+fields = ["pub item: $T"]
+compares = true
+equates = true
+hashes = true
 
 [type."PackageTraitHolder"]
 pub = true

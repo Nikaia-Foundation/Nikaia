@@ -1,0 +1,48 @@
+// `NK1130` for a method of a required trait written in the `impl` of the one
+// that requires it (ADR-required-traits-v1 D3; #6223): the message names the
+// trait it belongs to and the `impl` it goes to. One no required trait
+// declares keeps the message it had.
+
+trait Diagnostics {
+	fn recording(self) -> bool sync
+}
+
+trait Traced: Diagnostics {
+	fn trace(self) -> String sync
+}
+
+trait RtError: Traced {
+	fn or(keep self, keep other: Self) -> Self sync
+}
+
+struct ParseError {
+	loud: bool,
+}
+
+impl Diagnostics for ParseError {
+	fn recording(self) -> bool sync {
+		return self.loud
+	}
+}
+
+impl Traced for ParseError {
+	fn trace(self) -> String sync {
+		return "here"
+	}
+}
+
+impl RtError for ParseError {
+	fn or(keep self, keep other: Self) -> Self sync {
+		return if self.loud { self } else { other }
+	}
+	fn recording(self) -> bool sync {
+		return self.loud
+	}
+	fn quiet(self) -> bool sync {
+		return !self.loud
+	}
+}
+
+fn main() throws {
+	println(ParseError { loud: true }.recording())
+}

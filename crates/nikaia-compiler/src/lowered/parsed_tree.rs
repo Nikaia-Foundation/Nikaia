@@ -51,7 +51,7 @@ pub fn grown_items(items: &[Spanned<Item>], vec: winnow_grammar::Symbol) -> Vec<
                 let copy = item.clone();
                 out.push(Spanned { node: Item::Struct { name, generics: generics.copy_owned(), fields: grown_fields(fields, vec), is_public, is_extern, rules: rules.copy_owned() }, ..copy });
             },
-            Item::Enum { name, variants, is_public, is_extern } => {
+            Item::Enum { name, generics, variants, is_public, is_extern } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 let mut grown_variants: Vec<EnumVariant> = vec![];
                 grown_variants.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
@@ -59,7 +59,7 @@ pub fn grown_items(items: &[Spanned<Item>], vec: winnow_grammar::Symbol) -> Vec<
                     grown_variants.push(EnumVariant { fields: grown_variant(&variant.fields, vec), ..copy });
                 }
                 let copy = item.clone();
-                out.push(Spanned { node: Item::Enum { name, variants: grown_variants, is_public, is_extern }, ..copy });
+                out.push(Spanned { node: Item::Enum { name, generics: generics.copy_owned(), variants: grown_variants, is_public, is_extern }, ..copy });
             },
             _ => { out.push(item.clone()); },
         }

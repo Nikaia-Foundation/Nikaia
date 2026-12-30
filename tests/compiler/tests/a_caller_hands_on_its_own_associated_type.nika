@@ -1,0 +1,38 @@
+// **A caller hands on its own type parameter, and its bound says the
+// associated type** (ADR-associated-types-v1 D3, D4, #6246): `S.Item` of
+// `one` is `i64` under `N: Source[Item = i64]`, and stays `N.Item` where the
+// bound leaves it open.
+
+trait Source {
+	type Item
+	fn next(self) -> Self.Item sync
+}
+
+struct Digits {
+	n: i64,
+}
+
+impl Source for Digits {
+	type Item = i64
+	fn next(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn one[S: Source](s: ref S) -> S.Item {
+	return s.next()
+}
+
+fn through[N: Source[Item = i64]](n: ref N) -> i64 {
+	let got = one(n)
+	return got + 1
+}
+
+fn open[N: Source](n: ref N) -> N.Item {
+	return one(n)
+}
+
+fn main() throws {
+	println(through(Digits { n: 4 }))
+	println(open(Digits { n: 7 }))
+}

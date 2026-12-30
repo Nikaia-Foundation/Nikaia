@@ -2677,6 +2677,12 @@ impl CheckState {
 					finding.labels.push(label)
 				},
 			}
+			// **Read by the statement that takes it**: a view into it beside the
+			// hand-over is `NK2305`, and that sentence alone (`check_walked_views`).
+			if used.at >= taken.from && used.at < taken.at {
+				self.flow.kept_moves.push((taken.from, taken.at, finding))
+				continue
+			}
 			found.push(finding)
 		}
 		for taken in unread {

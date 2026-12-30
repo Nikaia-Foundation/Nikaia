@@ -286,6 +286,8 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
     sysroot_part(&mut read, &format!("{:?}", own.implementations));
     if !own.trait_params.is_empty() || !own.impl_keys.is_empty() { sysroot_part(&mut read, &format!("{:?} {:?}", own.trait_params, own.impl_keys)); }
     if !own.trait_types.is_empty() || !own.impl_types.is_empty() { sysroot_part(&mut read, &format!("{:?} {:?}", own.trait_types, own.impl_types)); }
+    if !own.impl_heads.is_empty() { sysroot_part(&mut read, &format!("{:?}", own.impl_heads)); }
+    if !own.trait_supers.is_empty() { sysroot_part(&mut read, &format!("{:?}", own.trait_supers)); }
     for at in 0..names.len() as i64 {
         sysroot_part(&mut read, unsafe { nikaia_std::proven::read(&names, (at) as usize) });
         sysroot_part(&mut read, (&wholes[(at) as usize]));
@@ -900,6 +902,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     take.stores = vec![String::from("a:b")];
     take.held_whole = vec![String::from("b")];
     take.copies_whole = vec![String::from("a:out:t")];
+    take.views_through = true;
     take.lends = vec![String::from("b")];
     take.copies_run = vec![String::from("a,#0,@b,"), String::from("a,@b,len,incl")];
     take.rebuilds = vec![String::from("a")];
@@ -932,6 +935,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(text.contains("s\ttake\ta:b\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"s\\ttake\\ta:b\\n\"))", None, &[]) };
     if !(text.contains("h\ttake\tb\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"h\\ttake\\tb\\n\"))", None, &[]) };
     if !(text.contains("copies_whole = [\"a:out:t\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"copies_whole = [\\\"a:out:t\\\"]\\n\"))", None, &[]) };
+    if !(text.contains("views_through = true\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"views_through = true\\n\"))", None, &[]) };
     if !(text.contains("lends = [\"b\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"lends = [\\\"b\\\"]\\n\"))", None, &[]) };
     if !(text.contains("copies_run = [\"a,#0,@b,\", \"a,@b,len,incl\"]\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"copies_run = [\\\"a,#0,@b,\\\", \\\"a,@b,len,incl\\\"]\\n\"))", None, &[]) };
     if !(text.contains("r\ttake\ta\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"r\\ttake\\ta\\n\"))", None, &[]) };

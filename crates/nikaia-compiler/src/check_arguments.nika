@@ -201,7 +201,7 @@ fn check_arguments_text_inside(
 		}
 	}
 	let mut read = told.clone()
-	bindings_read_off_impls(world, key, read)
+	bindings_read_off_impls(state, world, key, read)
 	for (var, ty) in read {
 		if ty == text && !told.contains_key(var) {
 			out.insert(var.clone(), text.clone())
@@ -1408,7 +1408,9 @@ fn check_arguments[H: CheckHost](
 				&& check_arguments_a_choice(given[at])
 				&& given_here != null {
 				state.note_mixed(world, given[at], check_arguments_nullable(want))
-			} else if given_here != null && check_arguments_nullable(want) && !check_arguments_nullable(found_here) {
+			} else if given_here != null
+				&& check_arguments_nullable(want)
+				&& !check_arguments_nullable(found_here) {
 				// A plain view into a `String?` goes inside its option
 				// (#598): `Some(either(s))`, as text of its own does.
 				let value = given_here ?? continue
@@ -1438,12 +1440,12 @@ fn check_arguments[H: CheckHost](
 			&& (hands_a_run(found_here, want)
 					|| hands_a_run_view(found_here, want)
 					|| hands_bytes(found_here, want)) {
-						if given_here != null && !found_here.is_a_view() {
-							let value = given_here ?? continue
-							state.facts.lent_args.insert(id_of(value) as i64)
-						}
-						continue
-					}
+			if given_here != null && !found_here.is_a_view() {
+				let value = given_here ?? continue
+				state.facts.lent_args.insert(id_of(value) as i64)
+			}
+			continue
+		}
 		// **The compiler writes the `&` at the call** (ADR-views-v5 D1), where the
 		// callee lends this position and the value is not already a view.
 		state.a_clone_handed_to_a_loan(

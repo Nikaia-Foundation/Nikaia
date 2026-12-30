@@ -208,6 +208,29 @@ fn functions_of_a_bound(
 	return found
 }
 
+/// The traits `named` with every trait one of them requires, each once
+/// (ADR-required-traits-v1 D2), read off the ledgers.
+fn bounds_with_required(
+	own: ref Ledger,
+	library: ref Ledger,
+	named: ref Vec[String],
+) -> Vec[String] {
+	let mut out: Vec[String] = named.clone()
+	let mut at = 0
+	while at < out.len() {
+		let one = out[at].clone()
+		at += 1
+		let required = own.trait_supers[one] ?? library.trait_supers[one] ?? continue
+		for written in required {
+			let name = required_trait(written, collections::BTreeSet()).name
+			if !out.contains(name) {
+				out.push(name)
+			}
+		}
+	}
+	return out
+}
+
 /// The same for the bounds of one list of parameters.
 fn functions_a_bound_declares(
 	names: ref winnow_grammar::InternerContext,
@@ -222,8 +245,10 @@ fn functions_a_bound_declares(
 		if names.resolve(generic.name) != parameter {
 			continue
 		}
-		for bound in generic.bounds {
-			let declared = names.resolve(bound)
+		let named: Vec[String] = generic.bounds.iter().map(fn(b) {
+			names.resolve(b).clone()
+		}).collect()
+		for declared in bounds_with_required(own, library, named) {
 			let methods = own.traits[declared] ?? library.traits[declared] ?? continue
 			let key = f"{declared}::{member}"
 			if methods.contains(member) && !found.contains(key) {

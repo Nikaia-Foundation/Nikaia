@@ -1,0 +1,21 @@
+// A value read after a `keep self` method took it reached rustc (#5897)
+//
+// `keep self` consumes the object (ADR-views-v5 D20). An argument given to a
+// `keep` parameter and read again is `NK2105`; the receiver is given the same
+// way, and only rustc said so (`NK1343`, "borrow of moved value").
+pub struct E {
+	pub offset: i64,
+	pub words: Vec[String],
+}
+
+impl E {
+	pub fn merge(keep self, keep other: E) -> E sync {
+		return if self.offset > other.offset { self } else { other }
+	}
+}
+
+fn main() throws {
+	let a = E { offset: 1, words: ["a"], }
+	let b = a.merge(E { offset: 3, words: ["b"], })
+	println(f"{a.offset}{b.offset}")
+}

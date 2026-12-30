@@ -1,0 +1,39 @@
+// `return self.cx.state()` through a bound was refused as an owned value where a view is wanted (#5897)
+//
+// The trait writes `from self`, so what `C`'s `name()` answers views the
+// context, and a method that answers the same view may hand it on
+// (ADR-views-v5 D7, D14). The call through the bound forgot that and was
+// refused with `NK1104`.
+pub trait Named {
+	fn name(self) -> String from self sync
+}
+
+pub struct Cx {
+	pub name: String,
+}
+
+impl Named for Cx {
+	fn name(self) -> String from self sync {
+		return self.name
+	}
+}
+
+pub struct Outer[C] {
+	pub cx: C,
+}
+
+impl[C: Named] Named for Outer[C] {
+	fn name(self) -> String from self sync {
+		return self.cx.name()
+	}
+}
+
+fn read[C: Named](c: C) -> String from c sync {
+	return c.name()
+}
+
+fn main() throws {
+	let o = Outer { cx: Cx { name: "in", }, }
+	println(o.name())
+	println(read(o))
+}

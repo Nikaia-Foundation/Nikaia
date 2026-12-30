@@ -1,0 +1,270 @@
+// packages/parser-generator/runtime/input.nika
+//
+// **What a generated parser reads from** (#5897, step 3a of #3931): the input
+// over text and over bytes, each with the parse's context beside it, in place
+// of winnow's `Stateful<LocatingSlice<_>, _>` that winnow-grammar's
+// `winnow-grammar-rt/src/rt.rs` names `InputOf`. With it what a failing rule
+// answers (`ErrMode`) and what a rule asks of its error type (`RtError`).
+// Nothing calls it yet; the engine switches to it in step 5 of #3931.
+//
+// **The four things a rule does with an input** are the trait `ParserInput`:
+// where it is, the bytes left from there, moving on by `n`, and going back to a
+// place it kept. The kept place is the input's own (`Kept`): a position of the
+// text, a number over bytes.
+//
+// **Text is held as a cursor** (`text::Cursor`): a text and a position in it.
+// A position alone is no field (ADR-text-positions-v3 D6), and a cursor stands
+// at the start of a scalar only, so what is left of the text is text again.
+
+use std::text
+
+/// **The input of a grammar, over text or over bytes**, as the runtime's
+/// functions take it.
+pub trait ParserInput {
+	/// A place of this input that `reset` goes back to.
+	type Kept
+
+	/// The place the input is at, to be handed to `reset`.
+	fn kept(self) -> Self.Kept sync
+
+	/// Goes back (or on) to a place `kept` gave.
+	fn reset(mut self, to: Self.Kept) sync
+
+	/// How many bytes lie before the current place: the offset an error and a
+	/// span name.
+	fn offset(self) -> i64 sync
+
+	/// The bytes not read yet. Over text too: what the matching compares is
+	/// bytes.
+	fn rest_bytes(self) -> Bytes from self sync
+
+	/// Moves on by `n` bytes, which the caller has seen in `rest_bytes`. Past
+	/// the end, or over text into the middle of a scalar, it stops the program.
+	fn advance(mut self, n: i64) sync
+}
+
+/// **An input over text**, with the context `state` of the parse.
+pub struct ParseInputOf[C] {
+	/// The text and the place in it.
+	text: text::Cursor,
+	/// The context of the parse.
+	pub state: C,
+}
+
+impl[C] ParseInputOf[C] {
+	/// `source` from its start.
+	pub fn new(source: String, keep state: C) -> ParseInputOf[C] sync {
+		return ParseInputOf { text: text::Cursor(source), state: state }
+	}
+
+	/// The text not read yet.
+	pub fn rest(self) -> String from self sync {
+		return self.text.rest()
+	}
+}
+
+impl[C] ParserInput for ParseInputOf[C] {
+	type Kept = text::Pos
+
+	fn kept(self) -> text::Pos {
+		return self.text.at()
+	}
+
+	fn reset(mut self, to: text::Pos) {
+		self.text.go(to)
+	}
+
+	fn offset(self) -> i64 {
+		return self.text.at().bytes()
+	}
+
+	fn rest_bytes(self) -> Bytes from self {
+		return self.text.rest().bytes
+	}
+
+	fn advance(mut self, n: i64) {
+		let to = self.text.at().forward(bytes: n) ??
+			panic(f"cannot move on by {n} bytes: past the end or inside a character")
+		self.text.go(to)
+	}
+}
+
+/// **An input over bytes** (`input bytes;`), with the context `state` of the
+/// parse.
+pub struct ParseBytesOf[C] {
+	/// All of the input.
+	source: Bytes,
+	/// How many of its bytes are read; never more than there are.
+	at: i64,
+	/// The context of the parse.
+	pub state: C,
+}
+
+impl[C] ParseBytesOf[C] {
+	/// `source` from its start.
+	pub fn new(source: Bytes, keep state: C) -> ParseBytesOf[C] sync {
+		return ParseBytesOf { source: source, at: 0, state: state }
+	}
+}
+
+impl[C] ParserInput for ParseBytesOf[C] {
+	type Kept = i64
+
+	fn kept(self) -> i64 {
+		return self.at
+	}
+
+	fn reset(mut self, to: i64) {
+		self.at = to
+	}
+
+	fn offset(self) -> i64 {
+		return self.at
+	}
+
+	fn rest_bytes(self) -> Bytes from self {
+		if self.at < 0 || self.at > self.source.len() as i64 {
+			panic(f"no input at byte {self.at}: past the end")
+		}
+		return self.source[self.at..]
+	}
+
+	fn advance(mut self, n: i64) {
+		let end = self.source.len() as i64
+		if n < 0 || self.at < 0 || self.at > end || n > end - self.at {
+			panic(f"cannot move on by {n} bytes: past the end")
+		}
+		self.at += n
+	}
+}
+
+/// **What a rule that does not match answers**: whether the alternatives beside
+/// it are still tried.
+pub enum ErrMode[E] {
+	/// The rule does not match here; another one may.
+	Backtrack(E),
+	/// The parse is decided (a cut `=>` was passed): no other alternative is
+	/// tried, and the error is the parse's.
+	Cut(E),
+}
+
+impl[E] ErrMode[E] {
+	/// This failure as a decided one.
+	pub fn cut(keep self) -> ErrMode[E] sync {
+		return ErrMode::Cut(self.into_inner())
+	}
+
+	/// This failure as one another alternative may still make up for.
+	pub fn backtrack(keep self) -> ErrMode[E] sync {
+		return ErrMode::Backtrack(self.into_inner())
+	}
+
+	/// Whether another alternative is still tried.
+	pub fn is_backtrack(self) -> bool sync {
+		return match self {
+			ErrMode::Backtrack(_) => true,
+			ErrMode::Cut(_) => false,
+		}
+	}
+
+	/// The error itself, whichever way it is answered.
+	pub fn into_inner(keep self) -> E sync {
+		return match self {
+			ErrMode::Backtrack(e) => e,
+			ErrMode::Cut(e) => e,
+		}
+	}
+}
+
+/// **What a generated rule asks of its error type `E`**: what `Diagnostics`
+/// says, and that two alternatives' errors become one. `ParseError` and
+/// `EmptyError` fill it.
+pub trait RtError: Diagnostics {
+	/// The error of a choice whose alternatives failed with `self` and `other`.
+	fn or(keep self, keep other: Self) -> Self sync
+}
+
+impl RtError for ParseError {
+	/// The better of the two (`merge`), and neither of them decides the parse
+	/// any more: the choice around them failed as a whole.
+	fn or(keep self, keep other: ParseError) -> ParseError {
+		return self.undecided().merge(other.undecided())
+	}
+}
+
+impl RtError for EmptyError {
+	fn or(keep self, keep _other: EmptyError) -> EmptyError {
+		return self
+	}
+}
+
+// Two bytes on, back, and what was seen on the way, over either input.
+fn there_and_back[I: ParserInput](mut input: I) -> Vec[i64] sync {
+	let start = input.kept()
+	input.advance(2)
+	let there = input.offset()
+	let left = input.rest_bytes().len() as i64
+	input.reset(start)
+	return [there, left, input.offset(), input.rest_bytes().len() as i64]
+}
+
+test "an input over text counts its offset in bytes" {
+	let mut input = ParseInputOf("hällo", 7)
+	assert(input.offset() == 0)
+	assert(input.rest() == "hällo")
+	input.advance(3)
+	assert(input.offset() == 3)
+	assert(input.rest() == "llo")
+	assert(input.rest_bytes() == "llo".bytes)
+	input.advance(3)
+	assert(input.offset() == 6)
+	assert(input.rest() == "")
+}
+
+test "an input over bytes moves on and shows what is left" {
+	let mut input = ParseBytesOf("a;bc".bytes, 7)
+	input.advance(2)
+	assert(input.offset() == 2)
+	assert(input.rest_bytes() == "bc".bytes)
+	input.advance(2)
+	assert(input.rest_bytes().is_empty())
+}
+
+test "both inputs go back to a kept place" {
+	let text = there_and_back(ParseInputOf("hallo", 0))
+	let bytes = there_and_back(ParseBytesOf("hallo".bytes, 0))
+	assert(text == [2, 3, 0, 5]; message: "over text")
+	assert(bytes == [2, 3, 0, 5]; message: "over bytes")
+}
+
+test "going back leaves the context as the parse left it" {
+	let mut input = ParseInputOf("ab", 1)
+	let start = input.kept()
+	input.advance(1)
+	input.state += 1
+	input.reset(start)
+	assert(input.offset() == 0)
+	assert(input.state == 2)
+}
+
+test "a failure is turned into a decided one and back" {
+	let failed: ErrMode[i64] = ErrMode::Backtrack(4)
+	assert(failed.is_backtrack())
+	let decided = failed.cut()
+	assert(!decided.is_backtrack())
+	let again = decided.backtrack()
+	assert(again.is_backtrack())
+	assert(again.into_inner() == 4)
+}
+
+test "a choice reports the alternative that got further" {
+	let near = ParseError::fail(1, "bc".bytes, "near")
+	let far = ParseError::fail(2, "c".bytes, "far")
+	let both = near.or(far)
+	assert((both.core?.offset ?? -1) == 2)
+}
+
+test "a choice of the fast pass says nothing" {
+	let both = EmptyError {}.or(EmptyError {})
+	assert(both.into_parse_error() == null)
+}

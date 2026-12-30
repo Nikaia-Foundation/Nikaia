@@ -1,0 +1,33 @@
+// A constructor of `A[C]` that keeps a cursor over its text was refused as if its state held the text (#5897)
+//
+// `A` views `source`, and moves `state` in beside it. The moved value was asked
+// whether it views something, and a type parameter answered for the whole
+// struct (`NK2302`). What is moved in whole brings no view of its own
+// (ADR-views-v5 D7, D8).
+use std::text
+
+pub struct A[C] {
+	text: text::Cursor,
+	pub state: C,
+}
+
+impl[C] A[C] {
+	pub fn new(source: String, keep state: C) -> A[C] sync {
+		return A { text: text::Cursor(source), state: state, }
+	}
+
+	pub fn rest(self) -> String sync {
+		return self.text.rest()
+	}
+}
+
+fn make[C](source: String, keep state: C) -> A[C] sync {
+	return A { text: text::Cursor(source), state: state, }
+}
+
+fn main() throws {
+	let a: A[i64] = A("ab", 3)
+	println(f"{a.rest()} {a.state}")
+	let b: A[Vec[i64]] = make("cd", [1, 2])
+	println(f"{b.rest()} {b.state.len()}")
+}

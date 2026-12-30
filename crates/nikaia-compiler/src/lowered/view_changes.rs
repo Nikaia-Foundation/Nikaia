@@ -2486,6 +2486,15 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             if called == "get" || (called == "first" || called == "last") && vc_library_method(called, id_of(receiver) as i64, ask) { return vc_got_view(at, name, value, outer, ask); }
             if vc_copy_asked(value, ask) { return vc_view_of(at, name, receiver, outer, ask); }
             if !ask.receiver_views.contains(&(id_of(value) as i64)) { return None; }
+            let past = vc_past_receiver(value, ask);
+            if past != "" {
+                let mut kept = match vc_all_named(&past, outer) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                kept.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = past] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps the views of `{}` here", __nikaia_f0, __nikaia_f1);
+                kept.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 26 + nikaia_std::block::room(__nikaia_f0), "Use `{}` before this change.", __nikaia_f0));
+                kept.name = nikaia_std::block::Text::from(name.to_string());
+                kept.made = at.clone();
+                return Some(kept);
+            }
             let mut view = match vc_text_view(at, name, receiver, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
             view.unsure = view.unsure || ask.view_holders.contains(&(id_of(receiver) as i64));
             if !ask.receiver_views.contains(&(id_of(receiver) as i64)) { view.reference = false; }
@@ -2883,18 +2892,18 @@ pub(crate) fn vc_reads_map(expr: &Expr, view: &VcView, views: &[VcView], ask: &V
 
 pub(crate) fn vc_entry_held(part: &Expr, holes: bool, at: &Span, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
     let node = id_of(part) as i64;
-    let __keep_159750 = nikaia_std::tether::Keep::new();
+    let __keep_160268 = nikaia_std::tether::Keep::new();
     let found = match part {
         Expr::Variable(_, _) => {
             if !holes && ask.read_copies.contains(&node) { return None; }
-            match vc_named_view((&__keep_159750).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
+            match vc_named_view((&__keep_160268).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }
         },
         Expr::Field { .. } | Expr::Index { .. } => {
             if !holes && !ask.lent_args.contains(&node) { return None; }
-            nikaia_std::index::or_maybe(match vc_named_view((&__keep_159750).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
+            nikaia_std::index::or_maybe(match vc_named_view((&__keep_160268).put(nikaia_std::index::or(root_of(ask.names, part), || "".into())), views) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, || vc_entry_view(at, "", part, views, ask))
@@ -3062,7 +3071,7 @@ pub(crate) fn vc_loop_view(iter: &Expr, at: &Span, outer: &[VcView], ask: &VcAsk
     match iter {
         Expr::Variable(name, _) => {
             let name = *name;
-            let __keep_167263 = nikaia_std::tether::Keep::new();
+            let __keep_167781 = nikaia_std::tether::Keep::new();
             let bound = vc_sure(match vc_named_view(ask.names.resolve(name), outer) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
@@ -3609,6 +3618,32 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
         for inner in block.stmts.iter() {
             vc_stored_in(&inner.node, at, false, &inner_loops, &mut inner_declared, outer, ask, walk, out);
             vc_lent_let(inner, ask, &mut inner_loops);
+        }
+    }
+}
+
+pub(crate) fn vc_past_receiver(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match value {
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            let key = nikaia_std::index::or(ask.callees.get(&(id_of(receiver) as i64)), || "");
+            let own = nikaia_std::index::or(ask.own.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.views_through), || false);
+            let through = own || nikaia_std::index::or(ask.library.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.views_through), || false);
+            match receiver {
+                Expr::Variable(name, _) => { let name = *name; if through { nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) } else { String::from("") } },
+                _ => break '__nikaia_again receiver,
+            }
+        },
+        _ => String::from(""),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
         }
     }
 }
@@ -4476,7 +4511,7 @@ pub(crate) fn vc_arm_view(at: &Span, pattern: &MatchPattern, value: &Expr, outer
     match value {
         Expr::Variable(other, _) => {
             let other = *other;
-            let __keep_233860 = nikaia_std::tether::Keep::new();
+            let __keep_235119 = nikaia_std::tether::Keep::new();
             let mut view = match match vc_named_view(ask.names.resolve(other), outer) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,

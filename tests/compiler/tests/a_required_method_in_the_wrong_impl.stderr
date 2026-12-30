@@ -1,0 +1,17 @@
+error[NK1130]: `RtError` has no method called `recording`.
+   --> tests/a_required_method_in_the_wrong_impl.nika:38:2
+    |
+ 38 | 	fn recording(self) -> bool sync {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `recording` belongs to `Diagnostics`, which `RtError` requires.
+    = help: Move it to `impl Diagnostics for ParseError`.
+error[NK1130]: `RtError` has no method called `quiet`.
+   --> tests/a_required_method_in_the_wrong_impl.nika:41:2
+    |
+ 41 | 	fn quiet(self) -> bool sync {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `impl RtError for ParseError` can only hold `RtError`'s methods. The type's own methods go in a separate `impl ParseError`.
+    = help: Move it to `impl ParseError`, or add `quiet` to `RtError` if every type that implements it should have one.
+2 type errors

@@ -1,0 +1,43 @@
+// **A caller hands on its own type parameter, and its bound says the
+// trait's arguments** (ADR-generic-traits-v1 D7, #6246): `N: Store[String]`
+// binds `K` to `String` in the call of `top`, in a function and in a method
+// of a generic `impl`.
+
+trait Store[K] {
+	fn first(self) -> K? sync
+}
+
+struct Shelf {
+	item: String,
+}
+
+impl Store[String] for Shelf {
+	fn first(self) -> String? sync {
+		return self.item.clone()
+	}
+}
+
+fn top[S: Store[K], K](s: ref S) -> K? {
+	return s.first()
+}
+
+fn through[N: Store[String]](n: ref N) -> i64 {
+	let word = top(n) ?? ""
+	return word.bytes.len()
+}
+
+struct Holder[N] {
+	inner: N,
+}
+
+impl[N: Store[String]] Holder[N] {
+	fn length(self) -> i64 {
+		let word = top(self.inner) ?? ""
+		return word.bytes.len()
+	}
+}
+
+fn main() throws {
+	println(through(Shelf { item: "abc" }))
+	println(Holder { inner: Shelf { item: "four" } }.length())
+}

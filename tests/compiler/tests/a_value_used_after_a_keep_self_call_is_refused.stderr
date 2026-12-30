@@ -1,0 +1,10 @@
+error[NK2105]: You're using `a.offset`, but `a` was taken by its `merge()`.
+   --> tests/a_value_used_after_a_keep_self_call_is_refused.nika:20:2
+    |
+ 20 | 	println(f"{a.offset}{b.offset}")
+    |  ^
+    |
+    = note: `a` is an `E`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `a.clone()`.
+

@@ -1,0 +1,45 @@
+// Two tests flaked with "the settings disagree" (#4006): a batch's crate holds
+// the programs its list names, and Cargo heard only of the programs' sources,
+// not of the list. A run of eight programs, then one of twelve: Cargo kept the
+// crate of eight for the batch of twelve, so the other four were built alone,
+// where a program says other warnings than in the batch. The crate names what
+// it holds in `LIST.included`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// Run `nikaia test` in `at`, and print how it ended and how many programs the
+/// batch's crate holds.
+fn ran(nikaia: String, at: String, keep args: Vec[String]) throws {
+	let out = process::command(nikaia, args).dir(at).envs([(
+		"NIKAIA_CACHE_DIR",
+		f"{at}/cache",
+	)]).run()
+	let held = process::command(
+		"sh",
+		["-c", f"cat {at}/cache/test-places/*/programs/batch-default-0.included | wc -l"],
+	).run().stdout.trim().clone()
+	println(f"exit {out.code}, the batch holds {held}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/src", f"{at}/tests"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"growing\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, "fn main() {}\n")
+	for k in 0..<12 {
+		let name = if k < 8 { f"early{k}" } else { f"late{k}" }
+		fs::write(f"tests/{name}.nika", tmp, f"fn main() throws {{\n\tprintln(\"{name}\")\n}}\n")
+		fs::write(f"tests/{name}.stdout", tmp, f"{name}\n")
+	}
+	ran(nikaia, at, ["test", "--run-all", "--filter", "early"])
+	ran(nikaia, at, ["test", "--run-all"])
+}

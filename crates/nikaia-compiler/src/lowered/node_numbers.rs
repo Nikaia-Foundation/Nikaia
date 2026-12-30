@@ -162,7 +162,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
             let body2 = numbers_block(body, st);
             return Item::Fn { name, generics, receiver, args: args2, config: config2, spread, ret_type: numbers_maybe_type(ret_type, &st), body: body2, is_sync, sync_by, is_public, can_throw, is_extern, ret_from };
         },
-        Item::Enum { name, variants, is_public, is_extern } => {
+        Item::Enum { name, generics, variants, is_public, is_extern } => {
             let mut variants2: Vec<EnumVariant> = vec![];
             for v in variants.into_iter() {
                 let attributes = numbers_attributes(v.attributes, st);
@@ -172,7 +172,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
                 };
                 variants2.push(EnumVariant { name: v.name, fields, attributes, span: v.span });
             }
-            return Item::Enum { name, variants: variants2, is_public, is_extern };
+            return Item::Enum { name, generics, variants: variants2, is_public, is_extern };
         },
         Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
             let fields2 = numbers_field_defs(fields, st);
@@ -194,7 +194,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
             st.owner = outer;
             return Item::Impl { trait_name, target, methods: methods2, words: said, bounds, trait_args, generics, types };
         },
-        Item::Trait { name, methods, is_public, generics, types } => { return Item::Trait { name, methods: numbers_trait_methods(methods, st), is_public, generics, types }; },
+        Item::Trait { name, methods, is_public, generics, requires, types } => { return Item::Trait { name, methods: numbers_trait_methods(methods, st), is_public, generics, requires, types }; },
         Item::Extern { abi, library, declarations, opaque } => {
             let declarations2 = numbers_trait_methods(declarations, st);
             let mut opaque2: Vec<Spanned<OpaqueType>> = vec![];

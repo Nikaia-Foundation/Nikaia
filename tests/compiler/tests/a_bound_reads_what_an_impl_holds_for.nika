@@ -1,0 +1,60 @@
+// **A bound reads the condition an `impl` holds under** (ADR-295 D20, #6252):
+// `impl Show for Shelf[T: Show]` says nothing of a `Shelf[Plain]`, and `impl
+// Show for Crate[i64]` nothing of a `Crate[String]`.
+
+trait Show {
+	fn show(ref self) -> String sync
+}
+
+struct Shelf[T] {
+	item: T
+}
+
+struct Crate[T] {
+	item: T
+}
+
+struct Plain {
+	n: i64
+}
+
+impl Show for i64 {
+	fn show(ref self) -> String sync {
+		return f"{self}"
+	}
+}
+
+impl Show for Shelf[T: Show] {
+	fn show(ref self) -> String sync {
+		return self.item.show()
+	}
+}
+
+impl Show for Crate[i64] {
+	fn show(ref self) -> String sync {
+		return f"{self.item}"
+	}
+}
+
+fn say[S: Show](s: ref S) -> String {
+	return s.show()
+}
+
+fn wrapped[T: Show](keep item: T) -> String {
+	return say(Shelf { item })
+}
+
+fn unbound[T](keep item: T) -> String {
+	return say(Shelf { item })
+}
+
+fn main() throws {
+	println(say(Shelf { item: 3 }))
+	println(say(Shelf { item: Shelf { item: 3 } }))
+	println(say(Crate { item: 3 }))
+	println(wrapped(4))
+	println(say(Shelf { item: Plain { n: 1 } }))
+	println(say(Shelf { item: Shelf { item: Plain { n: 1 } } }))
+	println(say(Crate { item: "a" }))
+	println(unbound(4))
+}

@@ -657,6 +657,17 @@ mod sv_veripb_lowered {
 pub use sv_veripb_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_vivify_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_vivify.rs");
+}
+#[allow(unused_imports)]
+pub use sv_vivify_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_walk_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -889,6 +900,10 @@ pub mod sv_veripb {
     #[allow(unused_imports)]
     pub use super::{SvVeriPb, sv_veripb};
 }
+pub mod sv_vivify {
+    #[allow(unused_imports)]
+    pub use super::{SvVivify, SvVivified, SV_VIVIFY_LEARNED, SV_VIVIFY_GIVEN};
+}
 pub mod sv_walk {
     #[allow(unused_imports)]
     pub use super::{SvWalkParams, SvRandom, SvWalkRun};
@@ -933,6 +948,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_strategy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_theory_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_vivify_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_walk_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_xor_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
@@ -975,4 +991,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4b36a186dffd8579b65c43adad7e777203ef6a4f7d304ec0085eda9a3919d820";
+pub const LOWERED_DIGEST: &str = "692a4ab622bb20f2c59e3ddceae8a07000412484106e9f1ca2ea5fcb6cf2bd6b";

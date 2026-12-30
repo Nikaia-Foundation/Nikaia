@@ -1,0 +1,47 @@
+// A trait's method `-> String? from self` had two signatures, one in the
+// trait and another in an impl that hands back a field (#5897).
+//
+// ADR-views-v5 D14: in a trait there is no body to read, so `from` alone makes
+// the result a view, a text that may be absent too, and every impl hands back
+// what the trait says, one that only knows `null` as well.
+
+trait Shelf {
+	fn on_top(self, wanted: bool) -> String? from self
+}
+
+struct Full {
+	label: String,
+}
+
+impl Shelf for Full {
+	fn on_top(self, wanted: bool) -> String? from self {
+		if !wanted {
+			return null
+		}
+		return self.label
+	}
+}
+
+struct Bare {
+	places: i64,
+}
+
+impl Shelf for Bare {
+	fn on_top(self, _wanted: bool) -> String? from self {
+		return null
+	}
+}
+
+fn said[S: Shelf](shelf: S, wanted: bool) throws {
+	let label = shelf.on_top(wanted) ?? "nothing"
+	println(f"{label}")
+}
+
+fn main() throws {
+	let full = Full { label: "a jar" }
+	said(full, true)
+	said(full, false)
+	let bare = Bare { places: 3 }
+	said(bare, true)
+	println(f"{bare.places}")
+}

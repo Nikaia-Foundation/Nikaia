@@ -101,8 +101,8 @@ fn tall_declared(
 			}
 			out.insert("", parts)
 		},
-		Item::Enum { variants, is_extern, .. } => {
-			if is_extern {
+		Item::Enum { generics, variants, is_extern, .. } => {
+			if !generics.is_empty() || is_extern {
 				return null
 			}
 			for variant in variants {

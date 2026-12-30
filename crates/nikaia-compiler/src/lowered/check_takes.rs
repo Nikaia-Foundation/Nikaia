@@ -1336,6 +1336,10 @@ impl CheckState {
                     finding.labels.push(label);
                 },
             }
+            if used.at >= taken.from && used.at < taken.at {
+                self.flow.kept_moves.push((taken.from, taken.at, finding));
+                continue;
+            }
             found.push_in(finding, nikaia_std::block::place::Block);
         }
         for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); }

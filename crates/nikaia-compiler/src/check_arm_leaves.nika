@@ -165,6 +165,14 @@ impl CheckState {
 		return ty.clone()
 	}
 
+	/// Whether `value` is a choice with an arm that is the `.bytes` of a text
+	/// that is a view itself (`lent_text_bytes`).
+	fn a_choice_of_lent_bytes(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return is_a_choice(value) && self.value_leaves(world, value).iter().any(fn(leaf) {
+			self.flow.lent_text_bytes.contains(node_key(leaf))
+		})
+	}
+
 	/// **The arms of an `if` or a `match` are values written in the position
 	/// the whole goes into** (#596): each arm with the type it came to; empty
 	/// where `value` is not a choice or none of its arms has a type. Asking
@@ -2959,11 +2967,39 @@ impl CheckState {
 			}
 			// **An arm whose `collect()` does not fit is refused there**
 			// (ADR-collections-v4 D35, #4830), also where the arms agree.
-			if found.is_open() || self.an_arm_collects_a_misfit(world, whole) {
+			// So are arms that read `.bytes` off a view: each is lent or not.
+			if found.is_open()
+				|| self.an_arm_collects_a_misfit(world, whole)
+				|| (what == "returns" && self.a_choice_of_lent_bytes(world, whole)) {
 				arms = self.arms_to_ask(world, whole)
 			}
 		}
 		if arms.len() == 0 {
+			// **The bytes of a text that is a view are a view of what it
+			// views** (ADR-views-v5 D5, D9): `return self.name().bytes` under
+			// `Bytes from self` lends as `return self.name()` does.
+			if what == "returns" && value != null && !found.is_a_view() {
+				let whole = value ?? return
+				let lends = match want {
+					Ty::Nullable(held) => held.is_a_view(),
+					else => want.is_a_view(),
+				}
+				if lends && self.flow.lent_text_bytes.contains(node_key(whole)) {
+					let viewed = a_view_of_type(found) ?? found.clone()
+					self.expect_kept_moved(
+						world,
+						viewed,
+						want,
+						value,
+						keeper,
+						span,
+						at,
+						what,
+						message,
+					)
+					return
+				}
+			}
 			self.expect_kept_moved(world, found, want, value, keeper, span, at, what, message)
 			return
 		}
@@ -3036,9 +3072,12 @@ impl CheckState {
 				&& a_view_wanted
 				&& !ty.is_a_view()
 				&& (self.flow.lent_tail_leaves.contains(node_key(arm))
-						|| self.facts.lent_reads.contains(node_key(arm))) {
-							ty = a_view_of_type(ty) ?? ty
-						}
+						|| self.facts.lent_reads.contains(node_key(arm))
+						|| self.flow.lent_text_bytes.contains(node_key(arm))
+						|| (self.facts.text_bytes.contains(node_key(arm))
+								&& self.a_place_of_a_lent_parameter(world, arm))) {
+									ty = a_view_of_type(ty) ?? ty
+								}
 			let here = check_span_at(world, arm, span)
 			// A name of one (`let n = 12`) is #554's refusal.
 			if ty.is_open() {

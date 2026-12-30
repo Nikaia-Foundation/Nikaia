@@ -118,6 +118,46 @@ pub fn impl_head_bounds(
 	return out
 }
 
+// An `impl`'s head with its parameters and their bounds, as the ledger keeps
+// it (ADR-295 D20).
+fn impl_head_of(
+	view: ref ParsedView,
+	parameters: ref Vec[String],
+	bounded: ref Vec[GenericParam],
+	target: ref Ty,
+) -> ImplHead {
+	let names: collections::BTreeSet[String] = parameters.iter().cloned().collect()
+	let mut declared: Vec[(String, Vec[String])] = []
+	for name in parameters {
+		let mut wanted: Vec[String] = []
+		for g in bounded {
+			if view.text(g.name) == name {
+				for one in required_traits(view, g, names) {
+					wanted.push(required_text(one))
+				}
+			}
+		}
+		declared.push((name.clone(), wanted))
+	}
+	return ImplHead { parameters: declared, target: target.clone() }
+}
+
+// Puts a head into the ledger. One without a condition is written only beside
+// one that has some, so that the type still holds for every argument; a
+// condition beside an `impl` that holds for every argument says nothing.
+fn impl_head_recorded(mut ledger: Ledger, trait_text: String, target: String, head: ref ImplHead) {
+	let key = f"{trait_text} for {target}"
+	let known = ledger.implementations[trait_text]?.contains(target) ?? false
+	let noted = ledger.impl_heads.contains_key(key)
+	if known && !noted {
+		return
+	}
+	if !noted && !head.has_a_condition() {
+		return
+	}
+	ledger.impl_heads.entry(key).or_default().push(head.written())
+}
+
 /// **The method `@twin_of("add")` names** (ADR-text-representation-v2 D43),
 /// which the ledger carries as `twin_of = "add"`; empty where none stands.
 fn ledger_items_twin_of(view: ref ParsedView, attributes: ref Vec[Attribute]) -> String {
@@ -689,7 +729,7 @@ fn declare_items(
 					computed_defaults(defaults, entry.key, u, i, null, view, item.node)
 					ledger.functions.insert(entry.key, entry.contract)
 				},
-				Item::Impl { trait_name, target, methods, trait_args, generics, types, .. } => {
+				Item::Impl { trait_name, target, methods, trait_args, generics, bounds, types, .. } => {
 					// `impl Stack[T]` puts `T` in scope for every method in it,
 					// so it is a name that stands for a type there too, and so
 					// does `impl[T]` (ADR-rust-traits-v1 D4).
@@ -701,6 +741,7 @@ fn declare_items(
 					).iter().cloned().collect()
 					let itself = written_ty(view.words, view.aliases, target).parameterise(outer)
 					let as_written = written_ty(view.words, view.aliases, target).shown()
+					let written_target = target
 					let target = view.text(target.name)
 					// ADR-295 D15: `impl Speaks for Dog` is the claim that a
 					// `Dog` may stand where a `Speaks` is asked for, and it
@@ -741,6 +782,24 @@ fn declare_items(
 								}).collect()
 								ledger.impl_types.insert(f"{trait_text} for {target}", fixed)
 							}
+							// **What it holds for, where that is not every
+							// argument** (ADR-295 D20).
+							impl_head_recorded(
+								ledger,
+								trait_text,
+								target,
+								impl_head_of(
+									view,
+									impl_declared_parameters(
+										view.words,
+										generics,
+										written_target,
+										declared,
+									),
+									impl_head_bounds(generics, bounds),
+									itself,
+								),
+							)
 							ledger.implementations
 								.entry(trait_text)
 								.or_default()
@@ -778,7 +837,7 @@ fn declare_items(
 				// Kap 4.7: a trait's methods are recorded under the trait's own
 				// name - `Summarize::summary` - which is what lets a bound be
 				// looked up (ADR-295 D3).
-				Item::Trait { name, methods, is_public, generics, types } => {
+				Item::Trait { name, methods, is_public, generics, requires, types } => {
 					let own = view.text(name)
 					// **A generic trait's parameters, each with its bounds**
 					// (ADR-generic-traits-v1 D8).
@@ -790,6 +849,14 @@ fn declare_items(
 							(view.text(g.name), bounds)
 						}).collect()
 						ledger.trait_params.insert(own.clone(), params)
+					}
+					// **The traits it requires** (ADR-required-traits-v1 D6).
+					for r in requires {
+						let written = required_traits(view, r, collections::BTreeSet())
+						let supers: Vec[String] = written.iter().map(fn(one) {
+							required_text(one)
+						}).collect()
+						ledger.trait_supers.insert(own.clone(), supers)
 					}
 					// **Its associated types, each with its bounds**
 					// (ADR-associated-types-v1 D5).
@@ -829,17 +896,21 @@ fn declare_items(
 				// **An `enum` is a type a consumer has to know the cases of**
 				// (Part I 3.4), so a `match` over a dependency's `enum` can be
 				// shown total.
-				Item::Enum { name, variants, is_public, .. } => {
-					ledger.types.insert(
-						view.text(name),
-						declared_enum(
-							view.words,
-							view.aliases,
-							variants,
-							is_public,
-							borrowing_names,
-						),
+				Item::Enum { name, generics, variants, is_public, .. } => {
+					let mut contract = declared_enum(
+						view.words,
+						view.aliases,
+						generics,
+						variants,
+						is_public,
+						borrowing_names,
 					)
+					// The order a consumer binds the arguments of
+					// `Outcome[i64]` in (ADR-generic-enums-v1 D5).
+					contract.params = generics.iter().map(fn(generic) {
+						view.text(generic.name)
+					}).collect()
+					ledger.types.insert(view.text(name), contract)
 				},
 				Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
 					let key = view.text(name)

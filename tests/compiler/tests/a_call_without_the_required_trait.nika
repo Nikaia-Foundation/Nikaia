@@ -1,0 +1,38 @@
+// `NK1164` at a call is about the bound's own trait, and adds the required
+// ones the type lacks too (ADR-required-traits-v1 D5; #6223), so one message
+// says all there is to write. `Host` has `Named`, so only `Counted` is added.
+
+trait Named {
+	fn name(self) -> String sync
+}
+
+trait Counted {
+	fn count(self) -> i64 sync
+}
+
+trait Report: Named + Counted {
+	fn report(self) -> String sync
+}
+
+struct Plain {
+	n: i64,
+}
+
+struct Host {
+	n: i64,
+}
+
+impl Named for Host {
+	fn name(self) -> String sync {
+		return "host"
+	}
+}
+
+fn print_out[R: Report](r: ref R) -> String sync {
+	return f"{r.name()} {r.count()}"
+}
+
+fn main() throws {
+	println(print_out(Plain { n: 1 }))
+	println(print_out(Host { n: 1 }))
+}

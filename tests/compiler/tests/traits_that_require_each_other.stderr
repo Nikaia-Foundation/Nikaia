@@ -1,0 +1,17 @@
+error[NK1436]: `First` requires itself.
+  --> tests/traits_that_require_each_other.nika:6:1
+   |
+ 6 | trait First: Second {
+   | ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `First` requires `Second`, which requires `Third`, which requires `First`.
+   = help: Take out one of these requirements. If each needs the other's methods, they are one trait.
+error[NK1436]: `Alone` requires itself.
+   --> tests/traits_that_require_each_other.nika:18:1
+    |
+ 18 | trait Alone: Alone {
+    | ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Alone` requires `Alone`.
+    = help: Take out one of these requirements. If each needs the other's methods, they are one trait.
+2 type errors

@@ -1,0 +1,23 @@
+// **A bound reads the condition a package's `impl` holds under** (ADR-295 D20,
+// #6252): `src/conditional_impl_of_a_package.nika` implements `PackageShow` for a
+// `PackageShelf` of what is a `PackageShow`, and for a `PackageCrate[i64]`
+// alone. The package's ledger says so, and the message is the one the same
+// `impl`s give in one file.
+use compiler_tests
+
+struct Plain {
+	n: i64
+}
+
+fn say[S: compiler_tests::PackageShow](s: ref S) -> String {
+	return s.shown_there()
+}
+
+fn main() throws {
+	println(say(compiler_tests::PackageShelf { item: 3 }))
+	println(compiler_tests::package_say(compiler_tests::PackageShelf { item: 3 }))
+	println(say(compiler_tests::PackageCrate { item: 3 }))
+	println(say(compiler_tests::PackageShelf { item: Plain { n: 1 } }))
+	println(compiler_tests::package_say(compiler_tests::PackageShelf { item: Plain { n: 1 } }))
+	println(say(compiler_tests::PackageCrate { item: "a" }))
+}

@@ -37,7 +37,7 @@ fn shown(line: String) -> String {
 }
 
 fn main() throws {
-	for (n, m, seed) in [(250, 1050, 2), (220, 1000, 1)] {
+	for (n, m, seed) in [(250, 1050, 12), (220, 1000, 1)] {
 		let source = random3(n, m, seed)
 		for walk in ["walk=50", "walk=0"] {
 			let line = logic::sv_line_stats(source, f"xor:{walk}", true)

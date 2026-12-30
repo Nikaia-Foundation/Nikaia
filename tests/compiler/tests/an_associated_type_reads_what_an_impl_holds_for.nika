@@ -1,0 +1,75 @@
+// **An associated type and an argument in an `impl`'s head answer a bound as
+// a call's argument does** (ADR-295 D20, #6252): `Shelf[Plain]` is no `Show`,
+// since `Shelf` is one only where its item is. The same places with a
+// `Shelf[i64]` are accepted.
+
+trait Show {
+	fn show(ref self) -> String sync
+}
+
+trait Source {
+	type Item: Show
+	fn next_one(mut self) -> Self.Item sync
+}
+
+trait Store[K: Show] {
+	fn stored(self, key: ref K) -> i64 sync
+}
+
+struct Shelf[T] {
+	item: T
+}
+
+struct Plain {
+	n: i64
+}
+
+struct Good {
+	n: i64
+}
+
+struct Bad {
+	n: i64
+}
+
+impl Show for i64 {
+	fn show(ref self) -> String sync {
+		return f"{self}"
+	}
+}
+
+impl Show for Shelf[T: Show] {
+	fn show(ref self) -> String sync {
+		return self.item.show()
+	}
+}
+
+impl Source for Good {
+	type Item = Shelf[i64]
+	fn next_one(mut self) -> Shelf[i64] sync {
+		return Shelf { item: self.n }
+	}
+}
+
+impl Source for Bad {
+	type Item = Shelf[Plain]
+	fn next_one(mut self) -> Shelf[Plain] sync {
+		return Shelf { item: Plain { n: self.n } }
+	}
+}
+
+impl Store[Shelf[i64]] for Good {
+	fn stored(self, key: ref Shelf[i64]) -> i64 sync {
+		return key.item
+	}
+}
+
+impl Store[Shelf[Plain]] for Bad {
+	fn stored(self, key: ref Shelf[Plain]) -> i64 sync {
+		return key.item.n
+	}
+}
+
+fn main() throws {
+	println(1)
+}

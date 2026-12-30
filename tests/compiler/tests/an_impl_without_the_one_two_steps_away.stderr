@@ -1,0 +1,26 @@
+error[NK1435]: `impl Traced for ParseError` needs `impl Diagnostics for ParseError`, which is missing.
+   --> tests/an_impl_without_the_one_two_steps_away.nika:29:1
+    |
+ 11 | trait Traced: Diagnostics {
+    |               ----------- `Traced` requires `Diagnostics` here
+    ...
+ 29 | impl Traced for ParseError {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Traced` requires `Diagnostics`.
+    = help: Add `impl Diagnostics for ParseError { fn recording(self) -> bool sync }`.
+error[NK1435]: `impl RtError for EmptyError` needs `impl Traced for EmptyError` and `impl Diagnostics for EmptyError`, which are missing.
+   --> tests/an_impl_without_the_one_two_steps_away.nika:39:1
+    |
+ 11 | trait Traced: Diagnostics {
+    |               ----------- `Traced` requires `Diagnostics` here
+    ...
+ 15 | trait RtError: Traced {
+    |                ------ `RtError` requires `Traced` here
+    ...
+ 39 | impl RtError for EmptyError {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `RtError` requires `Traced`, which requires `Diagnostics`.
+    = help: Add `impl Traced for EmptyError { fn trace(self) -> String sync }`. Add `impl Diagnostics for EmptyError { fn recording(self) -> bool sync }`.
+2 type errors

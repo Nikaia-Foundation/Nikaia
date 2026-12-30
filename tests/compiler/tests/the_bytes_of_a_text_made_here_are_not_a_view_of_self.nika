@@ -1,0 +1,27 @@
+// The bytes of a text the function made itself are not handed back as a view of `self` (found while building #5897)
+// ADR-views-v5 D5: the text ends with the call, so its bytes view nothing the
+// caller still has. The counterpart of
+// `the_bytes_of_a_lent_text_are_handed_back`.
+struct Page {
+	title: String,
+}
+
+impl Page {
+	fn made(self) -> Bytes from self {
+		let made = f"x{self.title}"
+		return made.bytes
+	}
+
+	fn shown(self) -> String {
+		return f"x{self.title}"
+	}
+
+	fn trimmed(self) -> Bytes from self {
+		return self.shown().trim().bytes
+	}
+}
+
+fn main() throws {
+	println(f"{Page { title: f"a" }.made().len()}")
+	println(f"{Page { title: f"a" }.trimmed().len()}")
+}
