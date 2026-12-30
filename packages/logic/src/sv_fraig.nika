@@ -1,0 +1,1028 @@
+// packages/logic/src/sv_fraig.nika
+//
+// **Equal gates of a whole circuit** (#6320): the gates the clauses spell out
+// are put in order from the inputs up, simulated on random inputs, and those
+// with the same values proved equal one by one, each proof on what the ones
+// before it merged. Congruence closure (`sv_congruence.nika`) merges gates of
+// one kind with equal inputs, sweeping (`sv_sweep.nika`) what is equal within a
+// few clauses; this finds one function built in two ways.
+//
+// * **The circuit.** Each variable has one gate at most, and no gate is above
+//   itself; a gate that would break this is left out, its clauses stay clauses.
+//   A clause and its binary ones may be read as gates of several outputs. The
+//   numbers of the variables decide: outputs come after their inputs, or before
+//   them, whichever holds for more variables.
+//   Literals that two binary clauses make equal are merged before.
+// * **The candidates** are the variables with the same or the opposite values
+//   in `SV_FRAIG_WORDS` words, and those that never change.
+// * **A gate**, in order, is first compared with those before it by its kind and
+//   its merged inputs; one that has no twin there is proved equal to the first
+//   of its class, by the small solver (`sv_kitten.nika`), or denied. So is one
+//   with a twin whose own proof was given up: the small solver knows more by
+//   then. On hardware-model-checking/5148 the output is proved like that. A model
+//   that denies it is simulated and splits the classes, and the gate is tried
+//   against the first of its new one.
+// * **The small solver** holds the gates below the two, over the merged
+//   variables, from the first pair that needs them on, with what it learned. It
+//   decides the variables below the two alone: the gates elsewhere have a value
+//   whatever those are.
+// * **The log.** The small solver gets the gates' clauses over the merged
+//   variables, each a step from the gate's own clause and the binary clauses of
+//   the merges. A proof is the lemmas its refutation needed and two binary
+//   clauses. The other clauses of the query are in none.
+//
+// Follows `src/proof/fra` of ABC, `https://github.com/berkeley-abc/abc`, commit
+// f53b016: `fraSim.c` (the simulation), `fraClass.c` (the classes), `fraCore.c`
+// (`Fra_FraigSweep`) and `fraSat.c` (`Fra_NodesAreEquiv`); that a gate above a
+// proof given up has fewer conflicts is as in `src/aig/ivy/ivyObj.c`.
+// Copyright (c) The Regents of the University of California. All rights
+// reserved; its notice is in `packages/logic/NOTICE`. What is different here:
+//
+// * A model is simulated with 64 patterns, not 1024: it, and it with one of the
+//   inputs below the two turned over; the other inputs are random.
+// * A denied gate is tried again within its new class.
+// * ABC's solver assigns all its variables, ours those below the two.
+
+/// The knob and the counters.
+pub struct SvFraig {
+	/// The ticks it may take, per mille of those a step of a round may spend;
+	/// `0` for none of it.
+	pub effort: i64,
+	/// The calls, and the gates of the circuits.
+	pub calls: i64,
+	pub gates: i64,
+	/// The gates with a candidate after the simulation; the pairs proved by the
+	/// small solver, denied by a model and given up at a limit; the gates merged
+	/// by equal inputs.
+	pub candidates: i64,
+	pub proved: i64,
+	pub denied: i64,
+	pub given_up: i64,
+	pub matched: i64,
+	/// The gates that are constant, and the variables that left the search.
+	pub units: i64,
+	pub merged: i64,
+	/// The calls of the small solver and its conflicts.
+	pub solved: i64,
+	pub conflicts: i64,
+	pub ticks: i64,
+	/// The models that did not tell their pair apart; there should be none.
+	missed: i64,
+}
+
+/// The effort of fraiging, per mille. Off where none is given (#6320).
+pub comptime SV_FRAIG_EFFORT: i64 = 0
+
+/// The words of 64 random bits each input gets.
+comptime SV_FRAIG_WORDS: i64 = 32
+
+/// The conflicts of one call of the small solver: ABC's `nBTLimitNode`.
+comptime SV_FRAIG_CONFLICTS: i64 = 100
+
+/// The same where a proof was given up at one of the two or below it: ABC takes
+/// the first to the power 0.7.
+comptime SV_FRAIG_TIRED: i64 = 25
+
+/// The ticks of the ordering, per variable and input of a gate.
+comptime SV_FRAIG_CLIMB: i64 = 32
+
+/// The seed of the inputs' values.
+comptime SV_FRAIG_SEED: i64 = 6320
+
+/// No gate, no class.
+comptime SV_FRAIG_NONE: u32 = 4294967295
+
+/// 64 ones.
+comptime SV_FRAIG_ONES: u64 = 18446744073709551615
+
+/// The circuit, its classes and what the proofs work on.
+struct SvFraigWork {
+	/// Per variable its gate in the `SvCongrWork`, or `SV_FRAIG_NONE`; the gates
+	/// in order; the variables they read that have none; per variable its place,
+	/// the inputs first.
+	gate_of: Vec[u32],
+	order: Vec[u32],
+	inputs: Vec[u32],
+	place: Vec[u32],
+	/// Whether the gates along the numbering have their inputs below the output.
+	up: bool,
+	random: SvRandom,
+	/// Per variable whether its first simulated value is true: in a class are
+	/// those whose values agree but for that.
+	phase: Vec[bool],
+	/// The classes, their variables in order; the first one holds the constants.
+	/// Per variable its class, or `SV_FRAIG_NONE`.
+	classes: Vec[Vec[u32]],
+	class_of: Vec[u32],
+	/// Per variable its values in the last 64 patterns.
+	last: Vec[u64],
+	small: SvKitten,
+	/// Per variable, whether the small solver holds its gate; and the last pair
+	/// it was below.
+	held: Vec[bool],
+	below: Vec[u32],
+	pair: u32,
+	/// Per variable, whether a proof was given up at it or below it.
+	tired: Vec[bool],
+	/// The variables below the pair, each before those it reads.
+	cone: Vec[u32],
+	/// The log entries to delete at the end.
+	late: Vec[u32],
+	ticks: i64,
+}
+
+/// Fraiging with the effort it has where none is given.
+fn sv_fraig() -> SvFraig {
+	return SvFraig {
+		effort: SV_FRAIG_EFFORT,
+		calls: 0,
+		gates: 0,
+		candidates: 0,
+		proved: 0,
+		denied: 0,
+		given_up: 0,
+		matched: 0,
+		units: 0,
+		merged: 0,
+		solved: 0,
+		conflicts: 0,
+		ticks: 0,
+		missed: 0,
+	}
+}
+
+/// Work over `nvars` variables without a circuit.
+fn sv_fraig_work(nvars: i64) -> SvFraigWork {
+	let mut fr = SvFraigWork {
+		gate_of: [],
+		order: [],
+		inputs: [],
+		place: [],
+		up: true,
+		random: sv_random(SV_FRAIG_SEED),
+		phase: [],
+		classes: [],
+		class_of: [],
+		last: [],
+		small: sv_kitten(),
+		held: [],
+		tired: [],
+		below: [],
+		pair: 0,
+		cone: [],
+		late: [],
+		ticks: 0,
+	}
+	for _ in 0..<nvars {
+		fr.gate_of.push(SV_FRAIG_NONE)
+		fr.place.push(0)
+		fr.phase.push(false)
+		fr.class_of.push(SV_FRAIG_NONE)
+		fr.last.push(0)
+		fr.held.push(false)
+		fr.tired.push(false)
+		fr.below.push(0)
+	}
+	return fr
+}
+
+/// Whether the inputs of gate `g` all have lower numbers than its output, or
+/// all higher ones.
+fn sv_fraig_climbs(w: ref SvCongrWork, g: u32, up: bool) -> bool {
+	let gate = w.gates[g as i64]
+	for i in gate.from..<gate.from + gate.size {
+		if ((w.ins[i] >> 1) < (gate.out >> 1)) != up {
+			return false
+		}
+	}
+	return true
+}
+
+/// Per variable the gates it may be the output of: those whose inputs lie on the
+/// side `up` says first, then the others but the XORs, whose output nothing
+/// else tells. And what `up` is: the side on which more variables have a gate.
+fn sv_fraig_choices(w: ref SvCongrWork, nvars: i64) -> (SvLists[u32], bool) {
+	let mut rooms: Vec[u32] = []
+	let mut above: Vec[bool] = []
+	let mut under: Vec[bool] = []
+	let mut out: SvLists[u32] = SvLists { items: [], spans: [] }
+	for _ in 0..<nvars {
+		rooms.push(0)
+		above.push(false)
+		under.push(false)
+		out.add()
+	}
+	for g in 0..<w.gates.len() {
+		let v = sv_sat_var(w.gates[g].out)
+		rooms[v] += 1
+		if sv_fraig_climbs(w, g as u32, true) {
+			above[v] = true
+		} else if sv_fraig_climbs(w, g as u32, false) {
+			under[v] = true
+		}
+	}
+	let mut more = 0
+	for v in 0..<nvars {
+		more += if above[v] { 1 } else { 0 }
+		more -= if under[v] { 1 } else { 0 }
+	}
+	out.lay(rooms, 0, 0)
+	for first in [true, false] {
+		for g in 0..<w.gates.len() {
+			let along = sv_fraig_climbs(w, g as u32, more >= 0)
+			if along == first && (along || w.gates[g].kind != SV_CONGR_XOR) {
+				out.push(sv_sat_var(w.gates[g].out), g as u32)
+			}
+		}
+	}
+	return (out, more >= 0)
+}
+
+/// The circuit of the gates of `w`.
+fn sv_fraig_circuit(w: ref SvCongrWork, nvars: i64) -> SvFraigWork {
+	let mut fr = sv_fraig_work(nvars)
+	let (choices, up) = sv_fraig_choices(w, nvars)
+	fr.up = up
+	let most = SV_FRAIG_CLIMB * (nvars + w.ins.len())
+	// 0: not visited, 1: waits for its inputs, 2: done.
+	let mut state: Vec[u8] = []
+	for _ in 0..<nvars {
+		state.push(0)
+	}
+	for v in 0..<nvars {
+		if state[v] == 0 && choices.len(v) > 0 {
+			fr.climb(w, choices, state, v as u32, most)
+		}
+	}
+	for g in fr.order {
+		let gate = w.gates[g as i64]
+		for i in gate.from..<gate.from + gate.size {
+			let v = sv_sat_var(w.ins[i])
+			if fr.gate_of[v] == SV_FRAIG_NONE && state[v] != 3 {
+				state[v] = 3
+				fr.inputs.push(v as u32)
+			}
+		}
+	}
+	let mut at: u32 = 0
+	for v in fr.inputs {
+		fr.place[v as i64] = at
+		at += 1
+	}
+	for g in fr.order {
+		fr.place[sv_sat_var(w.gates[g as i64].out)] = at
+		at += 1
+	}
+	return fr
+}
+
+impl SvFraigWork {
+	/// Gives `root` and the variables below it their gates, each after its
+	/// inputs. One along the numbering is never above itself through others such,
+	/// so of the gates that name each other one that is not is passed over. After
+	/// `most` ticks none of those is taken.
+	fn climb(
+		ref mut self,
+		w: ref SvCongrWork,
+		choices: ref SvLists[u32],
+		mut state: Vec[u8],
+		root: u32,
+		most: i64,
+	) {
+		// The variable, which of its choices, which input of that.
+		let mut stack: Vec[(u32, u32, u32)] = [(root, 0, 0)]
+		state[root as i64] = 1
+		while true {
+			let (v, c, i) = stack.pop() ?? return
+			let own = v as i64
+			self.ticks += 1
+			if c as i64 >= choices.len(own) {
+				state[own] = 2
+				continue
+			}
+			let g = choices.at(own, c as i64)
+			let gate = w.gates[g as i64]
+			if self.ticks > most && !sv_fraig_climbs(w, g, self.up) {
+				state[own] = 2
+				continue
+			}
+			if i as i64 >= gate.size {
+				state[own] = 2
+				self.gate_of[own] = g
+				self.order.push(g)
+				continue
+			}
+			let u = w.ins[gate.from + i as i64] >> 1
+			if state[u as i64] == 1 {
+				stack.push((v, c, i))
+				self.step_back(w, choices, state, stack)
+				continue
+			}
+			stack.push((v, c, i + 1))
+			if state[u as i64] == 0 {
+				state[u as i64] = 1
+				stack.push((u, 0, 0))
+			}
+		}
+	}
+
+	/// Leaves the last variables of `stack` for later, down to one whose gate is
+	/// against the numbering, which goes on to its next choice.
+	fn step_back(
+		ref mut self,
+		w: ref SvCongrWork,
+		choices: ref SvLists[u32],
+		mut state: Vec[u8],
+		mut stack: Vec[(u32, u32, u32)],
+	) {
+		while true {
+			let (v, c, _) = stack.pop() ?? return
+			self.ticks += 1
+			if !sv_fraig_climbs(w, choices.at(v as i64, c as i64), self.up) {
+				stack.push((v, c + 1, 0))
+				return
+			}
+			state[v as i64] = 0
+		}
+	}
+
+	/// 64 random bits.
+	fn word(ref mut self) -> u64 {
+		let mut x: u64 = 0
+		for _ in 0..<5 {
+			x = (x << 15) ^ (self.random.draw() as u64)
+		}
+		return x
+	}
+
+	/// The values of the gates' outputs from those of the inputs; `values` holds
+	/// `words` words per variable.
+	fn evaluate(ref mut self, w: ref SvCongrWork, mut values: Vec[u64], words: i64) {
+		self.ticks += self.order.len() * (1 + words / 8)
+		for g in self.order {
+			let gate = w.gates[g as i64]
+			for k in 0..<words {
+				values[sv_sat_var(gate.out) * words + k] = sv_fraig_value(
+					w,
+					gate,
+					values,
+					words,
+					k,
+				)
+			}
+		}
+	}
+
+	/// Simulates random inputs, and makes the classes.
+	fn begin(ref mut self, w: ref SvCongrWork) {
+		let words = SV_FRAIG_WORDS
+		let mut values: Vec[u64] = []
+		for _ in 0..<self.gate_of.len() * words {
+			values.push(0)
+		}
+		for i in 0..<self.inputs.len() {
+			for k in 0..<words {
+				values[self.inputs[i] as i64 * words + k] = self.word()
+			}
+		}
+		self.evaluate(w, values, words)
+		let mut all = self.inputs.clone()
+		for g in self.order {
+			all.push(w.gates[g as i64].out >> 1)
+		}
+		let mut keys: Vec[(u64, u32, u32)] = []
+		self.classes.push([])
+		for v in all {
+			let from = v as i64 * words
+			self.last[v as i64] = values[from]
+			let odd = (values[from] & 1) == 1
+			self.phase[v as i64] = odd
+			let mut hash: u64 = 0
+			let mut some: u64 = 0
+			for k in 0..<words {
+				let x = values[from + k] ^ (if odd { SV_FRAIG_ONES } else { 0 })
+				some = some | x
+				hash = sv_congr_mix(hash.wrapping_add(x).wrapping_add(k as u64 + 1))
+			}
+			if some == 0 {
+				self.join(0, v)
+			} else {
+				keys.push((hash, self.place[v as i64], v))
+			}
+		}
+		self.ticks += all.len()
+		self.group(keys)
+	}
+
+	fn join(ref mut self, class: i64, v: u32) {
+		self.classes[class].push(v)
+		self.class_of[v as i64] = class as u32
+	}
+
+	/// Makes a class of the variables with the same key, where there are two.
+	fn group(ref mut self, mut keys: Vec[(u64, u32, u32)]) {
+		keys.sort()
+		let mut i = 0
+		while i < keys.len() {
+			let mut to = i + 1
+			while to < keys.len() && keys[to].0 == keys[i].0 {
+				to += 1
+			}
+			if to == i + 1 {
+				self.class_of[keys[i].2 as i64] = SV_FRAIG_NONE
+			} else {
+				let class = self.classes.len()
+				self.classes.push([])
+				for k in i..<to {
+					self.join(class, keys[k].2)
+				}
+			}
+			i = to
+		}
+	}
+
+	/// The last values of variable `v`, turned over where its first one was
+	/// true.
+	fn normal(ref self, v: u32) -> u64 {
+		let x = self.last[v as i64]
+		return if self.phase[v as i64] { x ^ SV_FRAIG_ONES } else { x }
+	}
+
+	/// Splits the classes by the last values.
+	fn split(ref mut self) {
+		let count = self.classes.len()
+		for c in 0..<count {
+			let size = self.classes[c].len()
+			self.ticks += 1 + size / 16
+			if size == 0 {
+				continue
+			}
+			let same = if c == 0 { 0 } else { self.normal(self.classes[c][0]) }
+			let mut keys: Vec[(u64, u32, u32)] = []
+			let mut stay: Vec[u32] = []
+			for i in 0..<size {
+				let v = self.classes[c][i]
+				let x = self.normal(v)
+				if x == same {
+					stay.push(v)
+				} else {
+					keys.push((x, self.place[v as i64], v))
+				}
+			}
+			if keys.len() == 0 {
+				continue
+			}
+			if c > 0 && stay.len() == 1 {
+				self.class_of[stay[0] as i64] = SV_FRAIG_NONE
+				stay.truncate(0)
+			}
+			self.classes[c] = stay
+			self.group(keys)
+		}
+	}
+
+	/// Simulates the model of the small solver, and it with one input below the
+	/// pair turned over at a time; the inputs elsewhere are random. Splits the
+	/// classes by that.
+	fn learn_from_model(ref mut self, w: ref SvCongrWork) {
+		for i in 0..<self.inputs.len() {
+			self.last[self.inputs[i] as i64] = self.word()
+		}
+		let mut bit: u64 = 2
+		for i in 0..<self.cone.len() {
+			let v = self.cone[i]
+			if self.gate_of[v as i64] != SV_FRAIG_NONE {
+				continue
+			}
+			let x = if self.small.truth(2 * v) == 2 { SV_FRAIG_ONES } else { 0 }
+			self.last[v as i64] = x ^ bit
+			// Zero after the last one: the inputs left keep their value.
+			bit = bit << 1
+		}
+		let mut values = self.last.clone()
+		self.evaluate(w, values, 1)
+		self.last = values
+		self.split()
+	}
+
+	/// The gates of the circuit with a class whose first variable is another
+	/// one, or that are constant.
+	fn candidates(ref self, w: ref SvCongrWork) -> i64 {
+		let mut n = 0
+		for g in self.order {
+			let v = w.gates[g as i64].out >> 1
+			if self.first(v) != v {
+				n += 1
+			}
+		}
+		return n
+	}
+
+	/// The first variable of the class of `v`: `v` itself where it is that or in
+	/// none, `SV_FRAIG_NONE` where it is constant.
+	fn first(ref self, v: u32) -> u32 {
+		let class = self.class_of[v as i64]
+		if class == SV_FRAIG_NONE {
+			return v
+		}
+		return if class == 0 { SV_FRAIG_NONE } else { self.classes[class as i64][0] }
+	}
+}
+
+/// Word `k` of the output of `gate`.
+@inline
+fn sv_fraig_value(
+	w: ref SvCongrWork,
+	gate: SvCongrGate,
+	values: ref Vec[u64],
+	words: i64,
+	k: i64,
+) -> u64 {
+	let at = gate.from
+	let mut x = if gate.kind == SV_CONGR_AND { SV_FRAIG_ONES } else { 0 }
+	if gate.kind == SV_CONGR_ITE {
+		let c = sv_fraig_input(w, at, values, words, k)
+		let t = sv_fraig_input(w, at + 1, values, words, k)
+		let e = sv_fraig_input(w, at + 2, values, words, k)
+		x = (c & t) | ((c ^ SV_FRAIG_ONES) & e)
+	} else if gate.kind == SV_CONGR_AND {
+		for i in at..<at + gate.size {
+			x = x & sv_fraig_input(w, i, values, words, k)
+		}
+	} else {
+		for i in at..<at + gate.size {
+			x = x ^ sv_fraig_input(w, i, values, words, k)
+		}
+	}
+	return if (gate.out & 1) == 1 { x ^ SV_FRAIG_ONES } else { x }
+}
+
+/// Word `k` of the literal at `i` of the inputs.
+@inline
+fn sv_fraig_input(w: ref SvCongrWork, i: i64, values: ref Vec[u64], words: i64, k: i64) -> u64 {
+	let l = w.ins[i]
+	let x = values[sv_sat_var(l) * words + k]
+	return if (l & 1) == 1 { x ^ SV_FRAIG_ONES } else { x }
+}
+
+impl SvSat {
+	/// Merges the equal gates of the circuit the clauses spell out, at level zero
+	/// with the trail propagated, the binary clauses in their lists and no
+	/// literal with a value in a clause (`merge_units`).
+	fn fraig(ref mut self) {
+		if self.refuted || self.book.log.over() {
+			return
+		}
+		self.inproc.fraig.calls += 1
+		let nvars = self.var_count()
+		let fixed = self.trail.len()
+		let most = self.inproc_share(self.inproc.fraig.effort, self.inproc.fraig.ticks)
+		self.inproc_reserve(nvars)
+		self.subst_reserve(nvars)
+		self.fraig_equal(nvars, most)
+		if self.refuted || self.book.log.over() {
+			return
+		}
+		self.inproc.merge.begin(nvars)
+		let mut w = self.congr_extract(most)
+		w.seen = self.trail.len()
+		w.begin()
+		let mut fr = sv_fraig_circuit(w, nvars)
+		fr.begin(w)
+		self.inproc.fraig.gates += fr.order.len()
+		self.inproc.fraig.candidates += fr.candidates(w)
+		w.most = most
+		self.fraig_sweep(w, fr)
+		for id in fr.late {
+			self.book.log.delete(id)
+		}
+		self.inproc.fraig.solved += fr.small.solved
+		self.inproc.fraig.conflicts += fr.small.conflicts
+		self.inproc.fraig.ticks += w.ticks + fr.ticks + fr.small.ticks
+		if self.refuted {
+			return
+		}
+		self.inproc.fraig.units += self.trail.len() - fixed
+		self.congr_assign(w, [])
+		w.ticks = 0
+		if w.some && !self.refuted {
+			self.inproc.fraig.merged += self.congr_rewrite(w)
+			self.inproc.fraig.ticks += w.ticks
+		}
+	}
+
+	/// Merges the literals that two binary clauses make equal: no gate says so,
+	/// and the output of one that a unit left with one input would be an input.
+	fn fraig_equal(ref mut self, nvars: i64, most: i64) {
+		self.inproc.merge.begin(nvars)
+		let mut w = sv_congr_work(self.value.len(), most)
+		let mut f = sv_congr_facts(self.value.len())
+		w.seen = self.trail.len()
+		w.begin()
+		self.congr_units(w)
+		self.congr_equal(w, f)
+		if w.some && !self.refuted {
+			self.inproc.fraig.merged += self.congr_rewrite(w)
+		}
+		self.inproc.fraig.ticks += w.ticks
+		self.inproc_units()
+	}
+
+	/// Takes the gates in order.
+	fn fraig_sweep(ref mut self, mut w: SvCongrWork, mut fr: SvFraigWork) {
+		let mut f = sv_congr_facts(self.value.len())
+		for i in 0..<fr.order.len() {
+			if self.refuted || self.book.log.over()
+				|| w.ticks + fr.ticks + fr.small.ticks > w.most {
+				return
+			}
+			let g = fr.order[i]
+			self.fraig_match(w, f, g)
+			self.fraig_tire(w, fr, g)
+			self.fraig_try(w, fr, w.gates[g as i64].out >> 1)
+		}
+	}
+
+	/// Merges the output of gate `g` with what its merged inputs make it, or with
+	/// a gate before it of the same kind and inputs.
+	fn fraig_match(ref mut self, mut w: SvCongrWork, mut f: SvCongrFacts, g: u32) {
+		let out = w.gates[g as i64].out
+		let shape = self.congr_shape(w, g, out)
+		f.clear()
+		let mut other = SV_CONGR_NONE
+		if shape.kind == SV_CONGR_SAME {
+			other = w.inputs[0]
+		} else {
+			let h = w.meet(g, shape)
+			if h == SV_CONGR_NONE {
+				return
+			}
+			other = self.congr_map(w.gates[h as i64].out) ^ w.gates[h as i64].flip
+			self.congr_facts(w, f, h)
+		}
+		self.congr_facts(w, f, g)
+		let mut units: Vec[(u32, u32)] = []
+		let mut ids: Vec[u32] = []
+		if self.congr_prove_both(f, out ^ shape.flip, other, units, ids) && !self.refuted {
+			self.inproc.fraig.matched += 1
+			if ids.len() == 2 {
+				self.fraig_join(w, out ^ shape.flip, other, ids[0], ids[1])
+			}
+			for (l, id) in units {
+				self.assign_unit(l, id)
+			}
+		}
+	}
+
+	/// Marks the output of gate `g` where one of its merged inputs is marked: a
+	/// proof was given up below it.
+	fn fraig_tire(ref mut self, w: ref SvCongrWork, mut fr: SvFraigWork, g: u32) {
+		let gate = w.gates[g as i64]
+		for i in gate.from..<gate.from + gate.size {
+			let l = self.congr_map(w.ins[i])
+			if l != SV_CONGR_TRUE && l != SV_CONGR_FALSE && fr.tired[sv_sat_var(l)] {
+				fr.tired[sv_sat_var(gate.out)] = true
+			}
+		}
+	}
+
+	/// Puts `x` under `r`, which is before it; `there` is the log entry of
+	/// `-x | r`, `back` that of `x | -r`.
+	fn fraig_join(ref mut self, mut w: SvCongrWork, x: u32, r: u32, there: u32, back: u32) {
+		self.inproc.merge.into[x as i64] = r
+		self.inproc.merge.by[x as i64] = there
+		self.inproc.merge.into[(x ^ 1) as i64] = r ^ 1
+		self.inproc.merge.by[(x ^ 1) as i64] = back
+		w.some = true
+	}
+
+	/// Proves what variable `v` is merged into equal to the first of its class,
+	/// or to that of the class a model leaves it in, until one is proved or given
+	/// up. A gate that its inputs make one before it is asked again so, with what
+	/// was learned since that one was given up.
+	fn fraig_try(ref mut self, mut w: SvCongrWork, mut fr: SvFraigWork, v: u32) {
+		while !self.refuted {
+			let first = fr.first(v)
+			if first == v {
+				return
+			}
+			let x = self.congr_map(2 * v)
+			if x == SV_CONGR_TRUE || x == SV_CONGR_FALSE {
+				return
+			}
+			let mut other = SV_FRAIG_NONE
+			let answer = if first == SV_FRAIG_NONE {
+				self.fraig_constant(w, fr, if fr.phase[v as i64] { x } else { x ^ 1 })
+			} else {
+				let same = fr.phase[v as i64] == fr.phase[first as i64]
+				let r = self.congr_map(2 * first) ^ (if same { 0 } else { 1 })
+				if r == x {
+					return
+				}
+				other = r >> 1
+				self.fraig_pair(w, fr, x, r)
+			}
+			if answer == 20 {
+				self.inproc.fraig.proved += 1
+				return
+			}
+			if answer == 0 {
+				self.inproc.fraig.given_up += 1
+				fr.tired[sv_sat_var(x)] = true
+				if other != SV_FRAIG_NONE {
+					fr.tired[other as i64] = true
+				}
+				return
+			}
+			self.inproc.fraig.denied += 1
+			fr.learn_from_model(w)
+			if fr.first(v) == first {
+				self.inproc.fraig.missed += 1
+				return
+			}
+		}
+	}
+
+	/// Proves that `x`, the output of a gate, is always true: 20 where it is, 10
+	/// with a model where not, 0 where the limit ended it.
+	fn fraig_constant(ref mut self, mut w: SvCongrWork, mut fr: SvFraigWork, x: u32) -> i64 {
+		self.fraig_cone(w, fr, [x])
+		fr.small.assume(x ^ 1)
+		let answer = self.fraig_solve(w, fr, fr.tired[sv_sat_var(x)])
+		if answer == 20 {
+			let id = self.fraig_learn(fr, [x])
+			if !self.refuted {
+				self.assign_unit(x, id)
+			}
+		}
+		return answer
+	}
+
+	/// Proves `x` equal to `r`, the outputs of two gates or an input, as
+	/// `fraig_constant` does, and merges them.
+	fn fraig_pair(
+		ref mut self,
+		mut w: SvCongrWork,
+		mut fr: SvFraigWork,
+		x: u32,
+		r: u32,
+	) -> i64 {
+		self.fraig_cone(w, fr, [r, x])
+		let tired = fr.tired[sv_sat_var(x)] || fr.tired[sv_sat_var(r)]
+		let mut ids: Vec[u32] = []
+		for (a, b) in [(x, r ^ 1), (x ^ 1, r)] {
+			fr.small.assume(a)
+			fr.small.assume(b)
+			let answer = self.fraig_solve(w, fr, tired)
+			if answer != 20 {
+				fr.late.extend(ids)
+				return answer
+			}
+			ids.push(self.fraig_learn(fr, [a ^ 1, b ^ 1]))
+			if self.refuted {
+				return 20
+			}
+		}
+		self.fraig_join(w, x, r, ids[0], ids[1])
+		return 20
+	}
+
+	/// Asks the small solver, within the limits; `tired` where a proof was given
+	/// up at one of the two or below it.
+	fn fraig_solve(ref self, w: ref SvCongrWork, mut fr: SvFraigWork, tired: bool) -> i64 {
+		fr.small.limit = w.most - w.ticks - fr.ticks
+		let most = if tired { SV_FRAIG_TIRED } else { SV_FRAIG_CONFLICTS }
+		fr.small.stop = fr.small.conflicts + most
+		return fr.small.solve()
+	}
+
+	/// Logs the lemmas the last refutation of the small solver rests on, and the
+	/// clause `lits` that it says; its log entry.
+	fn fraig_learn(ref mut self, mut fr: SvFraigWork, lits: Vec[u32]) -> u32 {
+		let root = fr.small.root()
+		for c in fr.small.core(root) {
+			let lemma = fr.small.clause(c)
+			let id = self.book.log.learn(lemma, fr.small.proof(c))
+			self.stats.learned += 1
+			fr.small.logged(c, id)
+			if lemma.len() == 0 {
+				self.refuted = true
+				return id
+			}
+			fr.late.push(id)
+		}
+		let mut units: Vec[u32] = []
+		let mut hints: Vec[u32] = []
+		fr.small.hint(root, units, hints)
+		units.extend(hints)
+		self.stats.learned += 1
+		return self.book.log.learn(lits, units)
+	}
+
+	/// Has the small solver decide the variables below `roots`, and gives it the
+	/// gates there that it lacks.
+	fn fraig_cone(ref mut self, w: ref SvCongrWork, mut fr: SvFraigWork, roots: Vec[u32]) {
+		fr.pair += 1
+		fr.cone.truncate(0)
+		let mut stack = roots
+		while true {
+			let v = (stack.pop() ?? break) >> 1
+			let at = v as i64
+			if fr.below[at] == fr.pair {
+				continue
+			}
+			fr.below[at] = fr.pair
+			fr.cone.push(v)
+			let g = fr.gate_of[at]
+			if g == SV_FRAIG_NONE {
+				continue
+			}
+			let gate = w.gates[g as i64]
+			if !fr.held[at] {
+				fr.held[at] = true
+				for d in gate.defs_from..<gate.defs_to {
+					self.fraig_give(w, fr, d)
+				}
+			}
+			for i in gate.from..<gate.from + gate.size {
+				let r = self.congr_map(w.ins[i])
+				if r != SV_CONGR_TRUE && r != SV_CONGR_FALSE {
+					stack.push(r)
+				}
+			}
+		}
+		fr.ticks += 1 + fr.cone.len() / 4
+		fr.small.aim()
+		for v in fr.cone.iter().rev() {
+			fr.small.aim_at(2 * v, (fr.last[v as i64] & 1) as u32)
+		}
+	}
+
+	/// Gives the small solver clause `d` of the gates over the merged variables,
+	/// as a step of its own where that changes it.
+	fn fraig_give(ref mut self, w: ref SvCongrWork, mut fr: SvFraigWork, d: i64) {
+		let mut lits: Vec[u32] = []
+		let mut hints: Vec[u32] = []
+		for l in w.defs.clause(d) {
+			let r = self.congr_find(l)
+			let value = self.lit_value(r)
+			if value > 0 || lits.contains(r ^ 1) {
+				return
+			}
+			if value < 0 {
+				let unit = self.unit[sv_sat_var(r)] as u32
+				if !hints.contains(unit) {
+					hints.push(unit)
+				}
+			} else if !lits.contains(r) {
+				lits.push(r)
+			}
+			if r != l {
+				hints.push(self.inproc.merge.by[l as i64])
+			}
+		}
+		fr.ticks += 1
+		let mut id = w.def_ids[d]
+		if hints.len() > 0 {
+			hints.push(id)
+			id = self.book.log.learn(lits, hints)
+			self.stats.learned += 1
+			fr.late.push(id)
+		}
+		fr.small.give(lits, [], id)
+	}
+}
+
+/// A search over `q` that merges the equal gates of the circuit first.
+fn sv_fraig_test(q: ref SvQuery) -> SvSat? {
+	let mut s = sv_sat_of(q) ?? return null
+	s.inproc.elim = 0
+	s.inproc.subsume = false
+	s.inproc.fraig.effort = 1000000
+	return s
+}
+
+test "gates that name each other are put in order, one left out" {
+	// x3 = x0 & x4, x4 = x1 & x3, x5 = x3 ^ x4, x2 = x0 & x1.
+	let mut clauses: Vec[Vec[u32]] = []
+	sv_congr_test_and(clauses, 6, 0, 8)
+	sv_congr_test_and(clauses, 8, 2, 6)
+	sv_congr_test_xor(clauses, 10, 6, 8)
+	sv_congr_test_and(clauses, 4, 0, 2)
+	let q = sv_sat_test_query(6, clauses)
+	let mut s = sv_fraig_test(q) ?? return
+	s.inproc_units()
+	s.inproc_reserve(6)
+	let w = s.congr_extract(1000000)
+	let fr = sv_fraig_circuit(w, 6)
+	assert(fr.order.len() == 3)
+	assert(fr.gate_of[5] != SV_FRAIG_NONE && fr.gate_of[2] != SV_FRAIG_NONE)
+	assert((fr.gate_of[3] == SV_FRAIG_NONE) != (fr.gate_of[4] == SV_FRAIG_NONE))
+	for g in fr.order {
+		let gate = w.gates[g as i64]
+		for i in gate.from..<gate.from + gate.size {
+			assert(fr.place[sv_sat_var(w.ins[i])] < fr.place[sv_sat_var(gate.out)])
+		}
+	}
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+}
+
+test "gates along the numbering stay where one against it would close a ring" {
+	// x2 = x0 & -x1, x3 = x0 & -x2, x4 = x0 & -x3: by the same clauses
+	// x0 = x2 | x3 and x0 = x3 | x4.
+	let mut clauses: Vec[Vec[u32]] = []
+	sv_congr_test_and(clauses, 4, 0, 3)
+	sv_congr_test_and(clauses, 6, 0, 5)
+	sv_congr_test_and(clauses, 8, 0, 7)
+	let q = sv_sat_test_query(5, clauses)
+	let mut s = sv_fraig_test(q) ?? return
+	s.inproc_units()
+	s.inproc_reserve(5)
+	let w = s.congr_extract(1000000)
+	assert(w.gates.len() > 3)
+	let fr = sv_fraig_circuit(w, 5)
+	assert(fr.order.len() == 3 && fr.inputs.len() == 2)
+	assert(fr.gate_of[0] == SV_FRAIG_NONE && fr.gate_of[1] == SV_FRAIG_NONE)
+}
+
+test "one function of two builds merges, and a gate that never holds is a unit" {
+	// x5 = (x0 & x1) | (x0 & x2), x7 = x0 & (x1 | x2); x9 = x3 & x8 with
+	// x8 = -x0 & x1 is never true, for x3 needs x0.
+	let mut clauses: Vec[Vec[u32]] = [[11, 14, 20], [10, 15, 21], [18, 20, 2]]
+	sv_congr_test_and(clauses, 6, 0, 2)
+	sv_congr_test_and(clauses, 8, 0, 4)
+	sv_congr_test_and(clauses, 11, 7, 9)
+	sv_congr_test_and(clauses, 13, 3, 5)
+	sv_congr_test_and(clauses, 14, 0, 12)
+	sv_congr_test_and(clauses, 16, 1, 2)
+	sv_congr_test_and(clauses, 18, 6, 16)
+	let q = sv_sat_test_query(11, clauses)
+	let mut s = sv_fraig_test(q) ?? return
+	let answer = s.solve(1000)
+	let g = ref s.inproc.fraig
+	assert(g.gates == 7 && g.candidates == 2 && g.proved == 2)
+	assert(g.denied == 0 && g.given_up == 0 && g.merged == 1)
+	assert(answer == SvSatAnswer::Sat)
+	assert(s.inproc.gone[7] && !s.holds(18))
+	assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+}
+
+test "random queries keep their answers when their circuit is merged first" {
+	let mut sat = 0
+	let mut unsat = 0
+	let mut found = 0
+	let mut denied = 0
+	for seed in 1..<81 {
+		let mut q = sv_sat_test_random3(60, (15 + 7 * (seed % 14)) as u32, seed)
+		let mut state = seed * 7919
+		// Deep gates over few variables: many are equal, constant or nearly so,
+		// and some name each other.
+		for k in 0..<40 {
+			let mut lits: Vec[u32] = []
+			while lits.len() < 4 {
+				state = (state * 1103515245 + 12345) % 2147483648
+				let l = ((state / 65536) % (24 + 2 * k)) as u32
+				if !lits.contains(l) && !lits.contains(l ^ 1) {
+					lits.push(l)
+				}
+			}
+			let o = if seed % 4 == 0 && k % 9 == 8 { lits[0] } else { (24 + 2 * k) as u32 }
+			if k < 13 {
+				// The last of these holds for one of 16384 values of its inputs.
+				let above = if k == 0 { 104 } else { 22 + 2 * k as u32 }
+				let next = if k == 0 { 106 } else { 2 * k as u32 - 2 }
+				sv_congr_test_and(q.clauses, 24 + 2 * k as u32, above, next ^ (lits[0] & 1))
+			} else if state % 4 < 2 {
+				sv_congr_test_and(q.clauses, o, lits[1], lits[2])
+			} else if state % 4 == 2 {
+				sv_congr_test_xor(q.clauses, o, lits[1], lits[2])
+			} else {
+				sv_congr_test_ite(q.clauses, o, lits[1], lits[2], lits[3])
+			}
+		}
+		if seed % 3 == 0 {
+			q.xors.push(SvXor { vars: [0, 2, 31, 59], odd: true })
+		}
+		let mut s = sv_sat_xor_with(q, if seed % 4 < 2 { 300 } else { 0 }, 5) ?? return
+		s.inproc.fraig.effort = if seed % 10 == 0 { 20 } else { 1000000 }
+		s.inproc.congr.effort = if seed % 2 == 0 { 1000 } else { 0 }
+		s.inproc.elim = if seed % 5 == 0 { 0 } else { 2 }
+		let answer = s.solve(100000)
+		found += s.inproc.fraig.proved + s.inproc.fraig.matched
+		denied += s.inproc.fraig.denied
+		assert(s.inproc.fraig.missed == 0 && s.inproc.congr.missed == 0)
+		if answer == SvSatAnswer::Sat {
+			sat += 1
+			assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+			assert(s.xor_model_holds(q.xors))
+		} else {
+			assert(answer == SvSatAnswer::Unsat)
+			unsat += 1
+			let v = sv_check(q, s.book.log.steps)
+			assert(v.ok)
+		}
+	}
+	assert(sat > 5 && unsat > 5 && found > 40 && denied > 0)
+}

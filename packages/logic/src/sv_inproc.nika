@@ -14,7 +14,8 @@
 //   **subsumption and strengthening** (`sv_subsume.nika`), each with an
 //   allowance of its own.
 // * **Gates with equal inputs** are merged before that, and once before the
-//   search (`sv_congruence.nika`), where that is on.
+//   search (`sv_congruence.nika`), where that is on, and once before that those
+//   that simulation and small proofs find (`sv_fraig.nika`).
 // * **Equal literals** that the binary clauses show are substituted before
 //   vivification and again after sweeping (`sv_substitute.nika`), where that
 //   is on.
@@ -78,6 +79,9 @@ pub struct SvInproc {
 	merge: SvMerge,
 	/// Congruence closure: its knob, what it did (`sv_congruence.nika`).
 	pub congr: SvCongr,
+	/// The equal gates of the whole circuit: the knob, what was done
+	/// (`sv_fraig.nika`).
+	pub fraig: SvFraig,
 	/// Failed literals: its knob, what it did, what it works on
 	/// (`sv_backbone.nika`).
 	pub backbone: SvBackbone,
@@ -336,6 +340,7 @@ fn sv_inproc() -> SvInproc {
 		subst: sv_subst(),
 		merge: SvMerge { into: [], by: [], units: 0 },
 		congr: sv_congr(),
+		fraig: sv_fraig(),
 		backbone: sv_backbone(),
 		subsume: true,
 		sub_glue: 6,
@@ -468,10 +473,31 @@ impl SvSat {
 		self.inproc.propagated = self.stats.propagations
 	}
 
-	/// Merges equal gates before the search, where that is on.
+	/// Merges equal gates before the search, where that is on: those of the
+	/// whole circuit first, for elimination takes its gates away.
 	fn inproc_before(ref mut self) {
-		if self.inproc.on && !self.pb.on && self.inproc.congr.calls == 0 {
+		if !self.inproc.on || self.pb.on {
+			return
+		}
+		if self.inproc.fraig.effort > 0 && self.inproc.fraig.calls == 0 {
+			let base = self.stats.propagations
+			self.inproc_units()
+			self.fraig()
+			self.stats.propagations = base
+		}
+		if self.inproc.congr.calls == 0 && !self.refuted {
 			self.inproc_congruence()
+		}
+	}
+
+	/// Propagates, and takes the literals with a value out of the clauses.
+	fn inproc_units(ref mut self) {
+		self.inproc_settle()
+		// A clause a unit shortened may give the next one.
+		while !self.refuted && !self.book.log.over()
+			&& self.trail.len() != self.inproc.merge.units {
+			self.merge_units()
+			self.inproc_settle()
 		}
 	}
 
@@ -482,13 +508,7 @@ impl SvSat {
 			return
 		}
 		let base = self.stats.propagations
-		self.inproc_settle()
-		// A clause a unit shortened may give the next one.
-		while !self.refuted && !self.book.log.over()
-			&& self.trail.len() != self.inproc.merge.units {
-			self.merge_units()
-			self.inproc_settle()
-		}
+		self.inproc_units()
 		self.congruence()
 		self.stats.propagations = base
 	}

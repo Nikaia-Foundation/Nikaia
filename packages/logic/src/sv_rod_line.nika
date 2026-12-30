@@ -274,7 +274,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N,sweep=N,subst=N,backbone=N,congr=N,choose=N,alg=N]`
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N,sweep=N,subst=N,backbone=N,congr=N,fraig=N,choose=N,alg=N]`
 /// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
 /// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
@@ -286,8 +286,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// multiplier's miter proved by polynomials of at most `alg` monomials a gate
 /// (#4449), neither unless given or, with `choose=1`, called for by the
 /// clauses (`sv_choice.nika`, #4731), which then also say whether a short attempt
-/// with `congr`, `subst`, `backbone` and `sweep` goes first, unless one of these is
-/// given (`sv_branch.nika`), products of clauses replaced by fresh atoms within `bva` work
+/// with `congr`, `subst`, `backbone` and `sweep` goes first, unless one of these
+/// or `fraig` is given (`sv_branch.nika`), products of clauses replaced by fresh atoms within `bva` work
 /// (`SV_BVA_WORK`; `0`: none, #4447), variables eliminated between restarts unless `elim=0`,
 /// and by their gate definitions unless `elim=1` (#4435), and the local
 /// walk given `walk` per mille of the propagations (kissat's 50 unless given, `0`: none, #4496),
@@ -302,7 +302,9 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// found within `backbone` per mille (`0`, not at all, unless given; kissat's
 /// is 20, #4439), gates with equal inputs merged before the search and between
 /// restarts within `congr` per mille (`0`, not at all, unless given; kissat has no
-/// limit, 1000 comes close, #4730);
+/// limit, 1000 comes close, #4730), the equal gates of the whole circuit found by
+/// simulation and merged before that within `fraig` per mille (`0`, not at all,
+/// unless given, #6320);
 /// `keep=N` checks and drops the proof log each time it holds `N` numbers,
 /// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
@@ -367,6 +369,9 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				simplify = true
 			} else if name == "congr" {
 				set.simplify.congr = value
+				simplify = true
+			} else if name == "fraig" {
+				set.simplify.fraig = value
 				simplify = true
 			} else {
 				return f"unknown (settings {settings})"

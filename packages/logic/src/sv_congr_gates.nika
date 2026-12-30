@@ -195,13 +195,8 @@ impl SvSat {
 		self.congr_threes(w)
 		self.congr_binaries(w)
 		self.congr_ands(w)
-		self.inproc.congr.ands += w.gates.len()
-		let ands = w.gates.len()
 		self.congr_xors(w)
-		self.inproc.congr.xors += w.gates.len() - ands
-		let xors = w.gates.len()
 		self.congr_ites(w)
-		self.inproc.congr.ites += w.gates.len() - xors
 		return w
 	}
 

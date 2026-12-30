@@ -67,6 +67,10 @@ pub struct SvKitten {
 	head: i64,
 	depth: i64,
 	open: i64,
+	/// The variables a search decides, and the open ones `open` counts, are those
+	/// whose `wanted` is `aimed`: all of them until the first `aim`.
+	wanted: Vec[u32],
+	aimed: u32,
 	assumed: Vec[u32],
 	/// The clause being learned, the clauses it is resolved from, and the
 	/// variables the analysis marked.
@@ -82,6 +86,9 @@ pub struct SvKitten {
 	/// The ticks so far, and where `solve` gives up.
 	pub ticks: i64,
 	limit: i64,
+	/// The conflicts so far, and how many end `solve` (`0`: no such limit).
+	conflicts: i64,
+	stop: i64,
 	/// The calls of `solve`, and how often it was cleared.
 	pub solved: i64,
 	cleared: i64,
@@ -120,6 +127,8 @@ fn sv_kitten() -> SvKitten {
 		head: 0,
 		depth: 0,
 		open: 0,
+		wanted: [],
+		aimed: 0,
 		assumed: [],
 		made: [],
 		from: [],
@@ -129,6 +138,8 @@ fn sv_kitten() -> SvKitten {
 		status: 0,
 		ticks: 0,
 		limit: 0,
+		conflicts: 0,
+		stop: 0,
 		solved: 0,
 		cleared: 0,
 		random: sv_random(0),
@@ -145,6 +156,7 @@ impl SvKitten {
 			self.value[2 * x] = 1
 			self.value[2 * x + 1] = 1
 			self.phase[x] = 0
+			self.wanted[x] = 0
 			self.watches.truncate(2 * x, 0)
 			self.watches.truncate(2 * x + 1, 0)
 		}
@@ -161,6 +173,7 @@ impl SvKitten {
 		self.head = 0
 		self.depth = 0
 		self.open = 0
+		self.aimed = 0
 		self.empty = SV_KIT_NONE
 		self.failing = SV_KIT_NONE
 		self.status = 0
@@ -185,13 +198,16 @@ impl SvKitten {
 				self.level.push(0)
 				self.reason.push(SV_KIT_NONE)
 				self.marked.push(false)
+				self.wanted.push(0)
 				self.before.push(SV_KIT_NONE)
 				self.after.push(SV_KIT_NONE)
 				self.stamp.push(0)
 				self.watches.add()
 				self.watches.add()
 			}
-			self.open += 1
+			if self.aimed == 0 {
+				self.open += 1
+			}
 			self.enqueue(x as u32)
 			self.search = x as u32
 		}
@@ -316,17 +332,47 @@ impl SvKitten {
 		self.assumed.push(own)
 	}
 
+	/// From here on a search decides only the variables that `aim_at` names, and
+	/// its model is one of theirs: for clauses that leave the others a value
+	/// whatever these have. Called before the assumptions.
+	fn aim(ref mut self) {
+		self.again()
+		self.undo_all()
+		self.aimed += 1
+		self.open = 0
+	}
+
+	/// Has the search decide the variable of literal `l` outside, first of those
+	/// named so far, at first with the sign `sign`.
+	fn aim_at(ref mut self, l: u32, sign: u32) {
+		let own = self.literal(l) >> 1
+		let x = own as i64
+		self.phase[x] = sign
+		if self.wanted[x] != self.aimed {
+			self.wanted[x] = self.aimed
+			self.open += 1
+		}
+		self.renew(own)
+		self.search = own
+	}
+
 	/// Searches for a model of the clauses and the assumptions, from random
-	/// phases: 10 where there is one, 20 where there is none, 0 where the
-	/// ticks ran out. An answer keeps its assumptions until the next call.
+	/// phases, or those of `aim_at`: 10 where there is one, 20 where there is
+	/// none, 0 where the ticks or conflicts ran out. An answer keeps its
+	/// assumptions until the next call.
 	fn solve(ref mut self) -> i64 {
 		self.again()
 		self.undo_all()
 		self.solved += 1
-		self.draw_phases()
+		if self.aimed == 0 {
+			self.draw_phases()
+		}
 		let mut result = self.start()
 		while result == 0 {
 			let conflict = self.propagate()
+			if conflict != SV_KIT_NONE {
+				self.conflicts += 1
+			}
 			if conflict == SV_KIT_NONE {
 				result = self.decide()
 			} else if self.depth > 0 {
@@ -363,7 +409,9 @@ impl SvKitten {
 		self.phase[x] = l & 1
 		self.trail.push(l)
 		self.level[x] = self.depth
-		self.open -= 1
+		if self.wanted[x] == self.aimed {
+			self.open -= 1
+		}
 		let mut why = reason
 		if self.depth == 0 && self.size(reason) > 1 {
 			self.from.push(reason)
@@ -383,10 +431,12 @@ impl SvKitten {
 	fn unassign(ref mut self, l: u32) {
 		self.value[l as i64] = 1
 		self.value[(l ^ 1) as i64] = 1
-		self.open += 1
 		let x = l >> 1
-		if self.stamp[x as i64] > self.stamp[self.search as i64] {
-			self.search = x
+		if self.wanted[x as i64] == self.aimed {
+			self.open += 1
+			if self.stamp[x as i64] > self.stamp[self.search as i64] {
+				self.search = x
+			}
 		}
 	}
 
@@ -622,8 +672,8 @@ impl SvKitten {
 	}
 
 	/// The next assumption or decision: 0 where there is one, 10 where every
-	/// variable is assigned, 20 where an assumption is false, -1 where the
-	/// ticks ran out.
+	/// variable to decide is assigned, 20 where an assumption is false, -1 where
+	/// the ticks or conflicts ran out.
 	fn decide(ref mut self) -> i64 {
 		if self.depth == 0 {
 			self.trail.truncate(0)
@@ -647,12 +697,12 @@ impl SvKitten {
 		if self.open == 0 {
 			return 10
 		}
-		if self.ticks >= self.limit {
+		if self.ticks >= self.limit || (self.stop > 0 && self.conflicts >= self.stop) {
 			return -1
 		}
 		if decision == SV_KIT_NONE {
 			let mut x = self.search
-			while self.value[2 * x as i64] != 1 {
+			while self.value[2 * x as i64] != 1 || self.wanted[x as i64] != self.aimed {
 				x = self.before[x as i64]
 			}
 			self.search = x

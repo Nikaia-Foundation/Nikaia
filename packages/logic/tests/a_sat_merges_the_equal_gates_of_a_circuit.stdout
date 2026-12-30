@@ -1,0 +1,24 @@
+two adders, fraig=0: unsat
+  searched: true, circuits -1
+two adders, fraig=1000: unsat
+  conflicts 0, gates 282, candidates 95, by equal inputs 49, proved 46, denied 0, given up 0, constant or fixed 24, replaced 4
+two adders, a gate wrong, fraig=0: sat
+  searched: true, circuits -1
+two adders, a gate wrong, fraig=1000: sat
+  conflicts 212, gates 282, candidates 66, by equal inputs 41, proved 25, denied 0, given up 0, constant or fixed 15, replaced 55
+a gate that never holds, fraig=0: sat
+  searched: false, circuits -1
+a gate that never holds, fraig=1000: sat
+  conflicts 0, gates 4, candidates 2, by equal inputs 1, proved 1, denied 0, given up 0, constant or fixed 1, replaced 1
+a gate that never holds, and must, fraig=0: unsat
+  searched: true, circuits -1
+a gate that never holds, and must, fraig=1000: unsat
+  conflicts 4, gates 4, candidates 2, by equal inputs 1, proved 1, denied 0, given up 0, constant or fixed 1, replaced 1
+a ring of gates, fraig=0: sat
+  searched: true, circuits -1
+a ring of gates, fraig=1000: sat
+  conflicts 1, gates 3, candidates 1, by equal inputs 0, proved 1, denied 0, given up 0, constant or fixed 0, replaced 1
+a ring of gates, half of it on, fraig=0: unsat
+  searched: true, circuits -1
+a ring of gates, half of it on, fraig=1000: unsat
+  conflicts 5, gates 3, candidates 1, by equal inputs 0, proved 1, denied 0, given up 0, constant or fixed 0, replaced 1

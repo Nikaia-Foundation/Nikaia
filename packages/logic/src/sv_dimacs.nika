@@ -339,6 +339,11 @@ fn sv_dimacs_stats(s: ref SvSat) -> String {
 		out = out
 			+ f"; substitution rounds {b.rounds}, literals substituted {b.merged}, failed roots {b.failed}, units by substitution {b.units}, substitution ticks {b.ticks}"
 	}
+	if s.inproc.fraig.calls > 0 {
+		let f = ref s.inproc.fraig
+		out = out
+			+ f"; circuits {f.calls}, gates in order {f.gates}, candidates {f.candidates}, merged by equal inputs {f.matched}, proved {f.proved}, denied {f.denied}, given up {f.given_up}, not told apart {f.missed}, constant or fixed {f.units}, variables replaced {f.merged}, small solves {f.solved}, small conflicts {f.conflicts}, fraig ticks {f.ticks}"
+	}
 	if s.inproc.congr.calls > 0 {
 		let g = ref s.inproc.congr
 		out = out

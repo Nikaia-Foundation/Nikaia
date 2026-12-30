@@ -53,6 +53,7 @@ comptime SV_GATES_TICKS: i64 = 16000000
 /// ticks a step of a round may spend, and the ticks each may spend in all
 /// (`0`: no such limit).
 struct SvSimplify {
+	fraig: i64,
 	congr: i64,
 	subst: i64,
 	backbone: i64,
@@ -96,6 +97,7 @@ fn sv_search_settings() -> SvSearch {
 		vivify: SV_VIVIFY_LEARNED,
 		vivify_irr: SV_VIVIFY_GIVEN,
 		simplify: SvSimplify {
+			fraig: SV_FRAIG_EFFORT,
 			congr: SV_CONGR_EFFORT,
 			subst: SV_SUBST_EFFORT,
 			backbone: SV_BACKBONE_EFFORT,
@@ -109,6 +111,7 @@ fn sv_search_settings() -> SvSearch {
 fn sv_gates_simplify(literals: i64) -> SvSimplify {
 	let by_literals = SV_GATES_TICKS_LITERAL * literals
 	return SvSimplify {
+		fraig: SV_FRAIG_EFFORT,
 		congr: SV_GATES_CONGR,
 		subst: SV_GATES_SUBST,
 		backbone: SV_GATES_BACKBONE,
@@ -154,6 +157,7 @@ fn sv_search_solver(
 	s.inproc.subsume = set.subsume
 	s.inproc.vivify.learned = set.vivify
 	s.inproc.vivify.given = set.vivify_irr
+	s.inproc.fraig.effort = simplify.fraig
 	s.inproc.congr.effort = simplify.congr
 	s.inproc.subst.effort = simplify.subst
 	s.inproc.backbone.effort = simplify.backbone

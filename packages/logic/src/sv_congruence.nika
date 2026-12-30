@@ -501,6 +501,15 @@ impl SvSat {
 		let effort = self.inproc.congr.effort
 		let most = self.inproc_share(effort, self.inproc.congr.ticks)
 		let mut w = self.congr_extract(most)
+		for g in w.gates {
+			if g.kind == SV_CONGR_AND {
+				self.inproc.congr.ands += 1
+			} else if g.kind == SV_CONGR_XOR {
+				self.inproc.congr.xors += 1
+			} else {
+				self.inproc.congr.ites += 1
+			}
+		}
 		self.inproc.congr.ticks += w.ticks
 		w.ticks = 0
 		w.most = self.inproc_share(effort, self.inproc.congr.ticks)
@@ -631,20 +640,17 @@ impl SvSat {
 		return id as i64
 	}
 
-	/// Merges `a` and `b`, representatives or constants that the facts make
-	/// equal; whether that said anything new.
-	fn congr_merge(
+	/// Learns `-a | b` and `a | -b` from the facts: the log entries of the two to
+	/// `ids`, or, where a constant is among `a` and `b`, the unit to `units`.
+	/// False where the facts do not give one.
+	fn congr_prove_both(
 		ref mut self,
-		mut w: SvCongrWork,
 		mut f: SvCongrFacts,
 		a: u32,
 		b: u32,
+		mut units: Vec[(u32, u32)],
+		mut ids: Vec[u32],
 	) -> bool {
-		if a == b {
-			return false
-		}
-		let mut units: Vec[(u32, u32)] = []
-		let mut ids: Vec[u32] = []
 		for (x, y) in [(a ^ 1, b), (a, b ^ 1)] {
 			let lits = sv_congr_clause(x, y) ?? continue
 			let id = self.congr_prove(f, lits.clone())
@@ -661,6 +667,29 @@ impl SvSat {
 			} else {
 				ids.push(id as u32)
 			}
+		}
+		return true
+	}
+
+	/// Merges `a` and `b`, representatives or constants that the facts make
+	/// equal; whether that said anything new.
+	fn congr_merge(
+		ref mut self,
+		mut w: SvCongrWork,
+		mut f: SvCongrFacts,
+		a: u32,
+		b: u32,
+	) -> bool {
+		if a == b {
+			return false
+		}
+		let mut units: Vec[(u32, u32)] = []
+		let mut ids: Vec[u32] = []
+		if !self.congr_prove_both(f, a, b, units, ids) {
+			return false
+		}
+		if self.refuted {
+			return true
 		}
 		if ids.len() == 2 {
 			self.congr_join(w, a, b, ids[0], ids[1])

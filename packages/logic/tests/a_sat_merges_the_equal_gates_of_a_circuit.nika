@@ -1,0 +1,139 @@
+// #6320: before the search the gates a file's clauses spell out are simulated on
+// random inputs, and those with equal values proved equal one by one, from the
+// inputs up (`fraig`, per mille of a limit). Two adders of different gates merge
+// bit by bit, so that the miter is refuted without the search; with one gate
+// wrong the rest still merges and a model shows the difference. A gate that is
+// never true becomes a unit, and of gates that name each other in a ring one
+// stays plain clauses. A sat answer is printed only where the model holds in the
+// file's own clauses, an unsat one only where `sv_check` accepted the log.
+use logic
+use std::text
+
+// The clauses of `o = a & b`.
+fn both(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [f"{-o} {a} 0", f"{-o} {b} 0", f"{o} {-a} {-b} 0"]
+}
+
+// The clauses of `o = a | b`.
+fn either(o: i64, a: i64, b: i64) -> Vec[String] {
+	return both(-o, -a, -b)
+}
+
+// The clauses of `o = a ^ b`.
+fn differs(o: i64, a: i64, b: i64) -> Vec[String] {
+	return [
+		f"{-o} {a} {b} 0",
+		f"{-o} {-a} {-b} 0",
+		f"{o} {-a} {b} 0",
+		f"{o} {a} {-b} 0",
+	]
+}
+
+// Two adders of the numbers whose bits are the variables `2 * i + 1` and
+// `2 * i + 2`, and that a bit of their sums differs. The first carries where
+// both bits are set, or one of them and the carry in; the second where both are
+// set, or they differ and the carry in is set. Twelve variables a bit: the first
+// one's six, its carry last, the second one's five, its carry last, and whether
+// the sums differ. Where `wrong`, one gate of the second is an AND for an OR.
+fn adders(width: i64, wrong: bool) -> String {
+	let mut out: Vec[String] = []
+	let zero = 2 * width + 1
+	out.push(f"{-zero} 0")
+	let mut one = zero
+	let mut two = zero
+	let mut some = ""
+	for i in 0..<width {
+		let a = 2 * i + 1
+		let b = 2 * i + 2
+		let v = zero + 12 * i
+		out.extend(both(v + 1, a, b))
+		out.extend(either(v + 2, a, b))
+		out.extend(both(v + 3, v + 2, one))
+		out.extend(differs(v + 4, b, one))
+		out.extend(differs(v + 5, a, v + 4))
+		out.extend(either(v + 6, v + 1, v + 3))
+		out.extend(differs(v + 7, a, b))
+		out.extend(differs(v + 8, v + 7, two))
+		out.extend(both(v + 9, a, b))
+		out.extend(both(v + 10, v + 7, two))
+		out.extend(if wrong && i == width / 2 {
+			both(v + 11, v + 9, v + 10)
+		} else {
+			either(v + 11, v + 9, v + 10)
+		})
+		out.extend(differs(v + 12, v + 5, v + 8))
+		some = some + f"{v + 12} "
+		one = v + 6
+		two = v + 11
+	}
+	out.push(some + "0")
+	return f"p cnf {zero + 12 * width} {out.len()}\n" + out.join("\n") + "\n"
+}
+
+// The clause of `lits`.
+fn clause(lits: Vec[i64]) -> Vec[String] {
+	let mut line = ""
+	for l in lits {
+		line = line + f"{l} "
+	}
+	return [line + "0"]
+}
+
+// That `l` holds, in four clauses with the variables `x` and `y`, not in a unit.
+fn must(l: i64, x: i64, y: i64) -> Vec[Vec[String]] {
+	return [clause([l, x, y]), clause([l, x, -y]), clause([l, -x, y]), clause([l, -x, -y])]
+}
+
+// The clauses `parts` over `vars` variables, as a file.
+fn file(vars: i64, parts: Vec[Vec[String]]) -> String {
+	let mut out: Vec[String] = []
+	for part in parts {
+		out.extend(part.clone())
+	}
+	return f"p cnf {vars} {out.len()}\n" + out.join("\n") + "\n"
+}
+
+// The number after `name ` in the stats line of `line`.
+fn counted(line: String, name: String) -> i64 {
+	for piece in line.split(";") {
+		for part in piece.trim().split(", ") {
+			let figure = part.strip_prefix(name + " ") ?? continue
+			return text::parse_i64(figure) ?? -1
+		}
+	}
+	return -1
+}
+
+fn show(label: String, source: String) throws {
+	for fraig in [0, 1000] {
+		let line = logic::sv_line_stats(source, f"xor:rows=0,elim=0,fraig={fraig}", true)
+		println(f"{label}, fraig={fraig}: {line.lines().next() ?? ""}")
+		if fraig == 0 {
+			println(f"  searched: {counted(line, "conflicts") > 0}, circuits {counted(line, "circuits")}")
+			continue
+		}
+		println(f"  conflicts {counted(line, "conflicts")}, gates {counted(line, "gates in order")}, candidates {counted(line, "candidates")}, by equal inputs {counted(line, "merged by equal inputs")}, proved {counted(line, "proved")}, denied {counted(line, "denied")}, given up {counted(line, "given up")}, constant or fixed {counted(line, "constant or fixed")}, replaced {counted(line, "variables replaced")}")
+	}
+}
+
+fn main() throws {
+	show("two adders", adders(24, false))
+	show("two adders, a gate wrong", adders(24, true))
+	// 5 = 1 & 2, 6 = -1 & 3, 7 = 5 & 6 never holds, 8 = 7 | 4 is 4.
+	let constant = [both(5, 1, 2), both(6, -1, 3), both(7, 5, 6), either(8, 7, 4)]
+	let mut held = constant.clone()
+	held.push(clause([8, 1]))
+	held.push(clause([-4, -1]))
+	show("a gate that never holds", file(8, held))
+	let mut denied = constant
+	denied.extend(must(8, 9, 10))
+	denied.extend(must(-4, 9, 10))
+	show("a gate that never holds, and must", file(10, denied))
+	// 4 needs 5, 5 needs 6 and 6 needs 4.
+	let ring = [both(4, 1, 5), both(5, 2, 6), both(6, 3, 4), both(7, 4, 5), clause([7, 1])]
+	show("a ring of gates", file(7, ring))
+	let mut shut = ring
+	shut.extend(must(4, 8, 9))
+	shut.extend(must(-6, 8, 9))
+	show("a ring of gates, half of it on", file(9, shut))
+}
