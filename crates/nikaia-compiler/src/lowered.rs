@@ -3115,6 +3115,17 @@ mod prove_text_lowered {
 pub use prove_text_lowered::*;
 
 #[allow(unsafe_code)]
+mod proven_lowerings_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/proven_lowerings.rs");
+}
+#[allow(unused_imports)]
+pub use proven_lowerings_lowered::*;
+
+#[allow(unsafe_code)]
 mod prover_calls_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4372,10 +4383,13 @@ pub mod emit_state {
     pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitLent, EmitWalk, EmitCopied};
 }
 pub mod emit_stmt {}
-pub mod emit_sums {}
+pub mod emit_sums {
+    #[allow(unused_imports)]
+    pub use super::{boxes_record};
+}
 pub mod emit_tables {
     #[allow(unused_imports)]
-    pub use super::{emit_tables_borrowing_structs_beside, EmitTablesItems, emit_tables_described_maps, emit_tables_lent_elsewhere, emit_tables_package_borrowing};
+    pub use super::{emit_tables_borrowing_structs_beside, EmitTablesItems, emit_tables_declared_errors, emit_tables_bounded_types, emit_tables_described_maps, emit_tables_lent_elsewhere, emit_tables_package_borrowing};
 }
 pub mod emit_tail_adds {
     #[allow(unused_imports)]
@@ -4432,7 +4446,7 @@ pub mod fold_bound {
 }
 pub mod foreign {
     #[allow(unused_imports)]
-    pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_own_refused};
+    pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_silent_said, foreign_own_refused};
 }
 pub mod given_up {}
 pub mod grammar_decode {
@@ -4631,7 +4645,7 @@ pub mod project_lower {
 }
 pub mod project_members {
     #[allow(unused_imports)]
-    pub use super::{ProjectMembersManifest, ProjectMembersHost, project_members_program_of, ProjectMembersRefusal, ProjectMembersDependency, project_members_source_name, project_members_directories_key, project_members_packages_of, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
+    pub use super::{ProjectMembersManifest, ProjectMembersHost, project_members_program_of, ProjectMembersRefusal, ProjectMembersDependency, project_members_source_name, project_members_directories_key, project_members_packages_of, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersSilent, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
 }
 pub mod project_pins {
     #[allow(unused_imports)]
@@ -4676,6 +4690,10 @@ pub mod prove_terms {
 pub mod prove_text {
     #[allow(unused_imports)]
     pub use super::{shown};
+}
+pub mod proven_lowerings {
+    #[allow(unused_imports)]
+    pub use super::{ProvenOp, ProvenLowering, proven_ops, proven_lowering, proven_call};
 }
 pub mod prover_calls {
     #[allow(unused_imports)]
@@ -4975,6 +4993,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(project_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(proofs_answers_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(prove_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(proven_lowerings_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_cells_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5035,4 +5054,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "9d1da6c004223de54bc24a4b382f8bf16fb2edfdaa557bf21eed56546679d649";
+pub const LOWERED_DIGEST: &str = "61cc8435a9a247f5f8734c092db479b217cf6e9193f6211f3c3429b8539b0e1d";

@@ -278,10 +278,12 @@ fn check_pattern_of_its_own(
 		calls.catches_its_own = true
 		state.methods.insert(current.clone(), calls)
 		if open_set {
-			let mut held: collections::BTreeSet[String] = state.facts.opened.get(current)?.clone()
+			let mut held: collections::BTreeSet[String] = state.facts.boxed_errors.get(current)?.clone()
 				?? collections::BTreeSet()
-			held.extend(found)
-			state.facts.opened.insert(current.clone(), held)
+			for each in found {
+				held.insert(f"${each}")
+			}
+			state.facts.boxed_errors.insert(current.clone(), held)
 		}
 	}
 }

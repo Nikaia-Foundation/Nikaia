@@ -1158,6 +1158,9 @@ struct FnDecl {
 	/// #2744): the result views them, so they are lent also where text of
 	/// its own goes into the result beside them.
 	sources: Vec[i64],
+	/// Its result is written `from` something, `self` too (#5898): what it
+	/// hands back is a view, though its type does not say `ref`.
+	lends: bool,
 	/// A method that takes `ref mut self` or `mut self`: it may change its
 	/// subject.
 	changes_self: bool,
@@ -1442,6 +1445,7 @@ fn declare_rules(
 				changes_self: false,
 				makes_its_text: false,
 				sources: [],
+				lends: false,
 				target: null,
 				bounds: [],
 			},
@@ -1550,6 +1554,7 @@ fn declare_function(
 			changes_self: changes_self,
 			makes_its_text: late_makes_its_text(item, ask),
 			sources: sources,
+			lends: !ret_from.is_empty(),
 			target: written_target?.clone(),
 			bounds: bounds,
 		},
@@ -7869,18 +7874,81 @@ fn tier_struct_of(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Strin
 		Expr::Index { base, index, .. } => cut_bytes(base, index, ask, walk),
 		// **A struct a function of the program returns** (#803): its fields
 		// read through the name it is bound to are that struct's.
-		Expr::Call { func, .. } => called_struct(func, ask, walk),
+		Expr::Call { func, .. } => called_struct(func, ask, walk)
+			?? bytes_lent_by_code(expr, func, ask, walk),
 		// **A copy of one is of its struct** (#1242): `s.clone() with { … }`
 		// over a `ref S` meets `S`'s fields, as `s with { … }` does.
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let called = ask.names.resolve(method)
 			if args.len() != 0 || (called != "clone" && called != "to_owned") {
-				return null
+				return bytes_lent_by_method(receiver, called, ask, walk)
 			}
 			tier_struct_of(receiver, ask, walk)
 		}
 		else => null,
 	}
+}
+
+/// **The bytes a method of the program lends are a `Bytes`** (#5898):
+/// `input.take(n).text()` over a `take` declared `-> Bytes from self` is
+/// `Bytes::text`, a view of what `input` views, as `rest(b).text()` over a
+/// function is. A `Bytes` a method makes is none: its text would point into
+/// a value that ends here.
+fn bytes_lent_by_method(
+	receiver: ref Expr,
+	method: String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> String? {
+	let found = method_result(receiver, method, ask, walk) ?? return null
+	if !found.ty.is_view && !returned_from_something(found.owner, walk) {
+		return null
+	}
+	return lent_bytes_named(found.ty, ask)
+}
+
+/// Whether the function whose result this is writes `from` on it.
+fn returned_from_something(owner: ref TextOwner, walk: ref TierWalk) -> bool {
+	return match owner {
+		TextOwner::Returned(key) => {
+			let function = walk.declared.fns[key] ?? return false
+			function.lends
+		},
+		else => false,
+	}
+}
+
+/// **And the bytes a function-typed parameter lends** (ADR-views-v5 D14):
+/// `p(b).text()` for a `p: fn(b: Bytes) -> Bytes from b`.
+fn bytes_lent_by_code(
+	call: ref Expr,
+	func: ref Expr,
+	ask: ref TierAsk,
+	walk: ref TierWalk,
+) -> String? {
+	if lent_through_code(call, ask, walk) == null {
+		return null
+	}
+	let name = match func {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return null,
+	}
+	let local = tier_local(name, walk) ?? return null
+	let declared = local.declared ?? return null
+	return lent_bytes_of_code(declared.ty, ask)
+}
+
+/// `Bytes` where code of the type `ty` hands back `Bytes` or `ref Bytes`.
+fn lent_bytes_of_code(ty: ref Type, ask: ref TierAsk) -> String? {
+	let code = ty.code ?? return null
+	let result = code.result ?? return null
+	return lent_bytes_named(result, ask)
+}
+
+/// `Bytes` where a type is `Bytes` or `ref Bytes`, and nothing else.
+fn lent_bytes_named(ty: ref Type, ask: ref TierAsk) -> String? {
+	let named = plain_type_name(ty, ask) ?? return null
+	return if named == "Bytes" { named } else { null }
 }
 
 /// **The struct a declared list's or map's element is** (#967): `v[0]` of a

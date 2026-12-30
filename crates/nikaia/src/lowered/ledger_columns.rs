@@ -52,15 +52,18 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
                 _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types, &facts.call_edges),
             }
         }, &ledger, library, build_state::raw_sinks_are_warn(), &mut graph);
-    } } } } ::core::mem::drop(empty);
+    } } } }
     compiler::throws_record(ledger, &graph, &places);
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let facts: Vec<&compiler::CheckFacts> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match checked.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { &one.facts }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    compiler::boxes_record(ledger, library, &views, &facts);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
-    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7780| {
-        let (key, _) = __nikaia_tuple7780; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple8008| {
+        let (key, _) = __nikaia_tuple8008; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -162,8 +165,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple13428| {
-                let (p, _) = __nikaia_tuple13428;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple13656| {
+                let (p, _) = __nikaia_tuple13656;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -226,8 +229,8 @@ pub(crate) fn sharing_moves(facts: Option<&compiler::CheckFacts>) -> compiler::S
 }
 
 pub fn sharing_outside_of(units: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: &[&compiler::CheckFacts]) -> collections::BTreeSet<String> {
-    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple17284| {
-        let (parsed, known) = __nikaia_tuple17284;
+    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple17512| {
+        let (parsed, known) = __nikaia_tuple17512;
         let asked = compiler::Asked { names: &parsed.interner, own, library };
         compiler::sharing_slots(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, compiler::sharing_moves_of(known))
     }).collect::<Vec<_>>();

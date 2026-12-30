@@ -1,0 +1,27 @@
+// Known defect: A boxed optional field read through another field (`held.ty.code ?? return`) stops as an internal compiler error (#6304)
+struct Code {
+	result: Type?,
+	n: i64,
+}
+
+struct Type {
+	name: String,
+	code: Code?,
+}
+
+struct Held {
+	ty: Type,
+	at: i64,
+}
+
+fn made() -> Held {
+	let inner = Type { name: f"in", code: null }
+	return Held { ty: Type { name: f"out", code: Code { result: inner, n: 3 } }, at: 1 }
+}
+
+fn main() throws {
+	let held = made()
+	let code = held.ty.code ?? return
+	let result = code.result ?? return
+	println(f"{code.n} {result.name}")
+}

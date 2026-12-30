@@ -1911,10 +1911,15 @@ pub struct CheckFacts {
 	/// the callee, the callee's parameter, and the caller's parameter in the
 	/// type it is bound to. Where the callee weighs it, the caller does.
 	pub weighed_through: collections::BTreeMap[String, collections::BTreeSet[(String, String, String)]],
-	/// **The type parameters of an error a pattern takes out of an open set,
-	/// by function** (ADR-generic-enums-v1 D9): the error is found in its box,
-	/// whose Rust asks for a type that is shown and borrows nothing.
-	pub opened: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The generic errors thrown in code that fails through a function
+	/// value**, whose failure travels in the box (#6290), by the function
+	/// around it: `Slow[$E]`, as `thrown_types` names one; and the parameters
+	/// (`$E`) of an error a pattern takes out of such a box
+	/// (ADR-generic-enums-v1 D9).
+	pub boxed_errors: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// The calls there whose callee's errors the call binds, as `bound_edge`
+	/// writes one: what they fail with is known once the sets are.
+	pub boxed_calls: collections::BTreeMap[String, collections::BTreeSet[String]],
 	pub settle_lets: collections::BTreeMap[i64, bool],
 	pub lent_lets: collections::BTreeSet[i64],
 	pub lent_returns: collections::BTreeSet[i64],
@@ -2762,7 +2767,8 @@ impl CheckFacts {
 			settle_fns: collections::BTreeMap(),
 			weighed: collections::BTreeMap(),
 			weighed_through: collections::BTreeMap(),
-			opened: collections::BTreeMap(),
+			boxed_errors: collections::BTreeMap(),
+			boxed_calls: collections::BTreeMap(),
 			settle_lets: collections::BTreeMap(),
 			lent_lets: collections::BTreeSet(),
 			lent_returns: collections::BTreeSet(),
@@ -2834,24 +2840,7 @@ impl CheckFacts {
 	/// #1559): those a std operation in its body weighs, and those it hands
 	/// to a generic callee that weighs them, to a fixed point.
 	fn weighed_of(ref self, key: String) -> collections::BTreeSet[String] {
-		return self.handed_through(self.weighed, key)
-	}
-
-	/// **The type parameters of `key` an error in a box is opened with**
-	/// (ADR-generic-enums-v1 D9): its own patterns', and those it hands to a
-	/// generic callee whose patterns name them.
-	fn opened_of(ref self, key: String) -> collections::BTreeSet[String] {
-		return self.handed_through(self.opened, key)
-	}
-
-	/// The type parameters of `key` in `of`, and those it hands to a callee
-	/// that has its parameter there, to a fixed point.
-	fn handed_through(
-		ref self,
-		of: ref collections::BTreeMap[String, collections::BTreeSet[String]],
-		key: String,
-	) -> collections::BTreeSet[String] {
-		let mut all: collections::BTreeMap[String, collections::BTreeSet[String]] = of.clone()
+		let mut all: collections::BTreeMap[String, collections::BTreeSet[String]] = self.weighed.clone()
 		let mut changed = true
 		while changed {
 			changed = false

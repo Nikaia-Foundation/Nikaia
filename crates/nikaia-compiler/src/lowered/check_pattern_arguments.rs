@@ -183,12 +183,12 @@ pub(crate) fn check_pattern_of_its_own(state: &mut CheckState, world: &CheckWorl
         calls.catches_its_own = true;
         state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
         if open_set {
-            let mut held: collections::BTreeSet<String> = nikaia_std::index::or(match state.facts.opened.get(nikaia_std::index::as_text(&current)) {
+            let mut held: collections::BTreeSet<String> = nikaia_std::index::or(match state.facts.boxed_errors.get(nikaia_std::index::as_text(&current)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || collections::BTreeSet::new().into());
-            held.extend(found);
-            state.facts.opened.insert(nikaia_std::block::Text::from(current.to_string()), held);
+            for each in found.iter() { held.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 1 + nikaia_std::block::room(__nikaia_f0), "${}", __nikaia_f0)); }
+            state.facts.boxed_errors.insert(nikaia_std::block::Text::from(current.to_string()), held);
         }
     }
 }

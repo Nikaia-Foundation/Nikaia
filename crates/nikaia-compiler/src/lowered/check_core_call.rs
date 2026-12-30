@@ -859,6 +859,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
         check_arguments_owned_literals_bind(&state, contract, args, &mut bound);
         bindings_read_off_impls(&state, world, key, &mut bound);
         let mut __nikaia_slot_0 = None; for (parameter, ty) in match filled { Some(__nikaia_value) => __nikaia_value, None => &*__nikaia_slot_0.insert(collections::BTreeMap::new()) } { bound.entry(nikaia_std::block::Text::from(parameter.to_string())).or_insert(ty.clone()); }
+        check_arguments_thrown_literals(state, contract, args, &bound);
         let through_a_bound = state.facts.bound_calls.contains_key(&node);
         check_errors_bound(state, key, node, &bound, through_a_bound);
         given.fails_with = bound_errors(&bound_edge(key, &bound, &collections::BTreeSet::new()), &given.fails_with);

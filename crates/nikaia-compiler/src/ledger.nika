@@ -688,6 +688,8 @@ fn function_key(
 		entry.step_throws = entries(value, n)
 	} else if key == "throws_sum" {
 		entry.throws_sum = entries(value, n)
+	} else if key == "boxes" {
+		entry.boxes = entries(value, n)
 	} else if key == "resumes" {
 		entry.resumes = entries(value, n)
 	} else if key == "consumers" {

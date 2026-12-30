@@ -181,6 +181,16 @@ pub struct CheckGuarded {
 	/// **A supervisor whose children's errors cannot all be named** (ADR-351
 	/// D5, D7): of those only a fatal one arrives, and it passes every handler.
 	pub unnamed_fatal: bool,
+	/// What the guarded expression's own failure is filed under
+	/// (`check_fails_as_a_whole`), `0` where no `catch` stands around.
+	pub at: i64,
+	/// Whether it holds a failing call, and whether a second one, and what
+	/// the guarded expression itself reaches with a parameter of the function
+	/// in it (`bound_edge`): beside another failure it leaves in the box too
+	/// (#6290).
+	pub fails_once: bool,
+	pub fails_twice: bool,
+	pub whole: String,
 }
 
 impl CheckGuarded {
@@ -190,7 +200,22 @@ impl CheckGuarded {
 			unanswered: false,
 			thrown: collections::BTreeSet(),
 			unnamed_fatal: false,
+			at: 0,
+			fails_once: false,
+			fails_twice: false,
+			whole: "",
 		}
+	}
+
+	/// An empty one for a part of what `around` guards.
+	pub fn within(around: ref CheckGuarded?) -> CheckGuarded {
+		return CheckGuarded::nothing() with { at: around?.at ?? 0 }
+	}
+
+	/// What fails in a part of it fails in it, beside what already did.
+	fn fails_beside(ref mut self, once: bool, twice: bool) sync {
+		self.fails_twice = self.fails_twice || twice || (self.fails_once && once)
+		self.fails_once = self.fails_once || once
 	}
 }
 

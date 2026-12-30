@@ -4005,7 +4005,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 	let lambda_outer = check_core_flow_lambda_caught(state, true)
 	// **A guard of its own, and the enclosing one set aside** (ADR-308).
 	let enclosing: CheckGuarded? = state.flow.guarded?.clone()
-	state.flow.guarded = CheckGuarded::nothing()
+	state.flow.guarded = CheckGuarded::nothing() with { at: check_fails_as_a_whole(guarded_expr) }
 	// A `catch` inside a task's walk is a handler again (`NK2402`).
 	let probing = state.flow.task_probe
 	state.flow.task_probe = false
@@ -4033,6 +4033,12 @@ fn check_core_flow_try_catch[H: CheckHost](
 	}
 	let mut held: CheckGuarded? = state.flow.guarded?.clone()
 	state.flow.guarded = enclosing
+	// **Beside another failure the guarded call's own leaves in the box**
+	// too (#6290).
+	let reached = held?.whole?.clone() ?? ""
+	if reached != "" && (held?.fails_twice ?? false) {
+		check_errors_boxed(state, reached)
+	}
 	// What they met is the guard's outside this `catch`, as if walked there.
 	let escaped: CheckGuarded? = state.flow.escaped?.clone()
 	state.flow.escaped = escaped_outer
@@ -4060,11 +4066,10 @@ fn check_core_flow_try_catch[H: CheckHost](
 	)
 	if task_set != null {
 		let set: collections::BTreeSet[String] = task_set?.clone() ?? collections::BTreeSet()
-		held = CheckGuarded {
+		held = CheckGuarded::nothing() with {
 			fallible: set.len() > 0,
 			unanswered: set.contains("?"),
 			thrown: set,
-			unnamed_fatal: false,
 		}
 	}
 	// **A nested `catch` fails the enclosing one only by what passes it**

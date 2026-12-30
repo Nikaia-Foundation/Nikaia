@@ -2396,7 +2396,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
-    state.flow.guarded = Some(CheckGuarded::nothing());
+    state.flow.guarded = Some(CheckGuarded { at: check_fails_as_a_whole(guarded_expr), ..CheckGuarded::nothing() });
     let probing = state.flow.task_probe;
     state.flow.task_probe = false;
     let mut past: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -2428,6 +2428,11 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         None => None,
     };
     state.flow.guarded = enclosing;
+    let reached = nikaia_std::index::or(match held.as_ref().map(|__nikaia_it| __nikaia_it.whole.as_str()) {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into());
+    if reached != "" && nikaia_std::index::or(held.as_ref().map(|__nikaia_it| __nikaia_it.fails_twice), || false) { check_errors_boxed(state, &reached); }
     let escaped: Option<CheckGuarded> = match state.flow.escaped.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -2458,7 +2463,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeSet::new().into());
-        held = Some(CheckGuarded { fallible: !set.is_empty(), unanswered: set.contains("?"), thrown: set, unnamed_fatal: false });
+        held = Some(CheckGuarded { fallible: !set.is_empty(), unanswered: set.contains("?"), thrown: set, ..CheckGuarded::nothing() });
     }
     if state.flow.guarded.is_some() && check_core_flow_may_pass((held).as_ref()) { check_core_flow_no_answer(state); }
     state.flow.caught = outer;

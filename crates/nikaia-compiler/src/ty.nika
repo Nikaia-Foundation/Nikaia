@@ -2319,6 +2319,10 @@ pub struct FnContract {
 	/// `process::ProcessError` of `throws`. Empty where the Rust around it
 	/// hands out an enum of its own (`io::ReadFailed`).
 	pub throws_sum: Vec[String],
+	/// **The type parameters whose error the function puts into the box**
+	/// (#6290, `boxes = [...]`): its Rust asks `Debug + 'static` of them, and
+	/// a generic caller's of what it binds them to.
+	pub boxes: Vec[String],
 	/// **The step errors after which the walk goes on**
 	/// (ADR-loop-failure-v2 D8, `resumes = [...]`): `Type::Variant` names of a
 	/// type in `step_throws`, carried into the result's `Ty::Seq`.
@@ -2422,6 +2426,7 @@ impl FnContract {
 			streams: false,
 			step_throws: [],
 			throws_sum: [],
+			boxes: [],
 			resumes: [],
 			consumers: [],
 			requires: [],

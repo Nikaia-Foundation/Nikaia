@@ -649,8 +649,9 @@ pub fn edge_callee(edge: &str) -> String {
 pub fn bound_edge(callee: &str, bound: &collections::BTreeMap<String, Ty>, own: &collections::BTreeSet<String>) -> String {
     let mut edge: String = nikaia_std::block::Text::from(callee.to_string());
     for (name, ty) in bound.iter() {
-        if !ty.holds_unknown() {
-            let written = ty.parameterise(own).text();
+        let settled = parse(&ty.text());
+        if !settled.holds_unknown() {
+            let written = settled.parameterise(own).text();
             edge = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = edge, __nikaia_f1 = name, __nikaia_f2 = written] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}\n{}={}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         }
     }

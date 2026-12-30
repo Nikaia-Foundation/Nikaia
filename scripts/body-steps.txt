@@ -510,6 +510,8 @@ table blocked_lambdas old
 table bound_at old
 table bound_calls old
 table box_sites old
+table boxed_calls 36
+table boxed_errors 36
 table boxed_fn_values old
 table boxed_moves old
 table boxed_reads old

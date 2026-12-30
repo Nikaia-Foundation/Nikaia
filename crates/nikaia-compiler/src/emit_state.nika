@@ -159,6 +159,8 @@ pub struct EmitState {
 	pub code_cycle_graph: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 	/// The types this unit and the ones beside it declare an `impl Error` for.
 	pub declared_errors: collections::BTreeSet[String],
+	/// The types of the package with a bound on a parameter of their own.
+	pub bounded_types: collections::BTreeSet[String],
 	/// The structs without parameters and the enums of the package, by name
 	/// (`crossing_registrations`: `main` is in one file, its types in any).
 	pub crossing_candidates: collections::BTreeSet[String],

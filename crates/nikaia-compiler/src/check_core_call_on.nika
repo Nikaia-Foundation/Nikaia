@@ -1546,6 +1546,7 @@ fn check_core_call_on_failed_through(
 			guarded.unanswered = guarded.unanswered || seen.unanswered
 			guarded.unnamed_fatal = guarded.unnamed_fatal || seen.unnamed_fatal
 			guarded.thrown.extend(seen.thrown.clone())
+			guarded.fails_beside(seen.fails_once, seen.fails_twice)
 			state.flow.guarded = guarded
 		}
 	}
@@ -3430,7 +3431,7 @@ fn check_core_call_on_described[H: CheckHost](
 	let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
 	let outer_caught = state.flow.caught
 	if through.len() > 0 {
-		state.flow.guarded = CheckGuarded::nothing()
+		state.flow.guarded = CheckGuarded::within(outer_guarded)
 		state.flow.last_lambda_fails = false
 		// **A step that hands back a walk fails where the walk is taken**
 		// (ADR-loop-failure-v2 D1), not here: the lambda's failure is the walk's.
@@ -3871,6 +3872,7 @@ fn check_core_call_on_described[H: CheckHost](
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
 	check_core_call_on_weighed_through(state, key, bound)
 	if joined_set == null && check_errors_are_bound(world, key, contract) {
+		check_arguments_thrown_literals(state, contract, args, bound)
 		check_errors_bound(state, key, node, bound, true)
 		if state.flow.guarded != null {
 			let mut guarded = state.flow.guarded?.clone() ?? CheckGuarded::nothing()

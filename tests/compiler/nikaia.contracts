@@ -306,6 +306,7 @@ sync = true
 throws = ["from(rule)"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
+boxes = ["E"]
 signature = "[O, E](rule: fn() -> O sync throws, _like: E) -> O?"
 
 [fn."beside_cut"]
@@ -335,6 +336,7 @@ sync = true
 throws = ["from(rule)"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers"]
+boxes = ["K"]
 signature = "[K](rule: fn() -> i64 sync throws, like: K) -> i64"
 
 [fn."code_beside_each"]

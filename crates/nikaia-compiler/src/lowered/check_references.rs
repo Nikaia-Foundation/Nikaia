@@ -103,6 +103,17 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_reference_already(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, found: &Ty) -> bool {
+        if a_copy_by_value(found) { return false; }
+        if self.a_name_that_changes(world, expr) { return true; }
+        let as_a_whole = match found {
+            Ty::Named { name, .. } => !nikaia_std::list::contains(&vec!["String", "Vec", "Array", "Bytes"], &type_last_segment(name)),
+            _ => false,
+        };
+        as_a_whole && (self.a_lent_parameter(world, expr) || self.a_name_that_is_lent(world, expr))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_renamed_view(&self, name: &str) -> bool {
         let found = match self.binding_view(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::index::or(self.flow.read_only_views.get(&found.id).map(|__nikaia_it| __nikaia_it.whole), || false)
