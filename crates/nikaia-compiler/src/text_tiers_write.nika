@@ -77,9 +77,8 @@ fn tier_beside_texts(
 	let mut due: Vec[bool] = found.open.iter().map(fn(keys) { !keys.is_empty() }).collect()
 	for _ in 0..<16 {
 		let mut grown: collections::BTreeSet[String] = collections::BTreeSet()
-		let mut at = 0
-		for file in files {
-			if due[at] {
+		for ((file, open), now) in files.iter().zip(found.open.iter()).zip(due.iter()) {
+			if now {
 				let mut program = Program {
 					items: file.items.clone(),
 					set_aside: [],
@@ -88,24 +87,25 @@ fn tier_beside_texts(
 				tier_separate_repeated_ids(program)
 				tier_comptime_text_is_a_view(program, file.words)
 				let ask = tier_ask(file.words, file.aliases, library, methods, beside)
-				for key in tier_texts_lent(text_tiers(program, ask), found.open[at]) {
+				for key in tier_texts_lent(text_tiers(program, ask), open) {
 					if views.insert(key.clone()) {
 						grown.insert((key.rsplit("::").next() ?? continue).clone())
 					}
 				}
 			}
-			at += 1
 		}
 		if grown.is_empty() {
 			return
 		}
 		beside.texts = tier_texts_by_name(files, views)
-		at = 0
-		while at < files.len() {
-			due[at] = !found.open[at].is_empty()
-				&& grown.iter().any(fn(name) { found.asked[at].contains(name) })
-			at += 1
-		}
+		due = found
+			.open
+			.iter()
+			.zip(found.asked.iter())
+			.map(fn(pair) {
+				!pair.0.is_empty() && grown.iter().any(fn(name) { pair.1.contains(name) })
+			})
+			.collect()
 	}
 }
 

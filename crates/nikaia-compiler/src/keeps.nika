@@ -5724,7 +5724,7 @@ pub fn keeps_infer(
 	keeps_by_value(ledger, units, library)
 	keeps_lent_as_the_trait(ledger, impls_of, library)
 	keeps_copies_whole(ledger, units)
-	keeps_views_through(ledger, units)
+	keeps_views_through(ledger, units, library)
 	keeps_copies_run(ledger, units)
 	keeps_rebuilds(ledger, units)
 	keeps_lands(ledger, units)
@@ -6076,7 +6076,11 @@ fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref L
 /// is lent its receiver and whose result views nothing else. The emitter
 /// writes the lifetime of such a result by the same reading of the body
 /// (`emit_lends_own_text`, #3363); what is said here it always writes so.
-fn keeps_views_through(mut ledger: Ledger, units: ref Vec[ParsedView]) {
+/// **A function that changes its one parameter holding views** is asked too
+/// (#5899): `two(mut input: Input)` handing back `input.take(2)` is written
+/// over what `input` views (#948), as the method it calls is. Those are asked
+/// again while one more is found, since one may hand back what another reads.
+fn keeps_views_through(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref Ledger) {
 	let mut found: Vec[String] = []
 	for view in units {
 		for item in view.items {
@@ -6101,6 +6105,21 @@ fn keeps_views_through(mut ledger: Ledger, units: ref Vec[ParsedView]) {
 	for key in found {
 		let mut contract = ledger.functions[key] ?? continue
 		contract.views_through = true
+	}
+	while true {
+		let mut more: Vec[String] = []
+		for view in units {
+			for item in view.items {
+				keeps_views_through_a_parameter(view, item.node, ledger, library, more)
+			}
+		}
+		if more.is_empty() {
+			return
+		}
+		for key in more {
+			let mut contract = ledger.functions[key] ?? continue
+			contract.views_through = true
+		}
 	}
 }
 
@@ -6139,6 +6158,106 @@ fn keeps_views_through_of(
 			}
 		},
 		else => {},
+	}
+}
+
+/// Whether the function `item` hands back text of what its one `mut`
+/// parameter views, the only one the result is from. Where no other parameter
+/// may hold views, the emitter writes such a result over the lifetime of the
+/// parameter's views and never over its loan, whatever file declares its type
+/// (#948). **Beside another one that may**, `class(mut input: Input, class:
+/// ref AsciiClass)`, it does so where this says so, and this does where every
+/// value handed back is read past the parameter (`keeps_read_past`).
+fn keeps_views_through_a_parameter(
+	view: ref ParsedView,
+	item: ref Item,
+	ledger: ref Ledger,
+	library: ref Ledger,
+	mut found: Vec[String],
+) {
+	match item {
+		Item::Fn { name, args, ret_type, body, .. } => {
+			let key = view.text(name ?? return)
+			let result = ret_type ?? return
+			// Only text: a view of a place, `ref mut T`, is one of the parameter.
+			if view.text(result.name) != "String" || !result.generics.is_empty() {
+				return
+			}
+			let contract = ledger.functions.get(key) ?? return
+			let signature = contract.signature ?? return
+			if contract.views_through || contract.borrows.len() != 1 || takes_a_keep(contract) {
+				return
+			}
+			let mut through = false
+			let mut beside = false
+			let mut owner: String = ""
+			for each in args {
+				if contract.borrows.contains(view.text(each.name)) {
+					owner = view.text(each.ty.name).clone()
+					through = signature.mutable.contains(view.text(each.name))
+						&& !each.ty.is_view
+						&& !each.ty.either
+						&& !each.ty.is_nullable
+						&& keeps_a_tethered_type(view.text(each.ty.name), ledger)
+					continue
+				}
+				let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+				beside = beside || emit_may_hold_a_view(view.words, view.items, each.ty, seen)
+			}
+			if !through {
+				return
+			}
+			let param = contract.borrows[0]
+			if !beside || hb_ways_out(body).iter().all(fn(way) {
+				keeps_read_past(view, way, param, owner, ledger, library)
+			}) {
+				found.push(key)
+			}
+		},
+		else => {},
+	}
+}
+
+/// Whether `way`, a value a function hands back, is text of what its parameter
+/// `param` of the type `owner` views: a method of it or a function given it,
+/// whose own result is so (`views_through`), or `null`.
+fn keeps_read_past(
+	view: ref ParsedView,
+	way: ref Expr,
+	param: String,
+	owner: String,
+	ledger: ref Ledger,
+	library: ref Ledger,
+) -> bool {
+	return match way {
+		Expr::LitNull(_) => true,
+		Expr::MethodCall { receiver, method, .. } => {
+			let key = f"{owner}::{view.text(method)}"
+			let contract = ledger.functions[key] ?? library.functions[key] ?? return false
+			contract.views_through && keeps_names(view, receiver, param)
+		}
+		Expr::Call { func, args, .. } => {
+			let key: String = match func {
+				Expr::Variable(name, _) => view.text(name).clone(),
+				else => return false,
+			}
+			let contract = ledger.functions[key] ?? library.functions[key] ?? return false
+			let signature = contract.signature ?? return false
+			if !contract.views_through || contract.borrows.len() != 1 {
+				return false
+			}
+			let at = vc_param_index(signature, contract.borrows[0])
+			at >= 0 && at < args.len() && keeps_names(view, args[at], param)
+		}
+		else => false,
+	}
+}
+
+/// Whether `value` is the variable `name`.
+fn keeps_names(view: ref ParsedView, value: ref Expr, name: String) -> bool {
+	return match value {
+		Expr::Variable(symbol, _) => view.text(symbol) == name,
+		else => false,
 	}
 }
 

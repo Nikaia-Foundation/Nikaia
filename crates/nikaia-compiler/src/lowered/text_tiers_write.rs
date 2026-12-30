@@ -33,24 +33,18 @@ pub(crate) fn tier_beside_texts(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     let mut due: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.open.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |keys| { !keys.is_empty() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for _ in 0..16 {
         let mut grown: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut at: i64 = 0;
-        for file in files.iter() {
-            if *(&due[(at) as usize]) {
+        for ((file, open), now) in files.iter().zip(found.open.iter()).zip(due.iter().copied()) {
+            if now {
                 let mut program = Program { items: file.items.copy_owned(), set_aside: vec![], bare_ranges: vec![] };
                 tier_separate_repeated_ids(&mut program);
                 tier_comptime_text_is_a_view(&mut program, file.words);
                 let ask = tier_ask(file.words, file.aliases, library, methods, &beside);
-                for key in tier_texts_lent(&text_tiers(&program, &ask), unsafe { nikaia_std::proven::read(&found.open, (at) as usize) }) { if views.insert(nikaia_std::block::Text::from(key.to_string())) { grown.insert(nikaia_std::block::Text::from(match key.rsplit("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string())); } }
+                for key in tier_texts_lent(&text_tiers(&program, &ask), open) { if views.insert(nikaia_std::block::Text::from(key.to_string())) { grown.insert(nikaia_std::block::Text::from(match key.rsplit("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string())); } }
             }
-            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         if grown.is_empty() { return; }
         beside.texts = tier_texts_by_name(files, &views);
-        at = 0;
-        while ((at) as usize) < files.len() {
-            { let __nikaia_stored = !(*unsafe { nikaia_std::proven::read(&found.open, (at) as usize) }).is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match grown.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { (*unsafe { nikaia_std::proven::read(&found.asked, (at) as usize) }).contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }); (due)[(at) as usize] = __nikaia_stored; }
-            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        }
+        due = found.open.iter().zip(found.asked.iter()).map(|pair| { !pair.0.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match grown.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { pair.1.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }).collect::<Vec<_>>();
     }
 }
 

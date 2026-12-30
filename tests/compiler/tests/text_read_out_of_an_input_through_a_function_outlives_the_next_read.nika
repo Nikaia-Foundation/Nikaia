@@ -1,0 +1,72 @@
+// **What a function reads out of its `mut` input outlives the input's next
+// change** (`views_through`, ADR-views-v5 D5, #5899): `two(input)` hands back
+// `input.take(2)`, a piece of the source the input stands in and not of the
+// input, so the input moves on while the piece is held, as it does after the
+// method call itself.
+
+use std::text
+
+struct Input[C] {
+	text: text::Cursor,
+	state: C,
+}
+
+impl[C] Input[C] {
+	fn new(source: String, keep state: C) -> Input[C] sync {
+		return Input { text: text::Cursor(source), state: state }
+	}
+
+	fn take(mut self, n: i64) -> String sync {
+		let start = self.text.at()
+		let end = start.forward(bytes: n) ?? panic("past the end")
+		self.text.go(end)
+		return self.text.text().between(start, end)
+	}
+}
+
+fn two[C](mut input: Input[C]) -> String sync {
+	return input.take(2)
+}
+
+// A lent text beside it is not what the result is from.
+fn lead[C](mut input: Input[C], needle: String) -> String? sync {
+	if input.text.rest().starts_with(needle) {
+		return input.take(needle.bytes.len())
+	}
+	return null
+}
+
+// Nor is a list that may hold views of its own.
+fn before[C](mut input: Input[C], ends: ref Vec[String]) -> String? sync {
+	if ends.is_empty() {
+		return null
+	}
+	return input.take(ends[0].bytes.len())
+}
+
+fn last[C](mut input: Input[C], ends: ref Vec[String]) -> String? sync {
+	return before(input, ends)
+}
+
+fn pair[C](mut input: Input[C]) -> (String, String) sync {
+	let left = two(input)
+	let right = two(input)
+	return (left, right)
+}
+
+fn main() throws {
+	let mut input = Input("abcdefghij", 1)
+	let a = two(input)
+	let b = two(input)
+	let c = lead(input, "ef") ?? "none"
+	let d = lead(input, "x") ?? "none"
+	println(f"{a} {b} {c} {d}")
+	let (e, f) = pair(input)
+	println(f"{e} {f} {input.state}")
+	let mut input = Input("abcdefghij", 1)
+	let ends = ["xx", "y"]
+	let g = before(input, ends) ?? "none"
+	let h = last(input, ends) ?? "none"
+	let i = before(input, []) ?? "none"
+	println(f"{g} {h} {i} {input.state}")
+}

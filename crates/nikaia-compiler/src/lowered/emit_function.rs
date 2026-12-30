@@ -323,6 +323,10 @@ impl EmitState {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(c.borrows.copy_owned())
     }
+    pub(crate) fn emit_fn_views_through(&self, key: &str) -> bool {
+        let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        c.views_through
+    }
     pub(crate) fn emit_fn_returns(&self, key: &str) -> Option<String> {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::block::Text::from(c.returns.to_string()))
@@ -608,6 +612,9 @@ impl EmitState {
                                         own_text = emit_lends_own_text(world.words, world.items, body, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty, &mut callers);
                                     }
                                     if !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && !own_text && (lent || changed) { inner_views.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name); }
+                                } else if carrying.len() > 1 && receiver.is_none() && self.emit_fn_views_through(&key) {
+                                    let from = nikaia_std::index::or(self.emit_fn_borrows(&key), || vec![].into());
+                                    for each in args.iter() { if nikaia_std::list::contains(&from, &emit_text(world, each.name)) { inner_views.push(each.name); } }
                                 } else if carrying.len() > 1 {
                                     let mut all: Vec<winnow_grammar::Symbol> = vec![];
                                     #[allow(unused_mut)] let mut names: Vec<String> = vec![];

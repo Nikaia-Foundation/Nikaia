@@ -560,6 +560,12 @@ impl EmitState {
 		return c.borrows.clone()
 	}
 
+	/// Whether the result points only into what a parameter views.
+	fn emit_fn_views_through(ref self, key: String) -> bool {
+		let c = self.own_contracts.functions.get(key) ?? return false
+		return c.views_through
+	}
+
 	fn emit_fn_returns(ref self, key: String) -> String? {
 		let c = self.own_contracts.functions.get(key) ?? return null
 		return c.returns.clone()
@@ -1130,6 +1136,20 @@ impl EmitState {
 										&& !own_text
 										&& (lent || changed) {
 										inner_views.push(args[one].name)
+									}
+								} else if carrying.len() > 1
+									&& receiver == null
+									&& self.emit_fn_views_through(key) {
+									// **One changed parameter the result reads past
+									// beside others that hold views** (#5899): the
+									// ledger says every way out is text of what it
+									// views (`keeps_views_through`), so it is over
+									// `'a` as one alone is, and not over its loan.
+									let from = self.emit_fn_borrows(key) ?? []
+									for each in args {
+										if from.contains(emit_text(world, each.name)) {
+											inner_views.push(each.name)
+										}
 									}
 								} else if carrying.len() > 1 {
 									// **Several lent parameters that hold views**
