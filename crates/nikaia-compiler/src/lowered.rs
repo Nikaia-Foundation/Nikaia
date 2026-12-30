@@ -4248,7 +4248,7 @@ pub mod diffs {
 }
 pub mod directories {
     #[allow(unused_imports)]
-    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused, directories_is_crate, directories_crate_above};
+    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused, directories_is_crate, directories_crate_above, directories_units_gone};
 }
 pub mod dsl {
     #[allow(unused_imports)]
@@ -5023,4 +5023,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6edb7aeb3b23e3f8ac5b2c37ed96d28e9065b9f5f0eaa65eccc387712db209b6";
+pub const LOWERED_DIGEST: &str = "ae53c485f10f687ef034498219a0eabe2642e2ede33d20a6be10c08372b6dd05";

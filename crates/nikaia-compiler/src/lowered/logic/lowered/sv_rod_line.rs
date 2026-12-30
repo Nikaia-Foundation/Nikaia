@@ -156,12 +156,15 @@ pub(crate) fn sv_xor_line(source: &mut String, settings: &str, stats: bool) -> S
     let mut walk: i64 = 0;
     let mut subsume = true;
     let mut keep = SV_DIMACS_KEEP;
+    let mut cut: i64 = 75;
+    let mut vivify = SV_VIVIFY_LEARNED;
+    let mut vivify_irr = SV_VIVIFY_GIVEN;
     if settings != "" {
         for item in settings.split(',') {
             let at = match nikaia_std::text::find_first(&item, &"=") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = settings] 19 + nikaia_std::block::room(__nikaia_f0), "unknown (settings {})", __nikaia_f0) };
             let value = match text::parse_i64({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&item, __nikaia_at) } }) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = settings] 19 + nikaia_std::block::room(__nikaia_f0), "unknown (settings {})", __nikaia_f0) };
             let name = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&item, 0, __nikaia_at) } };
-            if name == "rows" { rows = value; } else if name == "budget" { budget = value; } else if name == "gather" { gather = value; } else if name == "concat" { concat = value; } else if name == "steps" { steps = value; } else if name == "minimize" { minimize = value != 0; } else if name == "sym" { sym = value; } else if name == "bva" { bva = value; } else if name == "elim" { elim = value; } else if name == "walk" { walk = value; } else if name == "subsume" { subsume = value != 0; } else if name == "keep" { keep = value; } else { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = settings] 19 + nikaia_std::block::room(__nikaia_f0), "unknown (settings {})", __nikaia_f0); }
+            if name == "rows" { rows = value; } else if name == "budget" { budget = value; } else if name == "gather" { gather = value; } else if name == "concat" { concat = value; } else if name == "steps" { steps = value; } else if name == "minimize" { minimize = value != 0; } else if name == "sym" { sym = value; } else if name == "bva" { bva = value; } else if name == "elim" { elim = value; } else if name == "walk" { walk = value; } else if name == "subsume" { subsume = value != 0; } else if name == "keep" { keep = value; } else if name == "cut" { cut = value; } else if name == "vivify" { vivify = value; } else if name == "vivify_irr" { vivify_irr = value; } else { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = settings] 19 + nikaia_std::block::room(__nikaia_f0), "unknown (settings {})", __nikaia_f0); }
         }
     }
     let mut expect: String = String::from("");
@@ -174,7 +177,7 @@ pub(crate) fn sv_xor_line(source: &mut String, settings: &str, stats: bool) -> S
         SvDimacsParsed::Failed(ref why) => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0),
     };
     *source = String::from("");
-    let out = sv_dimacs_file_line(&cnf, budget, rows, gather, concat, steps, minimize, sym, bva, elim, walk, subsume, keep, stats);
+    let out = sv_dimacs_file_line(&cnf, budget, rows, gather, concat, steps, minimize, sym, bva, elim, walk, subsume, keep, cut, vivify, vivify_irr, stats);
     if out.starts_with("sat") && expect == "unsat" || out.starts_with("unsat") && expect == "sat" { return nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expect] 37 + nikaia_std::block::room(__nikaia_f0), "wrong (answered against the stated {}) ", __nikaia_f0), out)); }
     out
 }
@@ -229,8 +232,8 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
-    let __keep_16661 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_16661) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = settings] 21 + nikaia_std::block::room(__nikaia_f0), "unknown (settings {}) 0", __nikaia_f0) };
+    let __keep_17172 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_17172) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = settings] 21 + nikaia_std::block::room(__nikaia_f0), "unknown (settings {}) 0", __nikaia_f0) };
     let run = &nl.run;
     if nl.why == "budget" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = run.work] 49, "unknown (non-linear, budget) {}", __nikaia_f0); }
     if nl.why == "overflow" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = run.work] 39, "unknown (overflow) {}", __nikaia_f0); }

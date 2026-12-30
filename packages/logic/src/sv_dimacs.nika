@@ -257,6 +257,9 @@ pub fn sv_dimacs_line_set(
 		walk,
 		subsume,
 		keep,
+		75,
+		SV_VIVIFY_LEARNED,
+		SV_VIVIFY_GIVEN,
 		stats,
 	)
 }
@@ -277,6 +280,9 @@ fn sv_dimacs_file_line(
 	walk: i64,
 	subsume: bool,
 	keep: i64,
+	cut: i64,
+	vivify: i64,
+	vivify_irr: i64,
 	stats: bool,
 ) -> String {
 	// A symmetry break and a definition are steps for the whole checker,
@@ -295,6 +301,9 @@ fn sv_dimacs_file_line(
 	s.inproc.elim = elim
 	s.inproc.subsume = subsume
 	s.walk.effort = walk
+	s.reduce_cut = cut
+	s.inproc.vivify.learned = vivify
+	s.inproc.vivify.given = vivify_irr
 	if keep > 0 && rich {
 		s.book.log.stream_rich(query, keep)
 		// Moved into the log, not copied: the file's clauses are held once.
@@ -320,6 +329,9 @@ fn sv_dimacs_file_line(
 		let g = s.gauss.stats
 		out = out
 			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.step_count()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}, shrinkable literals {a.shrinkable}, shrunken literals {a.shrunk}"
+		if a.promoted > 0 || a.in_use > 0 {
+			out = out + f"; glues lowered {a.promoted}, kept in use {a.in_use}, deleted {a.deleted}"
+		}
 		if a.breaks > 0 {
 			out = out + f"; symmetry breaks {a.breaks}"
 		}
@@ -334,6 +346,21 @@ fn sv_dimacs_file_line(
 		if s.inproc.subsumed + s.inproc.strengthened > 0 {
 			out = out
 				+ f"; clauses subsumed {s.inproc.subsumed}, strengthened {s.inproc.strengthened}, promoted {s.inproc.promoted}"
+		}
+		let viv = ref s.inproc.vivify
+		if viv.did[1].tried > 0 {
+			let d = ref viv.did[1]
+			out = out
+				+ f"; learned clauses tried by vivification {d.tried}, learned clauses vivified {d.shortened}, literals removed {d.literals}, found subsumed {d.subsumed}, found implied {d.implied}"
+		}
+		if viv.did[0].tried > 0 {
+			let d = ref viv.did[0]
+			out = out
+				+ f"; query clauses tried by vivification {d.tried}, query clauses vivified {d.shortened}, literals removed {d.literals}, found subsumed {d.subsumed}, found implied {d.implied}"
+		}
+		if viv.probes > 0 {
+			out = out
+				+ f"; vivification probes {viv.probes}, reused {viv.reused}, probe propagations {viv.propagations}"
 		}
 		if s.inproc.eliminated > 0 {
 			out = out

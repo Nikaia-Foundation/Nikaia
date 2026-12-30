@@ -97,12 +97,14 @@ pub fn trust_analyse_in(
 }
 
 /// The ledger's pass over `package`, on every core (#3112), for the
-/// checker's answer about method calls.
+/// checker's answer about method calls. It proves nothing: a proof against
+/// this `library`, which is not the program's, would take the place of the
+/// one the lowering asks for (ADR-prover-loops-v1 D16, #6242).
 fn trust_checked(
 	package: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
 ) -> Vec[Checked] {
-	let (_, checked, _) = infer_package_with(package, [], [], [], library, true, false)
+	let (_, checked, _) = infer_package_with(package, [], [], [], library, true, false, false)
 	return checked
 }
 

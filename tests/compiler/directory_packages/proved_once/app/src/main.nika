@@ -1,0 +1,8 @@
+use ahead
+use lib
+use sub
+use whole
+
+fn main() throws {
+	println(f"{lib::three()} {sub::twice(4)} {quarter(8)} {ahead::eight()} {whole::seven()}")
+}

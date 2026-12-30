@@ -1,0 +1,46 @@
+// `--locked` names the `nikaia.lock` it refuses (#5833, #6241): a `crate`
+// directory without a manifest (ADR-286 D40) has none of its own, its units
+// are in its project's.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{at}/cache")]
+	process::command("mkdir", ["-p", f"{at}/p/src/shapes"]).run()
+	let p = tmp.join("p")
+	let dir = p.path().to_text()
+	fs::write(
+		"nikaia.toml",
+		p,
+		"[package]\nname = \"moved\"\nversion = \"0.1.0\"\n\n[directories]\n\"src/shapes\" = \"crate\"\n",
+	)
+	fs::write("src/shapes/shapes.nika", p, "pub fn sides() -> i64 sync { return 4 }\n")
+	fs::write(
+		"src/main.nika",
+		p,
+		"use shapes\n\nfn main() throws {\n\tprintln(shapes::sides())\n}\n",
+	)
+
+	let built = process::command(nikaia, ["build"]).dir(dir).envs(env.clone()).run()
+	println(f"built: {built.code}")
+	let shapes = "[units.\"shapes.nika\"]\nsource = \""
+	let lock = fs::read_to_string("nikaia.lock", p)
+	println(f"recorded in the project's lock: {lock.contains(shapes)}")
+	fs::write("nikaia.lock", p, lock.replace(shapes, shapes + "0"))
+	let refused = process::command(nikaia, ["build", "--locked"]).dir(dir).envs(env).run()
+	println(f"locked, with an old record: {refused.code}")
+	println(refused.stderr.replace(dir, "P").trim())
+}

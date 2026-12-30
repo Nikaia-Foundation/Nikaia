@@ -1,0 +1,5 @@
+built: 0
+recorded in the project's lock: true
+locked, with an old record: 1
+--locked: P/nikaia.lock does not record shapes.nika as it is here.
+Run `nikaia build` without --locked to renew it, and commit `nikaia.lock`.

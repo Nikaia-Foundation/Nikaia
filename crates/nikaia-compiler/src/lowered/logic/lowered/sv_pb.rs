@@ -351,7 +351,7 @@ impl SvSat {
     }
     pub(crate) fn pb_backjump(&mut self, start: i64) {
         self.pb.epoch += 1;
-        let mut at = unsafe { nikaia_std::proven::sub::<i64>(self.pb.head, 1) };
+        let mut at = self.pb.head - 1;
         while at >= start {
             let f = (*(&self.trail[nikaia_std::index::at(at)]) ^ 1u32) as i64;
             let n = (*(&self.pb.occ[nikaia_std::index::at(f)])).len() as i64;
@@ -380,7 +380,7 @@ impl SvSat {
         for k in 0..n {
             if !*(&self.pb.learned[nikaia_std::index::at(k)]) { continue; }
             learned += 1;
-            if *unsafe { nikaia_std::proven::read(&self.pb.used, (k) as usize) } {
+            if *(&self.pb.used[nikaia_std::index::at(k)]) {
                 { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut self.pb.used, (k) as usize, __nikaia_stored) }; }
                 continue;
             }
@@ -451,7 +451,7 @@ impl SvSat {
             most.push(*unsafe { nikaia_std::proven::read(&self.pb.most, (k) as usize) });
             src.push((*unsafe { nikaia_std::proven::read(&self.pb.src, (k) as usize) }).clone());
             sign.push(*unsafe { nikaia_std::proven::read(&self.pb.sign, (k) as usize) });
-            learned_kept.push(*unsafe { nikaia_std::proven::read(&self.pb.learned, (k) as usize) });
+            learned_kept.push(*(&self.pb.learned[nikaia_std::index::at(k)]));
             glue.push(*unsafe { nikaia_std::proven::read(&self.pb.glue, (k) as usize) });
             used.push(*unsafe { nikaia_std::proven::read(&self.pb.used, (k) as usize) });
         }

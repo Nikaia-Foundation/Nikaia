@@ -1,0 +1,12 @@
+pigeonhole 6-into-5, vivify_irr=0: unsat, rounds 0, shortened 0 by 0 literals, subsumed 0, implied 0
+pigeonhole 6-into-5, vivify_irr=30: unsat, rounds 0, shortened 0 by 0 literals, subsumed 0, implied 0
+pigeonhole 6-into-5, vivify_irr=1000: unsat, rounds 0, shortened 0 by 0 literals, subsumed 0, implied 0
+pigeonhole 8-into-7, vivify_irr=0: unsat, rounds 3, shortened 0 by 0 literals, subsumed 0, implied 0
+pigeonhole 8-into-7, vivify_irr=30: unsat, rounds 4, shortened 2 by 5 literals, subsumed 0, implied 0
+pigeonhole 8-into-7, vivify_irr=1000: unsat, rounds 4, shortened 2 by 5 literals, subsumed 0, implied 0
+random 150/639 and 300 of six, seed 7, vivify_irr=0: unsat, rounds 3, shortened 0 by 0 literals, subsumed 0, implied 0
+random 150/639 and 300 of six, seed 7, vivify_irr=30: unsat, rounds 3, shortened 1 by 1 literals, subsumed 2, implied 0
+random 150/639 and 300 of six, seed 7, vivify_irr=1000: unsat, rounds 3, shortened 2 by 3 literals, subsumed 2, implied 0
+random 200/800 and 400 of six, seed 3, vivify_irr=0: unsat, rounds 8, shortened 0 by 0 literals, subsumed 0, implied 0
+random 200/800 and 400 of six, seed 3, vivify_irr=30: unsat, rounds 8, shortened 2 by 2 literals, subsumed 2, implied 0
+random 200/800 and 400 of six, seed 3, vivify_irr=1000: unsat, rounds 8, shortened 17 by 27 literals, subsumed 10, implied 0

@@ -372,11 +372,13 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
     described_into(library, described);
     let mut plain: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     let mut together: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
+    let mut places: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (from, to) in groups(packages) {
         let package = match match (&packages[nikaia_std::index::at(from)]) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        places.insert(nikaia_std::block::Text::from(package.to_string()), from);
         let module: Option<String> = Some(nikaia_std::block::Text::from(package.to_string()));
         let partners = nikaia_std::index::or(match *nikaia_std::index::get(&cycles, &package) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -401,14 +403,25 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
     let mut as_its_own: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     let mut lowered: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     for (package, own) in plain.iter() {
-        let words = nikaia_std::index::or(match *nikaia_std::index::get(&reaches, package) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || collections::BTreeSet::new().into());
         let renamed = nikaia_std::index::or(match *nikaia_std::index::get(&their_renames, package) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeMap::new().into());
+        let partners = nikaia_std::index::or(match *nikaia_std::index::get(&cycles, package) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        let at = nikaia_std::index::or(*nikaia_std::index::get(&places, package), || 0);
+        let mut words = nikaia_std::index::or(match *nikaia_std::index::get(&reaches, package) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        if inside.contains(nikaia_std::index::as_text(&package)) {
+            words.retain(|word| {
+                let ours = nikaia_std::index::or(*nikaia_std::index::get(&renamed, word), || word);
+                !inside.contains(nikaia_std::index::as_text(&ours)) || partners.contains(nikaia_std::index::as_text(&ours)) || nikaia_std::index::or(*nikaia_std::index::get(&places, ours), || 0) < at
+            });
+        }
         as_its_own.insert(nikaia_std::block::Text::from(package.to_string()), modules_reaching(package, own, &plain, &words, &renamed, inside, true));
         if inside.contains(nikaia_std::index::as_text(&package)) { lowered.insert(nikaia_std::block::Text::from(package.to_string()), modules_reaching(package, own, &plain, &words, &renamed, inside, false)); }
     }
