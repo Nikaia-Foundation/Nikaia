@@ -1,0 +1,2 @@
+Fact: Core | A `nikaia.lock` written afresh takes the newest crates and turns `scripts/ledgers.nika -- --check` red, so keep the old `[[dependencies]]` section and run that check before committing a lock (2026-12-29, 85f064a0a5)
+Fact: Core | A `WORK` line of `NIKAIA_WORK_LOG` names the file whose value is being computed, not the file being walked, so extra walks under one file can come from the tests of others (2026-12-29, 7cf3c81e2e)

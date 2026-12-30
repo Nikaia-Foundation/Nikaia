@@ -1,0 +1,2 @@
+Fact: Tests and the gate | An edit to any `tests/language/src/*.nika`, even in a comment, makes pre-push's `derived` step red until `cd tests/language && nikaia build` has rewritten `nikaia.derived` and `nikaia.lock`, which go into the same commit (2026-12-29, 7aa3607a84).
+Fact: Tests and the gate | A known defect lies one directory deeper than the test it becomes, so a test that needs the checkout's root asks `git -C HERE rev-parse --show-toplevel` with the directory of `env::current_main()` instead of counting `.parent()` calls (2026-12-29, 6564dea743).
