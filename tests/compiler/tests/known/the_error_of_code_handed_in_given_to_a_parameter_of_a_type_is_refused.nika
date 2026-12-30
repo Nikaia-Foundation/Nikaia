@@ -1,0 +1,12 @@
+// Known defect: The error of code handed in, given to a parameter of a stated type, is accepted by the checker and refused by rustc (#6319)
+fn plain(n: i64) -> i64 sync {
+	return n
+}
+
+fn tried(rule: fn() -> i64 sync throws) -> i64 sync {
+	return rule() catch { plain(error) }
+}
+
+fn main() throws {
+	println(tried(fn() { 7 }))
+}
