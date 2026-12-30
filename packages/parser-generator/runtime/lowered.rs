@@ -184,7 +184,7 @@ pub mod ascii {
 }
 pub mod basic {
     #[allow(unused_imports)]
-    pub use super::{Reached, float_end, escaped_end, any_char, none_of, any_byte, rest_text, rest_all, literal, line_ending, bool_word, eof, float_64, float_32, quoted_text, quoted_bytes};
+    pub use super::{Reached, float_end, escaped_end, any_char, none_of, any_byte, rest_text, rest_all, literal, line_ending, bool_word, eof, float_64, float_32, quoted_text, quoted_bytes, opt, peek, not, cut_err, alt, expecting, within_rule, text_until, bytes_until, quoted_char, quoted_char_bytes};
 }
 pub mod collect {
     #[allow(unused_imports)]
@@ -278,4 +278,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "70de0e95ac27f5d44e766d7f851e1572b6820e4f4d434c5d664aad7cb99b5720";
+pub const LOWERED_DIGEST: &str = "d6b5fe4b33c42e7d5eb0b188a06ebc0dfb93c189a17ffb8a41886f5c129693d3";

@@ -2955,6 +2955,7 @@ The `Send` rules that parallel code needs, decided the same way at every number 
 | `NK2737` | a `match` arm over `error` that names a type with parameters without its arguments, `Mode::Back(_)`, where the set is open because code handed in decides what arrives: nothing says which `Mode` it takes. The help writes the pattern with its brackets, with the function's own parameter where only one fits, `Mode[E]::Back(_)` ([ADR-generic-enums-v1](adr/adr-generic-enums-v1.md) D9; Part I, 7.1). |
 | `NK2738` | an impl of a trait method that says `once` before a code parameter, whose body runs that parameter more than once, in a loop, or keeps it: the parameter, and the second call, the loop or the keeping ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D6; Part I, 5.4 D). |
 | `NK2739` | `once` where it says nothing: before a parameter of a function with a body or of foreign code, before a parameter that takes no function, or beside `keep` ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D6; Part I, 5.4 D). |
+| `NK2740` | a **bug in the compiler**, not in the program: the checker of who owns what refuses what the compiler worked out for a function, before Rust is called. The message names the function and the row of its table, and asks for a report ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D8). |
 
 Every NK code the compiler emits has a reproduction test and a worked example in the relevant chapter.
 

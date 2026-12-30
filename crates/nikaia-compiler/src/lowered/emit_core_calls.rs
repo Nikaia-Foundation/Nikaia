@@ -1836,7 +1836,7 @@ impl EmitState {
                 let lent = self.emit_place_lent(world, on);
                 if !self.facts.shared_elements.is_empty() { bound = self.emit_core_share_element(world, walk, &mut lets, host, &vec![on], args, depth, flow, scope)?; }
                 if lent != "" && bound.is_empty() {
-                    let hoisted = self.emit_method_hoisted(world, host, receiver, args);
+                    let hoisted = self.emit_method_hoisted(world, host, receiver, args, self.emit_call_lends_ahead(on_node));
                     self.emit_core_bind_indices(world, walk, &mut lets, host, on, &lent, args, !hoisted.is_empty(), &mut bound, depth, flow, scope)?;
                 }
             },
@@ -2039,7 +2039,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_method_call_hoisted_plain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, receiver: Option<&Expr>, on_node: i64, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let hoisted = self.emit_method_hoisted(world, host, receiver, args);
+        let hoisted = self.emit_method_hoisted(world, host, receiver, args, self.emit_call_lends_ahead(on_node));
         if hoisted.is_empty() {
             walk.hoisted_args = None;
             self.emit_core_method_call_body(world, walk, out, host, receiver, on_node, method, args, config, depth, flow, scope)?;
@@ -2067,7 +2067,14 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_method_hoisted<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Expr>, args: &[Expr]) -> Vec<i64> {
+    pub(crate) fn emit_call_lends_ahead(&self, on_node: i64) -> bool {
+        if self.facts.mut_view_gets.contains(&on_node) { return true; }
+        let key = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
+        key == "Vec::swap" || key == "Vec::fill" || key == "Array::swap" || key == "Array::fill"
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_method_hoisted<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Expr>, args: &[Expr], ahead: bool) -> Vec<i64> {
         let lent = match receiver {
             Some(on) => self.emit_place_lent(world, on),
             None => String::from(""),
@@ -2079,7 +2086,7 @@ impl EmitState {
                 let name = nikaia_std::index::or(root_of(world.words, on), || "".into());
                 let mut j: i64 = 0;
                 for later in args.iter() {
-                    if name != "" && made_in_the_call(later) && !emit_arg_is_closure(later) && self.emit_lends_mut(world, later, &name) { last = j; }
+                    if name != "" && made_in_the_call(later) && !emit_arg_is_closure(later) && (self.emit_lends_mut(world, later, &name) || ahead && emit_mentions(world, later, &name)) { last = j; }
                     j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                 }
             },
@@ -4778,8 +4785,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple346763| {
-        let (i, word) = __nikaia_tuple346763;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple347765| {
+        let (i, word) = __nikaia_tuple347765;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }] 3 + nikaia_std::block::room(__nikaia_f0), "({},)", __nikaia_f0); }

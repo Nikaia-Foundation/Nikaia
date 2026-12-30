@@ -78,3 +78,8 @@ together with the specification section and an example test.
 * The generated root manifest of a project build is `target/nikaia/build/Cargo.toml`, written before Cargo runs, so a test can read its profile tables after `nikaia build`. (issue-3490)
 * Cargo profiles of program builds (`[profile.dev]`, per-package entries) are written by Rust `Workspace::render` in crates/orchestrator/src/project.rs; only comptime_driver.nika writes its own in Nikaia. (issue-3490)
 * A compiler `.nika` that calls a new `std` fn (a `process::` entry added to `std.contracts` and `runtime/*.nika` in the same change) needs a bootstrap round: the old binary's `lower-std` lowers the runtime first, the build then knows the fn, and a second `lower-std` lowers the compiler file; plan two cycles. (issue-2723)
+* Never edit a `.nika` under `crates/` while `lower-std` runs: it reads the files as it goes and writes a mix of the two states. (issue-6299)
+* `nikaia check` accepts programs rustc then refuses (NK1343), so try a probe with `nikaia run`. (issue-6299)
+* After a compiler change that alters what a ledger infers, run `nikaia run scripts/ledgers.nika -- --refresh` before the commit, then `--check`; its diff belongs to the commit. (issue-6300)
+* A new `CheckFacts` table or a new file that reads the tree needs its line in `scripts/body-steps.txt` naming a step, staged before pre-push, which reads what is staged. (issue-6300)
+* When a merge brings sources with a form the old binary cannot lower: join the generated `lowered/` files and the `mod` list of `lowered.rs` by hand, build once, then run `lower-std` and build until nothing changes. (issue-6300)

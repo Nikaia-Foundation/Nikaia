@@ -40,7 +40,7 @@ impl Stdout {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn whole<__NikaiaFails: nikaia_std::error::Held>(self, body: &mut impl ::core::ops::FnMut() -> Result<(), __NikaiaFails>) -> Result<(), nikaia_std::error::Entering<__NikaiaFails>> {
+    pub fn whole<__NikaiaFails: nikaia_std::error::Held>(self, body: impl ::core::ops::FnOnce() -> Result<(), __NikaiaFails>) -> Result<(), nikaia_std::error::Entering<__NikaiaFails>> {
         io::out_whole_begin();
         match body() {
             Ok(_) => {},
