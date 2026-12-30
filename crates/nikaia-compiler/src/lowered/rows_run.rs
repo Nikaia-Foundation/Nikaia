@@ -31,11 +31,26 @@ pub enum RowValue {
     Made { name: String, parts: Vec<RowPart> },
     View(i64),
     Task(i64),
+    Code { block: i64, holds: Vec<RowHeld> },
+    Declared(String),
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowValue {
     fn heap(&self) -> usize {
-        match self { Self::Nothing => 0, Self::Gone => 0, Self::Null => 0, Self::Truth(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Number(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Decimal(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Text(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Scalar(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Made { name, parts } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*parts), Self::View(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Task(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+        match self { Self::Nothing => 0, Self::Gone => 0, Self::Null => 0, Self::Truth(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Number(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Decimal(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Text(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Scalar(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Made { name, parts } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*parts), Self::View(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Task(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Code { block, holds } => nikaia_std::__nikaia_deep_size!(*block) + nikaia_std::__nikaia_deep_size!(*holds), Self::Declared(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RowHeld {
+    pub place: i64,
+    pub value: RowValue,
+    pub changes: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RowHeld {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.changes)
     }
 }
 
@@ -144,6 +159,19 @@ impl nikaia_std::block::DeepSize for RowCalled {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RowPutBack {
+    pub(crate) place: i64,
+    pub(crate) value: RowValue,
+    pub(crate) held: RowValue,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RowPutBack {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.held)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum RowReached {
     Spot(RowSpot),
     Out(RowWay),
@@ -243,6 +271,7 @@ pub(crate) struct RowsRun {
     pub(crate) tasks: Vec<RowTask>,
     pub(crate) taking: Vec<(i64, RowSpot)>,
     pub(crate) caught: RowValue,
+    pub(crate) handed: Vec<RowValue>,
     pub(crate) said: Vec<String>,
     pub(crate) ended: Vec<i64>,
     pub(crate) steps: i64,
@@ -250,12 +279,12 @@ pub(crate) struct RowsRun {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowsRun {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.tasks) + nikaia_std::__nikaia_deep_size!(self.taking) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.steps)
+        nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.tasks) + nikaia_std::__nikaia_deep_size!(self.taking) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.steps)
     }
 }
 
 pub fn rows_run<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, root: i64, given: &[(i64, RowValue)], how: RowsTry) -> Result<RowsRan, __NikaiaThrows_RowsFault__RowsStuck> {
-    let mut run = RowsRun { how, places: collections::BTreeMap::new(), views: vec![], tasks: vec![], taking: vec![], caught: RowValue::Nothing, said: vec![], ended: vec![], steps: 0 };
+    let mut run = RowsRun { how, places: collections::BTreeMap::new(), views: vec![], tasks: vec![], taking: vec![], caught: RowValue::Nothing, handed: vec![], said: vec![], ended: vec![], steps: 0 };
     for (place, value) in given.iter() {
         let place = *place;
         run.places.insert(place, value.clone());
@@ -348,6 +377,14 @@ impl RowsRun {
             RowForm::Truth => { return Ok(RowWay::On(RowValue::Truth(text == "true"))); },
             RowForm::Null => { return Ok(RowWay::On(RowValue::Null)); },
             RowForm::Caught => { return Ok(RowWay::On(self.caught.clone())); },
+            RowForm::Given => {
+                let given = match self.handed.get::<usize>(nikaia_std::count::of(nikaia_std::index::or(text::parse_i64(&text), || -1))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                return Ok(RowWay::On(match given { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"make").into()) }));
+            },
+            RowForm::Code => { return Ok(self.lambda(body, n)?); },
             _ => { },
         }
         let mut parts: Vec<RowPart> = vec![];
@@ -364,12 +401,43 @@ impl RowsRun {
         }
         Ok(RowWay::On(RowValue::Made { name: text, parts }))
     }
+    pub(crate) fn lambda<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64) -> Result<RowWay, __NikaiaThrows_RowsFault__RowsStuck> {
+        let __nikaia_held_0 = rows_run_parts(body, n)?;
+        let block = match __nikaia_held_0.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"lambda").into()) };
+        let taken = match body.cells.filled_in.at(n) {
+            None => return Err(nikaia_std::error::throwing(RowsStuck::Open { row: n, cell: RowCell::FilledIn }, &"lambda").into()),
+            Some((taken, _)) => taken,
+        };
+        let mut holds: Vec<RowHeld> = vec![];
+        for part in rows_run_parts(body, taken)? {
+            let value = match self.run(body, part)? {
+                RowWay::On(value) => value,
+                way => return Ok(way),
+            };
+            let changes = match body.cells.how.at(part) {
+                None => false,
+                Some((RowHow::Change, _)) => true,
+                _ => false,
+            };
+            holds.push(RowHeld { place: rows_place(body, part)?, value, changes });
+        }
+        Ok(RowWay::On(RowValue::Code { block, holds }))
+    }
     pub(crate) fn use_place<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64) -> Result<RowWay, __NikaiaThrows_RowsFault__RowsStuck> {
+        if rows_form(body, n)? == RowForm::Plain {
+            match body.cells.name.at(n) {
+                None => { },
+                Some((RowMeans::Declared(path), _)) => { return Ok(RowWay::On(RowValue::Declared(nikaia_std::block::Text::from(body.texts.text(path)?.to_string())))); },
+                _ => { },
+            }
+        }
         let spot = match self.reach(body, n)? {
             RowReached::Spot(spot) => spot,
             RowReached::Out(way) => return Ok(way),
         };
-        let spot = self.real(n, &spot)?;
+        Ok(self.used(body, n, self.real(n, &spot)?)?)
+    }
+    pub(crate) fn used<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64, spot: RowSpot) -> Result<RowWay, __NikaiaThrows_RowsFault__RowsStuck> {
         let there = match self.held(n, &spot)? {
             None => return Ok(RowWay::Stop(String::from("the index is outside the list"))),
             Some(there) => there,
@@ -377,7 +445,7 @@ impl RowsRun {
         let how = match body.cells.how.at(n) {
             None => {
                 if !self.how.owners { return Ok(RowWay::On(there)); }
-                return Err(nikaia_std::error::throwing(RowsStuck::Open { row: n, cell: RowCell::How }, &"use_place").into())
+                return Err(nikaia_std::error::throwing(RowsStuck::Open { row: n, cell: RowCell::How }, &"used").into())
             },
             Some((how, _)) => how,
         };
@@ -387,6 +455,16 @@ impl RowsRun {
             RowHow::Copy => return Ok(RowWay::On(there)),
             RowHow::Move => {
                 self.store(n, &spot, RowValue::Gone)?;
+                match rows_base(body, n)? {
+                    None => { },
+                    Some(place) => { match nikaia_std::index::or(match self.places.get(&place) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || RowValue::Nothing) {
+                        RowValue::View(view) => { self.renew(view); },
+                        _ => { },
+                    }; },
+                }
                 return Ok(RowWay::On(there));
             },
             RowHow::Look => return Ok(RowWay::On(self.look(&there, spot))),
@@ -534,11 +612,12 @@ impl RowsRun {
             RowsGiven::All(given) => given,
             RowsGiven::Out(way) => return Ok(way),
         };
-        let called = self.callee(n, &rows_callee(body, n)?, &given)?;
+        let called = self.callee(body, n, &rows_callee(body, n)?, &given)?;
         Ok(self.called(body, n, &given, &called)?)
     }
     pub(crate) fn given<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64) -> Result<RowsGiven, __NikaiaThrows_RowsFault__RowsStuck> {
         let mut given: Vec<RowGiven> = vec![];
+        let mut named: collections::BTreeMap<String, RowGiven> = collections::BTreeMap::new();
         for part in rows_given_parts(body, n)? {
             let value = match self.run(body, part)? {
                 RowWay::On(value) => value,
@@ -549,12 +628,16 @@ impl RowsRun {
                 Some((RowHow::Change, _)) => self.spot_of(&value),
                 _ => None,
             };
-            given.push(RowGiven { value, changes });
+            let part_given = RowGiven { value, changes };
+            if rows_form(body, part)? == RowForm::Part { named.insert(rows_word(body, part)?, part_given); } else { given.push(part_given); }
         }
+        given.reserve(named.iter().size_hint().0); for (_, part) in named.iter() { given.push(part.clone()); }
         Ok(RowsGiven::All(given))
     }
-    pub(crate) fn callee(&mut self, n: i64, callee: &str, given: &[RowGiven]) -> Result<RowCalled, nikaia_std::error::Thrown<RowsStuck>> {
+    pub(crate) fn callee<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64, callee: &str, given: &[RowGiven]) -> Result<RowCalled, __NikaiaThrows_RowsFault__RowsStuck> {
         if callee == "next" { return Ok(self.next(n, given)?); }
+        if callee == "()" { return Ok(self.value_called(body, n, given)?); }
+        if callee == "each" { return Ok(self.each(body, n, given)?); }
         let mut args: Vec<RowValue> = vec![];
         args.reserve(given.iter().size_hint().0); for part in given.iter() { args.push(self.seen(n, part.value.clone())?); }
         let called = rows_call(callee, &args)?;
@@ -568,11 +651,140 @@ impl RowsRun {
             }
         }
         if callee == "itself" {
-            let first = match given.get(0) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"callee")) };
+            let first = match given.get(0) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"callee").into()) };
             return Ok(RowCalled { value: first.value.clone(), fails: false, stops: None, changed: vec![], said: None });
         }
         Ok(called)
     }
+    pub(crate) fn value_called<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64, given: &[RowGiven]) -> Result<RowCalled, __NikaiaThrows_RowsFault__RowsStuck> {
+        if body.cells.name.at(n).is_some() {
+            let spot = RowSpot { place: rows_place(body, n)?, steps: vec![] };
+            let once = match body.cells.how.at(n) {
+                None => false,
+                Some((RowHow::Move, _)) => true,
+                _ => false,
+            };
+            match self.used(body, n, spot)? {
+                RowWay::On(ref what) => { return Ok(self.code(body, n, what, given, once)?); },
+                _ => { return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"value_called").into()); },
+            }
+        }
+        let what = match given.get(0) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"value_called").into()) };
+        let mut rest: Vec<RowGiven> = vec![];
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+            if at > 0 { rest.push(part.clone()); }
+        } } } }
+        Ok(self.code(body, n, &what.value.clone(), &rest, true)?)
+    }
+    pub(crate) fn each<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64, given: &[RowGiven]) -> Result<RowCalled, __NikaiaThrows_RowsFault__RowsStuck> {
+        let mut called = rows_called(RowValue::Nothing);
+        let what = match match given.get(1).map(|__nikaia_it| &__nikaia_it.value) {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"each").into()) };
+        let list = match match given.get(0).map(|__nikaia_it| &__nikaia_it.value) {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"each").into()) };
+        match self.seen(n, list)? {
+            RowValue::Made { ref parts, .. } => {
+                for part in parts.iter() {
+                    let element = RowGiven { value: part.value.clone(), changes: None };
+                    called = self.code(body, n, &what.clone(), &vec![element], false)?;
+                    if called.fails || called.stops.is_some() { return Ok(called); }
+                }
+            },
+            _ => { return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: n, wants: String::from("a list") }, &"each").into()); },
+        } ::core::mem::drop(called);
+        Ok(rows_called(RowValue::Nothing))
+    }
+    pub(crate) fn code<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64, what: &RowValue, given: &[RowGiven], once: bool) -> Result<RowCalled, __NikaiaThrows_RowsFault__RowsStuck> {
+        match what {
+            RowValue::View(view) => {
+                let view = *view;
+                let there = match self.held(n, &self.view(n, view)?)? { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"code").into()) };
+                return Ok(self.code(body, n, &there, &given, false)?);
+            },
+            RowValue::Declared(name) => return Ok(self.callee(body, n, name, &given)?),
+            RowValue::Code { block, holds } => { let block = *block; return Ok(self.code_run(body, n, block, holds, &given, once)?) },
+            _ => return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: n, wants: String::from("a function to call") }, &"code").into()),
+        }
+    }
+    #[inline(always)]
+    pub(crate) fn code_run<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64, block: i64, holds: &[RowHeld], given: &[RowGiven], once: bool) -> Result<RowCalled, __NikaiaThrows_RowsFault__RowsStuck> {
+        let mut around: Vec<RowPutBack> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        around.reserve_in(holds.iter().size_hint().0, nikaia_std::block::place::Block); for held in holds.iter() {
+            if self.borrows(n, held)? { continue; }
+            around.push_in(RowPutBack { place: held.place, value: nikaia_std::index::or(match self.places.get(&held.place) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || RowValue::Gone), held: held.value.clone() }, nikaia_std::block::place::Block);
+            self.places.insert(held.place, held.value.clone());
+        }
+        let mut args: Vec<RowValue> = vec![];
+        for part in given.iter() {
+            match &part.changes {
+                None => { args.push(part.value.clone()); },
+                Some(spot) => {
+                    self.seen(n, part.value.clone())?;
+                    args.push(match self.held(n, spot)? { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"code_run").into()) });
+                },
+            }
+        }
+        let handed = self.handed.copy_owned();
+        let caught = self.caught.clone();
+        let taking = self.taking.copy_owned();
+        self.handed = args;
+        self.taking.clear();
+        let way = self.run(body, block)?;
+        self.handed = handed;
+        self.caught = caught;
+        self.taking = taking;
+        let mut called = match way {
+            RowWay::On(value) => rows_called(value),
+            RowWay::Return(value) => rows_called(value),
+            RowWay::Throw(error) => RowCalled { fails: true, ..rows_called(error) },
+            RowWay::Stop(why) => RowCalled { stops: Some(why), ..rows_called(RowValue::Nothing) },
+            _ => return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: block, wants: String::from("a loop to leave") }, &"code_run").into()),
+        };
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+            if part.changes.is_some() {
+                let place = rows_place_given(body, block, at)?;
+                called.changed.push(nikaia_std::index::or(self.places.remove(&place), || RowValue::Gone));
+            }
+        } } } }
+        for held in holds.iter() {
+            match &held.value {
+                RowValue::View(view) if held.changes => { let view = *view; self.renew(view); },
+                RowValue::View(view) => {
+                    let view = *view;
+                    self.view(n, view)?;
+                },
+                _ => { },
+            }
+        }
+        for back in around {
+            let left = nikaia_std::index::or(match self.places.get(&back.place) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || RowValue::Gone);
+            if self.how.owners {
+                if !once && left != back.held { return Err(nikaia_std::error::throwing(RowsStuck::Gone { row: n, place: back.place }, &"code_run").into()); }
+                if once && rows_has_own(&left) { self.ended.push(back.place); }
+            } ::core::mem::drop(left);
+            self.places.insert(back.place, back.value.clone());
+        }
+        Ok(called)
+    }
+    pub(crate) fn borrows(&self, n: i64, held: &RowHeld) -> Result<bool, nikaia_std::error::Thrown<RowsStuck>> {
+        Ok(match &held.value {
+            RowValue::View(view) => { let view = *view; self.view(n, view)?.place == held.place },
+            _ => false,
+        })
+    }
+    pub(crate) fn renew(&mut self, view: i64) { if view >= 0 && view < self.views.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut self.views, (view) as usize) }).alive = true; } }
     pub(crate) fn next(&mut self, n: i64, given: &[RowGiven]) -> Result<RowCalled, nikaia_std::error::Thrown<RowsStuck>> {
         let spot = match match given.get(0).and_then(|__nikaia_it| __nikaia_it.changes.as_ref()) {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -730,8 +942,8 @@ impl RowsRun {
     #[inline(always)]
     pub(crate) fn turns<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64) -> Result<RowWay, __NikaiaThrows_RowsFault__RowsStuck> {
         let label = rows_word(body, n)?;
-        let __nikaia_held_0 = rows_run_parts(body, n)?;
-        let block = match __nikaia_held_0.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"turns").into()) };
+        let __nikaia_held_1 = rows_run_parts(body, n)?;
+        let block = match __nikaia_held_1.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"turns").into()) };
         loop {
             self.turn(n, (body.cells.at_turn.at(n)).as_ref())?;
             match self.run(body, block)? {
@@ -789,7 +1001,7 @@ impl RowsRun {
         };
         let callee = rows_callee(body, n)?;
         let mut ran: Option<RowCalled> = None;
-        if !self.how.late { ran = Some(self.callee(n, &callee, &given)?); }
+        if !self.how.late { ran = Some(self.callee(body, n, &callee, &given)?); }
         let mut kept: Vec<RowGiven> = vec![];
         for part in given.iter() {
             match &part.changes {
@@ -805,8 +1017,8 @@ impl RowsRun {
         Ok(RowWay::On(RowValue::Task(unsafe { nikaia_std::proven::sub::<i64>(self.tasks.len() as i64, 1) })))
     }
     pub(crate) fn wait<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64) -> Result<RowWay, __NikaiaThrows_RowsFault__RowsStuck> {
-        let __nikaia_held_1 = rows_run_parts(body, n)?;
-        let part = match __nikaia_held_1.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"wait").into()) };
+        let __nikaia_held_2 = rows_run_parts(body, n)?;
+        let part = match __nikaia_held_2.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"wait").into()) };
         let task = match self.run(body, part)? {
             RowWay::On(RowValue::Task(task)) => match self.tasks.get::<usize>(nikaia_std::count::of(task)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: n }, &"wait").into()) },
             RowWay::On(_) => return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: n, wants: String::from("a task") }, &"wait").into()),
@@ -818,7 +1030,7 @@ impl RowsRun {
             None => None,
         };
         let callee = nikaia_std::block::Text::from(task.callee.to_string());
-        let called = match ran { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => self.callee(n, &callee, &given)? };
+        let called = match ran { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => self.callee(body, n, &callee, &given)? };
         Ok(self.called(body, n, &given, &called)?)
     }
     #[inline(always)]
@@ -987,8 +1199,32 @@ pub(crate) fn rows_has_own(value: &RowValue) -> bool {
         RowValue::Text(_) => true,
         RowValue::Task(_) => true,
         RowValue::Made { parts, .. } => parts.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { rows_has_own(&part.value) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        RowValue::Code { holds, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match holds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |held| { rows_has_own(&held.value) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => false,
     }
+}
+
+pub(crate) fn rows_called(value: RowValue) -> RowCalled { RowCalled { value, fails: false, stops: None, changed: vec![], said: None } }
+
+pub(crate) fn rows_base<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n: i64) -> Result<Option<i64>, __NikaiaThrows_RowsFault__RowsStuck> {
+    let mut at = n;
+    while rows_form(body, at)? == RowForm::Field || rows_form(body, at)? == RowForm::Index {
+        let __nikaia_held_3 = rows_run_parts(body, at)?;
+        at = match __nikaia_held_3.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
+    }
+    let row = body.rows.row(at)?;
+    if at == n || row.kind != RowKind::Use || row.text.is_some() { return Ok(None); }
+    Ok(Some(rows_place(body, at)?))
+}
+
+#[inline(always)]
+pub(crate) fn rows_place_given<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, block: i64, at: i64) -> Result<i64, __NikaiaThrows_RowsFault__RowsStuck> {
+    for set in rows_run_parts(body, block)? {
+        let __nikaia_held_4 = rows_run_parts(body, set)?;
+        let value = match __nikaia_held_4.last().copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if rows_form(body, value)? == RowForm::Given && rows_word(body, value)? == nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 20, "{}", __nikaia_f0) { return Ok(rows_place(body, set)?); }
+    }
+    return Err(nikaia_std::error::throwing(RowsStuck::NoSuchPart { row: block }, &"rows_place_given").into())
 }
 
 pub(crate) fn rows_form<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n: i64) -> Result<RowForm, nikaia_std::error::Thrown<RowsFault>> {
@@ -1107,6 +1343,12 @@ pub(crate) fn rows_call(callee: &str, args: &[RowValue]) -> Result<RowCalled, ni
             called.value = match (a, b) {
                 (RowValue::Made { ref name, .. }, RowValue::Text(ref wants)) => RowValue::Truth(*name == *wants),
                 _ => RowValue::Truth(false),
+            };
+        },
+        "f64" => {
+            called.value = match a {
+                RowValue::Number(number) => RowValue::Decimal(number as f64),
+                _ => return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: 0, wants: String::from("a whole number") }, &"rows_call")),
             };
         },
         "there" => { called.value = RowValue::Truth(a != RowValue::Null); },
@@ -1228,6 +1470,8 @@ pub fn rows_value_text(value: &RowValue) -> String {
         },
         RowValue::View(view) => { let view = *view; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view] 25, "view {}", __nikaia_f0) },
         RowValue::Task(task) => { let task = *task; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = task] 25, "task {}", __nikaia_f0) },
+        RowValue::Code { .. } => String::from("a lambda"),
+        RowValue::Declared(name) => nikaia_std::block::Text::from(name.to_string()),
     }
 }
 
@@ -1254,6 +1498,11 @@ pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<R
             match ::core::convert::AsRef::<str>::as_ref(&key) {
                 "t" => { name = Some(u32::try_from(body.texts.number(value)).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); },
                 "p" => { parts = nikaia_std::index::or(text::parse_i64(value), || 0); },
+                "x" if value.starts_with('@') => {
+                    let path = body.texts.number(value.trim_start_matches('@'));
+                    named = Some(u32::try_from(path).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+                    body.cells.name.fill(n, RowMeans::Declared(path), 0)?;
+                },
                 "x" => {
                     let place = body.texts.number(value);
                     if !value.starts_with(|c: scalar| { c.is_ascii_digit() }) { named = Some(u32::try_from(place).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
@@ -1283,7 +1532,7 @@ pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<R
             let (construct, which) = nikaia_std::index::or(first.split_once('/'), || (::core::convert::AsRef::<str>::as_ref(&*first), "0"));
             let entry = construct_planned(nikaia_std::block::Text::from(construct.to_string()), nikaia_std::index::or(text::parse_i64(which), || 0))?;
             rows_as_entry(&body, n, &entry)?;
-            if entry.writes.kind == RowKind::Use { name = nikaia_std::index::or_maybe(name, || named); }
+            if entry.writes.kind == RowKind::Use || entry.writes.kind == RowKind::Call { name = nikaia_std::index::or_maybe(name, || named); }
             body.rows.write(&entry.writes, u32::try_from(parts).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), name, at)?;
             continue;
         }
@@ -1308,7 +1557,7 @@ pub(crate) fn rows_kind_of(word: &str) -> Result<RowKind, nikaia_std::error::Thr
 
 #[inline(always)]
 pub(crate) fn rows_form_of(word: &str) -> Result<RowForm, nikaia_std::error::Thrown<RowsStuck>> {
-    for form in [RowForm::Plain, RowForm::Number, RowForm::Decimal, RowForm::Text, RowForm::Scalar, RowForm::Truth, RowForm::Null, RowForm::Caught, RowForm::Field, RowForm::Index, RowForm::Type, RowForm::New, RowForm::Changing, RowForm::Fixed, RowForm::Gives, RowForm::Part, RowForm::Pattern, RowForm::Failure, RowForm::Either, RowForm::Tests, RowForm::Break, RowForm::Continue, RowForm::Return, RowForm::Throw] { if form.word() == word { return Ok(form); } }
+    for form in [RowForm::Plain, RowForm::Number, RowForm::Decimal, RowForm::Text, RowForm::Scalar, RowForm::Truth, RowForm::Null, RowForm::Caught, RowForm::Given, RowForm::Code, RowForm::Field, RowForm::Index, RowForm::Type, RowForm::New, RowForm::Changing, RowForm::Fixed, RowForm::Gives, RowForm::Part, RowForm::Pattern, RowForm::Failure, RowForm::Either, RowForm::Tests, RowForm::Unsafe, RowForm::Break, RowForm::Continue, RowForm::Return, RowForm::Throw] { if form.word() == word { return Ok(form); } }
     return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: 0, wants: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 9 + nikaia_std::block::room(__nikaia_f0), "a form `{}`", __nikaia_f0) }, &"rows_form_of"))
 }
 
@@ -1335,10 +1584,15 @@ pub(crate) fn rows_ends<__S0: nikaia_std::hash::Seed>(texts: &mut RowsTexts<__S0
 }
 
 pub(crate) fn rows_tried(text: &str) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
-    let early = rows_told(text, true, false)?;
-    let late = rows_told(text, true, true)?;
+    let body = rows_written::<nikaia_std::hash::Keyed>(text)?;
+    Ok(rows_tried_of(&body, unsafe { nikaia_std::proven::sub::<i64>(body.rows.settled(), 1) })?)
+}
+
+pub(crate) fn rows_tried_of<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, root: i64) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
+    let early = rows_told_of(body, root, true, false)?;
+    let late = rows_told_of(body, root, true, true)?;
     if late != early { return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = early, __nikaia_f1 = late] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "early: {}, late: {}", __nikaia_f0, __nikaia_f1)); }
-    let without = rows_told(text, false, false)?;
+    let without = rows_told_of(body, root, false, false)?;
     if !early.starts_with(&*without) { return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = early, __nikaia_f1 = without] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "with owners: {}, without: {}", __nikaia_f0, __nikaia_f1)); }
     Ok(early)
 }
@@ -2363,9 +2617,9 @@ pub(crate) fn rows_of_handler(way: &str) -> Result<String, __NikaiaThrows_RowsFa
 		Stmt::For/14 x=a p=2");
     let text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rows_of_for(&source, &answer, "Expr::LitNull\nStmt::Expr/1 p=1", "on=1st?")] 11 + nikaia_std::block::room(__nikaia_f0), "{}\nblock p=1", __nikaia_f0);
     let rows = nikaia_std::text::text_lines(&text).filter(|&line| { !line.trim().is_empty() }).count() as i64;
-    let text = nikaia_std::block::Text::from(text.replace("MORE", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rows + 1] 20, "{}", __nikaia_f0)));
+    let text = nikaia_std::block::Text::from(text.replace("MORE", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(rows.checked_add(1), || 0)] 20, "{}", __nikaia_f0)));
     let body = rows_written::<nikaia_std::hash::Keyed>(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = way] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n--\nleave/{}\nblock p=1\n--", __nikaia_f0, __nikaia_f1))?;
-    Ok(rows_told_of(&body, rows - 1, true, false)?)
+    Ok(rows_told_of(&body, nikaia_std::index::or(rows.checked_sub(1), || 0), true, false)?)
 }
 
 pub(crate) fn __nikaia_test_26() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -2458,6 +2712,287 @@ pub(crate) fn rows_said_of(text: &'static str) -> String {
     String::from("")
 }
 
+pub(crate) fn rows_many(text: &str) -> i64 { nikaia_std::text::text_lines(&text).filter(|&line| { !line.trim().is_empty() }).count() as i64 }
+
+pub(crate) fn rows_of_lambda(lines: &str, taken: &str) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
+    let root = rows_many(lines);
+    let none = nikaia_std::index::or(root.checked_add(rows_many(taken)), || 0);
+    let more = nikaia_std::index::or(none.checked_sub(1), || 0);
+    let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(lines.replace("MORE", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = more] 20, "{}", __nikaia_f0))), &"NONE", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = none] 20, "{}", __nikaia_f0));
+    let body = rows_written::<nikaia_std::hash::Keyed>(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = taken] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n--\n{}\n--\nblock\n--", __nikaia_f0, __nikaia_f1))?;
+    Ok(rows_tried_of(&body, nikaia_std::index::or(root.checked_sub(1), || 0))?)
+}
+
+pub(crate) fn __nikaia_test_29() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = rows_of_lambda("
+		Expr::TypeArgument t=i64
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=a p=2
+		Expr::Closure/0 t=1
+		Expr::Closure/2 x=b p=1
+		Expr::Variable x=a how=co
+		Expr::Variable x=b how=co
+		BinaryOp::Sub t=- fn=- p=2
+		Stmt::Expr x=v p=1
+		Expr::Closure/5 x=v p=3
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=sub p=1
+		Expr::LitInt t=7
+		call fn=told p=1
+		Expr::LitInt t=2
+		call fn=told p=1
+		Expr::Call x=sub how=re fn=() p=2
+		Stmt::Expr x=r p=1
+		block x=r p=2
+	", "block")?;
+    if !(got == "5; said 7 2") { nikaia_std::abort::assertion_failed("assert(got == \"5; said 7 2\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_of_lambda("
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=1st p=1
+		Expr::Closure/3 x=1st
+		Expr::Closure/4 t=0 how=co p=1
+		Expr::Closure/1 x=a p=1
+		Expr::Closure/3 x=1st
+		Expr::Closure/4 t=1 how=co p=1
+		Expr::Closure/1 x=b p=1
+		Expr::Variable x=a how=co
+		Expr::Return p=1
+		Expr::Variable x=b how=co
+		Stmt::Expr x=v p=1
+		Expr::Closure/5 x=v p=5
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=first p=1
+		Expr::LitInt t=1
+		Expr::LitInt t=2
+		Expr::Tuple t=() p=2
+		Expr::Call x=first how=re fn=() p=1
+		Stmt::Expr x=r p=1
+		block x=r p=2
+	", "block")?;
+    if !(got == "1") { nikaia_std::abort::assertion_failed("assert(got == \"1\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn rows_of_holding(how: &str, between: &str, ends: &str) -> String {
+    let count = if between.is_empty() { 4 } else { 5 };
+    let got = match rows_of_lambda(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = between, __nikaia_f1 = count, __nikaia_f2 = ends] 328 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "
+		Expr::LitStr t=hi
+		Stmt::Let/1 x=s p=1
+		Expr::Variable x=s how=re
+		call fn=told p=1
+		Stmt::Expr/1 p=1
+		Expr::Closure/5 p=1
+		Expr::Closure/6 more=MORE p=1
+		Stmt::Let x=f p=1
+		Expr::Call x=f how=re fn=() p=0
+		Stmt::Expr/1 p=1
+		{}
+		Expr::Call x=f how=re fn=() p=0
+		Stmt::Expr/1 p=1
+		block p={} on={}
+	", __nikaia_f0, __nikaia_f1, __nikaia_f2), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = how] 23 + nikaia_std::block::room(__nikaia_f0), "use x=s how={}\nblock p=1", __nikaia_f0)) {
+        Ok(value) => value,
+        Err(error) => { return error.message(); },
+    };
+    got
+}
+
+pub(crate) fn __nikaia_test_30() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = rows_of_holding("lo", "", "s");
+    if !(got == "nothing; said hi hi; ended s") { nikaia_std::abort::assertion_failed("assert(got == \"nothing; said hi hi; ended s\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_of_holding("mo", "", "f");
+    if !(got == "nothing; said hi hi; ended f") { nikaia_std::abort::assertion_failed("assert(got == \"nothing; said hi hi; ended f\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let write: String = String::from("Expr::LitStr t=no\nStmt::Let/1 x=s p=1");
+    let got = rows_of_holding("lo", &write, "s");
+    if !(got.ends_with("which changed, moved or ended since")) { nikaia_std::abort::assertion_failed("assert(got.ends_with(\"which changed, moved or ended since\"))", None, &[]) };
+    let got = rows_of_holding("mo", "", "s,f");
+    if !(got.contains(" ends, and has nothing to end")) { nikaia_std::abort::assertion_failed("assert(got.contains(\" ends, and has nothing to end\"))", None, &[]) };
+    let got = rows_of_holding("mo", "", "s?");
+    if !(got.ends_with("is never ended")) { nikaia_std::abort::assertion_failed("assert(got.ends_with(\"is never ended\"))", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_31() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = rows_of_lambda("
+		Expr::LitInt t=0
+		Stmt::Let/1 x=n p=1
+		Expr::LitInt t=1
+		Expr::LitInt t=2
+		Expr::LitInt t=3
+		Expr::ListLit t=Vec p=3
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=x p=1
+		Expr::Variable x=n how=ch
+		Expr::Variable x=x how=co
+		Stmt::Assign/1 t=+= fn=+ p=2
+		Expr::Closure/5 p=2
+		Expr::Closure/6 more=MORE p=1
+		Expr::MethodCall t=each fn=each p=2
+		Stmt::Expr/1 p=1
+		Expr::Variable x=n how=co
+		Stmt::Expr x=r p=1
+		block x=r p=3
+	", "use x=n how=ch\nblock p=1")?;
+    if !(got == "6") { nikaia_std::abort::assertion_failed("assert(got == \"6\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_of_lambda("
+		Expr::LitInt t=1
+		Stmt::Let/1 x=n p=1
+		Expr::Closure/0 t=0
+		Expr::Closure/2 x=x p=1
+		Expr::Variable x=x how=ch
+		Expr::LitInt t=1
+		Stmt::Assign/1 t=+= fn=+ p=2
+		Expr::Closure/5 p=2
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=up p=1
+		Expr::Variable x=n how=ch
+		Expr::Call x=up how=re fn=() p=1
+		Stmt::Expr/1 p=1
+		Expr::Variable x=n how=co
+		Stmt::Expr x=r p=1
+		block x=r p=4
+	", "block")?;
+    if !(got == "2") { nikaia_std::abort::assertion_failed("assert(got == \"2\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_32() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = rows_of_lambda("
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=a p=1
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=b p=1
+		Expr::Variable x=a how=co
+		Expr::Variable x=b how=co
+		BinaryOp::Add t=+ fn=+ p=2
+		Stmt::Expr x=v p=1
+		Expr::Closure/5 x=v p=2
+		Expr::Closure/6 more=MORE p=1
+		Stmt::Expr x=w p=1
+		Expr::Closure/5 x=w p=2
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=add p=1
+		Expr::LitInt t=3
+		Expr::Call x=add how=re fn=() p=1
+		Expr::LitInt t=1
+		Expr::Call/1 fn=() p=2
+		Stmt::Expr x=r p=1
+		block x=r p=2
+	", "use x=a how=co\nblock p=1")?;
+    if !(got == "4") { nikaia_std::abort::assertion_failed("assert(got == \"4\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_tried("
+		Expr::Variable x=@told
+		Stmt::Let x=f p=1
+		Expr::LitInt t=3
+		Expr::Call x=f how=re fn=() p=1
+		Stmt::Expr x=r p=1
+		block x=r p=2
+		--
+	")?;
+    if !(got == "3; said 3") { nikaia_std::abort::assertion_failed("assert(got == \"3; said 3\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_of_entry("
+		Expr::LitInt t=2
+		call fn=told p=1
+		Expr::Call/2 t=right p=1
+		Expr::LitInt t=9
+		call fn=told p=1
+		Expr::Call/2 t=left p=1
+		Expr::Call x=@minus fn=- p=2
+		Stmt::Expr x=r p=1")?;
+    if !(got == "7; said 2 9") { nikaia_std::abort::assertion_failed("assert(got == \"7; said 2 9\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_of_lambda("
+		Expr::LitInt t=5
+		Expr::Throw p=1
+		Expr::Closure/5 p=1
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=f p=1
+		Expr::Call x=f how=re fn=() p=0
+		Stmt::Expr/1 p=1
+		block p=2
+	", "block")?;
+    if !(got == "fails with 5") { nikaia_std::abort::assertion_failed("assert(got == \"fails with 5\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_33() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = rows_of_lambda("
+		Expr::LitStr t=1
+		Expr::StructLit/0 t=a p=1
+		Expr::LitStr t=2
+		Expr::StructLit/0 t=b p=1
+		Expr::LitStr t=3
+		Expr::StructLit/0 t=c p=1
+		Expr::StructLit/1 t=P p=3
+		Stmt::Let x=p p=1
+		Expr::Variable x=p how=lo
+		Expr::With/0 x=1st p=1
+		Expr::LitStr t=9
+		Expr::With/1 t=a p=1
+		Expr::With/2 t=P more=MORE p=1
+		Expr::With/3 x=w p=1
+		Expr::With/4 x=w p=2
+		Stmt::Let x=q p=1
+		Expr::Variable x=p
+		Expr::Field t=a how=re p=1
+		call fn=told p=1
+		Stmt::Expr/1 p=1
+		Expr::Variable x=q how=mo
+		Stmt::Expr x=r p=1
+		block x=r p=4 on=p
+	", "
+		use x=1st
+		use/field t=b how=mo p=1
+		set/part t=b p=1
+		use x=1st
+		use/field t=c how=mo p=1
+		set/part t=c p=1
+		block p=2
+	")?;
+    if !(got == "P(9, 2, 3); said 1; ended p") { nikaia_std::abort::assertion_failed("assert(got == \"P(9, 2, 3); said 1; ended p\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_34() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    #[allow(unused_mut)] let mut call = |value: String| {
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 415 + nikaia_std::block::room(__nikaia_f0), "
+		{}
+		Expr::SafeMethod/0 x=1st p=1
+		Expr::SafeMethod/1 x=1st how=re
+		Expr::SafeMethod/2 fn=there p=1
+		Expr::SafeMethod/1 x=1st how=mo
+		Expr::LitInt t=2
+		call fn=told p=1
+		Expr::SafeMethod/3 t=plus fn=+ p=2
+		Expr::SafeMethod/5 x=r p=1
+		Expr::SafeMethod/6 p=1
+		Expr::SafeMethod/4
+		Expr::SafeMethod/5 x=r p=1
+		Expr::SafeMethod/6 p=1
+		Expr::SafeMethod/7 p=3
+		Expr::SafeMethod/8 x=r p=2
+		Stmt::Expr x=r p=1", __nikaia_f0)
+    };
+    let got = rows_of_entry(&call(String::from("Expr::LitInt t=5")))?;
+    if !(got == "7; said 2") { nikaia_std::abort::assertion_failed("assert(got == \"7; said 2\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_of_entry(&call(String::from("Expr::LitNull")))?;
+    if !(got == "null") { nikaia_std::abort::assertion_failed("assert(got == \"null\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_of_entry("
+		Expr::LitInt t=1
+		Expr::TypeArgument t=f64
+		Expr::Cast/1 t=as fn=f64 p=2
+		Expr::LitFloat t=2.0
+		BinaryOp::Div t=/ fn=/ p=2
+		Stmt::Expr x=r p=1")?;
+    if !(got == "0.5") { nikaia_std::abort::assertion_failed("assert(got == \"0.5\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_of_entry("
+		Expr::LitInt t=4
+		Stmt::Expr x=u p=1
+		Expr::Unsafe x=u p=1
+		Stmt::Expr x=r p=1")?;
+    if !(got == "4") { nikaia_std::abort::assertion_failed("assert(got == \"4\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn rows_run_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -2491,5 +3026,11 @@ pub(crate) fn rows_run_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), s
         ("rows_run::for_the_handler_of_a_loop_reads_on_or_leaves_it", __nikaia_test_26),
         ("rows_run::a_value_or_a_jump_behind_a_field_behind", __nikaia_test_27),
         ("rows_run::catch_the_value_or_what_the_handler_makes_of_the_error", __nikaia_test_28),
+        ("rows_run::call_a_lambda_gets_its_arguments_and_its_last_line_is_its_value", __nikaia_test_29),
+        ("rows_run::call_what_a_lambda_borrows_copies_and_moves", __nikaia_test_30),
+        ("rows_run::call_a_lambda_run_in_place_changes_a_place_around_it", __nikaia_test_31),
+        ("rows_run::call_a_value_that_is_no_name_a_function_as_a_value_named_options", __nikaia_test_32),
+        ("rows_run::with_the_other_fields_move_out_of_what_is_written_before_it", __nikaia_test_33),
+        ("rows_run::a_call_behind_a_conversion_an_unsafe_block", __nikaia_test_34),
     ]
 }

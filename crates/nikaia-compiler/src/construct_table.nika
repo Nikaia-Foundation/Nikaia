@@ -112,6 +112,17 @@ fn constructs_there() -> ConstructRow sync {
 	return construct_is(RowKind::Call, RowForm::Plain, 1, [RowCell::Callee, RowCell::Type])
 }
 
+/// A call of what the program declares or hands around, with at least `parts`
+/// parts: it may fail and pause.
+fn constructs_call(parts: i64, more: Vec[RowCell]) -> ConstructRow sync {
+	let mut open = more
+	open.extend([RowCell::Callee, RowCell::Type, RowCell::Fails, RowCell::Pauses])
+	return construct_is(RowKind::Call, RowForm::Plain, parts, open) with {
+		most: null,
+		may: [RowCell::FilledIn, RowCell::ReadAs],
+	}
+}
+
 /// A way out, with the value it takes along.
 fn constructs_exit(form: RowForm, parts: i64, most: i64) -> Vec[ConstructRow] sync {
 	return [construct_is(RowKind::Leave, form, parts, []) with { most: most }]
@@ -503,7 +514,26 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 3.2",
 			},
 		},
-		ConstructEntry { construct: "Expr::Call", says: ConstructSays::Step(10) },
+		// Row 0 is the call of a name, which is its text: a function, or a place that
+		// holds one, which is reached last; its cell *how* says what happens to that place.
+		// Row 1 is the call of any other value, which is its first part: `adder(3)(1)`.
+		// Then the types it writes, and the arguments as they are written, each named one
+		// in row 2. What is left out is filled in, and `f[T](x)`, `list[i](x)` and `..t`
+		// are read as the call they mean.
+		ConstructEntry {
+			construct: "Expr::Call",
+			says: ConstructSays::Later {
+				step: 10,
+				rows: [
+					constructs_call(0, [RowCell::Name]) with {
+						may: [RowCell::How, RowCell::FilledIn, RowCell::ReadAs]
+					},
+					constructs_call(1, []),
+					construct_is(RowKind::Set, RowForm::Part, 1, []),
+				],
+				section: "Part I 5.1",
+			},
+		},
 		ConstructEntry { construct: "Expr::Spawn", says: ConstructSays::Step(11) },
 		ConstructEntry { construct: "Expr::Async", says: ConstructSays::Step(11) },
 		ConstructEntry { construct: "Expr::AsyncGroup", says: ConstructSays::Step(11) },
@@ -516,7 +546,20 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 9.1",
 			},
 		},
-		ConstructEntry { construct: "Expr::MethodCall", says: ConstructSays::Step(10) },
+		// Row 0 with the method's name as its text: the receiver, the types it writes, the
+		// arguments, each named one in row 1. A field that holds a function is read as the
+		// call of that field.
+		ConstructEntry {
+			construct: "Expr::MethodCall",
+			says: ConstructSays::Later {
+				step: 10,
+				rows: [
+					constructs_call(1, []),
+					construct_is(RowKind::Set, RowForm::Part, 1, []),
+				],
+				section: "Part I 5.1",
+			},
+		},
 		ConstructEntry {
 			construct: "Expr::Field",
 			says: ConstructSays::Later {
@@ -541,8 +584,62 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 4.1",
 			},
 		},
-		ConstructEntry { construct: "Expr::With", says: ConstructSays::Step(10) },
-		ConstructEntry { construct: "Expr::Closure", says: ConstructSays::Step(10) },
+		// Row 4 is the whole: row 0, the value as a place without a text, then row 3, which
+		// gives the new one (row 2): row 1 for each field that is written. The other fields
+		// are filled in, each a part of that place that moves or is copied.
+		ConstructEntry {
+			construct: "Expr::With",
+			says: ConstructSays::Later {
+				step: 10,
+				rows: [
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					construct_is(RowKind::Set, RowForm::Part, 1, []),
+					construct_is(
+						RowKind::Make,
+						RowForm::Plain,
+						1,
+						[RowCell::Type, RowCell::FilledIn],
+					) with { most: null },
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 2, [RowCell::Name, RowCell::Type]),
+				],
+				section: "Part I 4.2",
+			},
+		},
+		// Row 6 is the lambda, and its part is its block, row 5. The block's first lines are
+		// the parameters: row 0, the argument by its number, in row 1, or row 2 for `mut`,
+		// after the type if one is written. `(name, v)` is row 1 without a text, then for
+		// each name row 3, the use of that place, row 4, its part, and row 1. What the
+		// lambda takes from around is filled in: a `use` for each place, whose cell *how*
+		// says whether it is borrowed, copied or moved.
+		ConstructEntry {
+			construct: "Expr::Closure",
+			says: ConstructSays::Later {
+				step: 10,
+				rows: [
+					construct_is(RowKind::Make, RowForm::Given, 0, [RowCell::Type]),
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]) with { most: 2 },
+					construct_is(RowKind::Set, RowForm::Changing, 1, [RowCell::Name]) with {
+						most: 2
+					},
+					constructs_use(),
+					constructs_part(),
+					construct_is(
+						RowKind::Block,
+						RowForm::Plain,
+						0,
+						[RowCell::Fails, RowCell::Pauses],
+					) with { most: null, may: [RowCell::Name, RowCell::Type] },
+					construct_is(
+						RowKind::Make,
+						RowForm::Code,
+						1,
+						[RowCell::Type, RowCell::FilledIn],
+					),
+				],
+				section: "Part I 5.3",
+			},
+		},
 		ConstructEntry {
 			construct: "Expr::Unary",
 			says: ConstructSays::Held { by: "UnaryOp", section: "Part I 2.2" },
@@ -572,7 +669,27 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 3.5",
 			},
 		},
-		ConstructEntry { construct: "Expr::SafeMethod", says: ConstructSays::Step(10) },
+		// As `Expr::SafeField`, with the call (row 3) of row 1 and the arguments in place
+		// of the field; each named argument is row 9.
+		ConstructEntry {
+			construct: "Expr::SafeMethod",
+			says: ConstructSays::Later {
+				step: 10,
+				rows: [
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					constructs_use(),
+					constructs_there(),
+					constructs_call(1, []),
+					construct_is(RowKind::Make, RowForm::Null, 0, [RowCell::Type]),
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 1, []),
+					construct_is(RowKind::Branch, RowForm::Plain, 3, []),
+					construct_is(RowKind::Block, RowForm::Plain, 2, [RowCell::Name, RowCell::Type]),
+					construct_is(RowKind::Set, RowForm::Part, 1, []),
+				],
+				section: "Part I 3.5",
+			},
+		},
 		// A node that no source can write: `f()?` is refused (Part I 7.1).
 		ConstructEntry { construct: "Expr::Try", says: ConstructSays::Step(9) },
 		ConstructEntry {
@@ -636,8 +753,34 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 4.5",
 			},
 		},
-		ConstructEntry { construct: "Expr::TypeArgument", says: ConstructSays::Step(10) },
-		ConstructEntry { construct: "Expr::Cast", says: ConstructSays::Step(10) },
+		// A row for the type and one for each type in its brackets, which come first.
+		ConstructEntry {
+			construct: "Expr::TypeArgument",
+			says: ConstructSays::Later {
+				step: 10,
+				rows: [
+					construct_is(RowKind::Use, RowForm::Type, 0, []) with { most: null },
+				],
+				section: "Part I 5.1",
+			},
+		},
+		// The value (row 1 of two parts), then the type it becomes (row 0).
+		ConstructEntry {
+			construct: "Expr::Cast",
+			says: ConstructSays::Later {
+				step: 10,
+				rows: [
+					construct_is(RowKind::Use, RowForm::Type, 0, []) with { most: null },
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						2,
+						[RowCell::Callee, RowCell::Type],
+					),
+				],
+				section: "Part I 2.2",
+			},
+		},
 		// Row 6 is the whole: row 0, the left side as a place without a text, and row 5,
 		// which asks (row 2) whether it is there (row 1): a block (row 4) that gives
 		// (row 3) that place, and one that gives the right side or jumps.
@@ -657,8 +800,22 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 3.5",
 			},
 		},
+		// A node that no source can write: assembly is a `dsl` block (Part III 16).
 		ConstructEntry { construct: "Expr::Asm", says: ConstructSays::Step(10) },
-		ConstructEntry { construct: "Expr::Unsafe", says: ConstructSays::Step(10) },
+		// Only inside this block a row may call into C, use a raw pointer or `assume`.
+		ConstructEntry {
+			construct: "Expr::Unsafe",
+			says: ConstructSays::Later {
+				step: 10,
+				rows: [
+					construct_is(RowKind::Block, RowForm::Unsafe, 0, []) with {
+						most: null,
+						may: [RowCell::Name, RowCell::Type],
+					},
+				],
+				section: "Part III 15.1",
+			},
+		},
 		// Row 5 is the branch by a failure: row 1, a block that gives (row 0) the value,
 		// then row 2, the handler, whose first line is `error` (row 3 in row 4).
 		ConstructEntry {

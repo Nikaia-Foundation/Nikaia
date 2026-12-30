@@ -216,11 +216,16 @@ Four operations on the state are used below.
 
 **make.** With a text: `on` that number (the form
 *decimal* one with a point), text, character (*scalar*), `true`, `false` or `null`. In the
-block that catches, the form *caught* gives the error that was thrown. With
+block that catches, the form *caught* gives the error that was thrown. In the
+block of a lambda, the form *given* gives the argument with that number. With
 parts: they run in turn, then those of the block in the cell *filled in* (the
 fields a literal leaves out), and it is `on` the value put together from what
 they gave. A part of a struct is a `set` row of the form *part*, which carries the
 name of its field and gives what its own part gave.
+
+The form *code* is a lambda. Its part is its block and does not run. The `use` rows
+of the block in the cell *filled in* run in turn, and it is `on` the lambda: the
+block, and for each of these places what its `use` gave.
 
 **use.** It stands for a spot: its place, or, where the row has no text and a view
 stands at that place, what the view looks into (the program gave that place no
@@ -235,10 +240,13 @@ that is no `use` runs, and its value gets the place of its row. Then the cell *h
 | *copy* | `on hold(s)` | the same |
 | *move* | `on hold(s)` | `put(s, gone)`: **the move happens at its own row** |
 | *look* | `on look(s)` | the view is new |
-| *change*, for an argument | `on look(s)` | **the place is reserved**: this view has to be alive at the row of the call |
+| *change*, for an argument or a place a lambda takes | `on look(s)` | **the place is reserved**: this view has to be alive at the row of the call |
 | *change*, for the target of a `set` | only the spot is worked out | the same: nothing is asked of the place yet |
 
-Where `hold(s)` is `outside`, the way is `stop`.
+Where `hold(s)` is `outside`, the way is `stop`. A `use` whose cell *name* says a
+function of the program is `on` that function, and nothing else happens. **A move
+through a view the program gave no name** (the fields `p with { … }` takes over)
+leaves that view alive: it stands for what is left there.
 
 A `use` of the form *type* is a type the program writes, with its type arguments
 as its parts. It stands for no spot and never runs: where another row's parts run
@@ -284,6 +292,26 @@ an error or a stop. Then, at this row:
    list of *ends here*, and the way is `throw`. That list holds every value
    that ends on the way to where the error goes, so the blocks between run
    none of their own. What the call changed before it failed stays changed.
+
+An argument written with its name (`; by: 2`) is a `set` of the form *part*. It runs
+where it is written, and the callee finds it by its name.
+
+**A call of a value** has the callee `()`. What is called is the value at the place in
+the cell *name*, used by the cell *how* after the arguments have run, or else the
+value of the first part. A function of the program runs as any callee. A lambda runs
+so:
+
+1. what it holds stands at its places; a view it has of the place itself leaves the
+   place as it is, and has to be alive;
+2. its block runs with the arguments as *given*. An argument that says *change* is
+   the value at that place, and what the parameter holds at the end is what the callee
+   left there;
+3. `on v` and `return v` are the value of the call, `throw e` is its failure, `stop`
+   its stop. No other way leaves the block;
+4. the places hold again what they held before. What the lambda owned has to be as it
+   was where the lambda may be called again; where the call used it up (*move*, or a
+   first part), what is left of it ends with the call. A change of a place around it
+   stays, and the lambda may be called again.
 
 **branch.** Its parts are pairs of a condition and a block, and perhaps a last
 block alone.
@@ -333,6 +361,9 @@ place in the cell *name* holds, or nothing; its values end with the first list o
 In the form *tests* each part says yes or no, and the first that says no decides:
 the block is `on false`, nothing has moved, and the names of the pattern that
 waited for their value are `gone`. Where none says no it is `on true`.
+
+The form *unsafe* runs as the plain one: it says only that a row in it may call into
+C, use a raw pointer or `assume`.
 
 ### What the owners' cells may not do
 

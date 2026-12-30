@@ -42,6 +42,20 @@ pub enum RowValue {
 	View(i64),
 	/// A task, by its number.
 	Task(i64),
+	/// A lambda: its block, and what it took from around when it was made.
+	Code { block: i64, holds: Vec[RowHeld] },
+	/// A function of the program as a value, by its name.
+	Declared(String),
+}
+
+/// What a lambda holds of a place around it. The name means the same place in
+/// its block, so what it holds stands there while the block runs.
+pub struct RowHeld {
+	pub place: i64,
+	/// A view of the place where the lambda only borrows it.
+	pub value: RowValue,
+	/// Whether its block may change the place.
+	pub changes: bool,
 }
 
 pub struct RowPart {
@@ -103,6 +117,14 @@ pub struct RowCalled {
 	pub changed: Vec[RowValue],
 	/// What it wrote.
 	pub said: String?,
+}
+
+/// A place a lambda's block uses for what the lambda holds: what stood there,
+/// which comes back after the call, and what the lambda held.
+struct RowPutBack {
+	place: i64,
+	value: RowValue,
+	held: RowValue,
 }
 
 /// Where a part of a row led.
@@ -178,6 +200,8 @@ struct RowsRun {
 	/// The names of patterns whose value moves when the arm is taken.
 	taking: Vec[(i64, RowSpot)],
 	caught: RowValue,
+	/// The arguments of the lambda that runs.
+	handed: Vec[RowValue],
 	said: Vec[String],
 	ended: Vec[i64],
 	steps: i64,
@@ -198,6 +222,7 @@ pub fn rows_run(
 		tasks: [],
 		taking: [],
 		caught: RowValue::Nothing,
+		handed: [],
 		said: [],
 		ended: [],
 		steps: 0,
@@ -295,6 +320,11 @@ impl RowsRun {
 			RowForm::Truth => return RowWay::On(RowValue::Truth(text == "true"))
 			RowForm::Null => return RowWay::On(RowValue::Null)
 			RowForm::Caught => return RowWay::On(self.caught.clone())
+			RowForm::Given => {
+				let given = self.handed.get(text::parse_i64(text) ?? -1)?.clone()
+				return RowWay::On(given ?? throw RowsStuck::NoSuchPart { row: n })
+			}
+			RowForm::Code => return self.lambda(body, n)
 			else => {}
 		}
 		let mut parts: Vec[RowPart] = []
@@ -312,14 +342,52 @@ impl RowsRun {
 		return RowWay::On(RowValue::Made { name: text, parts: parts })
 	}
 
+	/// A lambda takes what the block in its cell *filled in* names, each by the
+	/// `use` it stands there with. Its own block does not run now.
+	fn lambda(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let block = rows_run_parts(body, n).last() ?? throw RowsStuck::NoSuchPart { row: n }
+		let taken = match body.cells.filled_in.at(n) {
+			null => throw RowsStuck::Open { row: n, cell: RowCell::FilledIn }
+			(taken, _) => taken
+		}
+		let mut holds: Vec[RowHeld] = []
+		for part in rows_run_parts(body, taken) {
+			let value = match self.run(body, part) {
+				RowWay::On(value) => value
+				way => return way
+			}
+			let changes = match body.cells.how.at(part) {
+				null => false
+				(RowHow::Change, _) => true
+				else => false
+			}
+			holds.push(RowHeld { place: rows_place(body, part), value: value, changes: changes })
+		}
+		return RowWay::On(RowValue::Code { block: block, holds: holds })
+	}
+
 	/// **use**: the place is worked out, then the cell *how* says what happens
 	/// to what is there.
 	fn use_place(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		// A function of the program is no place: nothing happens to it.
+		if rows_form(body, n) == RowForm::Plain {
+			match body.cells.name.at(n) {
+				null => {}
+				(RowMeans::Declared(path), _) => return RowWay::On(RowValue::Declared(
+					body.texts.text(path).clone(),
+				))
+				else => {}
+			}
+		}
 		let spot = match self.reach(body, n) {
 			RowReached::Spot(spot) => spot
 			RowReached::Out(way) => return way
 		}
-		let spot = self.real(n, spot)
+		return self.used(body, n, self.real(n, spot))
+	}
+
+	/// What row `n` does to what stands at `spot`, by its cell *how*.
+	fn used(mut self, body: ref RowsBody, n: i64, spot: RowSpot) -> RowWay throws {
 		let there = match self.held(n, spot) {
 			null => return RowWay::Stop("the index is outside the list")
 			there => there
@@ -338,6 +406,15 @@ impl RowsRun {
 			RowHow::Copy => return RowWay::On(there)
 			RowHow::Move => {
 				self.store(n, spot, RowValue::Gone)
+				// A value nobody named still stands for what is left there: the
+				// next part moves out of it too.
+				match rows_base(body, n) {
+					null => {}
+					place => match self.places.get(place)?.clone() ?? RowValue::Nothing {
+						RowValue::View(view) => self.renew(view)
+						else => {}
+					}
+				}
 				return RowWay::On(there)
 			}
 			// A view of a view looks into what that one looks into. A place
@@ -506,14 +583,16 @@ impl RowsRun {
 			RowsGiven::All(given) => given
 			RowsGiven::Out(way) => return way
 		}
-		let called = self.callee(n, rows_callee(body, n), given)
+		let called = self.callee(body, n, rows_callee(body, n), given)
 		return self.called(body, n, given, called)
 	}
 
 	/// What the parts of a call or a `start` give, and those of the block with
-	/// what the program left out.
+	/// what the program left out. The callee finds what is given by its name in
+	/// one order, however it was written; here that is the order of the names.
 	fn given(mut self, body: ref RowsBody, n: i64) -> RowsGiven throws {
 		let mut given: Vec[RowGiven] = []
+		let mut named: collections::BTreeMap[String, RowGiven] = collections::BTreeMap()
 		for part in rows_given_parts(body, n) {
 			let value = match self.run(body, part) {
 				RowWay::On(value) => value
@@ -524,7 +603,13 @@ impl RowsRun {
 				(RowHow::Change, _) => self.spot_of(value)
 				else => null
 			}
-			given.push(RowGiven { value: value, changes: changes })
+			let part_given = RowGiven { value: value, changes: changes }
+			if rows_form(body, part) == RowForm::Part {
+				named.insert(rows_word(body, part), part_given)
+			} else { given.push(part_given) }
+		}
+		for (_, part) in named {
+			given.push(part.clone())
 		}
 		return RowsGiven::All(given)
 	}
@@ -532,11 +617,14 @@ impl RowsRun {
 	/// Runs the callee on what it got.
 	fn callee(
 		mut self,
+		body: ref RowsBody,
 		n: i64,
 		callee: String,
 		given: ref Vec[RowGiven],
 	) -> RowCalled throws {
 		if callee == "next" { return self.next(n, given) }
+		if callee == "()" { return self.value_called(body, n, given) }
+		if callee == "each" { return self.each(body, n, given) }
 		let mut args: Vec[RowValue] = []
 		for part in given {
 			args.push(self.seen(n, part.value.clone()))
@@ -566,6 +654,173 @@ impl RowsRun {
 			}
 		}
 		return called
+	}
+
+	/// **A call of a value**: of what stands at the place the row names, which is
+	/// reached last, or of what the row's first part gave.
+	fn value_called(
+		mut self,
+		body: ref RowsBody,
+		n: i64,
+		given: ref Vec[RowGiven],
+	) -> RowCalled throws {
+		if body.cells.name.at(n) != null {
+			let spot = RowSpot { place: rows_place(body, n), steps: [] }
+			let once = match body.cells.how.at(n) {
+				null => false
+				(RowHow::Move, _) => true
+				else => false
+			}
+			match self.used(body, n, spot) {
+				RowWay::On(what) => return self.code(body, n, what, given, once)
+				else => throw RowsStuck::NoSuchPart { row: n }
+			}
+		}
+		let what = given.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+		let mut rest: Vec[RowGiven] = []
+		for (at, part) in given.iter().enumerate() {
+			if at > 0 { rest.push(part.clone()) }
+		}
+		return self.code(body, n, what.value.clone(), rest, true)
+	}
+
+	/// The callee `each`: its second argument is called with each element of the
+	/// first, until one call fails or stops.
+	fn each(mut self, body: ref RowsBody, n: i64, given: ref Vec[RowGiven]) -> RowCalled throws {
+		let mut called = rows_called(RowValue::Nothing)
+		let what = given.get(1)?.value?.clone() ?? throw RowsStuck::NoSuchPart { row: n }
+		let list = given.get(0)?.value?.clone() ?? throw RowsStuck::NoSuchPart { row: n }
+		match self.seen(n, list) {
+			RowValue::Made { parts, .. } => {
+				for part in parts {
+					let element = RowGiven { value: part.value.clone(), changes: null }
+					called = self.code(body, n, what.clone(), [element], false)
+					if called.fails || called.stops != null { return called }
+				}
+			}
+			else => throw RowsStuck::NotFit { row: n, wants: "a list" }
+		}
+		return rows_called(RowValue::Nothing)
+	}
+
+	/// Calls the value `what`. `once` says that it ends with this call, so its
+	/// block may move what it holds.
+	fn code(
+		mut self,
+		body: ref RowsBody,
+		n: i64,
+		what: RowValue,
+		given: Vec[RowGiven],
+		once: bool,
+	) -> RowCalled throws {
+		match what {
+			RowValue::View(view) => {
+				let there = self.held(n, self.view(n, view))
+					?? throw RowsStuck::NoSuchPart { row: n }
+				return self.code(body, n, there, given, false)
+			}
+			RowValue::Declared(name) => return self.callee(body, n, name, given)
+			RowValue::Code { block, holds } => return self.code_run(
+				body,
+				n,
+				block,
+				holds,
+				given,
+				once,
+			)
+			else => throw RowsStuck::NotFit { row: n, wants: "a function to call" }
+		}
+	}
+
+	/// Runs the block of a lambda. What it holds stands at its places meanwhile;
+	/// a `return` leaves the lambda and nothing else.
+	fn code_run(
+		mut self,
+		body: ref RowsBody,
+		n: i64,
+		block: i64,
+		holds: ref Vec[RowHeld],
+		given: ref Vec[RowGiven],
+		once: bool,
+	) -> RowCalled throws {
+		let mut around: Vec[RowPutBack] = []
+		for held in holds {
+			if self.borrows(n, held) { continue }
+			around.push(RowPutBack {
+				place: held.place,
+				value: self.places.get(held.place)?.clone() ?? RowValue::Gone,
+				held: held.value.clone(),
+			})
+			self.places.insert(held.place, held.value.clone())
+		}
+		let mut args: Vec[RowValue] = []
+		for part in given {
+			match part.changes {
+				null => args.push(part.value.clone())
+				// It works on what stands there and hands it back.
+				spot => {
+					self.seen(n, part.value.clone())
+					args.push(self.held(n, spot) ?? throw RowsStuck::NoSuchPart { row: n })
+				}
+			}
+		}
+		let handed = self.handed.clone()
+		let caught = self.caught.clone()
+		let taking = self.taking.clone()
+		self.handed = args
+		self.taking.clear()
+		let way = self.run(body, block)
+		self.handed = handed
+		self.caught = caught
+		self.taking = taking
+		let mut called = match way {
+			RowWay::On(value) => rows_called(value)
+			RowWay::Return(value) => rows_called(value)
+			RowWay::Throw(error) => rows_called(error) with { fails: true }
+			RowWay::Stop(why) => rows_called(RowValue::Nothing) with { stops: why }
+			else => throw RowsStuck::NotFit { row: block, wants: "a loop to leave" }
+		}
+		for (at, part) in given.iter().enumerate() {
+			if part.changes != null {
+				let place = rows_place_given(body, block, at)
+				called.changed.push(self.places.remove(place) ?? RowValue::Gone)
+			}
+		}
+		for held in holds {
+			match held.value {
+				// It changed the place itself, and may do so again.
+				RowValue::View(view) if held.changes => self.renew(view)
+				RowValue::View(view) => {
+					self.view(n, view)
+				}
+				else => {}
+			}
+		}
+		for back in around {
+			let left = self.places.get(back.place)?.clone() ?? RowValue::Gone
+			if self.how.owners {
+				if !once && left != back.held {
+					throw RowsStuck::Gone { row: n, place: back.place }
+				}
+				if once && rows_has_own(left) { self.ended.push(back.place) }
+			}
+			self.places.insert(back.place, back.value.clone())
+		}
+		return called
+	}
+
+	/// Whether a lambda holds a view of the very place, so that its block finds
+	/// the value there. The view has to be alive.
+	fn borrows(self, n: i64, held: ref RowHeld) -> bool throws {
+		return match held.value {
+			RowValue::View(view) => self.view(n, view).place == held.place
+			else => false
+		}
+	}
+
+	/// The view is alive again: what killed it went through it.
+	fn renew(mut self, view: i64) {
+		if view >= 0 && view < self.views.len() { self.views[view].alive = true }
 	}
 
 	/// The next element of what a loop goes through: `null` where there is none,
@@ -821,7 +1076,7 @@ impl RowsRun {
 		}
 		let callee = rows_callee(body, n)
 		let mut ran: RowCalled? = null
-		if !self.how.late { ran = self.callee(n, callee, given) }
+		if !self.how.late { ran = self.callee(body, n, callee, given) }
 		let mut kept: Vec[RowGiven] = []
 		for part in given {
 			match part.changes {
@@ -849,7 +1104,7 @@ impl RowsRun {
 		let given = task.given.clone()
 		let ran = task.ran?.clone()
 		let callee = task.callee.clone()
-		let called = ran ?? self.callee(n, callee, given)
+		let called = ran ?? self.callee(body, n, callee, given)
 		return self.called(body, n, given, called)
 	}
 
@@ -1043,8 +1298,36 @@ fn rows_has_own(value: ref RowValue) -> bool {
 		RowValue::Task(_) => true
 		RowValue::Made { parts, .. } => parts.is_empty()
 			|| parts.iter().any(fn(part) { rows_has_own(part.value) })
+		RowValue::Code { holds, .. } => holds.iter().any(fn(held) { rows_has_own(held.value) })
 		else => false
 	}
+}
+
+/// What a callee did that gave `value` and nothing else.
+fn rows_called(value: RowValue) -> RowCalled {
+	return RowCalled { value: value, fails: false, stops: null, changed: [], said: null }
+}
+
+/// The place without a name that a `use` goes out from, or `null`.
+fn rows_base(body: ref RowsBody, n: i64) -> i64? throws {
+	let mut at = n
+	while rows_form(body, at) == RowForm::Field || rows_form(body, at) == RowForm::Index {
+		at = rows_run_parts(body, at).get(0) ?? return null
+	}
+	let row = body.rows.row(at)
+	if at == n || row.kind != RowKind::Use || row.text != null { return null }
+	return rows_place(body, at)
+}
+
+/// The place that argument `at` of a lambda has in its block.
+fn rows_place_given(body: ref RowsBody, block: i64, at: i64) -> i64 throws {
+	for set in rows_run_parts(body, block) {
+		let value = rows_run_parts(body, set).last() ?? continue
+		if rows_form(body, value) == RowForm::Given && rows_word(body, value) == f"{at}" {
+			return rows_place(body, set)
+		}
+	}
+	throw RowsStuck::NoSuchPart { row: block }
 }
 
 fn rows_form(body: ref RowsBody, n: i64) -> RowForm throws {
@@ -1183,6 +1466,10 @@ fn rows_call(callee: String, args: Vec[RowValue]) -> RowCalled throws {
 			(RowValue::Made { name, .. }, RowValue::Text(wants)) => RowValue::Truth(name == wants)
 			else => RowValue::Truth(false)
 		}
+		"f64" => called.value = match a {
+			RowValue::Number(number) => RowValue::Decimal(number as f64)
+			else => throw RowsStuck::NotFit { row: 0, wants: "a whole number" }
+		}
 		"there" => called.value = RowValue::Truth(a != RowValue::Null)
 		// `1..=5` as a pattern: the value, then the two ends.
 		"..=" | "..<" => called.value = match (a, b, args.get(2)) {
@@ -1308,6 +1595,8 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 		}
 		RowValue::View(view) => f"view {view}"
 		RowValue::Task(task) => f"task {task}"
+		RowValue::Code { .. } => "a lambda"
+		RowValue::Declared(name) => name.clone()
 	}
 }
 
@@ -1317,8 +1606,8 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 /// what is not empty of
 ///
 /// * `t` its text, `p` how many parts it has, `x` the place it names (`x=1st`,
-///   with a digit in front, is one the program gives no name), `fn` its
-///   callee, `to` the callee of its conversion, `more` the row of the block
+///   with a digit in front, is one the program gives no name, and `x=@say` the
+///   function `say`), `fn` its callee, `to` the callee of its conversion, `more` the row of the block
 ///   with what is filled in, `as` the row of the block that stands for it;
 /// * `how` the first two letters of the word for it;
 /// * `on` and `out` the places that end, `?` behind one that is perhaps gone;
@@ -1363,6 +1652,11 @@ fn rows_written(text: String) -> RowsBody throws {
 			match key {
 				"t" => name = body.texts.number(value) as u32
 				"p" => parts = text::parse_i64(value) ?? 0
+				"x" if value.starts_with("@") => {
+					let path = body.texts.number(value.trim_start_matches("@"))
+					named = path as u32
+					body.cells.name.fill(n, RowMeans::Declared(path), 0)
+				}
 				"x" => {
 					let place = body.texts.number(value)
 					if !value.starts_with(fn(c) { c.is_ascii_digit() }) { named = place as u32 }
@@ -1392,7 +1686,9 @@ fn rows_written(text: String) -> RowsBody throws {
 			let (construct, which) = first.split_once("/") ?? (first, "0")
 			let entry = construct_planned(construct.clone(), text::parse_i64(which) ?? 0)
 			rows_as_entry(body, n, entry)
-			if entry.writes.kind == RowKind::Use { name = name ?? named }
+			if entry.writes.kind == RowKind::Use || entry.writes.kind == RowKind::Call {
+				name = name ?? named
+			}
 			body.rows.write(entry.writes, parts as u32, name, at)
 			continue
 		}
@@ -1456,6 +1752,8 @@ fn rows_form_of(word: String) -> RowForm throws {
 		RowForm::Truth,
 		RowForm::Null,
 		RowForm::Caught,
+		RowForm::Given,
+		RowForm::Code,
 		RowForm::Field,
 		RowForm::Index,
 		RowForm::Type,
@@ -1468,6 +1766,7 @@ fn rows_form_of(word: String) -> RowForm throws {
 		RowForm::Failure,
 		RowForm::Either,
 		RowForm::Tests,
+		RowForm::Unsafe,
 		RowForm::Break,
 		RowForm::Continue,
 		RowForm::Return,
@@ -1503,10 +1802,16 @@ fn rows_ends(mut texts: ref RowsTexts, word: String) -> Vec[RowEnd] {
 /// ended. It gives the same with a task run early or late, and the same but
 /// for the ends without the cells of the owners.
 fn rows_tried(text: String) -> String throws {
-	let early = rows_told(text, true, false)
-	let late = rows_told(text, true, true)
+	let body = rows_written(text)
+	return rows_tried_of(body, body.rows.settled() - 1)
+}
+
+/// The same with the root's row named: a block put in later stands behind it.
+fn rows_tried_of(body: ref RowsBody, root: i64) -> String throws {
+	let early = rows_told_of(body, root, true, false)
+	let late = rows_told_of(body, root, true, true)
 	if late != early { return f"early: {early}, late: {late}" }
-	let without = rows_told(text, false, false)
+	let without = rows_told_of(body, root, false, false)
 	if !early.starts_with(without) { return f"with owners: {early}, without: {without}" }
 	return early
 }
@@ -2589,9 +2894,9 @@ fn rows_of_handler(way: String) -> String throws {
 		Stmt::For/14 x=a p=2"
 	let text = f"{rows_of_for(source, answer, "Expr::LitNull\nStmt::Expr/1 p=1", "on=1st?")}\nblock p=1"
 	let rows = text.lines().filter(fn(line) { !line.trim().is_empty() }).count()
-	let text = text.replace("MORE", f"{rows + 1}")
+	let text = text.replace("MORE", f"{rows.checked_add(1) ?? 0}")
 	let body = rows_written(f"{text}\n--\nleave/{way}\nblock p=1\n--")
-	return rows_told_of(body, rows - 1, true, false)
+	return rows_told_of(body, rows.checked_sub(1) ?? 0, true, false)
 }
 
 test "for: the handler of a loop reads on or leaves it" {
@@ -2679,4 +2984,299 @@ test "catch: the value, or what the handler makes of the error" {
 fn rows_said_of(text: String) -> String {
 	rows_written(text) catch { return error.message() }
 	return ""
+}
+
+/// How many rows a test writes in `text`.
+fn rows_many(text: String) -> i64 {
+	return text.lines().filter(fn(line) { !line.trim().is_empty() }).count()
+}
+
+/// `lines`, which end with their block, and what a lambda in them takes from
+/// around: `MORE` is the row of `taken`, a block, and `NONE` that of an empty one.
+fn rows_of_lambda(lines: String, taken: String) -> String throws {
+	let root = rows_many(lines)
+	let none = root.checked_add(rows_many(taken)) ?? 0
+	let more = none.checked_sub(1) ?? 0
+	let text = lines.replace("MORE", f"{more}").replace("NONE", f"{none}")
+	let body = rows_written(f"{text}\n--\n{taken}\n--\nblock\n--")
+	return rows_tried_of(body, root.checked_sub(1) ?? 0)
+}
+
+test "call: a lambda gets its arguments, and its last line is its value" {
+	// `let sub = fn(a: i64, mut b) { a - b }; sub(told(7), told(2))`
+	let got = rows_of_lambda("
+		Expr::TypeArgument t=i64
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=a p=2
+		Expr::Closure/0 t=1
+		Expr::Closure/2 x=b p=1
+		Expr::Variable x=a how=co
+		Expr::Variable x=b how=co
+		BinaryOp::Sub t=- fn=- p=2
+		Stmt::Expr x=v p=1
+		Expr::Closure/5 x=v p=3
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=sub p=1
+		Expr::LitInt t=7
+		call fn=told p=1
+		Expr::LitInt t=2
+		call fn=told p=1
+		Expr::Call x=sub how=re fn=() p=2
+		Stmt::Expr x=r p=1
+		block x=r p=2
+	", "block")
+	assert(got == "5; said 7 2")
+	// `let first = fn((a, b)) { return a; b }; first((1, 2))`: the `return`
+	// leaves the lambda.
+	let got = rows_of_lambda("
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=1st p=1
+		Expr::Closure/3 x=1st
+		Expr::Closure/4 t=0 how=co p=1
+		Expr::Closure/1 x=a p=1
+		Expr::Closure/3 x=1st
+		Expr::Closure/4 t=1 how=co p=1
+		Expr::Closure/1 x=b p=1
+		Expr::Variable x=a how=co
+		Expr::Return p=1
+		Expr::Variable x=b how=co
+		Stmt::Expr x=v p=1
+		Expr::Closure/5 x=v p=5
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=first p=1
+		Expr::LitInt t=1
+		Expr::LitInt t=2
+		Expr::Tuple t=() p=2
+		Expr::Call x=first how=re fn=() p=1
+		Stmt::Expr x=r p=1
+		block x=r p=2
+	", "block")
+	assert(got == "1")
+}
+
+/// `let s = "hi"; let f = fn() { told(s) }; f(); BETWEEN; f()`, with `s` taken
+/// as `how` says, and `ends` the places that end with the body.
+fn rows_of_holding(how: String, between: String, ends: String) -> String {
+	let count = if between.is_empty() { 4 } else { 5 }
+	let got = rows_of_lambda(f"
+		Expr::LitStr t=hi
+		Stmt::Let/1 x=s p=1
+		Expr::Variable x=s how=re
+		call fn=told p=1
+		Stmt::Expr/1 p=1
+		Expr::Closure/5 p=1
+		Expr::Closure/6 more=MORE p=1
+		Stmt::Let x=f p=1
+		Expr::Call x=f how=re fn=() p=0
+		Stmt::Expr/1 p=1
+		{between}
+		Expr::Call x=f how=re fn=() p=0
+		Stmt::Expr/1 p=1
+		block p={count} on={ends}
+	", f"use x=s how={how}\nblock p=1") catch { return error.message() }
+	return got
+}
+
+test "call: what a lambda borrows, copies and moves" {
+	let got = rows_of_holding("lo", "", "s")
+	assert(got == "nothing; said hi hi; ended s")
+	// A lambda that owns what it took ends it when it ends itself.
+	let got = rows_of_holding("mo", "", "f")
+	assert(got == "nothing; said hi hi; ended f")
+	// The value it looks into is written while it is still called.
+	let write = "Expr::LitStr t=no\nStmt::Let/1 x=s p=1"
+	let got = rows_of_holding("lo", write, "s")
+	assert(got.ends_with("which changed, moved or ended since"))
+	// It took the value along, so that name has nothing any more.
+	let got = rows_of_holding("mo", "", "s,f")
+	assert(got.contains(" ends, and has nothing to end"))
+	let got = rows_of_holding("mo", "", "s?")
+	assert(got.ends_with("is never ended"))
+}
+
+test "call: a lambda run in place changes a place around it" {
+	// `let mut n = 0; [1, 2, 3].each(fn(x) { n += x }); n`
+	let got = rows_of_lambda("
+		Expr::LitInt t=0
+		Stmt::Let/1 x=n p=1
+		Expr::LitInt t=1
+		Expr::LitInt t=2
+		Expr::LitInt t=3
+		Expr::ListLit t=Vec p=3
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=x p=1
+		Expr::Variable x=n how=ch
+		Expr::Variable x=x how=co
+		Stmt::Assign/1 t=+= fn=+ p=2
+		Expr::Closure/5 p=2
+		Expr::Closure/6 more=MORE p=1
+		Expr::MethodCall t=each fn=each p=2
+		Stmt::Expr/1 p=1
+		Expr::Variable x=n how=co
+		Stmt::Expr x=r p=1
+		block x=r p=3
+	", "use x=n how=ch\nblock p=1")
+	assert(got == "6")
+	// `let mut n = 1; let up = fn(mut x) { x += 1 }; up(ref mut n); n`
+	let got = rows_of_lambda("
+		Expr::LitInt t=1
+		Stmt::Let/1 x=n p=1
+		Expr::Closure/0 t=0
+		Expr::Closure/2 x=x p=1
+		Expr::Variable x=x how=ch
+		Expr::LitInt t=1
+		Stmt::Assign/1 t=+= fn=+ p=2
+		Expr::Closure/5 p=2
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=up p=1
+		Expr::Variable x=n how=ch
+		Expr::Call x=up how=re fn=() p=1
+		Stmt::Expr/1 p=1
+		Expr::Variable x=n how=co
+		Stmt::Expr x=r p=1
+		block x=r p=4
+	", "block")
+	assert(got == "2")
+}
+
+test "call: a value that is no name, a function as a value, named options" {
+	// `let add = fn(a) { fn(b) { a + b } }; add(3)(1)`
+	let got = rows_of_lambda("
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=a p=1
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=b p=1
+		Expr::Variable x=a how=co
+		Expr::Variable x=b how=co
+		BinaryOp::Add t=+ fn=+ p=2
+		Stmt::Expr x=v p=1
+		Expr::Closure/5 x=v p=2
+		Expr::Closure/6 more=MORE p=1
+		Stmt::Expr x=w p=1
+		Expr::Closure/5 x=w p=2
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=add p=1
+		Expr::LitInt t=3
+		Expr::Call x=add how=re fn=() p=1
+		Expr::LitInt t=1
+		Expr::Call/1 fn=() p=2
+		Stmt::Expr x=r p=1
+		block x=r p=2
+	", "use x=a how=co\nblock p=1")
+	assert(got == "4")
+	// `let f = told; f(3)`
+	let got = rows_tried("
+		Expr::Variable x=@told
+		Stmt::Let x=f p=1
+		Expr::LitInt t=3
+		Expr::Call x=f how=re fn=() p=1
+		Stmt::Expr x=r p=1
+		block x=r p=2
+		--
+	")
+	assert(got == "3; said 3")
+	// `minus(; right: told(2), left: told(9))`: they run as they are written,
+	// and the callee finds each by its name.
+	let got = rows_of_entry("
+		Expr::LitInt t=2
+		call fn=told p=1
+		Expr::Call/2 t=right p=1
+		Expr::LitInt t=9
+		call fn=told p=1
+		Expr::Call/2 t=left p=1
+		Expr::Call x=@minus fn=- p=2
+		Stmt::Expr x=r p=1")
+	assert(got == "7; said 2 9")
+	// What fails in a lambda is an error of its call.
+	let got = rows_of_lambda("
+		Expr::LitInt t=5
+		Expr::Throw p=1
+		Expr::Closure/5 p=1
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Let x=f p=1
+		Expr::Call x=f how=re fn=() p=0
+		Stmt::Expr/1 p=1
+		block p=2
+	", "block")
+	assert(got == "fails with 5")
+}
+
+test "with: the other fields move out of what is written before it" {
+	// `let p = P { a: "1", b: "2", c: "3" }; let q = p with { a: "9" }; told(p.a); q`
+	let got = rows_of_lambda("
+		Expr::LitStr t=1
+		Expr::StructLit/0 t=a p=1
+		Expr::LitStr t=2
+		Expr::StructLit/0 t=b p=1
+		Expr::LitStr t=3
+		Expr::StructLit/0 t=c p=1
+		Expr::StructLit/1 t=P p=3
+		Stmt::Let x=p p=1
+		Expr::Variable x=p how=lo
+		Expr::With/0 x=1st p=1
+		Expr::LitStr t=9
+		Expr::With/1 t=a p=1
+		Expr::With/2 t=P more=MORE p=1
+		Expr::With/3 x=w p=1
+		Expr::With/4 x=w p=2
+		Stmt::Let x=q p=1
+		Expr::Variable x=p
+		Expr::Field t=a how=re p=1
+		call fn=told p=1
+		Stmt::Expr/1 p=1
+		Expr::Variable x=q how=mo
+		Stmt::Expr x=r p=1
+		block x=r p=4 on=p
+	", "
+		use x=1st
+		use/field t=b how=mo p=1
+		set/part t=b p=1
+		use x=1st
+		use/field t=c how=mo p=1
+		set/part t=c p=1
+		block p=2
+	")
+	assert(got == "P(9, 2, 3); said 1; ended p")
+}
+
+test "a call behind `?.`, a conversion, an `unsafe` block" {
+	let call = fn(value: String) {
+		f"
+		{value}
+		Expr::SafeMethod/0 x=1st p=1
+		Expr::SafeMethod/1 x=1st how=re
+		Expr::SafeMethod/2 fn=there p=1
+		Expr::SafeMethod/1 x=1st how=mo
+		Expr::LitInt t=2
+		call fn=told p=1
+		Expr::SafeMethod/3 t=plus fn=+ p=2
+		Expr::SafeMethod/5 x=r p=1
+		Expr::SafeMethod/6 p=1
+		Expr::SafeMethod/4
+		Expr::SafeMethod/5 x=r p=1
+		Expr::SafeMethod/6 p=1
+		Expr::SafeMethod/7 p=3
+		Expr::SafeMethod/8 x=r p=2
+		Stmt::Expr x=r p=1"
+	}
+	let got = rows_of_entry(call("Expr::LitInt t=5"))
+	assert(got == "7; said 2")
+	// The arguments do not run where there is no receiver.
+	let got = rows_of_entry(call("Expr::LitNull"))
+	assert(got == "null")
+	// `1 as f64 / 2.0`
+	let got = rows_of_entry("
+		Expr::LitInt t=1
+		Expr::TypeArgument t=f64
+		Expr::Cast/1 t=as fn=f64 p=2
+		Expr::LitFloat t=2.0
+		BinaryOp::Div t=/ fn=/ p=2
+		Stmt::Expr x=r p=1")
+	assert(got == "0.5")
+	let got = rows_of_entry("
+		Expr::LitInt t=4
+		Stmt::Expr x=u p=1
+		Expr::Unsafe x=u p=1
+		Stmt::Expr x=r p=1")
+	assert(got == "4")
 }

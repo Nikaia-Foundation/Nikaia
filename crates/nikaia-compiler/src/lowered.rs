@@ -4756,7 +4756,7 @@ pub mod rows_print {
 }
 pub mod rows_run {
     #[allow(unused_imports)]
-    pub use super::{RowsBody, RowValue, RowPart, RowWay, RowStep, RowSpot, RowCalled, RowsStuck, RowsTry, RowsRan, rows_run, rows_value_text};
+    pub use super::{RowsBody, RowValue, RowHeld, RowPart, RowWay, RowStep, RowSpot, RowCalled, RowsStuck, RowsTry, RowsRan, rows_run, rows_value_text};
 }
 pub mod rust {
     #[allow(unused_imports)]
@@ -5025,4 +5025,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ff461584f105c14626e2c3cc9e157057f4ae33c3c86534ae03433065c7c23759";
+pub const LOWERED_DIGEST: &str = "bc67b9b1457bd839999f61dac77e3320a84a0c361d0b176108c184ce62d8c3bc";

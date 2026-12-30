@@ -131,6 +131,20 @@ rows. Each kind of cell is one column, indexed by the row's number.
 * **A type the program writes in a body** (`let x: i64`, `f[T](x)`, `x as u8`)
   is a `use` of the form *type*, with its type arguments as its parts. It says
   something of the row it is a part of and does nothing when the body runs.
+* **A lambda is a `make` of the form *code*, and its part is its block.** The
+  block is a body of its own in the same table: it runs when the lambda is
+  called, and a `return` in it leaves the lambda. Its first lines give the
+  parameters their values: a `make` of the form *given* is an argument by its
+  number.
+* **What a lambda takes from around it is filled in**: a block with one `use`
+  for each place. Which places these are says the pass for types; whether each
+  is borrowed, copied or moved is its cell *how*, as for every other use. In the
+  lambda's block the name means the same place, so no name has two numbers.
+* **A call of a value** (`f(1)` with a lambda in `f`, `add(3)(1)`) has the callee
+  `()`. A name is the cell *name* of the call, and its cell *how* says whether the
+  call uses the lambda up; any other value is the first part.
+* **`unsafe` is a form of the block.** So a pass that meets a call into C asks the
+  block around it and no list.
 * The end of a value is not a row: the parser does not know it. The cell *ends
   here* lists the values that end at a row.
 * Places and views are numbered; a set of facts is a row of bits.

@@ -143,6 +143,8 @@ pub enum RowForm {
     Truth,
     Null,
     Caught,
+    Given,
+    Code,
     Field,
     Index,
     Type,
@@ -155,6 +157,7 @@ pub enum RowForm {
     Failure,
     Either,
     Tests,
+    Unsafe,
     Break,
     Continue,
     Return,
@@ -163,7 +166,7 @@ pub enum RowForm {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowForm {
     fn heap(&self) -> usize {
-        match self { Self::Plain => 0, Self::Number => 0, Self::Decimal => 0, Self::Text => 0, Self::Scalar => 0, Self::Truth => 0, Self::Null => 0, Self::Caught => 0, Self::Field => 0, Self::Index => 0, Self::Type => 0, Self::New => 0, Self::Changing => 0, Self::Fixed => 0, Self::Gives => 0, Self::Part => 0, Self::Pattern => 0, Self::Failure => 0, Self::Either => 0, Self::Tests => 0, Self::Break => 0, Self::Continue => 0, Self::Return => 0, Self::Throw => 0 }
+        match self { Self::Plain => 0, Self::Number => 0, Self::Decimal => 0, Self::Text => 0, Self::Scalar => 0, Self::Truth => 0, Self::Null => 0, Self::Caught => 0, Self::Given => 0, Self::Code => 0, Self::Field => 0, Self::Index => 0, Self::Type => 0, Self::New => 0, Self::Changing => 0, Self::Fixed => 0, Self::Gives => 0, Self::Part => 0, Self::Pattern => 0, Self::Failure => 0, Self::Either => 0, Self::Tests => 0, Self::Unsafe => 0, Self::Break => 0, Self::Continue => 0, Self::Return => 0, Self::Throw => 0 }
     }
 }
 
@@ -180,6 +183,8 @@ impl RowForm {
             RowForm::Truth => String::from("truth"),
             RowForm::Null => String::from("null"),
             RowForm::Caught => String::from("caught"),
+            RowForm::Given => String::from("given"),
+            RowForm::Code => String::from("code"),
             RowForm::Field => String::from("field"),
             RowForm::Index => String::from("index"),
             RowForm::Type => String::from("type"),
@@ -192,6 +197,7 @@ impl RowForm {
             RowForm::Failure => String::from("failure"),
             RowForm::Either => String::from("either"),
             RowForm::Tests => String::from("tests"),
+            RowForm::Unsafe => String::from("unsafe"),
             RowForm::Break => String::from("break"),
             RowForm::Continue => String::from("continue"),
             RowForm::Return => String::from("return"),
@@ -203,11 +209,11 @@ impl RowForm {
     pub fn kind(self) -> Option<RowKind> {
         match self {
             RowForm::Plain => None,
-            RowForm::Number | RowForm::Decimal | RowForm::Text | RowForm::Scalar | RowForm::Truth | RowForm::Null | RowForm::Caught => Some(RowKind::Make),
+            RowForm::Number | RowForm::Decimal | RowForm::Text | RowForm::Scalar | RowForm::Truth | RowForm::Null | RowForm::Caught | RowForm::Given | RowForm::Code => Some(RowKind::Make),
             RowForm::Field | RowForm::Index | RowForm::Type => Some(RowKind::Use),
             RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Gives | RowForm::Part | RowForm::Pattern => Some(RowKind::Set),
             RowForm::Failure | RowForm::Either => Some(RowKind::Branch),
-            RowForm::Tests => Some(RowKind::Block),
+            RowForm::Tests | RowForm::Unsafe => Some(RowKind::Block),
             RowForm::Break | RowForm::Continue | RowForm::Return | RowForm::Throw => Some(RowKind::Leave),
         }
     }
