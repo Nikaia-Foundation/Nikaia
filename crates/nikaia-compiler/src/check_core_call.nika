@@ -3411,9 +3411,14 @@ fn check_core_call_filled[H: CheckHost](
 	state.flow.filled_bound = collections::BTreeMap()
 	state.flow.filled_given = collections::BTreeMap()
 	let mut said: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-	for (parameter, ty) in parameters.iter().zip(filled.iter()) {
+	for ((parameter, ty), here) in parameters.iter().zip(filled.iter()).zip(given.iter()) {
 		if !ty.is_unknown() {
 			said.insert(parameter.clone(), ty.clone())
+		} else if check_core_call_a_callers_own(state, here) {
+			// **The caller's own parameter is said too** (ADR-generic-enums-v1
+			// D8, #5899): `leaf[E](n)` lets a `Mode[E]` of the caller's `E`
+			// through, which no argument may name.
+			said.insert(parameter.clone(), here.clone())
 		}
 	}
 	let got: Ty = check_core_call_named_call(
@@ -3476,6 +3481,14 @@ fn check_core_call_filled[H: CheckHost](
 		return got
 	}
 	return substitute(declared, by_brackets)
+}
+
+/// Whether `ty` is a type parameter of the function the call stands in.
+fn check_core_call_a_callers_own(state: ref CheckState, ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => args.is_empty() && state.type_parameters.contains_key(name),
+		else => false,
+	}
 }
 
 /// What the values handed over say of a signature's type parameters, a value

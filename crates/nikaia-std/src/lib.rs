@@ -425,7 +425,11 @@ pub mod runtime {
     // call, and a `*` it writes on a place that is reached through a `ref`.
     clippy::needless_lifetimes,
     clippy::redundant_closure,
-    clippy::explicit_auto_deref
+    clippy::explicit_auto_deref,
+    // A function that fails with a parse error says its type, no box (#5899):
+    // the error holds what a report needs, and a parser fails with it by value.
+    clippy::large_enum_variant,
+    clippy::result_large_err
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
