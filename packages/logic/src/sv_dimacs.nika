@@ -202,6 +202,7 @@ pub fn sv_dimacs_line_limited(
 		0,
 		2,
 		0,
+		true,
 		SV_DIMACS_KEEP,
 		stats,
 	)
@@ -219,7 +220,8 @@ pub comptime SV_DIMACS_KEEP: i64 = 262144
 /// work (`0`: none, #4447) and variables eliminated between restarts
 /// (`elim`, `0`: none, `1`: without their gate definitions, #4435) and the
 /// local walk given `walk` per mille of the search's propagations (`0`: no
-/// walk, #4496) and the proof log checked and dropped each time it holds
+/// walk, #4496) and clauses subsumed and strengthened between restarts
+/// where `subsume` (#4437) and the proof log checked and dropped each time it holds
 /// `keep` numbers (`0`: kept whole and checked at the end, #4453).
 pub fn sv_dimacs_line_set(
 	source: String,
@@ -233,6 +235,7 @@ pub fn sv_dimacs_line_set(
 	bva: i64,
 	elim: i64,
 	walk: i64,
+	subsume: bool,
 	keep: i64,
 	stats: bool,
 ) -> String sync {
@@ -252,6 +255,7 @@ pub fn sv_dimacs_line_set(
 		bva,
 		elim,
 		walk,
+		subsume,
 		keep,
 		stats,
 	)
@@ -271,6 +275,7 @@ fn sv_dimacs_file_line(
 	bva: i64,
 	elim: i64,
 	walk: i64,
+	subsume: bool,
 	keep: i64,
 	stats: bool,
 ) -> String {
@@ -288,6 +293,7 @@ fn sv_dimacs_file_line(
 	s.book.log.limit = steps
 	s.minimize = minimize
 	s.inproc.elim = elim
+	s.inproc.subsume = subsume
 	s.walk.effort = walk
 	if keep > 0 && rich {
 		s.book.log.stream_rich(query, keep)
@@ -324,6 +330,10 @@ fn sv_dimacs_file_line(
 		if s.inproc.rounds > 0 {
 			out = out
 				+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
+		}
+		if s.inproc.subsumed + s.inproc.strengthened > 0 {
+			out = out
+				+ f"; clauses subsumed {s.inproc.subsumed}, strengthened {s.inproc.strengthened}, promoted {s.inproc.promoted}"
 		}
 		if s.inproc.eliminated > 0 {
 			out = out

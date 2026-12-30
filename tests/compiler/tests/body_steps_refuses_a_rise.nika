@@ -1,0 +1,115 @@
+// scripts/body-steps.nika refuses a new table keyed by the tree until a line
+// names the step that takes it in, and a limit that is raised by hand does not
+// help it (#6158, ADR-body-steps-v1 D12). scripts/pre-push.nika runs it on what
+// is staged: here in a temp repository made of HEAD with this checkout's scripts
+// and compiler sources, one table added.
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test, else the one built in the checkout.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+// One run of scripts/body-steps.nika in the folder TMP.
+fn steps(tmp: ref fs::Root, args: Vec[String]) throws {
+	let repo = root()
+	let mut all: Vec[String] = ["run", f"{repo}/scripts/body-steps.nika"]
+	if args.len() > 0 { all.push("--") }
+	for a in args { all.push(a.clone()) }
+	let ran = process::command(toolchain(repo), all).dir(tmp.path().to_text()).run()
+	println(f"{args.join(" ")} -> {ran.code}")
+	if !ran.stdout.is_empty() { println(ran.stdout.trim_end()) }
+	if !ran.stderr.is_empty() { println(ran.stderr.trim_end()) }
+}
+
+fn folder() -> fs::Root throws {
+	let tmp = fs::scratch()
+	fs::create_dir("crates/nikaia-compiler/src", tmp; recursive: true)
+	fs::create_dir("crates/nikaia-std", tmp; recursive: true)
+	fs::create_dir("scripts", tmp)
+	return tmp
+}
+
+fn facts(fields: String) -> String {
+	return f"pub struct CheckFacts {{\n{fields}}}\n"
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// The lines of the check in a run of scripts/pre-push.nika.
+fn pre_push(dir: String) throws {
+	let ran = process::command(
+		toolchain(root()),
+		["run", "scripts/pre-push.nika", "--", "--only", "body-steps"],
+	).dir(dir).run()
+	for line in ran.stdout.lines() {
+		if line.starts_with("body-steps") && !line.contains(": current") { println(f"  {line}") }
+	}
+	println(f"  exit {ran.code}")
+}
+
+// A commit that adds a table keyed by the tree stops before the push.
+fn staged(tmp: ref fs::Root) throws {
+	let repo = root()
+	let dir = tmp.join("work").path().to_text()
+	let objects = sh(repo, "realpath $(git rev-parse --git-path objects)")
+	sh(
+		tmp.path().to_text(),
+		f"git init -q -b develop work; echo {objects} > work/.git/objects/info/alternates",
+	)
+	let src = "crates/nikaia-compiler/src"
+	sh(
+		dir,
+		f"git read-tree $(git -C {repo} rev-parse HEAD^{{tree}}); git checkout-index README.md; mkdir -p scripts {src} crates/nikaia-std; cp {repo}/scripts/pre-push.nika {repo}/scripts/slot.nika {repo}/scripts/body-steps.* scripts/; git rm -rq --cached {src}; cp {repo}/{src}/*.nika {src}/; cp {repo}/crates/nikaia-std/std.contracts crates/nikaia-std/; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git add scripts/pre-push.nika scripts/slot.nika scripts/body-steps.* {src} crates/nikaia-std/std.contracts; git commit -q -m base",
+	)
+	println("a docs file staged:")
+	sh(dir, "echo note >> README.md; git add README.md")
+	pre_push(dir)
+	println("a new table staged:")
+	sh(
+		dir,
+		f"sed -i 's/^pub struct CheckFacts {{$/&\\n\\tpub fresh_table: collections::BTreeMap[i64, String],/' {src}/check_facts.nika; git add {src}/check_facts.nika",
+	)
+	pre_push(dir)
+	println("its line staged too:")
+	sh(dir, "echo 'table fresh_table 30' >> scripts/body-steps.txt; git add scripts/body-steps.txt")
+	pre_push(dir)
+}
+
+fn main() throws {
+	let tmp = folder()
+	let file = "crates/nikaia-compiler/src/check_facts.nika"
+	let one = "\tpub moved: collections::BTreeSet[i64],\n"
+	let two = f"{one}\tpub fresh: collections::BTreeMap[i64, String],\n"
+	let list = "file check_facts.nika none -\nlimit table 1\ntable moved old\n"
+	fs::write(file, tmp, facts(one))
+	fs::write("scripts/body-steps.txt", tmp, list)
+	steps(tmp, ["--check"])
+	fs::write(file, tmp, facts(two))
+	steps(tmp, ["--check"])
+	// `old` is for what was there when the list was written.
+	fs::write("scripts/body-steps.txt", tmp, f"{list}table fresh old\n")
+	steps(tmp, ["--check"])
+	fs::write("scripts/body-steps.txt", tmp, list)
+	steps(tmp, ["--add", "30"])
+	println(fs::read_to_string("scripts/body-steps.txt", tmp).trim_end())
+	// `moved` goes: its line and its place in the limit go with it.
+	fs::write(file, tmp, facts("\tpub fresh: collections::BTreeMap[i64, String],\n"))
+	steps(tmp, ["--refresh"])
+	println(fs::read_to_string("scripts/body-steps.txt", tmp).trim_end())
+	staged(tmp)
+}

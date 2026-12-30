@@ -153,6 +153,212 @@ decided; the Wasm specification has both and its formal rules govern.
 the rule that our tools are written in Nikaia holds and the rules are
 executable, so the specification's examples can be run against them.
 
+## The meaning of a row
+
+A function body is one table of rows with cells
+([ADR-body-steps-v1](specification/adr/adr-body-steps-v1.md)). This section
+says what each of the ten kinds of row does, one line per case, so that the
+lines can be moved into a proof assistant one by one. The same lines as a
+program are `crates/nikaia-compiler/src/rows_run.nika`: an interpreter for
+tests, with a body per kind. A line here and the program that disagree are a
+defect of one of them.
+
+It is level 2 of the table below for the *form* the compiler works on, not for
+the language: that the rows of a construct mean what Part I says of it is an
+obligation of its own (D11, 1).
+
+### What a run is made of
+
+| Sign | What it is |
+| :--- | :--- |
+| `P` | the places: for each name's place the value it holds, or `gone` (it moved or ended); a place no `set` reached is not in `P` |
+| `s = p.f[i]…` | a spot: a place, then steps to a part of it, by a field's name or an index. A value nobody named has the place of its row |
+| `V` | the views: for each its spot, and whether it is alive |
+| `T` | the tasks that started and nobody waited for |
+| `W`, `E` | what the calls wrote; which places ended, in order |
+| `S = (P, V, T, W, E)` | the state |
+| `S ⊢ n ⇓ w, S'` | row `n` with everything it is made from, run in `S`, goes the way `w` and leaves `S'` |
+
+A way `w` is one of `on v`, `break l`, `continue l`, `return v`, `throw v` and
+`stop m`. **The rule of the way out**: where a part of a row goes another way
+than `on`, the row runs no further part and goes that way itself, unless its
+lines below say otherwise. A row for which no line fits is **stuck**: it has no
+meaning, and the program that runs it is the compiler's mistake.
+
+Four operations on the state are used below.
+
+* **`hold(s)`**: the value at the spot `s`. Every step goes through the view
+  that stands there, if one does. Stuck where a value on the way is `gone`, or
+  where a view on the way is dead; `outside` where an index is not in the list.
+* **`put(s, v)`**: `v` stands at `s`, and every view whose spot is `s`, a part
+  of `s`, or something `s` is a part of, is dead from now on.
+* **`look(s)`**: a new view of `s`, alive; where a view stands at `s`, that view.
+* **`end(L)`**: for each place of the list `L` in its order: `put(p, gone)` and
+  `p` is added to `E`. Stuck where `P(p)` is not there or `gone`, unless the
+  entry says *perhaps*: then nothing happens.
+
+### Every row
+
+1. Where the cell *read as* or *built* points to a block, that block runs in
+   place of the row, with every line below.
+2. The row runs by its kind.
+3. After the way `on v`: where the cell *conversion* names a callee, `v` becomes
+   what that callee gives for `v`. It is a call with one argument that cannot
+   fail.
+4. Then `end` runs on the first list of *ends here*. A row that goes another way
+   does not run it.
+
+### Kind by kind
+
+**make.** With a text: `on` that number, text, `true`, `false` or `null`. In the
+block that catches, the form *caught* gives the error that was thrown. With
+parts: they run in turn, and it is `on` the value put together from what they
+gave. A part of a struct is a `set` row of the form *part*, which carries the
+name of its field and gives what its own part gave.
+
+**use.** It stands for a spot: its place; or the spot of its first part and a
+field; or the spot of its first part and an index, which its second part works
+out, in its turn. A first part that is no `use` runs, and its value gets the
+place of its row. Then the cell *how* says what happens at this row:
+
+| *how* | way | state |
+| :--- | :--- | :--- |
+| *read* | `on hold(s)`, with what it looks into in place of its views | the same |
+| *copy* | `on hold(s)` | the same |
+| *move* | `on hold(s)` | `put(s, gone)`: **the move happens at its own row** |
+| *look* | `on look(s)` | the view is new |
+| *change*, for an argument | `on look(s)` | **the place is reserved**: this view has to be alive at the row of the call |
+| *change*, for the target of a `set` | only the spot is worked out | the same: nothing is asked of the place yet |
+
+Where `hold(s)` is `outside`, the way is `stop`.
+
+**set.** One part: the target is the place in the cell *name*. Two parts: the
+first is the target, a `use`, and its spot is worked out in its turn; the last
+is the value. **The place is reached last** (D14): both parts have run, and now,
+in one step,
+
+1. the way is `stop` where the spot is `outside`;
+2. with a callee (`+=` and its like) the old value is read, `hold(s)`, and what
+   is written is what the callee gives for the old and the new value; where the
+   callee stops, the place is as it was;
+3. a value that stood at `s` and has to be ended ends: the write ends it, and no
+   cell says so;
+4. `put(s, v)`, and it is `on` nothing.
+
+So a right side that fails or stops leaves the target as it was, and a right
+side that shortens the list is seen by the check of the index.
+
+A `set` of the form *pattern* gives a name of a pattern its value. Where its part
+says *move*, the name holds `look` of that part for now, and **the value moves
+when the arm is taken** (`branch`, 3).
+
+**call.** The parts run in turn, then those of the block in the cell *filled in*.
+Then the callee gets what they gave. What a callee does is its ledger line's
+matter; here it hands back the values of the places it may change, and a value,
+an error or a stop. Then, at this row:
+
+1. every view among the arguments, also a reserved place, has to be alive;
+2. for each argument that says *change*: `put(s, v)` with what the callee left
+   there, so **a change happens at the row of the call**, not at the `use`;
+3. what the callee wrote is added to `W`;
+4. it stopped: `stop`. It gave a value: `on v`, and a view it hands back of an
+   argument is that argument's view. **It failed**: `end` runs on the second
+   list of *ends here*, and the way is `throw`. That list holds every value
+   that ends on the way to where the error goes, so the blocks between run
+   none of their own. What the call changed before it failed stays changed.
+
+**branch.** Its parts are pairs of a condition and a block, and perhaps a last
+block alone.
+
+1. The conditions run in turn until one says yes; its block runs, and no later
+   condition does. Where none does, the last block alone runs; without one it is
+   `on` nothing.
+2. A condition is a value that says yes or no, or a block of tests. In a block of
+   tests the parts run in turn, the first that says no decides, and a part that
+   gives nothing (the `set` of a pattern's name) goes on. The guard is the last
+   part. So a guard that says no goes on to the next pair. Of a branch of the
+   form *either* (the alternatives of a pattern) the first part that says yes
+   decides.
+3. Where a condition says yes, the names of its pattern that wait for their value
+   take it now: `hold(s)`, then `put(s, gone)`. Where it says no, its names are
+   `gone` and nothing has moved.
+4. The value is what the place in the cell *name* holds, taken out of it. So each
+   block writes its value with a `set`, and a block that leaves writes none.
+
+`and`, `or` and `??` are branches. In the form *failure* (`catch`) the first block
+runs, and where its way is `throw e` the second one runs, with `e` as *caught*;
+every other way passes.
+
+**loop.** What its cell says holds at the start of a turn has to hold: a place it
+names as set is there, one it names as moved is `gone`. Then the block runs.
+`on`, and `continue` with no label or this loop's label: the next turn.
+`break` with no label or this loop's label: `on` what the place in the cell
+*name* holds, or nothing. Every other way passes.
+
+**leave.** Its part runs, if there is one; then `end` runs on the second list of
+*ends here*, which holds every value that ends on the way to where it leaves to;
+then the way is `break`, `continue`, `return` or `throw`, by its form. The blocks
+it leaves run no list.
+
+**start.** The parts run as for a call. What the task may change is taken out of
+its place until the `wait`; what it looks into has to stay alive until then. It
+is `on` a task. **The callee may run here or at the `wait`**: a body means the
+same with both, and the interpreter runs its tests with each.
+
+**wait.** Its part gives the task. What the task borrowed is back in its place,
+and the lines 1 to 4 of a `call` follow, at this row.
+
+**block.** The parts run in turn. Then it is `on` what the place in the cell
+*name* holds, or nothing; its values end with the first list of *ends here*
+(*Every row*, 4).
+
+### What the owners' cells may not do
+
+What a body gives does not depend on the cells of D7. A run without them, in
+which every `use` reads the value and nothing ends, but a place is still changed
+where the callee's declaration says so, gives the same value, the same way and
+the same `W`. The interpreter runs each test with them and without them.
+
+### The theorem
+
+In words: **what the checker accepts never gets stuck.** A body whose cells the
+checker of D8 confirms uses no value after it moved or ended, ends every value
+once, and changes nothing under a view that is still read.
+
+In signs. Let `ok(B)` say that the checker accepts the body `B`, with the ledger
+lines of the functions it calls, `r` be the last row of `B`, and `S₀` a state
+that holds just the parameters, each as its declaration says. Then for every run
+
+```text
+ok(B)  ⇒  S₀ ⊢ r is not stuck
+ok(B) ∧ S₀ ⊢ r ⇓ w, S'  ⇒  w ∈ { on v, return v, throw v, stop m }
+ok(B) ∧ S₀ ⊢ r ⇓ w, S' ∧ w ≠ stop m
+      ⇒  every value of S' that has to be ended is in w or in a parameter
+```
+
+"Not stuck" is, line by line, what a use after the end and a change under a view
+are here:
+
+| What goes wrong in a program | The line that has no meaning |
+| :--- | :--- |
+| a value is used after it moved or ended | `hold(s)` with `gone` on the way |
+| a value ends twice | `end` where `P(p)` is `gone` |
+| a value never ends | the third line of the theorem |
+| a value is changed under a view that is still read | `hold` through a dead view; line 1 of a `call` |
+| a place is used before it was set | `hold(s)` where the place is not in `P` |
+| the loop's cell is wrong | the first line of `loop` |
+
+The proof goes by induction over the rows, which works because a row's parts stand
+before it: what the checker holds of the state in front of a row (which places are
+set, moved or perhaps moved, what each view looks into, what is still read) is
+true of `S`, and the row keeps it true. At a `loop` the induction is over the
+turns, and what is kept is the loop's cell. Nothing in it depends on how D7 found
+the cells. It is not made yet; it stands on the list of obligations.
+
+What the theorem does not say: that a run ends, that a program does what its author
+meant, and anything about code outside the rows (`extern "C"`, `unsafe`, the bodies
+of `std` in Rust), whose ledger lines it takes as given.
+
 ## Checking the rules without people
 
 A proof shows that the compiler fits the rules; no proof can show that a rule

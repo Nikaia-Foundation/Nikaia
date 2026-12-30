@@ -1101,7 +1101,6 @@ impl CheckState {
         }
         for i in 0..handed.len() as i64 {
             let at = i.saturating_add(recv);
-            let __keep_48477 = nikaia_std::tether::Keep::new();
             let into = self.tail_param(&scope, match params.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None });
             let one = self.tail_answer(world, words, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }, names, at, lent, into);
             answers.push(one);

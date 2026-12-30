@@ -1,0 +1,73 @@
+// **A result that holds views in a list keeps the text made in its call**
+// (ADR-tether-v1 D24, met at #6259): `cut(f" ab {n} ")` answering
+// `Vec[ref String]` points into the text the call made, as a single view does,
+// so the text lives beside the call. The same for a method, a map, an option
+// of a list and a grammar entry that answers a list of structs.
+use std::collections
+
+struct Pair {
+	key: String,
+	val: String,
+}
+
+grammar Pairs {
+	rule WS = "" -> { }
+	entry rule all -> Vec[Pair] = l:one* eof -> { l }
+	rule one -> Pair = k:until(":") ":" v:until(";") ";" -> { Pair { key: k, val: v } }
+}
+
+struct Cutter {
+	n: i64,
+}
+
+impl Cutter {
+	fn cut(ref self, text: ref String) -> Vec[ref String] {
+		return [text.trim()]
+	}
+}
+
+fn cut(text: ref String) -> Vec[ref String] {
+	return [text.trim()]
+}
+
+fn maybe(text: ref String) -> Vec[ref String]? {
+	return [text.trim()]
+}
+
+fn counted(text: ref String) -> collections::BTreeMap[ref String, i64] {
+	let mut all: collections::BTreeMap[ref String, i64] = collections::BTreeMap()
+	all.insert(text.trim(), 1)
+	return all
+}
+
+fn in_turns(n: i64) -> Vec[String] {
+	let mut all: Vec[String] = []
+	for i in 0..<n {
+		let part = cut(f" x{i} ")
+		all.push(part[0].clone())
+	}
+	return all
+}
+
+fn read(n: i64) -> i64 {
+	let pairs = Pairs::all(f"a:{n};b:22;") catch { return -1 }
+	let mut size = 0
+	for pair in pairs { size += pair.val.bytes.len() }
+	return size
+}
+
+fn main() throws {
+	let c = Cutter { n: 1 }
+	let list = cut(f" list {c.n} ")
+	println(list[0])
+	let own = c.cut(f" method {c.n} ")
+	println(own[0])
+	let some = maybe(f" option {c.n} ")
+	println(some?.len() ?? 0)
+	let map = counted(f" map {c.n} ")
+	for (key, count) in map { println(f"{key} {count}") }
+	println(in_turns(3).join(","))
+	println(read(7))
+	let pairs = Pairs::all(f"key:{c.n};")
+	for pair in pairs { println(f"{pair.key}={pair.val}") }
+}

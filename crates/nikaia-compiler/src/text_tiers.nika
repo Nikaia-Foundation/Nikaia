@@ -11088,6 +11088,7 @@ fn std_container_args(
 		}
 		if built && at < params.len() && std_owns_text_inside(params[at].1) {
 			kept_unseen(arg, ask, walk)
+			never_both(arg, ask, walk)
 			owned_literal_lets(arg, ask, walk)
 		}
 		let owns_inside = at < params.len() && std_owns_text_inside(params[at].1)
@@ -11112,6 +11113,37 @@ fn std_container_args(
 				}
 			}
 		}
+	}
+}
+
+/// **What is built into a list of text of its own is never both kinds**
+/// (ADR-text-representation-v2 D25): `[c]` written for `process::command`'s
+/// `Vec[String]` puts `c` where only text of its own goes, so the position
+/// `c` was read out of is no `EitherText`, and a view handed there is refused
+/// (`NK1102`). A list named in it holds none of both kinds either.
+fn never_both(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+	let mut ends: Vec[ref Expr] = []
+	choice_ends(value, ends)
+	for end in ends {
+		match end {
+			Expr::Tuple(items, _) => {
+				for item in items {
+					never_both(item, ask, walk)
+				}
+				continue
+			}
+			else => {}
+		}
+		let whole = source_of(end, ask, walk)
+		if whole != null {
+			let found = whole ?? continue
+			if a_followed(ask.names, found.ty) {
+				unlinked_inside(found.owner, found.ty, [], ask, walk)
+				continue
+			}
+		}
+		let word = text_source_word(end, ask, walk) ?? continue
+		walk.flows.unwrappable.insert(word)
 	}
 }
 
@@ -13376,8 +13408,10 @@ fn decide_tiers(
 		// **A mixed position read into one that is fixed is fixed** (ADR-text-representation-v2
 		// D13, D22, #696): both kinds would leave through it, so the view
 		// that makes it mixed is refused where it goes in (D25).
+		// So is one read into a list that is never both kinds: it has no
+		// place for either kind.
 		for (from, to) in flows.read_into {
-			if fixed.contains(to)
+			if (fixed.contains(to) || unmixed.contains(to))
 				&& !fixed.contains(from)
 				&& mixed(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {
 				fixed.insert(from.clone())
@@ -13404,6 +13438,12 @@ fn decide_tiers(
 		// would then stay owned because of itself. Whether the place holds
 		// text of its own without it is seen once it is static (`held`).
 		for (from, to) in flows.param_into {
+			if unmixed.contains(to)
+				&& !fixed.contains(from)
+				&& mixed(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {
+				fixed.insert(from.clone())
+				changed = true
+			}
 			if fixed.contains(to) && !fixed.contains(from) {
 				if met.contains(to) {
 					if lasting_tier(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {

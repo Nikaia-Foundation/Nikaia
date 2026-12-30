@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1865] — 2026-12-29
+
+**Builders' changes (#5591, #5681, #5682)**
+- A read-only call keeps what is proved of a `let mut` name | `is_operand` and other named properties of a `let mut` name survive a call of `std` or of a dependency that takes it without `mut` (`fs::exists(dir, root)`, `println(dir)`), also in a condition: no false NK1308 and no throw at run time. A local name bound to code no longer counts as the function it hides.
+- The bounds prover drops the index check in a function that reads one list by the elements of another, where the type that owns both never does so itself
+- The bounds prover drops the index check on a list's elements also where the list is lent `mut`, and where the program only moves the list's own values (`items[j] = w`, `swap`)
+
 ## [0.0.1864] — 2026-12-29
 
 **Builders' changes (#6134, #6135, #6138, #538)**

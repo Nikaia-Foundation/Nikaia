@@ -1,0 +1,284 @@
+// crates/nikaia-compiler/src/rows.nika
+//
+// **The rows of a body** (ADR-body-steps-v1 D1, D3, D6): the one form a
+// function's body has from the parser to the emitter. A body is a table of
+// numbered rows, counted from the start of the body.
+//
+// **A row stores no list of its parts.** The rows it is made from stand
+// directly before it, one after the other, each with its own parts before it.
+// So a row says only how many parts it has, and `settle` works out, once and in
+// one pass forwards, where each row's own range begins. Whoever writes a row
+// need not read the table for it, which a rule of a grammar could not (D4).
+//
+// **Rows are appended, never changed.** `cut` takes back what a failing rule
+// wrote; a settled row stays. What a later pass puts in is appended as a block
+// of its own and settled the same way, and a cell of the row it belongs to
+// holds its number (D6).
+//
+// What each row means is `rows_cells.nika`; names, texts and types stand once,
+// in `rows_kept.nika`.
+
+/// The ten kinds of row (D3). An eleventh is a change of the ADR.
+pub enum RowKind {
+	/// A new value.
+	Make,
+	/// A place is used.
+	Use,
+	/// A place gets a value.
+	Set,
+	/// A callee runs.
+	Call,
+	/// One of several blocks, by a condition or a pattern.
+	Branch,
+	/// A block again.
+	Loop,
+	/// Out of a block, a loop or the function.
+	Leave,
+	/// A task begins.
+	Start,
+	/// A task's result is there.
+	Wait,
+	/// The rows before it belong together.
+	Block,
+}
+
+impl RowKind {
+	/// The word a message and a print say.
+	pub fn word(self) -> String sync {
+		return match self {
+			RowKind::Make => "make",
+			RowKind::Use => "use",
+			RowKind::Set => "set",
+			RowKind::Call => "call",
+			RowKind::Branch => "branch",
+			RowKind::Loop => "loop",
+			RowKind::Leave => "leave",
+			RowKind::Start => "start",
+			RowKind::Wait => "wait",
+			RowKind::Block => "block",
+		}
+	}
+}
+
+/// One row as it is written: nothing in it is known only later.
+pub struct Row {
+	pub kind: RowKind,
+	/// The entry of D4's table it was written by.
+	pub construct: u32,
+	/// How many rows it is made from. They stand directly before it.
+	pub parts: u32,
+	/// The name or the text it writes, by its number in `RowsTexts`.
+	pub text: u32?,
+	/// Where it stands in the source.
+	pub at: Span,
+}
+
+/// The rows of one body.
+pub struct Rows {
+	rows: Vec[Row],
+	/// For each settled row the first row of its range, its own parts included.
+	firsts: Vec[i64],
+}
+
+impl Rows {
+	pub fn new() -> Rows sync {
+		return Rows { rows: [], firsts: [] }
+	}
+
+	/// How many rows there are: the number the next one gets.
+	pub fn len(self) -> i64 sync {
+		return self.rows.len()
+	}
+
+	/// How many of them are settled.
+	pub fn settled(self) -> i64 sync {
+		return self.firsts.len()
+	}
+
+	/// Appends `row` and gives its number.
+	pub fn append(mut self, row: Row) -> i64 sync {
+		let number = self.rows.len()
+		self.rows.push(row)
+		return number
+	}
+
+	/// Takes back every row from number `to` on. A settled row stays: what
+	/// was read by a pass is not taken back.
+	pub fn cut(mut self, to: i64) sync throws {
+		if to < self.firsts.len() { throw RowsFault::CutsSettled { row: to } }
+		self.rows.truncate(to)
+	}
+
+	/// Ends the block appended since the last call and gives the number of its
+	/// last row, which stands for the whole of it. Every row before that one
+	/// has to be a part of another.
+	pub fn settle(mut self) -> i64 sync throws {
+		let from = self.firsts.len()
+		for n in from..<self.rows.len() {
+			let row = self.rows.get(n) ?? throw RowsFault::NoSuchRow { row: n }
+			let mut first = n
+			for part in 0..<row.parts as i64 {
+				if first <= from {
+					throw RowsFault::TooFewParts { row: n, has: part, wants: row.parts as i64 }
+				}
+				first = self.firsts.get(first - 1) ?? throw RowsFault::NoSuchRow { row: first - 1 }
+			}
+			self.firsts.push(first)
+		}
+		let last = self.rows.len() - 1
+		if last < from { throw RowsFault::NothingToSettle { row: from } }
+		if self.first(last) != from { throw RowsFault::LeftOver { row: self.first(last) - 1 } }
+		return last
+	}
+
+	/// Row `n`.
+	pub fn row(self, n: i64) -> ref Row sync throws {
+		if n < 0 || n >= self.rows.len() { throw RowsFault::NoSuchRow { row: n } }
+		return self.rows[n]
+	}
+
+	/// The first row of the range that ends with row `n`: the row itself, where
+	/// it has no parts.
+	pub fn first(self, n: i64) -> i64 sync throws {
+		return self.firsts.get(n) ?? throw RowsFault::NoSuchRow { row: n }
+	}
+
+	/// The rows that row `n` is made from, in the order they run.
+	pub fn parts(self, n: i64) -> Vec[i64] sync throws {
+		let mut found: Vec[i64] = []
+		let mut before = n
+		for _ in 0..<self.row(n).parts {
+			found.push(before - 1)
+			before = self.first(before - 1)
+		}
+		found.reverse()
+		return found
+	}
+}
+
+/// **An error of the compiler in its own rows**: never one of the program.
+/// Each names the row, and where a pass did it, the pass.
+pub enum RowsFault {
+	NoSuchRow { row: i64 },
+	CutsSettled { row: i64 },
+	NothingToSettle { row: i64 },
+	TooFewParts { row: i64, has: i64, wants: i64 },
+	LeftOver { row: i64 },
+	FilledTwice { cell: RowCell, row: i64, pass: RowPass },
+	StillOpen { cell: RowCell, row: i64, pass: RowPass },
+	NotFilledHere { cell: RowCell, row: i64, pass: RowPass },
+	NotReadHere { cell: RowCell, row: i64, pass: RowPass },
+	NoSuchText { text: i64 },
+	NoSuchType { type: i64 },
+	TypeFilledTwice { type: i64 },
+	TypeStillOpen { type: i64 },
+	TypeInItself { type: i64 },
+}
+
+impl Error for RowsFault {
+	fn message(self) -> String {
+		return match self {
+			RowsFault::NoSuchRow { row } => f"there is no settled row {row}",
+			RowsFault::CutsSettled { row } => f"row {row} is settled and cannot be taken back",
+			RowsFault::NothingToSettle { row } => f"no row was appended from row {row} on",
+			RowsFault::TooFewParts { row, has, wants } => f"row {row} says it has {wants} parts, and only {has} stand before it",
+			RowsFault::LeftOver { row } => f"row {row} is a part of no other row",
+			RowsFault::FilledTwice { cell, row, pass } => f"the pass `{pass.word()}` fills `{cell.word()}` of row {row} a second time",
+			RowsFault::StillOpen { cell, row, pass } => f"the pass `{pass.word()}` reads `{cell.word()}` of row {row}, which is still open",
+			RowsFault::NotFilledHere { cell, row, pass } => f"the pass `{pass.word()}` fills `{cell.word()}` of row {row}, which is not one of its columns",
+			RowsFault::NotReadHere { cell, row, pass } => f"the pass `{pass.word()}` reads `{cell.word()}` of row {row}, which it does not name",
+			RowsFault::NoSuchText { text } => f"there is no text {text}",
+			RowsFault::NoSuchType { type } => f"there is no type {type}",
+			RowsFault::TypeFilledTwice { type } => f"type {type} is known already",
+			RowsFault::TypeStillOpen { type } => f"type {type} is not known yet",
+			RowsFault::TypeInItself { type } => f"type {type} is a part of itself",
+		}
+	}
+}
+
+/// A row for the tests of the three files.
+fn rows_try(kind: RowKind, parts: u32) -> Row {
+	return Row { kind: kind, construct: 0, parts: parts, text: null, at: Span { start: 0, end: 0 } }
+}
+
+test "rows are appended, cut back and settled, and a row knows its parts" {
+	// `f(a, g(b))`
+	let mut rows = Rows()
+	let got = rows.append(rows_try(RowKind::Use, 0))
+	assert(got == 0)
+	let tried = rows.len()
+	rows.append(rows_try(RowKind::Make, 0))
+	rows.append(rows_try(RowKind::Make, 0))
+	rows.cut(tried)
+	assert(rows.len() == 1)
+	let got = rows.append(rows_try(RowKind::Use, 0))
+	assert(got == 1)
+	let got = rows.append(rows_try(RowKind::Call, 1))
+	assert(got == 2)
+	let got = rows.append(rows_try(RowKind::Call, 2))
+	assert(got == 3)
+	let got = rows.append(rows_try(RowKind::Block, 1))
+	assert(got == 4)
+	assert(rows.settled() == 0)
+	let got = rows.settle()
+	assert(got == 4)
+	assert(rows.settled() == 5)
+	let got = rows.parts(3)
+	assert(got == [0, 2])
+	let got = rows.parts(2)
+	assert(got == [1])
+	let got = rows.parts(0)
+	assert(got == [])
+	let got = rows.first(2)
+	assert(got == 1)
+	let got = rows.first(3)
+	assert(got == 0)
+	let got = rows.row(3).kind
+	assert(got == RowKind::Call)
+}
+
+test "a block put in later is settled on its own" {
+	let mut rows = Rows()
+	rows.append(rows_try(RowKind::Call, 0))
+	let got = rows.settle()
+	assert(got == 0)
+	rows.append(rows_try(RowKind::Make, 0))
+	rows.append(rows_try(RowKind::Block, 1))
+	let got = rows.settle()
+	assert(got == 2)
+	let got = rows.first(2)
+	assert(got == 1)
+	let got = rows.first(0)
+	assert(got == 0)
+}
+
+test "rows that do not fit together name the row" {
+	let mut short = Rows()
+	short.append(rows_try(RowKind::Use, 0))
+	short.append(rows_try(RowKind::Call, 2))
+	let got = rows_said(fn() { short.settle() })
+	assert(got == "row 1 says it has 2 parts, and only 1 stand before it")
+
+	let mut left = Rows()
+	left.append(rows_try(RowKind::Use, 0))
+	left.append(rows_try(RowKind::Use, 0))
+	left.append(rows_try(RowKind::Block, 1))
+	let got = rows_said(fn() { left.settle() })
+	assert(got == "row 0 is a part of no other row")
+
+	let mut rows = Rows()
+	let got = rows_said(fn() { rows.settle() })
+	assert(got == "no row was appended from row 0 on")
+	rows.append(rows_try(RowKind::Use, 0))
+	rows.settle()
+	let got = rows_said(fn() { rows.cut(0) })
+	assert(got == "row 0 is settled and cannot be taken back")
+	let got = rows_said(fn() { rows.row(1) })
+	assert(got == "there is no settled row 1")
+}
+
+/// What `run` fails with, for the tests of the three files.
+fn rows_said(run: fn() throws) -> String {
+	run() catch { return error.message() }
+	return "nothing"
+}

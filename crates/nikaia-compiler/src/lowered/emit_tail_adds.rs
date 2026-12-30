@@ -142,11 +142,11 @@ impl EmitState {
             emit_tail_renamed(&mut value);
         }
         planned.adds.value = value.buf;
-        Ok(Some(self.emit_tail_added_up(&planned, (bodies.pop()).as_ref(), &turn, names, plain, depth)))
+        Ok(Some(self.emit_tail_added_up(&planned, bodies.pop(), turn, names, plain, depth)))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_tail_added_up(&self, planned: &EmitTailLoop, first: Option<&EmitOut>, turn: &EmitOut, names: &[String], plain: bool, depth: i64) -> EmitOut {
+    pub(crate) fn emit_tail_added_up(&self, planned: &EmitTailLoop, first: Option<EmitOut>, turn: EmitOut, names: &[String], plain: bool, depth: i64) -> EmitOut {
         let adds = &planned.adds;
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth.saturating_add(1))));
         #[allow(unused_mut)] let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -155,7 +155,7 @@ impl EmitState {
         let mut inner_lets = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;
         let mut inner_puts = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;
         let used = match first {
-            Some(whole) => nikaia_std::block::Text::from(whole.buf.to_string()),
+            Some(ref whole) => nikaia_std::block::Text::from(whole.buf.to_string()),
             None => nikaia_std::block::Text::from(turn.buf.to_string()),
         };
         if adds.again != "" { for place in 0..names.len() as i64 { { lets.write_fmt_in(format_args!("{}let __nikaia_from{} = {};\n", pad, place, *unsafe { nikaia_std::proven::read(&names, (place) as usize) }), nikaia_std::block::place::Block); }; } }
@@ -180,7 +180,7 @@ impl EmitState {
         let mut out = EmitOut::empty();
         let allowed = "#[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression, clippy::identity_op)]";
         match first {
-            Some(whole) => {
+            Some(ref whole) => {
                 out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = allowed, __nikaia_f2 = pad, __nikaia_f3 = result, __nikaia_f4 = ty] 76 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{{\n{}{}\n{}let (mut __nikaia_sum, __nikaia_put): ({}, {}) = '__nikaia_first: {{ return ", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
                 out.append(whole);
                 out.push(" };\n");

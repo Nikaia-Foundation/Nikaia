@@ -59,28 +59,29 @@ pub(crate) struct NodeNumbersState {
     pub(crate) spread_left: bool,
     pub(crate) written: i64,
     pub(crate) bare_ranges: Vec<u32>,
+    pub(crate) moved: collections::BTreeSet<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for NodeNumbersState {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.self_word) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.bare_ranges)
+        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.self_word) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.bare_ranges) + nikaia_std::__nikaia_deep_size!(self.moved)
     }
 }
 
 pub fn node_numbers_items(source: &str, items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, self_word: Option<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { source: nikaia_std::block::Text::from(source.to_string()), next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![] };
+    let mut st = NodeNumbersState { source: nikaia_std::block::Text::from(source.to_string()), next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![], moved: collections::BTreeSet::new() };
     let numbered = numbers_items(items, &mut st);
     NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights, spreads: st.spreads, spread_left: st.spread_left, bare_ranges: st.bare_ranges }
 }
 
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-    let mut st = NodeNumbersState { source: String::from(""), next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![] };
+    let mut st = NodeNumbersState { source: String::from(""), next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![], moved: collections::BTreeSet::new() };
     let numbered = numbers_expr(expr, &mut st);
     NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
 
 pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
-    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![] };
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![], moved: collections::BTreeSet::new() };
     let numbered = numbers_alts(alts, &mut st);
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
@@ -98,10 +99,55 @@ impl nikaia_std::block::DeepSize for NodeNumbersItemAgain {
 }
 
 pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
-    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![] };
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![], moved: collections::BTreeSet::new() };
     let numbered = numbers_item(item, &mut st);
     NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
 }
+
+pub fn node_numbers_moved(program: &Program, moved: collections::BTreeSet<i64>) -> Program {
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![], moved };
+    Program { items: numbers_items(program.items.copy_owned(), &mut st), set_aside: numbers_items(program.set_aside.copy_owned(), &mut st), bare_ranges: program.bare_ranges.copy_owned() }
+}
+
+pub(crate) fn numbers_parts_moved(target: Expr, span: Span, front: &mut Vec<Spanned<Stmt>>) -> Expr {
+    match target {
+        Expr::Variable(name, id) => return Expr::Variable(name, id),
+        Expr::Field { base, name, id } => {
+            let base = nikaia_std::boxed::open(base);
+            let base2 = numbers_parts_moved(base, span, front);
+            return Expr::Field { base: nikaia_std::block::Boxed::new(base2), name, id };
+        },
+        Expr::Index { base, index, id } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let base2 = numbers_parts_moved(base, span, front);
+            let index2 = numbers_index_moved(index, span, front);
+            return Expr::Index { base: nikaia_std::block::Boxed::new(base2), index: nikaia_std::block::Boxed::new(index2), id };
+        },
+        made => {
+            let id = node_id::NodeId::numbered(id_of(&made));
+            front.push(numbers_part_stmt(made, span));
+            return Expr::Block(Block { stmts: vec![] }, id);
+        },
+    }
+}
+
+pub(crate) fn numbers_index_moved(index: Expr, span: Span, front: &mut Vec<Spanned<Stmt>>) -> Expr {
+    if only_literals(&index) { return index; }
+    match index {
+        Expr::Range { start, end, inclusive, dots, id } => {
+            let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+            let start2 = numbers_index_moved(start, span, front);
+            let end2 = numbers_index_moved(end, span, front);
+            return Expr::Range { start: nikaia_std::block::Boxed::new(start2), end: nikaia_std::block::Boxed::new(end2), inclusive, dots, id };
+        },
+        part => {
+            front.push(numbers_part_stmt(part, span));
+            return Expr::Block(Block { stmts: vec![] }, node_id::NodeId::fresh());
+        },
+    }
+}
+
+pub(crate) fn numbers_part_stmt(part: Expr, span: Span) -> Spanned<Stmt> { Spanned { node: Stmt::Expr(part), span, doc: None, attributes: vec![] } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -132,7 +178,6 @@ pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node
     numbered
 }
 
-#[inline(always)]
 pub(crate) fn numbers_items(items: Vec<Spanned<Item>>, st: &mut NodeNumbersState) -> Vec<Spanned<Item>> {
     let mut out: Vec<Spanned<Item>> = vec![];
     for item in items.into_iter() {
@@ -373,8 +418,22 @@ pub(crate) fn numbers_block(block: Block, st: &mut NodeNumbersState) -> Block {
 
 pub(crate) fn numbers_spanned(s: Spanned<Stmt>, st: &mut NodeNumbersState) -> Spanned<Stmt> {
     let attributes = numbers_attributes(s.attributes, st);
-    let node = numbers_stmt(s.node, st);
+    let node = numbers_target_moved(numbers_stmt(s.node, st), s.span, &st);
     Spanned { node, span: s.span, doc: s.doc, attributes }
+}
+
+pub(crate) fn numbers_target_moved(stmt: Stmt, span: Span, st: &NodeNumbersState) -> Stmt {
+    if st.moved.is_empty() { return stmt; }
+    match stmt {
+        Stmt::Assign { target, op, value } => {
+            if !st.moved.contains(&(id_of(&target) as i64)) { return Stmt::Assign { target, op, value }; }
+            let mut stmts: Vec<Spanned<Stmt>> = vec![];
+            let target2 = numbers_parts_moved(target, span, &mut stmts);
+            stmts.push(numbers_part_stmt(value, span));
+            return Stmt::Assign { target: target2, op, value: Expr::Block(Block { stmts }, node_id::NodeId::fresh()) };
+        },
+        other => return other,
+    }
 }
 
 pub(crate) fn numbers_maybe_block(block: Option<Block>, st: &mut NodeNumbersState) -> Option<Block> {

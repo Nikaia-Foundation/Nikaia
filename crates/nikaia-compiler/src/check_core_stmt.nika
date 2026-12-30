@@ -4425,6 +4425,15 @@ fn check_core_stmt_let[H: CheckHost](
 	if !mutable && ty == null && check_core_stmt_a_struct_read_off_a_loan(state, world, value) {
 		state.flow.lent_elements.insert(id)
 	}
+	// **A view a call hands back of a loan** is one as well (#5962): `f.value`
+	// after `let f = self.filled(n)` is a place of `self`.
+	if !mutable
+		&& ty == null
+		&& one_name
+		&& bound.is_a_view()
+		&& state.a_lent_result(world, value) {
+		state.flow.lent_elements.insert(id)
+	}
 	let mut without_mut: CheckImmutable? = null
 	if !mutable {
 		let mut kind = CheckKind::Let
@@ -7628,8 +7637,15 @@ fn check_core_stmt_for[H: CheckHost](
 		}
 		// So is one a view handed back by a call or a `??` lends (#2687):
 		// `for name in t ?? []` over a `ref Vec[String]` binds `ref String`.
+		// **And a part of a tuple a lending walk hands** (ADR-views-v5 D5): `for
+		// (lane, marked) in pairs.iter()` binds `&String` and `&Vec[i64]` below,
+		// so a part handed to what keeps it is `NK1102`, as over `pairs` itself.
 		let mut bound = element.clone()
-		if (lent || lent_by_a_call) && !mut_view && !copied && !declared_copy && named {
+		if (lent || lent_by_a_call || (of_a_lent_part && !mutable))
+			&& !mut_view
+			&& !copied
+			&& !declared_copy
+			&& named {
 			bound = view_of_type(element)
 		}
 		// **A lent option of a value that does not copy is a view of it**

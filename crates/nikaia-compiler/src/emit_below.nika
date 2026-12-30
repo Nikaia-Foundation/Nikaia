@@ -888,6 +888,7 @@ impl EmitState {
 		match value {
 			Expr::Call { func, args, config, .. } => {
 				return call_can_fail(
+					self.facts.run_code_calls,
 					world.words,
 					world.aliases,
 					self.facts.bound_calls,

@@ -3309,9 +3309,10 @@ fn derived_step_functions(
 /// **The claims on every value of a list the body reads positions out of**
 /// (ADR-prover-found-facts-v1 D2, #1397): where a value read out of `s` (`let atom =
 /// s[k]`, `for atom in s`, or `s[k]` itself) indexes `m`, `0 <= s[..]` and
-/// `s[..] < m.len()`. `s` is a parameter the body never changes - not `mut`, never
-/// bound again - or a path of fields from one; `m` a parameter or a path
-/// from one. A cast around the value or the read (`m[atom as i64]`) proposes
+/// `s[..] < m.len()`. `s` is a parameter the body never binds again and no deferred
+/// body changes, or a path of fields from one; `m` a parameter or a path
+/// from one. The claim is asked at the call: what a body lent `s` as `mut`
+/// writes into it, the walk forgets where it is written (#5682). A cast around the value or the read (`m[atom as i64]`) proposes
 /// the same claims (#5521), and a whole-number field of the value (`w.blocker`
 /// of a `for w in s`) proposes them of that field of every value,
 /// `s.each().blocker` (#5520).
@@ -3320,14 +3321,10 @@ fn derived_element_claims(
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[DerivedClaim] {
-	let mut fixed: collections::BTreeSet[String] = collections::BTreeSet()
+	let pinned = pinned_in(body, words)
 	let mut params: collections::BTreeSet[String] = collections::BTreeSet()
 	for arg in args {
-		let name = words.resolve(arg.name).clone()
-		params.insert(name.clone())
-		if !arg.mutable {
-			fixed.insert(name)
-		}
+		params.insert(words.resolve(arg.name).clone())
 	}
 	let mut read: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut bound: collections::BTreeMap[String, i64] = collections::BTreeMap()
@@ -3378,7 +3375,8 @@ fn derived_element_claims(
 				let root = path_root(s)
 				if s != m
 					&& !s.starts_with(f"{bounding_element_of(m)}.")
-					&& fixed.contains(root)
+					&& params.contains(root)
+					&& !pinned.contains(root)
 					&& (bound[root] ?? 0) == 0 {
 					pairs.insert((s, m))
 				}

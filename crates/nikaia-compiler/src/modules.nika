@@ -2420,9 +2420,11 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 	let inside: collections::BTreeSet[String] = dependencies.iter().filter(fn(one) {
 		one.inside
 	}).map(fn(one) { one.name.clone() }).collect()
-	let cycles: collections::BTreeMap[String, collections::BTreeSet[String]] = dependencies.iter().map(fn(one) {
-		(one.name.clone(), one.cycle.clone())
-	}).collect()
+	let cycles: collections::BTreeMap[String, collections::BTreeSet[String]] = dependencies
+		.iter()
+		.map(fn(one) {
+			(one.name.clone(), one.cycle.clone())
+		}).collect()
 	let theirs = dependency_ledgers(
 		library,
 		contracts,
@@ -2901,9 +2903,9 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	for _ in open {
 		rust.push_str("}\n")
 	}
-	let mut rows: Vec[(i64, i64, i64)] = []
+	let mut rows: Vec[(i64, i64, i64, i64)] = []
 	for entry in entries {
-		rows.push((entry.start, entry.source.start as i64, entry.unit))
+		rows.push((entry.start, entry.end, entry.source.start as i64, entry.unit))
 	}
 	// **Last, because it names lines** (ADR-300 D9). The table is read by
 	// the hook `fn main` installs. Every package publishes it, `main` or

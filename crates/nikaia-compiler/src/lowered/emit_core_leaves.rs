@@ -93,7 +93,8 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        if kind == 0 || kind == 2 && (self.emit_match_lent_subject(world, index) == "*" || self.emit_stmt_a_kept_name(world, &walk, index)) {
+        let named_ahead = walk.held.contains_key(&node_key(index));
+        if kind == 0 || kind == 2 && !named_ahead && (self.emit_match_lent_subject(world, index) == "*" || self.emit_stmt_a_kept_name(world, &walk, index)) {
             self.emit_expr(world, walk, out, host, index, depth, flow, scope)?;
             return Ok(());
         }
@@ -722,21 +723,15 @@ impl EmitState {
             out.push(" })");
             return Ok(());
         }
-        let keep = if made_in_the_call(input) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = rule_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), 0), || "".into()) } else { String::from("") };
+        let entry_name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = rule_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         match table {
             None => {
-                if keep != "" {
-                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over, __nikaia_f1 = keep] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "nikaia_std::grammar::parse{}(&**({}).put(", __nikaia_f0, __nikaia_f1));
-                    self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
-                    out.push(")");
-                } else {
-                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 29 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::grammar::parse{}(&*", __nikaia_f0));
-                    self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
-                }
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 27 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::grammar::parse{}(", __nikaia_f0));
+                self.emit_grammar_input(world, walk, out, host, &entry_name, input, depth, flow, scope)?;
             },
             Some(ref words) => {
-                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 32 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::grammar::parse{}_in(&*", __nikaia_f0));
-                self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 30 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::grammar::parse{}_in(", __nikaia_f0));
+                self.emit_grammar_input(world, walk, out, host, &entry_name, input, depth, flow, scope)?;
                 out.push(", &");
                 self.emit_expr(world, walk, out, host, words, depth, flow, scope)?;
             },
@@ -771,6 +766,24 @@ impl EmitState {
             None => { },
         }
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = question] 2 + nikaia_std::block::room(__nikaia_f0), ")){}", __nikaia_f0));
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_grammar_input<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, entry: &str, input: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let keep = if made_in_the_call(input) { self.argument_keep(&walk, &scope.function, flow.statement, entry, 0) } else { None };
+        match keep {
+            None => {
+                out.push("&*");
+                self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+            },
+            Some(ref held) => {
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 10 + nikaia_std::block::room(__nikaia_f0), "&**({}).put(", __nikaia_f0));
+                self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+                out.push(")");
+            },
+        }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

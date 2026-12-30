@@ -721,7 +721,7 @@ pub(crate) fn check_core_dsl_named<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
     if entry.is_some() { named = Some(nikaia_std::block::Text::from(world.words.resolve(nikaia_std::index::or(entry, || target)).to_string())); }
     let called = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(first), __nikaia_f1 = world.words.resolve(target)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
     let at = match nikaia_std::text::find_first(&called, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    check_core_dsl_grammar(world, &nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&called, 0, __nikaia_at) } }.to_string()), vec![first, target], named, __keep)
+    check_core_dsl_grammar(world, (__keep).put(nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&called, 0, __nikaia_at) } }.to_string())), vec![first, target], named, __keep)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

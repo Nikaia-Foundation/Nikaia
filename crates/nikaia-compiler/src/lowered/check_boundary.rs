@@ -337,6 +337,69 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_part_of_a_lent_result(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        match check_peeled(value) {
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); !self.facts.receiver_views.contains(&(id_of(value) as i64)) && (self.a_lent_result(world, base) || self.a_part_of_a_lent_result(world, base)) },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_places_a_pointer(self, world, base).is_none() && (self.a_lent_result(world, base) || self.a_part_of_a_lent_result(world, base)) },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_result(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        match check_peeled(value) {
+            Expr::MethodCall { receiver, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                self.a_result_off_loans(world, key, Some(receiver), args)
+            },
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let key = match check_core_stmt_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                if self.binding(&key).is_some() { return false; }
+                self.a_result_off_loans(world, &key, None, args)
+            },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_result_off_loans(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: Option<&Expr>, args: &[Expr]) -> bool {
+        let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut sources = contract.borrows.copy_owned();
+        for named in written_from_of(world, key) { sources.push(named); }
+        let mut met = 0;
+        if receiver.is_some() && nikaia_std::list::contains(&sources, &"self") {
+            if !self.points_into_a_loan(world, receiver.unwrap()) { return false; }
+            met += 1;
+        }
+        let skip: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
+        for (param, arg) in signature.params.iter().skip(nikaia_std::count::of(skip)).zip(args.iter()) {
+            if nikaia_std::list::contains(&sources, &param.0) {
+                if !self.points_into_a_loan(world, arg) { return false; }
+                met += 1;
+            }
+        }
+        met > 0
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn points_into_a_loan(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        match check_peeled(value) {
+            Expr::Variable(symbol, _) => {
+                let symbol = *symbol;
+                let name = world.words.resolve(symbol);
+                if name == "self" { return self.borrowing_self; }
+                let found = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let a_parameter = nikaia_std::index::or(found.without_mut.as_ref().map(|__nikaia_it| &__nikaia_it.kind), || CheckKind::Let) == CheckKind::Parameter;
+                self.flow.lent_elements.contains(&found.id) || a_parameter && found.ty.is_a_view()
+            },
+            _ => self.a_place_of_a_lent_parameter(world, value) || self.a_part_of_a_lent_result(world, value) || self.a_lent_result(world, value),
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_list_inside_a_loan(&self, list: &str) -> bool {
         if !list.contains('.') { return false; }
         let root = a_root_segment(list);

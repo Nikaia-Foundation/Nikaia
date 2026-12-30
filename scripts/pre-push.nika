@@ -92,10 +92,17 @@
 // and is red where a program is not what its rows write. Neither staged: the
 // line says `ownership-matrix skipped`.
 //
+// `body-steps` (#6158, ADR-body-steps-v1 D12), when a staged path is a `.nika`
+// of `crates/nikaia-compiler/src/`, `std.contracts`, `scripts/body-steps.nika`
+// or its list, runs `scripts/body-steps.nika -- --check` in the copy and is red
+// where a new piece of the old way a body is compiled (a table keyed by the
+// tree, a file that reads one) has no line naming the step that takes it in.
+// None of those staged: the line says `body-steps skipped`.
+//
 // `--since REV` judges the paths changed between REV and what is staged
 // (`git diff --cached --name-only REV`) instead of the staged ones, for
 // `lowered-digest`, `derived`, `page-examples`, `expectations`,
-// `area-tests`, `ownership-matrix` and `warnings`: on the
+// `area-tests`, `ownership-matrix`, `body-steps` and `warnings`: on the
 // merge commit of a hand push nothing is staged (`--since origin/develop`).
 //
 // `--cache-limit FREE HELD` prints the cache limit of the compiler runs for so
@@ -104,7 +111,7 @@
 // `--only NAME,NAME` runs only the named checks after `index` (the names of
 // their lines: `fmt`, `adr-refs`, `badges`, `version`, `lowered-digest`,
 // `derived`, `page-examples`, `expectations`, `area-tests`, `walk-version`,
-// `ownership-matrix`, `warnings`);
+// `ownership-matrix`, `body-steps`, `warnings`);
 // the others print nothing and
 // fail nothing.
 // For the tests of one check (pre_push_generated.nika runs `lowered-digest`
@@ -315,7 +322,9 @@ fn copy_tests(copy: String, filters: ref Vec[String]) -> process::Output throws 
 // was done, so none ever was. `scripts/solver.nika -- build` keeps it in
 // `target/solver-rod/` by its sources and the compiler's bytes; the copy uses
 // the repository's, so the next run with the same two builds nothing. A
-// program that does not build fails its tests, which say why.
+// program that does not build fails its tests, which say why. An `exe` without
+// a `/` is a name on PATH and stays one; a path is made whole, since the build
+// runs in the copy.
 fn solver_program_built(copy: String, exe: String, filters: ref Vec[String]) throws {
     let mut asked = false
     for name in filters { if name.starts_with("solver_") { asked = true } }
@@ -323,7 +332,10 @@ fn solver_program_built(copy: String, exe: String, filters: ref Vec[String]) thr
     process::command("mkdir", ["-p", "target/solver-rod", f"{copy}/target"]).run()
     let kept = fs::canonical("target/solver-rod", fs::Root::Dir(".")).display()
     process::command("ln", ["-sfn", kept, f"{copy}/target/solver-rod"]).run()
-    let named = fs::canonical(exe, fs::Root::Dir(".")).display()
+    let named = match exe.contains("/") {
+        true => fs::canonical(exe, fs::Root::Dir(".")).display(),
+        false => exe.clone(),
+    }
     process::command(named, ["run", "scripts/solver.nika", "--", "build"]).dir(copy).envs([("NIKAIA_CACHE_LIMIT", cache_limit())]).run()
 }
 
@@ -648,6 +660,22 @@ fn walk_version(staged: ref Vec[String], since: String) -> bool throws {
     return false
 }
 
+// Whether a staged path is one scripts/body-steps.nika reads.
+fn body_steps_reads(path: String) -> bool {
+    if path == "crates/nikaia-std/std.contracts" || path.starts_with("scripts/body-steps.") { return true }
+    return path.starts_with("crates/nikaia-compiler/src/") && path.ends_with(".nika")
+}
+
+fn body_steps(copy: String, staged: ref Vec[String]) -> bool throws {
+    for line in staged {
+        if !body_steps_reads(line) { continue }
+        let exe = env::current_exe()?.display() ?? "nikaia"
+        return check("body-steps", exe, ["run", "scripts/body-steps.nika", "--", "--check"], copy)
+    }
+    println("body-steps skipped")
+    return true
+}
+
 fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
@@ -724,6 +752,9 @@ fn main() throws {
         }
         if all || only.contains("ownership-matrix") {
             ok = ownership_matrix(copy, staged) && ok
+        }
+        if all || only.contains("body-steps") {
+            ok = body_steps(copy, staged) && ok
         }
         if all || only.contains("warnings") {
             ok = warnings(copy, staged) && ok

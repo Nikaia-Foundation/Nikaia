@@ -2546,6 +2546,7 @@ impl EmitState {
 			return
 		}
 		let pausing = call_pausing_key(
+			self.facts.run_code_calls,
 			world.words,
 			world.aliases,
 			self.facts.bound_calls,
@@ -2587,6 +2588,7 @@ impl EmitState {
 		let fails_here = flow.can_throw && !flow.caught
 		let wraps_result = rust_result != null
 			&& (fails_here || !call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,
@@ -2653,6 +2655,7 @@ impl EmitState {
 		}
 		if sends {
 			let sent = self.emit_call_sent_result(world, walk, host, node_key(func), call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,
@@ -2707,6 +2710,7 @@ impl EmitState {
 		if flow.can_throw
 			&& !flow.caught
 			&& (code_fails || call_can_fail(
+				self.facts.run_code_calls,
 				world.words,
 				world.aliases,
 				self.facts.bound_calls,
@@ -2737,7 +2741,11 @@ impl EmitState {
 		world: ref EmitWorld,
 		func: ref Expr,
 	) -> (String, String)? sync {
-		let name = call_written_name(world.words, func) ?? return null
+		return self.emit_rust_owner_result(call_written_name(world.words, func) ?? return null)
+	}
+
+	/// The same of the function or method the ledger names `name`.
+	fn emit_rust_owner_result(ref self, name: String) -> (String, String)? sync {
 		if self.own_contracts.functions.contains_key(name) {
 			return null
 		}
@@ -3167,16 +3175,37 @@ impl EmitState {
 						table = c.value.clone()
 					}
 				}
+				let entry_name = f"{package}{book}::{rule}"
 				match table {
 					words => {
-						out.push(f"nikaia_std::grammar::parse{over}_in(&*")
-						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+						out.push(f"nikaia_std::grammar::parse{over}_in(")
+						self.emit_grammar_input(
+							world,
+							walk,
+							out,
+							host,
+							entry_name,
+							args[0],
+							depth,
+							flow,
+							scope,
+						)
 						out.push(", &")
 						self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					},
 					null => {
-						out.push(f"nikaia_std::grammar::parse{over}(&*")
-						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+						out.push(f"nikaia_std::grammar::parse{over}(")
+						self.emit_grammar_input(
+							world,
+							walk,
+							out,
+							host,
+							entry_name,
+							args[0],
+							depth,
+							flow,
+							scope,
+						)
 					},
 				}
 				out.push(f", {package}{lowered}::parse_{rule}()){question}")
@@ -3303,6 +3332,18 @@ impl EmitState {
 		if in_scope != "" {
 			out.push(f"{{ #[allow(unused_imports)] use nikaia_std::{in_scope} as _; ")
 		}
+		// **Text a described Rust method hands back is Rust's** and crosses as
+		// a function's does (ADR-327 D8, #6259): a trait's reached through a
+		// bound, a described type's. Not where the call is still a `Result`.
+		let mut result_open: String = String()
+		let mut result_close: String = String()
+		if (flow.can_throw && !flow.caught) || !self.method_can_fail(on_node) {
+			let named = self.facts.method_callees.get(on_node) ?? ""
+			let (open, close) = self.emit_rust_owner_result(named) ?? ("", "")
+			result_open = open
+			result_close = close
+		}
+		out.push(result_open)
 		self.emit_core_method_call_placed(
 			world,
 			walk,
@@ -3317,6 +3358,7 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		out.push(result_close)
 		// **An option lent whole is the option of a view** (#4183).
 		out.push(self.facts.whole_options.get(on_node) ?? "")
 		if in_scope != "" {

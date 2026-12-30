@@ -1,0 +1,29 @@
+error[NK1102]: `row` expects `marked` to be a `Vec[i64]` of its own, but you're passing a view of a `Vec[i64]`.
+   --> tests/a_part_of_a_lent_tuple_kept_by_a_call_is_refused.nika:14:31
+    |
+  8 | 	return Row { name: name, marked: marked }
+    |  ----------------------------------------- `row` keeps `marked` here
+    ...
+ 14 | 		rows.push(row(lane.clone(), marked))
+    |                               ^^^^^^
+    |
+    = note: It's declared as `row(name: String, marked: Vec[i64]) -> Row`.
+    = note: `marked` is not written `keep`: `row` keeps it because of the line marked `-`.
+    = note: This is a view: it points into a `Vec[i64]` that something else owns.
+    = note: `row` keeps its `marked` after the call returns, so it needs one of its own.
+    = help: Write `.clone()` to hand `row` a copy of its own.
+error[NK1102]: `row` expects `marked` to be a `Vec[i64]` of its own, but you're passing a view of a `Vec[i64]`.
+   --> tests/a_part_of_a_lent_tuple_kept_by_a_call_is_refused.nika:23:32
+    |
+  8 | 	return Row { name: name, marked: marked }
+    |  ----------------------------------------- `row` keeps `marked` here
+    ...
+ 23 | 			rows.push(row(lane.clone(), marked))
+    |                                ^^^^^^
+    |
+    = note: It's declared as `row(name: String, marked: Vec[i64]) -> Row`.
+    = note: `marked` is not written `keep`: `row` keeps it because of the line marked `-`.
+    = note: This is a view: it points into a `Vec[i64]` that something else owns.
+    = note: `row` keeps its `marked` after the call returns, so it needs one of its own.
+    = help: Write `.clone()` to hand `row` a copy of its own.
+2 type errors

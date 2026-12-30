@@ -41,3 +41,10 @@ WAKE STOP read=- do=restart the driver: STOP drive: time limit after 1 min
 WATCH the driver N has ended: started again
 STARTED N
 -- stop hook: empty
+== the integrator alone (exit 0)
+STARTED N
+DRY-RUN STUB
+args: run scripts/drive.nika -- target/package --integrator --max 2
+env: 1 1440 1440
+DRY-RUN STUB
+DRIVER EXIT 0

@@ -1,0 +1,141 @@
+// A cut `xs[a..<b]` is the list's own elements, so whatever writes through one
+// writes the list: a method on a cut, a `let mut` of one, an element of one.
+// What the walk knew of an element before, a test or a rule of the type's
+// field, holds no more after it.
+struct Slots { items: Vec[u32], value: Vec[u8] }
+
+impl Slots {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.value.len() { self.items.push(l) }
+	}
+
+	fn sum(ref self) -> i64 {
+		let mut n = 0
+		for w in self.items { n += self.value[w as i64] as i64 }
+		return n
+	}
+
+	fn wipe(ref mut self, by: u32) {
+		self.items[0..<self.items.len()].fill(by)
+	}
+}
+
+struct Named { items: Vec[u32], value: Vec[u8] }
+
+impl Named {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.value.len() { self.items.push(l) }
+	}
+
+	fn sum(ref self) -> i64 {
+		let mut n = 0
+		for w in self.items { n += self.value[w as i64] as i64 }
+		return n
+	}
+
+	fn wipe(ref mut self, by: u32) {
+		let mut c = self.items[0..<self.items.len()]
+		c.fill(by)
+	}
+}
+
+struct At { at: Vec[i64], ys: Vec[u8] }
+
+impl At {
+	fn go(ref mut self, by: i64) -> u8 {
+		if self.ys.len() < 3 || self.at.len() < 1 { return 0 }
+		let mut c = self.at[0..<1]
+		c.fill(by)
+		return self.ys[self.at[0]]
+	}
+}
+
+fn filled(mut xs: Vec[i64], ys: ref Vec[u8], by: i64) -> u8 {
+	if xs.len() < 3 { return 0 }
+	if xs[0] < 0 || xs[0] >= ys.len() { return 0 }
+	xs[0..<2].fill(by)
+	return ys[xs[0]]
+}
+
+fn reversed(mut xs: Vec[i64], ys: ref Vec[u8]) -> u8 {
+	if xs.len() < 3 { return 0 }
+	if xs[0] < 0 || xs[0] >= ys.len() { return 0 }
+	xs[0..<3].reverse()
+	return ys[xs[0]]
+}
+
+fn sorted(mut xs: Vec[i64], ys: ref Vec[u8]) -> u8 {
+	if xs.len() < 3 { return 0 }
+	if xs[0] < 0 || xs[0] >= ys.len() { return 0 }
+	xs[0..<2].sort_by_key(fn(x) { 0 - x })
+	return ys[xs[0]]
+}
+
+fn cut_twice(mut xs: Vec[i64], ys: ref Vec[u8], by: i64) -> u8 {
+	if xs.len() < 3 { return 0 }
+	if xs[0] < 0 || xs[0] >= ys.len() { return 0 }
+	xs[0..<2][0..<1].fill(by)
+	return ys[xs[0]]
+}
+
+fn in_turns(mut xs: Vec[i64], ys: ref Vec[u8], by: i64) -> u8 {
+	if xs.len() < 3 { return 0 }
+	if xs[0] < 0 || xs[0] >= ys.len() { return 0 }
+	let mut n: u8 = 0
+	for _ in 0..<2 {
+		n = ys[xs[0]]
+		xs[0..<2].fill(by)
+	}
+	return n
+}
+
+fn by_name(mut xs: Vec[i64], ys: ref Vec[u8], by: i64) -> u8 {
+	if xs.len() < 3 { return 0 }
+	if xs[0] < 0 || xs[0] >= ys.len() { return 0 }
+	let mut c = xs[0..<2]
+	c[0] = by
+	return ys[xs[0]]
+}
+
+fn by_a_name_of_a_name(mut xs: Vec[i64], ys: ref Vec[u8], by: i64) -> u8 {
+	if xs.len() < 3 { return 0 }
+	if xs[0] < 0 || xs[0] >= ys.len() { return 0 }
+	if by > 0 {
+		let mut c = xs[0..<2]
+		let mut d = c[0..<1]
+		d[0] = by
+	}
+	return ys[xs[0]]
+}
+
+fn element_of_a_cut(mut rows: Vec[Vec[i64]], row: Vec[i64]) -> i64 {
+	if rows.len() < 1 || rows[0].len() < 1 { return 0 }
+	rows[0..<1][0] = row
+	return rows[0][0]
+}
+
+// The whole list written: what the walk knew of `ys` stays.
+fn the_other_list(mut xs: Vec[i64], ys: ref Vec[i64], by: i64) -> i64 {
+	if xs.len() < 3 || ys.len() < 1 { return 0 }
+	if ys[0] < 0 || ys[0] >= xs.len() { return 0 }
+	xs[0..<2].fill(by)
+	return xs[ys[0]]
+}
+
+fn main() throws {
+	let ys: Vec[u8] = [1, 2, 3]
+	let mut slots = Slots { items: [], value: [1, 2, 3] }
+	slots.add(1)
+	slots.wipe(2)
+	let mut named = Named { items: [], value: [1, 2, 3] }
+	named.add(1)
+	named.wipe(2)
+	let mut at = At { at: [], ys: [1, 2, 3] }
+	at.at.push(1)
+	println(f"{slots.sum()} {named.sum()} {at.go(2)}")
+	println(f"{filled([1, 2, 0], ys, 2)} {reversed([1, 2, 0], ys)} {sorted([0, 2, 1], ys)}")
+	println(f"{cut_twice([1, 2, 0], ys, 2)} {in_turns([1, 2, 0], ys, 2)}")
+	println(f"{by_name([1, 2, 0], ys, 2)}")
+	println(f"{by_a_name_of_a_name([1, 2, 0], ys, 2)}")
+	println(f"{element_of_a_cut([[1, 2], [3]], [7, 8])} {the_other_list([4, 5, 6], [1], 9)}")
+}

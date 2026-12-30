@@ -4,12 +4,14 @@ exit 0, result: red <issue 1> lower-std tests
 marked: nothing
 == red: repaired first, then a new check
 CHECK <issue 1> red, no mark: lower-std tests
+LEFTOVER 4711 sleep 3 s
 CHECK <a repair> started: merged with develop, the short checks, docs/briefs/lane/check.log
 QA asked: The short checks (drive.nika -- --merge-check, warnings) of <issue 1>, this lane's work merged with develop, are red: lower-std tests
 exit 0, result: red <a repair> lower-std tests
 marked: nothing
 == red again: the second round
 CHECK <a repair> red, no mark: lower-std tests
+LEFTOVER 4711 sleep 3 s
 CHECK <a repair> started: merged with develop, the short checks, docs/briefs/lane/check.log
 QA asked: The short checks (drive.nika -- --merge-check, warnings) of <a repair>, this lane's work merged with develop, are red: lower-std tests
 exit 0, result: red <a repair> lower-std tests

@@ -1,0 +1,35 @@
+// A grammar entry's input made in the call is kept beside it (Part II 10.6,
+// ADR-tether-v1 D24, #2496), also where the grammar stands in another file of
+// the package: the keep was declared there and never handed the text, and
+// rustc refused the call (NK1343, *temporary value dropped while borrowed*,
+// #6259).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/pairs.nika",
+		tmp,
+		"struct Pair { key: String, val: String }\n\ngrammar Pairs {\n\trule WS = \"\" -> { }\n\tentry rule one -> Pair = k:until(\":\") \":\" v:until(eof) eof -> { Pair { key: k, val: v } }\n\trule line -> Pair = k:until(\":\") \":\" v:until(\";\") \";\" -> { Pair { key: k, val: v } }\n\tentry rule all -> Vec[Pair] = l:line* eof -> { l }\n}\n",
+	)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn second(n: i64) -> i64 {\n\tlet read = Pairs::one(f\"b:{n}\") catch { return -1 }\n\treturn read.val.bytes.len()\n}\n\nfn main() throws {\n\tlet n = 2\n\tlet one = Pairs::one(f\"a:{n}\")\n\tprintln(f\"{one.key}={one.val}\")\n\tlet all = Pairs::all(f\"b:{n};c:4;\") catch { return }\n\tfor x in all { println(f\"{x.key}={x.val}\") }\n\tprintln(second(345))\n}\n",
+	)
+	let out = process::command(toolchain(), ["run"]).dir(at).run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 { println(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}

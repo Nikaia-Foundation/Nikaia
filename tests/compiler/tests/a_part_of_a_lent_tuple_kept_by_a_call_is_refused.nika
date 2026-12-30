@@ -1,0 +1,32 @@
+// A part of a tuple a lending walk hands is a view of it (ADR-views-v5 D5):
+// `for (lane, marked) in pairs.iter()` binds views of the text and of the list,
+// so handing one to a function that keeps it is NK1102, as in a walk over
+// `pairs` itself, not accepted by `check` and then refused by rustc (NK1343).
+struct Row { name: String, marked: Vec[i64] }
+
+fn row(name: String, marked: Vec[i64]) -> Row {
+	return Row { name: name, marked: marked }
+}
+
+fn walked(pairs: ref Vec[(String, Vec[i64])]) -> i64 {
+	let mut rows: Vec[Row] = []
+	for (lane, marked) in pairs.iter() {
+		rows.push(row(lane.clone(), marked))
+	}
+	return rows.len()
+}
+
+fn counted(pairs: ref Vec[(String, Vec[i64])]) -> i64 {
+	let mut rows: Vec[Row] = []
+	for (at, (lane, marked)) in pairs.iter().enumerate() {
+		if at > 0 {
+			rows.push(row(lane.clone(), marked))
+		}
+	}
+	return rows.len()
+}
+
+fn main() throws {
+	let pairs = [("a", [1, 2]), ("b", [3])]
+	println(walked(pairs) + counted(pairs))
+}

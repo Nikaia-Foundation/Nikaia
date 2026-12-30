@@ -974,14 +974,12 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 /// **The `std` library a walk resolves against, with the described crates'
 /// boundary** (`project::Foreign::library`): a described entry joins where
 /// `std` has none by its name, and `std` wins a collision. What a call into
-/// a described crate keeps decides how its argument is written (#155).
+/// a described crate keeps decides how its argument is written (#155), and a
+/// described trait answers for the type parameter it bounds (#6259): the
+/// emitter reads from this walk whether `x.go()` fails, waits and hands back
+/// Rust's text.
 pub fn check_walked_with_described(mut library: Ledger, described: ref Ledger) sync {
-	for (name, contract) in described.functions {
-		library.functions.entry(name.clone()).or_insert_with(fn() { contract.clone() })
-	}
-	for (name, contract) in described.types {
-		library.types.entry(name.clone()).or_insert_with(fn() { contract.clone() })
-	}
+	described_into(library, described)
 }
 
 /// **The two doors that take several locks at once** (ADR-281): not ledger

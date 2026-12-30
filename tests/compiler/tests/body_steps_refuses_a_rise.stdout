@@ -1,0 +1,28 @@
+--check -> 0
+body-steps: 1 tables, 1 files: current
+--check -> 1
+body-steps: `fresh` in CheckFacts is a table keyed by a node of the tree, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+--check -> 1
+body-steps: 2 lines of the kind `table` say `old` and 1 may: a new piece names its step
+--add 30 -> 0
+body-steps: 2 tables, 1 files: current
+# Written and read by scripts/body-steps.nika, whose head says what each line means.
+file check_facts.nika none -
+limit table 1
+table fresh 30
+table moved old
+--refresh -> 0
+body-steps: 1 tables, 1 files: current
+# Written and read by scripts/body-steps.nika, whose head says what each line means.
+file check_facts.nika none -
+table fresh 30
+a docs file staged:
+  body-steps skipped
+  exit 0
+a new table staged:
+  body-steps red
+  body-steps: `fresh_table` in CheckFacts is a table keyed by a node of the tree, and scripts/body-steps.txt has no line for it: --add STEP writes the line that names the step taking it in
+  exit 1
+its line staged too:
+  body-steps green
+  exit 0

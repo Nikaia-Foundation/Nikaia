@@ -1425,6 +1425,10 @@ pub struct CheckFacts {
 	/// (`run_lambdas`, #3762), or a name a `let` gave one of them (#5290).
 	/// Awaited wherever it stands, in a step's lambda too.
 	pub run_lambda_calls: collections::BTreeSet[i64],
+	/// **Every call by name of code run in place**, by its callee's node, one
+	/// that cannot pause too: the name is the parameter's or the local's, so no
+	/// function or print of the same name is asked about it.
+	pub run_code_calls: collections::BTreeSet[i64],
 	/// **A name a `let` gives code run in place** (`let g = f`, #5290), by its
 	/// binding: a second name of what it was given, never a copy of it.
 	pub code_aliases: collections::BTreeMap[i64, CheckCodeAlias],
@@ -2596,6 +2600,7 @@ impl CheckFacts {
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			run_lambda_calls: collections::BTreeSet(),
+			run_code_calls: collections::BTreeSet(),
 			run_typed_lets: collections::BTreeSet(),
 			run_let_types: collections::BTreeMap(),
 			code_aliases: collections::BTreeMap(),

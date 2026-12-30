@@ -538,10 +538,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn check_walked_with_described(library: &mut Ledger, described: &Ledger) {
-    for (name, contract) in described.functions.iter() { library.functions.entry(nikaia_std::block::Text::from(name.to_string())).or_insert_with(|| { contract.clone() }); }
-    for (name, contract) in described.types.iter() { library.types.entry(nikaia_std::block::Text::from(name.to_string())).or_insert_with(|| { contract.clone() }); }
-}
+pub fn check_walked_with_described(library: &mut Ledger, described: &Ledger) { described_into(library, described); }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CheckMultiLock {

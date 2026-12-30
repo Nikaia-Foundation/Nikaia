@@ -225,6 +225,7 @@ pub(crate) fn project_tests_stems(at: &fs::Root, ending: &str, want_dir: bool) -
 }
 
 pub async fn output_tests(root: &std::path::Path) -> Result<Vec<OutputTest>, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
     let dir = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")));
     let at = fs::Root::Dir(nikaia_std::fs::path::clone(&(dir)));
     let mut names = project_tests_stems(&at, ".stdout", false);
@@ -247,7 +248,7 @@ pub async fn output_tests(root: &std::path::Path) -> Result<Vec<OutputTest>, nik
         let mut args: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
         let listed = project_tests_optional(std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}.args", __nikaia_f0))), &at).await?;
         if listed.is_some() {
-            let bytes = nikaia_std::index::or(listed, || Bytes(vec![]).into());
+            let bytes = __keep_frame.put(nikaia_std::index::or(listed, || Bytes(vec![]).into()));
             args = nikaia_std::text::text_lines(&bytes.text()?).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
         }
         let stderr = project_tests_optional(std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "{}.stderr", __nikaia_f0))), &at).await?;

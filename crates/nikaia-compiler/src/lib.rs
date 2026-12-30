@@ -153,6 +153,7 @@
     clippy::eq_op,
     clippy::op_ref,
     clippy::collapsible_if,
+    clippy::possible_missing_else,
     clippy::map_identity,
     clippy::manual_is_multiple_of,
     clippy::manual_clear,
@@ -235,6 +236,10 @@
     // An option of a view of a list is written `.map(|run| &run[..])` whether
     // it holds a `&Vec<T>` or a `&[T]` (#5498).
     clippy::redundant_slicing,
+    // A Nikaia type has no `Default`; its `new` is the only way to one.
+    clippy::new_without_default,
+    // A `match` of truth values stays the `match` it was written as.
+    clippy::match_like_matches_macro,
     unreachable_patterns
 )]
 
