@@ -497,6 +497,8 @@ impl<'a, __S0: nikaia_std::hash::Seed> OwnerWalk<'a, 'a, 'a, __S0> {
             around.push_in((place, value.clone()), nikaia_std::block::place::Block);
             let own = value.own == OwnerSays::Yes;
             let mut held = owner_param(place, own);
+            let is_view = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.now.values.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |value| { value.place == place && value.view == OwnerSays::Yes }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            if !own && is_view { held.view = OwnerSays::Yes; }
             into.reserve_in(value.looks.iter().size_hint().0, nikaia_std::block::place::Block); for spot in value.looks.iter() {
                 if spot.place == place { continue; }
                 held.looks.push(spot.clone());
@@ -762,8 +764,10 @@ impl<'a, __S0: nikaia_std::hash::Seed> OwnerWalk<'a, 'a, 'a, __S0> {
         for held in self.now.values.iter_mut() {
             if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |spot| { spot.place == (*held).place }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             for spot in value.looks.iter() { if spot.place != (*held).place { (*held).looks.push(spot.clone()); } }
-            if (*held).view == OwnerSays::Yes { (*held).view = OwnerSays::Unsaid; }
-            if value.own == OwnerSays::Yes { (*held).own = OwnerSays::Yes; }
+            if value.own == OwnerSays::Yes {
+                (*held).own = OwnerSays::Yes;
+                if (*held).view == OwnerSays::Yes { (*held).view = OwnerSays::Unsaid; }
+            }
             (*held).task = owner_both(((*held).task).as_ref(), (value.task).as_ref());
         }
         Ok(())

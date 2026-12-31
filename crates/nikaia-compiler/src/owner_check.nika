@@ -477,6 +477,11 @@ impl OwnerWalk {
 			let own = value.own == OwnerSays::Yes
 			// It looks into what it looked into out here.
 			let mut held = owner_param(place, own)
+			// What is a view out here is one in there.
+			let is_view = self.now.values.iter().any(fn(value) {
+				value.place == place && value.view == OwnerSays::Yes
+			})
+			if !own && is_view { held.view = OwnerSays::Yes }
 			for spot in value.looks {
 				if spot.place == place { continue }
 				held.looks.push(spot.clone())
@@ -856,8 +861,12 @@ impl OwnerWalk {
 			for spot in value.looks {
 				if spot.place != held.place { held.looks.push(spot.clone()) }
 			}
-			if held.view == OwnerSays::Yes { held.view = OwnerSays::Unsaid }
-			if value.own == OwnerSays::Yes { held.own = OwnerSays::Yes }
+			// All a place ever holds is of one type: a view stays one, unless it
+			// got something of its own.
+			if value.own == OwnerSays::Yes {
+				held.own = OwnerSays::Yes
+				if held.view == OwnerSays::Yes { held.view = OwnerSays::Unsaid }
+			}
 			held.task = owner_both(held.task, value.task)
 		}
 	}

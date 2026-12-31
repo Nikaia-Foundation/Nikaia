@@ -61,6 +61,11 @@ pub fn owners_fill<__S0: nikaia_std::hash::Seed>(body: &mut RowsBody<__S0>, aske
         flow.fresh(asked);
         facts = owners_facts(&mut flow, &body, asked)?;
     }
+    let short = match flow.short.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if short.is_some() { return Err(nikaia_std::error::raise(OwnersRefused::StillSeen { row: short.as_ref().unwrap().row, place: short.as_ref().unwrap().place, by: short.as_ref().unwrap().by }, &"owners_fill")); }
     body.cells.turn(&match match rows_passes().get(4) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -349,7 +354,8 @@ impl OwnersFacts {
                 continue;
             }
             if !step.drops.contains(&other) { continue; }
-            let keeps = nikaia_std::index::or(flow.hows.get(&(-1 ^ other)).copied(), || RowHow::Look) == RowHow::Change;
+            let row = -1 ^ other;
+            let keeps = nikaia_std::index::or(flow.hows.get(&row).copied(), || RowHow::Look) == RowHow::Change || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match flow.codes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |code| { code.row == row && code.changes.contains(&place) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             if !keeps || held { found = Some(other); } else { held = true; }
         }
         found
@@ -366,8 +372,10 @@ pub(crate) fn owners_relaxed<__S0: nikaia_std::hash::Seed>(flow: &mut OwnersFlow
             let place = match flow.spots.get::<usize>(nikaia_std::count::of(spot)).map(|__nikaia_it| __nikaia_it.place) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let again = facts.below(spot).iter().copied().chain(facts.above(spot).iter().copied()).any(|one| { facts.later(at, one) });
             let by = facts.sees(&flow, at, place, &after);
-            if !again && by.is_none() { continue; }
+            let held = flow.held_at(row, place);
+            if !again && !held && by.is_none() { continue; }
             if owners_looks(flow, body, row)? { return Ok(true); }
+            if held { return Err(nikaia_std::error::throwing(OwnersRefused::Held { row, place }, &"owners_relaxed").into()); }
             if again { return Err(nikaia_std::error::throwing(OwnersRefused::UsedLater { row, place }, &"owners_relaxed").into()); }
             return Err(nikaia_std::error::throwing(OwnersRefused::StillSeen { row, place, by: nikaia_std::index::or(by, || place) }, &"owners_relaxed").into());
         }
@@ -438,7 +446,15 @@ pub(crate) fn owners_values<__S0: nikaia_std::hash::Seed>(flow: &OwnersFlow, bod
             _ => { continue; },
         }
         body.cells.owned.fill(n, of.own, OWNERS_RULE)?;
-        if of.looks.is_empty() || kind == RowKind::Make { continue; }
+        if kind == RowKind::Make {
+            let form = body.rows.row(n)?.form;
+            if form == RowForm::Given {
+                let place = match owners_place(&body, match flow.parents.get(&n) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if flow.kind(place).looks.contains(&place) { body.cells.looks.fill(n, vec![place], OWNERS_RULE)?; }
+                continue;
+            }
+        }
+        if of.looks.is_empty() { continue; }
         body.cells.looks.fill(n, of.looks.copy_owned(), OWNERS_RULE)?;
     }
     Ok(())
@@ -495,14 +511,18 @@ pub(crate) fn owners_left(flow: &mut OwnersFlow, facts: &OwnersFacts, asked: &Ow
 pub(crate) fn owners_turn(flow: &OwnersFlow, facts: &OwnersFacts, head: i64) -> RowTurn {
     let mut turn = RowTurn { set: vec![], moved: vec![], perhaps: vec![], looks: vec![], read: vec![] };
     let state = facts.before(head);
-    for (place, kind) in flow.kinds.iter() {
+    let row = match flow.steps.get::<usize>(nikaia_std::count::of(head)).map(|__nikaia_it| __nikaia_it.row) { Some(__nikaia_value) => __nikaia_value, None => return turn };
+    let within = flow.code_at(row);
+    for (place, _) in flow.kinds.iter() {
         let place = *place;
         if place < 0 { continue; }
+        if within.is_some() && !within.as_ref().unwrap().holds.contains(&place) && !within.as_ref().unwrap().given.contains(&place) { if !flow.inside(match flow.homes.get(&place) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue }, within.as_ref().unwrap().block) { continue; } }
         let whole = match flow.spots.iter().position(|spot| { spot.place == place && spot.path.is_empty() }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !state.have.has(whole) { continue; }
         if state.lack.has(whole) { turn.perhaps.push(place); } else { turn.set.push(place); }
-        if kind.looks.is_empty() { continue; }
-        for into in kind.looks.iter() {
+        let looks = flow.looks_at(row, place);
+        if looks.is_empty() { continue; }
+        for into in looks.iter() {
             let into = *into;
             turn.looks.push((place, into));
         }

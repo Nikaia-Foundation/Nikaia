@@ -1325,6 +1325,7 @@ trace +8=.GEKdW/tFc{Z?QJgXGd(.lEw8(Q[flFAR~1:f
 +8uz!4Dm:M?WK-GFTTM-=mZgIBEC@6gsYrc_wPIA proved S0[R(h2,h5,c1:1:0:1)|R(h0,h6,c0:1:1:1)]
 +9Bu_h8z)Jk.7+aasbQVt?q*YDPEC1M9Zj3SMLXz unknown fourier-motzkin-3+sv-1
 +9W%Ep_=5eK=IUh2XF.QgtqN[:{vh?L6s{^iTmrE invariant check_walk_files.nika:WalkWay/rules/proven/230fee3095ff3676ed61d71be73abbea9577ff4df3cefcb59c2adbf6a5c16b1b -
+trace +9_)[[N:4ne^l*Jf3-Siw3AJEV$0qPhcWcfT?~+.
 +9fl`lL?iiEdf.2mYeY[y=9MUSp*f7./fTbs[Pc] unknown fourier-motzkin-3+sv-1
 +:1m82fXAiCc%:vIk{eEQvQuScV_5stIWnj=@si2 proved R(h28,h41,c0:1:1:1)
 +:2b*BFM%(@2htA1PjyY6VQcy:yhy^u6eTcf.[#N proved R(h0,h13,h23,c0:1:2:1,c1:1:3:1)
@@ -3503,6 +3504,7 @@ trace 3Z0fcLheMcyBlL%uUX^U8UrpAmO}zzW$_?MYrOM)
 3ZA[cu^Z~HYFl$efP9{)LplD]X5^c?6FjYAxWBFR refuted d0,4611686018427387903
 3Zs(dVzr/HYMdCY+qy-?_GGzEk?F#UwjO3YD}j0J proved R(h4,h19,c1:1:0:1)
 3Zv[Gu(_PUNku#n^?yu:r?neL{DQx5ieqrcA9k%5 refuted d4611686018427387904,4611686018427387904,1,0,1,0,4611686018427387904,4611686018427387904
+trace 3[!r3:=amKAOzX:*xs@}WXs4ifgfp2x+K_-5FJY(
 3[/?5LzCgloCH5NVRc$b0:FlEEgV`er+9hjMREcF refuted b9.8b0
 3[T6KGKTP/-eke[P(2W:ic%HUR_MnIzZ/HZ]/6l] proved R(h14,h15,c1:1:0:1)
 3[Zt]UhKUw^}l`W*N5]e9qC08msAb4@u$PyroS{v proved R(h0,h6,h9,c2:1:0:1,c1:1:3:1)
@@ -5777,6 +5779,7 @@ trace =?{b{74)pyGgl006t6i159#:tW@4q{aq7=?cIr2I
 =@[$3+aPSo{gECN)TwqPNpkBnvTYmr`3TX0e~/9N refuted d-1,0,1,1,1,1,1,-1,1,1,1,0,0
 =@^/].o)Mbdcwd](#U6b)XO_eR5*tSI.PxS23=jv proved R(h5,h14,c1:1:0:1)
 =@^@nxE`{}0oDvJpO@+MdHC%lgQUN+USA86BlSVc unknown fourier-motzkin-3+sv-1
+trace =@j#P2lW=Wa1Sje`ok]gmN2Tl]BMpA~RWD6y0?Hw
 =A1:Nph5.GcNp[2/77hCEgM4^@:Pv@)m$WWoW7~0 proved R(h3,h32,c0:1:1:1)
 =A7xFw.(OJ5@YKz*Z(91]IOqonW)joQeq8R^loE^ proved R(h24,h32,c0:1:1:1)
 =A=iBdeP*WK3+[Sot+ehAZws7Az.ueS:~.%I4{9s proved R(h0,h38,h48,c1:1:2:1,c0:1:3:1)
@@ -22628,7 +22631,6 @@ w$3G*:)%WO_AR{}mV*HoaJga%1t0e4fPp[K?)8Xd unknown fourier-motzkin-3+sv-1
 w$v6MnH:FM=P:{xDr[+bH8QMn+^Zw9l~jHrkMms] proved R(h1,h9,h16,c1:1:0:1,c3:1:2:1)
 w%(0{E2o.[uHl1-uuz%:t4AopW_`T:=~^t71?k1r proved R(h2,h20,c1:1:0:1)
 w%bYIzGVaM5MAkt/PdprtRwXT2yQ+-[VzP6SB?7S proved R(h11,h14,c1:1:0:1)
-trace w%e@y5ruupwj.*fo5lx9g8f$NR06Je0BAFWoAait
 w%hlVZQi:DkVY++4sn5bSdM[oL0+dAgnEH8hIz6c refuted d0,2,0,0,0,0,0,0,0,0,0,0,2,2,2
 w%kz38MtiDk2T90!b2u7:/H~k2R.0#7~4MCms}7U proved R(h3,h8,c1:1:0:1)
 trace w%{[G}Ev9$fXW)/{Bitt7B)HT(0K.sMoDmZW`Ly*

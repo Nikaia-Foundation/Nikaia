@@ -54,6 +54,10 @@ pub fn owners_fill(mut body: ref RowsBody, asked: ref OwnersAsked) throws {
 		flow.fresh(asked)
 		facts = owners_facts(flow, body, asked)
 	}
+	let short = flow.short?.clone()
+	if short != null {
+		throw OwnersRefused::StillSeen { row: short.row, place: short.place, by: short.by }
+	}
 	body.cells.turn(rows_passes().get(4)?.clone() ?? return)
 	owners_values(flow, body)
 	for (at, step) in flow.steps.clone().iter().enumerate() {
@@ -336,7 +340,9 @@ impl OwnersFacts {
 			if !step.drops.contains(other) { continue }
 			// A value used up here saw it until now. The one that keeps the
 			// place for this change is the change itself.
-			let keeps = (flow.hows.get(-1 ^ other) ?? RowHow::Look) == RowHow::Change
+			let row = -1 ^ other
+			let keeps = (flow.hows.get(row) ?? RowHow::Look) == RowHow::Change
+				|| flow.codes.iter().any(fn(code) { code.row == row && code.changes.contains(place) })
 			if !keeps || held { found = other } else { held = true }
 		}
 		return found
@@ -357,8 +363,10 @@ fn owners_relaxed(mut flow: ref OwnersFlow, facts: ref OwnersFacts, body: ref Ro
 				facts.later(at, one)
 			})
 			let by = facts.sees(flow, at, place, after)
-			if !again && by == null { continue }
+			let held = flow.held_at(row, place)
+			if !again && !held && by == null { continue }
 			if owners_looks(flow, body, row) { return true }
+			if held { throw OwnersRefused::Held { row: row, place: place } }
 			if again { throw OwnersRefused::UsedLater { row: row, place: place } }
 			throw OwnersRefused::StillSeen {
 				row: row,
@@ -437,7 +445,16 @@ fn owners_values(flow: ref OwnersFlow, mut body: ref RowsBody) throws {
 			else => continue
 		}
 		body.cells.owned.fill(n, of.own, OWNERS_RULE)
-		if of.looks.is_empty() || kind == RowKind::Make { continue }
+		if kind == RowKind::Make {
+			let form = body.rows.row(n).form
+			if form == RowForm::Given {
+				// An argument that is a view looks into what its name stands for.
+				let place = owners_place(body, flow.parents.get(n) ?? continue) ?? continue
+				if flow.kind(place).looks.contains(place) { body.cells.looks.fill(n, [place], OWNERS_RULE) }
+				continue
+			}
+		}
+		if of.looks.is_empty() { continue }
 		body.cells.looks.fill(n, of.looks.clone(), OWNERS_RULE)
 	}
 }
@@ -515,14 +532,21 @@ fn owners_left(
 fn owners_turn(flow: ref OwnersFlow, facts: ref OwnersFacts, head: i64) -> RowTurn {
 	let mut turn = RowTurn { set: [], moved: [], perhaps: [], looks: [], read: [] }
 	let state = facts.before(head)
-	for (place, kind) in flow.kinds {
+	let row = flow.steps.get(head)?.row ?? return turn
+	// A lambda knows what it holds and what it has itself.
+	let within = flow.code_at(row)
+	for (place, _) in flow.kinds {
 		if place < 0 { continue }
+		if within != null && !within.holds.contains(place) && !within.given.contains(place) {
+			if !flow.inside(flow.homes.get(place) ?? continue, within.block) { continue }
+		}
 		let whole = flow.spots.iter().position(fn(spot) { spot.place == place && spot.path.is_empty() })
 			?? continue
 		if !state.have.has(whole) { continue }
 		if state.lack.has(whole) { turn.perhaps.push(place) } else { turn.set.push(place) }
-		if kind.looks.is_empty() { continue }
-		for into in kind.looks { turn.looks.push((place, into)) }
+		let looks = flow.looks_at(row, place)
+		if looks.is_empty() { continue }
+		for into in looks { turn.looks.push((place, into)) }
 		if facts.below(whole).iter().any(fn(one) { facts.later(head, one) }) { turn.read.push(place) }
 	}
 	return turn
