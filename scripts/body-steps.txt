@@ -433,6 +433,7 @@ file rows_emit.nika none -
 file rows_emit_tests.nika none -
 file rows_kept.nika none -
 file rows_print.nika none -
+file rows_report.nika none -
 file rows_run.nika none -
 file rust.nika none -
 file rustc_words.nika none -

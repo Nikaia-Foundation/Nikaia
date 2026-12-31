@@ -2958,6 +2958,7 @@ The `Send` rules that parallel code needs, decided the same way at every number 
 | `NK2738` | an impl of a trait method that says `once` before a code parameter, whose body runs that parameter more than once, in a loop, or keeps it: the parameter, and the second call, the loop or the keeping ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D6; Part I, 5.4 D). |
 | `NK2739` | `once` where it says nothing: before a parameter of a function with a body or of foreign code, before a parameter that takes no function, or beside `keep` ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D6; Part I, 5.4 D). |
 | `NK2740` | a **bug in the compiler**, not in the program: the checker of who owns what refuses what the compiler worked out for a function, before Rust is called. The message names the function and the row of its table, and asks for a report ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D8). |
+| `NK2741` | a **bug in the compiler**, not in the program: a row of a function's table has no form in Rust for its cells, so no Rust is written for that function. The message names the function and the row, and asks for a report ([ADR-body-steps-v1](adr/adr-body-steps-v1.md) D4, D9). |
 
 Every NK code the compiler emits has a reproduction test and a worked example in the relevant chapter.
 
