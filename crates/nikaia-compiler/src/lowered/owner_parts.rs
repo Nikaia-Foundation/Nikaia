@@ -76,8 +76,8 @@ pub(crate) fn owner_ways(value: &OwnerValue, path: &[i64]) -> Vec<Vec<i64>> {
         let variants = owner_noted(value, &at);
         let mut next: Vec<Vec<i64>> = vec![];
         for way in ways.iter() {
-            for variant in nikaia_std::index::or(match variants.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            for variant in nikaia_std::index::or(match variants {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, || vec![step].into()) {
                 let mut longer = way.copy_owned();
@@ -125,13 +125,13 @@ pub(crate) fn owner_left_at(types: &OwnerTypes, value: &OwnerValue, path: &[i64]
     let known = owner_noted(value, &owner_plain(path));
     let mut left: Vec<OwnerGone> = vec![];
     for variant in of.variants.iter() {
-        if !nikaia_std::index::or(match known.as_ref() {
+        if !nikaia_std::index::or(match known {
             Some(__nikaia_it) => Some(__nikaia_it.contains(&variant.name)),
             None => None,
         }, || true) { continue; }
         let mut inside = path.copy_owned();
         inside.push(owner_variant(variant.name));
-        let sure = nikaia_std::index::or(match known.as_ref() {
+        let sure = nikaia_std::index::or(match known {
             Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
             None => None,
         }, || 0) == 1;
@@ -197,7 +197,7 @@ pub(crate) fn owner_type_at(types: &OwnerTypes, value: &OwnerValue, path: &[i64]
         }
         for variant in now.variants.iter() {
             let may_be = match inside_of {
-                None => nikaia_std::index::or(match known.as_ref() {
+                None => nikaia_std::index::or(match known {
                     Some(__nikaia_it) => Some(__nikaia_it.contains(&variant.name)),
                     None => None,
                 }, || true),
@@ -221,8 +221,8 @@ pub(crate) fn owner_type_at(types: &OwnerTypes, value: &OwnerValue, path: &[i64]
     }
 }
 
-pub(crate) fn owner_noted(value: &OwnerValue, path: &[i64]) -> Option<Vec<i64>> {
-    for note in value.notes.iter() { if note.path == *path { return Some(note.variants.copy_owned()); } }
+pub(crate) fn owner_noted<'r>(value: &'r OwnerValue, path: &[i64]) -> Option<&'r [i64]> {
+    for note in value.notes.iter() { if note.path == *path { return Some(&note.variants); } }
     None
 }
 

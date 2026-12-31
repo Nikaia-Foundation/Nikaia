@@ -214,9 +214,9 @@ fn owner_type_at(types: ref OwnerTypes, value: ref OwnerValue, path: ref Vec[i64
 }
 
 /// Which variants the part at `path` may be, where an arm said it.
-fn owner_noted(value: ref OwnerValue, path: ref Vec[i64]) -> Vec[i64]? {
+fn owner_noted(value: ref OwnerValue, path: ref Vec[i64]) -> ref Vec[i64]? {
 	for note in value.notes {
-		if note.path == path { return note.variants.clone() }
+		if note.path == path { return note.variants }
 	}
 	return null
 }
