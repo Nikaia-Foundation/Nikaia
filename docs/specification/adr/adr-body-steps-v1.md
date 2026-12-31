@@ -143,6 +143,32 @@ rows. Each kind of cell is one column, indexed by the row's number.
 * **A call of a value** (`f(1)` with a lambda in `f`, `add(3)(1)`) has the callee
   `()`. A name is the cell *name* of the call, and its cell *how* says whether the
   call uses the lambda up; any other value is the first part.
+* **A value that is there later** (`async e`) is a block of the form *later* with
+  two parts: the `start` of its task, and the row that waits for it and gives the
+  value, a `wait` without a part, with the rows of a `catch` around it. The second
+  part does not run where it stands. **Which row waits is the cell *waits*** of
+  that row: a list for before it, one for after its parts, one for its way out,
+  each of rows that start a task. So the rule of Part I 8.1.2 (before the first
+  statement that names the binding, before the call that gets the value, at the
+  end of the group) is worked out once, by the pass for effects, and the passes
+  after it read it.
+* **What a task runs is a lambda**, also for `async load(a)`: what it takes from
+  around it is filled in, and says by *how* what is moved and what is borrowed.
+* **A `start` has a form**: plain for a value and a statement, *handle* for one
+  that `join`, `cancel` and `start` are called on, *free* for one nobody waits
+  for. An option of a task or a group (`within: d`) is a `set` of the form
+  *setting* before its arguments, and no argument.
+* **A group is a form of the block**, which waits for its tasks after its last
+  line, and **a race is a branch of the form *ready***: pairs of a `start` and a
+  block, and the block of the task that ends first runs.
+* **What the build works out stands as rows, and its result is an open cell.** The
+  value of a `comptime` is a block whose cell *built* points to the rows of what came
+  out. An embedded language is a `call` with its content as a text; its cell *read as*
+  points to the rows its grammar made of it, in which a name taken from around it
+  (`meta::capture`) is a `use` like any other. Its holes for later (`:name`) are
+  arguments of the call that gets the statement.
+* **The body of a `test` or a `bench` is a block** like that of a function that may
+  fail and pause; no row says that it is one.
 * **`unsafe` is a form of the block.** So a pass that meets a call into C asks the
   block around it and no list.
 * The end of a value is not a row: the parser does not know it. The cell *ends

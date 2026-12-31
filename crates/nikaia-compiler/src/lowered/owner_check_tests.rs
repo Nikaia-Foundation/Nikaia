@@ -137,11 +137,17 @@ pub(crate) fn owner_runs(text: &str) -> Result<String, __NikaiaThrows_RowsFault_
     let case = owner_case(text)?;
     let early = match rows_told_of(&case.body, case.root, true, false) {
         Ok(value) => value,
-        Err(error) => { return Ok(error.message()); },
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            return Ok(nikaia_std::block::Text::from(error.to_string()));
+        },
     };
     let late = match rows_told_of(&case.body, case.root, true, true) {
         Ok(value) => value,
-        Err(error) => { return Ok(error.message()); },
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            return Ok(nikaia_std::block::Text::from(error.to_string()));
+        },
     };
     Ok(if early == late { early } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = early, __nikaia_f1 = late] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "early: {}, late: {}", __nikaia_f0, __nikaia_f1) })
 }

@@ -179,7 +179,7 @@ obligation of its own (D11, 1).
 | `P` | the places: for each name's place the value it holds, or `gone` (it moved or ended); a place no `set` reached is not in `P` |
 | `s = p.f[i]…` | a spot: a place, then steps to a part of it, by a field's name or an index. A value nobody named has the place of its row |
 | `V` | the views: for each its spot, and whether it is alive |
-| `T` | the tasks that started and nobody waited for |
+| `T` | the tasks that started and nobody waited for: for each its callee, what it was given, and what it changes, which is out of its place |
 | `W`, `E` | what the calls wrote; which spots ended, in order |
 | `S = (P, V, T, W, E)` | the state |
 | `S ⊢ n ⇓ w, S'` | row `n` with everything it is made from, run in `S`, goes the way `w` and leaves `S'` |
@@ -208,11 +208,22 @@ Four operations on the state are used below.
   (`p.Shape::Pair.1`) is no step to a part: where the value there is another
   variant, there is nothing at `s`.
 
+* **`receive(t)`**: task `t` is waited for. Where it is one of a value, `later t`,
+  the row that waits for it runs, with what it holds at its places; the value it is
+  `on` stands from now on wherever `later t` stood, and nothing where it goes another
+  way. Where it is one with a handle, its result is there as for a `wait`, and its
+  value is dropped. A `later t` that is used before is **stuck**.
+
 ### Every row
 
-1. Where the cell *read as* or *built* points to a block, that block runs in
-   place of the row, with every line below.
-2. The row runs by its kind.
+1. The cell *waits* has three lists of rows that start tasks. `receive` runs for
+   each task of the first list that nobody waited for yet, in the order they were
+   started. Where one goes another way than `on`, the row goes that way and does not
+   run. The second list is for the tasks that are waited for after the parts of the
+   row have run and before the row itself does what its kind says; the third for a
+   way out (`call`, 4, and `leave`).
+2. Where the cell *read as* or *built* points to a block, that block runs in
+   place of the row, with every line below. Otherwise the row runs by its kind.
 3. After the way `on v`: where the cell *conversion* names a callee, `v` becomes
    what that callee gives for `v`. It is a call with one argument that cannot
    fail.
@@ -285,7 +296,8 @@ of that part for now, and **the value moves when the arm is taken** (`branch`, 3
 The forms *new*, *changing* and *fixed* (`let`, `let mut`, `immutable`) say what
 may be written later and through what; the form *gives* writes the value of the
 block it ends, or of the branch that has the block. A run treats all four as the
-plain `set` of one part.
+plain `set` of one part. A `set` of the form *setting* is an option of a task or a
+group: it is `on` its value, and no row takes it for an argument.
 
 **call.** The parts run in turn, then those of the block in the cell *filled in*.
 Then the callee gets what they gave. What a callee does is its ledger line's
@@ -297,10 +309,14 @@ an error or a stop. Then, at this row:
    there, so **a change happens at the row of the call**, not at the `use`;
 3. what the callee wrote is added to `W`;
 4. it stopped: `stop`. It gave a value: `on v`, and a view it hands back of an
-   argument is that argument's view. **It failed**: `end` runs on the second
+   argument is that argument's view. **It failed**: the tasks of the third list of
+   *waits* are waited for, and a failure of theirs does not take the lead; `end` runs on the second
    list of *ends here*, and the way is `throw`. That list holds every value
    that ends on the way to where the error goes, so the blocks between run
    none of their own. What the call changed before it failed stays changed.
+
+`emit` is a call that writes its argument to `W`: the item is handed out, and the
+rule goes on.
 
 An argument written with its name (`; by: 2`) is a `set` of the form *part*. It runs
 where it is written, and the callee finds it by its name.
@@ -343,13 +359,22 @@ block alone.
 runs, and where its way is `throw e` the second one runs, with `e` as *caught*;
 every other way passes.
 
+In the form *ready* (a race) the parts are pairs of a `start` and a block, behind
+the settings. Every task starts. **Which one ends first is open**, and each order is
+a run. Its block runs, and the `wait` without a part in it is for that task; before
+it the others are cancelled: what they had is back in its place, and they give
+nothing. With the setting `race` of `FirstOk`, a task that failed does not count;
+where all failed, the way is `throw` with their errors, in the order they are
+written.
+
 **loop.** What its cell says holds at the start of a turn has to hold: a place it
 names as set is there, one it names as moved is `gone`. Then the block runs.
 `on`, and `continue` with no label or this loop's label: the next turn.
 `break` with no label or this loop's label: `on` what the place in the cell
 *name* holds, or nothing. Every other way passes.
 
-**leave.** Its part runs, if there is one; then `end` runs on the second list of
+**leave.** Its part runs, if there is one; then the tasks it leaves are waited for,
+by the second list of *waits*, or for a `throw` by the third; then `end` runs on the second list of
 *ends here*, which holds every value that ends on the way to where it leaves to;
 then the way is `break`, `continue`, `return` or `throw`, by its form. The blocks
 it leaves run no list.
@@ -357,15 +382,33 @@ it leaves run no list.
 **start.** The parts run as for a call. What the task may change is taken out of
 its place until the `wait`; what it looks into has to stay alive until then. It
 is `on` a task. **The callee may run here or at the `wait`**: a body means the
-same with both, and the interpreter runs its tests with each.
+same with both, and the interpreter runs its tests with each. It ends before the
+`wait` is done, and a value it was given that is still to come it waits for itself:
+where that one failed, the task fails with the same.
 
-**wait.** Its part gives the task. What the task borrowed is back in its place,
+What it may change is also what its lambda holds by *change*. In the form *handle*
+the callees `join` (a `wait`), `cancel` (what it had is back, and it gives nothing)
+and `start` take the task; with the setting `deferred` it starts only there, once.
+The setting `catch` is a lambda that gives the value where the task fails. In the
+form *free* nobody waits: the task runs at some time, and what it gives is dropped.
+Every other task is waited for or cancelled before the function is over: a body that
+leaves one is stuck.
+
+**wait.** Its part gives the task; without a part it is the one that `receive` or
+the race is about. What the task borrowed is back in its place,
 and the lines 1 to 4 of a `call` follow, at this row.
 
 **block.** The parts run in turn, then those of the block in the cell *filled in*
 (whether the handler of a loop reads on or leaves it). Then it is `on` what the
 place in the cell *name* holds, or nothing; its values end with the first list of
 *ends here* (*Every row*, 4).
+
+In the form *group* it is the same, and the second list of its *waits* names the
+tasks started in it, so its value is what its last line gave, after they ended. In
+the form *later* there are two parts, a `start` and the row that waits. The first
+runs, then the `use` rows of the block in the cell *filled in*, which say what the
+second takes along as for a lambda, and it is `on (later t)`. The second runs at
+`receive`.
 
 In the form *tests* each part says yes or no, and the first that says no decides:
 the block is `on false`, nothing has moved, and the names of the pattern that
@@ -408,6 +451,8 @@ are here:
 | a value never ends | the third line of the theorem |
 | a value is changed under a view that is still read | `hold` through a dead view; line 1 of a `call` |
 | a place is used before it was set | `hold(s)` where the place is not in `P` |
+| a task's value is used before it was waited for | a use of `later t` |
+| nobody waits for a task | the last line of `start` |
 | the loop's cell is wrong | the first line of `loop` |
 
 The proof goes by induction over the rows, which works because a row's parts stand

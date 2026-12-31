@@ -143,11 +143,17 @@ pub enum RowForm {
     Fixed,
     Gives,
     Part,
+    Setting,
     Pattern,
     Failure,
     Either,
+    Ready,
     Tests,
     Unsafe,
+    Group,
+    Later,
+    Handle,
+    Free,
     Break,
     Continue,
     Return,
@@ -156,7 +162,7 @@ pub enum RowForm {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowForm {
     fn heap(&self) -> usize {
-        match self { Self::Plain => 0, Self::Number => 0, Self::Decimal => 0, Self::Text => 0, Self::Scalar => 0, Self::Truth => 0, Self::Null => 0, Self::Caught => 0, Self::Given => 0, Self::Code => 0, Self::Field => 0, Self::Index => 0, Self::Type => 0, Self::New => 0, Self::Changing => 0, Self::Fixed => 0, Self::Gives => 0, Self::Part => 0, Self::Pattern => 0, Self::Failure => 0, Self::Either => 0, Self::Tests => 0, Self::Unsafe => 0, Self::Break => 0, Self::Continue => 0, Self::Return => 0, Self::Throw => 0 }
+        match self { Self::Plain => 0, Self::Number => 0, Self::Decimal => 0, Self::Text => 0, Self::Scalar => 0, Self::Truth => 0, Self::Null => 0, Self::Caught => 0, Self::Given => 0, Self::Code => 0, Self::Field => 0, Self::Index => 0, Self::Type => 0, Self::New => 0, Self::Changing => 0, Self::Fixed => 0, Self::Gives => 0, Self::Part => 0, Self::Setting => 0, Self::Pattern => 0, Self::Failure => 0, Self::Either => 0, Self::Ready => 0, Self::Tests => 0, Self::Unsafe => 0, Self::Group => 0, Self::Later => 0, Self::Handle => 0, Self::Free => 0, Self::Break => 0, Self::Continue => 0, Self::Return => 0, Self::Throw => 0 }
     }
 }
 
@@ -183,11 +189,17 @@ impl RowForm {
             RowForm::Fixed => String::from("fixed"),
             RowForm::Gives => String::from("gives"),
             RowForm::Part => String::from("part"),
+            RowForm::Setting => String::from("setting"),
             RowForm::Pattern => String::from("pattern"),
             RowForm::Failure => String::from("failure"),
             RowForm::Either => String::from("either"),
+            RowForm::Ready => String::from("ready"),
             RowForm::Tests => String::from("tests"),
             RowForm::Unsafe => String::from("unsafe"),
+            RowForm::Group => String::from("group"),
+            RowForm::Later => String::from("later"),
+            RowForm::Handle => String::from("handle"),
+            RowForm::Free => String::from("free"),
             RowForm::Break => String::from("break"),
             RowForm::Continue => String::from("continue"),
             RowForm::Return => String::from("return"),
@@ -201,9 +213,10 @@ impl RowForm {
             RowForm::Plain => None,
             RowForm::Number | RowForm::Decimal | RowForm::Text | RowForm::Scalar | RowForm::Truth | RowForm::Null | RowForm::Caught | RowForm::Given | RowForm::Code => Some(RowKind::Make),
             RowForm::Field | RowForm::Index | RowForm::Type => Some(RowKind::Use),
-            RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Gives | RowForm::Part | RowForm::Pattern => Some(RowKind::Set),
-            RowForm::Failure | RowForm::Either => Some(RowKind::Branch),
-            RowForm::Tests | RowForm::Unsafe => Some(RowKind::Block),
+            RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Gives | RowForm::Part | RowForm::Setting | RowForm::Pattern => Some(RowKind::Set),
+            RowForm::Failure | RowForm::Either | RowForm::Ready => Some(RowKind::Branch),
+            RowForm::Tests | RowForm::Unsafe | RowForm::Group | RowForm::Later => Some(RowKind::Block),
+            RowForm::Handle | RowForm::Free => Some(RowKind::Start),
             RowForm::Break | RowForm::Continue | RowForm::Return | RowForm::Throw => Some(RowKind::Leave),
         }
     }
