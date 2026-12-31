@@ -1,7 +1,7 @@
 # The main session (supervisor)
 
 What a main session does. **Every main session is a supervisor, of its own
-work** (owner, 2026-11-14): the sessions running at the same time (a solver, a
+work** (owner): the sessions running at the same time (a solver, a
 CI session, a lane) form a swarm, each with its own driver
 (`scripts/drive.nika`) and its own agents. Each one talks to the owner and
 takes new `NK` codes for its own agents. **The work order is the issue**: the
@@ -12,14 +12,14 @@ each push it runs `scripts/release.nika`, which raises the version and writes
 the `CHANGELOG.md` entry from the reports' `Changelog:` lines; the session
 checks that it ran (`DIR/released.txt` must exist) and does not do it by hand.
 None commits another session's rows or headings. **A session's checkout is
-its own** (owner, 2026-11-17): no other session writes into it, so an
+its own** (owner): no other session writes into it, so an
 uncommitted change found there is this session's, its driver's or its agents',
 never "another session's" (`docs/tokenspeed.md`, whose rows the driver writes
 after each agent, belongs to the session running the lane), and is committed
 with its work. A collision in the version
 lines or `CHANGELOG.md` is repaired by whoever pushes second (*Versions and
 error codes*). Builders do not need this file; the rules for everyone are in
-`CLAUDE.md`. Since the owner removed the architect role (2026-11-01) the
+`CLAUDE.md`. Since the owner removed the architect role the
 supervisor keeps the lanes and the issues and decides obvious language gaps
 (*Language decisions*); anything else goes to the owner. The cycle and the
 hand-over between main sessions are below, under *Running the lanes*; the
@@ -27,7 +27,7 @@ reports under *Briefs and reports*.
 
 ## Reporting to the owner
 
-* **Silent unless the owner must decide** (owner, 2026-12-12): a session
+* **Silent unless the owner must decide** (owner): a session
   writes to the owner only to escalate a decision about the language, or
   about the workflow by the language's principles and goals, and to answer
   the owner's own question. Otherwise it sends nothing: no unasked status
@@ -35,23 +35,23 @@ reports under *Briefs and reports*.
   confirmation that a routine step was done. The same holds for a message to
   another session. Detail decisions are the session's own; it takes them and
   records them in the drive log, the reports or the issues, not in a message.
-* **A turn woken by the machinery ends without a word** (owner, 2026-12-13):
+* **A turn woken by the machinery ends without a word** (owner):
   a monitor that expired and was re-armed, a heartbeat, a driver event, a
   peer session's note. Such a turn does its work and writes no text at all,
   not even one line, unless there is progress of substance (an issue of the
   lane finished or blocked) or a decision for the owner.
-* **Every message to the owner begins with the time** (owner, 2026-11-07):
+* **Every message to the owner begins with the time** (owner):
   `HH:MM` in the owner's time zone (Europe/Berlin, `TZ=Europe/Berlin date
   +%H:%M`), before the first word, in replies, status updates and questions
   alike. The owner reads the session later and on several devices; the time
   says how fresh a status is.
-* **Short, progress by topic** (owner, 2026-11-07). A status report, given
+* **Short, progress by topic** (owner). A status report, given
   only when the owner asks for one, names the topics and how far each has got: what is finished, what is
   being built now, what comes next, and what needs the owner. Each topic is
   named by what it is ("the JSON reader for the tools", "the language
   server"), with its issue number only in brackets after the name, never the
   number alone.
-* **No internal labels in a message to the owner** (owner, 2026-12-20): a
+* **No internal labels in a message to the owner** (owner): a
   message says what a thing is, never by a label that points elsewhere, such
   as a decision number (`D30`), a name like "Way A", an ADR name, a question
   number of another issue or a date of an earlier ruling. Where an earlier
@@ -67,7 +67,7 @@ reports under *Briefs and reports*.
 ## Pushing the supervisor's own commits
 
 * **The supervisor never pushes the shared `develop` while builders' commits
-  are on it untested** (owner, 2026-11-07: a doc commit pushed with `git push
+  are on it untested** (owner: a doc commit pushed with `git push
   origin develop` carried two builders' commits past the suite). While a lane's
   `DIR/unpushed.txt` is not empty or a builder runs, `git log
   origin/develop..develop` holds more than the supervisor's commit, so it
@@ -79,12 +79,12 @@ reports under *Briefs and reports*.
   takes it back with `git fetch origin develop && git merge origin/develop`
   once it is on `develop` (the same change, no conflict). The builders'
   commits reach `develop` only through the driver, after its checks.
-* **A session's hand push to `develop` is refused** (owner, 2026-12-19): the
+* **A session's hand push to `develop` is refused** (owner): the
   Claude Code hook `.claude/hooks/push-guard.sh` (shell by the owner's
   exception, so the guard needs no compiler) stops a `git push` whose refspec
   writes `develop`, `--all`, `--mirror`, or a bare `git push` from the branch
   `develop`.
-* **Waiting with `sleep` is refused** (owner, 2026-12-26):
+* **Waiting with `sleep` is refused** (owner):
   `.claude/hooks/sleep-guard.sh` stops a command that sleeps over 10 seconds,
   and a foreground loop around a `sleep`; a pause between tries of a `git push`
   or `git fetch` may take 60.
@@ -95,7 +95,7 @@ reports under *Briefs and reports*.
   `nikaia run scripts/ledgers.nika -- --refresh`, commit what it wrote, then
   one `NIKAIA_WORK_LOG=target/work.log nikaia run scripts/ledgers.nika --
   --check` on that commit. Two merged branches almost always leave a ledger
-  stale, so a `--check` before the refresh must run again (2026-12-22: 40
+  stale, so a `--check` before the refresh must run again (measured once: 40
   minutes check, 16 refresh, 39 check again). `--queue-merge` does it in this
   order; its refresh compiles no program (`--refresh --unbuilt`), so a
   package that does not compile is only noticed in the `--check`.
@@ -117,7 +117,7 @@ reports under *Briefs and reports*.
   k tokens). CI logs: the proxy refuses the blob download; failing test names
   come from `gh api .../check-runs/<job id>/annotations`.
 * **A red run is repaired by the integrator's driver, without an issue**
-  (owner, 2026-12-30; before, a session of its own, the red lane, filed and
+  (owner; before, a session of its own, the red lane, filed and
   repaired it). `--integrator` watches beside its packages, silently while they
   are green, the runs of `develop` and `stage` and the weekly and nightly ones
   on `main`: the suite, the slow tests, Kani, Z3, the certificates,
@@ -137,7 +137,7 @@ reports under *Briefs and reports*.
 
 ## Trunk, CI and issues
 
-* **Session hooks are the sessions' to maintain** (owner, 2026-10-26): a session
+* **Session hooks are the sessions' to maintain** (owner): a session
   may create and change the project's hooks in `.claude/settings.json` and
   `.claude/hooks/`, and delete one that gets in the way of the work, without
   asking first. `.claude/hooks/session-start.sh` builds `target/fast/nikaia` in
@@ -172,9 +172,9 @@ reports under *Briefs and reports*.
   A change that does not raise the version gets no `CHANGELOG.md` heading or
   entry either: its commit message is its record. It touches neither the
   version lines nor the badges, so it does not collide with other sessions.
-* **`main` moves only by `promote`** (owner, 2026-10-26): a `main` that moved
+* **`main` moves only by `promote`** (owner): a `main` that moved
   onto an untested commit is fixed forward on `develop`, and the process that
-  let it move is repaired (#861). Two stages (owner, 2026-12-19): CI runs the
+  let it move is repaired (#861). Two stages (owner): CI runs the
   compiler's checks on each push to `develop`; when every job passes, its
   `promote` job fast-forwards `stage` to that commit - that commit, not
   `develop`'s tip, which may have moved on during the run - and starts
@@ -184,7 +184,7 @@ reports under *Briefs and reports*.
   fast-forwards `main`, deploys the website and closes the issues. Runs on
   `stage` queue, none is cancelled. A red `stage` run is repaired
   forward by the integrator's driver, like a red `develop` run (*Watching CI*).
-* **A package lands by itself from `ci/integrator`** (owner, 2026-12-24). The
+* **A package lands by itself from `ci/integrator`** (owner). The
   integrator pushes the whole package there, version, `CHANGELOG.md`, badges
   and generated files included, so that the tested commit is the one that
   lands. Green, `promote` in `nikaia.yml` fast-forwards `develop` to exactly
@@ -194,14 +194,14 @@ reports under *Briefs and reports*.
     out, and run the rest again. The lane repairs beside the queue. `--integrator`
     does both by itself (*Packages*).
   * the cause is still unclear after 30 minutes: halve the package and build
-    again (owner, 2026-12-28).
+    again (owner).
   * `develop` moved during the run: merge it in and push again.
 
   A push to `ci/integrator` cancels the run in progress there, so only the
   integrator pushes it, with `--integrator` or `--integrate-package`
   (*Packages*), which waits for that run and its `promote`. Every other `ci/<name>` is a trial run that
   lands nothing.
-* **Packages** (owner, 2026-12-24). A helper session prepares them ahead, so
+* **Packages** (owner). A helper session prepares them ahead, so
   the integrator only brings the next one up to `develop` and pushes it to
   `ci/integrator`. Each has one command, which pushes only after every step
   ended green on exactly the commit it pushes (a step that did not finish is
@@ -227,7 +227,7 @@ reports under *Briefs and reports*.
     repair or a moved `develop` the package's. Exit 4: `ci/integrator` stands
     on another package's commit; the integrator decides.
   * **The package's check** follows from what HEAD changed since `develop`
-    (owner, 2026-12-27). Helper scripts, their tests, `.md` files of `docs/`
+    (owner). Helper scripts, their tests, `.md` files of `docs/`
     and `scripts/` and badges alone: the tests of the changed scripts and
     changed tests, the gate, the ADR citations and, for `guide/` or
     `website/`, the page examples; minutes. The same check is enough for a
@@ -261,7 +261,7 @@ reports under *Briefs and reports*.
     The tree must be clean. The `target/` of a project HEAD holds no more (moved
     or removed, its line in `.gitignore` too) is no change of it; any file beside
     that `target/` is one.
-  * **Collecting and landing in one call** (owner, 2026-12-28):
+  * **Collecting and landing in one call** (owner):
     `--package --land --collect` waits until three marked lanes are there, or
     one that has waited three hours, or a priority one; takes the next free
     name of the day, builds, checks, pushes and goes on to
@@ -270,7 +270,7 @@ reports under *Briefs and reports*.
     whether that lane still belongs in. `--collect` and `--land` also work alone. A source
     conflict and the cause of a red step stay with the integrator, a model that
     decides.
-  * **The whole way in one call** (owner, 2026-12-29):
+  * **The whole way in one call** (owner):
     `nikaia run scripts/drive.nika -- --watch target/package --integrator`
     (`--max N` packages, 10 without it), as a `run_in_background` task with
     `timeout` 7200000 like a lane's driver. It collects, builds, checks and
@@ -308,7 +308,7 @@ reports under *Briefs and reports*.
       that names the test is given to them. A repair alone makes no package, but for
       that of a watched run (*Watching CI*): it goes first, as
       `queue/<day.month>.priority.<run>`.
-  * **Taking a lane out** (owner, 2026-12-29): the other lanes are built and
+  * **Taking a lane out** (owner): the other lanes are built and
     checked again on `develop`, as a package of a new name; the old one stays on
     its refs. Only this push of `--integrator` may write over `ci/integrator`,
     and only under three conditions, asked right before it: the CI run there has
@@ -331,13 +331,13 @@ reports under *Briefs and reports*.
     `queue/24.12`, then `queue/24.12-2`; or with the hour, 0 to 23,
     `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package stands on
     `develop` alone and has its mark when it is handed over.
-  * **Packages are large** (owner, 2026-12-28): every marked state that is
+  * **Packages are large** (owner): every marked state that is
     ready goes in. There is no limit on the number of issues.
-  * **One integrator** (owner, 2026-12-28): one session alone pushes
+  * **One integrator** (owner): one session alone pushes
     `ci/integrator`. It may collect, build and check the packages itself or
     leave that to a helper, which pushes only `queue/<day.month>[-N]`. A new
     session takes the role only when the owner gives it.
-  * **Baselines in a package** (owner, 2026-12-28): the warnings census and
+  * **Baselines in a package** (owner): the warnings census and
     the unproved ledger are raised by the owner only. The census is not in CI,
     but every short check that touches a `.nika` file reads it, so a `develop`
     above it blocks all lanes: fix the cause in the package.
@@ -364,14 +364,14 @@ reports under *Briefs and reports*.
   older pending one, so most commits never got an answer.) `promote` skips a
   commit `main` already contains, so runs finishing out of order are safe. A
   docs-only push skips the build and test jobs (`scripts/ci-changes.sh`).
-  So does a scripts-only one (owner, 2026-11-19, #2347): every path is
+  So does a scripts-only one (owner, #2347): every path is
   documentation or a `scripts/X.nika` that no workflow runs, that is not
   `pre-push.nika` and that has a test named after it (tools/, tests,
   `ci-changes.sh` and the workflows stay code). The driver's short checks
   run only those named tests for them (`drive_scripts_only` in
   `scripts/drive.nika`); a script without a named test gets the full short
   checks.
-* **How issues close** (owner, 2026-11-21). The driver closes an issue when it
+* **How issues close** (owner). The driver closes an issue when it
   pushes to `develop` a commit with a line `Fixes #N` (`drive_close_pushed` in
   `scripts/drive.nika`): as completed, with a comment naming the commit, and
   without `wip`. `promote` still closes what reaches `main` named with
@@ -384,7 +384,7 @@ reports under *Briefs and reports*.
   #482`). An issue left open on purpose gets a comment saying exactly what is
   still missing. One that no commit can finish - a process note, a duplicate,
   an answered question - is closed by hand, with the reason.
-* **The integrator also watches CI** (owner, 2026-12-30; from 2026-12-23 on
+* **The integrator also watches CI** (owner; before,
   the red lane was a session of its own). It takes the queue refs, puts
   together the packages with the sessions the owner names to prepare one, and
   releases and lands them through `ci/integrator` (*Packages*, above); its
@@ -392,8 +392,7 @@ reports under *Briefs and reports*.
   (*Watching CI*). That repair is a priority package on `develop` alone, not on
   top of an unlanded package, so its run answers for the repair. While
   `develop` is red nothing else lands.
-* **The lanes queue, the integrator lands** (owner, 2026-12-14, #3826;
-  2026-12-23).
+* **The lanes queue, the integrator lands** (owner, #3826).
   A lane's driver does not push `develop`: its landing (below) pushes HEAD
   to the lane's own ref `queue/<lane>` (the last name of its `DIR`, `main`
   for `docs/briefs`) and its builder reports due for it to
@@ -441,7 +440,7 @@ reports under *Briefs and reports*.
   only the merge before a landing stops on a conflict. A merge that brings a
   changed `scripts/*.nika` restarts the driver with it (`RESTART drive: ...`).
   Not for the pinned solver lane, below.
-* **The solver lane works against a pinned compiler** (owner, 2026-12-19).
+* **The solver lane works against a pinned compiler** (owner).
   `packages/logic` is built and tested with a compiler binary held fixed in
   `target/pin/solver/nikaia` (its commit in `target/pin/solver/commit`), not
   with a compiler built from `develop`: the lane compiles and tests only the
@@ -457,8 +456,7 @@ reports under *Briefs and reports*.
   commit and the pin is renewed once it is on `develop`. The compiler's own
   prover tests see a solver change only at integration, so the lane runs
   `solver_` and `prover_` before it hands its ref over. The driver mode is
-  built by #4192. A landing checks only what the lane changes (owner,
-  2026-12-20, "A und B jetzt", #4278): a change that leaves `crates/`,
+  built by #4192. A landing checks only what the lane changes (owner, "A und B jetzt", #4278): a change that leaves `crates/`,
   `std/` and the Cargo manifests and locks alone is short-checked with the
   pin by the package's `nikaia test` and the compiler tests `solver_` and
   `prover_` (`SUITE <sha8> pinned: N passed`); one that touches them gets
@@ -466,8 +464,7 @@ reports under *Briefs and reports*.
   `--handover DIR` builds HEAD's compiler and runs the watched tests of
   `it`, `nikaia test --std`, `lowered_digest_names_its_set` and `solver_`
   and `prover_`; red stops the handover.
-* **A lane's own queue meets its waits; integration is collected** (owner,
-  2026-12-20, "A und B jetzt", #4277). An issue counts as done for its own
+* **A lane's own queue meets its waits; integration is collected** (owner, "A und B jetzt", #4277). An issue counts as done for its own
   lane once its fixing commit (`Fixes #M`) is on the lane's line: on
   `origin/queue/<lane>` or, outside the integrator, on the lane's HEAD, and
   not yet on `develop`. The driver then queues and starts M's dependants in
@@ -484,9 +481,9 @@ reports under *Briefs and reports*.
   integrator so. The check for the mark is the driver's own and
   needs no handover (*The checked mark*). The integrator lands a handed-over
   ref as any other.
-* **The solver lane has two queues with two priorities** (owner, 2026-12-21).
+* **The solver lane has two queues with two priorities** (owner).
   Its sub-lanes (`sat-search`, `bv`) are lanes like any other: each has its own
-  mark, and the integrator takes it directly (owner, 2026-12-29). The solver
+  mark, and the integrator takes it directly (owner). The solver
   lane itself hands over two refs:
   * **`queue/solver-fixes`, high priority**: the compiler and `std` fixes
     (and the solver lane's workflow documents) that block the solver lane,
@@ -496,17 +493,17 @@ reports under *Briefs and reports*.
     (`packages/logic`, its tests, its research notes). The solver works
     against its pin and does not wait for it, so the integrator lands it when
     convenient, when no other ref waits for the round, at least once a day.
-* **Builders commit, the driver checks and lands** (owner, 2026-10-31). A
+* **Builders commit, the driver checks and lands** (owner). A
   builder or QA agent started by `scripts/drive.nika` commits locally after
   cheap checks (build, touched tests, fmt, clippy, `scripts/pre-push.nika`) and
-  never pushes. The badges are the driver's (owner, 2026-11-15): before each
+  never pushes. The badges are the driver's (owner): before each
   landing it regenerates them on HEAD and checks them with `badges.py --check`,
   up to three times; `pre-push.nika` only shows them, and fails on them only
   as `pre-push.nika -- push`, for a session that pushes by hand. After every
   block of builders (#2022: focus.txt's `block`, else 2) and when the batch
-  ends, the driver lands HEAD after short checks (owner, 2026-12-01). The
+  ends, the driver lands HEAD after short checks (owner). The
   check for the mark does not hold a landing: it runs beside the lane's issues
-  (owner, 2026-12-24, *The checked mark*):
+  (owner, *The checked mark*):
   * **its own short checks** here: the compiler built, the tests named after
     the changed scripts and the changed tests, and the tests of the areas the
     change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
@@ -537,8 +534,7 @@ reports under *Briefs and reports*.
     until `develop` is green, then merges the green `develop` and pushes.
     Before each issue the driver takes `origin/develop` while that is green
     or pending;
-  * **only the integrator's driver repairs a red `develop`** (owner,
-    2026-12-30; *Watching CI*), whoever's push it was; its fix is the one
+  * **only the integrator's driver repairs a red `develop`** (owner; *Watching CI*), whoever's push it was; its fix is the one
     change a red `develop` takes, landed as a priority package (*Packages*),
     the other lanes wait. Red
     short checks before a push stay the lane's own: they
@@ -553,13 +549,13 @@ reports under *Briefs and reports*.
   files it as an issue naming the job and both durations; the issue counts
   the cost (`docs/measuring.md`), since wall time on shared runners is noisy.
 * **Order of work: the score (`docs/priorities.md`), delegated by
-  the owner (2026-10-25).** Bugs before moving is the default: as a rule one
+  the owner.** Bugs before moving is the default: as a rule one
   builder works on compiler bugs and one on self-hosting, and self-hosting
   pauses while we find more bugs than we fix. The score overrides this
   default when its figures say so, and the brief states them.
 * **No separate worktrees with `develop` checked out**: a commit in one moves
   the branch under the others, and their index then shows the reverse of that
-  commit as staged changes. (m3a, 2026-10-28: a `git reset` in the shared
+  commit as staged changes. (m3a: a `git reset` in the shared
   checkout at 22:41 cost a builder a test round.)
 
 ## Versions and error codes
@@ -617,7 +613,7 @@ reports under *Briefs and reports*.
   The measure is tokens per moved line (target below 50 k); turns are the guard
   (about 120). A slice runs as a chain: a research agent writes a brief of at
   most 80 lines to a file, the builder gets its path and the steps. The builder
-  translates the Rust by hand (owner, 2026-11-01); a compiler defect is fixed first. After each agent, `nikaia run scripts/tokenspeed.nika
+  translates the Rust by hand (owner); a compiler defect is fixed first. After each agent, `nikaia run scripts/tokenspeed.nika
   -- --short AGENTS_DIR` prints one row for the *Runs* table of
   `docs/tokenspeed.md`. The figures and the reasons are in
   `docs/tokensaverstrategy.md`; the ordered steps for the core of `emit` and
@@ -650,16 +646,15 @@ What the owner expects from such a round:
   how other languages and tools do it, options with their consequences, the
   measurements still owed, and a recommendation.
 * **A question to the owner is written out as a decision paper, in the chat**
-  (owner, 2026-10-30, on `BTreeSet::iter()` asked bare in chat; 2026-12-31:
-  in the message itself, no issue is filed for it): the message that asks
+  (owner, on `BTreeSet::iter()` asked bare in chat; in the message
+  itself, no issue is filed for it): the message that asks
   says where the question comes from, the alternatives (doing nothing
   included), the advantages and disadvantages of each, how other languages
   do it, and a recommendation. A bare yes/no question, even with a
   recommendation, is not a decision basis. The answer and its reasons are
   then written down: in an ADR where it concerns the language, in this file
-  with the owner's date where it concerns the workflow.
-* **One question at a time, and the message holds only it** (owner,
-  2026-11-17): the message that asks the owner carries the decision paper's
+  where it concerns the workflow.
+* **One question at a time, and the message holds only it** (owner): the message that asks the owner carries the decision paper's
   question and nothing else, no status or other topic before or after it;
   the next question waits for the answer.
 * **Do not ask which issue to take next**: the order is arbitrary, pick one.
@@ -693,9 +688,9 @@ What the owner expects from such a round:
   started while the supervisor writes briefs; `cycle.nika` cannot run before.
 * **Accepting a cut.** A `CUT` on `Result:`, `Gate:` or `Deviation:` the
   supervisor accepts is cleared by a line `Supervisor: <date>: accepted ...`
-  in the report, the builder's lines left as written (owner, 2026-11-10);
+  in the report, the builder's lines left as written (owner);
   `Result: blocked`, `Pushed:` and `Owner:` still stop. The driver accepts a
-  cut itself when the builder needs nothing (owner, 2026-11-15, #1694):
+  cut itself when the builder needs nothing (owner, #1694):
   `Result: done` or `partial`, a commit under `Pushed:`, `Gate: green`,
   `Needs: none` and `Owner: none` get the line `Supervisor: <date>:
   auto-accepted (Result/Deviation as written)`. `release.nika` releases an
@@ -703,7 +698,7 @@ What the owner expects from such a round:
   without `wip` and is not queued again, and the report's name goes into
   `DIR/review.txt`, where the supervisor finds the partials to write
   follow-ups for.
-* **Woken only for what matters** (owner, 2026-11-15 and 2026-11-16, #1821;
+* **Woken only for what matters** (owner, #1821;
   stdout quiet, #3069). The driver prints every `ESCALATE`, `STOP` and
   `PUSHED` line a second time as one self-contained line `WAKE <KIND>
   read=<path or -> do=<action>: <line>` (`drive_wake_line`; `nikaia run
@@ -751,12 +746,12 @@ What the owner expects from such a round:
   by re-lowering, #1430, and one in a `nikaia.unproved` by counting again,
   #5671), short checks or a check for the mark still red after two
   QA rounds.
-* **Starting the driver, detached** (owner, 2026-12-16, #3965). A driver under `run_in_background`
+* **Starting the driver, detached** (owner, #3965). A driver under `run_in_background`
   ends with the session's turn and cannot be stopped (`kill` is denied), so
   the driver starts itself detached and watches itself. The session runs one
   command, always the same, as a Bash `run_in_background` task with
   `timeout` 7200000 (the 2 h at most; without it the task is stopped after
-  30 minutes, long before the watch's own end, 2026-12-18):
+  30 minutes, long before the watch's own end):
 
       cd /home/user/Nikaia && nikaia run scripts/drive.nika -- --watch docs/briefs/LANE
 
@@ -786,7 +781,7 @@ What the owner expects from such a round:
   Its end wakes the session: it does what the line asks (the table above;
   `DRIVER GONE` as the row of a task ended without a `WAKE` line) and runs
   `--watch` again; on `WATCH AGAIN` it only runs `--watch` again, which is
-  not reported to the owner (owner, 2026-11-21: noise). A driver run any
+  not reported to the owner (owner: noise). A driver run any
   other way that does not lead its own process session prints once `drive:
   attached to the caller and ends with it; start it with --watch DIR` and
   goes on.
@@ -808,8 +803,7 @@ What the owner expects from such a round:
   run (`ESCALATE`, a file in DIR) is read like a failed builder.
 * **`OWNER` lines**: the supervisor asks the owner in German with the
   decision paper as the message (where it comes from, alternatives with
-  doing nothing, for and against, other languages, recommendation; owner
-  2026-10-30 and 2026-12-31, *Decision rounds*). After the answer
+  doing nothing, for and against, other languages, recommendation; owner, *Decision rounds*). After the answer
   the supervisor re-queues: the build brief first in `batch.txt`, the blocked
   brief's report renamed `BRIEF.run1.report.md` (so `batch.nika` sees it
   unrun), `DIR/QUESTION` deleted. A `#N` brief whose last run ended blocked
@@ -826,7 +820,7 @@ What the owner expects from such a round:
   `DIR/tokens.txt`); `nikaia run scripts/status.nika -- DIR` (CI, batch and
   pending-bump line, read-only); `nikaia run scripts/release.nika --
   [--dry-run] [--loop M] DIR` raises the version once for the done reports'
-  `Changelog:` lines. **Before a package's CI run** (owner, 2026-12-24: the
+  `Changelog:` lines. **Before a package's CI run** (owner: the
   tested commit is the one that lands), `-- --prepare DIR` writes the same
   release as the last commit on HEAD of the package's checkout, unpushed;
   `DIR` is the reports' directory, below that checkout. The commit names its
@@ -836,7 +830,7 @@ What the owner expects from such a round:
   commits and pushes nothing. The ledgers are not part of it: `--queue-merge`
   has refreshed them before. `--integrate-package` calls `--prepare`;
   `--landed` is called by hand.
-* **Suite watch (owner, 2026-10-31).**
+* **Suite watch (owner).**
   Builders and QA commit locally. The driver lands HEAD after every `block`
   builder runs (`docs/briefs/focus.txt`, else 2; `BLOCK <n> builder runs: the
   suite starts`, #2022) and at the batch's end: the short checks, then the push
@@ -881,11 +875,11 @@ What the owner expects from such a round:
     restarting the driver. An empty `DIR/RED` means the last report's gate was
     green (`agent.nika`), and `DIR/qa-input.txt` stays from the last red round:
     neither says the checks are red now; `DIR/suite.log` and
-    `DIR/unpushed.txt` do (prover lane, 2026-10-31).
+    `DIR/unpushed.txt` do (prover lane).
   * **Every lane runs with `--ignore-ci-red`** (#3826): a red
     `develop` is the integrator's alone, so it does not stop the others; only a
     bump waits for green.
-* **Gaps and defects from reports** (owner, 2026-10-31; 2026-11-01): the
+* **Gaps and defects from reports** (owner): the
   supervisor files every `partial|blocked` report's defect (issue `ready` and
   bug brief, *Reported defects are filed*) and decides obvious language gaps
   itself (*Language decisions*); a non-obvious one goes to the owner.
@@ -895,13 +889,13 @@ What the owner expects from such a round:
   what is left of that session or carries the mark in any other. `DIR/drive.log`
   has one line `LEFTOVER <pid> <program> <age>` for each. Nothing to do; a
   program that comes back in many runs is a finding for the builder's rules.
-* **Every debrief is read when it lands** (owner, 2026-11-04: a retrospective
+* **Every debrief is read when it lands** (owner: a retrospective
   after each run, not after a batch). `agent.nika` writes `BRIEF.debrief.md`
   after each run; the supervisor watches the driver's log for `builder done`,
   reads the debrief at once and, before the next brief is written, turns each
   point into one of three things: a line in `docs/builder-facts-lookup.md` (a trap, a
   location, a recipe, or a work area's file, measure or figure in its topic
-  section; owner, 2026-11-21: topic facts in place of a resumed agent; a newer
+  section; owner: topic facts in place of a resumed agent; a newer
   figure replaces the older, what no longer holds is deleted, and an `UNPLACED`
   topic gets its section with a `Paths:` line), a fix to the brief template or a wrong fact in a
   waiting brief, or a `ready` issue when the toolchain lacks what the builder
@@ -936,9 +930,9 @@ What the owner expects from such a round:
 | Collector | one session | Checks queue refs that no driver has marked for 12 hours, with `--check-branch`, so that the work of an ended session is not lost |
 | Accelerator | one session | Watches how long the way from a lane to `main` takes and makes it shorter; measures before and after, recommends to the others, lands nothing itself |
 
-"Red lane" in an older text is the integrator (owner, 2026-12-30).
+"Red lane" in an older text is the integrator (owner).
 
-### The way from a lane to `main` (as of 2026-12-25)
+### The way from a lane to `main`
 
 1. **Lane**: its driver builds the issues, pushes `queue/<lane>` and, once the
    newest `develop` is merged in and the checks are green, sets the mark
@@ -968,7 +962,7 @@ What the owner expects from such a round:
   the accelerator last. Each reads `CLAUDE.md` and this file, then its entry
   in *Lanes* and the newest open `note` issue about its work.
 * **What a session knows stands in the repository or in an issue**, never only
-  in its chat (owner, 2026-12-25). An open point, a finding or a decision that
+  in its chat (owner). An open point, a finding or a decision that
   waits becomes an issue the moment it appears, not at the end: the session's
   account may run out of tokens at any time.
 * **Ending a session**: its work is on its queue ref, its open points are
@@ -981,15 +975,15 @@ next brief is the repair (the
 compiler defect first, `CLAUDE.md`'s *Fix, do not work around*), then the
 blocked step.
 
-## Language decisions (owner, 2026-10-31)
+## Language decisions (owner)
 
-Language principles (owner, 2026-10-31), the measure for every language
+Language principles (owner), the measure for every language
 decision: complexity goes into the compiler, not to the user; whoever uses
 something pays for it, nobody else; consistency and harmony with what the
 language already says; and a look at how other languages solve it, to do it
 better.
 
-Performance principles (owner, 2026-12-07), a direction, not a law: they
+Performance principles (owner), a direction, not a law: they
 weigh a decision, they do not settle it alone.
 
 1. **Without effort, faster than hand-written Rust.** What Nikaia gives
@@ -1008,7 +1002,7 @@ weigh a decision, they do not settle it alone.
    fixed frame does not allow it; such a refusal is an ADR, which names the
    frame it keeps.
 
-* **Obvious: the supervisor decides** (owner, 2026-11-01, when the architect
+* **Obvious: the supervisor decides** (owner, when the architect
   role was removed). A gap a builder or a move met (a `std`
   entry, a method, a form, a conversion) whose answer the principles settle -
   the form other parts of the language already have, a `std` counterpart of a
@@ -1020,7 +1014,7 @@ weigh a decision, they do not settle it alone.
   consistent designs), or the owner's goals or stages are touched: the
   question is put to the owner as a decision paper in the chat (*Decision rounds*). In doubt, it is not obvious.
 
-## Reported defects are filed (owner, 2026-10-31)
+## Reported defects are filed (owner)
 
 The driver files each `Found:` of a report as an issue labelled `bugs`,
 whatever lane found it (*Every Found goes to `bugs`*). A defect no driver filed
@@ -1028,7 +1022,7 @@ whatever lane found it (*Every Found goes to `bugs`*). A defect no driver filed
 in brief form (`ready`, `bugs`, the probe, *To build*). An open issue
 that already holds the defect gets the new probe as a comment instead.
 
-### Every Found goes to `bugs` (owner, 2026-12-27)
+### Every Found goes to `bugs` (owner)
 
 An agent does not weigh, sort or assign what it finds, and the lane that found
 it does not keep it: two lanes then worked in the same files. A thin or unclear
@@ -1055,12 +1049,12 @@ another defect of the same family.
 
 Before a bug issue gets `ready`, the supervisor runs
 `nikaia run scripts/drive.nika -- --cause-check N` (or a draft `FILE.md`;
-owner, 2026-11-16): it refuses a cause that does not say traced, suspected
+owner): it refuses a cause that does not say traced, suspected
 or unknown, and a suspected one that names no check that settles it
 (`docs/issues.md` I7). A Found is not held to that: whoever builds it traces
 the cause.
 
-## The checked mark (owner, 2026-12-24)
+## The checked mark (owner)
 
 A mark says which commit of a lane is ready to land, and on which `develop`
 (#4838). The complete suite is not part of it: it runs only on `ci/integrator`,
@@ -1115,7 +1109,7 @@ once for a package, and a green run there lands.
   affect, on another machine, or from the interplay of two lanes. The complete
   suite on `ci/integrator` finds those.
 
-## Driver, suite and QA (owner, 2026-10-31)
+## Driver, suite and QA (owner)
 
 Builders commit locally and push nothing. After each block the driver runs
 its short checks and pushes to its queue ref when `develop` is green (one
@@ -1123,12 +1117,11 @@ landing at a time per checkout, lock `target/suite.lock`). The check for
 the lane's mark runs beside the issues (*The checked mark*, above); the complete
 suite runs in CI only. Red short checks write `qa-input.txt` and start QA
 (`docs/qa-task.md`), at most two rounds, then `ESCALATE`. A red run of its
-own push is the integrator's (owner, 2026-12-30): the driver logs it and waits
+own push is the integrator's (owner): the driver logs it and waits
 for green like any red `develop`; the other lanes neither merge nor push
 meanwhile.
 
-* **A time limit is raised only by the owner's decision** (owner,
-  2026-11-28). A test, a job or a step that runs past its limit is made
+* **A time limit is raised only by the owner's decision** (owner). A test, a job or a step that runs past its limit is made
   cheaper, or its cause filed; nobody raises `NIKAIA_TEST_TIME_LIMIT`, a
   workflow's `timeout-minutes`, `project_tests_time_limit` or any other limit
   to make it pass - not a builder, not QA, not the supervisor. A raise that
@@ -1137,23 +1130,20 @@ meanwhile.
   The supervisor checks every QA commit for such a change before it pushes
   it (7786ce8c raised the compiler shards to 900 s for `pre_push_generated`
   and was reverted; the test is #2901).
-* **A baseline is raised only by the owner's decision** (owner,
-  2026-11-30), as a time limit. No builder, QA or supervisor raises a line
+* **A baseline is raised only by the owner's decision** (owner), as a time limit. No builder, QA or supervisor raises a line
   of `benches/work.baseline` or `benches/perf.baseline`, by hand or with
   `--bless`, to make the work or perf gate pass: more work is a regression,
   fixed in the code: whoever turned the gate red looks for an optimization
   that wins the figure back, anywhere in the compiler or the measured code,
-  not only in the change that tipped it (owner, 2026-12-02). A raise that
+  not only in the change that tipped it (owner). A raise that
   seems needed goes to the owner as a question with its measurement
   (*Decision rounds*).
-  The integrator may raise a baseline itself where it is sensible (owner,
-  2026-12-19): the work grew with an intended feature (a lane's new solver
+  The integrator may raise a baseline itself where it is sensible (owner): the work grew with an intended feature (a lane's new solver
   code, not a slower path for the same work), no optimization in reach wins
   it back, and the commit raises only the rows that grew, to the figures CI
   measured, and names the feature and the measurement; never a `--bless` of
   the whole file. A regression is still fixed in the code.
-  Lowering is always allowed and the supervisor's own decision (owner,
-  2026-12-05): a row the gate names `stale` (more than 10 % under its
+  Lowering is always allowed and the supervisor's own decision (owner): a row the gate names `stale` (more than 10 % under its
   baseline) is lowered to its measured count at once, in a commit of its
   own, since a baseline far above the count no longer stops a regression. The
   supervisor checks every QA commit for a raised line before it pushes it
@@ -1166,16 +1156,15 @@ The score in [`priorities.md`](priorities.md) decides; every brief names its
 score terms in 2-3 lines. Each lane has its own `DIR` with `batch.txt`, its
 own driver run:
 
-* **One lane per session** (owner, 2026-11-17): a main session runs the
+* **One lane per session** (owner): a main session runs the
   driver of exactly one lane. When it starts that lane's driver for the
   first time, it first describes the lane in this list, in two to four lines
   in the form of the entries here: its `DIR`, its label and what it takes. A
   lane already described here is not described again. A lane without a
   session is idle, and its issues wait for one.
-* **Main lane, `docs/briefs/selfhosting/`: self-hosting moves only** (owner,
-  2026-10-31; its own `DIR` since 2026-12-18, so the driver queues the
+* **Main lane, `docs/briefs/selfhosting/`: self-hosting moves only** (owner; its own `DIR`, so the driver queues the
   issues labelled `selfhosting`, the `DIR`'s last name). A compiler defect that blocks a move is fixed by the move's
-  builder at once, as its own commit (owner, 2026-11-01: who finds it fixes
+  builder at once, as its own commit (owner: who finds it fixes
   it). Only one that does not fit the builder's time box, or needs a
   decision, comes back `blocked`: the supervisor files it (`ready`, brief form). The move waits until the fix
   is on `develop`, and the lane goes on with other moves meanwhile. Nothing is
@@ -1186,30 +1175,30 @@ own driver run:
   Its session does the triage for all three (*Which bug lane gets a defect*).
   A brief with a `Blocks:` line goes before
   the lane's own picks. Its own `NK` block, no version raise (`--no-bump`).
-* **Second bug lane, `docs/briefs/bugs-2/`** (owner, 2026-12-22): the `ready`
+* **Second bug lane, `docs/briefs/bugs-2/`** (owner): the `ready`
   defects labelled `bugs-2`: numbers and their open types (also of a lambda
   bound to a `let`; `check_literals.nika`, `check_numbers*.nika`), `comptime`,
   `throws`/`catch`, tasks, the prover's walk and the books, Kani,
   `use ... as`, `lower-std` and its caches, the driver, `fmt` and the tools.
   No version raise (`--no-bump`).
-* **Library lane, `docs/briefs/library/`** (owner, 2026-12-22): the issues
+* **Library lane, `docs/briefs/library/`** (owner): the issues
   labelled `library`: grammars and their scans (`until`, `recover`, typed
   reads, `@stream`), the `json` package and `yaml`'s remaining parts, `std`
   entries and official packages, `main`'s command line and call spreads, and
   the C boundary (ADR-c-boundary-v2). Raw pointers and processes stay the
   safety lane's. No version raise (`--no-bump`).
-* **Turn lane, `docs/briefs/turn-drop/`** (owner, 2026-12-22): the issues
+* **Turn lane, `docs/briefs/turn-drop/`** (owner): the issues
   labelled `turn-drop`: when the memory of a loop's turn is given back and used
   again (ADR-327 D18, D20, D21), and the defects found on the way there. It
   queues on `queue/turn-drop`. No version raise (`--no-bump`).
-* **Third bug lane, `docs/briefs/bugs-3/`** (owner, 2026-12-22): the `ready`
+* **Third bug lane, `docs/briefs/bugs-3/`** (owner): the `ready`
   defects labelled `bugs-3`: views and how long they live: a view of a
   temporary, out of a lambda or a loop, or handed back; a change under a view
   still read; what the frame keeps (`view_changes.nika`, `check_takes.nika`,
   `buffers.nika`, `emit_core_reads.nika`, `check_lambdas.nika`,
   `check_core_leaves.nika`). Its
   `NK` block is NK1420 to NK1429. No version raise (`--no-bump`).
-* **Which bug lane gets a defect** (owner, 2026-12-27). The bug lane's session
+* **Which bug lane gets a defect** (owner). The bug lane's session
   reads every new Found, closes the invalid and the double (*Every Found goes
   to `bugs`*) and labels the rest, in this order:
   1. **The source file goes before the topic**: a defect whose cause lies in a
@@ -1220,19 +1209,18 @@ own driver run:
      that file or cause go to one of them.
 
   An issue labelled `wip` is not moved.
-* **Memory lane, `docs/briefs/memory-gaps/`** (owner, 2026-12-25): the issues
+* **Memory lane, `docs/briefs/memory-gaps/`** (owner): the issues
   labelled `memory-gaps`: the defects of what a value keeps, lends, reuses and
   frees, taken over with #5348. No version raise (`--no-bump`).
-* **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
+* **Improvement lane, `docs/briefs/improve/`** (owner): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth
-  a general fix (*The report*; the driver's own filing is off, owner,
-  2026-11-20: it filed too many). The lane
+  a general fix (*The report*; the driver's own filing is off, owner: it filed too many). The lane
   judges each: a general fix (a rule in `docs/`, a script, the driver, a
   brief template, a check that turns builders red for nothing) it builds; noise
   (one run's slip, already fixed, a wish against an ADR) it closes with a
   one-line reason. An issue that is a compiler defect it relabels `bugs`.
-* **Safety lane, `docs/briefs/safety/`** (owner, 2026-11-16): the issues
+* **Safety lane, `docs/briefs/safety/`** (owner): the issues
   labelled `safety`: that a program built with Nikaia cannot be attacked or
   brought down. Data from outside that smuggles itself into a log, a query or
   a command (injection); memory safety, ownership and sharing (doors, tasks,
@@ -1241,37 +1229,37 @@ own driver run:
   rules and diagnostics. It does not make the prover stronger: where a rule
   waits for a proof the prover cannot give, the lane files that for the solver
   lane and the rule's issue is `blocked` on it.
-* **Views lane, `docs/briefs/views/`** (owner, 2026-11-17): the issues
+* **Views lane, `docs/briefs/views/`** (owner): the issues
   labelled `views`: ownership as ADR-views-v5 states it (`keep`, lent
   parameters, `from`, the views of text and lists, the ownership matrix), and
   every program of that kind that the checker accepts and `rustc` refuses
   (NK1343). Its decisions follow *Language decisions*.
-* **ADR lane, `docs/briefs/adr/`** (owner, 2026-11-19): the issues
+* **ADR lane, `docs/briefs/adr/`** (owner): the issues
   labelled `adr`: the consolidation of the earlier records into one record per
   topic (ADR-decision-records-v2, #904), the rename tool and the citation check
   in Nikaia. The steps run strictly in the order of #904, each `Needs` the one
   before.
-* **Solver lane** (owner, 2026-11-16): the issues labelled `solver`: the
+* **Solver lane** (owner): the issues labelled `solver`: the
   solver in `packages/logic` (ADR-270), its speed and completeness against
   other solvers, and the solver competitions. The bounds walk and the prover
   behind `--bounds` are the prover lanes'. The solver lane and the prover
   lanes work and hand over independently: no shared branch, and neither waits
-  for the other (owner, 2026-12-24).
-* **EUF lane, `docs/briefs/euf/`** (owner, 2026-12-20): the issues labelled
+  for the other (owner).
+* **EUF lane, `docs/briefs/euf/`** (owner): the issues labelled
   `euf`: the solver's uninterpreted functions by an e-graph and its arrays by
   read-over-write and extensionality lemmas (ADR-270 D13), in their own files
   (`sv_egraph*`). Pinned like the solver lane; LIA, PB and SAT stay the
   solver lane's. No session runs it now; the solver lane holds its issues.
-* **Prover lane, `docs/briefs/prover/`** (owner, 2026-12-18): the issues
+* **Prover lane, `docs/briefs/prover/`** (owner): the issues
   labelled `prover`: the bounds walk behind `--bounds` and how its facts are
   gathered, kept and reach a site (the phase structure of #4012, its
   measurements and builds). The solver itself stays the solver lane's.
-* **Second prover lane, `docs/briefs/prover-2/`** (owner, 2026-12-23): the
+* **Second prover lane, `docs/briefs/prover-2/`** (owner): the
   issues labelled `prover-2`, which the prover lane hands over because they
   can be built and landed without waiting for its own work: the cost of the
   bounds walk, the proof book and the bounds report. What touches a file the
   prover lane is changing stays there. No version raise (`--no-bump`).
-* **Lowering lane, `docs/briefs/lowering/`** (owner, 2026-12-19): the
+* **Lowering lane, `docs/briefs/lowering/`** (owner): the
   issues labelled `lowering`: how fast `lower`, `lower-std` and `check` run
   (the ledger's inference, the check's walks, the caches between runs),
   counted against `benches/lowering/` as `docs/measuring.md` says, and the
@@ -1283,7 +1271,7 @@ own driver run:
   Actions page or with `scripts/status.nika`. Nightly, it compares every
   status stated under `tests/solver/` and a differential fuzz run with a
   pinned z3 (`tests/solver/SOURCES.md`). The integrator's driver
-  repairs what is red there by itself (*Watching CI*; owner, 2026-12-30); this
+  repairs what is red there by itself (*Watching CI*; owner); this
   lane files only what that repair left open, each disagreement as its own
   issue (the job files none): a wrong expectation for the solver lane,
   a wrong verdict as a `solver` defect, each with the file from the run's
@@ -1293,146 +1281,143 @@ own driver run:
   a test that stops with the message of a proved check
   (ADR-prover-checks-v2 D14) is a `prover` defect, filed with the test and
   the run. So too the weekly Kani run on `main`, on Saturday
-  (`.github/workflows/kani.yml`; owner, 2026-12-24): a refused harness is a
+  (`.github/workflows/kani.yml`; owner): a refused harness is a
   defect of the prover or of the Kani mode (ADR-proof-kani-v1 D8).
   And the weekly Carcara run on `main`, on Saturday
-  (`.github/workflows/certificates.yml`; owner, 2026-12-24): an invalid or
+  (`.github/workflows/certificates.yml`; owner): an invalid or
   not exported certificate is a `prover` defect, filed with the run.
-* **Integrator, `docs/briefs/integrator/`** (owner, 2026-12-23): no issues of
+* **Integrator, `docs/briefs/integrator/`** (owner): no issues of
   its own; it lands the lanes' queue refs as packages through `ci/integrator`
   (*Packages*), starting each round from the whole `--queue-list`, and
   repairs red CI runs (*Watching CI*).
-* **Async lane, `docs/briefs/async/`** (owner, 2026-11-21): the issues
+* **Async lane, `docs/briefs/async/`** (owner): the issues
   labelled `async`: the build of ADR-async-v7 (the umbrella "async: one
   concept, task" (#983) is closed; its steps are the lane). They run in the
   order of their dependencies; the session sets a `blocked` step to `ready`
   once what it waits for is closed.
-* **HTTP lane, `docs/briefs/http/`** (owner, 2026-12-22): the issues labelled
+* **HTTP lane, `docs/briefs/http/`** (owner): the issues labelled
   `http`: the build of ADR-service-v1, ADR-function-reflection-v1,
   ADR-http-v1 with its layers, server and body records, and the reading and
   changing statements of ADR-database-v2 D23-D26. They run in the order of
   their dependencies; the session sets a `blocked` step to `ready` once what
   it waits for is closed.
-* **Recursion lane, `docs/briefs/recursion-depth/`** (owner, 2026-12-25): the
+* **Recursion lane, `docs/briefs/recursion-depth/`** (owner): the
   issues labelled `recursion-depth`: that no recursion ends the program (a
   loop, a proved depth or a stack that goes on in memory,
   ADR-recursion-depth-v1, ADR-tail-calls-v1), and the defects found on the way
   there. No version raise (`--no-bump`).
-* **Website lane, `docs/briefs/website/`** (owner, 2026-12-06): the issues
+* **Website lane, `docs/briefs/website/`** (owner): the issues
   labelled `website`: the pages of `website/` and `guide/`, the site build
   (`scripts/site-build.sh` and the generated files it fetches), and that a
   page shows a figure from its generated source, not a hand copy. The
   benchmark suites themselves are their lanes' (yaml, solver, performance).
-* **Priority lane, `docs/briefs/priority/`** (owner, 2026-12-06): the issues
+* **Priority lane, `docs/briefs/priority/`** (owner): the issues
   labelled `priority`: what the owner wants fixed first, because a user's
   criticism showed it. It starts with reading input that is not UTF-8
   (`io::lines()`, ADR-loop-failure-v2 D8).
-  **Its rights** (owner, 2026-12-18; changed 2026-12-19): it pushes to its
-  queue ref `queue/priority` like every lane, never to `develop` (owner,
-  2026-12-19: direct landings made too much work for the other lanes), and
+  **Its rights** (owner): it pushes to its
+  queue ref `queue/priority` like every lane, never to `develop` (owner: direct landings made too much work for the other lanes), and
   the integrator lands that ref before the others. To have its work
   integrated faster and undisturbed, it may ask the integrator to hold the
   other lanes' queues; in that agreement the priority lane decides.
-* **Test-speed lane, `docs/briefs/test-speed/`** (owner, 2026-12-25): the
+* **Test-speed lane, `docs/briefs/test-speed/`** (owner): the
   issues labelled `test-speed`, which make `nikaia test` faster: a program's
   last run taken again (#5402) and a single program built without Cargo
   (#5403). It has high priority: what it finished, measured before and after,
   goes to the integrator as a priority package (*Packages*).
-* **Reverse-complement lane, `docs/briefs/revcomp/`** (owner, 2026-12-13):
+* **Reverse-complement lane, `docs/briefs/revcomp/`** (owner):
   the issues labelled `revcomp`, which make `benches/game/reverse-complement`
   count less than its Rust entry #1 (#3471), with the cause attributed with
   callgrind (`docs/measuring.md`) and won back in the compiler, `std` or
-  `speed.nika`. Other `performance` issues are not this lane's (owner,
-  2026-12-13: "nicht 1brc, sondern reverse complement").
-* **Fannkuch lane, `docs/briefs/fannkuch/`** (owner, 2026-12-20): the issues
+  `speed.nika`. Other `performance` issues are not this lane's (owner: "nicht 1brc, sondern reverse complement").
+* **Fannkuch lane, `docs/briefs/fannkuch/`** (owner): the issues
   labelled `fannkuch`, which make `benches/game/fannkuch-redux` count less
   than every entry it is measured against (safe `speed.nika` against Rust #4,
   `speed-unsafe.nika` against Rust #6, both against C #6 and C++ #6), at
   `x86-64` and `x86-64-v3`, won back in the compiler, `std` or the program.
-* **1BRC lane, `docs/briefs/1brc/`** (owner, 2026-12-13): the issues
+* **1BRC lane, `docs/briefs/1brc/`** (owner): the issues
   labelled `1brc`: `examples/1brc.nika` closer to `fast.nika` and
   `fast-unsafe.nika`, and the performance page's 1BRC comparisons. It starts
   with the comparisons' headings (#3545) and the generated tables (#3404).
-* **Generics lane, `docs/briefs/generics/`** (owner, 2026-12-16): the issues
+* **Generics lane, `docs/briefs/generics/`** (owner): the issues
   labelled `generics`: the build of ADR-generic-traits-v1 (generic traits,
   #593), its steps in the order of their dependencies; the session sets a
   `blocked` step to `ready` once the one it waits for is closed.
-* **Kani lane, `docs/briefs/kani/`** (owner, 2026-12-18): the issues
+* **Kani lane, `docs/briefs/kani/`** (owner): the issues
   labelled `kani`: the build of ADR-proof-kani-v1, a second check of the
   prover's proofs by Kani (the emitter's Kani mode with loop invariants,
   contracts and frames from the prover, Kani over the tests' crates on `main`,
   once a week) and Kani on the `unsafe` crates (`unsafe_kani` in `stage.yml`);
-  taken from the safety lane. Kani is pinned at its newest release (0.68.0 on
-  2026-12-18).
-* **WebAssembly lane, `docs/briefs/wasm/`** (owner, 2026-12-19): the issues
+  taken from the safety lane. Kani is pinned at its newest release (0.68.0).
+* **WebAssembly lane, `docs/briefs/wasm/`** (owner): the issues
   labelled `wasm`: a `wasm32-unknown` library a browser page calls (#111),
   starting with the VCF checker (`std` on wasm32, the refusal `NK1404`, the
   panic contract, `<package>.wasm` with its `.js` and `.d.ts`), its steps in
   the order of their `Needs`.
-* **Regex lane, `docs/briefs/regex/`** (owner, 2026-12-18): the issues
+* **Regex lane, `docs/briefs/regex/`** (owner): the issues
   labelled `regex`: `std::regex` as ADR-regex-v2 builds it (the steps of
   #673) and the specialisation it rests on (ADR-specialization-1, #906 and
   its split). First usable (`from:`, `regex::compile` on `regex::Dynamic`),
   then the engines, each counted against the crate (`benches/regex/`).
-* **Bit-vector lane, `docs/briefs/bv/`** (solver lane, 2026-12-20): the
+* **Bit-vector lane, `docs/briefs/bv/`** (solver lane): the
   issues labelled `bv`: QF_BV by bit-blasting (ADR-solver-bv-v1, ADR-270
   D13), its code in `packages/logic/src/sv_bv*.nika`; a change to a shared
   solver file is its own small commit, announced to the solver lane first. No
   session runs it now; the solver lane holds its issues.
-* **SAT core lane, `docs/briefs/sat-core/`** (solver lane, 2026-12-20): the
+* **SAT core lane, `docs/briefs/sat-core/`** (solver lane): the
   issues labelled `sat-core`: the SAT core's propagation, watch lists, clause
   arena and compaction in `sv_sat.nika`, and the memory of reading and
   preprocessing, against kissat (#4432, #4433); search heuristics and
   inprocessing are the sat-search lane's (#4074). No session runs it now; the
   sat-search lane holds its files and #4432.
-* **SAT search lane, `docs/briefs/sat-search/`** (solver lane, 2026-12-20):
+* **SAT search lane, `docs/briefs/sat-search/`** (solver lane):
   the issues labelled `sat-search`: the search of the SAT core (#4074):
   modes and phases, minimisation, inprocessing in `sv_inproc.nika`,
   chronological backtracking; and, while no session runs the SAT core lane,
   propagation and the clause arena in `sv_sat.nika`.
-* **Alethe lane, `docs/briefs/alethe/`** (owner, 2026-12-20): the issues
+* **Alethe lane, `docs/briefs/alethe/`** (owner): the issues
   labelled `alethe`: every certificate of the proof books exported as Alethe
   and checked by Carcara once a week (`certificates.yml`, ADR-270 D5, D6), first the `R` and `S`
   certificates (#4258), then the `st` logs (#4259); and the checker proved
-  sound by Nikaia's own prover (ADR-270 D30, owner 2026-12-20): each rule's
+  sound by Nikaia's own prover (ADR-270 D30, owner): each rule's
   soundness a claim, the unproved claims the language's work list (#798,
   #386), cross-checked by Carcara, Kani and a second verified kernel.
-* **Meta lane, `docs/briefs/meta/`** (owner, 2026-12-23): the issues
+* **Meta lane, `docs/briefs/meta/`** (owner): the issues
   labelled `meta`: what a program asks about itself while it is built:
   `meta::here()` and `meta::package()` (ADR-source-place-v1), reflection
   (`T::fields`, `F::result`, `meta::Field`, attributes) and the `comptime`
   defects around them. It closes more issues than it files.
-* **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
+* **Cleanup lane** (owner): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
   work is done, prepares or takes the decisions that hold issues back
   (*Language decisions*), and does small items that are done quickly.
-* **Quick lane, `docs/briefs/quick/`** (owner, 2026-12-21): the issues
+* **Quick lane, `docs/briefs/quick/`** (owner): the issues
   labelled `quick`: `ready` issues that no other lane holds, that wait long,
   need no decision and have a short *To build*. Its session picks them from
   the free `ready` issues, oldest first, and sets the label.
-* **Registry lane, `docs/briefs/registry/`** (owner, 2026-12-22): the issues
+* **Registry lane, `docs/briefs/registry/`** (owner): the issues
   labelled `registry`: the package registry of ADR-registry-1 (the index
   file, `nikaia registry check`, `nikaia publish`, the index repository's
   workflows, the pages on packages.nikaia-lang.org), in the order of their
   `Needs`. The secrets and the write access are the owner's to plug in.
-* **Copies lane, `docs/briefs/copies/`** (owner, 2026-12-24): the issues
+* **Copies lane, `docs/briefs/copies/`** (owner): the issues
   labelled `copies`: copies a `.nika` file writes that Nikaia does not need,
   their recognition by NK1350, their removal by `nikaia fix`, and the defects
   that force such a copy today. The other issues on views, ownership and
   lending stay the bug lane's. They run in the order of their `Needs`; the
   session sets a `blocked` step to `ready` once what it waits for is closed.
   No version raise (`--no-bump`).
-* **Nik lane, `docs/briefs/nik/`** (owner, 2026-12-24): the issues labelled
+* **Nik lane, `docs/briefs/nik/`** (owner): the issues labelled
   `nik`: the mascots by the fire on the home page, their landscape on `/nik/`
   (both `website/assets/nik/`, opened by `website/assets/js/nik.js`) and the
   data the landscape is drawn from, which comes from `nikaia check --tree` and
   `--walk`. No version raise (`--no-bump`).
-* **Tree lane, `docs/briefs/tree/`** (owner, 2026-12-24): the issues labelled
+* **Tree lane, `docs/briefs/tree/`** (owner): the issues labelled
   `tree`: `nikaia check --tree` of ADR-check-tree-v1, a program's syntax tree as
   small binary files, for the website's landscape and other tools. It raises no version
   (`--no-bump`).
-* **Walk lane, `docs/briefs/walk/`** (owner, 2026-12-24): the issues
+* **Walk lane, `docs/briefs/walk/`** (owner): the issues
   labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
   way through a program as JSON, for the website's landscape. It raises no
   version (`--no-bump`).
@@ -1440,15 +1425,15 @@ own driver run:
   the directories of a project as packages and `mod`s of its one crate, cycles
   between them and `[directories]` in the manifest (ADR-286 D37-D40, #538). It
   raises no version (`--no-bump`).
-* **Range lane, `docs/briefs/ranges/`** (owner, 2026-12-28): the issues
+* **Range lane, `docs/briefs/ranges/`** (owner): the issues
   labelled `ranges`: the spelling of a range, `a..=b` and `a..<b` in every
   place and no bare `a..b` (ADR-patterns-v1 D28 to D30, #5963). It raises no
   version (`--no-bump`).
 * **At least one active session runs the improvement lane and at least one the
-  bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
+  bug lane** (owner). A session that starts while neither runs takes
   one of them first.
 * **The supervisor puts an issue in its lane and sets its label itself**
-  (owner, 2026-11-15): it does not ask the owner first; the owner overrules
+  (owner): it does not ask the owner first; the owner overrules
   where they disagree. What the runs find goes to `bugs` first
   (*Every Found goes to `bugs`*).
 * **Other lanes** claim their issues with `wip` (the `yaml` lane,
@@ -1456,7 +1441,7 @@ own driver run:
 
 ## Briefs and reports
 
-**A brief sets the goal, not the way** (owner, 2026-11-06): the default brief
+**A brief sets the goal, not the way** (owner): the default brief
 is one batch line `#N`, "fix issue #N"; the issue says what is wrong and when it
 is done, the builder finds the way. A brief written by hand is a few lines: the
 goal, the issue, a probe or decision the issue lacks. It gives no step lists,
@@ -1466,7 +1451,7 @@ fixes (CLAUDE.md, *Fix, do not work around*). What the supervisor wants to say
 about the way belongs in the issue, where the debrief can judge it. The rules
 below on *Locations* and *To build* apply to issues, not to briefs.
 
-**Issue briefs** (2026-11-06): a batch line `#N [suffix]` names issue N; `scripts/batch.nika`
+**Issue briefs**: a batch line `#N [suffix]` names issue N; `scripts/batch.nika`
 writes `issue-N[-suffix].md` from `scripts/issue-brief.md` and the issue is the
 work order (`docs/issues.md`). The builder plans its own steps; what the issue lacked
 (`Issue:`) `agent.nika` asks after the run.
@@ -1505,14 +1490,14 @@ without the line (every brief rendered from an issue) gets, besides *Core*, the
 `###` sections whose `Paths:` line has a fragment in the brief or its issues'
 text, at most three (#2002).
 
-**Issues are written in brief form** (owner, 2026-10-25): frontmatter, facts,
+**Issues are written in brief form** (owner): frontmatter, facts,
 *Locations*, *To build* steps with tests, rules, report form, so a builder can
 start on one directly. Builders have no GitHub access: `agent.nika` puts the
 text and comments of every issue the brief names (`issues: 1213, 1238` in the
 frontmatter, else each `#N` in its title) into its prompt, so a brief cites the
 issue instead of copying it and adds only the decision and the probe it lacks.
 
-**A brief names the place** (owner, 2026-10-31):
+**A brief names the place** (owner):
 
 * **Locations**: the file and function of each place to change, in Rust and in
   `tools/*.nika`, and the test file of a touched NK code, resolved with
@@ -1583,7 +1568,7 @@ paid for the rule):
 
 * **No optional step.** Every step is what `done` means; split into two briefs
   instead (b867).
-* **Time box** (owner, 2026-10-31). A builder that has found no cause after
+* **Time box** (owner). A builder that has found no cause after
   about 40 turns, or goes in circles, stops and says
   what it ruled out, the probe, and where it suspects the fault
   (`.claude/agents/builder.md`). The supervisor then narrows the probe or
@@ -1593,7 +1578,7 @@ paid for the rule):
 * **The fixed block** `docs/briefs/common.part` (rules, disk) ends
   every brief, also a fix-forward; it names no report form.
 
-**A move brief** (owner, 2026-10-28) hands over its draft: one `Cut:
+**A move brief** (owner) hands over its draft: one `Cut:
 crates/<crate>/src/<file>.rs:A-B` line per range (400-600 lines a brief), one
 `Convert: --profile check|check-free|emit [--prefix X_]` line (`--prefix`
 whenever the target file prefixes its names, P4b) and one `Shape:` line.
@@ -1602,8 +1587,7 @@ names the callees' locations, the syntax gaps the draft hits, the tests
 between steps, and the callers of what moves including
 `crates/nikaia/tests/it/` (P4b).
 
-**A move is faithful unless a named reason forces a redesign** (owner,
-2026-10-29):
+**A move is faithful unless a named reason forces a redesign** (owner):
 
 * `Shape: faithful` (default): the same functions, bodies and data; Rust that
   stays Rust is reached through one-line adapters with unchanged signatures.
@@ -1619,7 +1603,7 @@ between steps, and the callers of what moves including
 ### The report
 
 `agent.nika` writes `<full brief path>.report.md`, not the builder, whose
-instructions name no field (owner, 2026-12-27: agents keep to their task).
+instructions name no field (owner: agents keep to their task).
 `Files:`, `Commit:`, `Pushed:` and `Fixes:` come from the commits
 `commit.nika` recorded during the run, the others from one question asked
 after it; a report an agent wrote itself is kept. The fields:
@@ -1646,9 +1630,9 @@ after it; a report an agent wrote itself is kept. The fields:
 The builder's commit trailers go into its commit messages; its last message
 is free and is quoted at the report's end.
 
-The driver files issues from the report itself (owner, 2026-11-15): each
+The driver files issues from the report itself (owner): each
 `Found:` as an issue labelled `bugs` (*Every Found goes to `bugs`*). The points of `Issue:`,
-`Needs:` and `Friction:` it no longer files (owner, 2026-11-20: one issue per
+`Needs:` and `Friction:` it no longer files (owner: one issue per
 report buried the lane); the supervisor reads them and, when one recurs or
 earns a general fix, files it with `--improve-issue` (`--improve-plan` shows
 which points are new, #1818). The driver also posts each `Comment: #N <text>`

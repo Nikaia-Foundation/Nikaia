@@ -145,8 +145,7 @@ The rules every session and agent needs. What only the main session does
      extension, by the language principles (`docs/supervisor.md`, *Language
      decisions*), it approves itself, writes the ADR or specification text and files the
      build (`ready`); only a genuinely non-obvious question goes to the owner,
-     written out as a decision paper in the chat (`docs/supervisor.md`,
-     *Decision rounds*). Either way the work waits
+     written out as a decision paper in the chat. Either way the work waits
      for the build of that decision.
   3. **A defect** (it is specified, or plainly meant, and does not work): fixed
      in the compiler, as below.
