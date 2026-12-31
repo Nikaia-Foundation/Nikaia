@@ -1,7 +1,7 @@
 # A session that runs a driver
 
-For a session that runs `scripts/drive.nika`: a lane, the integrator, its
-helper, the collector. What the driver does, checks, names and prints is in
+For a session that runs `scripts/drive.nika`: a lane, the integrator, the
+collector. What the driver does, checks, names and prints is in
 the driver and is not repeated here: read its head comment, and on a wake the
 line it prints. This file holds what the session itself decides and does.
 
@@ -15,8 +15,7 @@ command is `cargo build --profile fast -p nikaia`, in the background.
 | Owner | Sets goals, stages and priorities; decides what is theirs |
 | Lane session | Works its lane's issues with its own driver; pushes only `queue/<lane>` |
 | Builder, QA | Agents the driver starts; they commit locally and push nothing |
-| Integrator | One session. Lands packages through `ci/integrator`, the only one that pushes it; its driver repairs a red `develop` or `stage` and the nightly and weekly runs |
-| Integrator's helper | Prepares the next packages with `--package` |
+| Integrator | One session. The only one that builds packages and pushes `ci/integrator`; its driver repairs a red `develop` or `stage` and the nightly and weekly runs |
 | Collector | Checks queue refs no driver has marked for 12 hours, with `--check-branch` |
 | Accelerator | Measures the way from a lane to `main` and makes it shorter; lands nothing |
 
@@ -24,13 +23,12 @@ The way from a lane to `main`:
 
 1. **Lane**: its driver builds the issues, pushes `queue/<lane>` and sets the
    mark (*The checked mark*).
-2. **Helper**: puts marked states into one package, merged with `develop`,
-   regenerated and checked.
-3. **Integrator**: writes version and changelog and pushes `ci/integrator`.
-   One full CI run answers for the package.
-4. **Green**: CI moves `develop` and `stage` to that commit. Red: nothing
+2. **Integrator**: puts marked states into one package, merged with
+   `develop`, regenerated and checked, writes version and changelog and
+   pushes `ci/integrator`. One full CI run answers for the package.
+3. **Green**: CI moves `develop` and `stage` to that commit. Red: nothing
    moves.
-5. **Stage**: its slow checks move `main`, publish the website and close the
+4. **Stage**: its slow checks move `main`, publish the website and close the
    issues.
 
 ## The session and its driver
@@ -98,8 +96,11 @@ The way from a lane to `main`:
 
 ## Packages
 
-* **One integrator.** A new session takes the role only when the owner gives
-  it. Without an integrator nothing lands; the queue waits.
+* **The integrator alone builds packages.** A lane puts its work into
+  `queue/<lane>` and gets its mark; every other session does the same. Nobody
+  else builds, names or pushes a package, and there are no helpers. A new
+  session takes the role only when the owner gives it. Without an integrator
+  nothing lands; the queue waits.
 * **The integrator decides**, it is not an automatism: what goes into a
   package, in which order, what to do with a ref that conflicts or turns the
   checks red, and when to land. It answers for the outcome: `develop` stays
@@ -284,8 +285,7 @@ Performance weighs a decision, it does not settle it alone:
 
 ## Starting and ending a session
 
-* **Order of a new start**: the integrator, which starts its helpers; the
-  collector; the bug lane and the improvement lane; then the other lanes;
+* **Order of a new start**: the integrator; the collector; the bug lane and the improvement lane; then the other lanes;
   the accelerator last.
 * **What a session knows stands in the repository or in an issue**, never
   only in its chat. An open point becomes an issue the moment it appears.
