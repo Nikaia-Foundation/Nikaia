@@ -1,0 +1,10 @@
+// A struct another file declares holds a view and two numbers. The numbers are
+// read out of a tuple the function takes by value: what it hands back views
+// the text it was lent, not the tuple.
+use compiler_tests
+
+fn main() throws {
+	let text = "ab\nc"
+	let cut = compiler_tests::numbered_cut(text.bytes, (3, 4))
+	println(f"{cut.bytes.len()} {cut.dropped} {cut.lines}")
+}

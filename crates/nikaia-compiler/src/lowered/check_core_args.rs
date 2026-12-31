@@ -690,6 +690,11 @@ pub(crate) fn check_core_argument_fits<H: CheckHost>(state: &mut CheckState, wor
         _ => false,
     };
     if both_code { return; }
+    let bare = unviewed_type(want);
+    if want.is_a_view() && (hands_a_run(&found, &bare) || hands_a_run_view(&found, &bare) || hands_bytes(&found, &bare)) {
+        if !found.is_a_view() { state.facts.lent_args.insert(id_of(arg) as i64); }
+        return;
+    } ::core::mem::drop(bare);
     let how = check_widened_slot(state, world, host, &found, want, Some(arg), span);
     if how.is_some() {
         let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };

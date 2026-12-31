@@ -5671,9 +5671,25 @@ fn rsrc_ledger_fields(
 		if whole && (entry.mixed.contains(named) || rsrc_field_owns(entry, named)) {
 			more = rsrc_moved_in(more, rsrc_bare_name(asked, field.value, named))
 		}
-		rsrc_join(out, rsrc_under(named, more))
+		if !rsrc_field_is_plain(asked, entry, named) {
+			rsrc_join(out, rsrc_under(named, more))
+		}
 	}
 	return out
+}
+
+// Whether the ledger lists the field with a type that holds no view: it is no
+// view of anything its value is built from, as in a struct of the file's own.
+fn rsrc_field_is_plain(asked: ref Asked, entry: ref TypeContract, named: String) -> bool {
+	if entry.tethered.contains(named) || entry.mixed.contains(named) {
+		return false
+	}
+	for field in entry.fields {
+		if field.name == named {
+			return !rsrc_ty_holds_view(asked, field.ty)
+		}
+	}
+	return false
 }
 
 // Whether the ledger lists the field with a type that is no view and says
