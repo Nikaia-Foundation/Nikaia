@@ -212,7 +212,7 @@ pub async fn diagnosed_item<O, C, E: RtError>(input: &mut ParseBytesOf<'_, C>, i
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn commit<I: ParserInput + Ctx>(input: &I, pass: &Pass) -> bool { !pass.replay && input.offset() > 0 && (pass.last || !input.cx().touched) }
+pub fn commit_item<I: ParserInput + Ctx>(input: &I, pass: &Pass) -> bool { !pass.replay && input.offset() > 0 && (pass.last || !input.cx().touched) }
 
 pub async fn slice_passes<S: Clone, T, __NikaiaFails: nikaia_std::error::Held>(context: &mut ParseContext<S>, run: &mut impl ::core::ops::AsyncFnMut(&mut ParseContext<S>, bool) -> Result<T, __NikaiaFails>) -> Result<T, nikaia_std::error::Entering<__NikaiaFails>> {
     let mode = context.diagnose;
@@ -876,7 +876,7 @@ pub(crate) fn taken_of(taken: i64, touched: bool, pass: &Pass) -> String {
     let mut input = window(&"abc".as_bytes());
     input.advance(taken);
     if touched { touch(&mut input); }
-    if commit(&input, &pass) { nikaia_std::block::Text::from("taken") } else { nikaia_std::block::Text::from("left") }
+    if commit_item(&input, &pass) { nikaia_std::block::Text::from("taken") } else { nikaia_std::block::Text::from("left") }
 }
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

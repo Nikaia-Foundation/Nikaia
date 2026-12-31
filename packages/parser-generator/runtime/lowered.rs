@@ -191,6 +191,17 @@ mod span_lowered {
 #[allow(unused_imports)]
 pub use span_lowered::*;
 
+#[allow(unsafe_code)]
+mod stream_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/stream.rs");
+}
+#[allow(unused_imports)]
+pub use stream_lowered::*;
+
 pub mod ascii {
     #[allow(unused_imports)]
     pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
@@ -239,6 +250,10 @@ pub mod span {
     #[allow(unused_imports)]
     pub use super::{line_column, span_text, span_line_columns, span_caret, caret, caret_line, caret_line_after};
 }
+pub mod stream {
+    #[allow(unused_imports)]
+    pub use super::{edge, edge_reach, edge_exact, edge_reach_exact, edge_quoted, touch, span_at, span_past, Pass, Fail, diagnosed_item, commit_item, slice_passes, see};
+}
 
 /// **The `test` blocks of this package and of its dependencies** (#2082), by
 /// name, as `nikaia test --std` runs them.
@@ -256,6 +271,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rt_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
 
@@ -296,4 +312,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "eeda928b3e1ba096a7ab4338f7d54a619a6c4d06730b081c85b8a83e4e5362e3";
+pub const LOWERED_DIGEST: &str = "09d96e6a7dbc910896ce69da56e2f63c68a58ac1fa1db1b20a37f51fe0df8bfe";

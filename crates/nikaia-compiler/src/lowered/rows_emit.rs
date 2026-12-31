@@ -175,29 +175,8 @@ pub(crate) fn row_no_form<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n
     if cells.is_empty() { cells.push_in(String::from("none is filled"), nikaia_std::block::place::Block); }
     let row = body.rows.row(n)?;
     let form = rows_form(body, n)?;
-    let of = if form == RowForm::Plain { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row_form_word(&form)] 15 + nikaia_std::block::room(__nikaia_f0), " of the form `{}`", __nikaia_f0) }; #[allow(unused_mut, clippy::redundant_locals)] let mut cells = cells;
+    let of = if form == RowForm::Plain { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = form.word()] 15 + nikaia_std::block::room(__nikaia_f0), " of the form `{}`", __nikaia_f0) }; #[allow(unused_mut, clippy::redundant_locals)] let mut cells = cells;
     Ok(RowsUnwritten::NoForm { row: n, kind: row.kind.word(), form: of, cells: nikaia_std::block::Text::from(cells.join(", ")) })
-}
-
-pub(crate) fn row_form_word(form: &RowForm) -> &'static str {
-    match form {
-        RowForm::Plain => "plain",
-        RowForm::Number => "number",
-        RowForm::Text => "text",
-        RowForm::Truth => "truth",
-        RowForm::Null => "null",
-        RowForm::Caught => "caught",
-        RowForm::Field => "field",
-        RowForm::Index => "index",
-        RowForm::Part => "part",
-        RowForm::Pattern => "pattern",
-        RowForm::Failure => "failure",
-        RowForm::Either => "either",
-        RowForm::Break => "break",
-        RowForm::Continue => "continue",
-        RowForm::Return => "return",
-        RowForm::Throw => "throw",
-    }
 }
 
 pub(crate) fn row_has<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, function: &RowsFunction, n: i64, word: &str) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
@@ -418,8 +397,7 @@ pub(crate) fn row_loop(around: &RowAround, label: &str) -> Option<String> {
 pub(crate) fn row_ends<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, writing: &RowsWriting, n: i64, column: &RowsColumn<Vec<RowEnd>>) -> Result<String, __NikaiaThrows_RowsFault__RowsUnwritten> {
     let (list, _) = match column.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(String::from("")) };
     let mut ends: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    ends.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Block); for end in list.iter() {
-        let end = *end;
+    for end in list {
         if end.perhaps { return Err(nikaia_std::error::throwing(RowsUnwritten::PerhapsEnds { row: n, place: end.place }, &"row_ends").into()); }
         if writing.parted.contains(&end.place) { return Err(nikaia_std::error::throwing(RowsUnwritten::PartsEnd { row: n, place: end.place }, &"row_ends").into()); }
         ends.push_in(nikaia_std::block::Text::from(row_ended().replace("$place", &row_place(body, end.place)?)), nikaia_std::block::place::Block);
@@ -432,10 +410,7 @@ pub(crate) fn row_kept<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>) -> V
     for n in 0..body.rows.len() as i64 {
         for cell in [body.cells.ends_on.at(n), body.cells.ends_out.at(n)] {
             let (list, _) = match cell { Some(__nikaia_value) => __nikaia_value, None => continue };
-            for end in list.iter() {
-                let end = *end;
-                if end.place < 0 { kept.push(-1 ^ end.place); }
-            }
+            for end in list.iter() { if end.place < 0 { kept.push(-1 ^ end.place); } }
         }
     }
     kept
