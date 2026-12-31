@@ -201,6 +201,12 @@ pub struct SvSat {
 	/// How many of a hundred of the learned clauses not in use a reduction
 	/// deletes (#5683).
 	reduce_cut: i64,
+	/// The schedule of the reductions: `0` waits `reduce_first + reductions *
+	/// reduce_step` conflicts and deletes `reduce_cut` of a hundred; `1` is
+	/// kissat's (`src/reduce.c`, `UPDATE_CONFLICT_LIMIT`): it waits
+	/// `reduce_first * sqrt(reductions)` and deletes from 50 up to 90 of a
+	/// hundred, `90 - 40 / log10(reductions + 9)`.
+	reduce_kind: i64,
 	/// How often analysis read a learned clause of each glue (the last count
 	/// holds every glue above), the focused mode's 128 counts before the
 	/// stable mode's.
@@ -470,6 +476,19 @@ fn sv_sat_tens(x: i64) -> i64 {
 	return tens
 }
 
+/// The square root of `x`, rounded down, for `x >= 0`.
+fn sv_sat_root(x: i64) -> i64 {
+	let mut r: i64 = 0
+	let mut bit: i64 = 1073741824
+	while bit > 0 {
+		if (r + bit) * (r + bit) <= x {
+			r += bit
+		}
+		bit = bit / 2
+	}
+	return r
+}
+
 /// The `i`-th term (from zero) of the Luby sequence 1 1 2 1 1 2 4 ...
 fn sv_luby(i: i64) -> i64 {
 	let mut size: i64 = 1
@@ -541,6 +560,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		reduce_first: 1000,
 		reduce_step: 300,
 		reduce_cut: 75,
+		reduce_kind: 0,
 		used_glue: [],
 		stamps: [0],
 		stamp: 0,
@@ -1085,6 +1105,42 @@ impl SvSat {
 	/// The number of variables.
 	fn var_count(ref self) -> i64 {
 		return self.value.len() / 2
+	}
+
+	/// What is left of the query, for the counters: the variables fixed at
+	/// level zero, eliminated and open, the binary clauses, and the longer
+	/// clauses given and learned.
+	fn left_text(ref self) -> String {
+		let mut fixed = 0
+		let mut gone = 0
+		for v in 0..<self.var_count() {
+			if self.unit[v] >= 0 {
+				fixed += 1
+			} else if v < self.inproc.gone.len() && self.inproc.gone[v] {
+				gone += 1
+			}
+		}
+		let mut two = 0
+		for l in 0..<self.binaries.count() {
+			two += self.binaries.spans[l].size as i64
+		}
+		let mut given = 0
+		let mut learned = 0
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			let info = self.arena[c + 1]
+			if (info & 2) == 0 && size > 2 {
+				if (info & 1) == 1 {
+					learned += 1
+				} else {
+					given += 1
+				}
+			}
+			c += size + 3
+		}
+		let left = self.var_count() - fixed - gone
+		return f"; left: variables fixed {fixed}, eliminated {gone}, open {left}, binary clauses {two / 2}, longer clauses {given}, learned clauses kept {learned}"
 	}
 
 	/// Whether literal `l` is true in the assignment (the model, after
@@ -2420,8 +2476,15 @@ impl SvSat {
 	fn reduce(ref mut self) {
 		self.xor_purge()
 		self.stats.reductions += 1
-		self.next_reduce = self.stats.conflicts + self.reduce_first
-			+ self.stats.reductions * self.reduce_step
+		let mut cut = self.reduce_cut
+		if self.reduce_kind == 1 {
+			self.next_reduce = self.stats.conflicts
+				+ sv_sat_root(self.reduce_first * self.reduce_first * self.stats.reductions)
+			cut = 90 - 40 * 1024 / sv_inproc_log10(self.stats.reductions + 9)
+		} else {
+			self.next_reduce = self.stats.conflicts + self.reduce_first
+				+ self.stats.reductions * self.reduce_step
+		}
 		let from = if self.stable { sv_sat_glues() } else { 0 }
 		let tier1 = sv_glue_reaching(self.used_glue, from, 500, 2)
 		let tier2 = sv_glue_reaching(self.used_glue, from, 900, 6)
@@ -2448,7 +2511,7 @@ impl SvSat {
 			keys.push((g * 65536 + n) * 4294967296 + (4294967295 - at))
 		}
 		keys.sort()
-		let going = keys.len() * self.reduce_cut / 100
+		let going = keys.len() * cut / 100
 		for key in keys.iter().rev().take(going) {
 			let c = 4294967295 - key % 4294967296
 			self.arena[c + 1] = self.arena[c + 1] | 2

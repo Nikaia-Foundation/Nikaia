@@ -309,6 +309,7 @@ fn sv_dimacs_stats(s: ref SvSat) -> String {
 	if s.inproc.rounds > 0 {
 		out = out
 			+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
+		out = out + s.left_text()
 	}
 	if s.inproc.subsumed + s.inproc.strengthened > 0 {
 		out = out
