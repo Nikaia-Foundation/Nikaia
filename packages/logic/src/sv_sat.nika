@@ -373,6 +373,9 @@ pub struct SvSat {
 	pub inproc: SvInproc,
 	/// The local walk of the rephasing cycle (`sv_probsat.nika`, #4496).
 	pub walk: SvProbsat,
+	/// The pairs read as a function of two and taken out of the clauses
+	/// before the search (`sv_twin.nika`), for the model.
+	twin: Vec[SvTwinDef],
 }
 
 /// How many reasons deep a minimization walk goes before it keeps the
@@ -685,6 +688,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		pb: sv_pb(),
 		inproc: sv_inproc(),
 		walk: sv_probsat(),
+		twin: [],
 	}
 	for _ in 0..<2 * sv_sat_glues() {
 		s.used_glue.push(0)
@@ -2135,6 +2139,7 @@ impl SvSat {
 				SvSatAnswer::Sat => {
 					self.inproc_extend()
 					self.xor_extend()
+					self.twin_extend()
 					return SvSatAnswer::Sat
 				},
 				else => return answer,

@@ -20,6 +20,13 @@
 //   and at least `SV_GATES_SHARE` per cent of the clauses are in gates. Our own
 //   rule, from section 7.20 of `docs/solver-research.md`.
 //
+// * **Twins** (`sv_twin.nika`, #6349) where at least `SV_TWINS_SHARE` per
+//   cent of the variables lie in pairs that are always together and whose
+//   clauses say one function of the two: each pair is replaced by one
+//   variable before the search. Asked before the gates, and no symmetry is
+//   looked for in such a file: a break would name the variables the
+//   rewriting takes out of the clauses.
+//
 // Three more branches are names so far, read from the profile and searched as
 // the general one (owner, 2026-12-31: the analysis of a file comes first, and
 // the solver specialises from it):
@@ -39,7 +46,7 @@
 //   those are in a group: the binary clauses say what follows from what, not
 //   what excludes what.
 //
-// The first of the six that holds names the file's branch, else it is the
+// The first of the seven that holds names the file's branch, else it is the
 // general one; `branch=NAME` takes the named one instead (`sv_choose`). The
 // stats line says which and by what numbers of the profile.
 // What a branch is set to stands together: the multiplier's in `sv_alg.nika`,
@@ -84,6 +91,10 @@ struct SvChoice {
 	/// The name of the branch (`sv_branch_names`), whose settings the search
 	/// takes (`SvBranches`).
 	branch: String,
+	/// The pairs of variables read as a function of two, with the clauses
+	/// they leave (`sv_twin.nika`); not tried where no profile was taken or
+	/// it lists no pair.
+	twins: SvTwinPlan,
 	/// The profile, the choice and the branch, for the stats line; empty where nothing was
 	/// left to choose.
 	text: String,
@@ -170,8 +181,17 @@ impl SvProfile {
 
 /// The search for symmetries the profile `p` asks for; what came of it goes
 /// to `text`.
-fn sv_choose_breaks(cnf: ref SvDimacsFile, p: ref SvProfile, mut text: String) -> Vec[SvBreak] {
-	let why = if cnf.inputs.xors.len() > 0 { "the file has XOR lines" } else { p.why_no_symmetry() }
+fn sv_choose_breaks(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	twins: bool,
+	mut text: String,
+) -> Vec[SvBreak] {
+	// A file of twins is rewritten, and breaks would name the variables that
+	// leaves in no clause.
+	let why = if cnf.inputs.xors.len() > 0 { "the file has XOR lines" } else if twins {
+		"the variables are pairs read as functions"
+	} else { p.why_no_symmetry() }
 	if why != "" {
 		text += f"symmetry off ({why})"
 		return []
@@ -231,6 +251,10 @@ fn sv_choose_branch(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String 
 		out.branch = "symmetry"
 		return f"symmetry ({p.colours} colours of {p.occurring} literals, {out.breaks.len()} breaks)"
 	}
+	if out.twins.is_share(p.vars) {
+		out.branch = "twins"
+		return f"twins ({2 * out.twins.defs.len()} of {p.vars} variables in pairs read as a function of two, at least {SV_TWINS_SHARE} %)"
+	}
 	let share = f"{p.in_gates} of {p.clauses} clauses in gates"
 	if p.is_of_gates() {
 		if !gates {
@@ -264,6 +288,7 @@ fn sv_choose_sym(
 	cnf: ref SvDimacsFile,
 	p: ref SvProfile,
 	sym: i64,
+	forced: String,
 	mut out: SvChoice,
 	mut text: String,
 ) {
@@ -274,7 +299,8 @@ fn sv_choose_sym(
 		}
 		return
 	}
-	out.breaks = sv_choose_breaks(cnf, p, text)
+	let twins = out.twins.is_share(p.vars) && forced != "symmetry"
+	out.breaks = sv_choose_breaks(cnf, p, twins, text)
 	out.sought = out.breaks.len() > 0
 }
 
@@ -295,6 +321,7 @@ fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: Str
 		sought: sym > 0,
 		miter: sv_miter_none(""),
 		branch: "general",
+		twins: sv_twin_none(),
 		text: "",
 	}
 	let left = sym < 0 || alg < 0 || gates || forced != ""
@@ -306,11 +333,16 @@ fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: Str
 	}
 	let p = sv_profile(cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES)
 	let mut text = f"; profile: {p.text()}; choice: "
+	// The pairs are read before the choice: a file of them is its own branch,
+	// asked before the gates, and no symmetry is looked for in it.
+	if p.twins.list.len() > 0 && cnf.inputs.xors.len() == 0 {
+		out.twins = sv_twin_plan(cnf.inputs.clauses, cnf.vars, p.twins.list)
+	}
 	let mut refused = ""
 	if forced == "symmetry" {
 		// The symmetries first: the polynomials are asked only where none is found.
 		let mut found = ""
-		sv_choose_sym(cnf, p, sym, out, found)
+		sv_choose_sym(cnf, p, sym, forced, out, found)
 		if out.breaks.len() > 0 {
 			text += "multiplier off (branch symmetry forced), " + found
 		} else {
@@ -332,7 +364,7 @@ fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: Str
 		if out.miter.answer != "" {
 			text += "symmetry off (answered)"
 		} else if own || sym >= 0 {
-			sv_choose_sym(cnf, p, sym, out, text)
+			sv_choose_sym(cnf, p, sym, forced, out, text)
 		} else {
 			text += f"symmetry off (branch {forced} forced)"
 		}

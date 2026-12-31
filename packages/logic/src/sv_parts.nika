@@ -24,7 +24,8 @@
 //   holds the one holds the other. Told by the number of a variable's
 //   clauses and the sum of their hashes, not by comparing the lists: two
 //   variables of different clauses are taken for twins where 64 bits agree
-//   by chance.
+//   by chance. The pairs of two alone are listed, by variable, for
+//   `sv_twin.nika`, which compares their clauses.
 //
 // Each is a fixed number of visits of the file's literals; the twins are
 // sorted, which is the variables times their logarithm.
@@ -381,6 +382,10 @@ impl SvChains {
 struct SvTwins {
 	pairs: i64,
 	vars: i64,
+	/// The pairs that are two variables alone, the lower one then the higher
+	/// one, for `sv_twin_plan`: three or more always together are counted in
+	/// `pairs` and not listed.
+	list: Vec[u32],
 }
 
 /// **The variables of `clauses` that are always together**, of `vars`.
@@ -409,21 +414,24 @@ fn sv_twins(clauses: ref SvClauses, vars: i64) -> SvTwins {
 		}
 		from = to
 	}
-	let mut keys: Vec[(u64, u32)] = []
+	// The key of a variable: the sum, then its count above its number.
+	let mut keys: Vec[(u64, u64)] = []
 	for v in 0..<vars {
 		if count[v] > 0 {
-			keys.push((sum[v], count[v]))
+			keys.push((sum[v], (count[v] as u64) * 4294967296 + v as u64))
 		}
 	}
 	keys.sort()
-	let mut out = SvTwins { pairs: 0, vars: 0 }
+	let mut out = SvTwins { pairs: 0, vars: 0, list: [] }
+	// The pairs alone, the lower variable above the higher one.
+	let mut alone: Vec[u64] = []
 	let mut run: i64 = 1
 	let end = keys.len() + 1
 	for i in 1..<end {
 		if i < keys.len() {
 			let (sum_here, count_here) = keys[i]
 			let (sum_before, count_before) = keys[i - 1]
-			if sum_here == sum_before && count_here == count_before {
+			if sum_here == sum_before && count_here / 4294967296 == count_before / 4294967296 {
 				run += 1
 				continue
 			}
@@ -432,7 +440,17 @@ fn sv_twins(clauses: ref SvClauses, vars: i64) -> SvTwins {
 			out.pairs += run * (run - 1) / 2
 			out.vars += run
 		}
+		if run == 2 {
+			let (_, lower) = keys[i - 2]
+			let (_, higher) = keys[i - 1]
+			alone.push((lower % 4294967296) * 4294967296 + higher % 4294967296)
+		}
 		run = 1
+	}
+	alone.sort()
+	for pair in alone {
+		out.list.push((pair / 4294967296) as u32)
+		out.list.push((pair % 4294967296) as u32)
 	}
 	return out
 }
@@ -572,4 +590,6 @@ test "variables in the same clauses are twins, whatever their signs" {
 	}
 	let t = sv_twins(cnf.inputs.clauses, cnf.vars)
 	assert(t.pairs == 4 && t.vars == 5)
+	// The pair alone is listed, from 0; the three together are not.
+	assert(t.list.len() == 2 && t.list[0] == 0 && t.list[1] == 1)
 }

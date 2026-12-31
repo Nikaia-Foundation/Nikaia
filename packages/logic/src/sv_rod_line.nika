@@ -326,7 +326,12 @@ fn sv_xor_refused(settings: String, why: String) -> String {
 /// conflicts (5000); `walk_first=N`, a local walk of `N` steps before the first
 /// decision (`0`: none); `order`, which of two variables of equal activity is
 /// decided first (`0` the lower number, `1` the one a clause of the file names
-/// first, `2` the higher number). The stats line names, after the branch, its
+/// first, `2` the higher number); `twin`, whether the pairs of variables that
+/// are always together and whose clauses say one function of the two are
+/// replaced by one variable each before the search (`sv_twin.nika`, #6349: `1`
+/// in the branch of the twins; not beside symmetry breaks or XOR lines), the
+/// stats line then naming the pairs read and the clauses before and after.
+/// The stats line names, after the branch, its
 /// settings that differ from the general one's. A name that does not exist is
 /// refused with those that do.
 fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {

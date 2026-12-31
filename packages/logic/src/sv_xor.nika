@@ -464,10 +464,14 @@ pub fn sv_sat_xor_bva(
 	if sym > 0 {
 		breaks = sv_sym_breaks(query, sym, 4 * query.atoms.len() + 16)
 	}
-	return sv_sat_xor_broken(query, max_rows, gather, concat, breaks, plan)
+	return sv_sat_xor_broken(query, max_rows, gather, concat, breaks, plan, sv_twin_none())
 }
 
-/// `sv_sat_xor_bva` with the symmetry breaks `breaks` found before.
+/// `sv_sat_xor_bva` with the symmetry breaks `breaks` found before, and the
+/// pairs of `twins` (`sv_twin_plan` over the query's clauses; #6349)
+/// replaced by their atoms first: the XORs are then gathered from the
+/// clauses that leaves, and `plan` is `sv_bva` over them
+/// (`SvTwinPlan.left`), its fresh atoms after the pairs'.
 fn sv_sat_xor_broken(
 	query: ref SvQuery,
 	max_rows: i64,
@@ -475,17 +479,19 @@ fn sv_sat_xor_broken(
 	concat: i64,
 	breaks: Vec[SvBreak],
 	plan: SvBvaPlan,
+	twins: ref SvTwinPlan,
 ) -> SvSat? sync {
 	let log = sv_log(query) ?? return null
 	let fresh = plan.defs.len().checked_u32() ?? return null
-	let atoms = log.atoms.checked_add(fresh) ?? return null
+	let paired = twins.defs.len().checked_u32() ?? return null
+	let atoms = (log.atoms.checked_add(paired) ?? return null).checked_add(fresh) ?? return null
 	let mut s = sv_sat(atoms, log)
 	let mut clause_entry: Vec[u32] = []
 	let mut c: u32 = 0
 	for clause in query.clauses {
 		let id = s.book.log.input(c)
 		clause_entry.push(id)
-		if fresh == 0 {
+		if fresh == 0 && paired == 0 {
 			s.add_input(clause, id)
 		}
 		c += 1
@@ -498,7 +504,19 @@ fn sv_sat_xor_broken(
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []
 	let mut entries: Vec[u32] = []
-	let inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: query.xors.clone() }
+	let mut inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: query.xors.clone() }
+	if paired > 0 {
+		let mut left: Vec[Vec[u32]] = []
+		let mut left_entry: Vec[u32] = []
+		s.twin_apply(twins, clause_entry, left, left_entry)
+		clause_entry = left_entry
+		inputs = SvInputs { clauses: sv_clauses_of(left), xors: query.xors.clone() }
+		if fresh == 0 {
+			for k in 0..<left.len() {
+				s.add_input(left[k], clause_entry[k])
+			}
+		}
+	}
 	s.xor_inputs(inputs, clause_entry, gather, xors, entries)
 	if fresh > 0 {
 		for def in plan.defs {
