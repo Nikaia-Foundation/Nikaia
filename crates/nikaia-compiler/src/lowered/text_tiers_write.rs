@@ -13,16 +13,17 @@ pub struct TierBeside {
     pub beneath: collections::BTreeMap<String, bool>,
     pub members: collections::BTreeSet<String>,
     pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>>,
+    pub params: collections::BTreeMap<String, Vec<Option<Ty>>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TierBeside {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fills) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.texts) + nikaia_std::__nikaia_deep_size!(self.bytes) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.code_fields)
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fills) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.texts) + nikaia_std::__nikaia_deep_size!(self.bytes) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.code_fields) + nikaia_std::__nikaia_deep_size!(self.params)
     }
 }
 
 pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>, library: &Ledger, methods: &MethodIndex) -> TierBeside {
-    let mut out = TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), texts: collections::BTreeSet::new(), bytes: tier_beside_bytes(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files) };
+    let mut out = TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), texts: collections::BTreeSet::new(), bytes: tier_beside_bytes(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files), params: tier_beside_params(files) };
     tier_beside_texts(files, library, methods, &mut out);
     out
 }
@@ -49,11 +50,11 @@ pub(crate) fn tier_beside_texts(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn tier_ask<'r, 'r1, 'r2, 'r3, 'r4>(names: &'r winnow_grammar::InternerContext, aliases: &'r1 collections::BTreeMap<String, String>, library: &'r2 Ledger, methods: &'r3 MethodIndex, beside: &'r4 TierBeside) -> TierAsk<'r, 'r1, 'r2, 'r3, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4> { TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beside_texts: &beside.texts, beside_bytes: &beside.bytes, beneath: &beside.beneath, members: &beside.members, code_fields: &beside.code_fields } }
+pub(crate) fn tier_ask<'r, 'r1, 'r2, 'r3, 'r4>(names: &'r winnow_grammar::InternerContext, aliases: &'r1 collections::BTreeMap<String, String>, library: &'r2 Ledger, methods: &'r3 MethodIndex, beside: &'r4 TierBeside) -> TierAsk<'r, 'r1, 'r2, 'r3, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4> { TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beside_texts: &beside.texts, beside_bytes: &beside.bytes, beneath: &beside.beneath, members: &beside.members, code_fields: &beside.code_fields, beside_params: &beside.params } }
 
 pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
     let files = vec![file];
-    TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), texts: collections::BTreeSet::new(), bytes: collections::BTreeSet::new(), beneath: collections::BTreeMap::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
+    TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), texts: collections::BTreeSet::new(), bytes: collections::BTreeSet::new(), beneath: collections::BTreeMap::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files), params: collections::BTreeMap::new() }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

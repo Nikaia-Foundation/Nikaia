@@ -28,6 +28,25 @@ pub fn integer_of_count(n: i64) -> Integer {
 	return integer(n as u64, false)
 }
 
+/// The number `ty::member` names, for `MIN` or `MAX` of one of the integer
+/// types of Part I 2.2; `int` is `i64`.
+pub fn integer_limit(ty: String, member: String) -> Integer {
+	if member == "MIN" {
+		return match ty {
+			"i32" => integer(2147483648, true),
+			"u8" | "u32" | "u64" => integer(0, false),
+			else => integer(9223372036854775808, true),
+		}
+	}
+	return match ty {
+		"i32" => integer(2147483647, false),
+		"u8" => integer(255, false),
+		"u32" => integer(4294967295, false),
+		"u64" => integer(18446744073709551615, false),
+		else => integer(9223372036854775807, false),
+	}
+}
+
 /// The number as a count, where it is one an `i64` holds (ADR-315). A
 /// negative one is counted down from `-1`, so the most negative `i64`, whose
 /// magnitude no `i64` holds, is one too.

@@ -967,7 +967,8 @@ fn check_core_method_text_searched(
 /// **A list an eager `map` takes, read by its own lambda, is copied**
 /// (#2995): `xs.map(fn(x) { xs.iter()… })` hands the list over while the
 /// lambda still reads it, so the list handed over is a copy, and only where
-/// the lambda names it (`copied_receivers`).
+/// the lambda names it (`copied_receivers`). The call then keeps the copy, not
+/// the list, so the view check is told `Copied` (`handed_as`).
 fn check_core_method_copied_receiver(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -985,6 +986,7 @@ fn check_core_method_copied_receiver(
 	for arg in args {
 		if reread_mentions(world.words, arg, named) {
 			state.facts.copied_receivers.insert(id_of(receiver) as i64)
+			state.facts.handed_as.insert(id_of(receiver) as i64, HandedAs::Copied)
 			return
 		}
 	}
@@ -1718,7 +1720,8 @@ fn check_core_method_called[H: CheckHost](
 		state.facts.receiver_views.insert(id_of(expr) as i64)
 		state.holds_views_itself(receiver, on)
 	}
-	if name == "get" && check_core_method_gets_a_view(state, world, on) {
+	if (name == "get" || name == "first" || name == "last")
+		&& check_core_method_gets_a_view(state, world, on) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
 	}
 	// **A method of a seen value is the held value's** (ADR-281 D23, #2334):

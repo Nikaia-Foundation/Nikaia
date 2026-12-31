@@ -120,12 +120,28 @@ impl CheckState {
 		}
 	}
 
+	/// **Whether `base` is a field, or a field of one, of what a call hands
+	/// back as a view** (#6301), by what the field read noted of the call.
+	fn a_field_a_call_lends(ref self, base: ref Expr) -> bool sync {
+		return match base {
+			Expr::Field { base: held, .. } => match held {
+				Expr::Call { .. } | Expr::MethodCall { .. } => !self.flow.owned_call_bases.contains(
+					id_of(held) as i64,
+				),
+				else => self.a_field_a_call_lends(held),
+			},
+			else => false,
+		}
+	}
+
 	/// What `?.` reaches, of type `held`, on `base`: flattened where the
 	/// member is itself a `T?`, lent where it copies or comes out as a view.
 	/// A read that lends what it finds (`m.get(k)`, `v.first()`) off a
 	/// binding is a place as much as `m[k]` is (#1194): the member is lent
 	/// out of it, never moved. So is a base that is a view (`viewed`), such as
 	/// a method that hands back a field of its receiver (ADR-views-v5 D7, #1486).
+	/// **And so is a field of what a call lends** (#6301): `i.cx().last?.at`
+	/// over a `cx` that hands back a view reads the place the view shows.
 	/// **A type a ledger says copies is copied too** (ADR-294 D9.3): `m?.end`
 	/// of a `text::Match` is a `text::Pos?`, not a view of one (#743).
 	fn a_safe_reach(
@@ -135,7 +151,10 @@ impl CheckState {
 		held_ty: ref Ty,
 		viewed: bool,
 	) -> Ty sync {
-		let named = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base)
+		let named = viewed
+			|| roots_in_a_binding(base)
+			|| shapes_lends_from_a_binding(world, base)
+			|| self.a_field_a_call_lends(base)
 		let lends = self.a_lending_read(world, base)
 		// What a call hands back as a view stays one, whoever wrote the call.
 		let place = viewed || (lends ?? named)

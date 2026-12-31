@@ -1,0 +1,34 @@
+// A `?.` that hands back a view of what it reached is bound before its
+// statement. In a body written twice, which one that keeps a value for a view
+// is (`lent(before, made())`), the second writing read the name of the first,
+// which stood nowhere: `let __nikaia_held_2 = __nikaia_held_0`.
+use std::lock
+
+struct One { n: i64 }
+
+fn made() -> One {
+	return One { n: 1 }
+}
+
+fn lent(a: ref One, b: ref One) -> ref One from a | b {
+	if a.n > 0 {
+		return a
+	}
+	return b
+}
+
+fn filled(all: ref Vec[lock::Once[One]]) {
+	for (at, one) in all.iter().enumerate() {
+		let before = all.get((at - 1).max(0))?.peek() ?? continue
+		let two = lent(before, made())
+		one.get(fn() { One { n: two.n + 1 } })
+	}
+}
+
+fn main() throws {
+	let all: Vec[lock::Once[One]] = [lock::Once(), lock::Once(), lock::Once()]
+	let first = all[0].get(fn() { One { n: 4 } })
+	println(f"{first.n}")
+	filled(all)
+	println(f"{all[2].peek()?.n ?? 0}")
+}

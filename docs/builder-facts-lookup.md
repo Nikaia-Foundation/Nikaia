@@ -29,7 +29,7 @@ Paths: `parser`, `Expr::`, `AsyncGroup`, `syntax tree`
 
 Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`
 
-* **One crate's unit tests**: `cargo test --profile fast -p <crate> --lib <module>::`; crate `nikaia` has none (its tests are `test` blocks of `crates/nikaia-compiler/src/`, run by `nikaia test --std`, and programs). A `sysroot` test is needed only after a change to `sysroot.rs`, `described.contracts` or a `std` `.nika`. A new test program runs alone first, formatted with `nikaia fmt` and checked with `scripts/warnings.nika -- FILE`.
+* **One crate's unit tests**: `cargo test --profile fast -p <crate> --lib <module>::`; crate `nikaia` has none (its tests are `test` blocks of `crates/nikaia-compiler/src/` and `crates/nikaia/src/`, run by `nikaia test --std`, and programs). A `sysroot` test is needed only after a change to `sysroot.rs`, `described.contracts` or a `std` `.nika`. A new test program runs alone first, formatted with `nikaia fmt` and checked with `scripts/warnings.nika -- FILE`.
 * **A test that breaks a list's type rule to reach the run time check changes the list with `insert`**: `push`, `pop`, `clear`, `resize` and `truncate` are followed by the checker, so it is refused with NK1207 before it runs. (qa http)
 * After rewording a diagnostic, grep the `.stdout` tests that print the compiler's own help: pre-push's expectations step does not cover them. (qa http)
 * A `.nika` fix changes nothing until `lower-std` ran, so a fails-before run needs the old lowered set too. (qa http)

@@ -20,6 +20,23 @@ pub fn integer_of_count(n: i64) -> Integer {
     integer(n as u64, false)
 }
 
+pub fn integer_limit(ty: &str, member: &str) -> Integer {
+    if member == "MIN" {
+        return match ty {
+            "i32" => integer(2147483648u64, true),
+            "u8" | "u32" | "u64" => integer(0u64, false),
+            _ => integer(9223372036854775808u64, true),
+        };
+    }
+    match ty {
+        "i32" => integer(2147483647u64, false),
+        "u8" => integer(255u64, false),
+        "u32" => integer(4294967295u64, false),
+        "u64" => integer(18446744073709551615u64, false),
+        _ => integer(9223372036854775807u64, false),
+    }
+}
+
 pub fn integer_as_count(n: &Integer) -> Option<i64> {
     if !n.negative { return i64::try_from(n.magnitude).ok(); }
     let below = match i64::try_from(n.magnitude - 1u64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };

@@ -1,7 +1,7 @@
 // Two defects found moving the interval propagation into Nikaia (#435), each
 // fixed in the compiler (ADR-294 D3): arms that meet at `T?` because one is a
 // `T?` already, and `is_empty` on a map or a set. How `is_empty` lowers stays
-// in `crates/nikaia/tests/mixed_arms.rs`.
+// in `crates/nikaia/tests/it/mixed_arms.rs`.
 
 use std::collections
 

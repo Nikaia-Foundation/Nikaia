@@ -40,7 +40,11 @@ const KEY_DOMAIN: &str = "nikaia-cache-key-v1";
 /// module under one [`KeyBuilder`] so that D7's "every dimension is named in one
 /// place" still holds, and the domain is what makes a unit key and a sysroot key
 /// unable to collide even if their dimensions ever lined up.
-const SYSROOT_DOMAIN: &str = "nikaia-sysroot-key-v1";
+///
+/// `v2`: a library built before (#2154) does not say what it was lowered with,
+/// so Cargo takes it for fresh after any change of the compiler; those trees
+/// are left behind.
+const SYSROOT_DOMAIN: &str = "nikaia-sysroot-key-v2";
 
 /// The lockfile format version, so a future reader can refuse rather than
 /// misread.
@@ -390,7 +394,7 @@ impl Key {
     ///   started a fresh directory and compiled `std` and everything under it
     ///   again. The program's own crates in the directory are the ones the
     ///   compiler does write, and they go stale through the switches file
-    ///   instead (ADR-002 D4).
+    ///   and the digest in their dependency file instead (ADR-002 D4).
     pub fn sysroot(
         toolchain: &str,
         target: &str,

@@ -1254,16 +1254,19 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
     #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut used: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked;
-    let mut traced: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked; #[allow(unused_mut, clippy::redundant_locals)] let mut used = used;
+    #[allow(unused_mut)] let mut traced: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked; #[allow(unused_mut, clippy::redundant_locals)] let mut used = used;
+    let mut missed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked; #[allow(unused_mut, clippy::redundant_locals)] let mut used = used; #[allow(unused_mut, clippy::redundant_locals)] let mut traced = traced;
     let mut named = false;
     for line in nikaia_std::text::text_lines(&recorded) {
         if ::core::convert::AsRef::<str>::as_ref(&(line)) == ::core::convert::AsRef::<str>::as_ref(&("r 3")) {
             named = true;
             continue;
         }
-        let missed = line.strip_prefix("m ");
-        if missed.is_some() {
-            if proofs_book_holds(book, nikaia_std::index::or(missed, || "")) { return false; }
+        let lacked = line.strip_prefix("m ");
+        if lacked.is_some() {
+            let key = nikaia_std::index::or(lacked, || "");
+            if proofs_book_holds(book, key) { return false; }
+            missed.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block);
             continue;
         }
         let trace = line.strip_prefix("t ");
@@ -1288,6 +1291,7 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
     for key in asked.iter() { book.asked.insert(nikaia_std::block::Text::from(key.to_string())); }
     for place in used.iter() { book.used.insert(nikaia_std::block::Text::from(place.to_string())); }
     for trace in traced.iter() { book.traced.insert(nikaia_std::block::Text::from(trace.to_string())); }
+    for key in missed.iter() { book.missed.insert(nikaia_std::block::Text::from(key.to_string())); }
     true
 }
 

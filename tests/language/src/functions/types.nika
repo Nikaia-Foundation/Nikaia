@@ -1,6 +1,6 @@
 // A function type says what a handler may do (ADR-277 D6 and D7): what a
 // program that hands functions around computes. How the types parse, read back,
-// fit, lower and are refused is `crates/nikaia/tests/function_types.rs`.
+// fit, lower and are refused is `crates/nikaia/tests/it/function_types.rs`.
 
 use std::time
 

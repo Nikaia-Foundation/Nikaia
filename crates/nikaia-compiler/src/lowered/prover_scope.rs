@@ -81,12 +81,13 @@ impl ProverScope {
         let own = length_of(name);
         let marked = value_key(name);
         for n in self.ints.iter() {
+            if !n.starts_with(::core::convert::AsRef::<str>::as_ref(name)) && !n.ends_with(']') && !n.ends_with(')') && !n.ends_with(" =") { continue; }
             let named = nikaia_std::index::or(n.strip_suffix(" ="), || "");
             if !named.is_empty() {
                 if named.starts_with(&*under) || named.starts_with(&*element) || named.ends_with(&*index) { parts.insert(nikaia_std::block::Text::from(named.to_string())); }
                 continue;
             }
-            if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); }
+            if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && n.contains(::core::convert::AsRef::<str>::as_ref(name)) && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); }
         }
         for part in parts.iter() { self.rebind_keeping(arena, part, keep_ints); }
         let length = own;
@@ -121,7 +122,7 @@ impl ProverScope {
         self.summed.remove(nikaia_std::index::as_text(&name));
         self.leaned.remove(nikaia_std::index::as_text(&name));
         self.bits.remove(nikaia_std::index::as_text(&name));
-        if !self.loops.is_empty() {
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.loops.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |record| { nikaia_std::list::contains(&record.problem.state, &name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let mut standing: Vec<LoopRecord> = vec![];
             for record in self.loops.iter() { if !nikaia_std::list::contains(&record.problem.state, &name) { standing.push(record.clone()); } }
             self.loops = standing;

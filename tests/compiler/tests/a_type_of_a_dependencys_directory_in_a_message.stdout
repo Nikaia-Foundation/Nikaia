@@ -1,0 +1,24 @@
+error[NK1103]: This value is `rows::Row`, but the `let` declares `i64`.
+  --> TMP/dependency_paths/app/src/main.nika:4:15
+   |
+ 4 | 	let n: i64 = rows::row(1)
+   |               ^^^^^^^^^^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `rows::Row`.
+1 type error
+error[NK1103]: This value is `other::Row`, but the `let` declares `i64`.
+  --> TMP/dependency_paths/app/src/main.nika:4:15
+   |
+ 4 | 	let n: i64 = other::row(1)
+   |               ^^^^^^^^^^^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `other::Row`.
+1 type error
+error[NK1103]: This value is `lib::model::rows::Row`, but the `let` declares `i64`.
+  --> TMP/dependency_paths/app/src/main.nika:4:15
+   |
+ 4 | 	let n: i64 = lib::first()
+   |               ^^^^^^^^^^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `lib::model::rows::Row`.
+1 type error

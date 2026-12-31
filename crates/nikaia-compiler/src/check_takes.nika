@@ -240,6 +240,7 @@ impl CheckState {
 			walked: self.walked.len(),
 			handed: self.handed.len(),
 			concatenations: self.flow.pending_concatenations.len(),
+			errors: self.flow.pending_errors.len(),
 			handles: self.flow.pending_handles.len(),
 		}
 	}
@@ -269,6 +270,14 @@ impl CheckState {
 		while at < self.handed.len() {
 			if self.handed[at].until == null {
 				self.handed[at].until = span.end as i64
+			}
+			at = at + 1
+		}
+		at = from.errors
+		while at < self.flow.pending_errors.len() {
+			let mut one = self.flow.pending_errors.get(at) ?? break
+			if one.taken.until == null {
+				one.taken.until = span.end as i64
 			}
 			at = at + 1
 		}
@@ -2043,6 +2052,9 @@ impl CheckState {
 			CheckAgain::Beside(node) => {
 				self.facts.lent_concatenated.insert(node)
 			},
+			CheckAgain::Matched(node) => {
+				self.facts.errors_read_again.insert(node)
+			},
 			CheckAgain::Handle(node, field) => {
 				self.flow.pending_handles.retain(fn(one) { one.node != node || one.field != field })
 			},
@@ -2344,6 +2356,48 @@ impl CheckState {
 				self.facts.lent_concatenated.insert(one.node)
 			}
 		}
+	}
+
+	/// **A `match` over a caught error, once its arms are walked** (#6194): the
+	/// arms' own reads of the error are before it. `span` is its statement's.
+	fn a_caught_error_matched(
+		ref mut self,
+		value: ref Expr,
+		ty: ref Ty,
+		span: ref Span,
+	) sync {
+		let bound = self.frame_of("error")
+		if bound < 0 {
+			return
+		}
+		let node = node_key(value)
+		let taken = self.taken("error", ty.clone(), self.read_seq, "", span)
+		self.held_in_a_loop(bound, taken.clone(), CheckAgain::Matched(node))
+		self.flow.pending_errors.push(CheckPendingError { node: node, taken: taken })
+	}
+
+	/// **Each caught error that is read again after its `match`** (#6194), in
+	/// the statement the `match` is in or after it.
+	fn caught_errors_read_again(ref mut self) sync {
+		let pending = self.flow.pending_errors.clone()
+		self.flow.pending_errors = []
+		for one in pending {
+			if self.error_read_beside(one.taken) || self.read_again_after(one.taken) {
+				self.facts.errors_read_again.insert(one.node)
+			}
+		}
+	}
+
+	/// Whether the error `taken` looks at is read later in the same statement,
+	/// on a way that comes past the `match`.
+	fn error_read_beside(ref self, taken: ref CheckTaken) -> bool sync {
+		return self.reads_on_paths.iter().any(fn(read) {
+			read.binding == taken.binding
+				&& read.seq > taken.seq
+				&& read.at >= taken.from
+				&& read.at < taken.at
+				&& !choices_apart(taken.choices, read.choices)
+		})
 	}
 
 	/// **A handle on a shared value handed on by value** (ADR-312 D2, #1502):
@@ -2691,6 +2745,12 @@ impl CheckState {
 					)
 					finding.labels.push(label)
 				},
+			}
+			// **Read by the statement that takes it**: a view into it beside the
+			// hand-over is `NK2305`, and that sentence alone (`check_walked_views`).
+			if used.at >= taken.from && used.at < taken.at {
+				self.flow.kept_moves.push((taken.from, taken.at, finding))
+				continue
 			}
 			found.push(finding)
 		}
@@ -3716,13 +3776,22 @@ impl CheckState {
 		}
 		self.flow.clones.retain(fn(held) { held.node != node })
 		let what: String = dotted_path(world, receiver) ?? root
-		self.a_needless_clone(
-			check_span_at(world, value, span),
-			f"`{what}` is only lent to this call: `.clone()` copies it only to lend the copy.",
-			["A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2)."],
-			"Delete `.clone()`.",
-			clone_deleted(world, value, receiver),
-		)
+		let copy = CheckViewedCopy {
+			node: node,
+			bound: -1,
+			span: check_span_at(world, value, span),
+			message: f"`{what}` is only lent to this call: `.clone()` copies it only to lend the copy.",
+			note: "A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).",
+			help: "Delete `.clone()`.",
+			edit: clone_deleted(world, value, receiver),
+		}
+		// **Beside another argument the view check is asked** without the copy:
+		// `keep(f.clone(), xs)` needs it where `f` is a view into `xs`.
+		if others.is_empty() {
+			self.a_viewed_copy_said(copy)
+		} else {
+			self.flow.viewed_copies.push(copy)
+		}
 	}
 
 	/// **A text `replace` on a `let`'s own text** (ADR-text-representation-v2 D34,

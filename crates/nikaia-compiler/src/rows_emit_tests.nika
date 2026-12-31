@@ -1,0 +1,244 @@
+// crates/nikaia-compiler/src/rows_emit_tests.nika
+//
+// The table of forms (`row_forms.nika`) and the emitter that fills them
+// (`rows_emit.nika`), on the hand-written bodies of `owner_check_tests.nika`'s
+// kind: the exact Rust, the places in the source, and what is refused.
+
+/// A body as `owner_case` reads it, with what the emitter asks besides: whether
+/// a text is its own, and that no call pauses.
+fn emit_case(text: String) -> OwnerCase sync throws {
+	let mut case = owner_case(text)
+	case.body.cells.turn(RowsPass {
+		pass: RowPass::Owners,
+		fills: [RowCell::Owned, RowCell::Pauses],
+		reads: [],
+	})
+	for n in 0..<case.body.rows.len() {
+		let kind = case.body.rows.row(n).kind
+		if kind == RowKind::Make && case.body.cells.owned.at(n) == null {
+			case.body.cells.owned.fill(n, true, 0)
+		}
+		if kind == RowKind::Call || kind == RowKind::Start || kind == RowKind::Wait {
+			case.body.cells.pauses.fill(n, false, 0)
+		}
+	}
+	return case
+}
+
+/// The Rust of a body, or what the emitter says of it.
+fn emit_told(text: String, result: String, error: String) -> String sync {
+	let case = emit_case(text) catch { return f"not written: {error.message()}" }
+	let mut params: Vec[(i64, String)] = []
+	for (place, _) in case.given { params.push((place, "i64")) }
+	let function = RowsFunction {
+		name: "made",
+		params: params,
+		result: result.clone(),
+		fails_with: error.clone(),
+		unit: 0,
+	}
+	let out = rows_emitted(case.body, case.root, function) catch { return error.message() }
+	return out.buf.clone()
+}
+
+/// The Rust of a body on one line.
+fn emit_line(text: String, result: String, error: String) -> String {
+	let told = emit_told(text, result, error)
+	return told.split_whitespace().join(" ")
+}
+
+test "row forms: every kind of row has a form, and every hole is known" {
+	assert(row_shapes_wrong().join("\n") == "")
+	assert(row_kinds().len() == 10)
+}
+
+test "rows emit: a function that adds two numbers, wholly from the table" {
+	let body = "
+		given a
+		given b
+		use x=a how=co
+		use x=b how=co
+		call fn=+ p=2
+		leave/return p=1
+		block p=1
+		--
+	"
+	let plain = emit_line(body, "i64", "")
+	assert(plain
+			== "fn made(mut a_0: i64, mut b_1: i64) -> i64 { { let r0 = a_0; let r1 = b_1; let r2 = r0 + r1; return r2; } }")
+	// One that can fail gives its value as `Ok`.
+	let failing = emit_line(body, "i64", "String")
+	assert(failing.ends_with("return Ok(r2); } }"))
+}
+
+test "rows emit: each statement knows the place of its row" {
+	let mut case = emit_case("
+		make/number t=1
+		set x=n p=1
+		use x=n how=co
+		leave/return p=1
+		block p=2
+		--
+	")
+	let mut rows = Rows()
+	for n in 0..<case.body.rows.len() {
+		let mut row = case.body.rows.row(n)
+		let at = n as u32
+		row.at = Span { start: at * 10, end: at * 10 + 5 }
+		rows.append(row)
+	}
+	rows.settle()
+	case.body.rows = rows
+	let function = RowsFunction { name: "made", params: [], result: "i64", fails_with: "", unit: 7 }
+	let out = rows_emitted(case.body, case.root, function)
+	let mut told: Vec[String] = []
+	for entry in out.entries {
+		assert(entry.unit == 7)
+		assert(entry.source.end == entry.source.start + 5)
+		let written = out.buf.bytes[entry.start..<entry.end].text()
+		told.push(f"{entry.source.start}: {written}")
+	}
+	assert(told.join(" | ").split_whitespace().join(" ") == "10: n_1 = 1_i64; | 20: let r2 = n_1; | 30: let r2 = n_1; return r2; | 40: { n_1 = 1_i64; let r2 = n_1; return r2; }")
+}
+
+test "rows emit: how a value is taken" {
+	// Looked at, moved into another name, and given back.
+	let moved = emit_line("
+		make/text t=hi own=yes
+		set x=a p=1
+		use x=a how=lo looks=a
+		call fn=say p=1
+		use x=a how=mo
+		leave/return p=1
+		block p=3
+		--
+	", "String", "")
+	assert(moved == "fn made() -> String { let mut a_1; { let r0 = String::from(\"hi\"); a_1 = r0; let r2 = &a_1; let r3 = say(r2); let r4 = a_1; return r4; } }")
+	// An element is reached at its row, and changed there.
+	let element = emit_line("
+		make t=Vec
+		set x=l p=1
+		use x=l how=ch
+		make/number t=7
+		call fn=push p=2
+		use x=l
+		make/number t=0
+		use/index p=2 how=ch
+		make/number t=8
+		set p=2
+		use x=l how=mo
+		leave/return p=1
+		block p=4
+		--
+	", "List<i64>", "")
+	assert(element == "fn made() -> List<i64> { let mut l_1; { let r0 = nikaia_std::block::List::from_array_in([], nikaia_std::block::place::Block); l_1 = r0; let _ = &l_1; l_1.push_in(7_i64, nikaia_std::block::place::Block); l_1[(0_i64) as usize] = 8_i64; let r10 = l_1; return r10; } }")
+}
+
+test "rows emit: a loop with a value, and the way out of it" {
+	let told = emit_line("
+		make/number t=0
+		set x=i p=1
+		make/number t=1
+		set x=i fn=+ p=1
+		use x=i how=re
+		make/number t=3
+		call fn=== p=2
+		use x=i how=co
+		set x=r p=1
+		leave/break
+		block p=2
+		branch p=2
+		block p=2
+		loop x=r p=1 set=i
+		leave/return p=1
+		block p=2
+		--
+	", "i64", "")
+	assert(told == "fn made() -> i64 { let mut i_1; let mut r_6; { i_1 = 0_i64; 'l13: loop { { i_1 += 1_i64; let r4 = &i_1; let r6 = (*r4) == 3_i64; if r6 { { let r7 = i_1; r_6 = r7; break 'l13; } } else { } } } let r13 = r_6; return r13; } }")
+}
+
+test "rows emit: an error goes to its catch, after what ends on the way" {
+	let told = emit_line("
+		make/text t=in
+		set x=c p=1
+		make/text t=no
+		call fn=fail p=1 fails=yes out=c own=yes
+		set x=b p=1
+		block p=2 on=c
+		make/text t=yes
+		set x=b p=1
+		block p=1
+		branch/failure x=b p=2
+		leave/return p=1
+		block p=1
+		--
+	", "String", "")
+	assert(told == "fn made() -> String { let mut c_1; let mut b_4; { 't9: { let thrown9: nikaia_std::error::Thrown<_> = 'c9: { { let r0 = String::from(\"in\"); c_1 = r0; let r2 = String::from(\"no\"); let r3 = match fail(r2) { Ok(value) => value, Err(error) => { drop(c_1); break 'c9 error; } }; b_4 = r3; drop(c_1); } break 't9; }; let (error9, _) = thrown9.split(); { let r6 = String::from(\"yes\"); b_4 = r6; } } let r9 = b_4; return r9; } }")
+	// Without a catch it leaves the function.
+	let thrown = emit_line("
+		make/text t=no
+		call fn=fail p=1 fails=yes own=yes
+		leave/return p=1
+		block p=1
+		--
+	", "String", "String")
+	assert(thrown == "fn made() -> Result<String, nikaia_std::error::Thrown<String>> { { let r0 = String::from(\"no\"); let r1 = match fail(r0) { Ok(value) => value, Err(error) => { return Err(error); } }; return Ok(r1); } }")
+}
+
+test "rows emit: a row that no form has is refused with its cells" {
+	// Whether the call can fail is open.
+	let unsure = emit_told("
+		make/text t=hi own=yes
+		call fn=say p=1 fails=open
+		block p=1
+		--
+	", "", "")
+	assert(unsure == "row 1, `call`, has no form in Rust for its cells: callee: say, pauses: no")
+	// Whether the text has a value of its own is open.
+	let mut body = rows_written("make/text t=hi\nblock p=1\n--\n")
+	let function = RowsFunction { name: "made", params: [], result: "", fails_with: "", unit: 0 }
+	let out = rows_emitted(body, 1, function) catch {
+		assert(error.message() == "row 0, `make` of the form `text`, has no form in Rust for its cells: none is filled")
+		return
+	}
+	assert(out.buf == "refused")
+}
+
+test "rows emit: what has no form yet" {
+	let pattern = emit_told("
+		make/text t=hi
+		set/pattern x=v p=1
+		block p=1
+		--
+	", "", "")
+	assert(pattern == "row 1, `set` of the form `pattern`, has no form in Rust for its cells: name: place 1")
+	// A value that ended on one way only.
+	let perhaps = emit_told("
+		make/text t=hi
+		set x=a p=1
+		make/truth t=true
+		use x=a how=mo
+		call fn=say p=1
+		block p=1
+		branch p=2
+		make/number t=1
+		leave/return p=1 out=a?
+		block p=3
+		--
+	", "i64", "")
+	assert(perhaps == "at row 8 place 1 perhaps ends, and there is no form in Rust for that")
+	// A pair that gave a part away.
+	let parts = emit_told("
+		make/text t=x
+		make/text t=y
+		make t=Pair p=2
+		set x=a p=1
+		use x=a
+		use/field t=0 p=1 how=mo own=yes
+		set x=b p=1
+		leave/return p=0 out=a,b
+		block p=3
+		--
+	", "", "")
+	assert(parts == "at row 7 place 3 ends without the parts it gave away, and there is no form in Rust for that")
+}

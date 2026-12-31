@@ -1780,7 +1780,7 @@ fn rec_place(
 
 /// **The strongly connected components** (Tarjan's walk, its stack a list),
 /// each node's number; the node `without` left out with its edges.
-fn rec_components(edges: ref Vec[Vec[i64]], without: i64) -> Vec[i64] {
+fn rec_components(edges: ref Vec[Vec[i64]], without: i64) -> Vec[i64] sync {
 	let count = edges.len()
 	let mut number: Vec[i64] = [-1; count]
 	let mut low: Vec[i64] = [0; count]

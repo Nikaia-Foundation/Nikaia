@@ -1,7 +1,7 @@
 // `Shared[T]` and `SharedMut[T]` (Part I 6.2, ADR-037, ADR-281, ADR-312): what
 // a program holding a shared value computes, at both settings. How the count
 // is lowered, what `--sharing` reports and what is refused is
-// `crates/nikaia/tests/shared.rs`.
+// `crates/nikaia/tests/it/shared.rs`.
 
 pub struct SharedConnection {
     host: String

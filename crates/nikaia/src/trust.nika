@@ -104,7 +104,18 @@ fn trust_checked(
 	package: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
 ) -> Vec[Checked] {
-	let (_, checked, _) = infer_package_with(package, [], [], [], library, true, false, false)
+	let (_, checked, _) = infer_package_with(
+		package,
+		[],
+		[],
+		[],
+		library,
+		library,
+		[],
+		true,
+		false,
+		false,
+	)
 	return checked
 }
 

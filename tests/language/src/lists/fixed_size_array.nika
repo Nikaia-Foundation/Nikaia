@@ -1,6 +1,6 @@
 // `Array[T, N]` - a container that does not allocate (ADR-152): a program
 // with one runs. How it is lowered, recorded and refused stays in
-// `crates/nikaia/tests/fixed_size_array.rs`.
+// `crates/nikaia/tests/it/fixed_size_array.rs`.
 
 struct FixedSizeArrayVector3 { parts: Array[f64, 3] }
 

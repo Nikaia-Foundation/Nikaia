@@ -1,0 +1,88 @@
+//! A rule handed in may fail with anything. An arm that names one error whole
+//! has `error` as that type: what its method hands back has a type too.
+
+struct Core {
+	offset: i64,
+	depth: i64,
+}
+
+struct Refused {
+	core: Core?,
+}
+
+impl Error for Refused {
+	fn message(self) -> String {
+		return f"refused at {self.core?.offset ?? -1}"
+	}
+}
+
+impl Refused {
+	fn into_core(keep self) -> Core sync {
+		return self.core ?? Core { offset: 0, depth: 0 }
+	}
+}
+
+/// A second type with a method of that name: the name alone says nothing.
+struct Other {
+	text: String,
+}
+
+impl Other {
+	fn into_core(keep self) -> String sync {
+		return self.text
+	}
+}
+
+enum Joined[T] {
+	Held(T),
+	Failed(Refused),
+}
+
+fn piece[T](start: i64, rule: fn(at: i64) -> T sync throws) -> Joined[T] sync {
+	let value = rule(start) catch {
+		match error {
+			Refused => {
+				let mut core = error.into_core()
+				core.offset += start
+				return Joined::Failed(Refused { core: core })
+			}
+			else => panic(f"failed with {error.message()}"),
+		}
+	}
+	return Joined::Held(value)
+}
+
+/// Nothing calls this one, so nothing says what its rule fails with.
+fn lone_piece[T](start: i64, rule: fn(at: i64) -> T sync throws) -> Joined[T] sync {
+	let value = rule(start) catch {
+		match error {
+			Refused => {
+				let mut core = error.into_core()
+				core.offset += start
+				return Joined::Failed(Refused { core: core })
+			}
+			else => panic(f"failed with {error.message()}"),
+		}
+	}
+	return Joined::Held(value)
+}
+
+fn small(at: i64) -> i64 sync throws {
+	if at > 10 {
+		throw Refused { core: Core { offset: 3, depth: 1 } }
+	}
+	return at * 2
+}
+
+fn told(got: Joined[i64]) -> String sync {
+	return match got {
+		Joined::Held(n) => f"held {n}",
+		Joined::Failed(e) => e.message(),
+	}
+}
+
+fn main() throws {
+	println(told(piece(4, small)))
+	println(told(piece(20, small)))
+	println(Other { text: "other" }.into_core())
+}

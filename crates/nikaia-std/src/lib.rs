@@ -441,7 +441,19 @@ pub mod runtime {
     // A caught error whose method comes from a bound is bound `mut`, as the
     // lowering cannot say that the method leaves it alone (`basic.nika`'s
     // `alt`); the compiler crate's list allows it too.
-    unused_mut
+    unused_mut,
+    // A number bound in a `match` arm is read out of the view and is the arm's
+    // whole value (`stream.nika`'s `Pending.start`).
+    clippy::let_and_return,
+    // A `catch {}` lowers to `if let Ok(_) = … {} else { }`, and a lambda
+    // without a value to a `let` of its last statement (`rt.nika`'s tests);
+    // all three are on the compiler crate's list.
+    clippy::redundant_pattern_matching,
+    clippy::needless_else,
+    clippy::let_unit_value,
+    // A code parameter handed on is lent again, `&mut &*merge` (`rt.nika`'s
+    // parallel repetition); the runtime above allows it too.
+    clippy::needless_borrows_for_generic_args
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");

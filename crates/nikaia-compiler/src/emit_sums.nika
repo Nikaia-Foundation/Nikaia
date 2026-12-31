@@ -1497,6 +1497,34 @@ pub fn boxes_record(
 	}
 }
 
+/// **The type parameters of each function whose values cross threads**,
+/// written into the ledger: rayon runs a parallel walk on several, so the
+/// emitted function asks `Send + Sync` of what the walk goes over, hands on and
+/// gathers, and so does every generic function that hands one of its own on.
+/// The language has no bound that says it.
+pub fn crosses_record(mut ledger: Ledger, library: ref Ledger, facts: ref Vec[ref CheckFacts]) {
+	let mut crossed: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	let mut changed = true
+	while changed {
+		changed = false
+		for one in facts {
+			for (caller, edges) in one.weighed_through {
+				for (callee, param, own) in edges {
+					let walked = callee.starts_with("Par::") || callee.ends_with("::par_iter")
+					let there = library.functions.get(callee)?.crosses?.contains(param) ?? false
+					if walked || there || (crossed.get(callee)?.contains(param) ?? false) {
+						changed = boxes_join(crossed, caller, [own.clone()]) || changed
+					}
+				}
+			}
+		}
+	}
+	for (key, found) in crossed {
+		let mut contract = ledger.functions.get(key) ?? continue
+		contract.crosses = found.iter().cloned().collect()
+	}
+}
+
 /// Adds `found` to what `key` boxes; whether that said anything new.
 fn boxes_join(
 	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],

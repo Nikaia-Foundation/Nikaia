@@ -1,0 +1,103 @@
+// ADR-303 D5, #5342: a program reads the `nikaia-runtime.toml` beside its
+// executable and never the one in the directory it is started in, so whoever
+// chooses that directory does not change how it runs. `NIKAIA_RUNTIME_CONFIG`
+// wins over both. Under `nikaia run` and `nikaia test` the program stands in
+// as its source, so the file is the one beside the package's `nikaia.toml`,
+// or beside the `.nika` file outside a package; a process the program starts
+// does not inherit it. The compiler is a program too: it does not read the
+// file of the package it builds. Every working directory here holds a file
+// that would show, as another number of cores or as a complaint.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+// `program` run in `dir`, without the variable `nikaia test` sets at one
+// thread unless `config` names a file.
+fn ran(label: String, program: String, args: Vec[String], dir: String, config: String) throws {
+	let start = process::command(program, args).dir(dir).env_remove("NIKAIA_RUNTIME_CONFIG")
+	let out = if config == "" { start.run() } else {
+		start.env("NIKAIA_RUNTIME_CONFIG", config).run()
+	}
+	let complained = out.stderr.contains("the runtime is starting on its default settings")
+	println(f"{label}: {out.stdout.trim()}; complained: {complained}; exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let nikaia = toolchain()
+	let source = f"use std::process\nuse std::task\n\nfn one() -> i64 {{\n\treturn 1\n}}\n\nfn main() throws {{\n\tlet p = (async one(), async one())\n\tif p.0 + p.1 != 2 {{\n\t\tprintln(\"lost a task\")\n\t}}\n\tlet child = process::command(\"sh\", [\"-c\", \"echo ${{NIKAIA_RUNTIME_FILE:-unset}}\"]).run()\n\tprintln(f\"cores {{task::cores()}}, a child sees {{child.stdout.trim()}}\")\n}}\n"
+	process::command(
+		"mkdir",
+		[
+			"-p",
+			f"{at}/app/src",
+			f"{at}/app/tests",
+			f"{at}/lone",
+			f"{at}/other",
+			f"{at}/bad",
+			f"{at}/bin",
+		],
+	).run()
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write("app/src/main.nika", tmp, source.clone())
+	fs::write("app/tests/cores.nika", tmp, source.clone())
+	fs::write("app/tests/cores.stdout", tmp, "cores 3, a child sees unset\n")
+	fs::write("lone/lone.nika", tmp, source)
+	fs::write("other/nikaia-runtime.toml", tmp, "user-pool = 5\n")
+	fs::write("bad/nikaia-runtime.toml", tmp, "user-pool = \"x\"\n")
+	fs::write("named.toml", tmp, "user-pool = 7\n")
+
+	fs::write("app/nikaia-runtime.toml", tmp, "user-pool = \"x\"\n")
+	let built = process::command(
+		nikaia,
+		["build"],
+	).dir(f"{at}/app").env_remove("NIKAIA_RUNTIME_CONFIG").run()
+	println(f"nikaia build names the package's file: {built.stderr.contains("nikaia-runtime.toml")}, complained: {built.stderr.contains("default settings")}; exit {built.code}")
+
+	process::command("cp", [f"{at}/app/target/nikaia/bin/app", f"{at}/bin/app"]).run()
+	ran("built, no file beside it", "sh", ["-c", "../bin/app | grep -c cores"], f"{at}/bad", "")
+	fs::write("bin/nikaia-runtime.toml", tmp, "user-pool = 2\n")
+	ran("built, a file beside it", f"{at}/bin/app", [], f"{at}/other", "")
+	ran("built, a file named", f"{at}/bin/app", [], f"{at}/other", f"{at}/named.toml")
+
+	fs::write("app/nikaia-runtime.toml", tmp, "user-pool = 3\n")
+	ran("nikaia run in the package", nikaia, ["run"], f"{at}/app", "")
+	ran("nikaia run in its src", nikaia, ["run"], f"{at}/app/src", "")
+	ran("nikaia run from elsewhere", nikaia, ["run", "--project", "../app"], f"{at}/other", "")
+	ran(
+		"nikaia run, a file named",
+		nikaia,
+		["run", "--project", "../app"],
+		f"{at}/other",
+		f"{at}/named.toml",
+	)
+	ran(
+		"nikaia run of a file, none beside it",
+		"sh",
+		["-c", "\"$1\" run ../lone/lone.nika | grep -c cores", "sh", nikaia.clone()],
+		f"{at}/bad",
+		"",
+	)
+	fs::write("lone/nikaia-runtime.toml", tmp, "user-pool = 6\n")
+	ran(
+		"nikaia run of a file, built before",
+		nikaia,
+		["run", "../lone/lone.nika"],
+		f"{at}/other",
+		"",
+	)
+
+	let tested = process::command(
+		nikaia,
+		["test", "--project", "../app"],
+	).dir(f"{at}/bad").env_remove("NIKAIA_RUNTIME_CONFIG").run()
+	println(f"nikaia test from elsewhere: exit {tested.code}")
+	if tested.code != 0 { println(f"{tested.stdout}{tested.stderr}") }
+}

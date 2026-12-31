@@ -1,0 +1,107 @@
+// A generic function that walks in parallel over its own type parameter asks
+// of it that its values cross threads, and so does one that hands its own on.
+
+fn total[T](
+	items: ref Vec[i64],
+	make: fn(i64) -> T sync,
+	zero: fn() -> T sync,
+	join: fn(T, T) -> T sync,
+) -> T sync {
+	return items.par_iter(piece: 1).fold(
+		fn { zero() },
+		fn(all, n) { join(all, make(n)) },
+		fn(all, more) { join(all, more) },
+	)
+}
+
+fn squares[N](
+	items: ref Vec[i64],
+	make: fn(i64) -> N sync,
+	zero: fn() -> N sync,
+	join: fn(N, N) -> N sync,
+) -> N sync {
+	return total(items, make, zero, join)
+}
+
+fn sizes[T](items: ref Vec[T], size: fn(ref T) -> i64 sync) -> Vec[i64] sync {
+	return items.par_iter().map(fn(x) { size(x) }).collect()
+}
+
+fn made[U](items: ref Vec[i64], make: fn(i64) -> U sync) -> Vec[U] sync {
+	return items.par_iter().map(fn(x) { make(x) }).collect()
+}
+
+/// What the walk gathers is said by the `let` alone: `None` names no type.
+enum Gathered[T] {
+	None,
+	Some(T, i64),
+}
+
+fn gathered[T](
+	items: ref Vec[i64],
+	make: fn(i64) -> T sync,
+	join: fn(T, T) -> T sync,
+) -> i64 sync {
+	let all: Gathered[T] = items.par_iter(piece: 1).fold(
+		fn { Gathered::None },
+		fn(all, n) { both(all, Gathered::Some(make(n), n), join) },
+		fn(all, more) { both(all, more, join) },
+	)
+	return match all {
+		Gathered::None => 0,
+		Gathered::Some(_, count) => count,
+	}
+}
+
+fn both[T](
+	keep before: Gathered[T],
+	keep after: Gathered[T],
+	join: fn(T, T) -> T sync,
+) -> Gathered[T] sync {
+	return match before {
+		Gathered::None => after,
+		Gathered::Some(a, n) => match after {
+			Gathered::None => Gathered::Some(a, n),
+			Gathered::Some(b, more) => Gathered::Some(join(a, b), n.saturating_add(more)),
+		},
+	}
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+}
+
+trait Weighed {
+	fn weights(self) -> Vec[i64] sync
+}
+
+impl Weighed for Shelf[T: Sized] {
+	fn weights(self) -> Vec[i64] sync {
+		return self.items.par_iter().map(fn(x) { x.size() }).collect()
+	}
+}
+
+trait Sized {
+	fn size(self) -> i64 sync
+}
+
+struct Box {
+	side: i64,
+}
+
+impl Sized for Box {
+	fn size(self) -> i64 sync {
+		return self.side * self.side
+	}
+}
+
+fn main() throws {
+	let ns = [1, 2, 3, 4]
+	println(f"{total(ns, fn(n) { n * n }, fn { 0 }, fn(a, b) { a + b })}")
+	println(total(ns, fn(n) { f"{n};" }, fn { "-".repeat(0) }, fn(a, b) { f"{a}{b}" }))
+	println(f"{squares(ns, fn(n) { n * n * n }, fn { 0 }, fn(a, b) { a + b })}")
+	println(f"{gathered(ns, fn(n) { f"{n}" }, fn(a, b) { f"{a}{b}" })}")
+	println(f"{sizes(["a", "bc"], fn(x) { x.bytes.len() }).iter().join(",")}")
+	println(made(ns, fn(x) { f"<{x}>" }).iter().join(","))
+	println(f"{Shelf { items: [Box { side: 2 }, Box { side: 3 }] }.weights().iter().join(",")}")
+}

@@ -2,7 +2,8 @@
 // 2026-12-24): what `--package` marked goes to `ci/integrator` with its version
 // as the last commit. No mark, one of another kind and a HEAD beside it are
 // refused; a version step alone gets the short check, a repair or a develop
-// that moved the whole one; nothing is pushed while a run there has not ended,
+// that moved the whole one, a repair of a test alone after a green check the
+// one of scripts; nothing is pushed while a run there has not ended,
 // develop is red or pending, or `ci/integrator` stands on another commit; a
 // priority package, which may be the repair, goes to a red develop too.
 // `cargo`, `rustup` and the compiler are stubs that note what they were asked,
@@ -207,6 +208,13 @@ fn main() throws {
 	fs::write("work/bin/state", tmp, "7 completed success\n")
 	integrate(bench, "--no-push", ["--no-push", "24.12"])
 	integrate(bench, "develop green", ["24.12"])
+
+	// On the version, which the short check found green.
+	sh(
+		work,
+		"echo words > docs/words.md; echo x > tests/compiler/tests/kept.stdout; git add -A; git commit -q -m 'a test repaired'",
+	)
+	integrate(bench, "a repair of a test alone", ["24.12"])
 
 	sh(work, "echo repair > docs/repair; git add -A; git commit -q -m repair")
 	fs::write("work/bin/red", tmp, "unproved")

@@ -54,6 +54,33 @@ fn pattern_own_type(
 	}
 }
 
+/// **The type an arm over an open set names without arguments**
+/// (ADR-generic-enums-v1 D9): code handed in fails with what each call says,
+/// so the arm alone gives the type its parts are read with. One with
+/// parameters is not told by its bare name (`NK2737`).
+fn pattern_named_type(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+) -> Ty? sync {
+	let mut one: String = ""
+	for alternative in pattern_alternatives(pattern) {
+		let path = match_path(alternative) ?? return null
+		let mut name = pattern_words(world.words, path, path.len()).join("::")
+		if !pattern_names_a_type(state, world, name) {
+			name = pattern_words(world.words, path, path.len() - 1).join("::")
+		}
+		if name == ""
+			|| !pattern_names_a_type(state, world, name)
+			|| !state.parameters_of(world, name).is_empty()
+			|| (one != "" && one != name) {
+			return null
+		}
+		one = name
+	}
+	return if one == "" { null } else { Ty::Named { name: one, args: [], view: false } }
+}
+
 /// The first `count` words of a pattern's path.
 fn pattern_words(
 	words: ref winnow_grammar::InternerContext,
@@ -278,7 +305,9 @@ fn check_pattern_of_its_own(
 		calls.catches_its_own = true
 		state.methods.insert(current.clone(), calls)
 		if open_set {
-			let mut held: collections::BTreeSet[String] = state.facts.boxed_errors.get(current)?.clone()
+			let mut held: collections::BTreeSet[String] = state.facts.boxed_errors
+				.get(current)
+				?.clone()
 				?? collections::BTreeSet()
 			for each in found {
 				held.insert(f"${each}")

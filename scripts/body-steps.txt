@@ -347,6 +347,8 @@ file grammar_inside.nika tree 22
 file grammar_packages.nika tree 22
 file grammar_run.nika none -
 file grammar_types.nika tree 22
+file handed_kept.nika none -
+file handed_proof.nika none -
 file integers.nika none -
 file interpreter.nika tree 23
 file keep.nika tree 30
@@ -426,11 +428,15 @@ file recursion_seen.nika tree 37
 file recursion_stack.nika none -
 file render.nika none -
 file reuse_report.nika tree 33
+file row_forms.nika none -
 file rows.nika none -
 file rows_cells.nika none -
+file rows_emit.nika none -
+file rows_emit_tests.nika none -
 file rows_kept.nika none -
 file rows_names.nika none -
 file rows_print.nika none -
+file rows_report.nika none -
 file rows_run.nika none -
 file rust.nika none -
 file rustc_words.nika none -
@@ -607,6 +613,7 @@ table dsl_refused old
 table dsl_values old
 table entry_copies old
 table entry_views old
+table errors_read_again 25
 table failing_item_receivers old
 table failing_lambdas old
 table failing_through_calls old

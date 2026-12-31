@@ -1,4 +1,4 @@
-// Which lanes' queues clash with each other, before the red lane merges them
+// Which lanes' queues clash with each other, before the integrator merges them
 // (`scripts/drive.nika -- --queue-list` says only how each merges onto
 // develop). Seconds, no compiler build; it merges in git's object store and
 // touches no ref, no index and no file of the checkout.

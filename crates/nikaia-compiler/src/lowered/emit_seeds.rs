@@ -261,6 +261,12 @@ pub(crate) fn emit_seeds_method_fields_in(tables: &mut EmitSeedsTables, unit: &P
     }
 }
 
+pub fn emit_seeds_with_tests(tables: &mut EmitSeedsTables, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
+    let mut own = emit_seeds_tables();
+    emit_seeds_method_fields(&mut own, &vec![unit.clone()]);
+    for (method, field) in own.method_fields.iter() { if !tables.method_fields.contains_key(nikaia_std::index::as_text(&method)) { tables.method_fields.insert(nikaia_std::block::Text::from(method.to_string()), nikaia_std::block::Text::from(field.to_string())); } }
+}
+
 pub fn emit_seeds_fill_calls(tables: &mut EmitSeedsTables, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], analysed: &[(String, bool, i64, i64)]) {
     let mut owns: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut fixes: collections::BTreeMap<String, i64> = collections::BTreeMap::new();

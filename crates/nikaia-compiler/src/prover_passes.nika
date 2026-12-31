@@ -20,6 +20,23 @@ pub struct ProverAnswers {
 	pub published: collections::BTreeMap[String, Published],
 }
 
+/// **The functions of the program's ledger a named property may call by
+/// their path** (ADR-381 D1, D3): each `lib::is_plain` of
+/// `prover_std_properties` that is no method. All the prover reads of a
+/// contract's `sync`, `touches` and `touches_known`, so a proof handed on is
+/// compared by this set (`handed_proof.nika`).
+fn prover_called_properties(own: ref Ledger) -> collections::BTreeSet[String] {
+	let theirs = prover_std_properties(own)
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+	for (key, contract) in own.functions {
+		let signature = contract.signature ?? continue
+		if key.contains("::") && !signature.takes_a_receiver() && theirs.contains(key) {
+			called.insert(key.clone())
+		}
+	}
+	return called
+}
+
 /// **Every claim of the program, proved** - the walk's `held`, `reaches` and
 /// `findings` are the last walk's - and what the passes make of it.
 pub fn prover_passes(
@@ -44,12 +61,8 @@ pub fn prover_passes(
 	walk.state.lent_params = prover_lent_params(own, library)
 	// And a dependency's free functions, by the path the program calls them
 	// with (ADR-381 D1, D3: `db::is_identifier`, ADR-raw-sinks-1 D2).
-	let theirs = prover_std_properties(own)
-	for (key, contract) in own.functions {
-		let signature = contract.signature ?? continue
-		if key.contains("::") && !signature.takes_a_receiver() && theirs.contains(key) {
-			walk.state.std_properties.insert(key.clone())
-		}
+	for key in prover_called_properties(own) {
+		walk.state.std_properties.insert(key.clone())
 	}
 	// Pass 1: which parameter claims are preconditions (D5) - a function's
 	// own `assert`s, and what its calls ask that it cannot show (D15). The

@@ -27,54 +27,37 @@
 //! ([ADR-297](../../../../docs/specification/adr/adr-297.md) D6) is an
 //! operating property.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+/// The file's name and the variable that names one outright, chosen in
+/// `runtime/run_config.nika`.
 pub use crate::runtime::run_config::{Config, Method};
+pub use crate::runtime::{CONFIG_FILE_NAME as FILE, CONFIG_VAR as PATH_VAR};
 
-/// Where the runtime looks for its configuration, unless the environment says
-/// otherwise.
+/// Read the file, wherever it is. Absent is not an error unless the operator
+/// named it: a program with no configuration file runs on the defaults, and
+/// littering one into an operator's directory to make that work would be the
+/// wrong trade.
 ///
-/// **Not decided by ADR-303 D5 says "a runtime configuration file, read at
-/// startup" and names the four settings; it does not name the file or its
-/// search path. This is one constant and one function so that naming it is a
-/// one-line change when the decision is made.
-pub const FILE: &str = "nikaia-runtime.toml";
-
-/// The environment variable that names the file outright, for the operator who
-/// has one binary and several deployments of it.
-pub const PATH_VAR: &str = "NIKAIA_RUNTIME_CONFIG";
-
-/// Read the file, wherever it is. Absent is not an error: a program with no
-/// configuration file runs on the defaults, and littering one into an
-/// operator's directory to make that work would be the wrong trade.
-///
-/// The text is read by `config_read` in `runtime/run_config.nika`; what is
-/// left here touches the machine.
+/// Which file it is (`config_file`) and what its text says (`config_read`) is
+/// decided in `runtime/run_config.nika`; what is left here touches the
+/// machine. The executable is the system's answer and not
+/// `env::current_exe`, which under a launcher names `nikaia`.
 pub fn load() -> Result<Config, String> {
-    match path() {
-        Some(path) => {
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| format!("reading {}: {e}", path.display()))?;
-            let read = crate::runtime::run_config::config_read(&text);
-            if read.refused.is_empty() {
-                Ok(read.config)
-            } else {
-                Err(format!("in {}: {}", path.display(), read.refused))
-            }
-        }
-        None => Ok(crate::runtime::run_config::config_default()),
+    let file = crate::runtime::run_config::config_file(
+        std::env::var_os(PATH_VAR).map(PathBuf::from),
+        crate::env::handed(crate::env::RUNTIME_FILE_VAR),
+        std::env::current_exe().ok().as_deref(),
+    );
+    let Some(file) = file.filter(|file| file.named || file.path.is_file()) else {
+        return Ok(crate::runtime::run_config::config_default());
+    };
+    let text = std::fs::read_to_string(&file.path)
+        .map_err(|e| format!("reading {}: {e}", file.path.display()))?;
+    let read = crate::runtime::run_config::config_read(&text);
+    if read.refused.is_empty() {
+        Ok(read.config)
+    } else {
+        Err(format!("in {}: {}", file.path.display(), read.refused))
     }
-}
-
-/// The file this process will read, if there is one.
-///
-/// The variable first, because it is what one binary in several deployments
-/// needs; then the working directory, which is where an operator running
-/// `./server` puts it.
-pub fn path() -> Option<PathBuf> {
-    if let Some(named) = std::env::var_os(PATH_VAR) {
-        return Some(PathBuf::from(named));
-    }
-    let here = Path::new(FILE);
-    here.is_file().then(|| here.to_path_buf())
 }

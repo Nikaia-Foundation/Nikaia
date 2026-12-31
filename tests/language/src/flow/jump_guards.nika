@@ -1,6 +1,6 @@
 // A jump may carry its condition after it (ADR-276): `return 250 if speed >
 // 250` is `if speed > 250 { return 250 }`, and the same for `throw`, `break`
-// and `continue`. What the parser builds is `crates/nikaia/tests/jump_guards.rs`.
+// and `continue`. What the parser builds is `crates/nikaia/tests/it/jump_guards.rs`.
 
 fn jump_guards_limit(speed: i64) -> i64 {
     return 250 if speed > 250

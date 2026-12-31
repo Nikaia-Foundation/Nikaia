@@ -1,5 +1,5 @@
 // Literals and the holes of an f-string: what a hole prints. How literals are
-// parsed and lowered and what is refused is `crates/nikaia/tests/literals.rs`.
+// parsed and lowered and what is refused is `crates/nikaia/tests/it/literals.rs`.
 
 // **What a hole can print it still prints**: a list's length, one element,
 // and the joined text the help names, which compiles and runs. A value this

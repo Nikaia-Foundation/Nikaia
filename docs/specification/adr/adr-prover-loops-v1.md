@@ -567,6 +567,29 @@ of walking again. `--locked`, `CI`, `--kani`, `--search-unproved`,
 `lower-std --bounds`, `--asserts` and `--findings`. `WALK_VERSION` stays what
 every other build goes by.
 
+*Amended 2026-12-29 (integration speed, #2154):* **the Rust of `nikaia/src`
+counts by what a walk reaches, as the lowered compiler does.** Counted whole, a
+comment in `main.rs` made `lower-std` walk every file again, 180 s, and so did
+a merge that moved any file there. Now the digest holds the text of each
+declaration reached from the walking functions and from the rest of
+`bounds_run.nika`, which keeps a walk and reads it back, with the `use` lines
+of each file that holds one and the lines that say which file a module is.
+What a run hands a walk from elsewhere is in the key or in the recorded reads,
+by content. In 29 merges of `develop` replayed, the reach did not differ once
+between the merge as git made it and as it was lowered. The ledgers, the crates
+below `crates/unsafe`, `build.rs` and `nikaia-std` still count whole, but for
+the line of an index that names its lowered set: each lowered file counts
+itself.
+
+The compiler is named by its `rustc` and by the packages `Cargo.lock` takes from
+elsewhere, not by the compiler's own identity, which hashes every source and
+moved with that comment too. **A walk is keyed by the names the file's table
+held when the run first asked**, not by those it holds when the walk's turn
+comes: a walk that reads a text's hole adds the hole's names, so a pass that
+was taken left fewer than one that was proved, and every walk behind it was
+lost. A hole's names stand in the file's text, which the key's words are read
+from as well.
+
 Criterion: a second `lower-std` after a change the walker does not reach takes
 every walk it kept, and the files it writes are byte for byte those of a run
 with nothing kept; after a change of a function the walker calls it takes none.

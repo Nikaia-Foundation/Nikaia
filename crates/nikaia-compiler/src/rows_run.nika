@@ -2311,7 +2311,7 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 /// * `id` a name for the row, by which these, `more`, `as` and `built` may name it.
 ///
 /// A line `--` ends the body, and each block put in later.
-fn rows_written(text: String) -> RowsBody throws {
+fn rows_written(text: String) -> RowsBody sync throws {
 	let mut body = RowsBody { rows: Rows(), cells: RowsCells(), texts: RowsTexts() }
 	let every = RowsPass {
 		pass: RowPass::Owners,

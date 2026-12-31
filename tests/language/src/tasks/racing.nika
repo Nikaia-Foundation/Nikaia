@@ -1,6 +1,6 @@
 // `select { … }` keeps the first arm to finish (ADR-292). What it lowers to,
 // its refusals, and what depends on how long a task sleeps stay in
-// `crates/nikaia/tests/racing.rs`.
+// `crates/nikaia/tests/it/racing.rs`.
 
 use std::time
 

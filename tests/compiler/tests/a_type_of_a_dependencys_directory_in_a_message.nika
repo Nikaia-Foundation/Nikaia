@@ -1,0 +1,61 @@
+// A message names a type of a dependency's directory as the file writes it:
+// by the name its `use` gives, by the alias, and by the path where the file has
+// no `use` for it (ADR-286 D42).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn copied(tmp: String) -> String throws {
+	let dir = f"{tmp}/dependency_paths"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/dependency_paths", dir.clone()],
+	).run()
+	return dir
+}
+
+/// What `nikaia run` says of the app whose `main.nika` is `source`.
+fn said(tmp: String, dir: String, source: String) throws {
+	process::command("rm", ["-rf", f"{dir}/app/src"]).run()
+	process::command("mkdir", ["-p", f"{dir}/app/src"]).run()
+	fs::write(f"{dir}/app/src/main.nika", fs::Root::Anywhere, source)
+	let ran = process::command(toolchain(), ["run"]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(tmp, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let dir = copied(at)
+	fs::write(
+		f"{dir}/lib/src/lib.nika",
+		fs::Root::Anywhere,
+		"use model::rows\n\npub fn first() -> rows::Row { return rows::row(1) }\n",
+	)
+	said(
+		at,
+		dir,
+		"use lib::model::rows\n\nfn main() throws {\n\tlet n: i64 = rows::row(1)\n\tprintln(n)\n}\n",
+	)
+	said(
+		at,
+		dir,
+		"use lib::model::rows as other\n\nfn main() throws {\n\tlet n: i64 = other::row(1)\n\tprintln(n)\n}\n",
+	)
+	said(
+		at,
+		dir,
+		"use lib\n\nfn main() throws {\n\tlet n: i64 = lib::first()\n\tprintln(n)\n}\n",
+	)
+}

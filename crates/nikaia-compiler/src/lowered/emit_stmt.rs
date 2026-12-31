@@ -672,7 +672,7 @@ impl EmitState {
         let outer = walk.trusting;
         walk.trusting = trusted;
         let pinned = match node {
-            Stmt::Let { names, value, .. } => emit_stmt_makes_a_map(world, value) && if walk.unpinned { !(names.len() == 1 && walk.returned_names.contains(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }))))) } else { !self.escaped_lets.contains(&(span.start as i64)) },
+            Stmt::Let { names, value, .. } => (emit_stmt_makes_a_map(world, value) || walk.unpinned && self.emit_stmt_makes_a_seeded(world, value)) && if walk.unpinned { !(names.len() == 1 && walk.returned_names.contains(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }))))) } else { !self.escaped_lets.contains(&(span.start as i64)) },
             _ => false,
         };
         let loose = walk.unpinned;
@@ -685,6 +685,22 @@ impl EmitState {
         walk.trusting = outer;
         walk.unpinned = loose;
         Ok(())
+    }
+    pub(crate) fn emit_stmt_makes_a_seeded(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        match value {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+                Expr::Variable(name, _) => { let name = *name; self.seeds.makers.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_text(world, name)] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)))) },
+                Expr::Path(segments, _) => {
+                    let last = emit_text(world, match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false });
+                    if self.seeds.makers.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)))) { return true; }
+                    if segments.len() < 2 { return false; }
+                    let owner = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 2)) as usize) });
+                    self.seeds.makers.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = last] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))))
+                },
+                _ => false,
+            } },
+            _ => false,
+        }
     }
     pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> collections::BTreeSet<i64> {
         let mut out = walk.open_fills.copy_owned();

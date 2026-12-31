@@ -1136,13 +1136,20 @@ pub fn outside_alike_where_named(
 			other.push(key.clone())
 		}
 	}
-	if other.is_empty() {
-		return true
-	}
+	return other.is_empty() || !a_unit_names(other, methods, words())
+}
+
+/// Whether a unit can ask for one of `keys`: the method the check resolved a
+/// call to (`methods`), or the name of a call, whose every part is one of the
+/// unit's `words`.
+fn a_unit_names(
+	keys: ref Vec[String],
+	methods: ref collections::BTreeMap[i64, String],
+	words: ref collections::BTreeSet[String],
+) -> bool {
 	let called: collections::BTreeSet[String] = methods.values().cloned().collect()
-	let known = words()
-	return !other.iter().any(fn(key) {
-		called.contains(key) || key.split("::").all(fn(part) { known.contains(part) })
+	return keys.iter().any(fn(key) {
+		called.contains(key) || key.split("::").all(fn(part) { words.contains(part) })
 	})
 }
 

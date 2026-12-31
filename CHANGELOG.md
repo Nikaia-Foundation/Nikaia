@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1867] — 2026-12-30
+
+**Builders' changes (#6244)**
+- A value computed while the program is built no longer brings in a directory only because it holds an `extern` block, so its build-time program has no empty module for it.
+- A call that takes a value as its own while another argument is a view into that value is refused with `NK2305`, and the warning about a needless `.clone()` no longer advises removing one such a call needs.
+- `use lib::model::rows` uses a directory of a dependency by its path, then `rows::load(1)`; `as` names it where two last names are equal.
+
 ## [0.0.1866] — 2026-12-30
 
 **Builders' changes (#6241)**

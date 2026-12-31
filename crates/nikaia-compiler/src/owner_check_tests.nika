@@ -13,7 +13,7 @@ struct OwnerCase {
 	body: RowsBody,
 	/// The last row before the first `--`.
 	root: i64,
-	given: Vec[i64],
+	given: Vec[(i64, bool)],
 	lines: collections::BTreeMap[i64, OwnerLine],
 }
 
@@ -25,8 +25,9 @@ struct OwnerCase {
 /// * of a loop: `set`, `moved`, `perhaps`, `view` a view and what it looks
 ///   into (`v:a`), `read` the views still read; `turn=empty` says nothing.
 ///
-/// A line `given a` makes `a` a parameter.
-fn owner_case(text: String) -> OwnerCase throws {
+/// A line `given a` makes `a` a parameter that is a view, and `given a own` one
+/// with a value of its own.
+fn owner_case(text: String) -> OwnerCase sync throws {
 	let mut kept: Vec[String] = []
 	let mut root = -1
 	let mut mine: Vec[Vec[(String, String)]] = []
@@ -111,9 +112,12 @@ fn owner_case(text: String) -> OwnerCase throws {
 	}
 	lines.insert(body.texts.number("itself"), OwnerLine { changes: [], borrows: [0], keeps: [] })
 	lines.insert(body.texts.number("push"), OwnerLine { changes: [0], borrows: [], keeps: [1] })
-	let mut given: Vec[i64] = []
-	for name in params {
-		given.push(body.texts.number(name))
+	let append = OwnerLine { changes: [0, 1], borrows: [], keeps: [1] }
+	lines.insert(body.texts.number("append"), append)
+	let mut given: Vec[(i64, bool)] = []
+	for param in params {
+		let (name, _) = param.split_once(" ") ?? (param, "")
+		given.push((body.texts.number(name), param.ends_with(" own")))
 	}
 	return OwnerCase { body: body, root: root, given: given, lines: lines }
 }
@@ -200,6 +204,92 @@ fn owner_refuses(text: String, wrong: Vec[(i64, String, String)]) -> String {
 	return others.join("\n")
 }
 
+/// **The interpreter as the judge**: each cell of `text` is left out or says
+/// something else, one at a time, and each row ends a place more. What is still
+/// confirmed has to run as `text` does. A view has nothing that ends, so the
+/// names in `views` do not count among what ended. `harmless` are the lines
+/// that may run otherwise, each with its number and what it gives; one that is
+/// not met is said too.
+fn owner_altered(text: String, views: String, harmless: Vec[(String, String)]) -> String {
+	let was = owner_runs(text) catch { return error.message() }
+	let mut lines: Vec[String] = []
+	for line in text.lines() {
+		if !line.trim().is_empty() { lines.push(line.trim().clone()) }
+	}
+	let mut met: Vec[(String, String)] = []
+	for (n, line) in lines.iter().enumerate() {
+		if line == "--" { continue }
+		for other in owner_others(line) {
+			let altered = owner_with(lines, n, other).join("\n")
+			if owner_said(altered) != "confirmed" { continue }
+			let ran = owner_runs(altered) catch { error.message() }
+			let owned: Vec[String] = ran.split(" ").filter(fn(word) {
+				!views.split(" ").any(fn(view) { view == word })
+			}).map(fn(word) { word.clone() }).collect()
+			let said = owned.join(" ")
+			if said == was || said == f"{was}; ended" { continue }
+			let one = (f"{n} {other}", ran)
+			if !met.contains(one) { met.push(one) }
+		}
+	}
+	let mut others: Vec[String] = []
+	for (line, ran) in met {
+		if !harmless.contains((line, ran)) { others.push(f"{line}: {ran}") }
+	}
+	for (line, ran) in harmless {
+		if !met.contains((line, ran)) { others.push(f"not met: {line}: {ran}") }
+	}
+	return others.join("\n")
+}
+
+/// The line of a row with one cell altered, in every way tried.
+fn owner_others(line: String) -> Vec[String] {
+	let words: Vec[String] = line.split(" ").map(fn(word) { word.clone() }).collect()
+	let mut tries: Vec[String] = []
+	for (at, word) in words.iter().enumerate() {
+		let (key, value) = word.split_once("=") ?? continue
+		let mut others: Vec[String] = [""]
+		match key {
+			"t" | "p" | "fn" | "to" | "as" | "more" => continue
+			"how" => {
+				for how in ["re", "co", "mo", "lo", "ch", "mo own=yes", "mo own=no"] {
+					others.push(f"how={how}")
+				}
+			}
+			"own" => others = ["", "own=yes", "own=no"]
+			"on" | "out" | "looks" | "set" | "read" => {
+				let items: Vec[String] = value.split(",").map(fn(item) { item.clone() }).collect()
+				for gone in items {
+					let left: Vec[String] = items.iter().filter(fn(item) { item != gone }).cloned().collect()
+					if !left.is_empty() { others.push(f"{key}={left.join(",")}") }
+					others.push(f"{key}={value},{gone}")
+				}
+				let mut back = items
+				back.reverse()
+				others.push(f"{key}={back.join(",")}")
+			}
+			else => {}
+		}
+		for other in others {
+			if other != word { tries.push(owner_with(words, at, other).join(" ")) }
+		}
+	}
+	let unnamed: Vec[String] = words.iter().filter(fn(word) {
+		!word.starts_with("x=")
+	}).cloned().collect()
+	for name in ["a", "b", "v", "c", "l", "t", "p", "x", "r"] {
+		for ends in ["on", "out"] {
+			tries.push(f"{line} {ends}={name}")
+			tries.push(f"{line} {ends}={name}?")
+		}
+		let named = f"{unnamed.join(" ")} x={name}"
+		if (line.starts_with("set") || line.starts_with("use x")) && !line.contains(f"x={name}") {
+			tries.push(named)
+		}
+	}
+	return tries
+}
+
 /// `match p { Full(A(v) | B(v) | C(v)) => v, else => "none" }`.
 fn owner_match(kind: String, second: String) -> String {
 	return f"
@@ -277,6 +367,8 @@ test "owner check: values, views and moves" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "hi; said hi")
+	let altered = owner_altered(body, "v", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(0, "make/text t=hi own=no", "row 0: its cell `owned` says less than the row does"),
 		(2, "use x=a how=lo", "row 2: its cell `looks into` is open"),
@@ -291,20 +383,12 @@ test "owner check: values, views and moves" {
 		(8, "use x=b how=re", "row 8: its cell `how` says less than the row does"),
 		(4, "use x=v how=lo looks=v", "row 4: its cell `looks into` says less than the row does"),
 		(5, "call fn=say p=1 fails=open", "row 5: its cell `fails` is open"),
-		(
-			5,
-			"call fn=say p=1 out=a",
-			"row 5: its cell `ends on the way out` says less than the row does",
-		),
+		(5, "call fn=say p=1 out=a", "row 5: its cell `ends on the way out` says less than the row does"),
 		(6, "use x=a how=co own=yes", "row 6: its cell `how` says less than the row does"),
 		(6, "use x=a how=mo own=no", "row 6: its cell `owned` says less than the row does"),
 		(8, "use x=a how=mo", "row 8: the value of `a` moved or ended before"),
 		(8, "use x=v how=mo looks=a", "row 8: the view in `v` looks into what row 6 changed"),
-		(
-			8,
-			"use x=b how=lo looks=b",
-			"row 9: the view in the place of row 8 looks into what row 9 changed",
-		),
+		(8, "use x=b how=lo looks=b", "row 9: the view in the place of row 8 looks into what row 9 changed"),
 		(9, "leave/return p=1 out=b", "row 9: `b` ends here, and has nothing to end on every way"),
 	])
 	assert(others == "")
@@ -329,6 +413,10 @@ test "owner check: fields, and where they end" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "1; said y; ended a.1 b")
+	let altered = owner_altered(body, "", [
+		("11 leave/return p=1 out=b,a", "1; said y; ended b a.1"),
+	])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(2, "make t=Pair p=2 own=no", "row 2: its cell `owned` says less than the row does"),
 		(5, "use/field t=0 p=1 how=mo", "row 6: its cell `owned` is open"),
@@ -337,11 +425,7 @@ test "owner check: fields, and where they end" {
 		(9, "call fn=say p=1 on=a", "row 11: `a` ends here, and has nothing to end on every way"),
 		(11, "leave/return p=1 out=a", "row 11: the value of `b` is left and never ends"),
 		(11, "leave/return p=1 out=b", "row 11: the value of `a` is left and never ends"),
-		(
-			11,
-			"leave/return p=1 out=a,b,a",
-			"row 11: `a` ends here, and has nothing to end on every way",
-		),
+		(11, "leave/return p=1 out=a,b,a", "row 11: `a` ends here, and has nothing to end on every way"),
 	])
 	assert(others == "")
 }
@@ -375,19 +459,15 @@ test "owner check: what a change changes" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "Vec(b); said a; ended l.0")
+	let altered = owner_altered(body, "v", [
+		("13 use how=lo looks=l x=l", "Vec(b); said Vec(a); ended l.0"),
+	])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(3, "set x=m fn=+ p=1", "row 3: `m` is not set on any way here"),
 		(11, "use/index p=2 how=mo own=yes", "row 11: its cell `how` says less than the row does"),
-		(
-			13,
-			"use x=l how=ch\nmake/text t=c\ncall fn=push p=2\nuse x=v how=lo looks=l\n@22 block p=9",
-			"row 16: the view in `v` looks into what row 15 changed",
-		),
-		(
-			20,
-			"use x=v how=lo looks=l\ncall fn=say p=1\nuse x=l how=mo\n@22 block p=9",
-			"row 20: the view in `v` looks into what row 19 changed",
-		),
+		(13, "use x=l how=ch\nmake/text t=c\ncall fn=push p=2\nuse x=v how=lo looks=l\n@22 block p=9", "row 16: the view in `v` looks into what row 15 changed"),
+		(20, "use x=v how=lo looks=l\ncall fn=say p=1\nuse x=l how=mo\n@22 block p=9", "row 20: the view in `v` looks into what row 19 changed"),
 		(20, "use x=v how=co looks=l", "row 20: the view in `v` looks into what row 19 changed"),
 	])
 	assert(others == "")
@@ -415,28 +495,14 @@ test "owner check: a call that fails, and its catch" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "yes; ended c a")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
-		(
-			5,
-			"call fn=fail p=1 fails=yes own=yes",
-			"row 14: the value of `c` is left and never ends",
-		),
-		(
-			5,
-			"call fn=fail p=1 fails=yes out=c,a own=yes",
-			"row 14: `a` ends here, and has nothing to end on every way",
-		),
-		(
-			5,
-			"call fn=fail p=1 fails=yes out=c,b own=yes",
-			"row 5: `b` ends here, and has nothing to end on every way",
-		),
+		(5, "call fn=fail p=1 fails=yes own=yes", "row 14: the value of `c` is left and never ends"),
+		(5, "call fn=fail p=1 fails=yes out=c,a own=yes", "row 14: `a` ends here, and has nothing to end on every way"),
+		(5, "call fn=fail p=1 fails=yes out=c,b own=yes", "row 5: `b` ends here, and has nothing to end on every way"),
 		(5, "call fn=fail p=1 fails=yes out=c", "row 6: its cell `owned` is open"),
-		(
-			9,
-			"use x=c how=lo looks=c\ncall fn=say p=1\nset x=b p=1\n@10 block p=2",
-			"row 9: the value of `c` moved or ended before",
-		),
+		(9, "use x=c how=lo looks=c\ncall fn=say p=1\nset x=b p=1\n@10 block p=2", "row 9: the value of `c` moved or ended before"),
 		(9, "set x=e p=1", "row 11: `b` has no value on some of the ways here"),
 		(7, "block p=2", "row 14: the value of `c` is left and never ends"),
 	])
@@ -456,18 +522,12 @@ test "owner check: a way out of the function" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "fails with no; ended a")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(3, "call fn=fail p=1 fails=yes", "row 3: the value of `a` is left and never ends"),
-		(
-			3,
-			"call fn=fail p=1 fails=yes out=a on=a",
-			"row 4: the value of `a` moved or ended before",
-		),
-		(
-			3,
-			"call fn=fail p=1 out=a",
-			"row 3: its cell `ends on the way out` says less than the row does",
-		),
+		(3, "call fn=fail p=1 fails=yes out=a on=a", "row 4: the value of `a` moved or ended before"),
+		(3, "call fn=fail p=1 out=a", "row 3: its cell `ends on the way out` says less than the row does"),
 	])
 	assert(others == "")
 }
@@ -488,6 +548,10 @@ test "owner check: a value that is perhaps gone" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "1; said hi")
+	let altered = owner_altered(body, "", [
+		("3 use x=a how=re", "1; said hi; ended a"),
+	])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(7, "use x=a how=mo", "row 7: `a` has no value on some of the ways here"),
 		(8, "leave/return p=1 out=a", "row 8: `a` ends here, and has nothing to end on every way"),
@@ -521,6 +585,10 @@ test "owner check: a loop and its cell" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "3; said 1 2")
+	let altered = owner_altered(body, "", [
+		("15 loop  p=1 set=i", "nothing; said 1 2"),
+	])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(15, "loop x=r p=1", "row 15: its cell `start of a turn` is open"),
 		(15, "loop x=r p=1 turn=empty", "row 3: `i` is not set on any way here"),
@@ -564,25 +632,19 @@ test "owner check: what a turn leaves" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "hi; said hi")
+	let altered = owner_altered(body, "", [
+		("5 set fn=+ p=1 x=a", "row 0 wants two numbers"),
+		("6 use how=re x=a", "the run takes too long"),
+		("11 use how=re x=a", "hi; said hi hi"),
+	])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(17, "use x=a how=mo", "row 19: the loop's cell says something else of `a`"),
-		(
-			14,
-			"use x=a how=mo\ncall fn=say p=1\nleave/continue\n@15 block p=2",
-			"row 16: the loop's cell says something else of `a`",
-		),
+		(14, "use x=a how=mo\ncall fn=say p=1\nleave/continue\n@15 block p=2", "row 16: the loop's cell says something else of `a`"),
 		(9, "leave/break out=a", "row 21: the value of `a` moved or ended before"),
 		(9, "leave/break out=b", "row 9: `b` ends here, and has nothing to end on every way"),
-		(
-			14,
-			"make/text t=x\nset x=b p=1\nleave/continue\n@15 block p=2",
-			"row 16: the loop's cell says something else of `b`",
-		),
-		(
-			18,
-			"call fn=say p=1\nmake/text t=x\nset x=b p=1\n@19 block p=4",
-			"row 21: the loop's cell says something else of `b`",
-		),
+		(14, "make/text t=x\nset x=b p=1\nleave/continue\n@15 block p=2", "row 16: the loop's cell says something else of `b`"),
+		(18, "call fn=say p=1\nmake/text t=x\nset x=b p=1\n@19 block p=4", "row 21: the loop's cell says something else of `b`"),
 	])
 	assert(others == "")
 }
@@ -614,18 +676,15 @@ test "owner check: a view over the turns of a loop" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "Vec()")
+	let altered = owner_altered(body, "v", [
+		("8 use how=re x=v", "the run takes too long"),
+		("8 use how=re x=l", "the run takes too long"),
+	])
+	assert(altered == "")
 	let others = owner_refuses(body, [
-		(
-			17,
-			"loop p=1 set=i,l,v view=v:l",
-			"row 14: the view in `v` looks into what row 17 changed",
-		),
+		(17, "loop p=1 set=i,l,v view=v:l", "row 14: the view in `v` looks into what row 17 changed"),
 		(17, "loop p=1 set=i,l,v read=v", "row 17: the loop's cell says something else of `v`"),
-		(
-			15,
-			"call fn=len p=1\nuse x=l how=ch\nmake/number t=1\ncall fn=push p=2\n@16 block p=4",
-			"row 19: the view in `v` looks into what row 18 changed",
-		),
+		(15, "call fn=len p=1\nuse x=l how=ch\nmake/number t=1\ncall fn=push p=2\n@16 block p=4", "row 19: the view in `v` looks into what row 18 changed"),
 	])
 	assert(others == "")
 }
@@ -649,21 +708,15 @@ test "owner check: a task and what it borrowed" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "Vec(2)")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(4, "start fn=push p=2", "row 4: its cell `looks into` is open"),
-		(
-			6,
-			"use x=v how=lo looks=v\ncall fn=len p=1",
-			"row 6: a task that nobody waited for borrows `v`",
-		),
+		(6, "use x=v how=lo looks=v\ncall fn=len p=1", "row 6: a task that nobody waited for borrows `v`"),
 		(6, "use x=v how=mo", "row 6: a task that nobody waited for borrows `v`"),
 		(6, "make/number t=5 on=v", "row 6: a task that nobody waited for borrows `v`"),
 		(6, "make/number t=5 on=t", "row 6: a task that nobody waited for borrows `v`"),
-		(
-			6,
-			"make t=Vec\nset x=v p=1\nmake/number t=5\n@12 block p=6",
-			"row 7: a task that nobody waited for borrows `v`",
-		),
+		(6, "make t=Vec\nset x=v p=1\nmake/number t=5\n@12 block p=6", "row 7: a task that nobody waited for borrows `v`"),
 		(8, "use x=t how=lo looks=v", "row 8: its cell `looks into` says less than the row does"),
 		(8, "use x=t how=lo looks=v,t", "row 9: its parts or its form do not fit its kind"),
 		(9, "block p=1", "row 8: a task that nobody waited for borrows `v`"),
@@ -692,6 +745,8 @@ test "owner check: a task that looks" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "hi; said hi hi")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(5, "use x=a how=mo", "row 5: a task that nobody waited for borrows `a`"),
 		(6, "call fn=say p=1 on=a", "row 6: a task that nobody waited for borrows `a`"),
@@ -728,15 +783,13 @@ test "owner check: a pattern with a guard" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "none; ended p")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(6, "use x=v how=mo", "row 6: its cell `how` says less than the row does"),
 		(9, "block/tests p=2 on=v", "row 9: its cell `ends here` says less than the row does"),
 		(13, "use x=v how=mo", "row 13: `v` is not set on any way here"),
-		(
-			18,
-			"use x=p\nuse/field t=0 p=1 how=mo own=yes",
-			"row 19: the value of `p` moved or ended before",
-		),
+		(18, "use x=p\nuse/field t=0 p=1 how=mo own=yes", "row 19: the value of `p` moved or ended before"),
 		(19, "leave/return p=1", "row 19: the value of `p` is left and never ends"),
 	])
 	assert(others == "")
@@ -763,18 +816,12 @@ test "owner check: a block in a row's place, and what is filled in" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "hi")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(3, "call fn=itself as=10 on=n", "row 3: its cell `ends here` says less than the row does"),
-		(
-			3,
-			"call fn=itself as=10 out=n",
-			"row 3: its cell `ends on the way out` says less than the row does",
-		),
-		(
-			3,
-			"call fn=itself as=10 to=itself",
-			"row 3: its cell `conversion` says less than the row does",
-		),
+		(3, "call fn=itself as=10 out=n", "row 3: its cell `ends on the way out` says less than the row does"),
+		(3, "call fn=itself as=10 to=itself", "row 3: its cell `conversion` says less than the row does"),
 		(11, "block x=q p=1", "row 10: `q` is not set on any way here"),
 		(11, "block p=1", "row 4: its parts or its form do not fit its kind"),
 		(10, "set x=n p=1", "row 10: `r` is not set on any way here"),
@@ -796,11 +843,7 @@ test "owner check: what was given to the function" {
 		(1, "use x=b how=lo looks=b", "row 0: `b` is not set on any way here"),
 		(2, "call fn=itself p=1 own=no", "row 1: its cell `looks into` is open"),
 		(2, "call fn=itself p=1 looks=a", "row 1: its cell `owned` is open"),
-		(
-			1,
-			"make/text t=hi\nset x=b p=1\nuse x=b how=lo looks=b\n@2 call fn=itself p=1 looks=b own=no\n@3 leave/return p=1 out=b\n@4 block p=2",
-			"row 4: the view in the place of row 3 looks into what row 4 changed",
-		),
+		(1, "make/text t=hi\nset x=b p=1\nuse x=b how=lo looks=b\n@2 call fn=itself p=1 looks=b own=no\n@3 leave/return p=1 out=b\n@4 block p=2", "row 4: the view in the place of row 3 looks into what row 4 changed"),
 	])
 	assert(others == "")
 }
@@ -818,14 +861,12 @@ test "owner check: a value without a name" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "1; said hi; ended row 1")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(2, "use/field t=0 p=1 how=lo", "row 2: its cell `looks into` is open"),
 		(3, "call fn=say p=1", "row 5: the value of the place of row 1 is left and never ends"),
-		(
-			2,
-			"use/field t=0 p=1 how=lo looks=@1 ends=1",
-			"row 3: the view in the place of row 2 looks into what row 2 changed",
-		),
+		(2, "use/field t=0 p=1 how=lo looks=@1 ends=1", "row 3: the view in the place of row 2 looks into what row 2 changed"),
 		(5, "leave/return p=1 ends=1", "row 5: its cell `ends here` says less than the row does"),
 	])
 	assert(others == "")
@@ -850,6 +891,8 @@ test "owner check: a failure of its own, and its catch" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "yes; ended a")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(3, "leave/throw p=1", "row 11: the value of `a` is left and never ends"),
 		(3, "leave/throw p=1 out=a,a", "row 3: `a` ends here, and has nothing to end on every way"),
@@ -878,19 +921,13 @@ test "owner check: a task in a turn" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "hi; said hi")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(6, "block p=1", "row 5: a task that nobody waited for borrows `a`"),
 		(5, "make/number t=1\n@6 set x=z p=1", "row 10: a task that nobody waited for borrows `a`"),
-		(
-			5,
-			"make/number t=1\n@6 set x=z p=1\n@7 leave/continue",
-			"row 7: a task that nobody waited for borrows `a`",
-		),
-		(
-			5,
-			"make/number t=1\n@6 set x=z p=1\n@7 leave/return out=a",
-			"row 7: a task that nobody waited for borrows `a`",
-		),
+		(5, "make/number t=1\n@6 set x=z p=1\n@7 leave/continue", "row 7: a task that nobody waited for borrows `a`"),
+		(5, "make/number t=1\n@6 set x=z p=1\n@7 leave/return out=a", "row 7: a task that nobody waited for borrows `a`"),
 		(9, "loop p=1", "row 9: its cell `start of a turn` is open"),
 	])
 	assert(others == "")
@@ -916,20 +953,15 @@ test "owner check: a part that is set again" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "0; ended a.0 b a.0")
+	let altered = owner_altered(body, "", [
+		("12 leave/return p=1 out=a,b", "0; ended a.0 a.0 b"),
+	])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(5, "use/field t=0 p=1 how=re", "row 5: its cell `how` says less than the row does"),
 		(5, "use/field t=0 p=1", "row 5: its cell `how` is open"),
-		(
-			5,
-			"use/field t=0 p=1 how=mo own=yes",
-			"row 5: its cell `how` says less than the row does",
-		),
+		(5, "use/field t=0 p=1 how=mo own=yes", "row 5: its cell `how` says less than the row does"),
 		(4, "use x=c", "row 7: `c` is not set on any way here"),
-		(
-			10,
-			"set x=b p=1 on=a\nuse x=a\nuse/field t=0 p=1 how=ch\nmake/text t=z\nset p=2\n@13 block p=5",
-			"row 14: the value of `a` moved or ended before",
-		),
 	])
 	assert(others == "")
 }
@@ -952,17 +984,175 @@ test "owner check: a call that keeps a view" {
 	"
 	let ran = owner_runs(body)
 	assert(ran == "0; ended v a")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
 	let others = owner_refuses(body, [
 		(4, "use x=v how=re", "row 4: its cell `how` says less than the row does"),
 		(6, "call fn=other p=2", "row 6: its cell `looks into` is open"),
 		(7, "use x=v how=lo looks=v", "row 7: its cell `looks into` says less than the row does"),
 		(10, "leave/return p=1 out=a,v", "row 10: the view in `v` looks into what row 10 changed"),
 		(10, "leave/return p=1 out=v", "row 10: the value of `a` is left and never ends"),
-		(
-			9,
-			"use x=v how=mo looks=a\n@10 leave/return p=1 out=a",
-			"row 10: the view in the place of row 9 looks into what row 10 changed",
-		),
+		(9, "use x=v how=mo looks=a\n@10 leave/return p=1 out=a", "row 10: the view in the place of row 9 looks into what row 10 changed"),
+	])
+	assert(others == "")
+}
+
+test "owner check: a part that moved out and is set again" {
+	let body = "
+		make/text t=x
+		make/text t=y
+		make t=Pair p=2
+		set x=a p=1
+		use x=a
+		use/field t=0 p=1 how=mo own=yes
+		set x=b p=1
+		use x=a
+		use/field t=0 p=1 how=ch
+		make/text t=z
+		set p=2
+		use x=a how=mo
+		leave/return p=1 out=b
+		block p=4
+		--
+	"
+	let others = owner_refuses(body, [
+		(8, "use/field t=1 p=1 how=ch", "row 11: the value of `a` moved or ended before"),
+		(10, "set fn=+ p=2", "row 10: the value of `a` moved or ended before"),
+		(9, "make/text t=z on=a", "row 10: the value of `a` moved or ended before"),
+		(12, "leave/return p=1", "row 12: the value of `b` is left and never ends"),
+	])
+	assert(others == "")
+}
+
+test "owner check: a place that is set a second time" {
+	let body = "
+		make/text t=x
+		set x=a p=1
+		use x=a how=lo looks=a
+		set x=v p=1
+		use x=v how=lo looks=a
+		call fn=say p=1
+		make/text t=y
+		set x=a p=1
+		use x=a how=mo
+		leave/return p=1
+		block p=5
+		--
+	"
+	let ran = owner_runs(body)
+	assert(ran == "y; said x; ended a")
+	let altered = owner_altered(body, "v", [])
+	assert(altered == "")
+	let others = owner_refuses(body, [
+		(6, "make/text t=y on=a\n@7 set x=b p=1", "row 8: the value of `a` moved or ended before"),
+		(6, "make/text t=y\n@7 set x=b p=1\n@8 use x=b how=mo", "row 9: the value of `a` is left and never ends"),
+		(8, "use x=v how=lo looks=a", "row 8: the view in `v` looks into what row 7 changed"),
+	])
+	assert(others == "")
+}
+
+test "owner check: a place kept for its call" {
+	let body = "
+		make t=Vec
+		set x=l p=1
+		use x=l how=ch
+		use x=l how=lo looks=l
+		call fn=len p=1
+		call fn=push p=2
+		use x=l how=mo
+		leave/return p=1
+		block p=3
+		--
+	"
+	let ran = owner_runs(body)
+	assert(ran == "Vec(0)")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
+	let others = owner_refuses(body, [
+		(4, "call fn=itself p=1 looks=l own=no", "row 5: the view in the place of row 4 looks into what row 5 changed"),
+		(3, "make t=Vec\nset x=l p=1\nmake/number t=1\n@4 block p=2\n@8 block p=3", "row 7: the view in the place of row 2 looks into what row 4 changed"),
+		(3, "use x=l how=mo", "row 5: the view in the place of row 2 looks into what row 3 changed"),
+		(4, "call fn=len p=1 on=l", "row 5: the view in the place of row 2 looks into what row 4 changed"),
+	])
+	assert(others == "")
+}
+
+test "owner check: a list that takes what another holds" {
+	let body = "
+		make/text t=hi
+		set x=a p=1
+		make t=Vec
+		set x=w p=1
+		use x=w how=ch
+		use x=a how=lo looks=a
+		call fn=push p=2
+		make t=Vec
+		set x=v p=1
+		use x=v how=ch
+		use x=w how=ch
+		call fn=append p=2
+		use x=v how=lo looks=v,w,a
+		call fn=len p=1
+		make/number t=0
+		leave/return p=1 out=v,w,a
+		block p=7
+		--
+	"
+	let others = owner_refuses(body, [
+		(12, "use x=v how=lo looks=v,w", "row 12: its cell `looks into` says less than the row does"),
+		(15, "leave/return p=1 out=w,a,v", "row 15: the view in `v` looks into what row 15 changed"),
+		(10, "use x=w how=lo looks=w,a", "row 10: its cell `how` says less than the row does"),
+	])
+	assert(others == "")
+}
+
+test "owner check: a task given up on the way out" {
+	let body = "
+		make/text t=hi
+		set x=a p=1
+		use x=a how=lo looks=a
+		start fn=say p=1 looks=a
+		set x=t p=1
+		make/text t=no
+		call fn=fail p=1 fails=yes out=t,a own=no
+		use x=t how=mo looks=a
+		wait p=1
+		use x=a how=mo
+		leave/return p=1
+		block p=5
+		--
+	"
+	let ran = owner_runs(body)
+	assert(ran == "fails with no; ended t a")
+	let altered = owner_altered(body, "", [])
+	assert(altered == "")
+	let others = owner_refuses(body, [
+		(6, "call fn=fail p=1 fails=yes out=a,t own=no", "row 6: a task that nobody waited for borrows `a`"),
+		(6, "call fn=fail p=1 fails=yes out=a own=no", "row 6: a task that nobody waited for borrows `a`"),
+		(6, "call fn=fail p=1 fails=yes own=no", "row 6: the value of `a` is left and never ends"),
+		(6, "call fn=fail p=1 fails=yes out=t own=no", "row 6: the value of `a` is left and never ends"),
+		(6, "call fn=fail p=1 fails=yes out=t,a own=no on=t", "row 6: a task that nobody waited for borrows `a`"),
+		(6, "call fn=fail p=1 fails=yes out=t,t,a own=no", "row 6: `t` ends here, and has nothing to end on every way"),
+	])
+	assert(others == "")
+}
+
+test "owner check: a value of its own given to the function" {
+	let body = "
+		given a own
+		use x=a how=lo looks=a
+		call fn=say p=1
+		make/number t=1
+		leave/return p=1 out=a
+		block p=2
+		--
+	"
+	let others = owner_refuses(body, [
+		(4, "leave/return p=1", "row 3: the value of `a` is left and never ends"),
+		(3, "use x=a how=lo looks=a", "row 3: the view in the place of row 2 looks into what row 3 changed"),
+		(3, "use x=a how=lo looks=a\n@4 leave/return p=1", "row 3: the view in the place of row 2 looks into what row 3 changed"),
+		(3, "use x=a how=mo\n@4 leave/return p=1", "confirmed"),
+		(3, "use x=a how=mo\n@4 leave/return p=1 out=a", "row 3: `a` ends here, and has nothing to end on every way"),
 	])
 	assert(others == "")
 }

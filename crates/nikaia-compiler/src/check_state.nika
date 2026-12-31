@@ -271,6 +271,7 @@ pub struct CheckTakenSoFar {
 	pub walked: i64,
 	pub handed: i64,
 	pub concatenations: i64,
+	pub errors: i64,
 	pub handles: i64,
 }
 
@@ -507,6 +508,15 @@ pub struct CheckPendingConcat {
 	pub taken: CheckTaken,
 }
 
+/// **A `match` over the error a handler caught** (ADR-280 D17, #6194): it takes
+/// the error, but looks at it in place where the error is read again.
+pub struct CheckPendingError {
+	/// The subject, by its id: what the emitter looks it up by.
+	pub node: i64,
+	/// The `match`, as a taking of the error where its last arm ends.
+	pub taken: CheckTaken,
+}
+
 /// **A name that keeps a lambda for later** (Part I 6.6, #5724): one a `let`
 /// bound to a lambda, or to a sequence whose steps run lambdas. Each use of the
 /// name is a read of what the lambdas borrow.
@@ -642,6 +652,9 @@ pub enum CheckAgain {
 	UsedUp,
 	/// A text beside a `+`, by its node, is lent, not taken (#1324).
 	Beside(i64),
+	/// A caught error, by the subject of its `match`, is looked at in place
+	/// (#6194).
+	Matched(i64),
 	/// A handle or a text handed on, by its node and its field, is
 	/// duplicated, not moved (#1502, #3983).
 	Handle(i64, String),

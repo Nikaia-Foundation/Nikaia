@@ -1,6 +1,6 @@
 // A write through the brackets, and a read (ADR-080 D2, ADR-collections-v4): what a map,
 // a sequence and a slice hold after the brackets. What they lower to and the
-// range that aborts are `crates/nikaia/tests/indexing.rs`.
+// range that aborts are `crates/nikaia/tests/it/indexing.rs`.
 
 use std::collections
 

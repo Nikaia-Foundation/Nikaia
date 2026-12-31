@@ -34,7 +34,9 @@ pub enum RowCell {
 	Waits,
 	/// Whether a value is read, copied, moved, looked into or changed.
 	How,
-	/// Whether a value is one of its own, or a view.
+	/// Whether a value is one of its own, or a view: true where it has something
+	/// that has to end (text, a list, a task, a value with such a part), false
+	/// for a number, a truth, nothing at all and a view.
 	Owned,
 	/// The places a value looks into.
 	Looks,

@@ -1,6 +1,6 @@
 // A field of a borrowed subject, handed out by value (ADR-083): the shapes
 // that are correct programs, and what they compute. The refusals, the ledger
-// and the lowering are `crates/nikaia/tests/borrowed_subject.rs`.
+// and the lowering are `crates/nikaia/tests/it/borrowed_subject.rs`.
 
 struct BorrowedSubjectCountRow {
     name: String,

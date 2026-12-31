@@ -1858,6 +1858,7 @@ fn check_unit_of(
             &settings.words.allow,
             said_of(unit),
             settings.library(),
+            &unit.paths,
             settings.memory_only(),
             facts,
             before,
@@ -3157,6 +3158,8 @@ pub fn check(
     allow: &[String],
     package: &str,
     building_a_library: bool,
+    // The build's word for each path a `use` of the file writes (`Unit::paths`).
+    paths: &BTreeMap<String, String>,
     // The target whose library exports only what touches memory (ADR-284 D36).
     memory_only: Option<String>,
     // Where the walk's facts go, for an emitter that would ask the same.
@@ -3206,6 +3209,8 @@ pub fn check(
         package,
         building_a_library,
         memory_only.as_deref(),
+        paths,
+        &parsed.aliases,
     );
     let facts = host.facts.into_inner();
     if let (Some(out), Some(facts)) = (facts_out, facts) {
@@ -4715,10 +4720,12 @@ impl Sandbox {
 /// ([ADR-program-path-1](../../docs/specification/adr/adr-program-path-1.md)
 /// D3): this `nikaia` as `env::current_exe`, and `main` - the test's own
 /// file, or the package's entry point for a `test` block and an output test -
-/// as `env::current_main`.
+/// as `env::current_main`; and the package's runtime configuration
+/// ([`runtime_file_var`]).
 fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::OsString)> {
     let mut vars = vec![
         (nikaia_std::env::MAIN_VAR, main.as_os_str().to_os_string()),
+        runtime_file_var(main),
         seed_var(),
     ];
     if let Ok(exe) = std::env::current_exe() {
@@ -4731,6 +4738,20 @@ fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::
         ));
     }
     vars
+}
+
+/// **The runtime configuration of a program that stands in as `main`**
+/// ([ADR-303](../../docs/specification/adr/adr-303.md) D5): the file beside
+/// the `nikaia.toml` of the package `main` is in, else beside `main`. Its
+/// executable lies in the build cache, where nobody puts one.
+fn runtime_file_var(main: &Path) -> (&'static str, std::ffi::OsString) {
+    (
+        nikaia_std::env::RUNTIME_FILE_VAR,
+        Layout::resolve(main)
+            .root
+            .join(nikaia_std::rt::config::FILE)
+            .into_os_string(),
+    )
 }
 
 /// **The seed a test's own builds read `std` from** (`sysroot_seed_var`,
@@ -6261,6 +6282,8 @@ fn launch_vars(main: Option<&Path>) -> std::vec::Vec<(std::string::String, std::
             })
         })
         .unwrap_or_default();
+    let (name, file) = runtime_file_var(Path::new(&main));
+    vars.push((std::string::String::from(name), file));
     vars.push((std::string::String::from(nikaia_std::env::MAIN_VAR), main));
     // **The spelling the run was given** (#2449): the program was built under
     // the file's canonical path, and its stops name the file as it was given.

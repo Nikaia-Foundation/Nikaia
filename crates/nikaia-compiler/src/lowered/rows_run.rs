@@ -2035,6 +2035,8 @@ pub fn rows_value_text(value: &RowValue) -> String {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<RowsBody<__S0>, __NikaiaThrows_RowsFault__RowsStuck> {
     let mut body = RowsBody { rows: Rows::new(), cells: RowsCells::new(), texts: RowsTexts::new() };
     let every = RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Name, RowCell::ReadAs, RowCell::Built, RowCell::Callee, RowCell::Conversion, RowCell::FilledIn, RowCell::Waits, RowCell::How, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn], reads: vec![] };
