@@ -235,7 +235,7 @@ pub mod span {
 }
 pub mod stream {
     #[allow(unused_imports)]
-    pub use super::{edge, edge_reach, edge_exact, edge_reach_exact, edge_quoted, touch, span_at, span_past, Pass, Fail, diagnosed_item, commit, slice_passes, see};
+    pub use super::{edge, edge_reach, edge_exact, edge_reach_exact, edge_quoted, touch, span_at, span_past, Pass, Fail, diagnosed_item, commit_item, slice_passes, see};
 }
 
 /// **The `test` blocks of this package and of its dependencies** (#2082), by
@@ -294,4 +294,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "1e601665a0eac0b1c331a01bdd43ad5dc1925ac08aae1b19d4d53452f29e943c";
+pub const LOWERED_DIGEST: &str = "ac0065905d10c08598f39d4996dbf0d99876d21915f71401483113e1df15c56f";

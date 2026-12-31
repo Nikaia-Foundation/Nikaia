@@ -212,7 +212,7 @@ pub async fn diagnosed_item<O, C, E: RtError>(input: &mut ParseBytesOf<'_, C>, i
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn commit<I: ParserInput + Ctx>(input: &I, pass: &Pass) -> bool { !pass.replay && input.offset() > 0 && (pass.last || !input.cx().touched) }
+pub fn commit_item<I: ParserInput + Ctx>(input: &I, pass: &Pass) -> bool { !pass.replay && input.offset() > 0 && (pass.last || !input.cx().touched) }
 
 pub async fn slice_passes<S: Clone, T, __NikaiaFails: nikaia_std::error::Held>(context: &mut ParseContext<S>, run: &mut impl ::core::ops::AsyncFnMut(&mut ParseContext<S>, bool) -> Result<T, __NikaiaFails>) -> Result<T, nikaia_std::error::Entering<__NikaiaFails>> {
     let mode = context.diagnose;
@@ -680,6 +680,198 @@ impl<X, S> Trail<X, S> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Halt {
+    Refill,
+    TooFar,
+    Ended,
+    Halted,
+    Failed(Fail),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Halt {
+    fn heap(&self) -> usize {
+        match self { Self::Refill => 0, Self::TooFar => 0, Self::Ended => 0, Self::Halted => 0, Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Walk {
+    pub(crate) mode: Diagnose,
+    pub(crate) lazy: bool,
+    pub(crate) lookahead: i64,
+    pub(crate) k: i64,
+    pub(crate) track: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Walk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.mode) + nikaia_std::__nikaia_deep_size!(self.lazy) + nikaia_std::__nikaia_deep_size!(self.lookahead) + nikaia_std::__nikaia_deep_size!(self.k) + nikaia_std::__nikaia_deep_size!(self.track)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Scanned {
+    pub(crate) halt: Halt,
+    pub(crate) at: i64,
+    pub(crate) n: i64,
+    pub(crate) prev: Option<i64>,
+    pub(crate) reaching: Vec<Reaching>,
+    pub(crate) reach: Option<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Scanned {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.halt) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.n) + nikaia_std::__nikaia_deep_size!(self.prev) + nikaia_std::__nikaia_deep_size!(self.reaching) + nikaia_std::__nikaia_deep_size!(self.reach)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Tried {
+    Taken,
+    Over,
+    Failed(Fail),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Tried {
+    fn heap(&self) -> usize {
+        match self { Self::Taken => 0, Self::Over => 0, Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
+
+pub(crate) async fn scan_window<S: Clone, I: ParserInput + Ctx<State = S>, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, walk: &Walk, pass: &Pass, done: i64, item: &mut impl ::core::ops::AsyncFnMut(&mut I, &Pass, i64) -> Result<bool, __NikaiaFails>) -> Result<Scanned, nikaia_std::error::Entering<__NikaiaFails>> {
+    let window = left_of(input);
+    let mut n = done;
+    let mut prev: Option<i64> = None;
+    let mut reaching: Vec<Reaching> = vec![];
+    let mut halt = Halt::Ended;
+    loop {
+        let at = input.offset();
+        let left = left_of(input);
+        if !walk.lazy && !pass.last && left < walk.lookahead {
+            halt = Halt::Refill;
+            break;
+        }
+        let copied = walk.mode == Diagnose::Replay || walk.lazy && !pass.last;
+        let state = if copied { Some(input.cx().user_state.clone()) } else { None };
+        let recoveries = Recoveries::of(input.cx());
+        let recorded = if pass.diagnose {
+            match input.cx().furthest.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        } else { None };
+        input.with_context(|cx| {
+            (*cx).touched = false;
+            (*cx).reach = i64::MAX;
+        });
+        let start = input.kept();
+        let tried = (match try_item(input, &pass, n.saturating_add(1), &mut *item).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? });
+        if input.cx().touched && !pass.last {
+            ::core::mem::drop(tried); input.reset(&start);
+            set_user_state(input, state);
+            let asked = input.with_context(|cx| {
+                recoveries.roll_back(cx);
+                (*cx).cut_stash.clear();
+                if pass.diagnose { (*cx).furthest = recorded; }
+                asks_the_buffer(((*cx).drops).as_ref())
+            });
+            halt = if asked || left < walk.lookahead { Halt::Refill } else { Halt::TooFar };
+            break;
+        } ::core::mem::drop(recorded);
+        match tried {
+            Tried::Taken => {
+                n = n.saturating_add(1);
+                prev = Some(at);
+                let reach = input.cx().reach;
+                if walk.track && reach <= left_of(input).saturating_add(walk.k) { reaching.push(Reaching { start: at, reach: window.saturating_sub(reach), n }); }
+            },
+            Tried::Over => { break; },
+            Tried::Failed(ref fail) => {
+                halt = match *fail {
+                    Fail::Stop => {
+                        n = n.saturating_add(1);
+                        Halt::Halted
+                    },
+                    Fail::Backtrack(_) => {
+                        #[allow(irrefutable_let_patterns)] let Tried::Failed(fail) = tried else { unreachable!("the pattern matched it") }; #[allow(irrefutable_let_patterns)] let Fail::Backtrack(e) = fail else { unreachable!("the pattern matched it") };
+                        input.reset(&start);
+                        match e {
+                            None => { },
+                            Some(e) => { input.with_context(|cx| { (*cx).keep(e.item(n.saturating_add(1)), at) }); },
+                        }
+                        Halt::Ended
+                    },
+                    Fail::Cut(_) => {
+                        #[allow(irrefutable_let_patterns)] let Tried::Failed(fail) = tried else { unreachable!("the pattern matched it") }; #[allow(irrefutable_let_patterns)] let Fail::Cut(e) = fail else { unreachable!("the pattern matched it") };
+                        input.reset(&start);
+                        set_user_state(input, state);
+                        Halt::Failed(Fail::Cut(e))
+                    },
+                };
+                break;
+            },
+        }
+    }
+    let reach = input.cx().reach;
+    Ok(Scanned { halt, at: input.offset(), n, prev, reaching, reach: if walk.track && reach != i64::MAX { Some(window.saturating_sub(reach)) } else { None } })
+}
+
+pub(crate) async fn try_item<I, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, pass: &Pass, n: i64, item: impl ::core::ops::AsyncFnOnce(&mut I, &Pass, i64) -> Result<bool, __NikaiaFails>) -> Result<Tried, nikaia_std::error::Entering<__NikaiaFails>> {
+    let more = match item(input, &pass, n).await { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            if nikaia_std::error::holds_in::<Fail, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<Fail, _>(error).split(); match error {
+                    Fail::Stop => return Ok(Tried::Failed(Fail::Stop)),
+                    Fail::Backtrack(e) => return Ok(Tried::Failed(Fail::Backtrack(e))),
+                    Fail::Cut(e) => return Ok(Tried::Failed(Fail::Cut(e))),
+                    #[allow(unreachable_patterns)] _ => return Err(__nikaia_site.refill(error).into()),
+                } } else { match error {
+                    _ => return Err(error.into()),
+                } }
+        },
+    } };
+    Ok(if more { Tried::Taken } else { Tried::Over })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn set_user_state<S, I: Ctx<State = S>>(input: &mut I, state: Option<S>) {
+    match state {
+        None => { },
+        Some(state) => { input.with_context(|cx| { (*cx).user_state = state; }); },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn asks_the_buffer(drops: Option<&StepDrops>) -> bool {
+    match drops {
+        None => false,
+        Some(drops) => drops.skip.is_some() || drops.place_wanted,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emitting<'r, C, E, H>(input: ParseBytesOf<'r, C>, spare: &mut Spare, shelf: H) -> ParseBytesOf<'r, Emitting<C, E, H>> {
+    let at = input.at;
+    let state = Emitting { cx: input.state, sink: Sink::from_spare(spare), shelf };
+    let mut step = ParseBytesOf::new(input.source, state);
+    step.at = at;
+    step
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emitted<'r, C, E, H>(input: ParseBytesOf<'r, Emitting<C, E, H>>, spare: &mut Spare) -> ParseBytesOf<'r, C> {
+    let at = input.at;
+    input.state.sink.recycle(spare);
+    let mut read = ParseBytesOf::new(input.source, input.state.cx);
+    read.at = at;
+    read
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn chunk_reach(track: bool, left: i64, visible: i64, end: i64, k: i64) -> Option<i64> {
@@ -876,7 +1068,7 @@ pub(crate) fn taken_of(taken: i64, touched: bool, pass: &Pass) -> String {
     let mut input = window(&"abc".as_bytes());
     input.advance(taken);
     if touched { touch(&mut input); }
-    if commit(&input, &pass) { nikaia_std::block::Text::from("taken") } else { nikaia_std::block::Text::from("left") }
+    if commit_item(&input, &pass) { nikaia_std::block::Text::from("taken") } else { nikaia_std::block::Text::from("left") }
 }
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -1183,6 +1375,93 @@ pub(crate) fn __nikaia_test_19() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn ab_item<'a>(input: &mut ParseBytesOf<'a, ParseContext<i64>>, pass: &Pass, _n: i64) -> Result<bool, nikaia_std::error::Thrown<Fail>> {
+    input.state.user_state = input.state.user_state.saturating_add(1);
+    let next = input.rest_bytes();
+    if next.starts_with(&";".as_bytes()) { return Ok(false); }
+    if next.starts_with(&"!".as_bytes()) { return Err(nikaia_std::error::throwing(Fail::Cut(Some(wants(0, "ab"))), &"ab_item")); }
+    if next.starts_with(&".".as_bytes()) {
+        input.advance(1);
+        return Err(nikaia_std::error::throwing(Fail::Stop, &"ab_item"));
+    }
+    match nikaia_std::rt::exec::settled(edge_reach(input, 1, async |__nikaia_a0| ab(__nikaia_a0).map_err(::core::convert::Into::into))).map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<ErrMode<ParseError>>>::held) {
+        Ok(_) => {},
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                ErrMode::Backtrack(e) => { return Err(nikaia_std::error::throwing(Fail::Backtrack(Some(e)), &"ab_item")); },
+                ErrMode::Cut(e) => { return Err(nikaia_std::error::throwing(Fail::Cut(Some(e)), &"ab_item")); },
+            }
+        },
+    };
+    input.state.record_recovery(None);
+    Ok(commit_item(input, &pass) || !pass.last)
+}
+
+pub(crate) async fn scanned(source: &str, lazy: bool, lookahead: i64, last: bool, diagnose: bool) -> String {
+    let mut input = window(&source.as_bytes());
+    let walk = Walk { mode: if diagnose { Diagnose::Eager } else { Diagnose::Replay }, lazy, lookahead, k: 1, track: true };
+    let pass = Pass { diagnose, last, replay: false };
+    let got = match scan_window(&mut input, &walk, &pass, 10, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2| ab_item(__nikaia_a0, __nikaia_a1, __nikaia_a2).map_err(::core::convert::Into::into)).await.map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<Fail>>::held) { __nikaia_result => match __nikaia_result {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            match error {
+                _ => return String::from("threw"),
+            }
+        },
+    } };
+    let halt = match got.halt {
+        Halt::Refill => "refill",
+        Halt::TooFar => "too far",
+        Halt::Ended => "ended",
+        Halt::Halted => "halted",
+        Halt::Failed(_) => "failed",
+    };
+    let prev = nikaia_std::index::or(got.prev, || -1);
+    let cx = input.cx();
+    format!("{} at {} after {}, last {}, state {}, {} recovered, {}", halt, got.at, got.n, prev, cx.user_state, cx.recoveries, path_of((cx.furthest).as_ref()))
+}
+
+pub(crate) async fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([(scanned("abab", true, 4, false, false).await, "refill at 2 after 11, last 0, state 1, 1 recovered, -"), (scanned("abab", true, 4, true, false).await, "ended at 4 after 12, last 2, state 3, 2 recovered, item 13"), (scanned("abab", true, 2, false, true).await, "too far at 2 after 11, last 0, state 1, 1 recovered, -"), (scanned("ababab", false, 4, false, false).await, "refill at 4 after 12, last 2, state 2, 2 recovered, -"), (scanned("ab;ab", true, 4, false, false).await, "ended at 2 after 11, last 0, state 2, 1 recovered, -"), (scanned("ab!ab", true, 4, false, false).await, "failed at 2 after 11, last 0, state 1, 1 recovered, -"), (scanned("ab.ab", true, 4, false, false).await, "halted at 3 after 12, last 0, state 2, 1 recovered, -"), (scanned("", true, 4, false, false).await, "refill at 0 after 10, last -1, state 0, 0 recovered, -")], nikaia_std::block::place::Block);
+    for (got, want) in cases.iter() {
+        let want = *want;
+        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = got, __nikaia_f1 = want] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, not {}", __nikaia_f0, __nikaia_f1))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+    }
+    Ok(())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emitting_item(input: &mut ParseBytesOf<'_, Emitting<ParseContext<i64>, i64, NoShelf>>, pass: &Pass, n: i64) -> Result<bool, std::boxed::Box<dyn std::error::Error>> {
+    if !input.rest_bytes().starts_with(&"ab".as_bytes()) { return Ok(false); }
+    input.advance(2);
+    input.state.sink.push(n);
+    Ok(commit_item(input, &pass))
+}
+
+pub(crate) fn __nikaia_test_21() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut spare = Spare::new();
+    let __nikaia_held_0 = window(&"ababx".as_bytes());
+    let mut step = emitting::<ParseContext<i64>, i64, NoShelf>(__nikaia_held_0, &mut spare, NoShelf {  });
+    let walk = Walk { mode: Diagnose::Off, lazy: true, lookahead: 4, k: 1, track: false };
+    let pass = Pass { diagnose: false, last: true, replay: false };
+    let got = nikaia_std::rt::exec::settled(scan_window(&mut step, &walk, &pass, 0, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2| emitting_item(__nikaia_a0, __nikaia_a1, __nikaia_a2))).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held)?;
+    if !(got.n == 2) { nikaia_std::abort::assertion_failed("assert(got.n == 2)", None, &[("got.n", (&&nikaia_std::abort::Operand(&(got.n))).shown()), ]) };
+    if !(got.reach.is_none()) { nikaia_std::abort::assertion_failed("assert(got.reach == null)", None, &[("got.reach", (&&nikaia_std::abort::Operand(&(got.reach))).shown()), ]) };
+    if !(got.reaching.is_empty()) { nikaia_std::abort::assertion_failed("assert(got.reaching.is_empty())", None, &[]) };
+    let mut said: Vec<i64> = vec![];
+    step.state.sink.drain(&mut |n| { said.push(n); });
+    match (&(vec![1, 2]), ) { (__nikaia_right, ) => if !(said == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(said == [1, 2])", None, &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ("[1, 2]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    let input = emitted(step, &mut spare);
+    match ((input.offset()), ) { (__nikaia_left, ) => if !(__nikaia_left == 4) { nikaia_std::abort::assertion_failed("assert(input.offset() == 4)", None, &[("input.offset()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match (&(input.rest_bytes()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "x".as_bytes()) { nikaia_std::abort::assertion_failed("assert(input.rest_bytes() == \"x\".bytes)", None, &[("input.rest_bytes()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("\"x\".bytes", (&&nikaia_std::abort::Operand(&("x".as_bytes()))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn stream_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -1207,6 +1486,8 @@ pub(crate) fn stream_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std
         ("stream::a_fold_s_end_is_explained_with_the_items_whose_failures_get_there", __nikaia_test_17),
         ("stream::the_buffer_keeps_what_a_later_error_is_explained_with", __nikaia_test_18),
         ("stream::a_matched_step_s_failures_matter_up_to_the_next_step", __nikaia_test_19),
+        ("stream::the_items_of_a_window_are_read_up_to_the_one_its_end_may_have_cut", __nikaia_test_20_to_its_end),
+        ("stream::the_items_of_a_window_emit_into_a_context_that_is_taken_off_again", __nikaia_test_21),
     ]
 }
 
@@ -1237,5 +1518,10 @@ pub(crate) fn __nikaia_test_6_to_its_end() -> Result<(), std::boxed::Box<dyn std
 
 pub(crate) fn __nikaia_test_7_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     nikaia_std::rt::exec::block_on(__nikaia_test_7())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_20_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_20())?;
     Ok(())
 }

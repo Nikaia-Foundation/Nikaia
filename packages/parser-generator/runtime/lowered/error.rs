@@ -602,7 +602,7 @@ pub(crate) fn error_at(source: &str, offset: i64) -> ParseError {
     ParseError::from_stream(offset, &unsafe { nikaia_std::proven::cut(&bytes, (offset.max(0).min(bytes.len() as i64)) as usize, (bytes.len() as i64) as usize) })
 }
 
-pub(crate) fn wants(offset: i64, what: &'static str) -> ParseError { error_at("a b", offset).add_expected(what) }
+pub(crate) fn wants(offset: i64, what: &str) -> ParseError { error_at("a b", offset).add_expected(what) }
 
 pub(crate) fn in_rule(e: ParseError, rule: &'static str) -> ParseError {
     let mut out = e;
