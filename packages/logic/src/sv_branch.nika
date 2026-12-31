@@ -106,6 +106,8 @@ struct SvSearch {
 	reduce: i64,
 	/// The seed of the walks' random numbers (`SvProbsat.seed`).
 	seed: i64,
+	/// Whether deleted clauses learned again are counted (`SvSat.recall`).
+	recall: i64,
 	vivify: i64,
 	vivify_irr: i64,
 	simplify: SvSimplify,
@@ -128,6 +130,7 @@ fn sv_search_settings() -> SvSearch {
 		cut: 75,
 		reduce: 0,
 		seed: 0,
+		recall: 0,
 		vivify: SV_VIVIFY_LEARNED,
 		vivify_irr: SV_VIVIFY_GIVEN,
 		simplify: SvSimplify {
@@ -196,6 +199,7 @@ fn sv_search_solver(
 	}
 	s.reduce_cut = set.cut
 	s.reduce_kind = set.reduce
+	s.recall = set.recall > 0
 	s.inproc.elim = set.elim
 	s.inproc.subsume = set.subsume
 	s.inproc.vivify.learned = set.vivify

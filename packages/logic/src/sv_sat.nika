@@ -87,6 +87,11 @@ pub struct SvSatStats {
 	conflicts: i64,
 	learned: i64,
 	deleted: i64,
+	/// With `SvSat.recall` on: learned clauses that a reduction had deleted
+	/// before, the glue they had when they went, summed, and their literals.
+	relearned: i64,
+	relearned_glue: i64,
+	relearned_lits: i64,
 	restarts: i64,
 	reductions: i64,
 	compactions: i64,
@@ -212,6 +217,11 @@ pub struct SvSat {
 	/// `reduce_first * sqrt(reductions)` and deletes from 50 up to 90 of a
 	/// hundred, `90 - 40 / log10(reductions + 9)`.
 	reduce_kind: i64,
+	/// A measuring aid (`recall=1`): whether each clause a reduction deletes
+	/// is remembered by `sv_sat_key`, with its glue, so that learning it
+	/// again is counted. Off, the search keeps nothing of them.
+	recall: bool,
+	recalled: collections::BTreeMap[i64, i64],
 	/// How often analysis read a learned clause of each glue (the last count
 	/// holds every glue above), the focused mode's 128 counts before the
 	/// stable mode's.
@@ -481,6 +491,19 @@ fn sv_sat_tens(x: i64) -> i64 {
 	return tens
 }
 
+/// A key of the set of literals `lits`, whatever their order: two sums that
+/// two different sets seldom share.
+fn sv_sat_key(lits: ref Array[u32]) -> i64 {
+	let mut squares: i64 = 0
+	let mut mixed: i64 = 0
+	for l in lits {
+		let a = (l as i64 * 40503 + 7) % 1000003
+		squares += a * a
+		mixed += (l as i64 * 2654435761) % 4294967291
+	}
+	return (squares % 2147483647) * 4294967296 + mixed % 4294967296
+}
+
 /// The square root of `x`, rounded down, for `x >= 0`.
 fn sv_sat_root(x: i64) -> i64 {
 	let mut r: i64 = 0
@@ -544,6 +567,9 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			conflicts: 0,
 			learned: 0,
 			deleted: 0,
+			relearned: 0,
+			relearned_glue: 0,
+			relearned_lits: 0,
 			restarts: 0,
 			reductions: 0,
 			compactions: 0,
@@ -567,6 +593,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		reduce_step: 300,
 		reduce_cut: 75,
 		reduce_kind: 0,
+		recall: false,
+		recalled: collections::BTreeMap(),
 		used_glue: [],
 		stamps: [0],
 		stamp: 0,
@@ -1151,7 +1179,7 @@ impl SvSat {
 			c += size + 3
 		}
 		let left = self.var_count() - fixed - gone
-		return f"; left: variables fixed {fixed}, eliminated {gone}, open {left}, binary clauses {two / 2}, longer clauses {given}, learned clauses kept {learned}; search ticks {self.stats.ticks}"
+		return f"; left: variables fixed {fixed}, eliminated {gone}, open {left}, binary clauses {two / 2}, longer clauses {given}, learned clauses kept {learned}; search ticks {self.stats.ticks}; learned again after deletion {self.stats.relearned}, their glue {self.stats.relearned_glue}, their literals {self.stats.relearned_lits}"
 	}
 
 	/// Whether literal `l` is true in the assignment (the model, after
@@ -2297,6 +2325,16 @@ impl SvSat {
 			return
 		}
 		let learned = self.analyze(conflict)
+		if self.recall {
+			match self.recalled.get(sv_sat_key(learned.lits[0..<learned.lits.len()])) {
+				null => {},
+				glue => {
+					self.stats.relearned += 1
+					self.stats.relearned_glue += glue
+					self.stats.relearned_lits += learned.lits.len()
+				},
+			}
+		}
 		self.average_glue(learned.glue)
 		self.backjump(self.back_level(learned.level))
 		let id = self.book.log.learn(learned.lits, learned.hints)
@@ -2526,6 +2564,11 @@ impl SvSat {
 		let going = keys.len() * cut / 100
 		for key in keys.iter().rev().take(going) {
 			let c = 4294967295 - key % 4294967296
+			if self.recall {
+				let size = self.arena[c] as i64
+				let glue = sv_glue_of(self.arena[c + 1])
+				self.recalled.insert(sv_sat_key(self.arena[c + 3..<c + 3 + size]), glue)
+			}
 			self.arena[c + 1] = self.arena[c + 1] | 2
 			self.wasted += self.arena[c] as i64 + 3
 			self.book.log.delete(self.clause_id(c))
