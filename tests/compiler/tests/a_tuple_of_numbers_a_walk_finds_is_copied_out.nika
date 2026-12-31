@@ -1,0 +1,62 @@
+//! A tuple whose parts all copy, handed on by `find`, `next`, `last` or
+//! `max_by_key` from a walk over a lent list, is the tuple itself: its parts
+//! are assigned, pushed and handed back as those of `get` are.
+
+struct Step {
+	known: Vec[(i64, i64)],
+}
+
+fn assigned(pairs: ref Vec[(i64, i64)], name: i64) -> i64? {
+	let mut of = 7
+	if pairs.len() > 0 {
+		let (_, inside) = pairs.iter().find(fn(pair) { pair.0 == name }) ?? return null
+		of = inside
+	}
+	return of
+}
+
+fn handed_back(pairs: ref Vec[(i64, i64)], name: i64) -> (i64, i64)? {
+	return pairs.iter().find(fn(pair) { pair.0 == name })
+}
+
+fn pushed(pairs: ref Vec[(i64, i64)]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let (a, b) = pairs.iter().last() ?? return out
+	out.push(a)
+	out.push(b)
+	let whole = pairs.iter().next() ?? return out
+	out.push(whole.1)
+	let most = pairs.iter().filter(fn(pair) { pair.0 > 0 }).max_by_key(fn(pair) { pair.1 }) ?? return out
+	out.push(most.0)
+	return out
+}
+
+fn typed(pairs: ref Vec[(i64, bool)]) -> String {
+	let seen: (i64, bool)? = pairs.iter().next()
+	let (n, c) = seen ?? (0, false)
+	return f"{n} {c}"
+}
+
+fn matched(pairs: ref Vec[(i64, i64)]) -> i64 {
+	return match pairs.iter().next() {
+		(a, b) => a * 10 + b,
+		null => 0,
+	}
+}
+
+fn through(steps: ref Vec[Step], name: i64) -> i64? {
+	let mut of = 7
+	if steps.len() > 0 {
+		let (_, inside) = steps.get(0)?.known?.iter()?.find(fn(pair) { pair.0 == name }) ?? return null
+		of = inside
+	}
+	return of
+}
+
+fn main() throws {
+	let pairs = [(1, 2), (3, 4)]
+	println(f"{assigned(pairs, 3) ?? 0} {assigned(pairs, 5) ?? 0} {(handed_back(pairs, 1) ?? (0, 0)).1}")
+	println(pushed(pairs).iter().map(fn(n) { f"{n}" }).join(" "))
+	println(f"{typed([(8, true)])} {matched(pairs)}")
+	println(f"{through([Step { known: [(5, 6)] }], 5) ?? 0}")
+}
