@@ -431,10 +431,8 @@ impl OwnersFlow {
         self.kinds.insert(place, now);
     }
     pub fn spot(&mut self, place: i64, path: Vec<i64>) -> i64 {
-        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.spots.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, spot) = __nikaia_item; 
-            if spot.place == place && spot.path == path { return i; }
-        } } } }
+        let known = self.spots.iter().position(|spot| { spot.place == place && spot.path == path }).map(|at| at as i64);
+        if known.is_some() { return known.unwrap(); }
         let next = self.spots.len() as i64;
         self.spots.push(OwnersSpot { place, path });
         next
@@ -578,7 +576,9 @@ impl OwnersFlow {
                 of = match now.element { Some(__nikaia_value) => __nikaia_value, None => return None };
                 continue;
             }
-            of = match owners_second(&nikaia_std::index::or(fields, || now.fields.copy_owned().into()), step) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let within = nikaia_std::index::or(fields, || now.fields.copy_owned().into());
+            let (_, inside) = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match within.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&field| { field.0 == step }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            of = inside;
             fields = None;
         }
         match asked.types.get(&of) {
@@ -1065,14 +1065,6 @@ impl OwnersFlow {
         self.taken(body, n);
         Ok(())
     }
-}
-
-pub fn owners_second(pairs: &[(i64, i64)], first: i64) -> Option<i64> {
-    for (one, second) in pairs.iter() {
-        let one = *one;let second = *second;
-        if one == first { return Some(second); }
-    }
-    None
 }
 
 pub(crate) fn owners_place<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n: i64) -> Option<i64> {

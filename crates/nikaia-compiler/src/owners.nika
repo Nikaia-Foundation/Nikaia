@@ -489,7 +489,7 @@ fn owners_left(
 		})
 		return
 	}
-	let known = owners_second(flow.steps.get(at)?.known ?? return, spot)
+	let known = flow.steps.get(at)?.known?.iter()?.find(fn(one) { one.0 == spot })?.1
 	for part in flow.parts_at(asked, whole) {
 		let found = known
 		if found != null {

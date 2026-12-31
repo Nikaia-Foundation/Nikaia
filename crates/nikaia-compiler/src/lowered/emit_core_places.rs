@@ -174,7 +174,7 @@ impl EmitState {
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let outer = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner] 4 + nikaia_std::block::room(__nikaia_f0), " {{\n{}", __nikaia_f0));
-        let stepped = self.facts.counted.contains(&node_key(receiver)) && world.words.resolve(method) == "position";
+        let stepped = nikaia_std::list::contains(&vec!["Seq::position", "Seq::any", "Seq::all", "Seq::find", "Seq::find_map", "Seq::nth", "Seq::next"], &nikaia_std::index::or(self.facts.method_callees.get(&node_key(receiver)), || ""));
         if stepped { out.push("Some(mut __nikaia_it) => "); } else { out.push("Some(__nikaia_it) => "); }
         if !flattens { out.push("Some("); }
         let copy = self.facts.owned_copies.contains(&node_key(receiver));

@@ -340,9 +340,8 @@ impl OwnersFlow {
 
 	/// The number of a spot; the same spot has one.
 	pub fn spot(mut self, place: i64, path: Vec[i64]) -> i64 {
-		for (i, spot) in self.spots.iter().enumerate() {
-			if spot.place == place && spot.path == path { return i }
-		}
+		let known = self.spots.iter().position(fn(spot) { spot.place == place && spot.path == path })
+		if known != null { return known }
 		let next = self.spots.len()
 		self.spots.push(OwnersSpot { place: place, path: path })
 		return next
@@ -515,7 +514,9 @@ impl OwnersFlow {
 				of = now.element ?? return null
 				continue
 			}
-			of = owners_second(fields ?? now.fields.clone(), step) ?? return null
+			let within = fields ?? now.fields.clone()
+			let (_, inside) = within.iter().find(fn(field) { field.0 == step }) ?? return null
+			of = inside
 			fields = null
 		}
 		return asked.types.get(of)?.clone()
@@ -1067,14 +1068,6 @@ impl OwnersFlow {
 		self.put(step)
 		self.taken(body, n)
 	}
-}
-
-/// The second number of the pair that starts with `first`.
-pub fn owners_second(pairs: ref Vec[(i64, i64)], first: i64) -> i64? {
-	for (one, second) in pairs {
-		if one == first { return second }
-	}
-	return null
 }
 
 /// The place that a row names, or none where it names a function or nothing.
