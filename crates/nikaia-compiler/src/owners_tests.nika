@@ -32,11 +32,18 @@ fn owners_asked(case: ref OwnerCase, text: String) -> OwnersAsked throws {
 	let said = owner_case(text)
 	let mut argued: collections::BTreeMap[i64, OwnersArgument] = collections::BTreeMap()
 	let mut called: collections::BTreeMap[i64, OwnersLine] = collections::BTreeMap()
+	for (n, line) in case.called {
+		called.insert(n, OwnersLine {
+			changes: [],
+			keeps: [],
+			borrows: line.borrows.clone(),
+			once: [],
+			owns: false,
+			views: line.views,
+		})
+	}
 	for n in 0..<said.body.rows.len() {
 		let row = said.body.rows.row(n)
-		if row.kind == RowKind::Call {
-			called.insert(n, OwnersLine { changes: [], keeps: [], borrows: [], once: [], owns: false })
-		}
 		if row.kind != RowKind::Make || row.form != RowForm::Given { continue }
 		let own = match said.body.cells.owned.at(n) {
 			(own, _) => own
@@ -63,6 +70,7 @@ fn owners_asked(case: ref OwnerCase, text: String) -> OwnersAsked throws {
 			borrows: line.borrows.clone(),
 			once: line.once.clone(),
 			owns: name == "fail",
+			views: line.views,
 		})
 	}
 	let mut types: collections::BTreeMap[i64, OwnersType] = collections::BTreeMap()
@@ -79,7 +87,9 @@ fn owners_asked(case: ref OwnerCase, text: String) -> OwnersAsked throws {
 		let mut fields: Vec[(i64, i64)] = []
 		let mut element: i64? = null
 		for (field, of) in one.fields {
-			if case.body.texts.text(field) == "each" { element = of } else { fields.push((field, of)) }
+			if case.body.texts.text(field) == "each" { element = of } else {
+				fields.push((field, of))
+			}
 		}
 		types.insert(name, OwnersType {
 			owns: one.owns,
@@ -89,9 +99,17 @@ fn owners_asked(case: ref OwnerCase, text: String) -> OwnersAsked throws {
 			element: element,
 		})
 	}
+	let mut given: Vec[(i64, OwnersArgument)] = []
+	for (place, what) in case.given {
+		given.push((place, match what {
+			OwnerGiven::Plain => OwnersArgument::Plain
+			OwnerGiven::View => OwnersArgument::View
+			OwnerGiven::Own => OwnersArgument::Own
+		}))
+	}
 	return OwnersAsked {
 		root: case.root,
-		given: case.given.clone(),
+		given: given,
 		lines: lines,
 		places: case.types.places.clone(),
 		types: types,
@@ -126,7 +144,7 @@ fn owners_runs(text: String) -> String {
 	let mut case = owners_case(text) catch { return f"not written: {error.message()}" }
 	let asked = owners_asked(case, text) catch { return error.message() }
 	owners_fill(case.body, asked) catch { return owners_named(case.body, error.message()) }
-	owner_check(case.body, case.root, case.given, case.lines, case.types) catch {
+	owner_check(case.body, case.root, case.given, case.lines, case.called, case.types) catch {
 		return f"not confirmed: {owners_named(case.body, error.message())}"
 	}
 	let early = rows_told_of(case.body, case.root, true, false) catch { return error.message() }
@@ -214,7 +232,7 @@ test "owners: values, views and moves" {
 	let ran = owners_runs(body)
 	assert(ran == "hi; said hi")
 	let cells = owners_cells(body)
-	assert(cells == "0 own=yes; 2 how=lo own=no looks=a; 4 how=lo own=no looks=a; 5 own=no; 6 how=mo own=yes; 8 how=mo own=yes")
+	assert(cells == "0 own=yes; 2 how=lo own=no looks=a; 4 how=re; 5 own=no; 6 how=mo own=yes; 8 how=mo own=yes")
 }
 
 test "owners: a value ends with its block, part by part where one is gone" {
@@ -531,7 +549,13 @@ test "owners: a value without a name ends behind the row that needs it last" {
 /// A name set in the two arms of a branch and read behind it, once by `first`
 /// and once by `second`. `whole` is the row of the branch, `behind` where the
 /// value stands then, and `last` what the body gives.
-fn owners_two(first: String, second: String, whole: String, behind: String, last: String) -> String {
+fn owners_two(
+	first: String,
+	second: String,
+	whole: String,
+	behind: String,
+	last: String,
+) -> String {
 	return f"
 		make/text t=a
 		set x=a p=1
@@ -567,7 +591,13 @@ test "owners: a name whose value is its own on one way and looks on the other" {
 	let other = owners_runs(owners_two(text, look, "branch p=3", "use x=r", again))
 	assert(other == "1; said o; ended r a")
 	// The branch is the value itself.
-	let valued = owners_runs(owners_two(text, look, "branch x=r p=3", "set x=s p=1\nuse x=s", again))
+	let valued = owners_runs(owners_two(
+		text,
+		look,
+		"branch x=r p=3",
+		"set x=s p=1\nuse x=s",
+		again,
+	))
 	assert(valued == "1; said o; ended s a")
 }
 
@@ -622,7 +652,9 @@ test "owners: what is refused, in words" {
 /// The Rust of a filled body on one line, or who said no.
 fn owners_written(text: String, result: String) -> String {
 	let mut case = owners_filled(text) catch { return error.message() }
-	owner_check(case.body, case.root, case.given, case.lines, case.types) catch { return error.message() }
+	owner_check(case.body, case.root, case.given, case.lines, case.called, case.types) catch {
+		return error.message()
+	}
 	owners_unpaused(case) catch { return error.message() }
 	let function = RowsFunction {
 		name: "made",
@@ -699,7 +731,7 @@ test "owners: a task that changes what it borrows is not worked out yet" {
 /// has no callee that calls at most once.
 fn owners_sure(text: String) -> String throws {
 	let case = owners_filled(text)
-	owner_check(case.body, case.root, case.given, case.lines, case.types) catch {
+	owner_check(case.body, case.root, case.given, case.lines, case.called, case.types) catch {
 		return f"not confirmed: {owners_named(case.body, error.message())}"
 	}
 	return owners_cells(text)
@@ -858,12 +890,29 @@ fn owners_brought(given: String, list: String, after: String) -> String {
 
 test "owners: what a lambda leaves a view of in a place around it" {
 	let given = "make/given t=0 own=no looks=x"
-	let got = owners_sure(owners_brought(given, "use x=w", "d"))
-	assert(got == "0 own=yes; 2 own=yes; 4 how=lo own=no looks=a; 6 how=lo own=no looks=b; 8 how=lo own=no looks=b; 9 own=no looks=b; 10 own=no looks=x; 12 how=lo own=no looks=x; 15 own=no looks=a,last,b; 16 own=no; 17 own=no; 19 how=lo own=no looks=a,b; 20 own=no; 21 how=lo own=no looks=a; 22 own=no; 23 how=lo own=no looks=b; 24 own=no; 25 own=no; 26 out=b,a; 28 how=ch")
-	let got = owners_runs(owners_brought(given, "use x=w", "b"))
-	assert(got == "row 16: the value of row 9 changes or ends here, and `last` still looks into it")
-	let got = owners_runs(owners_brought(given, "make/text t=hu", "d"))
-	assert(got == "row 16: the value of row 9 changes or ends here, and `last` still looks into it")
+	// The list is gone behind the call, and `last` may look into it.
+	let of_views = owners_brought(given, "use x=w", "d")
+	let of_texts = owners_brought(given, "make/text t=hu", "d")
+	let gone = "row 16: the value of row 9 changes or ends here, and `last` still looks into it"
+	let got = owners_runs(of_views)
+	assert(got == gone)
+	let got = owners_runs(of_texts)
+	assert(got == gone)
+	// One in a place of its own is there as long as the view.
+	let one = owners_told(owners_in_place(of_views))
+	let two = owners_told(owners_in_place(of_texts))
+	// Behind it nobody asks for `b`, so the list may have it.
+	let three = owners_told(owners_in_place(owners_brought(given, "use x=w", "b")))
+	assert(one == "0 own=yes; 2 own=yes; 4 how=lo own=no looks=a; 6 how=lo own=no looks=b; 8 how=co own=no looks=b; 9 own=no looks=b; 11 how=lo own=no looks=b,l; 12 own=no looks=x; 14 how=lo own=no looks=x; 17 own=no looks=a,last,b,l; 18 own=no; 19 own=no; 21 how=re; 22 own=no; 23 how=lo own=no looks=a; 24 own=no; 25 how=lo own=no looks=b; 26 own=no; 27 own=no; 28 out=b,a; 30 how=ch")
+	assert(two == "0 own=yes; 2 own=yes; 4 how=lo own=no looks=a; 6 how=lo own=no looks=b; 8 own=yes; 9 own=yes; 11 how=lo own=no looks=l; 12 own=no looks=x; 14 how=lo own=no looks=x; 17 own=no looks=a,last,l; 18 own=no; 19 own=no; 21 how=re; 22 own=no; 23 how=lo own=no looks=a; 24 own=no; 25 how=lo own=no looks=b; 26 own=no; 27 own=no; 28 out=l,b,a; 30 how=ch")
+	assert(three == "0 own=yes; 2 own=yes; 4 how=lo own=no looks=a; 6 how=mo own=yes; 8 how=mo own=yes; 9 own=yes; 11 how=lo own=no looks=l; 12 own=no looks=x; 14 how=lo own=no looks=x; 17 own=no looks=a,last,l; 18 own=no; 19 own=no; 21 how=re; 22 own=no; 23 how=lo own=no looks=a; 24 own=no; 25 how=lo own=no looks=b; 26 own=no; 27 own=no; 28 out=l,b,a; 30 how=ch")
+}
+
+/// The body `text` of `owners_brought` with its list in a place `l`.
+fn owners_in_place(text: String) -> String {
+	return text.replace("make t=L p=1", "make t=L p=1\nset x=l p=1\nuse x=l")
+		.replace("more=29", "more=31")
+		.replace("block p=10", "block p=11")
 }
 
 test "owners: a view that a lambda holds" {
@@ -896,7 +945,7 @@ test "owners: a view that a lambda holds" {
 		block p=2
 		--
 	")
-	assert(got == "0; said hi ho; ended v b\n0 own=yes; 2 own=yes; 4 how=mo own=yes; 6 how=lo own=no looks=b; 8 own=no; 9 own=no; 10 how=lo own=no looks=v; 13 own=no looks=v,b,last; 14 own=no; 15 how=lo own=no looks=b,v; 16 own=no; 17 how=lo own=no looks=b; 18 own=no; 19 own=no; 20 out=v,b; 22 how=lo own=no looks=v; 23 how=ch")
+	assert(got == "0; said hi ho; ended v b\n0 own=yes; 2 own=yes; 4 how=mo own=yes; 6 how=lo own=no looks=b; 8 own=no; 9 own=no; 10 how=lo own=no looks=v; 13 own=no looks=v,b,last; 14 own=no; 15 how=re; 16 own=no; 17 how=lo own=no looks=b; 18 own=no; 19 own=no; 20 out=v,b; 22 how=lo own=no looks=v; 23 how=ch")
 }
 
 test "owners: a lambda finds what its last run left" {
@@ -928,7 +977,7 @@ test "owners: a lambda finds what its last run left" {
 		block p=2
 		--
 	")
-	assert(got == "0; said ho hi ho; ended b a\n0 own=yes; 2 own=yes; 4 how=lo own=no looks=b; 6 own=no; 7 own=no; 8 own=no; 9 how=lo own=no looks=b,a; 10 own=no; 11 how=lo own=no looks=a; 14 own=no looks=a,b,last; 15 own=no; 16 how=lo own=no looks=b; 17 own=no; 18 own=no; 19 out=b,a; 21 how=lo own=no looks=a; 22 how=ch")
+	assert(got == "0; said ho hi ho; ended b a\n0 own=yes; 2 own=yes; 4 how=lo own=no looks=b; 6 own=no; 7 own=no; 8 own=no; 9 how=re; 10 own=no; 11 how=lo own=no looks=a; 14 own=no looks=a,b,last; 15 own=no; 16 how=lo own=no looks=b; 17 own=no; 18 own=no; 19 out=b,a; 21 how=lo own=no looks=a; 22 how=ch")
 }
 
 /// `each(fn(x, y) { push(x, …) })`.
@@ -1023,4 +1072,191 @@ test "owners: a return in a lambda" {
 		--
 	")
 	assert(got == "0; ended a\n0 own=yes; 2 own=no; 3 own=no; 4 own=no; 5 own=yes; 7 own=no; 8 how=mo own=yes; 12 how=lo own=no looks=a; 13 own=no; 14 on=c; 15 own=no looks=a; 16 own=no; 17 own=no; 18 out=a; 20 how=lo own=no looks=a")
+}
+
+test "owners: rows that stand for another run in its place" {
+	// A name from around is only looked at there, where it is used below.
+	let body = "
+		make/text t=hi
+		set x=a p=1
+		call as=10
+		set x=v p=1
+		use x=v
+		call fn=say p=1
+		use x=a
+		leave/return p=1
+		block p=4
+		--
+		use x=a
+		call fn=itself p=1
+		--
+	"
+	let cells = owners_cells(body)
+	let ran = owners_runs(body)
+	assert(cells == "0 own=yes; 4 how=re; 5 own=no; 6 how=mo own=yes; 9 how=lo own=no looks=a; 10 own=no looks=a")
+	assert(ran == "hi; said hi")
+	// Otherwise it goes in, and what the block has itself ends with it.
+	let body = "
+		make/text t=hi
+		set x=a p=1
+		block built=11 p=0
+		set x=v p=1
+		use x=v
+		leave/return p=1
+		block p=3
+		--
+		make/text t=x
+		set x=b p=1
+		use x=a
+		set x=r p=1
+		block x=r p=2
+		--
+	"
+	let ran = owners_runs(body)
+	assert(ran == "hi; ended b")
+	let cells = owners_cells(body)
+	assert(cells == "0 own=yes; 4 how=mo own=yes; 7 own=yes; 9 how=mo own=yes; 11 on=b")
+}
+
+test "owners: a value without a name in rows that stand for a statement" {
+	let ran = owners_runs("
+		call as=7
+		make/number t=1
+		leave/return p=1
+		block p=2
+		--
+		make/text t=hi
+		make t=Opt::Some p=1
+		use/field t=0 p=1
+		call fn=say p=1
+		--
+	")
+	assert(ran == "1; said hi; ended row 5")
+}
+
+test "owners: a pattern read as a question says which variant it is" {
+	let body = "
+		make/text t=hi
+		make t=Opt::Some p=1
+		set x=p p=1
+		use x=p
+		set/pattern as=21 p=1
+		use x=p
+		use/field t=0 p=1
+		set/pattern x=v p=1
+		block/tests p=2
+		use x=v
+		set x=r p=1
+		block p=1
+		make/text t=none
+		set x=r p=1
+		block p=1
+		branch x=r p=3
+		set x=o p=1
+		use x=o
+		leave/return p=1
+		block p=3
+		--
+		use x=p
+		call fn=Opt::Some p=1
+		--
+		type Text own
+		type Opt own Opt::Some/0:Text Opt::Full/0:Text
+		typed p:Opt
+	"
+	let ran = owners_runs(body)
+	assert(ran == "hi")
+	let other = owners_runs(body.replace("make t=Opt::Some p=1", "make t=Opt::Full p=1"))
+	assert(other == "none; ended p")
+}
+
+test "owners: a view into a record of numbers does not leave the function" {
+	let body = "
+		given a plain
+		use x=a
+		call fn=itself p=1
+		leave/return p=1
+		block p=1
+		--
+		type Num
+		type Pair 0:Num
+		typed a:Pair
+	"
+	let got = owners_sure(body) catch { owners_named(owners_case(body).body, error.message()) }
+	assert(got == "row 2: `a` changes or ends here, and the value of row 1 still looks into it")
+	let got = owners_sure(body.replace("given a plain", "given a"))
+	assert(got == "0 how=lo own=no looks=a; 1 own=no looks=a")
+}
+
+/// The cells of the body `text` once they are confirmed, or what is refused.
+fn owners_told(text: String) -> String throws {
+	return owners_sure(text) catch { owners_named(owners_case(text).body, error.message()) }
+}
+
+test "owners: a call hands back no view of what was made for it" {
+	let number = "
+		make/number t=1
+		call fn=itself p=1
+		leave/return p=1
+		block p=1
+		--
+	"
+	let said = owners_told(number)
+	assert(said == "row 1: the value of row 0 changes or ends here, and the value of row 1 still looks into it")
+	let copied = "
+		given a plain
+		use x=a
+		set x=b p=1
+		use x=b
+		call fn=itself p=1
+		leave/return p=1
+		block p=2
+		--
+		type Num
+		type Pair 0:Num
+		typed a:Pair
+	"
+	let said = owners_told(copied)
+	assert(said == "row 4: `b` changes or ends here, and the value of row 3 still looks into it")
+	let twice = "
+		given a
+		use x=a
+		call fn=itself p=1
+		set x=b p=1
+		use x=b
+		call fn=itself p=1
+		leave/return p=1
+		block p=2
+		--
+	"
+	let said = owners_told(twice)
+	assert(said == "0 how=lo own=no looks=a; 1 own=no looks=a; 3 how=re; 4 own=no looks=a")
+	let valued = "
+		given f plain
+		given a plain
+		use x=a
+		call fn=() x=f p=1
+		leave/return p=1
+		block p=1
+		--
+		type Num
+		type Pair 0:Num
+		typed a:Pair f:Num
+	"
+	let said = owners_told(valued)
+	assert(said == "0 how=re; 1 how=re own=no")
+	let said = owners_told(valued + "\ncalled 1")
+	assert(said == "row 2: `a` changes or ends here, and the value of row 1 still looks into it")
+}
+
+test "owner check: a view of a number that was read" {
+	let said = owner_said("
+		given a plain
+		use x=a how=re
+		call fn=itself p=1 own=no
+		leave/return p=1
+		block p=1
+		--
+	")
+	assert(said == "row 1: the view in the place of row 0 looks into what row 1 changed")
 }

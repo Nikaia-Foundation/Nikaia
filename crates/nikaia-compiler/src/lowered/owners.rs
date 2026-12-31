@@ -431,6 +431,7 @@ pub(crate) fn owners_values<__S0: nikaia_std::hash::Seed>(flow: &OwnersFlow, bod
     }
     for n in flow.rows.iter() {
         let n = *n;
+        if owners_meant(&body, n).is_some() { continue; }
         let kind = body.rows.row(n)?.kind;
         let of = match flow.kinds.get(&flow.own(n)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         match kind {

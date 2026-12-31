@@ -574,7 +574,7 @@ impl RowsRun {
 		let whole = self.held(n, self.real(n, spot)) ?? throw RowsStuck::NoSuchPart { row: n }
 		let called = rows_call(callee, [self.seen(n, whole), self.seen(n, at)])
 		if called.stops != null { return RowReached::Out(RowWay::Stop(called.stops ?? "")) }
-		let place = -1 - n
+		let place = -1 ^ n
 		self.places.insert(place, called.value)
 		return RowReached::Spot(RowSpot { place: place, steps: [] })
 	}

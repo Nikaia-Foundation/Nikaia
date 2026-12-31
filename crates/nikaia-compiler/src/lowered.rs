@@ -4787,7 +4787,7 @@ pub mod order {
 }
 pub mod owner_check {
     #[allow(unused_imports)]
-    pub use super::{OwnerLine, OwnerRefused, OwnerWhy, owner_check};
+    pub use super::{OwnerLine, OwnerRefused, OwnerWhy, OwnerGiven, owner_check};
 }
 pub mod owner_check_tests {}
 pub mod owner_parts {
@@ -5325,4 +5325,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4d7f105994bbf0e908de02a36ffb4a20be9c9207cc63d8f58bfb6047bb655c50";
+pub const LOWERED_DIGEST: &str = "275988f6bd3b7a45d4591e4f1b7c535d87dcef0058382d279a6381af69e8ae6f";

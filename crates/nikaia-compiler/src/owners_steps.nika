@@ -12,8 +12,8 @@ use std::collections
 pub struct OwnersAsked {
 	/// The block of the function.
 	pub root: i64,
-	/// Its parameters, and whether each has a value of its own.
-	pub given: Vec[(i64, bool)],
+	/// Its parameters, and what each is.
+	pub given: Vec[(i64, OwnersArgument)],
 	/// What the ledger says of each callee.
 	pub lines: collections::BTreeMap[i64, OwnersLine],
 	/// The type of a place; that of a value without a name by `-1 ^ row`.
@@ -26,9 +26,10 @@ pub struct OwnersAsked {
 	pub called: collections::BTreeMap[i64, OwnersLine],
 }
 
-/// What a lambda gets as an argument.
+/// What a function or a lambda gets as an argument.
 pub enum OwnersArgument {
-	/// Neither of the two, as a number is.
+	/// Neither of the two and with no view in it, as a number is or a record of
+	/// numbers.
 	Plain,
 	/// A view, or something the caller keeps.
 	View,
@@ -42,6 +43,8 @@ pub struct OwnersLine {
 	pub keeps: Vec[i64],
 	/// The arguments its result looks into.
 	pub borrows: Vec[i64],
+	/// Whether its result is a view itself, and not a value that has one in it.
+	pub views: bool,
 	/// The lambdas it calls at most once (Part I, *A Lambda That Runs at Most
 	/// Once*).
 	pub once: Vec[i64],
@@ -117,7 +120,7 @@ impl Error for OwnersRefused {
 			}
 			OwnersRefused::Kept { row, place } => {
 				f"row {row}: the lambda is kept, and changes place {place}"
-			}
+			},
 		}
 	}
 }
@@ -176,11 +179,14 @@ pub struct OwnersKind {
 	pub looks: Vec[i64],
 	/// Of a task: whether what it gives is a value of its own.
 	pub gives: bool,
+	/// Whether it may be more than a view: a look at it is then a view of the
+	/// place, and not only of what it looks into.
+	pub solid: bool,
 }
 
-/// A place that holds nothing yet, or a number.
+/// A place that holds nothing yet.
 fn owners_nothing() -> OwnersKind {
-	return OwnersKind { own: false, tasks: [], looks: [], gives: false }
+	return OwnersKind { own: false, tasks: [], looks: [], gives: false, solid: false }
 }
 
 /// The step of a path into the variant `name`: its name's number with the sign
@@ -198,6 +204,8 @@ impl OwnersKind {
 			self.tasks.push(row)
 			more = true
 		}
+		if other.solid && !self.solid { more = true }
+		self.solid = self.solid || other.solid
 		self.own = self.own || other.own
 		self.gives = self.gives || other.gives
 		return self.look(other.looks) || more
@@ -287,6 +295,8 @@ enum OwnersWant {
 	/// The value is not used.
 	Nothing,
 	Read,
+	/// The result of the call looks into it.
+	Into,
 	/// It is kept: put into a place, a value or a result.
 	Own,
 	Change,
@@ -300,6 +310,8 @@ pub struct OwnersFlow {
 	/// without one stands under `-1 ^ row`, as in the cells.
 	pub kinds: collections::BTreeMap[i64, OwnersKind],
 	pub looked: Vec[i64],
+	/// The calls with a lambda that leaves views of what the call gets.
+	bringing: Vec[i64],
 	pub hows: collections::BTreeMap[i64, RowHow],
 	pub steps: Vec[OwnersStep],
 	pub spots: Vec[OwnersSpot],
@@ -342,6 +354,7 @@ pub fn owners_flow(body: ref RowsBody, asked: ref OwnersAsked) -> OwnersFlow thr
 	let mut flow = OwnersFlow {
 		kinds: collections::BTreeMap(),
 		looked: [],
+		bringing: [],
 		hows: collections::BTreeMap(),
 		steps: [],
 		spots: [],
@@ -365,14 +378,20 @@ pub fn owners_flow(body: ref RowsBody, asked: ref OwnersAsked) -> OwnersFlow thr
 }
 
 impl OwnersFlow {
-	/// Forgets what the places hold: `looked` says more than before.
+	/// Forgets what the places hold: `looked` or `bringing` says more than before.
 	pub fn fresh(mut self, asked: ref OwnersAsked) {
 		self.kinds = collections::BTreeMap()
 		self.codes = []
-		for (place, own) in asked.given {
+		for (place, what) in asked.given {
 			let mut kind = owners_nothing()
-			kind.own = own
-			if !own { kind.looks.push(place) }
+			match what {
+				OwnersArgument::Plain => kind.solid = true
+				OwnersArgument::Own => {
+					kind.own = true
+					kind.solid = true
+				}
+				OwnersArgument::View => kind.looks.push(place)
+			}
 			self.kinds.insert(place, kind)
 		}
 	}
@@ -380,6 +399,13 @@ impl OwnersFlow {
 	/// Where the parts of row `n` belong.
 	fn below(mut self, body: ref RowsBody, n: i64) throws {
 		self.rows.push(n)
+		let meant = owners_meant(body, n)
+		if meant != null {
+			// What is written below `n` does not run.
+			self.parents.insert(meant, n)
+			self.below(body, meant)
+			return
+		}
 		for part in body.rows.parts(n) {
 			self.parents.insert(part, n)
 			self.below(body, part)
@@ -419,7 +445,9 @@ impl OwnersFlow {
 			for into in code.given {
 				if !kind.looks.contains(into) { continue }
 				kind.looks.retain(fn(one) { one != into })
-				if code.brings.contains((place, into)) || at < 0 || at >= self.codes.len() { continue }
+				if code.brings.contains((place, into)) || at < 0 || at >= self.codes.len() {
+					continue
+				}
 				self.codes[at].brings.push((place, into))
 				self.more = true
 			}
@@ -475,7 +503,9 @@ impl OwnersFlow {
 
 	/// The number of a spot; the same spot has one.
 	pub fn spot(mut self, place: i64, path: Vec[i64]) -> i64 {
-		let known = self.spots.iter().position(fn(spot) { spot.place == place && spot.path == path })
+		let known = self.spots.iter().position(fn(spot) {
+			spot.place == place && spot.path == path
+		})
 		if known != null { return known }
 		let next = self.spots.len()
 		self.spots.push(OwnersSpot { place: place, path: path })
@@ -544,12 +574,13 @@ impl OwnersFlow {
 		self.more = false
 		self.short = null
 		self.put(self.step(asked.root))
-		for (place, own) in asked.given {
+		for (place, what) in asked.given {
 			// Each parameter is written by a step of its own before the first row.
 			let mut step = self.step(asked.root)
 			step.sets = self.spot(place, [])
 			self.put(step)
-			if own { self.homes.insert(place, asked.root) }
+			// What the caller keeps does not end here.
+			if what != OwnersArgument::View { self.homes.insert(place, asked.root) }
 		}
 		self.row(body, asked, asked.root, OwnersWant::Nothing)
 		return self.more
@@ -557,8 +588,10 @@ impl OwnersFlow {
 
 	/// **Row `n`, by its kind.** What is open behind it is the way on.
 	fn row(mut self, body: ref RowsBody, asked: ref OwnersAsked, n: i64, want: OwnersWant) throws {
-		if body.cells.read_as.at(n) != null || body.cells.built.at(n) != null {
-			throw OwnersRefused::Unbuilt { row: n, what: "a row that is read as others" }
+		let meant = owners_meant(body, n)
+		if meant != null {
+			self.stands_in(body, asked, n, meant, want)
+			return
 		}
 		match body.rows.row(n).kind {
 			RowKind::Make => self.make(body, asked, n)
@@ -574,12 +607,32 @@ impl OwnersFlow {
 		}
 	}
 
+	/// The rows of `meant` run in the place of row `n`, and what they give is
+	/// its value.
+	fn stands_in(
+		mut self,
+		body: ref RowsBody,
+		asked: ref OwnersAsked,
+		n: i64,
+		meant: i64,
+		want: OwnersWant,
+	) throws {
+		self.row(body, asked, meant, want)
+		let kind = self.kinds.get(self.own(meant))?.clone() ?? return
+		let mut step = self.step(n)
+		self.uses(step, meant)
+		self.put(step)
+		self.gives(n, kind)
+	}
+
 	/// **make**: the value owns where a part of it does; it looks into what its
 	/// parts look into.
 	fn make(mut self, body: ref RowsBody, asked: ref OwnersAsked, n: i64) throws {
 		let row = body.rows.row(n)
 		let parts = body.rows.parts(n)
 		let mut kind = owners_nothing()
+		// What is not there is no value one could look at.
+		kind.solid = row.form != RowForm::Null
 		match row.form {
 			RowForm::Plain => kind.own = parts.is_empty()
 			RowForm::Text | RowForm::Caught => kind.own = true
@@ -605,17 +658,30 @@ impl OwnersFlow {
 	/// The argument of a lambda that row `n` gives a name: what it gives.
 	fn argument(mut self, body: ref RowsBody, asked: ref OwnersAsked, n: i64) -> OwnersKind throws {
 		let named = owners_place(body, self.parents.get(n) ?? n)
-		let place = named ?? throw OwnersRefused::Unbuilt { row: n, what: "an argument without a name" }
+		let place = named
+			?? throw OwnersRefused::Unbuilt { row: n, what: "an argument without a name" }
 		let mut kind = owners_nothing()
 		let one = asked.argued.get(n) ?? throw OwnersRefused::NoType { row: n }
 		match one {
-			OwnersArgument::Plain => {}
-			OwnersArgument::Own => kind.own = true
+			OwnersArgument::Plain => kind.solid = true
+			OwnersArgument::Own => {
+				kind.own = true
+				kind.solid = true
+			}
 			OwnersArgument::View => {
 				// As a parameter that is a view, it looks into what its name stands for.
 				let at = self.within.last() ?? -1
 				if at >= 0 && at < self.codes.len() { self.codes[at].given.push(place) }
-				self.grow(place, OwnersKind { own: false, tasks: [], looks: [place], gives: false })
+				self.grow(
+					place,
+					OwnersKind {
+						own: false,
+						tasks: [],
+						looks: [place],
+						gives: false,
+						solid: false,
+					},
+				)
 			}
 		}
 		return kind
@@ -724,13 +790,22 @@ impl OwnersFlow {
 		let code = self.codes.get(at)?.clone() ?? return
 		let (held, _) = body.cells.filled_in.at(n) ?? return
 		let mut made = owners_nothing()
+		made.solid = true
 		let mut step = self.step(n)
 		for part in body.rows.parts(held) {
 			let place = owners_place(body, part) ?? continue
 			let from = self.kind(place)
-			if !from.tasks.is_empty() { throw OwnersRefused::Unbuilt { row: part, what: "a task in a lambda" } }
+			if !from.tasks.is_empty() {
+				throw OwnersRefused::Unbuilt { row: part, what: "a task in a lambda" }
+			}
 			let looks = self.looks_at(part, place)
-			let mut kind = OwnersKind { own: false, tasks: [], looks: looks.clone(), gives: false }
+			let mut kind = OwnersKind {
+				own: false,
+				tasks: [],
+				looks: looks.clone(),
+				gives: false,
+				solid: false,
+			}
 			let mut how = RowHow::Look
 			let gone = code.once && moved.contains(place)
 			if gone {
@@ -741,7 +816,9 @@ impl OwnersFlow {
 				kind.look([place])
 				if at >= 0 && at < self.codes.len() { self.codes[at].changes.push(place) }
 			} else if !from.own {
-				if looks.is_empty() { how = RowHow::Copy }
+				if looks.is_empty() || (from.solid && !runs) {
+					how = RowHow::Copy
+				} else if from.solid { kind.look([place]) }
 			} else if runs {
 				kind.look([place])
 			} else {
@@ -750,7 +827,8 @@ impl OwnersFlow {
 			// The next run would change it under the one that has the result, or it
 			// is gone with the lambda.
 			let given = code.gives.contains(place)
-			if given && (how == RowHow::Move || (how == RowHow::Change && !code.once)) {
+			let copied = how == RowHow::Copy && from.solid
+			if given && (copied || how == RowHow::Move || (how == RowHow::Change && !code.once)) {
 				self.ends_early(n, place, self.own(n))
 			}
 			self.hows.insert(part, how)
@@ -775,7 +853,7 @@ impl OwnersFlow {
 	/// declared function or a type.
 	fn reach(mut self, body: ref RowsBody, asked: ref OwnersAsked, n: i64) -> OwnersSpot? throws {
 		let row = body.rows.row(n)
-		if row.kind != RowKind::Use {
+		if row.kind != RowKind::Use || owners_meant(body, n) != null {
 			self.row(body, asked, n, OwnersWant::Own)
 			self.reached.push(self.own(n))
 			return OwnersSpot { place: self.own(n), path: [] }
@@ -815,7 +893,8 @@ impl OwnersFlow {
 		for step in spot.path {
 			let now = asked.types.get(of) ?? return null
 			if step < -1 {
-				let variant = now.variants.iter().find(fn(one) { owners_variant(one.name) == step }) ?? return null
+				let variant = now.variants.iter().find(fn(one) { owners_variant(one.name) == step })
+					?? return null
 				fields = variant.fields.clone()
 				continue
 			}
@@ -837,7 +916,8 @@ impl OwnersFlow {
 		let of = self.type_at(asked, spot) ?? return []
 		let last = spot.path.last() ?? 0
 		if last < -1 {
-			let one = of.variants.iter().find(fn(variant) { owners_variant(variant.name) == last }) ?? return []
+			let one = of.variants.iter().find(fn(variant) { owners_variant(variant.name) == last })
+				?? return []
 			return one.fields.iter().map(fn(field) { field.0 }).collect()
 		}
 		let mut parts: Vec[i64] = []
@@ -878,12 +958,25 @@ impl OwnersFlow {
 			// The place is reserved from here: what changes it before the call
 			// would change it under the row that has it.
 			self.hows.insert(n, RowHow::Change)
-			self.gives(n, OwnersKind { own: false, tasks: [], looks: [spot.place], gives: false })
+			self.gives(
+				n,
+				OwnersKind {
+					own: false,
+					tasks: [],
+					looks: [spot.place],
+					gives: false,
+					solid: false,
+				},
+			)
 			return
 		}
 		let of = self.type_at(asked, spot)
 		let owns = if whole { from.own } else { from.own && (of?.owns ?? true) }
-		let plain = !owns && from.looks.is_empty()
+		// What has nothing of its own is copied, a view too: a look at the place
+		// would be a view of that one. A parameter that is a view stands for what
+		// it looks into.
+		let into = want == OwnersWant::Into && (from.solid || !whole)
+		let plain = !owns && !into && !from.looks.contains(spot.place)
 		let mut how = RowHow::Look
 		if plain && (whole || of != null) {
 			how = if want == OwnersWant::Own { RowHow::Copy } else { RowHow::Read }
@@ -893,20 +986,23 @@ impl OwnersFlow {
 				how = RowHow::Move
 			} else {
 				// A name looks at a part that has to stay where it is.
-				if !owners_looks(self, body, n) { throw OwnersRefused::NoPart { row: n, place: spot.place } }
+				if !owners_looks(self, body, n) {
+					throw OwnersRefused::NoPart { row: n, place: spot.place }
+				}
 				self.fresh(asked)
 				self.more = true
 			}
 		}
 		self.hows.insert(n, how)
 		let mut kind = owners_nothing()
-		if how == RowHow::Move || how == RowHow::Look { kind.looks = from.looks.clone() }
+		kind.looks = from.looks.clone()
 		if how == RowHow::Move {
 			kind.own = true
 			if whole { kind.tasks = from.tasks.clone() }
 			kind.gives = whole && from.gives
 		}
-		if how == RowHow::Look && from.own { kind.look([spot.place]) }
+		if how == RowHow::Look && from.solid { kind.look([spot.place]) }
+		kind.solid = from.solid && how != RowHow::Look
 		// Until the arm is taken, the value of a pattern's name is still where the
 		// pattern found it.
 		for (taken, row) in self.taking {
@@ -917,7 +1013,9 @@ impl OwnersFlow {
 		let mut step = self.step(n)
 		step.sees.push(seen)
 		if how == RowHow::Move {
-			if self.waits(body, n) { self.taking.push((seen, n)) } else { step.moves.push((seen, n)) }
+			if self.waits(body, n) { self.taking.push((seen, n)) } else {
+				step.moves.push((seen, n))
+			}
 		}
 		self.put(step)
 		self.gives(n, kind)
@@ -968,16 +1066,21 @@ impl OwnersFlow {
 			target = self.reach(body, asked, first)
 			self.hows.insert(first, RowHow::Change)
 		}
-		let spot = target ?? throw OwnersRefused::Unbuilt { row: n, what: "a target without a place" }
+		let spot = target
+			?? throw OwnersRefused::Unbuilt { row: n, what: "a target without a place" }
 		self.row(body, asked, last, want)
 		let kind = self.kind(self.own(last))
 		if !more || !spot.path.is_empty() {
-			if spot.path.is_empty() { self.grow(spot.place, kind) } else { self.takes(spot.place, kind) }
+			if spot.path.is_empty() { self.grow(spot.place, kind) } else {
+				self.takes(spot.place, kind)
+			}
 		}
 		if parts.len() > 1 {
 			// Which variant it is now, no test says any more.
 			let place = spot.place
-			self.known = self.known.iter().filter(fn(one) { (self.spots.get(one.0)?.place ?? place) != place }).cloned().collect()
+			self.known = self.known.iter().filter(fn(one) {
+				(self.spots.get(one.0)?.place ?? place) != place
+			}).cloned().collect()
 		}
 		let written = self.spot(spot.place, spot.path.clone())
 		let mut step = self.step(n)
@@ -989,7 +1092,16 @@ impl OwnersFlow {
 
 	/// The value in `place` changes and has the value `kind` in it now.
 	fn takes(mut self, place: i64, kind: ref OwnersKind) {
-		self.grow(place, OwnersKind { own: false, tasks: [], looks: kind.looks.clone(), gives: false })
+		self.grow(
+			place,
+			OwnersKind {
+				own: false,
+				tasks: [],
+				looks: kind.looks.clone(),
+				gives: false,
+				solid: false,
+			},
+		)
 	}
 
 	/// **call** and **start**: the line of the callee says what happens to each
@@ -1006,7 +1118,10 @@ impl OwnersFlow {
 			null => null
 		} ?? throw OwnersRefused::Unbuilt { row: n, what: "what a call without a line does" }
 		if starts && (!line.changes.is_empty() || !line.borrows.is_empty()) {
-			throw OwnersRefused::Unbuilt { row: n, what: "what a task changes or hands back a view of" }
+			throw OwnersRefused::Unbuilt {
+				row: n,
+				what: "what a task changes or hands back a view of",
+			}
 		}
 		let mut parts = body.rows.parts(n)
 		let place = if valued { owners_place(body, n) } else { null }
@@ -1026,7 +1141,9 @@ impl OwnersFlow {
 		for (i, part) in parts.iter().enumerate() {
 			let keeps = line.keeps.contains(i)
 			if owners_code(body, part) {
-				if starts { throw OwnersRefused::Unbuilt { row: part, what: "a lambda that a task gets" } }
+				if starts {
+					throw OwnersRefused::Unbuilt { row: part, what: "a lambda that a task gets" }
+				}
 				self.code(body, asked, part, !keeps, line.once.contains(i))
 				continue
 			}
@@ -1034,6 +1151,9 @@ impl OwnersFlow {
 				OwnersWant::Change
 			} else if keeps {
 				OwnersWant::Own
+			} else if line.borrows.contains(i) || self.bringing.contains(n) {
+				// A view of a copy would be gone behind the call.
+				OwnersWant::Into
 			} else {
 				OwnersWant::Read
 			}
@@ -1046,7 +1166,13 @@ impl OwnersFlow {
 		}
 		let mut step = self.step(n)
 		for part in body.rows.parts(n) { self.uses(step, part) }
-		let mut kind = OwnersKind { own: line.owns, tasks: [], looks: [], gives: false }
+		let mut kind = OwnersKind {
+			own: line.owns,
+			tasks: [],
+			looks: [],
+			gives: false,
+			solid: !line.views,
+		}
 		if place != null {
 			// It is reached last.
 			let mut from = self.kind(place)
@@ -1060,14 +1186,16 @@ impl OwnersFlow {
 		// that the value and its arguments do.
 		let of = value
 		if of != null { kind.look(of.looks) }
-		if called != null { self.brought(n, called, parts, step) }
+		if called != null { self.brought(asked, n, called, parts, step) }
 		for (i, part) in parts.iter().enumerate() {
 			let given = self.kind(self.own(part))
 			if starts || valued { kind.look(given.looks) }
-			self.brought(n, part, parts, step)
+			self.brought(asked, n, part, parts, step)
 			if of != null && line.changes.contains(i) {
 				for into in given.looks {
-					if of.looks.contains(into) { throw OwnersRefused::StillSeen { row: n, place: into, by: self.own(n) } }
+					if of.looks.contains(into) {
+						throw OwnersRefused::StillSeen { row: n, place: into, by: self.own(n) }
+					}
 				}
 			}
 			if line.changes.contains(i) {
@@ -1078,16 +1206,21 @@ impl OwnersFlow {
 						let kept = self.kind(self.own(parts.get(keep) ?? continue))
 						// The caller of the lambda does not know that one of its arguments
 						// looks into another.
-						let known = !self.codes_at(n).iter().any(fn(code) { code.given.contains(place) })
+						let known = !self.codes_at(n).iter().any(fn(code) {
+							code.given.contains(place)
+						})
 						if !known && kept.looks.iter().any(fn(into) { into != place }) {
-							throw OwnersRefused::Unbuilt { row: n, what: "what a lambda puts into its argument" }
+							throw OwnersRefused::Unbuilt {
+								row: n,
+								what: "what a lambda puts into its argument",
+							}
 						}
 						self.takes(place, kept)
 					}
 				}
 			}
 			if line.borrows.contains(i) {
-				if given.own { self.ends_early(n, -1 ^ part, -1 ^ n) }
+				if given.solid { self.ends_early(n, -1 ^ part, -1 ^ n) }
 				kind.look(given.looks)
 			}
 		}
@@ -1095,19 +1228,22 @@ impl OwnersFlow {
 		if starts {
 			kind.gives = line.owns
 			kind.own = true
+			kind.solid = true
 			kind.tasks = [n]
 		}
 		if body.cells.fails.at(n)?.0 ?? false { self.fails(n) }
 		let found = body.cells.conversion.at(n)
 		if found != null {
 			let (callee, _) = found
-			let to = asked.lines.get(callee) ?? throw OwnersRefused::Unbuilt { row: n, what: "what a conversion does" }
-			if !to.borrows.is_empty() && kind.own { self.ends_early(n, -1 ^ n, -1 ^ n) }
+			let to = asked.lines.get(callee)
+				?? throw OwnersRefused::Unbuilt { row: n, what: "what a conversion does" }
+			if !to.borrows.is_empty() && kind.solid { self.ends_early(n, -1 ^ n, -1 ^ n) }
 			kind = OwnersKind {
 				own: to.owns,
 				tasks: [],
 				looks: if to.borrows.is_empty() { [] } else { kind.looks.clone() },
 				gives: false,
+				solid: !to.views,
 			}
 		}
 		self.gives(n, kind)
@@ -1120,7 +1256,14 @@ impl OwnersFlow {
 
 	/// What the lambda `part` does in the call `n` to the places around it: it
 	/// changes them, and they may look into what `n` has.
-	fn brought(mut self, n: i64, part: i64, parts: ref Vec[i64], mut step: ref OwnersStep) throws {
+	fn brought(
+		mut self,
+		asked: ref OwnersAsked,
+		n: i64,
+		part: i64,
+		parts: ref Vec[i64],
+		mut step: ref OwnersStep,
+	) throws {
 		let code = self.codes.iter().find(fn(one) { one.row == part })?.clone() ?? return
 		for place in code.changes { step.changes.push(self.spot(place, [])) }
 		for (place, _) in code.brings {
@@ -1128,9 +1271,14 @@ impl OwnersFlow {
 				if other == part { continue }
 				let from = self.kind(self.own(other))
 				// A value made for this call is gone behind it.
-				if from.own { self.ends_early(n, self.own(other), place) }
+				if from.solid { self.ends_early(n, self.own(other), place) }
 				self.takes(place, from)
 			}
+		}
+		if !code.brings.is_empty() && !self.bringing.contains(n) {
+			self.bringing.push(n)
+			self.fresh(asked)
+			self.more = true
 		}
 	}
 
@@ -1144,7 +1292,7 @@ impl OwnersFlow {
 		self.put(step)
 		if body.cells.fails.at(n)?.0 ?? false { self.fails(n) }
 		let gives = self.kind(self.own(part)).gives
-		self.gives(n, OwnersKind { own: gives, tasks: [], looks: [], gives: false })
+		self.gives(n, OwnersKind { own: gives, tasks: [], looks: [], gives: false, solid: true })
 	}
 
 	/// The way on where row `n` fails, beside the one where it does not.
@@ -1213,7 +1361,9 @@ impl OwnersFlow {
 		let mut step = self.step(n)
 		step.ends = OwnersEnds::Out(around.row)
 		let at = self.put(step)
-		if row.form == RowForm::Continue { self.goes_on(at, around.head) } else { self.goes_out(to, at) }
+		if row.form == RowForm::Continue { self.goes_on(at, around.head) } else {
+			self.goes_out(to, at)
+		}
 		self.open = []
 	}
 
@@ -1237,7 +1387,14 @@ impl OwnersFlow {
 		if body.rows.row(n).form == RowForm::Failure {
 			let tried = parts.get(0) ?? return
 			let instead = parts.get(1) ?? return
-			self.around.push(OwnersAround { row: tried, catches: true, code: false, label: null, head: -1, out: [] })
+			self.around.push(OwnersAround {
+				row: tried,
+				catches: true,
+				code: false,
+				label: null,
+				head: -1,
+				out: [],
+			})
 			self.row(body, asked, tried, OwnersWant::Nothing)
 			let caught = self.around.pop() ?? return
 			behind.extend(self.open.clone())
@@ -1314,7 +1471,7 @@ impl OwnersFlow {
 			let mut no: Vec[i64] = []
 			let mut set: Vec[i64] = []
 			for part in parts {
-				if body.rows.row(part).kind == RowKind::Set {
+				if body.rows.row(part).kind == RowKind::Set && owners_meant(body, part) == null {
 					let outer = self.statement()
 					self.set(body, asked, part)
 					self.close(body, part, outer)
@@ -1362,6 +1519,7 @@ impl OwnersFlow {
 
 	/// What the test `n` says of a spot where it says yes.
 	fn learn(mut self, body: ref RowsBody, asked: ref OwnersAsked, n: i64) throws {
+		let n = owners_runs_as(body, n)
 		if body.rows.row(n).kind != RowKind::Call { return }
 		let (callee, _) = body.cells.callee.at(n) ?? return
 		let parts = body.rows.parts(n)
@@ -1376,7 +1534,7 @@ impl OwnersFlow {
 	/// The spot of a `use` that has no steps before it, by names alone.
 	fn named(mut self, body: ref RowsBody, n: i64) -> OwnersSpot? throws {
 		let row = body.rows.row(n)
-		if row.kind != RowKind::Use { return null }
+		if row.kind != RowKind::Use || owners_meant(body, n) != null { return null }
 		let parts = body.rows.parts(n)
 		if parts.is_empty() {
 			return match body.cells.name.at(n) {
@@ -1401,7 +1559,14 @@ impl OwnersFlow {
 		let head = self.put(self.step(n))
 		self.heads.push((n, head))
 		let label = body.rows.row(n).text
-		self.around.push(OwnersAround { row: n, catches: false, code: false, label: label, head: head, out: [] })
+		self.around.push(OwnersAround {
+			row: n,
+			catches: false,
+			code: false,
+			label: label,
+			head: head,
+			out: [],
+		})
 		self.row(body, asked, body.rows.parts(n).first() ?? return, OwnersWant::Nothing)
 		for before in self.open.clone() { self.goes_on(before, head) }
 		let around = self.around.pop() ?? return
@@ -1417,7 +1582,8 @@ impl OwnersFlow {
 		return outer
 	}
 
-	/// Ends the statement `n`, and with it those values.
+	/// Ends the statement `n`, and with it those values. Where other rows stand
+	/// for `n`, they end with the last of these.
 	fn close(mut self, body: ref RowsBody, n: i64, outer: Vec[i64]) throws {
 		let reached = self.reached.clone()
 		self.reached = outer
@@ -1429,11 +1595,12 @@ impl OwnersFlow {
 			(RowMeans::Place(place), _) => self.kind(place).looks
 			else => []
 		}
+		let last = owners_runs_as(body, n)
 		for place in reached {
 			let stays = named.contains(place)
-			self.homes.insert(place, if stays { self.parents.get(n) ?? n } else { n })
+			self.homes.insert(place, if stays { self.parents.get(n) ?? n } else { last })
 		}
-		let mut step = self.step(n)
+		let mut step = self.step(last)
 		step.ends = OwnersEnds::Home
 		self.put(step)
 	}
@@ -1445,7 +1612,9 @@ impl OwnersFlow {
 			self.row(body, asked, part, OwnersWant::Nothing)
 			self.close(body, part, outer)
 			let place = self.own(part)
-			if !self.kind(place).tasks.is_empty() { throw OwnersRefused::NotWaited { row: part, place: -1 ^ part } }
+			if !self.kind(place).tasks.is_empty() {
+				throw OwnersRefused::NotWaited { row: part, place: -1 ^ part }
+			}
 			let mut step = self.step(part)
 			step.drops.push(place)
 			self.put(step)
@@ -1464,6 +1633,20 @@ fn owners_place(body: RowsBody, n: i64) -> i64? {
 		RowMeans::Place(place) => place
 		RowMeans::Declared(_) => null
 	}
+}
+
+/// The last of the rows that run in the place of row `n`: what its name turned
+/// out to mean, or what came out at build time.
+fn owners_meant(body: ref RowsBody, n: i64) -> i64? {
+	let (meant, _) = body.cells.read_as.at(n) ?? body.cells.built.at(n) ?? return null
+	return meant
+}
+
+/// The row that runs where row `n` is written: itself, where no other does.
+fn owners_runs_as(body: ref RowsBody, n: i64) -> i64 {
+	let mut at = n
+	while true { at = owners_meant(body, at) ?? break }
+	return at
 }
 
 /// Whether row `n` is a lambda.

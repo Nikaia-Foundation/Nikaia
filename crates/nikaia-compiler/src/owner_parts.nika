@@ -233,7 +233,8 @@ fn owner_inside(path: ref Vec[i64], whole: ref Vec[i64]) -> bool {
 
 /// Whether `path` is `whole` or a part of it.
 fn owner_within(path: ref Vec[i64], whole: ref Vec[i64]) -> bool {
-	return whole.len() <= path.len() && whole.iter().zip(path.iter()).all(fn(pair) { pair.0 == pair.1 })
+	return whole.len() <= path.len()
+		&& whole.iter().zip(path.iter()).all(fn(pair) { pair.0 == pair.1 })
 }
 
 /// The part at `path` is gone, whatever was gone of it before.

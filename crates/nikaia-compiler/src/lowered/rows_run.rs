@@ -593,7 +593,7 @@ impl RowsRun {
         let whole = match self.held(n, &self.real(n, &spot)?)? { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(RowsStuck::NoSuchPart { row: n }, &"asked")) };
         let called = rows_call(callee, &vec![self.seen(n, whole)?, self.seen(n, at)?])?;
         if called.stops.is_some() { return Ok(RowReached::Out(RowWay::Stop(nikaia_std::index::or(called.stops, || "".into())))); }
-        let place = -1 - n;
+        let place = -1 ^ n;
         self.places.insert(place, called.value);
         Ok(RowReached::Spot(RowSpot { place, steps: vec![] }))
     }
