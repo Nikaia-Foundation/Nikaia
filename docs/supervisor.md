@@ -1132,7 +1132,8 @@ meanwhile.
   cheaper, or its cause filed; nobody raises `NIKAIA_TEST_TIME_LIMIT`, a
   workflow's `timeout-minutes`, `project_tests_time_limit` or any other limit
   to make it pass - not a builder, not QA, not the supervisor. A raise that
-  seems needed goes to the owner as a `decision` issue with its measurement.
+  seems needed goes to the owner as a question with its measurement
+  (*Decision rounds*).
   The supervisor checks every QA commit for such a change before it pushes
   it (7786ce8c raised the compiler shards to 900 s for `pre_push_generated`
   and was reverted; the test is #2901).
@@ -1143,7 +1144,8 @@ meanwhile.
   fixed in the code: whoever turned the gate red looks for an optimization
   that wins the figure back, anywhere in the compiler or the measured code,
   not only in the change that tipped it (owner, 2026-12-02). A raise that
-  seems needed goes to the owner as a `decision` issue with its measurement.
+  seems needed goes to the owner as a question with its measurement
+  (*Decision rounds*).
   The integrator may raise a baseline itself where it is sensible (owner,
   2026-12-19): the work grew with an intended feature (a lane's new solver
   code, not a slower path for the same work), no optimization in reach wins
