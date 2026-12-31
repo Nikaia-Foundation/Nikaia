@@ -8,7 +8,7 @@
 //     nikaia run scripts/drive.nika -- --land DIR
 //     nikaia run scripts/drive.nika -- --repair DIR
 //     nikaia run scripts/drive.nika -- --check DIR
-//     nikaia run scripts/drive.nika -- --check-branch BRANCH NAME
+//     nikaia run scripts/drive.nika -- --check-branch BRANCH NAME [--own]
 //     nikaia run scripts/drive.nika -- --package [--no-push] NAME [LANE[@checked]...]
 //     nikaia run scripts/drive.nika -- --integrate-package [--no-push] NAME
 //     nikaia run scripts/drive.nika -- --integrator [--max N]
@@ -9597,7 +9597,10 @@ fn drive_integ_pick(dir: String, commits: Vec[String]) -> bool throws {
 		if ok || !drive_in_git("CHERRY_PICK_HEAD") { break }
 		let sources = drive_generated_settle("CHERRY_PICK_HEAD")
 		if sources.len() > 0 && !drive_walk_settle(sources) { break }
-		ok = process::command("git", ["-c", "core.editor=true", "cherry-pick", "--continue"]).run().ok
+		ok = process::command(
+			"git",
+			["-c", "core.editor=true", "cherry-pick", "--continue"],
+		).run().ok
 	}
 	if ok {
 		fs::write(f"{dir}/picked", drive_here(), drive_package_rev("HEAD"))
@@ -9638,7 +9641,10 @@ fn drive_integ_tidy() throws {
 		).run().stdout.trim().clone()
 		let done = head != "" && head != base
 		let stem = drive_read(f"{dir}/ci").trim().clone()
-		if stem != "" && !done && !drive_ci_already(dir) && !fs::exists(f"{dir}/told", drive_here()) {
+		if stem != ""
+			&& !done
+			&& !drive_ci_already(dir)
+			&& !fs::exists(f"{dir}/told", drive_here()) {
 			// drive_ci_unmended says it.
 			continue
 		}
@@ -9653,7 +9659,9 @@ fn drive_integ_tidy() throws {
 			continue
 		}
 		if stem != "" && (done || drive_ci_already(dir)) {
-			let since = if done { drive_package_rev("refs/remotes/origin/develop") } else { base.clone() }
+			let since = if done { drive_package_rev("refs/remotes/origin/develop") } else {
+				base.clone()
+			}
 			drive_append(mended, f"{stem} {since}")
 			println(f"INTEGRATOR-CI {stem}: {if done { "develop holds the repair" } else { "develop holds the repair already" }}")
 		} else if !done && !fs::exists(f"{dir}/told", drive_here()) {
@@ -9892,7 +9900,10 @@ fn drive_integrating() -> bool throws {
 // attempt, url, commit), the id "" where it runs, there is none or GitHub gives
 // no answer. A cancelled one says nothing, and a pull request's branch may
 // have any name.
-fn drive_ci_ended(workflow: String, branch: String) -> (String, String, i64, String, String) throws {
+fn drive_ci_ended(
+	workflow: String,
+	branch: String,
+) -> (String, String, i64, String, String) throws {
 	let run = process::command(
 		"gh",
 		[
@@ -9980,7 +9991,9 @@ fn drive_ci_look(workflow: String, branch: String, stem: String) throws {
 		"git",
 		["fetch", "-q", "--no-write-fetch-head", "--refmap=", "origin", "refs/heads/develop"],
 	).run()
-	let (dir, why) = if head == "" { ("", "origin does not answer") } else { drive_integ_tree(head) }
+	let (dir, why) = if head == "" { ("", "origin does not answer") } else {
+		drive_integ_tree(head)
+	}
 	if why != "" {
 		println(f"INTEGRATOR-CI {stem} {short} is red, no worktree for the repair: {why}")
 		return
@@ -10337,13 +10350,15 @@ fn drive_check_repair(exe: String, dir: String, sha: String, what: String) throw
 // tests its lane (merged with develop, the short checks) and sets
 // `checked/<NAME>` when it is green, so stranded work gets the same mark by
 // the same code. A lane's own `queue/<NAME>` it takes only after 12 hours
-// without movement: before that the mark is its driver's. It pushes nothing
+// without movement: before that the mark is its driver's. `--own` is said by
+// the session that pushes `queue/<NAME>` itself and runs no driver: no driver
+// sets that mark, so there is nothing to wait for. It pushes nothing
 // else, the branch least of all. Waits for the check; called again it goes on
 // with one that runs, and with a mark whose push failed. The log is in
 // `target/check-branch/<NAME>/check.log`. Exit 0 when the branch is marked, 1
 // when it is red or does not merge with develop, 3 when no result was had (an
 // active lane, no room, another check, incomplete).
-fn drive_check_branch(branch: String, name: String) throws {
+fn drive_check_branch(branch: String, name: String, own: bool) throws {
 	drive_lane_name(name)
 	let from = f"refs/heads/{branch}"
 	if !process::is_operand(branch)
@@ -10402,7 +10417,7 @@ fn drive_check_branch(branch: String, name: String) throws {
 			println(f"CHECKED {name} {drive_short(marked)}: holds {branch} {drive_short(sha)} and develop already")
 			return
 		}
-	if branch == f"queue/{name}" {
+	if branch == f"queue/{name}" && !own {
 		let moved = text::parse_i64(process::command(
 			"git",
 			["log", "-1", "--format=%ct", sha.clone()],
@@ -10410,7 +10425,7 @@ fn drive_check_branch(branch: String, name: String) throws {
 			?? 0
 		let still = drive_now() - moved
 		if still < 43200 {
-			println(f"CHECK waits: {branch} moved {drive_waited(still)} ago, its mark is its driver's until it has been still for 12 h")
+			println(f"CHECK waits: {branch} moved {drive_waited(still)} ago, its mark is its driver's until it has been still for 12 h (a session without a driver: --own)")
 			process::exit(3)
 		}
 	}
@@ -15597,8 +15612,8 @@ fn main() throws {
 	}
 	// `--check-branch BRANCH NAME`: the collector's, a foreign branch tested
 	// and marked as a lane's work is.
-	if args.len() == 4 && args[1] == "--check-branch" {
-		drive_check_branch(args[2].clone(), args[3].clone())
+	if (args.len() == 4 || args.len() == 5 && args[4] == "--own") && args[1] == "--check-branch" {
+		drive_check_branch(args[2].clone(), args[3].clone(), args.len() == 5)
 		return
 	}
 	if args.len() == 2 && args[1] == "--queue-list" {

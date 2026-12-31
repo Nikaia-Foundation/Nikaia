@@ -32,26 +32,33 @@ exit 1, marked: checked-at/lost <checked collected <merge of more lost work> <de
 refused: lane is a lane (queue/lane); its mark is its driver's, take another name
 exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked/lost <merge of more lost work>, other refs as they were
 == an active lane
-CHECK waits: queue/lane moved 5 h ago, its mark is its driver's until it has been still for 12 h
+CHECK waits: queue/lane moved 5 h ago, its mark is its driver's until it has been still for 12 h (a session without a driver: --own)
 exit 3, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked/lost <merge of more lost work>, other refs as they were
+== a queue branch that just moved
+CHECK waits: queue/mine moved 0 min ago, its mark is its driver's until it has been still for 12 h (a session without a driver: --own)
+exit 3, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked/lost <merge of more lost work>, other refs as they were
+== the same, said by its own session
+CHECK <a session without a driver> started: queue/mine merged with develop, the short checks, target/check-branch/mine/check.log
+CHECKED mine <a session without a driver>: queue/mine <a session without a driver> merged with develop, the short checks green
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/mine <checked collected <a session without a driver> <develop moves>> checked/lost <merge of more lost work> checked/mine <a session without a driver>, other refs as they were
 == a lane still for 13 hours
 CHECK <a still lane> started: queue/still merged with develop, the short checks, target/check-branch/still/check.log
 CHECKED still <a still lane>: queue/still <a still lane> merged with develop, the short checks green
-exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/still <checked collected <a still lane> <develop moves>> checked/lost <merge of more lost work> checked/still <a still lane>, other refs as they were
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/mine <checked collected <a session without a driver> <develop moves>> checked-at/still <checked collected <a still lane> <develop moves>> checked/lost <merge of more lost work> checked/mine <a session without a driver> checked/still <a still lane>, other refs as they were
 == marked, but develop moved
 CHECK <a still lane> started: queue/still merged with develop, the short checks, target/check-branch/still/check.log
 CHECKED still <merge of a still lane>: queue/still <a still lane> merged with develop, the short checks green
-exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/still <merge of a still lane>, other refs as they were
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/mine <checked collected <a session without a driver> <develop moves>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/mine <a session without a driver> checked/still <merge of a still lane>, other refs as they were
 == a branch whose std is older than the script
 CHECK <old work> started: claude/old merged with develop, the short checks, target/check-branch/old/check.log
 CHECKED old <merge of old work>: claude/old <old work> merged with develop, the short checks green
-exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/mine <checked collected <a session without a driver> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/mine <a session without a driver> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
 == no such branch
 refused: claude/none not fetched: fatal: couldn't find remote ref refs/heads/claude/none
-exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
+exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/mine <checked collected <a session without a driver> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/mine <a session without a driver> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
 == no name
 refused: a/b is no lane name (letters, digits, ., - and _)
-exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
+exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/mine <checked collected <a session without a driver> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/mine <a session without a driver> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
 == another check runs
 CHECK waits: another check runs in this checkout
-exit 3, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
+exit 3, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/mine <checked collected <a session without a driver> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/mine <a session without a driver> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were

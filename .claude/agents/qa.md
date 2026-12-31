@@ -28,10 +28,10 @@ you too where this file says nothing else.
   changed only when the change was meant to alter that output, and the brief
   says so.
 * **Never raise a time limit** (owner, 2026-11-28; `docs/supervisor.md`,
-  *Driver, suite and QA*): a test or step past its limit is made cheaper;
+  *Limits and baselines*): a test or step past its limit is made cheaper;
   where that fails, stop and give its measurement: the owner decides.
 * **Never raise a baseline** (owner, 2026-11-30; `docs/supervisor.md`,
-  *Driver, suite and QA*): a figure of `benches/work.baseline` or
+  *Limits and baselines*): a figure of `benches/work.baseline` or
   `benches/perf.baseline` over its line is a regression, fixed in the code,
   never blessed or edited upward; where that fails, stop and give its
   measurement: the owner decides.
