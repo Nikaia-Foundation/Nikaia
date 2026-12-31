@@ -17,7 +17,7 @@ source = "24d519b69f78d5fc11bf0e673a56111ed87089fcc3f9556a0b5c90ab8a08f809"
 source = "8f1d3c067204a0f89424dfcad078c356859c17d177b3c7a7bdb92a8799d9d1d8"
 
 [units."src/main.nika"]
-source = "13401f223429f9b9fa51419c3dec16119a0b99efb40871e5d3e596b7c935d022"
+source = "aa6c7d0a0be29133af1f96cd28e7106568374a64d93b0f21e6dbd3b34cf56efe"
 
 [units."src/nest_beside.nika"]
 source = "910250a34f7ed8ecb7cfbfae03802ddcf6dc8c2359680b8ffc957a61cf69c333"
@@ -333,10 +333,6 @@ dependencies = [
 ]
 
 [[dependencies]]
-name = "kept-room"
-version = "0.1.0"
-
-[[dependencies]]
 name = "lasso"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -442,7 +438,6 @@ dependencies = [
  "host-io",
  "host-random",
  "joined-borrow",
- "kept-room",
  "libc",
  "low-bits",
  "memchr",

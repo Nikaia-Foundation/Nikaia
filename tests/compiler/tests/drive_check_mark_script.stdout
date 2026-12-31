@@ -1,0 +1,9 @@
+== an uncommitted script that does not compile
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <merge of issue 2>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 2>> checked/lane <merge of issue 2>
+== the script is changed while the check runs
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <merge of issue 2>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>
+uncommitted still: M scripts/drive.nika

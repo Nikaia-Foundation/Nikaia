@@ -2454,8 +2454,14 @@ pub fn project_drive_spliced(
 /// D24): each `mod X;` of the `[rust-library] root` declared with its file's
 /// absolute path, and `native` naming the crate, so the hand Rust that
 /// reaches the lowered items as `crate::native::...` (D23) still compiles.
+/// **Only where the Nikaia code can call it**, through the entries of
+/// `contracts/crate.contracts` (D25): a root that is for the Rust callers
+/// alone (`yaml`'s) names items no other crate declares.
 pub fn project_drive_hand_modules(root: ref fs::Path, file: ref ManifestFile) -> String {
 	let table = file.rust_library ?? return ""
+	if !project_tests_is_file(root.join("contracts").join("crate.contracts")) {
+		return ""
+	}
 	let hand = root.join(table.root ?? "")
 	let text = fs::read_to_string(hand, fs::Root::Anywhere) catch { return "" }
 	let from = hand.parent() ?? return ""
