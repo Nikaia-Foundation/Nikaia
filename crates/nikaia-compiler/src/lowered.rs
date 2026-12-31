@@ -3522,6 +3522,17 @@ mod rows_types_lowered {
 pub use rows_types_lowered::*;
 
 #[allow(unsafe_code)]
+mod rows_types_ops_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_types_ops.rs");
+}
+#[allow(unused_imports)]
+pub use rows_types_ops_lowered::*;
+
+#[allow(unsafe_code)]
 mod rust_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4956,6 +4967,10 @@ pub mod rows_types {
     #[allow(unused_imports)]
     pub use super::{TypedShape, TypedValue, TypedThings, TypeFault, TypeRefused, TypedBody, TypesTable, types_table, rows_type, types_name};
 }
+pub mod rows_types_ops {
+    #[allow(unused_imports)]
+    pub use super::{TypedOperator, OperatorFault};
+}
 pub mod rust {
     #[allow(unused_imports)]
     pub use super::{Part, Fun, Rec, Group, RustItem, Found, Called, Rust, file};
@@ -5177,6 +5192,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(rows_report_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_run_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_types_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_types_ops_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(specbook_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5232,4 +5248,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "507203576908e955b54fda46db6f7cdb278da9df1ad6f408077a16ff743c1134";
+pub const LOWERED_DIGEST: &str = "fc4d07a90340596dd74d1b9a590c65f2800f413eadd914db48b8ecc7599680ac";

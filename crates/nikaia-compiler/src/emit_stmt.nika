@@ -1314,7 +1314,7 @@ impl EmitState {
 				}
 				// An argument the callee only reads is filled where it stands:
 				// nothing that holds the result says its hasher.
-				let shape = host.seeds_shape(last.clone())
+				let shape = host.seeds_shape(last)
 				for (at, a) in args.iter().enumerate() {
 					let into: Vec[i64] = shape?.into_result?.clone() ?? [at]
 					if into.contains(at) {

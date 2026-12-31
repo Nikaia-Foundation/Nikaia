@@ -748,7 +748,7 @@ impl EmitState {
                 let parts: Vec<&str> = callee.split("::").collect::<Vec<_>>();
                 let last = match parts.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return };
                 if self.seeded_calls.contains_key(nikaia_std::index::as_text(&last)) { out.insert(node_key(func)); }
-                let shape = host.seeds_shape(&nikaia_std::block::Text::from(last.to_string()));
+                let shape = host.seeds_shape(last);
                 { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, a) = __nikaia_item; 
                     let into: Vec<i64> = nikaia_std::index::or(match shape.as_ref().map(|__nikaia_it| &__nikaia_it.into_result) {

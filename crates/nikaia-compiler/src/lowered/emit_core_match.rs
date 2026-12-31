@@ -1084,7 +1084,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
     pub(crate) fn emit_match_guard<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arm: &MatchArm, nests: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let texts = self.emit_match_texts_asked(world, walk, host, &arm.pattern, depth + 1, flow, scope)?;
+        let texts = self.emit_match_texts_asked(world, walk, host, &arm.pattern, depth, flow, scope)?;
         if nests == 0 && texts.is_empty() && arm.guard.is_none() { return Ok(()); }
         let key = node_key(&arm.body);
         let inside = arm.guard.is_some() && nests > 0 && self.facts.guards_inside_boxes.contains_key(&key);

@@ -147,7 +147,7 @@ impl EmitState {
 	) sync throws {
 		let (_, found) = self.nest_at(world, pattern, wanted, 0)
 		let nest = found ?? return
-		let texts = self.emit_match_texts_asked(world, walk, host, nest, depth + 1, flow, scope)
+		let texts = self.emit_match_texts_asked(world, walk, host, nest, depth, flow, scope)
 		if !texts.is_empty() {
 			out.push(f" if {texts}")
 		}

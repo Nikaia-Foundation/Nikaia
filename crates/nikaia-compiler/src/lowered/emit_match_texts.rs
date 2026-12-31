@@ -94,7 +94,7 @@ impl EmitState {
     pub(crate) fn emit_match_nest_texts<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, wanted: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let (_, found) = self.nest_at(world, pattern, wanted, 0);
         let nest = match found { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let texts = self.emit_match_texts_asked(world, walk, host, &nest, depth + 1, flow, scope)?;
+        let texts = self.emit_match_texts_asked(world, walk, host, &nest, depth, flow, scope)?;
         if !texts.is_empty() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = texts] 4 + nikaia_std::block::room(__nikaia_f0), " if {}", __nikaia_f0)); }
         Ok(())
     }
@@ -151,8 +151,8 @@ impl EmitState {
                     MatchPattern::Named { path: path.copy_owned(), args: match args {
                         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                         None => None,
-                    }, fields: fields.iter().zip(chosen.iter()).map(|__nikaia_tuple7668| {
-                        let (field, pat) = __nikaia_tuple7668;
+                    }, fields: fields.iter().zip(chosen.iter()).map(|__nikaia_tuple7664| {
+                        let (field, pat) = __nikaia_tuple7664;
                         PatternField { name: field.name, pat: pat.clone() }
                     }).collect::<Vec<_>>(), rest }
                 }).collect::<Vec<_>>()

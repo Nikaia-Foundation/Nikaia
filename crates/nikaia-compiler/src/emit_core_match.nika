@@ -2180,7 +2180,7 @@ impl EmitState {
 			walk,
 			host,
 			arm.pattern,
-			depth + 1,
+			depth,
 			flow,
 			scope,
 		)

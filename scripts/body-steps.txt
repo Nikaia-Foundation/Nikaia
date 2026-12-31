@@ -440,6 +440,7 @@ file rows_print.nika none -
 file rows_report.nika none -
 file rows_run.nika none -
 file rows_types.nika none -
+file rows_types_ops.nika none -
 file rust.nika none -
 file rustc_words.nika none -
 file sharing.nika tree 33
@@ -770,6 +771,7 @@ table narrated old
 table narrowed_reads old
 table narrowing_casts old
 table negations old
+table nested_texts 41
 table never_fn_values old
 table never_values old
 table null_calls old

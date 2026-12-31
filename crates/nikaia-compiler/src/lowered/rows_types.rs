@@ -6,11 +6,12 @@ pub struct TypedShape {
     pub takes: Vec<i64>,
     pub fields: Vec<(i64, i64)>,
     pub reads_as: Option<i64>,
+    pub operators: Vec<TypedOperator>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TypedShape {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.takes) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.reads_as)
+        nikaia_std::__nikaia_deep_size!(self.takes) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.reads_as) + nikaia_std::__nikaia_deep_size!(self.operators)
     }
 }
 
@@ -43,7 +44,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum TypeFault {
     Differ { wanted: i64, got: i64 },
     NotHeld { number: Integer, type_of: i64 },
@@ -54,15 +55,16 @@ pub enum TypeFault {
     NotSaid { type_of: i64 },
     NoSuchType { name: i64 },
     NoValue { name: i64 },
+    Operator { fault: OperatorFault },
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TypeFault {
     fn heap(&self) -> usize {
-        match self { Self::Differ { wanted, got } => nikaia_std::__nikaia_deep_size!(*wanted) + nikaia_std::__nikaia_deep_size!(*got), Self::NotHeld { number, type_of } => nikaia_std::__nikaia_deep_size!(*number) + nikaia_std::__nikaia_deep_size!(*type_of), Self::NoField { type_of, field } => nikaia_std::__nikaia_deep_size!(*type_of) + nikaia_std::__nikaia_deep_size!(*field), Self::Missing { type_of, field } => nikaia_std::__nikaia_deep_size!(*type_of) + nikaia_std::__nikaia_deep_size!(*field), Self::NoElements { type_of } => nikaia_std::__nikaia_deep_size!(*type_of), Self::NoIndex { type_of } => nikaia_std::__nikaia_deep_size!(*type_of), Self::NotSaid { type_of } => nikaia_std::__nikaia_deep_size!(*type_of), Self::NoSuchType { name } => nikaia_std::__nikaia_deep_size!(*name), Self::NoValue { name } => nikaia_std::__nikaia_deep_size!(*name) }
+        match self { Self::Differ { wanted, got } => nikaia_std::__nikaia_deep_size!(*wanted) + nikaia_std::__nikaia_deep_size!(*got), Self::NotHeld { number, type_of } => nikaia_std::__nikaia_deep_size!(*number) + nikaia_std::__nikaia_deep_size!(*type_of), Self::NoField { type_of, field } => nikaia_std::__nikaia_deep_size!(*type_of) + nikaia_std::__nikaia_deep_size!(*field), Self::Missing { type_of, field } => nikaia_std::__nikaia_deep_size!(*type_of) + nikaia_std::__nikaia_deep_size!(*field), Self::NoElements { type_of } => nikaia_std::__nikaia_deep_size!(*type_of), Self::NoIndex { type_of } => nikaia_std::__nikaia_deep_size!(*type_of), Self::NotSaid { type_of } => nikaia_std::__nikaia_deep_size!(*type_of), Self::NoSuchType { name } => nikaia_std::__nikaia_deep_size!(*name), Self::NoValue { name } => nikaia_std::__nikaia_deep_size!(*name), Self::Operator { fault } => nikaia_std::__nikaia_deep_size!(*fault) }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TypeRefused {
     pub row: i64,
     pub fault: TypeFault,
@@ -89,35 +91,42 @@ impl nikaia_std::block::DeepSize for TypedBody {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TypesTable {
     pub(crate) opens: Vec<Vec<(RowKind, RowForm)>>,
+    pub(crate) callees: Vec<Vec<(RowKind, RowForm)>>,
+    pub(crate) kinds: Vec<TypesCalls>,
     pub(crate) sections: Vec<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TypesTable {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.opens) + nikaia_std::__nikaia_deep_size!(self.sections)
+        nikaia_std::__nikaia_deep_size!(self.opens) + nikaia_std::__nikaia_deep_size!(self.callees) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.sections)
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn types_table() -> TypesTable {
-    let mut table = TypesTable { opens: vec![], sections: vec![] };
+    let mut table = TypesTable { opens: vec![], callees: vec![], kinds: vec![], sections: vec![] };
     for entry in constructs_of_a_body() {
         let mut found: Vec<(RowKind, RowForm)> = vec![];
+        let mut callees: Vec<(RowKind, RowForm)> = vec![];
         let mut section = String::new();
         match entry.says {
             ConstructSays::Later { ref rows, section: ref at, .. } => {
                 section = nikaia_std::block::Text::from(at.to_string());
-                types_rows(&mut found, rows);
+                types_rows(&mut found, rows, &RowCell::Type);
+                types_rows(&mut callees, rows, &RowCell::Callee);
             },
             ConstructSays::Rows { ref rows, section: ref at } => {
                 section = nikaia_std::block::Text::from(at.to_string());
-                types_rows(&mut found, rows);
+                types_rows(&mut found, rows, &RowCell::Type);
+                types_rows(&mut callees, rows, &RowCell::Callee);
             },
             ConstructSays::Step(_) => { },
             ConstructSays::Held { .. } => { },
         }
         table.opens.push(found);
+        table.callees.push(callees);
+        table.kinds.push(types_calls(&entry.construct));
         table.sections.push(section);
     }
     table
@@ -125,8 +134,7 @@ pub fn types_table() -> TypesTable {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn types_rows(found: &mut Vec<(RowKind, RowForm)>, rows: &[ConstructRow]) { for row in rows.iter() { if row.open.contains(&RowCell::Type) { found.push((row.kind, row.form)); } } }
+pub(crate) fn types_rows(found: &mut Vec<(RowKind, RowForm)>, rows: &[ConstructRow], cell: &RowCell) { for row in rows.iter() { if row.open.contains(&cell) { found.push((row.kind, row.form)); } } }
 
 impl TypesTable {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -135,34 +143,90 @@ impl TypesTable {
         let rows = match self.opens.get::<usize>(nikaia_std::count::of(row.construct as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rows.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |entry| { entry.0 == row.kind && entry.1 == row.form }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn asks_callee(&self, row: &Row) -> bool {
+        if row.kind == RowKind::Set && row.text.is_none() { return false; }
+        let rows = match self.callees.get::<usize>(nikaia_std::count::of(row.construct as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rows.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |entry| { entry.0 == row.kind && entry.1 == row.form }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn calls(&self, row: &Row) -> TypesCalls {
+        nikaia_std::index::or(match self.kinds.get::<usize>(nikaia_std::count::of(row.construct as i64)).copied() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || TypesCalls::Else)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum TypesWritten {
+    Whole,
+    Decimal,
+    Letter,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TypesWritten {
+    fn heap(&self) -> usize {
+        match self { Self::Whole => 0, Self::Decimal => 0, Self::Letter => 0 }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum TypesHow {
+    Written,
+    Counted,
+    Shifted,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TypesHow {
+    fn heap(&self) -> usize {
+        match self { Self::Written => 0, Self::Counted => 0, Self::Shifted => 0 }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct TypesNumber {
+    pub(crate) is: Integer,
+    pub(crate) row: i64,
+    pub(crate) how: TypesHow,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TypesNumber {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.is) + nikaia_std::__nikaia_deep_size!(self.row) + nikaia_std::__nikaia_deep_size!(self.how)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TypesNumbers {
-    pub(crate) decimal: bool,
+    pub(crate) written: TypesWritten,
     pub(crate) index: bool,
-    pub(crate) values: Vec<(Integer, i64)>,
+    pub(crate) values: Vec<TypesNumber>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TypesNumbers {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.decimal) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.values)
+        nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.values)
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum TypesAsk {
     Field(i64),
     Element(i64),
+    Operator(TypesOperator),
+    Cast,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TypesAsk {
     fn heap(&self) -> usize {
-        match self { Self::Field(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Element(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+        match self { Self::Field(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Element(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Operator(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Cast => 0 }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TypesLater {
     pub(crate) row: i64,
     pub(crate) of: i64,
@@ -178,7 +242,7 @@ impl nikaia_std::block::DeepSize for TypesLater {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct TypesWalk<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S1: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S2: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> {
+pub(crate) struct TypesWalk<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S1: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S2: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S3: nikaia_std::hash::Seed = nikaia_std::hash::Keyed, __S4: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> {
     pub(crate) places: Vec<i64>,
     pub(crate) of: collections::HashMap<i64, i64, __S0>,
     pub(crate) wanted: Vec<(i64, i64)>,
@@ -187,21 +251,26 @@ pub(crate) struct TypesWalk<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Key
     pub(crate) later: Vec<TypesLater>,
     pub(crate) lost: collections::HashSet<i64, __S2>,
     pub(crate) refused: Vec<TypeRefused>,
+    pub(crate) called_for: Vec<(i64, i64)>,
+    pub(crate) callees: collections::HashMap<i64, i64, __S3>,
+    pub(crate) spelled: Vec<(i64, i64)>,
+    pub(crate) exact: collections::HashMap<i64, TypesNumber, __S4>,
+    pub(crate) steps: Vec<TypesStep>,
 }
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed> ::core::cmp::PartialEq for TypesWalk<__S0, __S1, __S2> {
-    fn eq(&self, other: &Self) -> bool { self.places == other.places && self.of == other.of && self.wanted == other.wanted && self.written == other.written && self.numbers == other.numbers && self.later == other.later && self.lost == other.lost && self.refused == other.refused }
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed> ::core::cmp::PartialEq for TypesWalk<__S0, __S1, __S2, __S3, __S4> {
+    fn eq(&self, other: &Self) -> bool { self.places == other.places && self.of == other.of && self.wanted == other.wanted && self.written == other.written && self.numbers == other.numbers && self.later == other.later && self.lost == other.lost && self.refused == other.refused && self.called_for == other.called_for && self.callees == other.callees && self.spelled == other.spelled && self.exact == other.exact && self.steps == other.steps }
 }
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed> ::core::cmp::Eq for TypesWalk<__S0, __S1, __S2> {}
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed> ::core::cmp::Eq for TypesWalk<__S0, __S1, __S2, __S3, __S4> {}
 #[automatically_derived]
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed> nikaia_std::block::DeepSize for TypesWalk<__S0, __S1, __S2> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed> nikaia_std::block::DeepSize for TypesWalk<__S0, __S1, __S2, __S3, __S4> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.wanted) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.numbers) + nikaia_std::__nikaia_deep_size!(self.later) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.refused)
+        nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.wanted) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.numbers) + nikaia_std::__nikaia_deep_size!(self.later) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.called_for) + nikaia_std::__nikaia_deep_size!(self.callees) + nikaia_std::__nikaia_deep_size!(self.spelled) + nikaia_std::__nikaia_deep_size!(self.exact) + nikaia_std::__nikaia_deep_size!(self.steps)
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn rows_type<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(table: &TypesTable, declared: &TypedThings<__S0, __S1, __S2>, named: &NamedBody, given: &[i64], gives: Option<i64>, types: &mut RowsTypes<__S3>, body: &mut RowsBody<__S4>, root: i64) -> Result<TypedBody, nikaia_std::error::Thrown<RowsFault>> {
-    let mut walk = TypesWalk { places: vec![], of: collections::HashMap::<_, _>::default(), wanted: vec![], written: vec![], numbers: collections::HashMap::<_, _>::default(), later: vec![], lost: collections::HashSet::new(), refused: vec![] };
+    let mut walk = TypesWalk { places: vec![], of: collections::HashMap::<_, _>::default(), wanted: vec![], written: vec![], numbers: collections::HashMap::<_, _>::default(), later: vec![], lost: collections::HashSet::new(), refused: vec![], called_for: vec![], callees: collections::HashMap::<_, _>::default(), spelled: vec![], exact: collections::HashMap::<_, _>::default(), steps: vec![] };
     let mut value: i64 = -1;
     match body.cells.name.at(root) {
         None => { },
@@ -223,6 +292,7 @@ pub fn rows_type<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S
     walk.settle(declared, types, &mut body.texts)?;
     walk.decide(types, &mut body.texts)?;
     walk.settle(declared, types, &mut body.texts)?;
+    walk.compute(&types, &body.texts)?;
     walk.end(&types)?;
     for (n, rule) in walk.wanted.copy_owned() {
         let type_of = walk.type_at(n)?;
@@ -232,6 +302,16 @@ pub fn rows_type<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S
                 body.cells.type_of.fill(n, known, rule)?;
             },
             Some(open) => { if walk.lost.insert(open) { walk.refuse(n, TypeFault::NotSaid { type_of }); } },
+        }
+    }
+    for (n, rule) in walk.called_for.iter() {
+        let n = *n;let rule = *rule;
+        match match walk.callees.get(&n) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } {
+            None => { if walk.refused.is_empty() && named.refused.is_empty() { return Err(nikaia_std::error::throwing(RowsFault::StillOpen { cell: RowCell::Callee, row: n, pass: RowPass::Types }, &"rows_type")); } },
+            Some(callee) => { body.cells.callee.fill(n, callee, rule)?; },
         }
     }
     Ok(TypedBody { places: walk.places, refused: walk.refused })
@@ -312,7 +392,7 @@ pub fn types_name(name: &str) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn types_whole(name: &str) -> bool { nikaia_std::list::contains(&vec!["i32", "i64", "u8", "u32", "u64"], &name) }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed> TypesWalk<__S0, __S1, __S2> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed> TypesWalk<__S0, __S1, __S2, __S3, __S4> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn refuse(&mut self, row: i64, fault: TypeFault) { self.refused.push(TypeRefused { row, fault }); }
@@ -326,14 +406,14 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn gone<__S3: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S3>) -> i64 {
+    pub(crate) fn gone<__S5: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>) -> i64 {
         let open = types.open();
         self.lost.insert(open);
         open
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lose<__S3: nikaia_std::hash::Seed>(&mut self, types: &RowsTypes<__S3>, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn lose<__S5: nikaia_std::hash::Seed>(&mut self, types: &RowsTypes<__S5>, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         let root = types_root(types, n)?;
         match types.type_of(root)? {
             RowType::Open(_) => { self.lost.insert(root); },
@@ -346,11 +426,15 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         Ok(())
     }
-    pub(crate) fn row<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(&mut self, table: &TypesTable, declared: &TypedThings<__S3, __S4, __S5>, named: &NamedBody, types: &mut RowsTypes<__S6>, body: &mut RowsBody<__S7>, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn row<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, table: &TypesTable, declared: &TypedThings<__S5, __S6, __S7>, named: &NamedBody, types: &mut RowsTypes<__S8>, body: &mut RowsBody<__S9>, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         let row: Row = *body.rows.row(n)?;
         if table.asks(&row) {
             let rule = body.texts.number(nikaia_std::index::or(table.sections.get::<usize>(nikaia_std::count::of(row.construct as i64)), || ""));
             self.wanted.push((n, rule));
+        }
+        if table.asks_callee(&row) {
+            let rule = body.texts.number(nikaia_std::index::or(table.sections.get::<usize>(nikaia_std::count::of(row.construct as i64)), || ""));
+            self.called_for.push((n, rule));
         }
         match body.cells.read_as.at(n) {
             None => { },
@@ -371,10 +455,27 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             self.of.insert(n, type_of);
             return Ok(());
         }
+        let skips = row.kind == RowKind::Branch && table.calls(&row) == TypesCalls::Skips;
+        let truth = types.named(body.texts.number("bool"), vec![]);
+        if skips {
+            match body.cells.name.read(n)? {
+                RowMeans::Place(place) => {
+                    let place = *place;
+                    self.one(types, &body.texts, self.place(place)?, truth)?;
+                },
+                RowMeans::Declared(_) => { },
+            }
+        }
         let parts = body.rows.parts(n)?;
         for part in parts.iter() {
             let part = *part;
             self.row(table, declared, named, types, body, part)?;
+        }
+        if skips {
+            let first = match parts.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: n }, &"row")) };
+            self.meet(types, &body.texts, first, truth, self.type_at(first)?)?;
+            self.of.insert(n, truth);
+            return Ok(());
         }
         match row.kind {
             RowKind::Make => {
@@ -385,12 +486,16 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                 let type_of = match self.used(declared, named, types, body, &row, n)? { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 self.of.insert(n, type_of);
             },
-            RowKind::Set => { self.set(named, types, body, &row, n)?; },
+            RowKind::Call => {
+                let type_of = match self.called(table, declared, types, body, &row, n)? { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                self.of.insert(n, type_of);
+            },
+            RowKind::Set => { self.set(declared, named, types, body, &row, n)?; },
             _ => { },
         }
         Ok(())
     }
-    pub(crate) fn named_type<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S3, __S4, __S5>, types: &mut RowsTypes<__S6>, body: &mut RowsBody<__S7>, n: i64) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn named_type<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S5, __S6, __S7>, types: &mut RowsTypes<__S8>, body: &mut RowsBody<__S9>, n: i64) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
         let row: Row = *body.rows.row(n)?;
         let mut takes: Vec<i64> = vec![];
         for part in body.rows.parts(n)? { takes.push(self.named_type(declared, types, body, part)?); }
@@ -406,18 +511,21 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let name = body.texts.number(&types_name(nikaia_std::index::or(path.as_deref(), || "")));
         Ok(types.named(name, takes))
     }
-    pub(crate) fn made<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S3>, texts: &mut RowsTexts<__S4>, row: &Row, n: i64) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn made<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>, texts: &mut RowsTexts<__S6>, row: &Row, n: i64) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
         Ok(match row.form {
             RowForm::Number => {
                 let text = match names_text_of(&row) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: n }, &"made")) };
                 let digits = texts.text(text)?;
                 let magnitude = match text::parse_u64(digits.trim_start_matches('-')) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchText { text }, &"made")) };
                 let number = integer(magnitude, digits.starts_with('-'));
-                Some(self.number(types, n, false, vec![(number, n)]))
+                let value = TypesNumber { is: number, row: n, how: TypesHow::Written };
+                self.exact.insert(n, value);
+                self.steps.push(TypesStep::Literal { row: n, is: number });
+                Some(self.number(types, n, TypesWritten::Whole, vec![value]))
             },
-            RowForm::Decimal => Some(self.number(types, n, true, vec![])),
+            RowForm::Decimal => Some(self.spelled_out(types, &row, n, TypesWritten::Decimal)?),
             RowForm::Text => Some(types.named(texts.number("String"), vec![])),
-            RowForm::Scalar => Some(types.named(texts.number("scalar"), vec![])),
+            RowForm::Scalar => Some(self.spelled_out(types, &row, n, TypesWritten::Letter)?),
             RowForm::Truth => Some(types.named(texts.number("bool"), vec![])),
             RowForm::Null => {
                 let of = types.open();
@@ -426,20 +534,29 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             _ => None,
         })
     }
-    pub(crate) fn number<__S3: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S3>, n: i64, decimal: bool, values: Vec<(Integer, i64)>) -> i64 {
+    pub(crate) fn spelled_out<__S5: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>, row: &Row, n: i64, written: TypesWritten) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
+        let text = match names_text_of(&row) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: n }, &"spelled_out")) };
+        self.spelled.push((n, text));
+        Ok(self.number(types, n, written, vec![]))
+    }
+    pub(crate) fn number<__S5: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>, n: i64, written: TypesWritten, values: Vec<TypesNumber>) -> i64 {
         let open = types.open();
-        self.numbers.insert(open, TypesNumbers { decimal, index: false, values });
+        self.numbers.insert(open, TypesNumbers { written, index: false, values });
         self.written.push((n, open));
         open
     }
     #[inline(always)]
-    pub(crate) fn used<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S3, __S4, __S5>, named: &NamedBody, types: &mut RowsTypes<__S6>, body: &mut RowsBody<__S7>, row: &Row, n: i64) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn used<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S5, __S6, __S7>, named: &NamedBody, types: &mut RowsTypes<__S8>, body: &mut RowsBody<__S9>, row: &Row, n: i64) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
         let parts = body.rows.parts(n)?;
         match row.form {
             RowForm::Plain => {
                 if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.refused.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.row == n }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Ok(Some(self.gone(types))); }
                 match body.cells.name.read(n)? {
-                    RowMeans::Place(place) => { let place = *place; return Ok(Some(self.place(place)?)) },
+                    RowMeans::Place(place) => {
+                        let place = *place;
+                        self.steps.push(TypesStep::Use { row: n, place });
+                        return Ok(Some(self.place(place)?));
+                    },
                     RowMeans::Declared(path) => {
                         let path = *path;
                         match declared.values.get(&path) {
@@ -481,7 +598,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: n }, &"place")) })
     }
-    pub(crate) fn set<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(&mut self, named: &NamedBody, types: &mut RowsTypes<__S3>, body: &mut RowsBody<__S4>, row: &Row, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn set<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S5, __S6, __S7>, named: &NamedBody, types: &mut RowsTypes<__S8>, body: &mut RowsBody<__S9>, row: &Row, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         let parts = body.rows.parts(n)?;
         let value = match parts.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let of_a_name = match row.form {
@@ -490,7 +607,16 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             RowForm::Fixed => true,
             RowForm::Gives => true,
             RowForm::Plain => {
-                if row.text.is_some() { return Err(nikaia_std::error::throwing(RowsFault::StillOpen { cell: RowCell::Callee, row: n, pass: RowPass::Types }, &"set")); }
+                match names_text_of(&row) {
+                    None => { },
+                    Some(text) => {
+                        let sign = nikaia_std::block::Text::from(body.texts.text(text)?.trim_end_matches('=').to_string());
+                        let does = match types_sign(&sign, true) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchText { text }, &"set")) };
+                        let place = self.type_at(match parts.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) })?;
+                        self.operates(declared, types, body, n, sign, does, place, true)?;
+                        return Ok(());
+                    },
+                }
                 false
             },
             _ => return Ok(()),
@@ -505,6 +631,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             match body.cells.name.read(n)? {
                 RowMeans::Place(place) => {
                     let place = *place;
+                    self.holds(&row, place, value);
                     let place = self.place(place)?;
                     self.meet(types, &body.texts, n, place, wanted)?;
                 },
@@ -516,6 +643,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         match body.cells.name.read(n)? {
             RowMeans::Place(place) => {
                 let place = *place;
+                self.holds(&row, place, value);
                 let place = self.place(place)?;
                 self.meet(types, &body.texts, value, place, got)?;
             },
@@ -523,14 +651,17 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         Ok(())
     }
-    pub(crate) fn meet<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S3>, texts: &RowsTexts<__S4>, n: i64, wanted: i64, got: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn holds(&mut self, row: &Row, place: i64, value: i64) { if row.form == RowForm::New || row.form == RowForm::Fixed { self.steps.push(TypesStep::Set { place, value }); } }
+    pub(crate) fn meet<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>, texts: &RowsTexts<__S6>, n: i64, wanted: i64, got: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         if self.one(types, texts, wanted, got)? { return Ok(()); }
         self.refuse(n, TypeFault::Differ { wanted, got });
         self.lose(&types, wanted)?;
         self.lose(&types, got)?;
         Ok(())
     }
-    pub(crate) fn one<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S3>, texts: &RowsTexts<__S4>, a: i64, b: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn one<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>, texts: &RowsTexts<__S6>, a: i64, b: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let a = types_root(&types, a)?;
         let b = types_root(&types, b)?;
         if a == b { return Ok(true); }
@@ -545,7 +676,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             (RowType::Named { .. }, RowType::Open(_)) => return Ok(self.known_as(types, texts, b, a)?),
         }
     }
-    pub(crate) fn joined<__S3: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S3>, a: i64, b: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn joined<__S5: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>, a: i64, b: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         match (match self.numbers.get(&a) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -556,17 +687,17 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             (None, _) => { },
             (Some(mine), None) => { self.numbers.insert(b, mine); },
             (Some(ref mine), Some(ref others)) => {
-                if mine.decimal != others.decimal { return Ok(false); }
+                if mine.written != others.written { return Ok(false); }
                 let mut values = others.values.copy_owned();
                 values.extend(mine.values.iter().cloned());
-                self.numbers.insert(b, TypesNumbers { decimal: mine.decimal, index: mine.index || others.index, values });
+                self.numbers.insert(b, TypesNumbers { written: mine.written, index: mine.index || others.index, values });
             },
         }
         if self.lost.contains(&a) { self.lost.insert(b); }
         types.fill(a, b)?;
         Ok(true)
     }
-    pub(crate) fn known_as<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S3>, texts: &RowsTexts<__S4>, open: i64, is: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn known_as<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>, texts: &RowsTexts<__S6>, open: i64, is: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         if types.holds(is, open)? { return Ok(false); }
         match match self.numbers.get(&open) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -575,31 +706,39 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             None => { },
             Some(ref numbers) => {
                 let name = types_head(&types, texts, is)?;
-                if numbers.decimal { if name != "f64" && name != "f32" { return Ok(false); } } else if !types_whole(&name) { return Ok(false); }
-                for (number, row) in numbers.values.iter() {
-                    let row = *row;let number = *number;
-                    if integer_fits(&number, &name) { continue; }
-                    self.refuse(row, TypeFault::NotHeld { number, type_of: is });
+                if !types_takes(&numbers.written, &name) { return Ok(false); }
+                for number in numbers.values.iter() {
+                    let number = *number;
+                    if number.how == TypesHow::Shifted || integer_fits(&number.is, &name) { continue; }
+                    self.refuse_number(&number, is);
                 }
+                self.spells(&types, texts, open, &name)?;
             },
         }
         types.fill(open, is)?;
         Ok(true)
     }
-    pub(crate) fn asked<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S3, __S4, __S5>, types: &mut RowsTypes<__S6>, texts: &mut RowsTexts<__S7>, n: i64, of: i64, ask: TypesAsk) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn asked<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S5, __S6, __S7>, types: &mut RowsTypes<__S8>, texts: &mut RowsTexts<__S9>, n: i64, of: i64, ask: TypesAsk) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
         let gives = types.open();
         let later = TypesLater { row: n, of, ask, gives, through: false };
-        if !self.answered(declared, types, texts, later)? { self.later.push(later); }
+        if !self.answered(declared, types, texts, &later)? { self.later.push(later); }
         Ok(gives)
     }
-    pub(crate) fn answered<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S3, __S4, __S5>, types: &mut RowsTypes<__S6>, texts: &mut RowsTexts<__S7>, later: TypesLater) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn answered<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S5, __S6, __S7>, types: &mut RowsTypes<__S8>, texts: &mut RowsTexts<__S9>, later: &TypesLater) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+        match &later.ask {
+            TypesAsk::Operator(op) => { return Ok(self.operated(declared, types, texts, later, op)?); },
+            TypesAsk::Cast => { return Ok(self.casted(&types, &texts, later)?); },
+            _ => { },
+        }
         let of = types_root(&types, later.of)?;
         match types.type_of(of)?.clone() {
             RowType::Open(_) => return Ok(false),
             RowType::Named { name, ref takes } => {
                 let said = texts.text(name)?;
-                match later.ask {
+                match &later.ask {
+                    TypesAsk::Operator(_) | TypesAsk::Cast => return Ok(false),
                     TypesAsk::Field(field) => {
+                        let field = *field;
                         if said == "?" {
                             self.refuse(later.row, TypeFault::Missing { type_of: of, field: Some(field) });
                             self.lose(&types, later.gives)?;
@@ -618,6 +757,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
                         return Ok(true);
                     },
                     TypesAsk::Element(index) => {
+                        let index = *index;
                         if said == "?" {
                             self.refuse(later.row, TypeFault::Missing { type_of: of, field: None });
                             self.lose(&types, later.gives)?;
@@ -640,65 +780,72 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             },
         }
     }
-    pub(crate) fn read_as<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S3, __S4, __S5>, types: &mut RowsTypes<__S6>, texts: &mut RowsTexts<__S7>, later: TypesLater, name: i64, takes: &[i64]) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn read_as<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S5, __S6, __S7>, types: &mut RowsTypes<__S8>, texts: &mut RowsTexts<__S9>, later: &TypesLater, name: i64, takes: &[i64]) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         if later.through { return Ok(false); }
         let is = match types_read_as(declared, types, name, takes)? { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        let inside = TypesLater { of: is, through: true, ..later };
-        if !self.answered(declared, types, texts, inside)? { self.later.push(inside); }
+        let inside = TypesLater { of: is, through: true, ..later.clone() };
+        if !self.answered(declared, types, texts, &inside)? { self.later.push(inside); }
         Ok(true)
     }
-    pub(crate) fn an_index<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(&mut self, types: &RowsTypes<__S3>, texts: &RowsTexts<__S4>, n: i64, index: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn an_index<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed>(&mut self, types: &RowsTypes<__S5>, texts: &RowsTexts<__S6>, n: i64, index: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let at = types_root(types, index)?;
         if types_is_open(types, at)? {
             let numbers = match match self.numbers.get(&at) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-            if numbers.decimal { self.refuse(n, TypeFault::NoIndex { type_of: at }); }
+            if numbers.written != TypesWritten::Whole { self.refuse(n, TypeFault::NoIndex { type_of: at }); }
             self.numbers.insert(at, TypesNumbers { index: true, ..numbers });
             return Ok(true);
         }
         if !types_whole(&types_head(types, texts, at)?) { self.refuse(n, TypeFault::NoIndex { type_of: at }); }
         Ok(true)
     }
-    pub(crate) fn settle<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S3, __S4, __S5>, types: &mut RowsTypes<__S6>, texts: &mut RowsTexts<__S7>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn settle<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S5, __S6, __S7>, types: &mut RowsTypes<__S8>, texts: &mut RowsTexts<__S9>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         let mut moved = true;
         while moved {
             moved = false;
             let left = self.later.copy_owned();
             self.later = vec![];
-            for later in left.iter() {
-                let later = *later;
-                if self.answered(declared, types, texts, later)? { moved = true; } else { self.later.push(later); }
-            }
+            for later in left { if self.answered(declared, types, texts, &later)? { moved = true; } else { self.later.push(later); } }
+            if !moved { moved = self.press(types, &texts)?; }
         }
         Ok(())
     }
-    pub(crate) fn decide<__S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S3>, texts: &mut RowsTexts<__S4>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn decide<__S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S5>, texts: &mut RowsTexts<__S6>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         for (_, type_of) in self.written.copy_owned() {
             let open = types_root(&types, type_of)?;
             let numbers = match match self.numbers.get(&open) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let small = !numbers.index && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match numbers.values.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |value| { integer_fits(&value.0, "i32") }) { __nikaia_found = false; break; } } __nikaia_found } } });
-            let name: String = if numbers.decimal { String::from("f64") } else if small { String::from("i32") } else { String::from("i64") };
+            let small = !numbers.index && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match numbers.values.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |value| { integer_fits(&value.is, "i32") }) { __nikaia_found = false; break; } } __nikaia_found } } });
+            let name: String = match numbers.written {
+                TypesWritten::Decimal => String::from("f64"),
+                TypesWritten::Letter => String::from("scalar"),
+                TypesWritten::Whole => if small { String::from("i32") } else { String::from("i64") },
+            };
             match types.type_of(open)? {
                 RowType::Named { .. } => { },
                 RowType::Open(_) => {
                     let is = types.named(texts.number(&name), vec![]);
                     self.known_as(types, &texts, open, is)?;
+                    for number in numbers.values.iter() {
+                        let number = *number;
+                        if number.how == TypesHow::Shifted && !integer_fits(&number.is, &name) { self.refuse_number(&number, is); }
+                    }
                 },
             }
         }
         Ok(())
     }
-    pub(crate) fn end<__S3: nikaia_std::hash::Seed>(&mut self, types: &RowsTypes<__S3>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn end<__S5: nikaia_std::hash::Seed>(&mut self, types: &RowsTypes<__S5>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         for later in self.later.copy_owned() {
             let mut open = types_is_open(types, later.of)?;
             match later.ask {
                 TypesAsk::Element(index) => { open = open || types_is_open(types, index)?; },
-                TypesAsk::Field(_) => { },
+                TypesAsk::Operator(ref op) => { open = open || types_open_part(types, later.of)?.is_some() || types_open_part(types, op.other)?.is_some(); },
+                _ => { },
             }
             if !open { return Err(nikaia_std::error::throwing(RowsFault::StillOpen { cell: RowCell::Type, row: later.row, pass: RowPass::Types }, &"end")); }
             self.lose(types, later.gives)?;
@@ -802,6 +949,7 @@ impl TypeFault {
             },
             TypeFault::NoSuchType { name } => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = texts.text(name)?] 20 + nikaia_std::block::room(__nikaia_f0), "There is no type `{}`.", __nikaia_f0) },
             TypeFault::NoValue { name } => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = texts.text(name)?] 17 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't a value.", __nikaia_f0) },
+            TypeFault::Operator { fault } => fault.message(texts, types)?,
         })
     }
 }
@@ -859,27 +1007,33 @@ pub(crate) fn types_read_all<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
     found
 }
 
-pub(crate) fn types_tried(given: &[&'static str], text: &'static str) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
+pub(crate) fn types_tried(given: &[String], text: &str) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
     Ok(types_tried_as(&given, None, text)?)
 }
 
-pub(crate) fn types_tried_as(given: &[&'static str], gives: Option<&'static str>, text: &str) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
-    let mut body = rows_written::<nikaia_std::hash::Keyed>(text)?;
+pub(crate) fn types_tried_as(given: &[String], gives: Option<&'static str>, text: &str) -> Result<String, __NikaiaThrows_RowsFault__RowsStuck> {
+    let (_, said) = types_filled::<nikaia_std::hash::Keyed>(&given, gives, text)?;
+    Ok(said)
+}
+
+pub(crate) fn types_filled<__S0: nikaia_std::hash::Seed>(given: &[String], gives: Option<&'static str>, text: &str) -> Result<(RowsBody<__S0>, String), __NikaiaThrows_RowsFault__RowsStuck> {
+    let mut body = rows_written_before::<_>(text, &vec![RowCell::Callee])?;
     let mut paths: collections::HashMap<String, NamedThing> = collections::HashMap::<_, _>::default();
     for (path, kind) in [("Point", NamedKind::Type), ("LIMIT", NamedKind::Constant), ("same", NamedKind::Function)] { paths.insert(nikaia_std::block::Text::from(path.to_string()), NamedThing { path: nikaia_std::block::Text::from(path.to_string()), kind }); }
     let mut types = RowsTypes::<nikaia_std::hash::Keyed>::new();
     let mut declared = TypedThings { types: collections::HashMap::<_, _>::default(), shapes: collections::HashMap::<_, _>::default(), values: collections::HashMap::<_, _>::default() };
-    for name in ["Point", "Pair", "Vec", "HashMap", "String", "int", "i64", "i32", "u8", "u64", "f64", "bool", "?", "()"] { declared.types.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string())); }
+    for name in ["Point", "Pair", "Vec", "HashMap", "String", "int", "i64", "i32", "u8", "u32", "u64", "f32", "f64", "scalar", "bool", "?", "()"] { declared.types.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string())); }
+    let mut points: Vec<TypedOperator> = vec![];
+    for (sign, takes, gives, callee) in [("+", "Point, Point", "Point", "Point::add"), ("*", "Point, u32", "Point", "Point::times"), ("*", "u32, Point", "Point", "Point::times_of"), ("==", "Point, Point", "bool", "Point::equals")] { points.push(TypedOperator { sign: body.texts.number(sign), takes: types_read_all(&mut body.texts, &mut types, takes), gives: types_read(&mut body.texts, &mut types, gives), callee: body.texts.number(callee) }); }
     let of = body.texts.number("A");
-    declared.shapes.insert(body.texts.number("Point"), TypedShape { takes: vec![], fields: vec![(body.texts.number("x"), types_read(&mut body.texts, &mut types, "i64")), (body.texts.number("part"), types_read(&mut body.texts, &mut types, "(i32, String)"))], reads_as: None });
-    declared.shapes.insert(body.texts.number("Pair"), TypedShape { takes: vec![of], fields: vec![(body.texts.number("one"), types_read(&mut body.texts, &mut types, "A")), (body.texts.number("all"), types_read(&mut body.texts, &mut types, "Vec[A]")), (body.texts.number("other"), types_read(&mut body.texts, &mut types, "Point?"))], reads_as: None });
-    declared.shapes.insert(body.texts.number("Shared"), TypedShape { takes: vec![of], fields: vec![], reads_as: Some(types_read(&mut body.texts, &mut types, "A")) });
+    declared.shapes.insert(body.texts.number("Point"), TypedShape { takes: vec![], fields: vec![(body.texts.number("x"), types_read(&mut body.texts, &mut types, "i64")), (body.texts.number("part"), types_read(&mut body.texts, &mut types, "(i32, String)"))], reads_as: None, operators: points });
+    declared.shapes.insert(body.texts.number("Pair"), TypedShape { takes: vec![of], fields: vec![(body.texts.number("one"), types_read(&mut body.texts, &mut types, "A")), (body.texts.number("all"), types_read(&mut body.texts, &mut types, "Vec[A]")), (body.texts.number("other"), types_read(&mut body.texts, &mut types, "Point?"))], reads_as: None, operators: vec![] });
+    declared.shapes.insert(body.texts.number("Shared"), TypedShape { takes: vec![of], fields: vec![], reads_as: Some(types_read(&mut body.texts, &mut types, "A")), operators: vec![] });
     declared.values.insert(body.texts.number("LIMIT"), TypedValue { takes: vec![], type_of: types_read(&mut body.texts, &mut types, "u8") });
     declared.values.insert(body.texts.number("same"), TypedValue { takes: vec![of], type_of: types_read(&mut body.texts, &mut types, "fn(A) -> A") });
     let mut names: Vec<String> = vec![];
     let mut asked: Vec<i64> = vec![];
     for one in given.iter() {
-        let one = *one;
         let (name, type_of) = match one.split_once(": ") { Some(__nikaia_value) => __nikaia_value, None => continue };
         names.push(nikaia_std::block::Text::from(name.to_string()));
         asked.push(types_read(&mut body.texts, &mut types, &nikaia_std::block::Text::from(type_of.to_string())));
@@ -887,9 +1041,9 @@ pub(crate) fn types_tried_as(given: &[&'static str], gives: Option<&'static str>
     let passes = rows_passes();
     let root = unsafe { nikaia_std::proven::sub::<i64>(body.rows.settled(), 1) };
     body.cells = RowsCells::new();
-    body.cells.turn(match passes.first() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: 0 }, &"types_tried_as").into()) });
+    body.cells.turn(match passes.first() { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: 0 }, &"types_filled").into()) });
     let named = rows_name(&names_table(), &paths, &names, &mut body, root)?;
-    body.cells.turn(match passes.get(1) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: 1 }, &"types_tried_as").into()) });
+    body.cells.turn(match passes.get(1) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(RowsFault::NoSuchRow { row: 1 }, &"types_filled").into()) });
     let mut wanted: Option<i64> = None;
     match gives {
         None => { },
@@ -903,11 +1057,8 @@ pub(crate) fn types_tried_as(given: &[&'static str], gives: Option<&'static str>
     }
     let mut lines: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(told.join(", "))], nikaia_std::block::place::Block);
     lines.reserve_in(named.refused.iter().size_hint().0, nikaia_std::block::place::Block); for refused in named.refused.iter() { lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = refused.row, __nikaia_f1 = refused.fault.message()] 26 + nikaia_std::block::room(__nikaia_f1), "row {}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
-    lines.reserve_in(typed.refused.iter().size_hint().0, nikaia_std::block::place::Block); for refused in typed.refused.iter() {
-        let refused = *refused;
-        lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = refused.row, __nikaia_f1 = refused.fault.message(&body.texts, &types)?] 26 + nikaia_std::block::room(__nikaia_f1), "row {}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
-    }
-    Ok(nikaia_std::block::Text::from(lines.join("\n")))
+    lines.reserve_in(typed.refused.iter().size_hint().0, nikaia_std::block::place::Block); for refused in typed.refused.iter() { lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = refused.row, __nikaia_f1 = refused.fault.message(&body.texts, &types)?] 26 + nikaia_std::block::room(__nikaia_f1), "row {}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
+    Ok((body, nikaia_std::block::Text::from(lines.join("\n"))))
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -1015,7 +1166,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let got = types_tried(&vec!["p: Pair[Point]"], "
+    let got = types_tried(&vec![String::from("p: Pair[Point]")], "
 		Expr::Variable x=p
 		Expr::Field t=one p=1
 		Expr::Field t=part p=1
@@ -1037,7 +1188,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let got = types_tried(&vec!["p: Point", "q: Point?"], "
+    let got = types_tried(&vec![String::from("p: Point"), String::from("q: Point?")], "
 		Expr::Variable x=p
 		Expr::Field t=y p=1
 		Expr::Field t=z p=1
@@ -1056,7 +1207,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let got = types_tried(&vec!["xs: Vec[String]"], "
+    let got = types_tried(&vec![String::from("xs: Vec[String]")], "
 		Expr::LitInt t=0
 		Stmt::Let x=i p=1
 		Expr::Variable x=xs
@@ -1079,7 +1230,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let got = types_tried(&vec!["s: String", "xs: Vec[bool]", "ys: Vec[bool]?"], "
+    let got = types_tried(&vec![String::from("s: String"), String::from("xs: Vec[bool]"), String::from("ys: Vec[bool]?")], "
 		Expr::Variable x=s
 		Expr::LitInt t=0
 		Expr::Index p=2
@@ -1104,7 +1255,7 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
 
 pub(crate) async fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = rows_said(async || { let __nikaia_done = {
-        (match types_tried(&vec!["m: HashMap[String, i64]"], "
+        (match types_tried(&vec![String::from("m: HashMap[String, i64]")], "
 			Expr::Variable x=m
 			Expr::LitStr t=no
 			Expr::Index p=2
@@ -1117,7 +1268,7 @@ pub(crate) async fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::er
 }
 
 pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let got = types_tried(&vec!["p: Shared[Point]", "xs: Shared[Vec[Bytes]]"], "
+    let got = types_tried(&vec![String::from("p: Shared[Point]"), String::from("xs: Shared[Vec[Bytes]]")], "
 		Expr::Variable x=p
 		Expr::Field t=x p=1
 		Stmt::Let x=a p=1
@@ -1150,7 +1301,7 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
 }
 
 pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let got = types_tried(&vec!["p: Point?"], "
+    let got = types_tried(&vec![String::from("p: Point?")], "
 		Expr::LitNull
 		Stmt::Let/1 x=a p=1
 		Stmt::Assign/3 x=a
@@ -1165,7 +1316,7 @@ pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::E
 }
 
 pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let got = types_tried(&vec!["xs: Vec[i64]"], "
+    let got = types_tried(&vec![String::from("xs: Vec[i64]")], "
 		Expr::TypeArgument t=int
 		Expr::TypeArgument t=Vec p=1
 		Expr::Variable x=xs
