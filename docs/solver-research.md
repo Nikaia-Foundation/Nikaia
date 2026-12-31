@@ -2463,6 +2463,122 @@ The sample holds only files of at most 2 MiB, the limit there is 5000 s, and the
 where kissat is ahead, have been looked at too since section 7.20. A run with a
 long limit has not been made yet.
 
+### 7.26 The profile names a file's parts, and three more kinds of file (#6347)
+
+**What the profile says now** (`sv_profile.nika`, `sv_parts.nika`), of the clauses
+as given and with nothing searched: the parts without a shared variable, what
+the XORs, the gates and the at-most-one groups own, the implications of the
+binary clauses, and the variables that are always together. A clause that covers
+an exactly-one group is no AND's any more. Counted on 2026-12-31 on the 128 files
+of the SAT Competition 2025 sample, each with `xor:budget=1`:
+
+| branch | before | now |
+| :--- | ---: | ---: |
+| gates | 37 | 37 |
+| domains | 15 | 21 |
+| uniform | 4 | 8 |
+| implications | | 8 |
+| symmetry | 7 | 7 |
+| general | 65 | **47** |
+
+* **Domains by their variables** (at least 90 % under a group that a clause
+  covers, at least 90 % of the other clauses binary): random-csp/72a0, rbsat/780b
+  and /a860, subgraph-isomorphism/5c29, unknown-cases/2de9, argumentation/00d5.
+  They have 99 or 100 % of the variables and 96 to 100 % of the clauses; the next
+  file has 66 % of the variables (at-least-two-sol/4ba2).
+* **Uniform with two adjacent lengths**: fixed-shape-random/474e and /4c30,
+  generic-csp/36ba, subset-cardinality/b628, all of three and four literals.
+* **Implications** (at least half the clauses binary, under a tenth of those in a
+  group): argumentation/1656, mechanical-master-key/3958 and /3cda,
+  oddball-weighing/1c30 and /296f, p-center/1a93 and /2412, unknown/967b. The
+  longest chain is 1 to 4 implications in the first five and 298 to 568 in the
+  p-center files and unknown/967b; p-center/1a93 has one cycle of 2720 literals.
+* **Groups before gates** changed the gates counted in 39 files and no file's
+  branch. The largest falls: mutilated-chessboard/4574 from 58 % of the clauses
+  in gates to none (it takes the symmetry branch before the gates are asked),
+  hamiltonian/22df and /695d and unknown-cases/3bfa from about 40 % to none,
+  diagnosis/9a83 from 20 % to 2 %.
+
+**Parts without a shared variable.** 14 files have more than one at the start.
+In eleven all parts but one are single variables of a unit clause or a few
+clauses, and one round of inprocessing leaves one part:
+
+| file | parts at the start | largest (variables, clauses) | second | after the first round |
+| :--- | ---: | ---: | ---: | :--- |
+| station-repacking/e2d2 | 69 | 20476, 603701 | 1936, 41585 | 45 parts: 50431, 191874 and 3975, 12960 |
+| station-repacking/a2ca | 66 | 20717, 608428 | 2126, 48042 | 42 parts: 50791, 192249 and 4591, 15827 |
+| fpga-routing/1890 | 2 | 110, 561 | 110, 561 | 2 parts: 84, 410 and 81, 389 |
+| grandtour-puzzle/3f67 | 294 | 750, 3356 | 1, 1 | 1 part |
+| cryptography/9971 | 240 | 598, 5266 | 1, 1 | 1 part |
+| summle/6ef0 | 213 | 44127, 183968 | 608, 1462 | 1 part |
+| maximum-constraint-partition/53c2 | 22 | 30231, 123381 | 1, 1 | 1 part |
+| mutilated-chessboard/4574 | 5 | 756, 2552 | 1, 1 | 1 part |
+| circuit-multiplier/9ea8 | 3 | 1100, 21595 | 1, 1 | 1 part |
+| circuit-equialence-checking/b18b, circuit-equivalence-checking/16ff and /31e8, grs-fp-comm/3ef7 and /5691 | 2 | all but one variable | 1, 1 | 1 part |
+
+After the round the variables of station-repacking are more than the file's:
+variable addition has defined new ones. The round was counted on 118 files, 67
+with `budget=600` and 51 with `budget=1500` (independent-set/2bdf had two
+rounds by then); ten files are answered before the first. No file of one part
+at the start has two after the round. So three files of 128 fall into parts a
+specialist could take one by one: both of station-repacking, where the largest
+part holds two thirds of the variables, and fpga-routing/1890, two halves of the
+same size.
+
+**What each structure owns**, in per cent of the clauses, and the variables in
+the clauses of more than one owner, in per cent of the variables:
+
+| owner | file | its clauses | variables shared |
+| :--- | :--- | ---: | ---: |
+| XORs | coloring-mycielski-graph/4822 | 91 % | 96 % |
+| | cryptography/9971 | 83 % | 49 % |
+| | cryptography-simon/8428 | 69 % | 60 % |
+| gates | crafted-cec/0876 | 99 % | 1 variable |
+| | bitvector/9b5f | 98 % | 1 % |
+| | belpyramid-puzzle/09cd | 85 % | 16 % |
+| groups | fpga-routing/1890 | 98 % | 100 % |
+| | battleship/ed6d | 93 % | 100 % |
+| | station-repacking/a2ca | 70 % | 90 % |
+
+A gate file shares next to nothing with its other clauses; in a file of groups
+or XORs nearly every variable is in a clause of the rest too, so a specialist
+for the groups alone would share all its variables with the search.
+
+**Variables that are always together** (every clause with the one holds the
+other): every variable is in such a pair in ordering-principle-xor/22c8 (1560
+pairs) and /4f4d (1406) and xor_op/bea8 (1260), 204 of 352 in
+random-graph-xorsat/b543 (102 pairs), 936 of 3236 in random-circuits/8499;
+none of these has a rule yet.
+
+**Still in the general branch** (47): gate files under the share of 50 %
+(algorithm-equivalence-checking/389b, circuit-equivalence-checking/16ff and
+/31e8 and circuit-equialence-checking/b18b with 42 to 48 % in gates and XORs,
+gray_codes/4368 and maximum-constraint-partition/53c2 with 45 and 47 % in XORs);
+the files of pairs above; clauses of many lengths and no structure read
+(ramsey-numbers, waerden, reg-n, erdos-discrepancy, pythagorean-triples, ktf,
+stedman-triples, random-csp/9b99, random-circuits/e7ee, modcircuits,
+circuit-multiplier); groups under half the clauses with long clauses beside
+them (clique-coloring, coloring/08d5, relativized-pigeon-hole, set-covering,
+rooks, edge-matching/cbd0, hamiltonian-cycle, school-timetabling,
+at-least-two-sol); and mixtures (diagnosis/2407, planning/16c9,
+influence-maximization, belpyramid-puzzle/0205).
+
+**The cost**, counted with callgrind inside `sv_choose` with the symmetries and
+the polynomials off, on the three largest files:
+
+| file | literals | before | now | of it the four new readers |
+| :--- | ---: | ---: | ---: | ---: |
+| independent-set/41f5 | 6.2 million | 5378 million | 6514 million | 1044 million |
+| at-least-two-sol/cdf5 | 5.7 million | 3990 million | 4697 million | 556 million |
+| random-circuits/e7ee | 14.6 million | 676 million | 1642 million | 925 million |
+
+The new readers take 60 to 170 instructions a literal of the file; the parts
+30, the pairs 23, the owners 10 on random-circuits/e7ee. Most of the profile is
+what was there before: gathering the XORs takes 2516 million on
+independent-set/41f5. As processor time the profile is the difference of a run
+with and without it: 0.8 s on independent-set/41f5, 0.45 s on
+at-least-two-sol/cdf5, 0.13 s on random-circuits/e7ee.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
