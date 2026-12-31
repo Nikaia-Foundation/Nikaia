@@ -1,33 +1,33 @@
-planted, budget=100000: sat
-  conflicts 1496; branch: uniform (all clauses of 3 literals, no gates)
+planted, uniform.walk_first=0: sat
+  conflicts 1496; branch: uniform (all clauses of 3 literals, no gates); settings of the branch: walk_keep=0
 the search alone has conflicts: true
 planted, uniform.walk_first=1000000: sat
-  conflicts 0; branch: uniform (all clauses of 3 literals, no gates); settings of the branch: walk_first=1000000; walk first: flips 1720, false clauses left 0, answered
-planted, domains.walk_first=1000000: sat
-  conflicts 1496; branch: uniform (all clauses of 3 literals, no gates)
+  conflicts 0; branch: uniform (all clauses of 3 literals, no gates); settings of the branch: walk_first=1000000, walk_keep=0; walk first: flips 1720, false clauses left 0, answered
+planted, uniform.walk_first=0,domains.walk_first=1000000: sat
+  conflicts 1496; branch: uniform (all clauses of 3 literals, no gates); settings of the branch: walk_keep=0
 the same search as without: true
-planted, walk_first=300: sat
+planted, walk_first=300,walk_keep=1: sat
   conflicts 619; branch: uniform (all clauses of 3 literals, no gates); walk first: flips 10, false clauses left 150, not answered
 chain of ANDs, budget=1000: sat
   conflicts 0; branch: gates (24 of 25 clauses in gates, at least 50 %); settings of the branch: attempt=1; attempt answered after 0 conflicts
 chain of ANDs, branch=uniform,uniform.walk_first=1000: sat
-  conflicts 0; branch: uniform (forced; the profile's is gates (24 of 25 clauses in gates, at least 50 %)); settings of the branch: walk_first=1000; walk first: flips 0, false clauses left 0, answered
+  conflicts 0; branch: uniform (forced; the profile's is gates (24 of 25 clauses in gates, at least 50 %)); settings of the branch: walk_first=1000, walk_keep=0; walk first: flips 0, false clauses left 0, answered
 chain of ANDs, branch=general,gates.walk_first=1000: sat
   conflicts 0; branch: general (forced; the profile's is gates (24 of 25 clauses in gates, at least 50 %))
 planted, branch=gates,budget=100000: sat
   conflicts 1496; branch: gates (forced; the profile's is uniform (all clauses of 3 literals, no gates)); settings of the branch: attempt=1; attempt answered after 1496 conflicts
 planted, branch=multiplier,walk_first=1000000: sat
-  conflicts 0; branch: uniform (all clauses of 3 literals, no gates); branch multiplier refused: the polynomials do not answer; walk first: flips 1720, false clauses left 0, answered
+  conflicts 0; branch: uniform (all clauses of 3 literals, no gates); branch multiplier refused: the polynomials do not answer; settings of the branch: walk_keep=0; walk first: flips 1720, false clauses left 0, answered
 planted, branch=symmetry,walk_first=1000000: sat
-  conflicts 0; branch: uniform (all clauses of 3 literals, no gates); branch symmetry refused: no symmetry gives a break; walk first: flips 1720, false clauses left 0, answered
-planted, order=0: sat
-  conflicts 1496; branch: uniform (all clauses of 3 literals, no gates)
-planted, order=1: sat
-  conflicts 1030; branch: uniform (all clauses of 3 literals, no gates)
-planted, order=2: sat
-  conflicts 1572; branch: uniform (all clauses of 3 literals, no gates)
-unknown (settings nowhere.walk_first=5: no branch nowhere; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
-unknown (settings branch=nowhere: no branch nowhere; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
-unknown (settings uniform.walks=5: no setting walks of a branch; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
-unknown (settings walks=5: no setting walks; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
-unknown (settings uniform.budget=5: no setting budget of a branch; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
+  conflicts 0; branch: uniform (all clauses of 3 literals, no gates); branch symmetry refused: no symmetry gives a break; settings of the branch: walk_keep=0; walk first: flips 1720, false clauses left 0, answered
+planted, uniform.walk_first=0,order=0: sat
+  conflicts 1496; branch: uniform (all clauses of 3 literals, no gates); settings of the branch: walk_keep=0
+planted, uniform.walk_first=0,order=1: sat
+  conflicts 1030; branch: uniform (all clauses of 3 literals, no gates); settings of the branch: walk_keep=0
+planted, uniform.walk_first=0,order=2: sat
+  conflicts 1572; branch: uniform (all clauses of 3 literals, no gates); settings of the branch: walk_keep=0
+unknown (settings nowhere.walk_first=5: no branch nowhere; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, walk_keep, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
+unknown (settings branch=nowhere: no branch nowhere; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, walk_keep, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
+unknown (settings uniform.walks=5: no setting walks of a branch; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, walk_keep, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
+unknown (settings walks=5: no setting walks; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, walk_keep, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)
+unknown (settings uniform.budget=5: no setting budget of a branch; the branches are multiplier, symmetry, twins, gates, domains, uniform, implications, general; the settings of a branch are rows, gather, concat, steps, minimize, chrono, bva, elim, walk, subsume, keep, cut, reduce, seed, mode, recall, vivify, vivify_irr, fraig, congr, subst, backbone, sweep, attempt, attempt_conflicts, walk_first, walk_keep, order, twin, resolve; those of the run are budget, choose, sym, alg, branch)

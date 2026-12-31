@@ -321,10 +321,12 @@ fn sv_xor_refused(settings: String, why: String) -> String {
 /// #6345), but `budget`, `choose`, `sym` and `alg`, which are the run's:
 /// `NAME.SETTING=N` sets one for the branch `NAME` alone, `SETTING=N` for
 /// all. `branch=NAME` takes that branch whatever the clauses say
-/// (`sv_choose`). Three more settings: `attempt` and `attempt_conflicts`, whether
+/// (`sv_choose`). More settings: `attempt` and `attempt_conflicts`, whether
 /// the short attempt goes first (`1` in the branch of the gates) and its
 /// conflicts (5000); `walk_first=N`, a local walk of `N` steps before the first
-/// decision (`0`: none); `order`, which of two variables of equal activity is
+/// decision (`0`: none), and `walk_keep`, whether such a walk that found no
+/// model leaves the search its phases and its counts (`1`; `0`: the search is
+/// then the one without the walk, #5533); `order`, which of two variables of equal activity is
 /// decided first (`0` the lower number, `1` the one a clause of the file names
 /// first, `2` the higher number); `twin`, whether the pairs of variables that
 /// are always together and whose clauses say one function of the two are

@@ -3,7 +3,8 @@
 // `branch=NAME` takes that branch whatever the clauses say, and a name that
 // does not exist is refused with those that do. `walk_first=N` is a local
 // walk of `N` steps before the first decision: a uniform file with a planted
-// model is answered by it, without a conflict. `order` says which of two
+// model is answered by it, without a conflict. The branch `uniform` has one
+// where none is given (#5533), so the search alone is `uniform.walk_first=0`. `order` says which of two
 // variables of equal activity is decided first. The stats line names the
 // branch, its settings that differ from the general one's, and what came of
 // the walk.
@@ -82,14 +83,14 @@ fn show(name: String, source: String, settings: String) -> i64 throws {
 
 fn main() throws {
 	let uniform = planted(300, 1200)
-	let plain = show("planted", uniform, "budget=100000")
+	let plain = show("planted", uniform, "uniform.walk_first=0")
 	println(f"the search alone has conflicts: {plain > 0}")
 	let _ = show("planted", uniform, "uniform.walk_first=1000000")
 	// The setting of another branch is not this file's.
-	let other = show("planted", uniform, "domains.walk_first=1000000")
+	let other = show("planted", uniform, "uniform.walk_first=0,domains.walk_first=1000000")
 	println(f"the same search as without: {other == plain}")
 	// Too short a walk leaves clauses false, and the search goes on from its phases.
-	let _ = show("planted", uniform, "walk_first=300")
+	let _ = show("planted", uniform, "walk_first=300,walk_keep=1")
 
 	let gates = chain(8)
 	let _ = show("chain of ANDs", gates, "budget=1000")
@@ -102,7 +103,7 @@ fn main() throws {
 
 	// The order of variables of equal activity: another search, the same answer.
 	for order in 0..<3 {
-		let _ = show("planted", uniform, f"order={order}")
+		let _ = show("planted", uniform, f"uniform.walk_first=0,order={order}")
 	}
 
 	for settings in ["nowhere.walk_first=5", "branch=nowhere", "uniform.walks=5", "walks=5", "uniform.budget=5"] {

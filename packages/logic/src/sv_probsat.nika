@@ -46,6 +46,11 @@ pub struct SvProbsat {
 	pub first: i64,
 	pub first_flips: i64,
 	pub first_left: i64,
+	/// Whether that walk, where it left a clause false, leaves the search what
+	/// it did: its best assignment as the saved phases, and its number, flips
+	/// and steps, from which the later walks draw and take their turn. Where
+	/// not, such a walk leaves the search as if it had not run (`walk_keep`).
+	pub first_keep: bool,
 	/// Per literal: whether it is true.
 	truth: Vec[bool],
 	/// The clauses' literals one after the other, and where each clause
@@ -90,6 +95,7 @@ fn sv_probsat() -> SvProbsat {
 		first: 0,
 		first_flips: 0,
 		first_left: -1,
+		first_keep: true,
 		truth: [],
 		lits: [],
 		starts: [],
@@ -349,17 +355,37 @@ impl SvSat {
 	/// either: with no false clause left the search decides every variable by
 	/// these phases and finds the model without a conflict, unless an XOR or
 	/// a row the walk does not know is against it.
+	///
+	/// A walk that left a clause false changes the search after it in two
+	/// ways: the saved phases, by which the search decides, and the walk's
+	/// own count of walks and flips, from which a later walk of the rephasing
+	/// takes its random numbers, its `cb` and the false clause it starts at.
+	/// Without `walk.first_keep` both are put back (#5533), and so are the
+	/// figures of the stats line: the search is the one without the walk.
 	fn probsat_first(ref mut self) {
-		let before = self.walk.flips
+		let walks = self.walk.walks
+		let improved = self.walk.improved
+		let flips = self.walk.flips
+		let steps = self.walk.steps
+		let least = self.walk.least
 		self.probsat_load(true)
-		if self.walk.run(self.walk.first) {
-			self.walk.improved += 1
-			for v in 0..<self.phase.len() {
-				self.phase[v] = self.walk.best[v]
-			}
-		}
-		self.walk.first_flips = self.walk.flips - before
+		let better = self.walk.run(self.walk.first)
+		self.walk.first_flips = self.walk.flips - flips
 		self.walk.first_left = self.walk.least
+		if self.walk.first_keep || self.walk.least == 0 {
+			if better {
+				self.walk.improved += 1
+				for v in 0..<self.phase.len() {
+					self.phase[v] = self.walk.best[v]
+				}
+			}
+		} else {
+			self.walk.walks = walks
+			self.walk.improved = improved
+			self.walk.flips = flips
+			self.walk.steps = steps
+			self.walk.least = least
+		}
 		self.walk.clear()
 	}
 

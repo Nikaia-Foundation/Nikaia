@@ -16049,7 +16049,7 @@ copies = true
 
 [type."SvProbsat"]
 pub = true
-fields = ["pub effort: i64", "pub floor: i64", "pub seed: i64", "pub walks: i64", "pub improved: i64", "pub flips: i64", "pub steps: i64", "pub least: i64", "pub first: i64", "pub first_flips: i64", "pub first_left: i64", "truth: Vec[bool]", "lits: Vec[u32]", "starts: Vec[u32]", "occurs: Vec[u32]", "occurs_at: Vec[u32]", "holding: Vec[u32]", "place: Vec[u32]", "broken: Vec[u32]", "best: Vec[bool]", "trail: Vec[u32]", "kept: i64", "weights: Vec[i64]"]
+fields = ["pub effort: i64", "pub floor: i64", "pub seed: i64", "pub walks: i64", "pub improved: i64", "pub flips: i64", "pub steps: i64", "pub least: i64", "pub first: i64", "pub first_flips: i64", "pub first_left: i64", "pub first_keep: bool", "truth: Vec[bool]", "lits: Vec[u32]", "starts: Vec[u32]", "occurs: Vec[u32]", "occurs_at: Vec[u32]", "holding: Vec[u32]", "place: Vec[u32]", "broken: Vec[u32]", "best: Vec[bool]", "trail: Vec[u32]", "kept: i64", "weights: Vec[i64]"]
 compares = true
 equates = true
 hashes = true
@@ -16201,7 +16201,7 @@ equates = true
 hashes = true
 
 [type."SvSearch"]
-fields = ["rows: i64", "gather: i64", "concat: i64", "steps: i64", "minimize: bool", "chrono: i64", "bva: i64", "elim: i64", "walk: i64", "subsume: bool", "keep: i64", "cut: i64", "reduce: i64", "seed: i64", "mode: i64", "recall: i64", "vivify: i64", "vivify_irr: i64", "simplify: SvSimplify", "attempt: i64", "attempt_conflicts: i64", "walk_first: i64", "order: i64", "twin: i64", "resolve: i64"]
+fields = ["rows: i64", "gather: i64", "concat: i64", "steps: i64", "minimize: bool", "chrono: i64", "bva: i64", "elim: i64", "walk: i64", "subsume: bool", "keep: i64", "cut: i64", "reduce: i64", "seed: i64", "mode: i64", "recall: i64", "vivify: i64", "vivify_irr: i64", "simplify: SvSimplify", "attempt: i64", "attempt_conflicts: i64", "walk_first: i64", "walk_keep: i64", "order: i64", "twin: i64", "resolve: i64"]
 compares = true
 equates = true
 hashes = true

@@ -152,6 +152,10 @@ struct SvSearch {
 	/// The steps of a local walk before the first decision (`SvProbsat.first`);
 	/// `0`: none.
 	walk_first: i64,
+	/// Whether that walk, where it found no model, leaves the search its
+	/// phases and its counts (`SvProbsat.first_keep`): `0`, the search is then
+	/// the one without the walk.
+	walk_keep: i64,
 	/// The order of variables of equal activity (`SvSat.rank`,
 	/// `sv_order_ranks`): `0` the file's numbering, `1` the first occurrence
 	/// in the file's clauses, `2` the file's numbering in reverse; any other
@@ -201,6 +205,7 @@ fn sv_search_settings() -> SvSearch {
 		attempt: 0,
 		attempt_conflicts: SV_GATES_CONFLICTS,
 		walk_first: 0,
+		walk_keep: 1,
 		order: 0,
 		twin: 1,
 		resolve: 1,
@@ -241,6 +246,7 @@ fn sv_setting_names() -> Vec[String] {
 		"attempt",
 		"attempt_conflicts",
 		"walk_first",
+		"walk_keep",
 		"order",
 		"twin",
 		"resolve",
@@ -310,6 +316,8 @@ impl SvSearch {
 			return self.attempt_conflicts
 		} else if name == "walk_first" {
 			return self.walk_first
+		} else if name == "walk_keep" {
+			return self.walk_keep
 		} else if name == "order" {
 			return self.order
 		} else if name == "twin" {
@@ -375,6 +383,8 @@ impl SvSearch {
 			self.attempt_conflicts = value
 		} else if name == "walk_first" {
 			self.walk_first = value
+		} else if name == "walk_keep" {
+			self.walk_keep = value
 		} else if name == "order" {
 			self.order = value
 		} else if name == "twin" {
@@ -395,14 +405,28 @@ struct SvBranches {
 	sets: Vec[SvSearch],
 }
 
+/// The steps of the walk before the first decision in the branch `uniform`:
+/// hgen/2d0c of the SAT Competition 2025 sample is answered by it after 11 to
+/// 41 million steps, seeds 1 to 3, where the search alone takes 412 000 to
+/// 661 000 conflicts; on the other seven files of the branch it takes 0.13 to
+/// 0.43 s and leaves clauses false (`docs/solver-research.md` section 7.30).
+comptime SV_UNIFORM_WALK: i64 = 50000000
+
 /// The table where nothing is given: the general branch's settings in every
-/// branch, and the attempt in that of the gates.
+/// branch, the attempt in that of the gates, and in `uniform` the walk
+/// before the first decision, which leaves the search as without it where it
+/// finds no model: what its phases do to the search after it went both ways
+/// on the sample (section 7.30).
 fn sv_branches() -> SvBranches {
 	let mut out = SvBranches { names: sv_branch_names(), sets: [] }
 	for name in out.names {
 		let mut set = sv_search_settings()
 		if name == "gates" {
 			set.attempt = 1
+		}
+		if name == "uniform" {
+			set.walk_first = SV_UNIFORM_WALK
+			set.walk_keep = 0
 		}
 		out.sets.push(set)
 	}
@@ -681,7 +705,18 @@ fn sv_search_twins(
 	if set.attempt > 0 {
 		let mut gates: i64 = 0
 		let mut twice: i64 = 0
-		let tried = sv_gates_attempt(cnf, set, choice, plan, twins, told.clone(), budget, spent, gates, twice)
+		let tried = sv_gates_attempt(
+			cnf,
+			set,
+			choice,
+			plan,
+			twins,
+			told.clone(),
+			budget,
+			spent,
+			gates,
+			twice,
+		)
 		if tried != null {
 			return tried
 		}
@@ -696,6 +731,7 @@ fn sv_search_twins(
 	let mut s = sv_search_solver(cnf, set, simplify, choice, plan, twins) ?? return null
 	// The walk before the first decision is the search's: the attempt has none.
 	s.walk.first = set.walk_first
+	s.walk.first_keep = set.walk_keep != 0
 	let answer = s.solve(budget - spent)
 	return SvSearched { s: s, answer: answer, attempt: attempt, twins: told }
 }
@@ -711,7 +747,11 @@ impl SvSearched {
 		}
 		let answered = w.first_left == 0 && self.answer == SvSatAnswer::Sat
 			&& self.s.stats.conflicts == 0
-		let end = if answered { "answered" } else { "not answered" }
+		let end = if answered { "answered" } else if w.first_left > 0 && !w.first_keep {
+			"not answered, the search as without it"
+		} else {
+			"not answered"
+		}
 		return f"; walk first: flips {w.first_flips}, false clauses left {w.first_left}, {end}"
 	}
 
