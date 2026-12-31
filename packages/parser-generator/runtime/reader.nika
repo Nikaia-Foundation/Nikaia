@@ -1,0 +1,210 @@
+// packages/parser-generator/runtime/reader.nika
+//
+// **What a parse over a reader reads into** (#6292, step 3e of #3931):
+// winnow-grammar's `winnow-grammar-rt/src/rt/reader.rs`.
+//
+// A reader is read in blocks into one buffer that is used again: what no step
+// needs any more goes from its front, and the lines in it are counted, so that
+// an error can say where it is when its input is gone.
+//
+// An `until(t; keep: n)` drops the rest of a long field as it arrives. What went
+// is the buffer's hole: from one index on, the bytes lie so many further on in
+// the stream. No hole is `(i64::MAX, 0)`; a line end that is not there is at
+// `i64::MAX`.
+use std::bytes
+
+/// How many line ends `b` holds. Every byte a stream drops passes through here
+/// once.
+fn count_lines(b: Bytes) -> i64 sync {
+	return b.find_all(bytes::ByteSet(['\n'])).count()
+}
+
+/// Where the last line end of `b` lies.
+fn last_newline(b: Bytes) -> i64? sync {
+	return b.find_all(bytes::ByteSet(['\n'])).last()
+}
+
+/// The place of a window that begins `start` bytes into `lines`, with a drop
+/// `hole` in it.
+fn place_at(lines: Lines, start: i64, hole: (i64, i64)?) -> Place sync {
+	let bytes = lines.bytes
+	if start < 0 || start > bytes.len() {
+		panic("a window begins in what was read")
+	}
+	let before = bytes[0..<start]
+	let mut from = 0
+	let mut line_start = lines.line_start
+	let last = last_newline(before)
+	if last != null {
+		from = last.saturating_add(1).min(before.len())
+		line_start = lines.dropped.saturating_add(from)
+	}
+	return Place {
+		lines: lines.lines.saturating_add(count_lines(before)),
+		line_start: line_start,
+		prefix: before.iter().skip(from).collect(),
+		hole: hole,
+		seen: (0, 0),
+	}
+}
+
+/// **Where a buffer keeps what an `until(t; keep: n)` dropped**: `NoDrops` for a
+/// grammar that drops nothing, which costs nothing, and `Drops` for one that
+/// may. The generated code picks it.
+pub trait Holes {
+	/// Without a hole.
+	fn none() -> Self sync
+	/// Whether the buffer drops.
+	fn skips() -> bool sync
+	/// The hole: its index and its length.
+	fn get(self) -> (i64, i64) sync
+	/// Sets the hole.
+	fn set(mut self, hole: (i64, i64)) sync
+	/// The line ends the hole holds, and the stream's offset after the last of
+	/// them: an `until` that ends at another byte drops lines too.
+	fn newlines(self) -> (i64, i64) sync
+	/// Sets what `newlines` says.
+	fn set_newlines(mut self, newlines: (i64, i64)) sync
+}
+
+/// The holes of a grammar that drops nothing.
+pub struct NoDrops {}
+
+impl Holes for NoDrops {
+	@inline(always)
+	fn none() -> Self {
+		return NoDrops {}
+	}
+
+	@inline(always)
+	fn skips() -> bool {
+		return false
+	}
+
+	@inline(always)
+	fn get(self) -> (i64, i64) {
+		return (i64::MAX, 0)
+	}
+
+	@inline(always)
+	fn set(mut self, _hole: (i64, i64)) {}
+
+	@inline(always)
+	fn newlines(self) -> (i64, i64) {
+		return (0, i64::MAX)
+	}
+
+	@inline(always)
+	fn set_newlines(mut self, _newlines: (i64, i64)) {}
+}
+
+/// The holes of a grammar with an `until(t; keep: n)`.
+pub struct Drops {
+	hole: (i64, i64),
+	newlines: (i64, i64),
+}
+
+impl Holes for Drops {
+	@inline(always)
+	fn none() -> Self {
+		return Drops { hole: (i64::MAX, 0), newlines: (0, i64::MAX) }
+	}
+
+	@inline(always)
+	fn skips() -> bool {
+		return true
+	}
+
+	@inline(always)
+	fn get(self) -> (i64, i64) {
+		return self.hole
+	}
+
+	@inline(always)
+	fn set(mut self, hole: (i64, i64)) {
+		self.hole = hole
+	}
+
+	@inline(always)
+	fn newlines(self) -> (i64, i64) {
+		return self.newlines
+	}
+
+	@inline(always)
+	fn set_newlines(mut self, newlines: (i64, i64)) {
+		self.newlines = newlines
+	}
+}
+
+test "the line ends are counted at every length, density and alignment" {
+	let mut lengths: Vec[i64] = []
+	for len in 0..<600 {
+		lengths.push(len)
+	}
+	for len in 954..<1094 {
+		lengths.push(len)
+	}
+	let mut wrong: Vec[String] = []
+	for every in [1, 2, 3, 15, 31, 32, 33, 64, 255, 256, 5000] {
+		let mut line: Vec[u8] = []
+		for i in 1..=1127 {
+			line.push(if i % every == 0 { '\n' } else { 'a' })
+		}
+		for at in 0..<33 {
+			for len in lengths {
+				let b = line[at..<at + len]
+				let mut n = 0
+				let mut last: i64? = null
+				for (i, byte) in b.iter().enumerate() {
+					if byte == '\n' {
+						n += 1
+						last = i
+					}
+				}
+				if count_lines(b) != n || last_newline(b) != last {
+					wrong.push(f"{len} bytes from {at}, a line end every {every}")
+				}
+			}
+		}
+	}
+	assert(wrong.is_empty(); message: wrong.join("\n"))
+}
+
+test "a place says how many lines lie before it and what its own line holds" {
+	let text = "ab\ncd\nef".bytes
+	let shown = fn(start: i64) {
+		let place = place_at(
+			Lines { bytes: text, dropped: 100, lines: 7, line_start: 90 },
+			start,
+			(4, 9),
+		)
+		f"{place.lines} {place.line_start} {Bytes(place.prefix).text_lossy()}"
+	}
+	let cases = [
+		(shown(0), "7 90 "),
+		(shown(2), "7 90 ab"),
+		(shown(3), "8 103 "),
+		(shown(5), "8 103 cd"),
+		(shown(8), "9 106 ef"),
+	]
+	for (got, want) in cases {
+		assert(got == want)
+	}
+}
+
+test "drops keep their hole, and a buffer without drops has none" {
+	let mut drops = Drops::none()
+	assert(Drops::skips())
+	assert(drops.get() == (i64::MAX, 0))
+	assert(drops.newlines() == (0, i64::MAX))
+	drops.set((3, 40))
+	drops.set_newlines((2, 17))
+	assert(drops.get() == (3, 40))
+	assert(drops.newlines() == (2, 17))
+	let mut none = NoDrops::none()
+	assert(!NoDrops::skips())
+	none.set((3, 40))
+	none.set_newlines((2, 17))
+	assert(none.get() == (i64::MAX, 0))
+	assert(none.newlines() == (0, i64::MAX))
+}

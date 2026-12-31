@@ -168,6 +168,17 @@ mod interner_trait_lowered {
 pub use interner_trait_lowered::*;
 
 #[allow(unsafe_code)]
+mod reader_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/reader.rs");
+}
+#[allow(unused_imports)]
+pub use reader_lowered::*;
+
+#[allow(unsafe_code)]
 mod span_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -229,6 +240,10 @@ pub mod interner_trait {
     #[allow(unused_imports)]
     pub use super::{Interner};
 }
+pub mod reader {
+    #[allow(unused_imports)]
+    pub use super::{Holes, NoDrops, Drops};
+}
 pub mod span {
     #[allow(unused_imports)]
     pub use super::{line_column, span_text, span_line_columns, span_caret, caret, caret_line, caret_line_after};
@@ -252,6 +267,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(input_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(reader_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
@@ -294,4 +310,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ac0065905d10c08598f39d4996dbf0d99876d21915f71401483113e1df15c56f";
+pub const LOWERED_DIGEST: &str = "341dfe83515f63bb884ec4a50df4ada34af7d31eaf496f610aa416ad8d6197ff";

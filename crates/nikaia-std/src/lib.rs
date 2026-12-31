@@ -444,6 +444,8 @@ pub mod runtime {
     unused_mut,
     // A number bound in a `match` arm is read out of the view and is the arm's
     // whole value (`stream.nika`'s `Pending.start`).
+    // A search for one byte lists it (`Few([b'\n'])`), as the call does.
+    clippy::byte_char_slices,
     clippy::let_and_return
 )]
 pub mod parser_runtime {
