@@ -510,6 +510,13 @@ impl RowsRun {
 						RowReached::Spot(spot) => spot
 						out => return out
 					}
+					match body.cells.callee.at(n) {
+						null => {}
+						(callee, _) => {
+							let callee = body.texts.text(callee).clone()
+							if callee != "[]" { return self.asked(body, n, callee, spot, index) }
+						}
+					}
 					match self.run(body, index) {
 						RowWay::On(RowValue::Number(at)) => spot.steps.push(RowStep::Index(at))
 						RowWay::On(_) => throw RowsStuck::NotFit { row: index, wants: "a number" }
@@ -542,6 +549,36 @@ impl RowsRun {
 		}
 	}
 
+	/// What `callee` gives for the index in row `index` of what stands at `spot`:
+	/// a value of its own, which gets a place, so nothing is written through it.
+	fn asked(
+		mut self,
+		body: ref RowsBody,
+		n: i64,
+		callee: String,
+		spot: RowSpot,
+		index: i64,
+	) -> RowReached throws {
+		match body.cells.how.at(n) {
+			null => {}
+			(RowHow::Change, _) => throw RowsStuck::NotFit {
+				row: n,
+				wants: "an element to change",
+			}
+			else => {}
+		}
+		let at = match self.run(body, index) {
+			RowWay::On(at) => at
+			way => return RowReached::Out(way)
+		}
+		let whole = self.held(n, self.real(n, spot)) ?? throw RowsStuck::NoSuchPart { row: n }
+		let called = rows_call(callee, [self.seen(n, whole), self.seen(n, at)])
+		if called.stops != null { return RowReached::Out(RowWay::Stop(called.stops ?? "")) }
+		let place = -1 - n
+		self.places.insert(place, called.value)
+		return RowReached::Spot(RowSpot { place: place, steps: [] })
+	}
+
 	/// The number of a part of what stands at `spot`: one below zero counts
 	/// from the end, as behind the `..` of a pattern.
 	fn counted(self, n: i64, spot: ref RowSpot, number: i64) -> i64 throws {
@@ -564,13 +601,26 @@ impl RowsRun {
 		}
 		// The target, worked out as far as its index.
 		let mut spot = RowSpot { place: 0, steps: [] }
+		// The key of a map, whose callee writes the value.
+		let mut key = RowValue::Nothing
+		let mut writes = String()
 		if parts.len() == 1 {
 			spot.place = rows_place(body, n)
 		} else {
-			let target = parts.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+			let mut target = parts.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+			writes = rows_writes(body, target)
+			let inside = rows_run_parts(body, target)
+			if writes != "" { target = inside.get(0) ?? throw RowsStuck::NoSuchPart { row: n } }
 			match self.reach(body, target) {
 				RowReached::Spot(reached) => spot = reached
 				RowReached::Out(way) => return way
+			}
+			if writes != "" {
+				let index = inside.get(1) ?? throw RowsStuck::NoSuchPart { row: n }
+				match self.run(body, index) {
+					RowWay::On(at) => key = at
+					way => return way
+				}
 			}
 		}
 		let value = match self.run(body, last) {
@@ -584,6 +634,14 @@ impl RowsRun {
 		let value = self.known(value)
 		// Only now the place: its bounds, the old value for `+=`, the write.
 		let spot = self.real(n, spot)
+		if writes != "" {
+			let spot = self.behind(n, spot)
+			let map = self.held(n, spot) ?? throw RowsStuck::NoSuchPart { row: n }
+			let called = rows_call(writes, [map, self.seen(n, key), value])
+			let put = called.changed.first()?.clone() ?? throw RowsStuck::NoSuchPart { row: n }
+			self.store(n, spot, put)
+			return RowWay::On(RowValue::Nothing)
+		}
 		if !spot.steps.is_empty() && self.standing(n, spot) == null {
 			return RowWay::Stop("the index is outside the list")
 		}
@@ -2059,11 +2117,44 @@ fn rows_place(body: ref RowsBody, n: i64) -> i64 throws {
 	}
 }
 
+/// The function that writes the value of the index row `n`, where a map has one.
+fn rows_writes(body: ref RowsBody, n: i64) -> String throws {
+	if rows_form(body, n) != RowForm::Index { return "" }
+	match body.cells.callee.at(n) {
+		null => return ""
+		(callee, _) => {
+			let callee = body.texts.text(callee)
+			return if callee.ends_with("::insert") { callee.clone() } else { "" }
+		}
+	}
+}
+
 fn rows_callee(body: ref RowsBody, n: i64) -> String throws {
 	return match body.cells.callee.at(n) {
 		null => throw RowsStuck::Open { row: n, cell: RowCell::Callee }
 		(callee, _) => body.texts.text(callee).clone()
 	}
+}
+
+/// The first number of a range and the one behind its last.
+fn rows_run_range(range: ref RowValue) -> (i64, i64) throws {
+	match range {
+		RowValue::Made { name, parts } => match (
+			parts.get(0)?.value?.clone(),
+			parts.get(1)?.value?.clone(),
+		) {
+			(RowValue::Number(from), RowValue::Number(to)) => {
+				if name != "..=" { return (from, to) }
+				return (
+					from,
+					to.checked_add(1) ?? throw RowsStuck::NotFit { row: 0, wants: "a range" },
+				)
+			}
+			else => {}
+		}
+		else => {}
+	}
+	throw RowsStuck::NotFit { row: 0, wants: "a range" }
 }
 
 /// **The callees a body can be tried with.** What a call does is its callee's
@@ -2181,6 +2272,42 @@ fn rows_call(callee: String, args: Vec[RowValue]) -> RowCalled throws {
 				RowValue::Made { name: name, parts: rest }
 			}
 			else => throw RowsStuck::NotFit { row: 0, wants: "a list and two numbers" }
+		}
+		// A part of a list by a range.
+		"[..]" => {
+			let (name, parts) = match a {
+				RowValue::Made { name, parts } => (name, parts)
+				else => throw RowsStuck::NotFit { row: 0, wants: "a list and a range" }
+			}
+			let (from, to) = rows_run_range(b)
+			if from < 0 || from > to || to > parts.len() {
+				called.stops = "the part is outside the list"
+				return called
+			}
+			let mut cut: Vec[RowPart] = []
+			for (at, part) in parts.iter().enumerate() {
+				if at >= from && at < to {
+					cut.push(RowPart { name: f"{cut.len()}", value: part.value.clone() })
+				}
+			}
+			called.value = RowValue::Made { name: name, parts: cut }
+		}
+		"HashMap::get" | "HashMap::insert" => {
+			let (name, parts) = match a {
+				RowValue::Made { name, parts } => (name, parts)
+				else => throw RowsStuck::NotFit { row: 0, wants: "a map" }
+			}
+			let key = rows_value_text(b)
+			let mut now: Vec[RowPart] = []
+			let mut there = RowValue::Null
+			for part in parts {
+				if part.name == key { there = part.value.clone() } else { now.push(part.clone()) }
+			}
+			called.value = there
+			if callee == "HashMap::insert" {
+				now.push(RowPart { name: key, value: args.get(2)?.clone() ?? RowValue::Nothing })
+				called.changed.push(RowValue::Made { name: name, parts: now })
+			}
 		}
 		"iter" => called.value = match a {
 			RowValue::Made { name, parts } => RowValue::Made {
@@ -3309,6 +3436,45 @@ test "a tuple is taken apart, and two places change their values" {
 	assert(got == "()(2, 1)")
 }
 
+test "an index asks a map or cuts a part, as its callee says" {
+	// `let mut m = {}; m["a"] = 1; m["a"] = 2; let v = [7, 8, 9]; (m["a"], m["b"], v[1..<3])`
+	let got = rows_tried("
+		Expr::ListLit t=HashMap p=0
+		Stmt::Let/1 x=m p=1
+		Expr::Variable x=m
+		Expr::LitStr t=a
+		Expr::Index how=ch fn=HashMap::insert p=2
+		Expr::LitInt t=1
+		Stmt::Assign p=2
+		Expr::Variable x=m
+		Expr::LitStr t=a
+		Expr::Index how=ch fn=HashMap::insert p=2
+		Expr::LitInt t=2
+		Stmt::Assign p=2
+		Expr::LitInt t=7
+		Expr::LitInt t=8
+		Expr::LitInt t=9
+		Expr::ListLit t=Vec p=3
+		Stmt::Let/1 x=v p=1
+		Expr::Variable x=m
+		Expr::LitStr t=a
+		Expr::Index how=co fn=HashMap::get p=2
+		Expr::Variable x=m
+		Expr::LitStr t=b
+		Expr::Index how=co fn=HashMap::get p=2
+		Expr::Variable x=v
+		Expr::LitInt t=1
+		Expr::LitInt t=3
+		Expr::Range t=..< p=2
+		Expr::Index how=co fn=[..] p=2
+		Expr::Tuple t=() p=3
+		Stmt::Expr x=r p=1
+		block x=r p=5
+		--
+	")
+	assert(got == "()(2, null, Vec(8, 9))")
+}
+
 test "a list, a struct and a range, and what is read from them" {
 	// `let mut v = [1, 2]; v[0] += 5; (v[0], [7; 2], 0..<3)`
 	let got = rows_tried("
@@ -3318,12 +3484,12 @@ test "a list, a struct and a range, and what is read from them" {
 		Stmt::Let/1 x=v p=1
 		Expr::Variable x=v
 		Expr::LitInt t=0
-		Expr::Index how=ch p=2
+		Expr::Index how=ch fn=[] p=2
 		Expr::LitInt t=5
 		Stmt::Assign/1 t=+= fn=+ p=2
 		Expr::Variable x=v
 		Expr::LitInt t=0
-		Expr::Index how=co p=2
+		Expr::Index how=co fn=[] p=2
 		Expr::LitInt t=7
 		Expr::LitInt t=2
 		Expr::ListRepeat t=[;] fn=[;] p=2

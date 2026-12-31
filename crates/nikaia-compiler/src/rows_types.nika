@@ -72,6 +72,10 @@ pub enum TypeFault {
 	/// An index into what has no elements.
 	NoElements { type_of: i64 },
 	NoIndex { type_of: i64 },
+	/// `s[1..3]` on a text, which is cut by name (ADR-text-positions-v3 D3).
+	TextCut,
+	/// `m[k] += 1`: a missing key has no value to add to (ADR-080 D2).
+	MapChanged,
 	/// Nothing in the body says what an open part of this type is.
 	NotSaid { type_of: i64 },
 	/// No type has the name that is written.
@@ -199,12 +203,21 @@ struct TypesNumbers {
 	values: Vec[TypesNumber],
 }
 
+/// What is done with what an index stands for.
+enum TypesIndex {
+	Reads,
+	/// It gets a value: `m[k] = v`.
+	Sets,
+	/// It is read and set: `m[k] += 1`.
+	Changes,
+}
+
 /// What hangs on a type that may still be open.
 enum TypesAsk {
 	/// The field or the number of the part.
 	Field(i64),
-	/// The type of the index.
-	Element(i64),
+	/// An element, or a part by a range.
+	Element { index: i64, does: TypesIndex },
 	Operator(TypesOperator),
 	Cast,
 	/// The one type the values of these rows have together.
@@ -243,6 +256,8 @@ struct TypesWalk {
 	refused: Vec[TypeRefused],
 	/// Every row that has to have its cell *callee*, with the rule.
 	called_for: Vec[(i64, i64)],
+	/// The index rows that are the target of an assignment.
+	targets: collections::HashMap[i64, TypesIndex],
 	/// The text of each row's callee.
 	callees: collections::HashMap[i64, i64],
 	/// The row and the text of each character and each number with a point.
@@ -289,6 +304,7 @@ pub fn rows_type(
 		lost: collections::HashSet(),
 		refused: [],
 		called_for: [],
+		targets: collections::HashMap(),
 		callees: collections::HashMap(),
 		spelled: [],
 		exact: collections::HashMap(),
@@ -493,6 +509,10 @@ impl TypesWalk {
 			}
 		}
 		let parts = body.rows.parts(n)
+		if row.kind == RowKind::Set && row.form == RowForm::Plain && parts.len() == 2 {
+			let does = if row.text == null { TypesIndex::Sets } else { TypesIndex::Changes }
+			self.targets.insert(parts.first() ?? n, does)
+		}
 		for part in parts { self.row(table, declared, named, types, body, part) }
 		if skips {
 			let first = parts.first() ?? throw RowsFault::NoSuchRow { row: n }
@@ -654,7 +674,9 @@ impl TypesWalk {
 				let at = parts.last() ?? throw RowsFault::NoSuchRow { row: n }
 				let whole = self.type_at(of)
 				let index = self.type_at(at)
-				return self.asked(declared, types, body.texts, n, whole, TypesAsk::Element(index))
+				let does = self.targets.get(n)?.clone() ?? TypesIndex::Reads
+				let ask = TypesAsk::Element { index: index, does: does }
+				return self.asked(declared, types, body.texts, n, whole, ask)
 			}
 			else => return null
 		}
@@ -927,16 +949,23 @@ impl TypesWalk {
 						self.lose(types, later.gives)
 						return true
 					}
-					TypesAsk::Element(index) => {
+					TypesAsk::Element { index, does } => {
 						if said == "?" {
 							self.refuse(later.row, TypeFault::Missing { type_of: of, field: null })
 							self.lose(types, later.gives)
 							return true
 						}
 						let kind = check_core_places_base(said)
-						// An index into a map is the call of a function, and one by a range.
-						if ["HashMap", "BTreeMap", "Map"].contains(kind) { return false }
-						if types_head(types, texts, index) == "Range" { return false }
+						if ["HashMap", "BTreeMap", "Map"].contains(kind) {
+							return self.in_a_map(types, texts, later, takes, index, does)
+						}
+						let ends = types_root(types, index)
+						let cuts = types_head(types, texts, ends) == "Range"
+						if cuts && kind == "String" {
+							self.refuse(later.row, TypeFault::TextCut)
+							self.lose(types, later.gives)
+							return true
+						}
 						let element = if kind == "Bytes" {
 							types.named(texts.number("u8"), [])
 						} else if check_core_places_a_list(kind)
@@ -950,14 +979,71 @@ impl TypesWalk {
 							self.lose(types, later.gives)
 							return true
 						}
-						if !self.an_index(types, texts, later.row, index) { return false }
-						self.meet(types, texts, later.row, later.gives, element)
+						let at = if cuts {
+							types_parts_of(types, ends).first()
+								?? throw RowsFault::NoSuchType { type: ends }
+						} else {
+							index
+						}
+						if !self.an_index(types, texts, later.row, at) { return false }
+						self.calls(texts, later.row, if cuts { "[..]" } else { "[]" })
+						let is = if !cuts {
+							element
+						} else if kind == "Bytes" {
+							of
+						} else {
+							types.named(texts.number("Array"), [element])
+						}
+						self.meet(types, texts, later.row, later.gives, is)
 						return true
 					}
 					else => return false
 				}
 			}
 		}
+	}
+
+	/// The value a map of the types `takes` has for the key `index`: one that may
+	/// be missing where it is read, and the function that gives or writes it.
+	fn in_a_map(
+		mut self,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		takes: ref Vec[i64],
+		index: i64,
+		does: TypesIndex,
+	) -> bool throws {
+		let map = types_root(types, later.of)
+		let key = takes.get(0)?.clone() ?? throw RowsFault::NoSuchType { type: map }
+		let value = takes.get(1)?.clone() ?? throw RowsFault::NoSuchType { type: map }
+		let name = types_head(types, texts, map).clone()
+		match does {
+			TypesIndex::Changes => {
+				self.refuse(later.row, TypeFault::MapChanged)
+				self.lose(types, later.gives)
+			}
+			TypesIndex::Sets => {
+				self.calls(texts, later.row, f"{name}::insert")
+				self.meet(types, texts, later.row, later.gives, value)
+			}
+			TypesIndex::Reads => {
+				// A `T?` has no second `?`, so it has to be known whether it is one.
+				let at = types_root(types, value)
+				if types_is_open(types, at) && !self.no_more && self.numbers.get(at) == null {
+					return false
+				}
+				self.calls(texts, later.row, f"{name}::get")
+				let maybe = if types_head(types, texts, at) == "?" {
+					at
+				} else {
+					types.named(texts.number("?"), [at])
+				}
+				self.meet(types, texts, later.row, later.gives, maybe)
+			}
+		}
+		self.meet(types, texts, later.row, key, index)
+		return true
 	}
 
 	/// Asks it of what a value of the type `name` of `takes` is read as, if there
@@ -1059,7 +1145,10 @@ impl TypesWalk {
 		for later in self.later.clone() {
 			let mut open = types_is_open(types, later.of)
 			match later.ask {
-				TypesAsk::Element(index) => { open = open || types_is_open(types, index) }
+				TypesAsk::Element { index, .. } => {
+					open = open || types_is_open(types, index)
+						|| types_open_part(types, later.of) != null
+				}
 				TypesAsk::Operator(op) => {
 					open = open || types_open_part(types, later.of) != null
 						|| types_open_part(types, op.other) != null
@@ -1172,6 +1261,8 @@ impl TypeFault {
 			TypeFault::NoIndex { type_of } => {
 				f"An index is a whole number, and this is `{rows_type_text(texts, types, type_of)}`."
 			}
+			TypeFault::TextCut => "A text takes no `[…]`: it is cut by name, at its own positions."
+			TypeFault::MapChanged => "This reads the map before writing it, and the key might not be there yet."
 			TypeFault::NotSaid { type_of } => {
 				let type_of = rows_type_text(texts, types, type_of)
 				if type_of == "?" {
@@ -1606,17 +1697,100 @@ test "an index into what has no elements, and one that is no number" {
 	assert(got == "0 String, 1 i32, 4 Vec[bool], 5 String, 6 bool, 8 Vec[bool], 9 f64, 10 bool, 12 Vec[bool]?, 13 bool\nrow 2: `String` has no elements to take one of by an index.\nrow 6: An index is a whole number, and this is `String`.\nrow 10: An index is a whole number, and this is `f64`.\nrow 14: This `Vec[bool]?` may be missing, so you can't take an element of it directly.")
 }
 
-test "an index into a map is a call, which this pass does not give yet" {
-	let got = rows_said(fn() {
-		types_tried(["m: HashMap[String, i64]"], "
-			Expr::Variable x=m
-			Expr::LitStr t=no
-			Expr::Index p=2
-			Stmt::Let x=a p=1
-			block p=1
-			--")
-	})
-	assert(got == "the pass `types` reads `type` of row 2, which is still open")
+/// The callee of each index row of a body.
+fn types_indexed(given: Vec[String], text: String) -> String throws {
+	let (body, told) = types_filled(given, null, text)
+	let mut found: Vec[String] = []
+	for n in 0..<body.rows.settled() {
+		if body.rows.row(n).form != RowForm::Index { continue }
+		found.push(match body.cells.callee.at(n) {
+			null => "none"
+			(callee, _) => body.texts.text(callee).clone()
+		})
+	}
+	return f"{found.join(", ")}\n{told}"
+}
+
+test "an index into a map asks its function, which gives what may be missing" {
+	// `let a = m["no"]; let b = o["no"]; m["no"] = 1; o["no"] = null`
+	let got = types_indexed(["m: HashMap[String, u8]", "o: HashMap[String, u8?]"], "
+		Expr::Variable x=m
+		Expr::LitStr t=no
+		Expr::Index p=2
+		Stmt::Let x=a p=1
+		Expr::Variable x=o
+		Expr::LitStr t=no
+		Expr::Index p=2
+		Stmt::Let x=b p=1
+		Expr::Variable x=m
+		Expr::LitStr t=no
+		Expr::Index p=2
+		Expr::LitInt t=1
+		Stmt::Assign p=2
+		Expr::Variable x=o
+		Expr::LitStr t=no
+		Expr::Index p=2
+		Expr::LitNull
+		Stmt::Assign p=2
+		block p=4
+		--")
+	assert(got == "HashMap::get, HashMap::get, HashMap::insert, HashMap::insert\n0 HashMap[String, u8], 1 String, 2 u8?, 4 HashMap[String, u8?], 5 String, 6 u8?, 8 HashMap[String, u8], 9 String, 10 u8, 11 u8, 13 HashMap[String, u8?], 14 String, 15 u8?, 16 u8?")
+}
+
+test "a slot of a map is not changed in place, and its key has the key's type" {
+	// `m["no"] += 1; let a = m[1]`
+	let got = types_indexed(["m: HashMap[String, u8]"], "
+		Expr::Variable x=m
+		Expr::LitStr t=no
+		Expr::Index p=2
+		Expr::LitInt t=1
+		Stmt::Assign/1 t=+= p=2
+		Expr::Variable x=m
+		Expr::LitInt t=1
+		Expr::Index p=2
+		Stmt::Let x=a p=1
+		block p=2
+		--")
+	assert(got == "none, HashMap::get\n0 HashMap[String, u8], 1 String, 3 i32, 5 HashMap[String, u8], 6 i32, 7 u8?\nrow 2: This reads the map before writing it, and the key might not be there yet.\nrow 7: This is `i32`, and `String` is wanted here.")
+}
+
+test "an index by a range gives a part, and a text has none" {
+	// `let a = xs[0..<2]; let b = d[0..<2]; xs[0] = b[1]; let c = s[0..<2]; let e = xs["a"..<"b"]`
+	let got = types_indexed(["xs: Vec[u8]", "d: Bytes", "s: String"], "
+		Expr::Variable x=xs
+		Expr::LitInt t=0
+		Expr::LitInt t=2
+		Expr::Range t=..< p=2
+		Expr::Index p=2
+		Stmt::Let x=a p=1
+		Expr::Variable x=d
+		Expr::LitInt t=0
+		Expr::LitInt t=2
+		Expr::Range t=..< p=2
+		Expr::Index p=2
+		Stmt::Let x=b p=1
+		Expr::Variable x=xs
+		Expr::LitInt t=0
+		Expr::Index p=2
+		Expr::Variable x=b
+		Expr::LitInt t=1
+		Expr::Index p=2
+		Stmt::Assign p=2
+		Expr::Variable x=s
+		Expr::LitInt t=0
+		Expr::LitInt t=2
+		Expr::Range t=..< p=2
+		Expr::Index p=2
+		Stmt::Let x=c p=1
+		Expr::Variable x=xs
+		Expr::LitStr t=a
+		Expr::LitStr t=b
+		Expr::Range t=..< p=2
+		Expr::Index p=2
+		Stmt::Let x=e p=1
+		block p=5
+		--")
+	assert(got == "[..], [..], [], [], none, [..]\n0 Vec[u8], 1 i64, 2 i64, 3 Range[i64], 4 Array[u8], 6 Bytes, 7 i64, 8 i64, 9 Range[i64], 10 Bytes, 12 Vec[u8], 13 i64, 14 u8, 15 Bytes, 16 i64, 17 u8, 19 String, 20 i32, 21 i32, 22 Range[i32], 25 Vec[u8], 26 String, 27 String, 28 Range[String], 29 Array[u8]\nrow 23: A text takes no `[…]`: it is cut by name, at its own positions.\nrow 29: An index is a whole number, and this is `String`.")
 }
 
 test "what a type has not itself is asked of what it is read as" {

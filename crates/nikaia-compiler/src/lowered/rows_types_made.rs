@@ -232,11 +232,11 @@ pub(crate) fn types_record<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
     Ok(Some(TypesRecord { of: found.of, fields: found.fields.copy_owned() }))
 }
 
-impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed> TypesWalk<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7> {
+impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed, __S3: nikaia_std::hash::Seed, __S4: nikaia_std::hash::Seed, __S5: nikaia_std::hash::Seed, __S6: nikaia_std::hash::Seed, __S7: nikaia_std::hash::Seed, __S8: nikaia_std::hash::Seed> TypesWalk<__S0, __S1, __S2, __S3, __S4, __S5, __S6, __S7, __S8> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn refuse_made(&mut self, row: i64, fault: MadeFault) { self.refuse(row, TypeFault::Made { fault }); }
-    pub(crate) fn built<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed>(&mut self, table: &TypesTable, declared: &TypedThings<__S8, __S9, __S10, __S11>, types: &mut RowsTypes<__S12>, body: &mut RowsBody<__S13>, row: &Row, n: i64) -> Result<Option<i64>, std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn built<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed>(&mut self, table: &TypesTable, declared: &TypedThings<__S9, __S10, __S11, __S12>, types: &mut RowsTypes<__S13>, body: &mut RowsBody<__S14>, row: &Row, n: i64) -> Result<Option<i64>, std::boxed::Box<dyn std::error::Error>> {
         let parts = body.rows.parts(n)?;
         match table.calls(&row) {
             TypesCalls::Tuple => {
@@ -292,19 +292,19 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             _ => return Ok(None),
         }
     }
-    pub(crate) fn list<__S8: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S8>, n: i64, element: i64, count: Option<i64>) -> i64 {
+    pub(crate) fn list<__S9: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, n: i64, element: i64, count: Option<i64>) -> i64 {
         let open = types.open();
         let length = TypesLength { row: n, count };
         self.lists.insert(open, TypesList { element, lengths: vec![length] });
         self.made_open.push(open);
         open
     }
-    pub(crate) fn together<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S8, __S9, __S10, __S11>, types: &mut RowsTypes<__S12>, texts: &mut RowsTexts<__S13>, n: i64, rows: Vec<i64>) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn together<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S9, __S10, __S11, __S12>, types: &mut RowsTypes<__S13>, texts: &mut RowsTexts<__S14>, n: i64, rows: Vec<i64>) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
         if rows.is_empty() { return Ok(types.open()); }
         let of = types.open();
         Ok(self.asked(declared, types, texts, n, of, TypesAsk::Together(rows))?)
     }
-    pub(crate) fn joins<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S8>, texts: &mut RowsTexts<__S9>, later: &TypesLater, rows: &[i64]) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn joins<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &mut RowsTexts<__S10>, later: &TypesLater, rows: &[i64]) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let mut each: Vec<(i64, i64)> = vec![];
         each.reserve(rows.iter().size_hint().0); for row in rows.iter() {
             let row = *row;
@@ -318,14 +318,14 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         Ok(true)
     }
-    pub(crate) fn waits<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&self, types: &RowsTypes<__S8>, texts: &RowsTexts<__S9>, n: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn waits<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&self, types: &RowsTypes<__S9>, texts: &RowsTexts<__S10>, n: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let root = types_root(types, n)?;
         if types_is_open(types, root)? { return Ok(self.kind(root) == TypesKind::Anything && !self.lost.contains(&root)); }
         if types_head(types, texts, root)? != "()" { return Ok(false); }
         for part in types_parts_of(types, root)? { if self.waits(types, texts, part)? { return Ok(true); } }
         Ok(false)
     }
-    pub(crate) fn join<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S8>, texts: &mut RowsTexts<__S9>, each: &[(i64, i64)]) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn join<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &mut RowsTexts<__S10>, each: &[(i64, i64)]) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
         let (_, first) = match match each.first().copied() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -373,7 +373,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         Ok(self.join_plain(types, texts, &each, first)?)
     }
     #[inline(always)]
-    pub(crate) fn join_plain<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S8>, texts: &mut RowsTexts<__S9>, each: &[(i64, i64)], first: i64) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn join_plain<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &mut RowsTexts<__S10>, each: &[(i64, i64)], first: i64) -> Result<Option<i64>, nikaia_std::error::Thrown<RowsFault>> {
         let mut whole: Option<String> = None;
         let mut is = first;
         for (row, type_of) in each.iter() {
@@ -413,7 +413,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         if self.formatted.contains(&open) { return TypesKind::Text; }
         TypesKind::Anything
     }
-    pub(crate) fn inside<__S8: nikaia_std::hash::Seed>(&self, types: &RowsTypes<__S8>, whole: i64, open: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn inside<__S9: nikaia_std::hash::Seed>(&self, types: &RowsTypes<__S9>, whole: i64, open: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let mut whole = whole;
         loop {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -433,7 +433,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             }
         }
     }
-    pub(crate) fn list_is<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S8>, texts: &RowsTexts<__S9>, list: &TypesList, is: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn list_is<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &RowsTexts<__S10>, list: &TypesList, is: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let name = types_head(&types, texts, is)?;
         if name != "Vec" && name != "Array" { return Ok(false); }
         let takes = types_parts_of(&types, is)?;
@@ -456,7 +456,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         Ok(true)
     }
-    pub(crate) fn lists_in<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S8>, texts: &RowsTexts<__S9>, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn lists_in<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &RowsTexts<__S10>, n: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         let mut n = n;
         loop {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -481,7 +481,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             }
         }
     }
-    pub(crate) fn decide_made<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S8>, texts: &RowsTexts<__S9>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn decide_made<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &RowsTexts<__S10>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         for open in self.made_open.copy_owned() {
             let root = types_root(&types, open)?;
             if !types_is_open(&types, root)? { continue; }
@@ -496,7 +496,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         Ok(())
     }
-    pub(crate) fn a_count<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, types: &RowsTypes<__S8>, texts: &RowsTexts<__S9>, later: &TypesLater) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn a_count<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &RowsTypes<__S9>, texts: &RowsTexts<__S10>, later: &TypesLater) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let of = types_root(types, later.of)?;
         if self.lost.contains(&of) { return Ok(true); }
         let whole = match self.side(types, texts, of)? {
@@ -516,7 +516,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         if !whole { self.refuse_made(later.row, MadeFault::NoCount { type_of: of }); }
         Ok(true)
     }
-    pub(crate) fn known_count<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed>(&self, table: &TypesTable, declared: &TypedThings<__S8, __S9, __S10, __S11>, body: &RowsBody<__S12>, n: i64) -> Result<Option<Integer>, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn known_count<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed>(&self, table: &TypesTable, declared: &TypedThings<__S9, __S10, __S11, __S12>, body: &RowsBody<__S13>, n: i64) -> Result<Option<Integer>, nikaia_std::error::Thrown<RowsFault>> {
         match self.exact.get(&n) {
             None => { },
             Some(number) => { return Ok(Some(number.is)); },
@@ -562,7 +562,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
             _ => return Ok(None),
         }
     }
-    pub(crate) fn literal<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S8, __S9, __S10, __S11>, types: &mut RowsTypes<__S12>, body: &mut RowsBody<__S13>, row: &Row, n: i64) -> Result<i64, std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn literal<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S9, __S10, __S11, __S12>, types: &mut RowsTypes<__S13>, body: &mut RowsBody<__S14>, row: &Row, n: i64) -> Result<i64, std::boxed::Box<dyn std::error::Error>> {
         let name = match names_text_of(&row) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(RowsFault::NoSuchRow { row: n }, &"literal")) };
         let written = nikaia_std::block::Text::from(body.texts.text(name)?.to_string());
         let record = types_record(declared, &mut body.texts, &written)?;
@@ -615,7 +615,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         Ok(gives)
     }
-    pub(crate) fn in_a_hole<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S8, __S9, __S10, __S11>, types: &mut RowsTypes<__S12>, texts: &mut RowsTexts<__S13>, later: &TypesLater, format: Option<i64>, whole: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn in_a_hole<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed, __S11: nikaia_std::hash::Seed, __S12: nikaia_std::hash::Seed, __S13: nikaia_std::hash::Seed, __S14: nikaia_std::hash::Seed>(&mut self, declared: &TypedThings<__S9, __S10, __S11, __S12>, types: &mut RowsTypes<__S13>, texts: &mut RowsTexts<__S14>, later: &TypesLater, format: Option<i64>, whole: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let of = types_root(&types, later.of)?;
         let mut asks = TypesFormat { needs: FormatNeeds::Anything, debug: false };
         match format {
@@ -669,7 +669,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         Ok(self.written(types, texts, later, "String")?)
     }
-    pub(crate) fn written<__S8: nikaia_std::hash::Seed, __S9: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S8>, texts: &mut RowsTexts<__S9>, later: &TypesLater, name: &str) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+    pub(crate) fn written<__S9: nikaia_std::hash::Seed, __S10: nikaia_std::hash::Seed>(&mut self, types: &mut RowsTypes<__S9>, texts: &mut RowsTexts<__S10>, later: &TypesLater, name: &str) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
         let is = types.named(texts.number(name), vec![]);
         self.meet(types, &texts, later.row, later.gives, is)?;
         Ok(true)

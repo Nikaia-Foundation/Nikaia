@@ -126,6 +126,13 @@ rows. Each kind of cell is one column, indexed by the row's number.
 
 * Operators, casts, an index and the parts of a formatted text are calls or
   uses. A call such as `map` or `sort` stays one `call`.
+* **A `use` of the form *index* has the cell *callee* instead of *read as***,
+  filled with the type. `[]` is one element of a list, of `Bytes` or behind a
+  pointer, `[..]` the part a range names; a map is asked by its method, `m[k]`
+  by `get` and `m[k] = v` by `insert`. So the cell is never open for a plain
+  element, and as the target of a `set` it names what writes. `xs[i] += 1` is one
+  row with the `set`'s operator (D14); `m[k] += 1` is refused (Part I 4.5,
+  `NK1162`).
 * A row carries its **form** beside its kind, from its entry: a `leave` is a
   `break` or a `return`, a `set` is a `let` or an assignment. So no pass asks
   which construct a row comes from.

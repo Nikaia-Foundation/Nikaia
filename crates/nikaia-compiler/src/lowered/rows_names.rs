@@ -953,7 +953,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
 		Expr::Variable t=i64 x=@i64
 		Expr::Variable t=u8 x=@u8
 		Expr::Tuple t=() p=2
-		Expr::Index p=2
+		Expr::Index fn=[] p=2
 		Expr::LitInt t=3
 		Expr::Call/1 fn=() p=2
 		Stmt::Expr x=r p=1";
