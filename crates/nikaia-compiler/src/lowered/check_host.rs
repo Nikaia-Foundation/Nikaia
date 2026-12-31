@@ -61,8 +61,8 @@ impl nikaia_std::block::DeepSize for CheckPlace {
 
 pub trait CheckHost {
     fn hole(&self, site: u32, text: &str) -> Option<Expr>;
-    fn kept_call(&self, func: &Expr, arity: i64, receiver: bool) -> (Vec<winnow_grammar::Symbol>, Expr);
-    fn intern(&self, text: &str) -> winnow_grammar::Symbol;
+    fn kept_call(&self, func: &Expr, arity: i64, receiver: bool) -> (Vec<parsing::Symbol>, Expr);
+    fn intern(&self, text: &str) -> parsing::Symbol;
     fn literal_holes(&self, literal: &Expr) -> Vec<Expr>;
     fn free_calls(&self, body: &Block) -> collections::BTreeSet<String>;
     fn evaluate(&self, value: &Expr, held: &collections::BTreeMap<String, BuildValue>) -> CheckBuilt;

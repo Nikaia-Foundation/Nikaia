@@ -288,7 +288,7 @@ impl CheckProving {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_steps_body_of(program: &Program, words: &winnow_grammar::InternerContext, body: &Block) -> Option<(String, Option<String>)> {
+pub(crate) fn check_steps_body_of(program: &Program, words: &parsing::InternerContext, body: &Block) -> Option<(String, Option<String>)> {
     let first = match body.stmts.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let at = first.span.start;
     for item in program.items.iter() {
@@ -324,7 +324,7 @@ pub(crate) fn check_steps_body_of(program: &Program, words: &winnow_grammar::Int
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_steps_fn_name(name: Option<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn check_steps_fn_name(name: Option<parsing::Symbol>, words: &parsing::InternerContext) -> String {
     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("new") };
     nikaia_std::block::Text::from(words.resolve(named).to_string())
 }

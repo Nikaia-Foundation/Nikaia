@@ -282,7 +282,7 @@ pub(crate) fn main_exits(own: &Ledger) -> bool {
     false
 }
 
-pub(crate) fn main_written_type(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn main_written_type(ty: &Type, words: &parsing::InternerContext) -> String {
     let mut text = nikaia_std::block::Text::from(words.resolve(ty.name).to_string());
     if !ty.generics.is_empty() {
         let mut inner: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -293,7 +293,7 @@ pub(crate) fn main_written_type(ty: &Type, words: &winnow_grammar::InternerConte
     text
 }
 
-pub(crate) fn words_vec(ty: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(ty.name) == "Vec" && !ty.is_nullable }
+pub(crate) fn words_vec(ty: &Type, words: &parsing::InternerContext) -> bool { words.resolve(ty.name) == "Vec" && !ty.is_nullable }
 
 pub(crate) fn main_claim(written: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(written.strip_prefix("precondition of `main`: "), || std::convert::AsRef::<str>::as_ref(written)).to_string()) }
 

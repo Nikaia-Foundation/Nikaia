@@ -56,8 +56,8 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 		block p=1
 		--
 	";
-    let plain = emit_line(body, "i64", "");
-    if !(plain == "fn made(mut a_0: i64, mut b_1: i64) -> i64 { { let r0 = a_0; let r1 = b_1; let r2 = r0 + r1; return r2; } }") { nikaia_std::abort::assertion_failed("assert(plain == \"fn made(mut a_0: i64, mut b_1: i64) -> i64 { { let r0 = a_0; let r1 = b_1; let r2 = r0 + r1; return r2; } }\")", None, &[("plain", (&&nikaia_std::abort::Operand(&(plain))).shown()), ]) };
+    let sum = emit_line(body, "i64", "");
+    if !(sum == "fn made(mut a_0: i64, mut b_1: i64) -> i64 { { let r0 = a_0; let r1 = b_1; let r2 = r0 + r1; return r2; } }") { nikaia_std::abort::assertion_failed("assert(sum == \"fn made(mut a_0: i64, mut b_1: i64) -> i64 { { let r0 = a_0; let r1 = b_1; let r2 = r0 + r1; return r2; } }\")", None, &[("sum", (&&nikaia_std::abort::Operand(&(sum))).shown()), ]) };
     let failing = emit_line(body, "i64", "String");
     if !(failing.ends_with("return Ok(r2); } }")) { nikaia_std::abort::assertion_failed("assert(failing.ends_with(\"return Ok(r2); } }\"))", None, &[]) };
     Ok(())
@@ -96,7 +96,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let moved = emit_line("
+    let looked = emit_line("
 		make/text t=hi own=yes
 		set x=a p=1
 		use x=a how=lo looks=a
@@ -106,8 +106,8 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 		block p=3
 		--
 	", "String", "");
-    if !(moved == "fn made() -> String { let mut a_1; { let r0 = String::from(\"hi\"); a_1 = r0; let r2 = &a_1; let r3 = say(r2); let r4 = a_1; return r4; } }") { nikaia_std::abort::assertion_failed("assert(moved == \"fn made() -> String { let mut a_1; { let r0 = String::from(\\\"hi\\\"); a_1 = r0; let r2 = &a_1; let r3 = say(r2); let r4 = a_1; return r4; } }\")", None, &[("moved", (&&nikaia_std::abort::Operand(&(moved))).shown()), ]) };
-    let element = emit_line("
+    if !(looked == "fn made() -> String { let mut a_1; { let r0 = String::from(\"hi\"); a_1 = r0; let r2 = &a_1; let r3 = say(r2); let r4 = a_1; return r4; } }") { nikaia_std::abort::assertion_failed("assert(looked == \"fn made() -> String { let mut a_1; { let r0 = String::from(\\\"hi\\\"); a_1 = r0; let r2 = &a_1; let r3 = say(r2); let r4 = a_1; return r4; } }\")", None, &[("looked", (&&nikaia_std::abort::Operand(&(looked))).shown()), ]) };
+    let reached = emit_line("
 		make t=Vec
 		set x=l p=1
 		use x=l how=ch
@@ -123,7 +123,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 		block p=4
 		--
 	", "List<i64>", "");
-    if !(element == "fn made() -> List<i64> { let mut l_1; { let r0 = nikaia_std::block::List::from_array_in([], nikaia_std::block::place::Block); l_1 = r0; let _ = &l_1; l_1.push_in(7_i64, nikaia_std::block::place::Block); l_1[(0_i64) as usize] = 8_i64; let r10 = l_1; return r10; } }") { nikaia_std::abort::assertion_failed("assert(element == \"fn made() -> List<i64> { let mut l_1; { let r0 = nikaia_std::block::List::from_array_in([], nikaia_std::block::place::Block); l_1 = r0; let _ = &l_1; l_1.push_in(7_i64, nikaia_std::block::place::Block); l_1[(0_i64) as usize] = 8_i64; let r10 = l_1; return r10; } }\")", None, &[("element", (&&nikaia_std::abort::Operand(&(element))).shown()), ]) };
+    if !(reached == "fn made() -> List<i64> { let mut l_1; { let r0 = nikaia_std::block::List::from_array_in([], nikaia_std::block::place::Block); l_1 = r0; let _ = &l_1; l_1.push_in(7_i64, nikaia_std::block::place::Block); l_1[(0_i64) as usize] = 8_i64; let r10 = l_1; return r10; } }") { nikaia_std::abort::assertion_failed("assert(reached == \"fn made() -> List<i64> { let mut l_1; { let r0 = nikaia_std::block::List::from_array_in([], nikaia_std::block::place::Block); l_1 = r0; let _ = &l_1; l_1.push_in(7_i64, nikaia_std::block::place::Block); l_1[(0_i64) as usize] = 8_i64; let r10 = l_1; return r10; } }\")", None, &[("reached", (&&nikaia_std::abort::Operand(&(reached))).shown()), ]) };
     Ok(())
 }
 
@@ -180,13 +180,13 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let unsure = emit_told("
+    let told = emit_told("
 		make/text t=hi own=yes
 		call fn=say p=1 fails=open
 		block p=1
 		--
 	", "", "");
-    if !(unsure == "row 1, `call`, has no form in Rust for its cells: callee: say, pauses: no") { nikaia_std::abort::assertion_failed("assert(unsure == \"row 1, `call`, has no form in Rust for its cells: callee: say, pauses: no\")", None, &[("unsure", (&&nikaia_std::abort::Operand(&(unsure))).shown()), ]) };
+    if !(told == "row 1, `call`, has no form in Rust for its cells: callee: say, pauses: no") { nikaia_std::abort::assertion_failed("assert(told == \"row 1, `call`, has no form in Rust for its cells: callee: say, pauses: no\")", None, &[("told", (&&nikaia_std::abort::Operand(&(told))).shown()), ]) };
     let mut body = rows_written::<nikaia_std::hash::Keyed>("make/text t=hi\nblock p=1\n--\n")?;
     let function = RowsFunction { name: String::from("made"), params: vec![], result: String::from(""), fails_with: String::from(""), unit: 0 };
     let out = match rows_emitted(&body, 1, &function) {
@@ -222,19 +222,35 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
 		--
 	", "i64", "");
     if !(perhaps == "at row 8 place 1 perhaps ends, and there is no form in Rust for that") { nikaia_std::abort::assertion_failed("assert(perhaps == \"at row 8 place 1 perhaps ends, and there is no form in Rust for that\")", None, &[("perhaps", (&&nikaia_std::abort::Operand(&(perhaps))).shown()), ]) };
-    let parts = emit_told("
+    let variant = emit_told("
 		make/text t=x
+		make t=Opt::Two p=1
+		set/new x=p p=1
+		make/number t=1
+		leave/return p=1 out=p.Opt::Two.1
+		block p=2
+		--
+	", "i64", "");
+    if !(variant == "at row 4 a part of a variant of place 2 ends, and there is no form in Rust for that") { nikaia_std::abort::assertion_failed("assert(variant == \"at row 4 a part of a variant of place 2 ends, and there is no form in Rust for that\")", None, &[("variant", (&&nikaia_std::abort::Operand(&(variant))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let told = emit_line("
+		make/text t=x
+		set/part t=a p=1
 		make/text t=y
+		set/part t=b p=1
 		make t=Pair p=2
-		set x=a p=1
-		use x=a
-		use/field t=0 p=1 how=mo own=yes
-		set x=b p=1
-		leave/return p=0 out=a,b
+		set/new x=p p=1
+		use x=p
+		use/field t=a p=1 how=mo own=yes
+		set/new x=1st p=1
+		leave/return p=0 out=1st,p.b
 		block p=3
 		--
 	", "", "");
-    if !(parts == "at row 7 place 3 ends without the parts it gave away, and there is no form in Rust for that") { nikaia_std::abort::assertion_failed("assert(parts == \"at row 7 place 3 ends without the parts it gave away, and there is no form in Rust for that\")", None, &[("parts", (&&nikaia_std::abort::Operand(&(parts))).shown()), ]) };
+    if !(told == "fn made() -> () { let mut p_5; let mut p6; { let r0 = String::from(\"x\"); let r2 = String::from(\"y\"); let r4 = Pair { a: r0, b: r2 }; p_5 = r4; let r7 = p_5.a; p6 = r7; drop(p6); drop(p_5.b); return; } () }") { nikaia_std::abort::assertion_failed("assert(told == \"fn made() -> () { let mut p_5; let mut p6; { let r0 = String::from(\\\"x\\\"); let r2 = String::from(\\\"y\\\"); let r4 = Pair { a: r0, b: r2 }; p_5 = r4; let r7 = p_5.a; p6 = r7; drop(p6); drop(p_5.b); return; } () }\")", None, &[("told", (&&nikaia_std::abort::Operand(&(told))).shown()), ]) };
     Ok(())
 }
 
@@ -250,5 +266,6 @@ pub(crate) fn rows_emit_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Resul
         ("rows_emit_tests::rows_emit_an_error_goes_to_its_catch_after_what_ends_on_the_way", __nikaia_test_5),
         ("rows_emit_tests::rows_emit_a_row_that_no_form_has_is_refused_with_its_cells", __nikaia_test_6),
         ("rows_emit_tests::rows_emit_what_has_no_form_yet", __nikaia_test_7),
+        ("rows_emit_tests::rows_emit_what_is_left_of_a_value_ends_part_by_part", __nikaia_test_8),
     ]
 }

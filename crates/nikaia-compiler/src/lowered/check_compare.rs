@@ -7,7 +7,7 @@ pub(crate) const COMPARE_CONTAINERS: [&str; 15] = ["Vec", "List", "Array", "Opti
 
 pub fn compares_by_itself(name: &str) -> bool { nikaia_std::list::contains(&COMPARE_PLAIN, &name) || nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) }
 
-pub(crate) const COMPARE_UNCOPIED: [&str; 14] = ["TaskHandle", "task::ChildHandle", "Locked", "SharedMut", "net::Connection", "net::Listener", "fs::File", "process::Child", "channel::Sender", "channel::Receiver", "channel::Reply", "channel::Answer", "io::Stream", "mem::Room"];
+pub(crate) const COMPARE_UNCOPIED: [&str; 16] = ["TaskHandle", "task::ChildHandle", "Locked", "SharedMut", "net::Connection", "net::Listener", "fs::File", "process::Child", "channel::Sender", "channel::Receiver", "channel::Reply", "channel::Answer", "io::Stream", "mem::Room", "mem::Texts", "mem::Checked"];
 
 pub(crate) const COMPARE_UNORDERED: [&str; 7] = ["Set", "collections::HashMap", "collections::HashSet", "HashMap", "HashSet", "TrustedMap", "TrustedSet"];
 
@@ -516,7 +516,7 @@ impl CheckState {
 }
 
 #[inline(always)]
-pub(crate) fn compare_wrapped_by_the_tiers(body: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn compare_wrapped_by_the_tiers(body: &Expr, name: &str, words: &parsing::InternerContext) -> bool {
     for expr in visited_in_expr(body) {
         match expr {
             Expr::MethodCall { receiver, method, args, config, .. } => {
@@ -675,7 +675,7 @@ pub(crate) fn compare_language_impls(asking: &CheckComparable<'_, '_, '_, '_, '_
     refused
 }
 
-pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, words: &[String], span: &Span) -> Option<CheckFinding> {
+pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<parsing::Symbol>, target: &Type, words: &[String], span: &Span) -> Option<CheckFinding> {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return None };
     let trait_text = here.text(symbol);
     if trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" && trait_text != "Iterator" || asking.own.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { return None; }

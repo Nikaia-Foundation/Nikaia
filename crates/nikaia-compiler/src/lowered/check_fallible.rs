@@ -56,7 +56,7 @@ pub(crate) fn a_text_pos(ty: &Ty) -> bool {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn method_options(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: winnow_grammar::Symbol, contract: &FnContract, on: i64) {
+    pub(crate) fn method_options(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: parsing::Symbol, contract: &FnContract, on: i64) {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         if signature.config.is_empty() { return; }
         #[allow(unused_mut)] let mut options: Vec<(String, String)> = vec![];
@@ -85,7 +85,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_walk_of_a_failing_sequence(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, method: winnow_grammar::Symbol, span: &Span) {
+    pub(crate) fn a_walk_of_a_failing_sequence(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, method: parsing::Symbol, span: &Span) {
         self.a_way_out("fails", world.words.resolve(method), span);
         self.a_failure_leaves();
         self.a_step_reaches_the_guard(over);

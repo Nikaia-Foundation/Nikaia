@@ -9,6 +9,7 @@
 // the spawn work's `NK2109` (`a_bound_handle_is_taken`, #605).
 
 use std::collections
+use std::parsing
 use std::text
 
 /// The empty tuple, what a statement that hands nothing back is.
@@ -962,7 +963,7 @@ fn check_core_stmt_an_arm_part_viewed(mut state: CheckState, id: i64, name: Stri
 fn check_core_stmt_a_mut_view_of_a_struct_field(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	value: ref Expr,
 	found: ref Ty,
@@ -1186,7 +1187,7 @@ fn check_core_stmt_a_call(value: ref Expr) -> bool sync {
 /// Whether a `for` walks `xs.iter().enumerate()`, whose second name is the
 /// element.
 fn check_core_stmt_counted(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	iter: ref Expr,
 ) -> bool sync {
 	return match iter {
@@ -1314,7 +1315,7 @@ fn check_core_stmt_a_part_of_an_owned_parameter(
 fn check_core_stmt_over_a_changing_part(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	mutable: bool,
 	ty: ref Type?,
@@ -1679,7 +1680,7 @@ fn check_core_stmt_open_fields(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	binding: String,
-	written: winnow_grammar::Symbol,
+	written: parsing::Symbol,
 	fields: ref Vec[FieldInit],
 	bound: ref Ty,
 	span: ref Span,
@@ -1980,7 +1981,7 @@ fn check_core_stmt_bound_in_a_task(
 fn check_core_stmt_lent_let(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	span: ref Span,
 ) sync {
 	state.facts.lent_lets.insert(span.start as i64)
@@ -2005,7 +2006,7 @@ fn check_core_stmt_not_yet_lent(mut state: CheckState, start: i64) sync {
 fn check_core_stmt_lent_names(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 ) sync {
 	for n in names {
 		let name: String = f"{world.words.resolve(n)}"
@@ -2639,7 +2640,7 @@ fn check_core_stmt_a_text_got_off_a_loan(
 /// **`let _ = expr`** (ADR-patterns-v1 D7): the one name is the ignore pattern.
 fn check_core_stmt_ignores(
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 ) -> bool {
 	return names.len() == 1 && shape.len() == 0 && world.words.resolve(names[0]) == "_"
@@ -2761,7 +2762,7 @@ fn check_core_stmt_let[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	mutable: bool,
 	mut_names: ref Vec[bool],
@@ -4764,7 +4765,7 @@ fn check_core_stmt_a_read_only_view(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	bound: winnow_grammar::Symbol,
+	bound: parsing::Symbol,
 	id: i64,
 	span: ref Span,
 ) sync {
@@ -5265,7 +5266,7 @@ fn check_core_stmt_an_open_type(world: ref CheckWorld, value: ref Expr, ty: ref 
 /// Whether the path names a variant of the type `of`: `Outcome::Waiting`.
 fn check_core_stmt_a_variant_of(
 	world: ref CheckWorld,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 	of: String,
 ) -> bool sync {
 	if segments.len() < 2 {
@@ -6666,7 +6667,7 @@ fn check_core_stmt_a_whole_list_owned(
 fn check_core_stmt_a_name_handed_whole(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 ) -> bool sync {
 	let mut kept: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
@@ -6892,7 +6893,7 @@ fn check_core_stmt_bound_as_walked(
 fn check_core_stmt_the_later_read_named(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 	list: String,
 	later: ref CheckLastWalk,
@@ -6989,7 +6990,7 @@ fn check_core_stmt_walks_a_list(
 fn check_core_stmt_only_sums(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	binding: winnow_grammar::Symbol,
+	binding: parsing::Symbol,
 	body: ref Block,
 	frame_at: i64,
 ) -> bool sync {
@@ -7297,14 +7298,14 @@ fn check_core_stmt_for[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	mutable: bool,
 	mut_names: ref Vec[bool],
 	iter: ref Expr,
 	body: ref Block,
 	handler: ref Block?,
-	caught: ref winnow_grammar::Symbol?,
+	caught: ref parsing::Symbol?,
 	armed: bool,
 	span: ref Span,
 ) -> Ty sync {
@@ -8338,7 +8339,7 @@ fn check_core_stmt_jump(mut state: CheckState, word: String, span: ref Span) -> 
 fn check_core_stmt_a_stream_let(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	mutable: bool,
 	ty: ref Type?,
@@ -8564,7 +8565,7 @@ fn check_core_stmt[H: CheckHost](
 fn check_core_stmt_a_pending_task(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 ) sync {
 	if names.len() != 1 {
@@ -8599,7 +8600,7 @@ fn check_core_stmt_a_pending_task(
 fn check_core_stmt_an_any_order_lock(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 ) sync {
 	if names.len() != 1 {
@@ -9273,7 +9274,7 @@ fn check_core_stmt_a_lambda(value: ref Expr) -> bool sync {
 /// Whether a lambda writes the type of each of its parameters (Part I 5.3,
 /// #2950).
 fn check_core_stmt_types_written(
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	types: ref Vec[Type?],
 ) -> bool sync {
 	return params.len() > 0
@@ -9840,7 +9841,7 @@ fn check_core_stmt_handed_in[H: CheckHost](
 fn check_core_stmt_code_field(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	written: winnow_grammar::Symbol,
+	written: parsing::Symbol,
 	field: String,
 ) -> Ty? sync {
 	let owner: String = world.here.unaliased(f"{world.words.resolve(written)}")
@@ -11793,7 +11794,7 @@ fn check_core_counted_view(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	name: String,
 ) -> bool sync {
 	if !check_core_a_plain_text(state, name) {
@@ -13289,7 +13290,7 @@ fn check_async_binding(
 	world: ref CheckWorld,
 	block: ref Block,
 	at: i64,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	task: ref Expr,
 	group: i64,
 	others: i64,
@@ -13367,7 +13368,7 @@ fn check_child_binding(
 	world: ref CheckWorld,
 	block: ref Block,
 	at: i64,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	task: ref Expr,
 	group: i64,
 ) -> i64 sync {
@@ -13441,7 +13442,7 @@ fn starts_a_task(stmt: ref Stmt) -> bool sync {
 /// tuple (D6); one standing anywhere else is waited for where it stands.
 fn check_async_in(
 	mut state: CheckState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	group: i64,
 	span: ref Span,
@@ -13514,7 +13515,7 @@ fn check_async_in(
 /// where nothing else among them is computed beside it.
 fn check_async_operands(
 	mut state: CheckState,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	parts: ref Vec[ref Expr],
 	at: i64,
 	group: i64,
@@ -13561,7 +13562,7 @@ fn check_async_operands(
 /// `(async a()).into_either()` still starts both side by side (ADR-async-v7
 /// D6, #3139).
 fn check_async_a_tier_wrap(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 ) -> bool sync {
 	return match expr {
@@ -13582,7 +13583,7 @@ fn check_async_a_tier_wrap(
 
 /// The value under a tier wrap (`check_async_a_tier_wrap`), else `expr`.
 fn check_async_past_tier_wrap(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 ) -> ref Expr from expr sync {
 	return match expr {
@@ -17225,7 +17226,7 @@ fn check_core_stmt_listed_texts(value: ref Expr) -> Vec[(i64, i64)] sync {
 fn check_core_stmt_channel_made(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	shape: ref Vec[i64],
 	found: ref Ty,
 	value: ref Expr,

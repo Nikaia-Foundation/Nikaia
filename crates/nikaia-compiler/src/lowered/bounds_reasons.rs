@@ -2,7 +2,7 @@
 // Edit bounds_reasons.nika in the directory above, not this file.
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Block, sites: &SiteIndex, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
+pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Block, sites: &SiteIndex, words: &parsing::InternerContext, source: &str, gate: &str) -> String {
     let shape = match base {
         Expr::Index { .. } => if element_name(base, words).is_none() { list_of_lists() } else { site_shape(base, index) },
         _ => site_shape(base, index),
@@ -30,7 +30,7 @@ pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Bl
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn blocked_argument(value: &Expr, length: bool, field: bool, args: &[FnArg], body: &Block, sites: &SiteIndex, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
+pub(crate) fn blocked_argument(value: &Expr, length: bool, field: bool, args: &[FnArg], body: &Block, sites: &SiteIndex, words: &parsing::InternerContext, source: &str, gate: &str) -> String {
     if is_int_literal(value) { return String::from(""); }
     if !length {
         let shape = site_shape(value, value);
@@ -43,7 +43,7 @@ pub(crate) fn blocked_argument(value: &Expr, length: bool, field: bool, args: &[
     if field || reads_a_field(value, words) { reason_field_index() } else { String::from("") }
 }
 
-pub(crate) fn guarded_above(block: &Block, site: u32, index: &str, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn guarded_above(block: &Block, site: u32, index: &str, list: &str, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         let guarded = match &stmt.node {
             Stmt::While { cond, body } => (holds_site(body, site) || in_expr(cond, site)) && capped_by_length(cond, index, list, words),
@@ -62,7 +62,7 @@ pub(crate) fn in_expr(expr: &Expr, site: u32) -> bool {
 }
 
 #[inline(always)]
-pub(crate) fn capped_by_length(cond: &Expr, index: &str, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn capped_by_length(cond: &Expr, index: &str, list: &str, words: &parsing::InternerContext) -> bool {
     for e in check_visit_preorder(cond) {
         let found = match e {
             Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); *op == BinaryOp::Lt && written_expression(words, lhs) == index && length_of_list(rhs, list, words) || *op == BinaryOp::Gt && written_expression(words, rhs) == index && length_of_list(lhs, list, words) },
@@ -73,14 +73,14 @@ pub(crate) fn capped_by_length(cond: &Expr, index: &str, list: &str, words: &win
     false
 }
 
-pub(crate) fn length_of_list(expr: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn length_of_list(expr: &Expr, list: &str, words: &parsing::InternerContext) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && words.resolve(method) == "len" && written_expression(words, receiver) == list },
         _ => false,
     }
 }
 
-pub(crate) fn reads_a_field(index: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn reads_a_field(index: &Expr, words: &parsing::InternerContext) -> bool {
     match index {
         Expr::MethodCall { method, args, .. } => {
             let method = *method;
@@ -98,7 +98,7 @@ pub(crate) fn reads_a_field(index: &Expr, words: &winnow_grammar::InternerContex
     }
 }
 
-pub(crate) fn from_the_end(index: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn from_the_end(index: &Expr, words: &parsing::InternerContext) -> bool {
     match index {
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); *op == BinaryOp::Sub && is_int_literal(rhs) && match lhs {
             Expr::MethodCall { method, args, .. } => { let method = *method; args.is_empty() && words.resolve(method) == "len" },
@@ -109,7 +109,7 @@ pub(crate) fn from_the_end(index: &Expr, words: &winnow_grammar::InternerContext
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn blocked_operation(op: &BinaryOp, lhs: &Expr, rhs: &Expr, args: &[FnArg], body: &Block, index: &SiteIndex, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
+pub(crate) fn blocked_operation(op: &BinaryOp, lhs: &Expr, rhs: &Expr, args: &[FnArg], body: &Block, index: &SiteIndex, words: &parsing::InternerContext, source: &str, gate: &str) -> String {
     let shape = site_shape(lhs, rhs);
     if shape != unbounded() { return shape; }
     if *op == BinaryOp::Mul && !is_int_literal(lhs) && !is_int_literal(rhs) { return String::from("a product of two unknowns (#386)"); }
@@ -133,7 +133,7 @@ pub(crate) fn a_field_path(expr: &Expr) -> bool {
 
 pub(crate) fn counter_field() -> String { String::from("a field no rule of its type bounds: the walk finds `a <= b` only of two private fields a method compares (ADR-369 D4, #1681), and a count of work done has none (#1531)") }
 
-pub(crate) fn names_read(expr: &Expr, words: &winnow_grammar::InternerContext) -> Vec<String> {
+pub(crate) fn names_read(expr: &Expr, words: &parsing::InternerContext) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     for e in check_visit_preorder(expr) {
         match e {
@@ -149,14 +149,14 @@ pub(crate) fn names_read(expr: &Expr, words: &winnow_grammar::InternerContext) -
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn from_binding(names: &[String], args: &[FnArg], body: &Block, index: &SiteIndex, site: u32, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
+pub(crate) fn from_binding(names: &[String], args: &[FnArg], body: &Block, index: &SiteIndex, site: u32, words: &parsing::InternerContext, source: &str, gate: &str) -> String {
     let found = reason_of(names, args, body, index, site, words, source, gate, 0);
     if found == "" { return unbounded(); }
     found
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn reason_of(names: &[String], args: &[FnArg], body: &Block, index: &SiteIndex, site: u32, words: &winnow_grammar::InternerContext, source: &str, gate: &str, depth: i64) -> String {
+pub(crate) fn reason_of(names: &[String], args: &[FnArg], body: &Block, index: &SiteIndex, site: u32, words: &parsing::InternerContext, source: &str, gate: &str, depth: i64) -> String {
     let named = binding_named(names, args, body, index, site, words, source, gate);
     if named != "" { return named; }
     binding_lacks(names, args, body, index, site, words, source, gate, depth)
@@ -164,7 +164,7 @@ pub(crate) fn reason_of(names: &[String], args: &[FnArg], body: &Block, index: &
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, index: &SiteIndex, site: u32, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
+pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, index: &SiteIndex, site: u32, words: &parsing::InternerContext, source: &str, gate: &str) -> String {
     let callers = gate == "";
     for name in names.iter() {
         let found = binding_reason(body, body, name, -1, site, holding(index, site), index, words, source);
@@ -189,7 +189,7 @@ pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, inde
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn binding_lacks(names: &[String], args: &[FnArg], body: &Block, index: &SiteIndex, site: u32, words: &winnow_grammar::InternerContext, source: &str, gate: &str, depth: i64) -> String {
+pub(crate) fn binding_lacks(names: &[String], args: &[FnArg], body: &Block, index: &SiteIndex, site: u32, words: &parsing::InternerContext, source: &str, gate: &str, depth: i64) -> String {
     if depth > 2 { return String::from(""); }
     let deeper = unsafe { nikaia_std::proven::add::<i64>(depth, 1) };
     for name in names.iter() {
@@ -201,7 +201,7 @@ pub(crate) fn binding_lacks(names: &[String], args: &[FnArg], body: &Block, inde
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn lacks_in(top: &Block, block: &Block, name: &str, loop_at: i64, site: u32, at: i64, index: &SiteIndex, args: &[FnArg], words: &winnow_grammar::InternerContext, source: &str, gate: &str, deeper: i64) -> String {
+pub(crate) fn lacks_in(top: &Block, block: &Block, name: &str, loop_at: i64, site: u32, at: i64, index: &SiteIndex, args: &[FnArg], words: &parsing::InternerContext, source: &str, gate: &str, deeper: i64) -> String {
     let scope = scope_of(block, name, site, at, words);
     if scope.deeper {
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -235,7 +235,7 @@ pub(crate) fn lacks_in(top: &Block, block: &Block, name: &str, loop_at: i64, sit
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn value_lacks(value: &Expr, top: &Block, index: &SiteIndex, site: u32, args: &[FnArg], words: &winnow_grammar::InternerContext, source: &str, gate: &str, deeper: i64) -> String {
+pub(crate) fn value_lacks(value: &Expr, top: &Block, index: &SiteIndex, site: u32, args: &[FnArg], words: &parsing::InternerContext, source: &str, gate: &str, deeper: i64) -> String {
     if is_choice(value) { return choice(); }
     if is_element(value, words) { return reason_element_from(value, top, words); }
     match value {
@@ -259,7 +259,7 @@ pub(crate) fn value_lacks(value: &Expr, top: &Block, index: &SiteIndex, site: u3
     }
 }
 
-pub(crate) fn pattern_binds(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn pattern_binds(block: &Block, name: &str, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         let taken_apart = match &stmt.node {
             Stmt::Let { names, .. } => names.len() > 1 && any_named(names, name, words),
@@ -307,7 +307,7 @@ pub(crate) fn counter_words() -> &'static str { "a counter the loop" }
 
 pub(crate) fn not_proved_by_callers(param: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param] 80 + nikaia_std::block::room(__nikaia_f0), "a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)\t{}", __nikaia_f0) }
 
-pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args: &[FnArg], words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args: &[FnArg], words: &parsing::InternerContext) -> String {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::While { cond, .. } => {
@@ -330,7 +330,7 @@ pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn binding_reason(top: &Block, block: &Block, name: &str, loop_at: i64, site: u32, at: i64, index: &SiteIndex, words: &winnow_grammar::InternerContext, source: &str) -> String {
+pub(crate) fn binding_reason(top: &Block, block: &Block, name: &str, loop_at: i64, site: u32, at: i64, index: &SiteIndex, words: &parsing::InternerContext, source: &str) -> String {
     let scope = scope_of(block, name, site, at, words);
     if scope.deeper {
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -374,13 +374,13 @@ impl nikaia_std::block::DeepSize for Scope {
 }
 
 impl Scope {
-    pub(crate) fn sees(&self, k: i64, stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+    pub(crate) fn sees(&self, k: i64, stmt: &Stmt, name: &str, words: &parsing::InternerContext) -> bool {
         if k < self.from || k >= self.to { return false; }
         k == self.at || !walks_as(stmt, name, words)
     }
 }
 
-pub(crate) fn scope_of(block: &Block, name: &str, site: u32, at: i64, words: &winnow_grammar::InternerContext) -> Scope {
+pub(crate) fn scope_of(block: &Block, name: &str, site: u32, at: i64, words: &parsing::InternerContext) -> Scope {
     let holds = if at == -2 { holds_site(block, site) } else { at >= 0 };
     let mut scope = Scope { from: 0, to: block.stmts.len() as i64, at: -1, deeper: false, bound: false };
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -416,14 +416,14 @@ pub(crate) fn scope_of(block: &Block, name: &str, site: u32, at: i64, words: &wi
     scope
 }
 
-pub(crate) fn lets(stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn lets(stmt: &Stmt, name: &str, words: &parsing::InternerContext) -> bool {
     match stmt {
         Stmt::Let { names, .. } => any_named(names, name, words),
         _ => false,
     }
 }
 
-pub(crate) fn walks_as(stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn walks_as(stmt: &Stmt, name: &str, words: &parsing::InternerContext) -> bool {
     match stmt {
         Stmt::For { bindings, .. } => any_named(bindings, name, words),
         _ => false,
@@ -456,7 +456,7 @@ pub(crate) fn loop_around(stmt: &Spanned<Stmt>, loop_at: i64) -> i64 {
     }
 }
 
-pub(crate) fn statement_reason(top: &Block, stmt: &Stmt, name: &str, loop_at: i64, words: &winnow_grammar::InternerContext, source: &str) -> String {
+pub(crate) fn statement_reason(top: &Block, stmt: &Stmt, name: &str, loop_at: i64, words: &parsing::InternerContext, source: &str) -> String {
     match stmt {
         Stmt::Let { names, value, .. } => {
             if names.len() == 1 && words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name {
@@ -471,7 +471,7 @@ pub(crate) fn statement_reason(top: &Block, stmt: &Stmt, name: &str, loop_at: i6
     String::from("")
 }
 
-pub(crate) fn steps(op: Option<&BinaryOp>, value: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn steps(op: Option<&BinaryOp>, value: &Expr, name: &str, words: &parsing::InternerContext) -> bool {
     if op.is_some() {
         let o = match op { Some(__nikaia_value) => __nikaia_value, None => return false };
         return *o == BinaryOp::Add || *o == BinaryOp::Sub;
@@ -484,7 +484,7 @@ pub(crate) fn steps(op: Option<&BinaryOp>, value: &Expr, name: &str, words: &win
 
 pub(crate) fn is_choice(value: &Expr) -> bool { matches!(value, Expr::If { .. } | Expr::Match { .. }) }
 
-pub(crate) fn is_element(value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn is_element(value: &Expr, words: &parsing::InternerContext) -> bool {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -508,14 +508,14 @@ pub(crate) fn element_method(method: &str) -> bool { method == "get" || method =
 
 pub(crate) fn is_range(expr: &Expr) -> bool { matches!(expr, Expr::Range { .. }) }
 
-pub(crate) fn is_name(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn is_name(expr: &Expr, name: &str, words: &parsing::InternerContext) -> bool {
     match expr {
         Expr::Variable(bound, _) => { let bound = *bound; words.resolve(bound) == name },
         _ => false,
     }
 }
 
-pub(crate) fn any_named(symbols: &[winnow_grammar::Symbol], name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn any_named(symbols: &[parsing::Symbol], name: &str, words: &parsing::InternerContext) -> bool {
     for s in symbols.iter() {
         let s = *s;
         if words.resolve(s) == name { return true; }
@@ -523,7 +523,7 @@ pub(crate) fn any_named(symbols: &[winnow_grammar::Symbol], name: &str, words: &
     false
 }
 
-pub(crate) fn bound_in(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn bound_in(block: &Block, name: &str, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         let here = match &stmt.node {
             Stmt::Let { names, .. } => any_named(names, name, words),
@@ -536,7 +536,7 @@ pub(crate) fn bound_in(block: &Block, name: &str, words: &winnow_grammar::Intern
     false
 }
 
-pub(crate) fn within_other_length(block: &Block, site: u32, index: &str, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn within_other_length(block: &Block, site: u32, index: &str, list: &str, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         let bounds = match &stmt.node {
             Stmt::While { cond, body } => holds_site(body, site) && bounded_by_other(cond, index, list, words),
@@ -550,7 +550,7 @@ pub(crate) fn within_other_length(block: &Block, site: u32, index: &str, list: &
 }
 
 #[inline(always)]
-pub(crate) fn bounded_by_other(cond: &Expr, index: &str, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn bounded_by_other(cond: &Expr, index: &str, list: &str, words: &parsing::InternerContext) -> bool {
     for e in check_visit_preorder(cond) {
         let found = match e {
             Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (*op == BinaryOp::Lt || *op == BinaryOp::Le) && is_name(lhs, index, words) && length_of_other(rhs, list, words) },
@@ -561,14 +561,14 @@ pub(crate) fn bounded_by_other(cond: &Expr, index: &str, list: &str, words: &win
     false
 }
 
-pub(crate) fn range_by_other(iter: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn range_by_other(iter: &Expr, list: &str, words: &parsing::InternerContext) -> bool {
     match iter {
         Expr::Range { end, .. } => { let end = nikaia_std::boxed::open(end); length_of_other(end, list, words) },
         _ => false,
     }
 }
 
-pub(crate) fn length_of_other(expr: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn length_of_other(expr: &Expr, list: &str, words: &parsing::InternerContext) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && words.resolve(method) == "len" && written_expression(words, receiver) != list },
         _ => false,
@@ -590,7 +590,7 @@ impl nikaia_std::block::DeepSize for SiteIndex {
 
 pub fn site_index_empty() -> SiteIndex { SiteIndex { holders: collections::BTreeMap::new(), with_blocks: vec![], bound: collections::BTreeSet::new() } }
 
-pub fn site_index(body: &Block, words: &winnow_grammar::InternerContext) -> SiteIndex {
+pub fn site_index(body: &Block, words: &parsing::InternerContext) -> SiteIndex {
     let mut index = site_index_empty();
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, stmt) = __nikaia_item; 
@@ -600,7 +600,7 @@ pub fn site_index(body: &Block, words: &winnow_grammar::InternerContext) -> Site
     index
 }
 
-pub(crate) fn index_statement(stmt: &Stmt, k: i64, words: &winnow_grammar::InternerContext, index: &mut SiteIndex) {
+pub(crate) fn index_statement(stmt: &Stmt, k: i64, words: &parsing::InternerContext, index: &mut SiteIndex) {
     match stmt {
         Stmt::Let { names, .. } => { index_names(names, words, index); },
         Stmt::For { bindings, .. } => { index_names(bindings, words, index); },
@@ -613,7 +613,7 @@ pub(crate) fn index_statement(stmt: &Stmt, k: i64, words: &winnow_grammar::Inter
     for inner in check_visit_stmt_blocks(stmt) { for each in inner.stmts.iter() { index_statement(&each.node, k, words, index); } }
 }
 
-pub(crate) fn index_names(symbols: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext, index: &mut SiteIndex) {
+pub(crate) fn index_names(symbols: &[parsing::Symbol], words: &parsing::InternerContext, index: &mut SiteIndex) {
     for s in symbols.iter() {
         let s = *s;
         index.bound.insert(nikaia_std::block::Text::from(words.resolve(s).to_string()));
@@ -634,7 +634,7 @@ pub(crate) fn choice() -> String { String::from("an `if` or `match` value, which
 
 pub(crate) fn element() -> String { String::from("a value read out of a list, of which the walk knows no fact (#797, #798)") }
 
-pub(crate) fn reason_element_from(value: &Expr, top: &Block, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn reason_element_from(value: &Expr, top: &Block, words: &parsing::InternerContext) -> String {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -661,12 +661,12 @@ pub(crate) fn reason_map() -> String { nikaia_std::__nikaia_sized_format!([__nik
 
 pub(crate) fn reason_called() -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element()] 62 + nikaia_std::block::room(__nikaia_f0), "{}: an element of a call's result (ADR-prover-found-facts-v1 D5)", __nikaia_f0) }
 
-pub(crate) fn reason_element_by(receiver: &Expr, method: &str, top: &Block, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn reason_element_by(receiver: &Expr, method: &str, top: &Block, words: &parsing::InternerContext) -> String {
     if method == "get" { return reason_map(); }
     reason_element_of(receiver, top, words)
 }
 
-pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &parsing::InternerContext) -> String {
     let mut list = list;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -693,7 +693,7 @@ pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &winnow_grammar
     }
 }
 
-pub(crate) fn reason_bound_to_call(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn reason_bound_to_call(block: &Block, name: &str, words: &parsing::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         let here = match &stmt.node {
             Stmt::Let { names, value, .. } => names.len() == 1 && words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name && match value {
@@ -810,7 +810,7 @@ pub(crate) fn list_of_lists() -> String { String::from("a list of lists, whose i
 
 pub(crate) fn unbounded() -> String { String::from("no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)") }
 
-pub fn loop_exit_checks(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<i64, i64> {
+pub fn loop_exit_checks(args: &[FnArg], body: &Block, words: &parsing::InternerContext) -> collections::BTreeMap<i64, i64> {
     let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut loose: collections::BTreeSet<String> = collections::BTreeSet::new();
     for arg in args.iter() { if fixed_array_type(&arg.ty, words) { fixed.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } else { loose.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } }
@@ -819,9 +819,9 @@ pub fn loop_exit_checks(args: &[FnArg], body: &Block, words: &winnow_grammar::In
     out
 }
 
-pub(crate) fn fixed_array_type(ty: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(ty.name) == "Array" && ty.generics.len() == 2 && unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.count.is_some() }
+pub(crate) fn fixed_array_type(ty: &Type, words: &parsing::InternerContext) -> bool { words.resolve(ty.name) == "Array" && ty.generics.len() == 2 && unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.count.is_some() }
 
-pub(crate) fn loop_exits_in(block: &Block, words: &winnow_grammar::InternerContext, fixed: &mut collections::BTreeSet<String>, loose: &mut collections::BTreeSet<String>, out: &mut collections::BTreeMap<i64, i64>) {
+pub(crate) fn loop_exits_in(block: &Block, words: &parsing::InternerContext, fixed: &mut collections::BTreeSet<String>, loose: &mut collections::BTreeSet<String>, out: &mut collections::BTreeMap<i64, i64>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, ty, value, .. } => {
@@ -849,7 +849,7 @@ pub(crate) fn loop_exits_in(block: &Block, words: &winnow_grammar::InternerConte
     }
 }
 
-pub(crate) fn loop_exit_read(cond: &Expr, body: &Block, words: &winnow_grammar::InternerContext, fixed: &collections::BTreeSet<String>, loose: &collections::BTreeSet<String>) -> Option<i64> {
+pub(crate) fn loop_exit_read(cond: &Expr, body: &Block, words: &parsing::InternerContext, fixed: &collections::BTreeSet<String>, loose: &collections::BTreeSet<String>) -> Option<i64> {
     let (up, down) = match cond {
         Expr::Binary { op, lhs: __nikaia_box0, rhs: __nikaia_box1, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Variable(_, _)) && matches!(nikaia_std::boxed::peek(&__nikaia_box1), Expr::Variable(_, _)) => {
             let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Variable(a, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; let __nikaia_box1 = nikaia_std::boxed::open(__nikaia_box1); let Expr::Variable(b, _) = __nikaia_box1 else { unreachable!("the guard matched it") }; let a = *a; let b = *b;
@@ -888,7 +888,7 @@ pub(crate) fn loop_exit_read(cond: &Expr, body: &Block, words: &winnow_grammar::
     None
 }
 
-pub(crate) fn counter_step(target: &Expr, op: Option<&BinaryOp>, value: &Expr, words: &winnow_grammar::InternerContext) -> i64 {
+pub(crate) fn counter_step(target: &Expr, op: Option<&BinaryOp>, value: &Expr, words: &parsing::InternerContext) -> i64 {
     let (how, by) = match op {
         None => match value {
             Expr::Binary { op: o, lhs, rhs, .. } => {
@@ -906,7 +906,7 @@ pub(crate) fn counter_step(target: &Expr, op: Option<&BinaryOp>, value: &Expr, w
     0
 }
 
-pub(crate) fn a_same_name(a: &Expr, b: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn a_same_name(a: &Expr, b: &Expr, words: &parsing::InternerContext) -> bool {
     match b {
         Expr::Variable(name, _) => { let name = *name; is_name(a, words.resolve(name), words) },
         _ => false,

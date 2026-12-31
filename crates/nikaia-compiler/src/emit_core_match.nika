@@ -9,6 +9,8 @@
 // `emit_core_nest_written` writes the one at a place, the traversal being the
 // same.
 
+use std::parsing
+
 /// Whether `value` is the name a `catch` binds its error to.
 fn emit_match_is_caught(world: ref EmitWorld, value: ref Expr) -> bool {
 	return match value {
@@ -79,7 +81,7 @@ fn emit_match_else_unreachable(world: ref EmitWorld, arms: ref Vec[MatchArm]) ->
 /// The path of a pattern that matches a variant whatever its values are:
 /// `Bad::Neg`, `Msg::Write(text)` with only bindings and `_` inside, and
 /// `Msg::Move { x, .. }` with only bindings.
-fn emit_match_whole_variant(pattern: MatchPattern) -> Vec[winnow_grammar::Symbol]? {
+fn emit_match_whole_variant(pattern: MatchPattern) -> Vec[parsing::Symbol]? {
 	return match pattern {
 		MatchPattern::Path(path, ..) => path,
 		MatchPattern::Tuple { path, parts, .. } => {
@@ -347,7 +349,7 @@ fn emit_match_list_positions(pattern: ref MatchPattern, mut sliced: Vec[bool]) {
 	}
 }
 
-fn emit_match_path(world: ref EmitWorld, path: ref Vec[winnow_grammar::Symbol]) -> String {
+fn emit_match_path(world: ref EmitWorld, path: ref Vec[parsing::Symbol]) -> String {
 	let mut parts: Vec[String] = []
 	for each in path {
 		parts.push(emit_text(world, each))
@@ -418,7 +420,7 @@ impl EmitState {
 	fn emit_match_bound(
 		ref self,
 		world: ref EmitWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		wild: bool,
 		lent_key: i64,
 		looks: bool,
@@ -2773,7 +2775,7 @@ impl EmitState {
 	fn emit_match_hides(
 		ref self,
 		world: ref EmitWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 	) -> bool {
 		return path.len() == 2 && self.phantoms.contains_key(emit_text(world, path[0]))
 	}

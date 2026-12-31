@@ -10,8 +10,8 @@
 // check or while it runs (#5319). `cargo`, `gh` and the compiler are
 // stubs: `bin/gate` is what the short checks do.
 // The cases where the check itself touches the tree, the lock or the script,
-// or develop conflicts, are in drive_check_mark_kept: together they took as
-// long as one test may.
+// or develop conflicts, are in drive_check_mark_kept, _script and _met: together
+// they took longer than one test may.
 use compiler_tests
 
 fn main() throws {

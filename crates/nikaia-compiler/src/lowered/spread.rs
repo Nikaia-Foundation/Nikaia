@@ -15,12 +15,12 @@ impl nikaia_std::block::DeepSize for SpreadWidth {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SpreadPlan {
-    pub word: winnow_grammar::Symbol,
+    pub word: parsing::Symbol,
     pub widths: collections::BTreeMap<i64, SpreadWidth>,
-    pub parts: Vec<winnow_grammar::Symbol>,
-    pub names: Vec<winnow_grammar::Symbol>,
+    pub parts: Vec<parsing::Symbol>,
+    pub names: Vec<parsing::Symbol>,
     pub choices: collections::BTreeMap<i64, ChoiceNames>,
-    pub lazy: Vec<winnow_grammar::Symbol>,
+    pub lazy: Vec<parsing::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SpreadPlan {
@@ -42,7 +42,7 @@ impl nikaia_std::block::DeepSize for SpreadCall {
     }
 }
 
-pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, widths: collections::BTreeMap<i64, SpreadWidth>) -> SpreadPlan {
+pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, widths: collections::BTreeMap<i64, SpreadWidth>) -> SpreadPlan {
     let mut wide: i64 = 0;
     let mut named: i64 = 0;
     let mut choices: collections::BTreeMap<i64, ChoiceNames> = collections::BTreeMap::new();
@@ -56,18 +56,18 @@ pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar:
         named = named.max(found.names);
     }
     let word = intern("@spread");
-    let mut parts: Vec<winnow_grammar::Symbol> = vec![];
+    let mut parts: Vec<parsing::Symbol> = vec![];
     for i in 0..wide { parts.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 20, "{}", __nikaia_f0))); }
-    let mut names: Vec<winnow_grammar::Symbol> = vec![];
+    let mut names: Vec<parsing::Symbol> = vec![];
     for i in 0..named { names.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 28, "__spread{}", __nikaia_f0))); }
-    let mut lazy: Vec<winnow_grammar::Symbol> = vec![];
+    let mut lazy: Vec<parsing::Symbol> = vec![];
     lazy.reserve(LAZY_STEPS.iter().size_hint().0); for step in LAZY_STEPS.iter() { lazy.push(intern(step)); }
     SpreadPlan { word, widths, parts, names, choices, lazy }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn spread_value(word: winnow_grammar::Symbol, expr: &Expr) -> Option<&Expr> {
+pub fn spread_value(word: parsing::Symbol, expr: &Expr) -> Option<&Expr> {
     match expr {
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(name, _) => { let name = *name; if name == word && args.len() == 1 { Some(&&*unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
@@ -273,7 +273,7 @@ pub(crate) fn spread_let(plan: &SpreadPlan, value: Expr, mutable: bool, span: &S
     Expr::Variable(name, node_id::NodeId::parsed().at(read.0, read.1))
 }
 
-pub fn spread_written_word(words: &winnow_grammar::InternerContext, func: &Expr) -> bool {
+pub fn spread_written_word(words: &parsing::InternerContext, func: &Expr) -> bool {
     match func {
         Expr::Variable(name, _) => { let name = *name; words.resolve(name) == "@spread" },
         _ => false,

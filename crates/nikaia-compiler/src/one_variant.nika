@@ -12,6 +12,7 @@
 
 use std::collections
 use std::node_id
+use std::parsing
 
 /// A variant: its name, and whether it holds nothing.
 struct OvVariant {
@@ -53,8 +54,8 @@ pub struct OvRefusal {
 /// (`one_variant::expand`), or hands back the first one whose enum has
 /// several variants (`NK1252`).
 pub fn ov_expand(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	library: ref Ledger,
 	mut items: Vec[Spanned[Item]],
@@ -74,7 +75,7 @@ pub fn ov_expand(
 }
 
 fn ov_enums_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	items: ref Vec[Spanned[Item]],
 ) -> OvEnums {
@@ -144,8 +145,8 @@ fn ov_read(
 }
 
 fn ov_texts(
-	words: ref winnow_grammar::InternerContext,
-	path: ref Vec[winnow_grammar::Symbol],
+	words: ref parsing::InternerContext,
+	path: ref Vec[parsing::Symbol],
 ) -> Vec[String] {
 	return path.iter().map(fn(s) { words.resolve(s).clone() }).collect()
 }
@@ -160,8 +161,8 @@ fn ov_refuse(mut found: Vec[OvFound], id: u32, head: String, help: String) {
 
 fn ov_item(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -202,8 +203,8 @@ fn ov_item(
 /// The defaults of a function's or a rule's options.
 fn ov_params(
 	mut params: Vec[ConfigParam],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -216,8 +217,8 @@ fn ov_params(
 /// A rule's alternatives: the values its pattern holds, and the action.
 fn ov_alts(
 	mut alts: Vec[GrammarAlt],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -230,8 +231,8 @@ fn ov_alts(
 
 fn ov_rule_patterns(
 	mut patterns: Vec[Spanned[Pattern]],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -243,8 +244,8 @@ fn ov_rule_patterns(
 
 fn ov_rule_pattern(
 	mut pattern: Pattern,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -310,8 +311,8 @@ fn ov_rule_pattern(
 
 fn ov_block(
 	mut block: Block,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -323,8 +324,8 @@ fn ov_block(
 
 fn ov_stmt(
 	mut stmt: Stmt,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -354,8 +355,8 @@ fn ov_stmt(
 
 fn ov_maybe(
 	mut expr: Expr?,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -367,8 +368,8 @@ fn ov_maybe(
 
 fn ov_else(
 	mut block: Block?,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -380,8 +381,8 @@ fn ov_else(
 
 fn ov_all(
 	mut all: Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -393,8 +394,8 @@ fn ov_all(
 
 fn ov_config(
 	mut config: Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -406,8 +407,8 @@ fn ov_config(
 
 fn ov_fields(
 	mut fields: Vec[FieldInit],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -419,8 +420,8 @@ fn ov_fields(
 
 fn ov_expr(
 	mut expr: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -547,8 +548,8 @@ fn ov_expr(
 /// value: `Done` is `Done::Only`.
 fn ov_unit_at_the_value(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 ) -> Expr? sync {
@@ -567,8 +568,8 @@ fn ov_unit_at_the_value(
 
 fn ov_rewrite(
 	mut expr: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -629,8 +630,8 @@ fn ov_rewrite(
 /// new callee (`Meters(5)` is `Meters::Value(5)`).
 fn ov_call_head(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -646,7 +647,7 @@ fn ov_call_head(
 	}
 	return match ov_read(enums, aliases, path) {
 		OvReading::One(variant, _) => {
-			let mut segments: Vec[winnow_grammar::Symbol] = path.iter().map(fn(s) {
+			let mut segments: Vec[parsing::Symbol] = path.iter().map(fn(s) {
 				intern(s)
 			}).collect()
 			segments.push(intern(variant))
@@ -664,13 +665,13 @@ fn ov_call_head(
 /// (`Pos { x: 1 }` is `Pos::At { x: 1 }`).
 fn ov_literal_name(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
 	id: u32,
-) -> winnow_grammar::Symbol? sync {
+) -> parsing::Symbol? sync {
 	let text: String = match expr {
 		Expr::StructLit { name, .. } => words.resolve(name).clone(),
 		else => return null,
@@ -689,8 +690,8 @@ fn ov_literal_name(
 fn ov_pattern(
 	mut pat: MatchPattern,
 	id: u32,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],
@@ -745,9 +746,9 @@ fn ov_pattern(
 /// which read a pattern's path as it stands in the tree. A bare name binds,
 /// so only a path with `::` has a module in front.
 fn ov_unalias(
-	mut path: Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut path: Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 ) sync {
 	if path.len() < 2 {
@@ -758,10 +759,10 @@ fn ov_unalias(
 }
 
 fn ov_widen(
-	mut path: Vec[winnow_grammar::Symbol],
+	mut path: Vec[parsing::Symbol],
 	id: u32,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	aliases: ref collections::BTreeMap[String, String],
 	enums: ref OvEnums,
 	mut found: Vec[OvFound],

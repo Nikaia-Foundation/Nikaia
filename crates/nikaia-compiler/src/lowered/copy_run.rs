@@ -45,7 +45,7 @@ pub(crate) fn copy_run_a_list(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_in(words: &winnow_grammar::InternerContext, body: &Block, params: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> Option<String> {
+pub(crate) fn copy_run_in(words: &parsing::InternerContext, body: &Block, params: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> Option<String> {
     let count = body.stmts.len() as i64;
     if count == 1 {
         let back = match copy_run_handed_back(&unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -129,7 +129,7 @@ pub(crate) fn copy_run_handed_back(stmt: &Stmt) -> Option<Expr> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_a_clone(words: &winnow_grammar::InternerContext, value: &Expr, params: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> Option<String> {
+pub(crate) fn copy_run_a_clone(words: &parsing::InternerContext, value: &Expr, params: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> Option<String> {
     match value {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -158,7 +158,7 @@ pub(crate) fn copy_run_a_clone(words: &winnow_grammar::InternerContext, value: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_empty_list(words: &winnow_grammar::InternerContext, stmt: &Stmt) -> String {
+pub(crate) fn copy_run_empty_list(words: &parsing::InternerContext, stmt: &Stmt) -> String {
     match stmt {
         Stmt::Let { names, mutable, value, .. } => {
             let mutable = *mutable;
@@ -177,7 +177,7 @@ pub(crate) fn copy_run_empty_list(words: &winnow_grammar::InternerContext, stmt:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_counter(words: &winnow_grammar::InternerContext, stmt: &Stmt) -> String {
+pub(crate) fn copy_run_counter(words: &parsing::InternerContext, stmt: &Stmt) -> String {
     match stmt {
         Stmt::Let { names, mutable, .. } => { let mutable = *mutable; if names.len() == 1 && mutable { nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()) } else { String::from("") } },
         _ => String::from(""),
@@ -186,7 +186,7 @@ pub(crate) fn copy_run_counter(words: &winnow_grammar::InternerContext, stmt: &S
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_steps(words: &winnow_grammar::InternerContext, stmt: &Stmt, i: &str) -> bool {
+pub(crate) fn copy_run_steps(words: &parsing::InternerContext, stmt: &Stmt, i: &str) -> bool {
     match stmt {
         Stmt::Assign { target, op, value } => {
             if copy_run_variable(words, target) != i { return false; }
@@ -206,7 +206,7 @@ pub(crate) fn copy_run_steps(words: &winnow_grammar::InternerContext, stmt: &Stm
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_push(words: &winnow_grammar::InternerContext, stmt: &Stmt, out: &str, i: &str) -> String {
+pub(crate) fn copy_run_push(words: &parsing::InternerContext, stmt: &Stmt, out: &str, i: &str) -> String {
     match stmt {
         Stmt::Expr(value) => {
             match value {
@@ -231,7 +231,7 @@ pub(crate) fn copy_run_push(words: &winnow_grammar::InternerContext, stmt: &Stmt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_bound(words: &winnow_grammar::InternerContext, end: &Expr, params: &collections::BTreeSet<String>, t: &str) -> Option<String> {
+pub(crate) fn copy_run_bound(words: &parsing::InternerContext, end: &Expr, params: &collections::BTreeSet<String>, t: &str) -> Option<String> {
     match end {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -255,7 +255,7 @@ pub(crate) fn copy_run_bound(words: &winnow_grammar::InternerContext, end: &Expr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_variable(words: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+pub(crate) fn copy_run_variable(words: &parsing::InternerContext, expr: &Expr) -> String {
     match expr {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         _ => String::from(""),
@@ -264,7 +264,7 @@ pub(crate) fn copy_run_variable(words: &winnow_grammar::InternerContext, expr: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn copy_run_function_key(words: &winnow_grammar::InternerContext, func: &Expr) -> String {
+pub(crate) fn copy_run_function_key(words: &parsing::InternerContext, func: &Expr) -> String {
     match func {
         Expr::Variable(name, _) => { let name = *name; return nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         Expr::Path(segments, _) => {

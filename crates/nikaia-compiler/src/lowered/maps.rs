@@ -5,7 +5,7 @@ pub(crate) fn mp_result() -> String { String::from("<result>") }
 
 pub(crate) fn mp_self() -> String { String::from("self") }
 
-pub(crate) fn mp_text(words: &winnow_grammar::InternerContext, s: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(words.resolve(s).to_string()) }
+pub(crate) fn mp_text(words: &parsing::InternerContext, s: parsing::Symbol) -> String { nikaia_std::block::Text::from(words.resolve(s).to_string()) }
 
 pub(crate) fn mp_short(name: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(name.rsplit("::").next(), || "").to_string()) }
 
@@ -235,7 +235,7 @@ impl nikaia_std::block::DeepSize for MpRes {
 
 #[derive(Debug, Clone)]
 pub(crate) struct MpBody<'a, 'a1, 'a2, 'a3> {
-    pub(crate) words: &'a winnow_grammar::InternerContext,
+    pub(crate) words: &'a parsing::InternerContext,
     pub(crate) params: collections::BTreeSet<String>,
     pub(crate) roots: collections::BTreeMap<String, Vec<(String, i64)>>,
     pub(crate) root_name: Vec<String>,
@@ -377,7 +377,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             _ => return false,
         }
     }
-    pub(crate) fn ends_in_a_map(&self, segments: &[winnow_grammar::Symbol]) -> bool {
+    pub(crate) fn ends_in_a_map(&self, segments: &[parsing::Symbol]) -> bool {
         if segments.is_empty() { return false; }
         mp_made_name(self.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))
     }
@@ -551,7 +551,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             Stmt::Comptime { .. } => { self.doubt(); },
         }
     }
-    pub(crate) fn let_a_held_map(&mut self, word: winnow_grammar::Symbol, value: &'a Expr) -> bool {
+    pub(crate) fn let_a_held_map(&mut self, word: parsing::Symbol, value: &'a Expr) -> bool {
         let name = mp_text(self.words, word);
         if self.params.contains(nikaia_std::index::as_text(&name)) || self.roots.contains_key(nikaia_std::index::as_text(&name)) { return false; }
         let found = match self.value_roots(value) { Some(__nikaia_value) => __nikaia_value, None => return false };

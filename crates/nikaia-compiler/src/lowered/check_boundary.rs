@@ -498,7 +498,7 @@ pub(crate) fn written_from_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn written_from_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>, owner: Option<&str>, key: &str) -> bool {
+pub(crate) fn written_from_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<parsing::Symbol>, owner: Option<&str>, key: &str) -> bool {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
     let own = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
     let held = match owner { Some(__nikaia_value) => __nikaia_value, None => return own == key };

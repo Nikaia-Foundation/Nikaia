@@ -8,6 +8,7 @@
 // the barrier floor (`set_floor`) and the refusal of an item this lowering does
 // not write, which names the item's tree.
 use std::collections
+use std::parsing
 
 /// The declared hidden parameters of an item, `n` of them from `first`
 /// (ADR-010 D9), with `Keyed` as their default where `defaulted`.
@@ -37,7 +38,7 @@ fn emit_seeds_applied(first: i64, n: i64) -> Vec[String] {
 }
 
 /// The text of a symbol that may be absent, empty where it is.
-fn emit_item_text_of(world: ref EmitWorld, name: winnow_grammar::Symbol?) -> String {
+fn emit_item_text_of(world: ref EmitWorld, name: parsing::Symbol?) -> String {
 	let symbol = name ?? return ""
 	return emit_text(world, symbol)
 }
@@ -90,7 +91,7 @@ fn emit_item_trait_method(
 				if emit_text(world, name) == trait_name {
 					for m in methods {
 						if emit_text(world, m.node.name) == wanted {
-							let given: Vec[(winnow_grammar::Symbol, Type)] = generics.iter().zip(
+							let given: Vec[(parsing::Symbol, Type)] = generics.iter().zip(
 								trait_args.iter(),
 							).map(fn(pair) { (pair.0.name, pair.1.clone()) }).collect()
 							return emit_item_with_arguments(m.node.clone(), given)
@@ -109,7 +110,7 @@ fn emit_item_trait_method(
 /// Store[P] for Q` takes a `P`.
 fn emit_item_with_arguments(
 	method: TraitMethod,
-	given: ref Vec[(winnow_grammar::Symbol, Type)],
+	given: ref Vec[(parsing::Symbol, Type)],
 ) -> TraitMethod {
 	if given.is_empty() {
 		return method
@@ -214,7 +215,7 @@ impl EmitState {
 	}
 
 	/// Whether a function is one the build runs at build time only.
-	fn emit_item_built(ref self, world: ref EmitWorld, name: winnow_grammar::Symbol?) -> bool {
+	fn emit_item_built(ref self, world: ref EmitWorld, name: parsing::Symbol?) -> bool {
 		let symbol = name ?? return false
 		return self.built_at_build_time.contains(emit_text(world, symbol))
 	}
@@ -502,7 +503,7 @@ impl EmitState {
 		method: ref Spanned[Item],
 		target: String,
 	) -> Vec[(EmitPair, Vec[String])] {
-		let named: winnow_grammar::Symbol? = match method.node {
+		let named: parsing::Symbol? = match method.node {
 			Item::Fn { name, .. } => name,
 			else => null,
 		}
@@ -1106,7 +1107,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		trait_name: winnow_grammar::Symbol?,
+		trait_name: parsing::Symbol?,
 		target: ref Type,
 		methods: ref Vec[Spanned[Item]],
 		words: ref Vec[String],
@@ -1861,6 +1862,18 @@ impl EmitState {
 			if plain_list && written.starts_with("&Vec<") && written.ends_with(">") {
 				let element = (written.strip_prefix("&Vec<") ?? "").strip_suffix(">") ?? ""
 				written = f"&[{element}]"
+			}
+			// **So is a run it may change** (ADR-views-v5 D11): `mut into:
+			// Array[u8]`, of any length, is `&mut [u8]`.
+			let changed_run = arg.mutable
+				&& !foreign
+				&& emit_text(world, arg.ty.name) == "Array"
+				&& arg.ty.generics.len() == 1
+				&& arg.ty.count == null
+				&& !arg.ty.is_nullable
+			if changed_run && written.starts_with("Array<") && written.ends_with(">") {
+				let element = (written.strip_prefix("Array<") ?? "").strip_suffix(">") ?? ""
+				written = f"[{element}]"
 			}
 			params.push(f"{escaped_name(emit_text(world, arg.name))}: {reference}{written}")
 		}

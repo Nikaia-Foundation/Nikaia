@@ -197,7 +197,13 @@ impl EmitState {
                 }
                 if !code.is_sync && lent {
                     #[allow(unused_mut)] let mut called: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                    called.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() { called.push_in(a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Call, &count)), nikaia_std::block::place::Block); }
+                    for (part, written) in ty.generics.iter().zip(elided.iter()) {
+                        if part.is_mut && written.starts_with("&mut ") {
+                            called.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(written.strip_prefix("&mut "), || std::convert::AsRef::<str>::as_ref(written))] 11 + nikaia_std::block::room(__nikaia_f0), "&'call mut {}", __nikaia_f0), nikaia_std::block::place::Block);
+                            continue;
+                        }
+                        called.push_in(a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Call, &count)), nikaia_std::block::place::Block);
+                    }
                     let future = emit_boxed_future_in(overlaps); #[allow(unused_mut, clippy::redundant_locals)] let mut called = called;
                     return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(called.join(", ")), __nikaia_f1 = future, __nikaia_f2 = outcome, __nikaia_f3 = crossing] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({}) -> {}<'call, {}>{}>", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
                 }
@@ -422,7 +428,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_type_read(words: &winnow_grammar::InternerContext, ty: &Ty) -> Option<Type> {
+pub(crate) fn emit_type_read(words: &parsing::InternerContext, ty: &Ty) -> Option<Type> {
     match ty {
         Ty::Named { name, args, view } => {
             let view = *view;
@@ -470,7 +476,7 @@ pub(crate) fn emit_type_read(words: &winnow_grammar::InternerContext, ty: &Ty) -
     }
 }
 
-pub(crate) fn emit_types_read(words: &winnow_grammar::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
+pub(crate) fn emit_types_read(words: &parsing::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
     let mut out: Vec<Type> = vec![];
     out.reserve(parts.iter().size_hint().0); for part in parts.iter() { out.push(match emit_type_read(words, part) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     Some(out)

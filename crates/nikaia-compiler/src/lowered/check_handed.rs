@@ -87,7 +87,7 @@ pub(crate) fn check_handed_round_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>, target: Option<&str>) -> String {
+pub(crate) fn check_handed_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<parsing::Symbol>, target: Option<&str>) -> String {
     let mut own_name: String = String::from("new");
     match name {
         Some(sym) => { own_name = view.text(sym); },
@@ -216,7 +216,7 @@ pub(crate) fn check_handed_insert(held: &mut collections::BTreeMap<String, Strin
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: winnow_grammar::Symbol, number: u32, held: &collections::BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: parsing::Symbol, number: u32, held: &collections::BTreeMap<String, String>) -> Option<String> {
     let at = match held.get(nikaia_std::index::as_text(&(check_handed_key(key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number] 21, "@{}", __nikaia_f0))))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

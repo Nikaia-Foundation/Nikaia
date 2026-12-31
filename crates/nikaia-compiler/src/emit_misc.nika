@@ -8,6 +8,7 @@
 // written as, and which names Rust reserves. Methods of `EmitState`.
 
 use std::collections
+use std::parsing
 
 /// Whether a name is one Rust reserves and Nikaia does not (ADR-298 D9), so
 /// it is written `r#name`.
@@ -537,7 +538,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		segments: ref Vec[winnow_grammar::Symbol],
+		segments: ref Vec[parsing::Symbol],
 	) -> String {
 		let head = self.type_named(world, walk, emit_text(world, segments[0]))
 		if segments.len() > 1
@@ -607,7 +608,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
 		base: ref Expr,
-		member: winnow_grammar::Symbol,
+		member: parsing::Symbol,
 		wanted: String,
 	) -> String? {
 		if walk.reflected(world, base, member, wanted) == null {
@@ -749,7 +750,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
 		base: ref Expr,
-		member: winnow_grammar::Symbol,
+		member: parsing::Symbol,
 	) -> String? {
 		let function = walk.reflected(world, base, member, "params") ?? return null
 		let owner: String = walk.reflected_owner(world, base) ?? return null
@@ -884,7 +885,7 @@ impl EmitState {
 	fn binding_if_named(
 		ref self,
 		world: ref EmitWorld,
-		one: ref Vec[winnow_grammar::Symbol],
+		one: ref Vec[parsing::Symbol],
 	) -> Vec[String] {
 		if one.len() == 0 {
 			return []
@@ -902,7 +903,7 @@ impl EmitState {
 	fn boxed_owner(
 		ref self,
 		world: ref EmitWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 	) -> (String, String) {
 		if path.len() == 0 {
 			return ("", "")

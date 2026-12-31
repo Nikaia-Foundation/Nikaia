@@ -181,7 +181,7 @@ pub(crate) fn kind_callee_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     }
 }
 
-pub(crate) fn kind_path_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> String {
+pub(crate) fn kind_path_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[parsing::Symbol]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
@@ -245,7 +245,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_update_block_reads_what_it_writes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], body: &Block, span: &Span) {
+    pub(crate) fn an_update_block_reads_what_it_writes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], body: &Block, span: &Span) {
         for param in params.iter() {
             let param = *param;
             let name = nikaia_std::block::Text::from(world.words.resolve(param).to_string());
@@ -394,7 +394,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn kind_a_variant_misfit(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], kind: &str) -> bool {
+    pub(crate) fn kind_a_variant_misfit(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], kind: &str) -> bool {
         if path.len() != 2 { return false; }
         let owner = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
         self.enums.contains_key(nikaia_std::index::as_text(&owner)) && owner != kind

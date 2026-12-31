@@ -3,7 +3,7 @@
 
 pub(crate) fn main_word_type(name: &str) -> bool { name == "int" || is_whole_number(name) || name == "f64" || name == "bool" || name == "String" }
 
-pub(crate) fn main_refused_type(ty: &Type, words: &winnow_grammar::InternerContext, last: bool) -> Option<String> {
+pub(crate) fn main_refused_type(ty: &Type, words: &parsing::InternerContext, last: bool) -> Option<String> {
     if ty.is_view || ty.is_mut { return Some(String::from("a `ref` parameter")); }
     let name = words.resolve(ty.name);
     if ty.is_tuple || (*ty.code).is_some() || ty.count.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = main_written_type(ty, words)] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0)); }
@@ -17,7 +17,7 @@ pub(crate) fn main_refused_type(ty: &Type, words: &winnow_grammar::InternerConte
     None
 }
 
-pub(crate) fn main_never_written(ty: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple }
+pub(crate) fn main_never_written(ty: &Type, words: &parsing::InternerContext) -> bool { words.resolve(ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple }
 
 pub(crate) fn main_option_word(name: &str) -> String { nikaia_std::block::Text::from(name.replace('_', "-")) }
 

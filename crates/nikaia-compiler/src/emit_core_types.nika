@@ -8,6 +8,8 @@
 // (`Build::overlaps_user_code`), the walk as `mut walk`. Nothing here calls back
 // into the Rust emitter, so there is no `EmitHost` in the signatures.
 
+use std::parsing
+
 /// The queues a settle point drains: on a target with threads only the one
 /// whose work may cross threads, so the settle point may too (ADR-297 D2).
 fn emit_settle_kind(overlaps: bool) -> String {
@@ -538,7 +540,16 @@ impl EmitState {
 					// it**, for as long as the call: `for<'call>`, and the
 					// future lives `'call`.
 					let mut called: Vec[String] = []
-					for part in ty.generics {
+					for (part, written) in ty.generics.iter().zip(elided.iter()) {
+						// **What a `mut` parameter views outlives the call**:
+						// `&'call mut Input<'call>` would hold the caller's
+						// own views to the call, as nothing behind a `&mut`
+						// may be read shorter (#5900). So only the loan
+						// itself is the call's.
+						if part.is_mut && written.starts_with("&mut ") {
+							called.push(f"&'call mut {written.strip_prefix("&mut ") ?? written}")
+							continue
+						}
 						called.push(a_list_read_as_a_slice(self.emit_code_part(
 							world,
 							walk,
@@ -958,7 +969,7 @@ impl EmitState {
 /// The checker's type as a program writes it, its names interned into the
 /// file's table; `_` for a part nothing is said of, and none for a type
 /// without a written form (a sequence, an open number).
-fn emit_type_read(words: ref winnow_grammar::InternerContext, ty: ref Ty) -> Type? {
+fn emit_type_read(words: ref parsing::InternerContext, ty: ref Ty) -> Type? {
 	return match ty {
 		Ty::Named { name, args, view } => {
 			let written: String = match name {
@@ -1018,7 +1029,7 @@ fn emit_type_read(words: ref winnow_grammar::InternerContext, ty: ref Ty) -> Typ
 	}
 }
 
-fn emit_types_read(words: ref winnow_grammar::InternerContext, parts: ref Vec[Ty]) -> Vec[Type]? {
+fn emit_types_read(words: ref parsing::InternerContext, parts: ref Vec[Ty]) -> Vec[Type]? {
 	let mut out: Vec[Type] = []
 	for part in parts {
 		out.push(emit_type_read(words, part) ?? return null)

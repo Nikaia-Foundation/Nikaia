@@ -29,7 +29,7 @@ impl nikaia_std::block::DeepSize for EmitOrderTouch {
     }
 }
 
-pub fn emit_order(block: &Block, proofs: &EmitOrderProofs, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+pub fn emit_order(block: &Block, proofs: &EmitOrderProofs, words: &parsing::InternerContext) -> Vec<i64> {
     let mut order: Vec<i64> = vec![];
     let count = block.stmts.len() as i64;
     let mut movable: collections::BTreeMap<i64, EmitOrderTouch> = collections::BTreeMap::new();
@@ -82,7 +82,7 @@ pub(crate) fn emit_order_overlap(a: &str, b: &str) -> bool {
     true
 }
 
-pub(crate) fn emit_order_assignment(stmt: &Stmt, at: i64, proofs: &EmitOrderProofs, words: &winnow_grammar::InternerContext, touch: &mut EmitOrderTouch) -> bool {
+pub(crate) fn emit_order_assignment(stmt: &Stmt, at: i64, proofs: &EmitOrderProofs, words: &parsing::InternerContext, touch: &mut EmitOrderTouch) -> bool {
     match stmt {
         Stmt::Assign { target, op, value } => {
             let place = match emit_order_place(target, proofs, words, touch) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -109,7 +109,7 @@ pub(crate) fn emit_order_assignment(stmt: &Stmt, at: i64, proofs: &EmitOrderProo
     }
 }
 
-pub(crate) fn emit_order_branch(stmt: &Stmt, proofs: &EmitOrderProofs, words: &winnow_grammar::InternerContext, touch: &mut EmitOrderTouch) -> bool {
+pub(crate) fn emit_order_branch(stmt: &Stmt, proofs: &EmitOrderProofs, words: &parsing::InternerContext, touch: &mut EmitOrderTouch) -> bool {
     match stmt {
         Stmt::Expr(value) => {
             match value {
@@ -130,14 +130,14 @@ pub(crate) fn emit_order_branch(stmt: &Stmt, proofs: &EmitOrderProofs, words: &w
     }
 }
 
-pub(crate) fn emit_order_arm(arm: &Block, proofs: &EmitOrderProofs, words: &winnow_grammar::InternerContext, touch: &mut EmitOrderTouch) -> bool {
+pub(crate) fn emit_order_arm(arm: &Block, proofs: &EmitOrderProofs, words: &parsing::InternerContext, touch: &mut EmitOrderTouch) -> bool {
     for stmt in arm.stmts.iter() { if !emit_order_assignment(&stmt.node, stmt.span.start as i64, proofs, words, touch) && !emit_order_branch(&stmt.node, proofs, words, touch) { return false; } }
     true
 }
 
 pub(crate) fn emit_order_proved(sites: &collections::BTreeSet<i64>, proved: &collections::BTreeSet<i64>, at: i64) -> bool { sites.contains(&at) && proved.contains(&at) }
 
-pub(crate) fn emit_order_place(expr: &Expr, proofs: &EmitOrderProofs, words: &winnow_grammar::InternerContext, touch: &mut EmitOrderTouch) -> Option<String> {
+pub(crate) fn emit_order_place(expr: &Expr, proofs: &EmitOrderProofs, words: &parsing::InternerContext, touch: &mut EmitOrderTouch) -> Option<String> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         Expr::Field { base, name, .. } => {
@@ -156,7 +156,7 @@ pub(crate) fn emit_order_place(expr: &Expr, proofs: &EmitOrderProofs, words: &wi
     }
 }
 
-pub(crate) fn emit_order_quiet(expr: &Expr, proofs: &EmitOrderProofs, words: &winnow_grammar::InternerContext, touch: &mut EmitOrderTouch) -> bool {
+pub(crate) fn emit_order_quiet(expr: &Expr, proofs: &EmitOrderProofs, words: &parsing::InternerContext, touch: &mut EmitOrderTouch) -> bool {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]

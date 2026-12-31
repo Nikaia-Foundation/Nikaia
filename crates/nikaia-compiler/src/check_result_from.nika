@@ -17,6 +17,7 @@
 // (`check::check_result_from`) adds what they return.
 
 use std::collections
+use std::parsing
 
 /// Every finding about written `from`s in `view`. `inferred` is what the
 /// views pass found each body's result points into, by ledger key, before a
@@ -59,7 +60,7 @@ pub fn result_from_check(
 /// writes `from` points into what it names, in the order written, whatever
 /// the body reaches.
 fn result_from_as_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	mut sources: Vec[ResultSource],
 ) {
@@ -100,7 +101,7 @@ fn result_from_as_written(
 }
 
 fn result_from_written_of(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	item: ref Item,
 	owner: String?,
 	mut written: collections::BTreeMap[String, Vec[String]],
@@ -142,7 +143,7 @@ fn result_from_names(
 	view: ref ParsedView,
 	function: String,
 	at: ref Span,
-	ret_from: ref Vec[winnow_grammar::Symbol],
+	ret_from: ref Vec[parsing::Symbol],
 	parameters: ref Vec[String],
 	mut out: Vec[CheckFinding],
 ) -> bool {
@@ -206,7 +207,7 @@ fn result_from_note() -> String {
 /// `NK1335`. The types inside it are walked by the caller
 /// (`types.nika`, `written_at_the_boundary`).
 fn result_from_of_code(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	ty: ref Type,
 	span: ref Span,
 ) -> Finding? {
@@ -219,7 +220,7 @@ fn result_from_of_code(
 	let mut at = 0
 	for parameter in ty.generics {
 		let mut text = written_type(names, parameter)
-		let written: winnow_grammar::Symbol? = if at < code.param_names.len() {
+		let written: parsing::Symbol? = if at < code.param_names.len() {
 			code.param_names[at]
 		} else {
 			null

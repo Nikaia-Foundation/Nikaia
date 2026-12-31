@@ -9,6 +9,7 @@
 // path of `(choice, arm)` pairs.
 
 use std::collections
+use std::parsing
 
 /// A read of a path after a taking: where, and what path it read.
 pub struct CheckUse {
@@ -1114,7 +1115,7 @@ impl CheckState {
 	fn lambdas_kept_by_names(
 		ref mut self,
 		world: ref CheckWorld,
-		names: ref Vec[winnow_grammar::Symbol],
+		names: ref Vec[parsing::Symbol],
 		value: ref Expr,
 		span: ref Span,
 	) sync {
@@ -1135,7 +1136,7 @@ impl CheckState {
 	fn lambdas_kept_by(
 		ref mut self,
 		world: ref CheckWorld,
-		names: ref Vec[winnow_grammar::Symbol],
+		names: ref Vec[parsing::Symbol],
 		at: i64,
 		value: ref Expr,
 		span: ref Span,
@@ -5441,7 +5442,7 @@ fn clone_fallback_written(fallback: ref Expr) -> bool {
 }
 
 // The names `expr` reads only in the holes of its texts.
-fn names_only_in_texts(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> collections::BTreeSet[String] sync {
+fn names_only_in_texts(words: ref parsing::InternerContext, expr: ref Expr) -> collections::BTreeSet[String] sync {
 	let mut held: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut inside: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut outside: collections::BTreeSet[String] = collections::BTreeSet()
@@ -5476,7 +5477,7 @@ fn names_only_in_texts(words: ref winnow_grammar::InternerContext, expr: ref Exp
 // viewed, down its fields to the first element: `walk.rules` for
 // `walk.rules[i].name`, because the list is lent whole for one element. And
 // whether it goes through one.
-fn place_held(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> (String, bool) sync {
+fn place_held(words: ref parsing::InternerContext, expr: ref Expr) -> (String, bool) sync {
 	return match expr {
 		Expr::Variable(symbol, _) => (words.resolve(symbol).clone(), false),
 		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
@@ -5644,7 +5645,7 @@ struct CheckWalkOpen {
 /// Each arm of an `if` or a `match` is its own path. A `for` inside another
 /// expression, or in a lambda, is not asked, and lends.
 fn check_last_walks(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 ) -> collections::BTreeMap[i64, CheckLastWalk] {
 	let mut out: collections::BTreeMap[i64, CheckLastWalk] = collections::BTreeMap()
@@ -5660,7 +5661,7 @@ fn check_last_walks(
 /// (#3769): `a_list_viewed_after`, for the `for`s of `block` and the blocks
 /// inside it.
 fn check_last_walks_viewed(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	block: ref Block,
 	mut out: collections::BTreeMap[i64, CheckLastWalk],
@@ -5704,7 +5705,7 @@ fn check_last_walks_viewed(
 /// written, so it errs toward a view. The names so read, none where nothing
 /// is.
 fn a_list_viewed_after(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	at: i64,
 	list: String,
@@ -5722,7 +5723,7 @@ fn a_list_viewed_after(
 /// `a_list_viewed_after` in one block: whether the `for` is in it; the
 /// filled names read after it go into `read`.
 fn a_list_viewed_in(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	at: i64,
 	list: String,
@@ -5757,7 +5758,7 @@ fn a_list_viewed_in(
 /// binds, what an assignment writes, and the receivers of methods called
 /// on another name.
 fn a_list_filled_by(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	list: String,
 	mut filled: collections::BTreeSet[String],
@@ -5795,7 +5796,7 @@ fn a_list_filled_by(
 /// the other lists it pushes into (`proved.push(name)` beside
 /// `starts.push((name, 1))`) are not filled from it.
 fn a_list_only_pushed_to(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	list: String,
 ) -> bool {
@@ -5838,7 +5839,7 @@ fn check_last_walk_unread(bound: String) -> CheckLastWalk {
 /// names its list or a statement before it binds the list; the others are
 /// asked of the block around.
 fn check_last_walks_block(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	mut out: collections::BTreeMap[i64, CheckLastWalk],
 ) -> Vec[CheckWalkOpen] {
@@ -5863,7 +5864,7 @@ fn check_last_walks_block(
 
 /// The first statement of `block` from `from` on that names `name`.
 fn check_last_walks_read_after(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	from: i64,
 	name: String,
@@ -5891,7 +5892,7 @@ fn check_last_walks_read_after(
 
 /// The first node of a statement that is the name `name`, -1 for none.
 fn check_last_walks_node(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Stmt,
 	name: String,
 ) -> i64 {
@@ -5910,7 +5911,7 @@ fn check_last_walks_node(
 /// binds it alone to a list the function makes there: a list literal, or a
 /// plain function's result (#3769).
 fn check_last_walks_made_before(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	before: i64,
 	name: String,
@@ -5940,7 +5941,7 @@ fn check_last_walks_made_before(
 
 /// Whether a `let` of `block` before `before` binds `name`.
 fn check_last_walks_bound_before(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	before: i64,
 	name: String,
@@ -5962,7 +5963,7 @@ fn check_last_walks_bound_before(
 
 /// The `for`s of a statement not decided inside it, and the statement's own.
 fn check_last_walks_stmt(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Spanned[Stmt],
 	mut out: collections::BTreeMap[i64, CheckLastWalk],
 ) -> Vec[CheckWalkOpen] {
@@ -6010,7 +6011,7 @@ fn check_last_walks_stmt(
 
 /// A later round of the loop `stmt` reads `name` again.
 fn check_last_walks_round(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	stmt: ref Spanned[Stmt],
 	name: String,
 ) -> CheckLastWalk {
@@ -6029,7 +6030,7 @@ fn check_last_walks_round(
 /// The `for`s in the blocks of an `if`, a `match` or a block written as a
 /// statement: each arm is a path of its own, so none reads another's names.
 fn check_last_walks_expr(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	mut out: collections::BTreeMap[i64, CheckLastWalk],
 ) -> Vec[CheckWalkOpen] {
@@ -6058,7 +6059,7 @@ fn check_last_walks_expr(
 /// The ledger key of a function of the file: `f`, or `Shelf::add` for one of
 /// `Shelf`'s, whose name is `owner`; `null` where it has no name.
 fn keeping_key(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	owner: String,
 	node: ref Item,
 ) -> String? {
@@ -6112,7 +6113,7 @@ fn kept_by_both(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] sync {
 /// and the checker read a `for` over text by what is written, so they
 /// decide alike whether it takes its elements.
 pub fn written_keeps_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Vec[String]] {
 	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
@@ -6131,7 +6132,7 @@ pub fn written_keeps_of(
 
 /// `written_keeps_of` for one function, one of `owner`'s where it is not empty.
 fn written_keeps_add(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	owner: String,
 	node: ref Item,
 	mut out: collections::BTreeMap[String, Vec[String]],
@@ -6158,12 +6159,12 @@ fn written_keeps_add(
 /// to a method that puts its argument, into a literal, or assigns or returns
 /// it.
 pub fn a_taking_text_walk(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	keeps: ref collections::BTreeMap[String, Vec[String]],
 	kept: ref collections::BTreeMap[String, Vec[i64]],
 	function: String,
 	list: String,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 	last: ref CheckLastWalk,
 ) -> bool {
@@ -6194,7 +6195,7 @@ pub fn a_taking_text_walk(
 /// elements where the callee keeps one by inference as where it writes
 /// `keep`. A keep this misses leaves the loop lending, as before.
 pub fn kept_params_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Vec[i64]] {
 	let mut kept: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
@@ -6243,7 +6244,7 @@ pub fn kept_params_of(
 /// The parameters one function writes `keep`, into `kept`, and its key into
 /// `called` where it is called on a receiver.
 fn kept_params_written(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	owner: String,
 	node: ref Item,
 	mut kept: collections::BTreeMap[String, Vec[i64]],
@@ -6270,7 +6271,7 @@ fn kept_params_written(
 /// One round of `kept_params_of` for one function: whether its body keeps a
 /// parameter `kept` did not name yet.
 fn kept_params_found(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	owner: String,
 	node: ref Item,
 	mut kept: collections::BTreeMap[String, Vec[i64]],
@@ -6311,9 +6312,9 @@ fn kept_params_found(
 /// the list. Nor does a field in `lending`, which holds a view of what it is
 /// given (`check_core_stmt_lending_fields`, #5140).
 pub fn a_walked_name_handed_whole(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	kept: ref collections::BTreeMap[String, Vec[i64]],
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 	lending: ref collections::BTreeSet[(i64, String)],
 ) -> bool {
@@ -6326,9 +6327,9 @@ pub fn a_walked_name_handed_whole(
 /// A walk (`returns`) also counts a field of a name; a parameter handing on
 /// a field is not kept whole by it.
 fn a_name_handed_on(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	kept: ref collections::BTreeMap[String, Vec[i64]],
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 	returns: bool,
 	lending: ref collections::BTreeSet[(i64, String)],
@@ -6396,7 +6397,7 @@ fn a_name_handed_on(
 /// inside a loop of the body (`looped`) binds no such name: neither may give
 /// the element away, since it may run again.
 fn walked_returned_by_choice(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	names: ref collections::BTreeSet[String],
 	looped: bool,
@@ -6434,7 +6435,7 @@ fn walked_returned_by_choice(
 
 /// `walked_returned_by_choice` in the blocks of an `if`, a `match` or a block.
 fn walked_returned_in(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	names: ref collections::BTreeSet[String],
 	looped: bool,
@@ -6458,7 +6459,7 @@ fn walked_returned_in(
 /// Whether `value` is one of `names` whole, or an `if`, a `match` or a block
 /// one of whose ends is.
 fn walked_choice_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	names: ref collections::BTreeSet[String],
 ) -> bool {
@@ -6481,7 +6482,7 @@ fn walked_choice_of(
 
 /// `walked_choice_of` the value a block ends in, by a name bound in it or not.
 fn walked_choice_ends(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	names: ref collections::BTreeSet[String],
 ) -> bool {
@@ -6502,8 +6503,8 @@ fn walked_choice_ends(
 /// What a `let` of `bound` leaves of `names`: each name it binds is another
 /// value's from here on, or stands for the element too where `handed`.
 fn walked_names_bound(
-	words: ref winnow_grammar::InternerContext,
-	bound: ref Vec[winnow_grammar::Symbol],
+	words: ref parsing::InternerContext,
+	bound: ref Vec[parsing::Symbol],
 	handed: bool,
 	mut names: collections::BTreeSet[String],
 ) {
@@ -6519,7 +6520,7 @@ fn walked_names_bound(
 /// Whether a field of the literal or `with` at `node` takes one of `names`.
 /// One in `lending` holds a view of what it is given and takes nothing.
 fn walked_in_a_field(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	node: i64,
 	fields: ref Vec[FieldInit],
 	names: ref collections::BTreeSet[String],
@@ -6540,7 +6541,7 @@ fn walked_in_a_field(
 /// Whether an argument at one of the positions a callee keeps is one of
 /// `names`, as `walked_one_of` reads it.
 fn kept_one_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	positions: ref Vec[i64]?,
 	args: ref Vec[Expr],
 	names: ref collections::BTreeSet[String],
@@ -6553,7 +6554,7 @@ fn kept_one_of(
 }
 
 /// The name a method is called on, empty where the receiver is no name.
-fn walked_receiver(words: ref winnow_grammar::InternerContext, receiver: ref Expr) -> String {
+fn walked_receiver(words: ref parsing::InternerContext, receiver: ref Expr) -> String {
 	return match receiver {
 		Expr::Variable(word, _) => words.resolve(word).clone(),
 		else => "",
@@ -6563,7 +6564,7 @@ fn walked_receiver(words: ref winnow_grammar::InternerContext, receiver: ref Exp
 /// Whether `expr` is one of `names`, or with `fields` a field of one of
 /// them, at any depth (`d.root`, `d.root.text`).
 fn walked_one_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	names: ref collections::BTreeSet[String],
 	fields: bool,
@@ -6578,7 +6579,7 @@ fn walked_one_of(
 /// Whether a statement of the block, or of a block inside it, assigns or
 /// returns one of `names` whole.
 fn walked_assigns_a_name(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	names: ref collections::BTreeSet[String],
 	returns: bool,

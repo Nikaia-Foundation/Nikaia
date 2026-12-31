@@ -10,6 +10,7 @@
 // *many*, the direction that only keeps a copy.
 
 use std::collections
+use std::parsing
 
 /// What *many* counts as.
 comptime ONCE_MANY: i64 = 2
@@ -192,7 +193,7 @@ fn once_in_turns(mut seen: OnceSeen, now: i64) -> i64 {
 }
 
 /// A name written where it is not called.
-fn once_named(name: winnow_grammar::Symbol?, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
+fn once_named(name: parsing::Symbol?, of: ref OnceBody, mut seen: OnceSeen, now: i64) -> i64 {
 	let named = name ?? return now
 	if of.view.text(named) == of.parameter {
 		return once_many(seen, now)
@@ -517,7 +518,7 @@ fn once_argument(arg: ref Expr, once: bool, of: ref OnceBody, mut seen: OnceSeen
 
 fn once_method(
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	of: ref OnceBody,

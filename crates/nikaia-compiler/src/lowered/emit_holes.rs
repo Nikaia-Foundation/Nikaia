@@ -22,7 +22,7 @@ pub trait EmitHolesHost {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_template_texts(words: &winnow_grammar::InternerContext, literal: &Expr) -> Vec<(String, Vec<(String, String)>)> {
+pub(crate) fn emit_holes_template_texts(words: &parsing::InternerContext, literal: &Expr) -> Vec<(String, Vec<(String, String)>)> {
     match literal {
         Expr::Dsl { target, package, content, .. } => {
             let package = *package; let target = *target;
@@ -53,7 +53,7 @@ pub(crate) fn emit_holes_interpolated<H: EmitHolesHost>(host: &H, parts: &[FPart
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn emit_holes_literal_bound<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, literal: &Expr) -> Vec<(Expr, Vec<(String, String)>)> {
+pub fn emit_holes_literal_bound<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, literal: &Expr) -> Vec<(Expr, Vec<(String, String)>)> {
     let mut out: Vec<(Expr, Vec<(String, String)>)> = vec![];
     match literal {
         Expr::LitInterpolated { parts, .. } => {
@@ -75,7 +75,7 @@ pub fn emit_holes_literal_bound<H: EmitHolesHost>(host: &H, words: &winnow_gramm
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn emit_holes_literal<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, literal: &Expr) -> Vec<Expr> {
+pub fn emit_holes_literal<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, literal: &Expr) -> Vec<Expr> {
     let mut out: Vec<Expr> = vec![];
     for (hole, _) in emit_holes_literal_bound(host, words, literal) { out.push(hole.clone()); }
     out
@@ -101,7 +101,7 @@ pub(crate) fn emit_holes_stmt_roots(stmt: &Stmt) -> Vec<&Expr> {
     out
 }
 
-pub(crate) fn emit_holes_pick(words: &winnow_grammar::InternerContext, expr: &Expr, kind: i64) -> Option<String> {
+pub(crate) fn emit_holes_pick(words: &parsing::InternerContext, expr: &Expr, kind: i64) -> Option<String> {
     match expr {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -121,7 +121,7 @@ pub(crate) fn emit_holes_pick(words: &winnow_grammar::InternerContext, expr: &Ex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_names_in<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, expr: &Expr, kind: i64, out: &mut Vec<String>) {
+pub(crate) fn emit_holes_names_in<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, expr: &Expr, kind: i64, out: &mut Vec<String>) {
     let picked = emit_holes_pick(words, expr, kind);
     if picked.is_some() { out.push(match picked { Some(__nikaia_value) => __nikaia_value, None => return }); }
     if check_visit_has_holes(expr) { for hole in emit_holes_literal(host, words, expr) { emit_holes_names_in(host, words, &hole, kind, out); } }
@@ -130,14 +130,14 @@ pub(crate) fn emit_holes_names_in<H: EmitHolesHost>(host: &H, words: &winnow_gra
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_names_deep<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, expr: &Expr, kind: i64, out: &mut Vec<String>) {
+pub(crate) fn emit_holes_names_deep<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, expr: &Expr, kind: i64, out: &mut Vec<String>) {
     emit_holes_names_in(host, words, expr, kind, out);
     for block in check_visit_expr_blocks(expr) { emit_holes_names_block(host, words, block, kind, out); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_names_block<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, block: &Block, kind: i64, out: &mut Vec<String>) {
+pub(crate) fn emit_holes_names_block<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, block: &Block, kind: i64, out: &mut Vec<String>) {
     for stmt in block.stmts.iter() {
         for root in emit_holes_stmt_roots(&stmt.node) { emit_holes_names_in(host, words, root, kind, out); }
         for inner in check_visit_stmt_blocks(&stmt.node) { emit_holes_names_block(host, words, inner, kind, out); }
@@ -159,7 +159,7 @@ impl nikaia_std::block::DeepSize for EmitHoleTables {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_tables<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> EmitHoleTables {
+pub(crate) fn emit_holes_tables<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, items: &[Spanned<Item>]) -> EmitHoleTables {
     let mut errors: collections::BTreeMap<(i64, String), String> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
@@ -180,7 +180,7 @@ pub(crate) fn emit_holes_tables<H: EmitHolesHost>(host: &H, words: &winnow_gramm
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_ask_block<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, body: &Block, errors: &mut collections::BTreeMap<(i64, String), String>) {
+pub(crate) fn emit_holes_ask_block<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, body: &Block, errors: &mut collections::BTreeMap<(i64, String), String>) {
     for expr in visited_in_block(body) {
         let site = id_of(expr);
         for (text, _) in emit_holes_template_texts(words, expr) {
@@ -215,7 +215,7 @@ pub(crate) fn emit_holes_fold_steps(pattern: &Pattern) -> Vec<&Expr> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_fold_callees<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, grammars: &collections::BTreeMap<String, GrammarDef>) -> collections::BTreeSet<String> {
+pub(crate) fn emit_holes_fold_callees<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, grammars: &collections::BTreeMap<String, GrammarDef>) -> collections::BTreeSet<String> {
     #[allow(unused_mut)] let mut found: Vec<String> = vec![];
     for (_, def) in grammars.iter() {
         for rule in def.rules.iter() {
@@ -236,7 +236,7 @@ pub(crate) fn emit_holes_fold_callees<H: EmitHolesHost>(host: &H, words: &winnow
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_loop_callees<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_holes_loop_callees<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     #[allow(unused_mut)] let mut all: Vec<String> = vec![];
     #[allow(unused_mut)] let mut looped: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut all = all;
     let mut recursive: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut all = all; #[allow(unused_mut, clippy::redundant_locals)] let mut looped = looped;
@@ -280,7 +280,7 @@ pub(crate) fn emit_holes_loop_callees<H: EmitHolesHost>(host: &H, words: &winnow
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn emit_holes_loop_fn<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, name: Option<winnow_grammar::Symbol>, body: &Block, all: &mut Vec<String>, looped: &mut Vec<String>, recursive: &mut collections::BTreeSet<String>, looping: &mut collections::BTreeSet<String>, loops: &mut collections::BTreeSet<String>, calls: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn emit_holes_loop_fn<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, name: Option<parsing::Symbol>, body: &Block, all: &mut Vec<String>, looped: &mut Vec<String>, recursive: &mut collections::BTreeSet<String>, looping: &mut collections::BTreeSet<String>, loops: &mut collections::BTreeSet<String>, calls: &mut collections::BTreeMap<String, Vec<String>>) {
     let mut own: Vec<String> = vec![];
     let depth = emit_holes_loop_block(host, words, body, false, &mut own, looped);
     match name {
@@ -304,7 +304,7 @@ pub(crate) fn emit_holes_loop_fn<H: EmitHolesHost>(host: &H, words: &winnow_gram
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_loop_block<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, block: &Block, in_loop: bool, all: &mut Vec<String>, looped: &mut Vec<String>) -> i64 {
+pub(crate) fn emit_holes_loop_block<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, block: &Block, in_loop: bool, all: &mut Vec<String>, looped: &mut Vec<String>) -> i64 {
     let mut depth: i64 = 0;
     for stmt in block.stmts.iter() {
         let mut own: i64 = 0;
@@ -339,7 +339,7 @@ pub(crate) fn emit_holes_loop_block<H: EmitHolesHost>(host: &H, words: &winnow_g
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn emit_holes_fn_builds<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, item: &Item, waiting: &mut Vec<String>) {
+pub(crate) fn emit_holes_fn_builds<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, item: &Item, waiting: &mut Vec<String>) {
     match item {
         Item::Fn { config, body, .. } => {
             for option in config.iter() { emit_holes_names_deep(host, words, &option.default, 1, waiting); }
@@ -351,7 +351,7 @@ pub(crate) fn emit_holes_fn_builds<H: EmitHolesHost>(host: &H, words: &winnow_gr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_comptimes<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, block: &Block, waiting: &mut Vec<String>) {
+pub(crate) fn emit_holes_comptimes<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, block: &Block, waiting: &mut Vec<String>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Comptime { value, .. } => { emit_holes_names_deep(host, words, value, 1, waiting); },
@@ -363,7 +363,7 @@ pub(crate) fn emit_holes_comptimes<H: EmitHolesHost>(host: &H, words: &winnow_gr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_built_at_build_time<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], read: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn emit_holes_built_at_build_time<H: EmitHolesHost>(host: &H, words: &parsing::InternerContext, items: &[Spanned<Item>], read: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     #[allow(unused_mut)] let mut waiting: Vec<String> = vec![];
     waiting.reserve(read.iter().size_hint().0); for name in read.iter() { waiting.push(nikaia_std::block::Text::from(name.to_string())); }
     let mut free: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut waiting = waiting;

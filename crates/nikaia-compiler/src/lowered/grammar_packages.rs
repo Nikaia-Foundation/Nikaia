@@ -15,7 +15,7 @@ pub(crate) struct GrammarPackagesWalk {
     pub(crate) package: String,
     pub(crate) names: collections::BTreeSet<String>,
     pub(crate) made: collections::BTreeSet<String>,
-    pub(crate) bound: Vec<winnow_grammar::Symbol>,
+    pub(crate) bound: Vec<parsing::Symbol>,
     pub(crate) read: collections::BTreeSet<String>,
     pub(crate) on: collections::BTreeMap<String, String>,
     pub(crate) thirds: collections::BTreeMap<String, String>,
@@ -28,7 +28,7 @@ impl nikaia_std::block::DeepSize for GrammarPackagesWalk {
 }
 
 impl GrammarPackagesWalk {
-    pub(crate) fn theirs(&self, name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext) -> bool { self.names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) && !self.bound.contains(&name) }
+    pub(crate) fn theirs(&self, name: parsing::Symbol, words: &parsing::InternerContext) -> bool { self.names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) && !self.bound.contains(&name) }
     pub(crate) fn copied(&mut self, name: &str) -> bool {
         if !self.made.contains(nikaia_std::index::as_text(&name)) { return false; }
         self.read.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -36,7 +36,7 @@ impl GrammarPackagesWalk {
     }
 }
 
-pub fn grammar_packages_made(args: &[FnArg], words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>) -> bool {
+pub fn grammar_packages_made(args: &[FnArg], words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>) -> bool {
     for arg in args.iter() {
         if arg.is_comptime || arg.maybe_comptime { return true; }
         if unaliased_in(aliases, words.resolve(arg.ty.name)) == "meta::Field" { return true; }
@@ -45,7 +45,7 @@ pub fn grammar_packages_made(args: &[FnArg], words: &winnow_grammar::InternerCon
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTreeSet<String>, package: &str, names: &collections::BTreeSet<String>, made: &collections::BTreeSet<String>, on: &collections::BTreeMap<String, String>, thirds: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, read: &mut collections::BTreeSet<String>) -> Vec<Spanned<Item>> {
+pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTreeSet<String>, package: &str, names: &collections::BTreeSet<String>, made: &collections::BTreeSet<String>, on: &collections::BTreeMap<String, String>, thirds: &collections::BTreeMap<String, String>, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, read: &mut collections::BTreeSet<String>) -> Vec<Spanned<Item>> {
     let mut out: Vec<Spanned<Item>> = vec![];
     let mut walk = GrammarPackagesWalk { package: nikaia_std::block::Text::from(package.to_string()), names: names.copy_owned(), made: made.copy_owned(), bound: vec![], read: collections::BTreeSet::new(), on: on.copy_owned(), thirds: thirds.copy_owned() };
     for item in items.iter() {
@@ -116,7 +116,7 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
 }
 
 #[inline(always)]
-pub(crate) fn grammar_packages_function(item: &mut Item, named: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_function(item: &mut Item, named: parsing::Symbol, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     match item {
         Item::Fn { generics, args, config, ret_type, body, .. } => {
             grammar_packages_bounds(&mut *generics, words, &mut *intern, walk);
@@ -136,7 +136,7 @@ pub(crate) fn grammar_packages_function(item: &mut Item, named: winnow_grammar::
     grammar_packages_named(item, named);
 }
 
-pub(crate) fn grammar_packages_named(item: &mut Item, named: winnow_grammar::Symbol) {
+pub(crate) fn grammar_packages_named(item: &mut Item, named: parsing::Symbol) {
     match item {
         Item::Fn { name: _, generics: _, receiver: _, args: _, config: _, spread: _, ret_type: _, body: _, is_sync: _, sync_by: _, is_public: _, can_throw: _, is_extern: _, ret_from: _ } => {
             #[allow(irrefutable_let_patterns)] let Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } = std::mem::replace(item, Item::Import { path: Default::default(), alias: Default::default() }) else { unreachable!("the pattern matched it") };
@@ -147,9 +147,9 @@ pub(crate) fn grammar_packages_named(item: &mut Item, named: winnow_grammar::Sym
 }
 
 #[inline(always)]
-pub(crate) fn grammar_packages_bounds(generics: &mut Vec<GenericParam>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_bounds(generics: &mut Vec<GenericParam>, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     for parameter in generics.iter_mut() {
-        let mut bounds: Vec<winnow_grammar::Symbol> = vec![];
+        let mut bounds: Vec<parsing::Symbol> = vec![];
         bounds.reserve((*parameter).bounds.iter().size_hint().0); for bound in (*parameter).bounds.iter() {
             let bound = *bound;
             bounds.push(grammar_packages_symbol(bound, words, &mut *intern, walk));
@@ -159,7 +159,7 @@ pub(crate) fn grammar_packages_bounds(generics: &mut Vec<GenericParam>, words: &
 }
 
 #[inline(always)]
-pub(crate) fn grammar_packages_rule(rule: &mut GrammarRule, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_rule(rule: &mut GrammarRule, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     walk.bound = vec![];
     grammar_packages_bounds(&mut rule.generics, words, &mut *intern, walk);
     for parameter in rule.generics.iter() { walk.bound.push(parameter.name); }
@@ -175,7 +175,7 @@ pub(crate) fn grammar_packages_rule(rule: &mut GrammarRule, words: &winnow_gramm
 }
 
 #[inline(always)]
-pub(crate) fn grammar_packages_alts(alts: &mut Vec<GrammarAlt>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_alts(alts: &mut Vec<GrammarAlt>, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     for alt in alts.iter_mut() {
         let depth = walk.bound.len() as i64;
         grammar_packages_pattern(&mut (*alt).pattern.node, words, &mut &mut *intern, walk);
@@ -184,7 +184,7 @@ pub(crate) fn grammar_packages_alts(alts: &mut Vec<GrammarAlt>, words: &winnow_g
     }
 }
 
-pub(crate) fn grammar_packages_symbol(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) -> winnow_grammar::Symbol {
+pub(crate) fn grammar_packages_symbol(name: parsing::Symbol, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) -> parsing::Symbol {
     if walk.theirs(name, words) {
         let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         if walk.copied(&called) { return intern(&grammar_packages_made_name(&walk.package, &called)); }
@@ -198,7 +198,7 @@ pub(crate) fn grammar_packages_symbol(name: winnow_grammar::Symbol, words: &winn
     intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = third, __nikaia_f1 = rest] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))
 }
 
-pub(crate) fn grammar_packages_third(path: &[winnow_grammar::Symbol], thirds: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn grammar_packages_third(path: &[parsing::Symbol], thirds: &collections::BTreeMap<String, String>, words: &parsing::InternerContext) -> Option<String> {
     if path.len() != 1 { return None; }
     match thirds.get(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -206,7 +206,7 @@ pub(crate) fn grammar_packages_third(path: &[winnow_grammar::Symbol], thirds: &c
     }
 }
 
-pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_path(path: &mut Vec<parsing::Symbol>, words: &parsing::InternerContext, intern: impl ::core::ops::FnOnce(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     if path.is_empty() { return; }
     let head = *unsafe { nikaia_std::proven::read(&path, (0) as usize) };
     if !walk.theirs(head, words) {
@@ -220,7 +220,7 @@ pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, word
     if walk.copied(&called) { { let __nikaia_stored = intern(&grammar_packages_made_name(&walk.package, &called)); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; } } else { path.insert(0, intern(&walk.package)); }
 }
 
-pub(crate) fn grammar_packages_type(ty: &mut Type, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_type(ty: &mut Type, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     if !ty.is_tuple && ty.count.is_none() { ty.name = grammar_packages_symbol(ty.name, words, &mut &mut *intern, walk); }
     for arg in ty.generics.iter_mut() { grammar_packages_type(&mut *arg, words, &mut &mut *intern, walk); }
     if (*ty.code).is_some() {
@@ -233,11 +233,11 @@ pub(crate) fn grammar_packages_type(ty: &mut Type, words: &winnow_grammar::Inter
     }
 }
 
-pub(crate) fn grammar_packages_maybe_type(ty: &mut Option<Type>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if ty.is_some() { grammar_packages_type(ty.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_maybe_type(ty: &mut Option<Type>, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) { if ty.is_some() { grammar_packages_type(ty.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_patterns(parts: &mut Vec<Spanned<Pattern>>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for part in parts.iter_mut() { grammar_packages_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_patterns(parts: &mut Vec<Spanned<Pattern>>, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) { for part in parts.iter_mut() { grammar_packages_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -310,7 +310,7 @@ pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_gra
                 grammar_packages_pattern(&mut one.node, words, &mut &mut *intern, walk);
                 on_unknown2 = Some(one);
             }
-            let mut named: Option<winnow_grammar::Symbol> = None;
+            let mut named: Option<parsing::Symbol> = None;
             if on_name.is_some() { named = Some(grammar_packages_symbol(on_name.unwrap(), words, &mut &mut *intern, walk)); }
             *pattern = Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value: nikaia_std::block::Boxed::new(value), sep: nikaia_std::block::Boxed::new(sep), on_null: nikaia_std::block::Boxed::new(on_null2), on_unknown: nikaia_std::block::Boxed::new(on_unknown2), on_name: named, fields };
         },
@@ -336,7 +336,7 @@ pub(crate) fn grammar_packages_bind(pattern: &MatchPattern, walk: &mut GrammarPa
     }
 }
 
-pub(crate) fn grammar_packages_pattern_path(path: &mut Vec<winnow_grammar::Symbol>, args: &mut Option<PatternArguments>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_pattern_path(path: &mut Vec<parsing::Symbol>, args: &mut Option<PatternArguments>, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     let before = path.len() as i64;
     grammar_packages_path(path, words, &mut *intern, walk);
     let mut written: PatternArguments = match match args.as_ref() {
@@ -348,7 +348,7 @@ pub(crate) fn grammar_packages_pattern_path(path: &mut Vec<winnow_grammar::Symbo
     *args = Some(written);
 }
 
-pub(crate) fn grammar_packages_matched(pattern: &mut MatchPattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_matched(pattern: &mut MatchPattern, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     match pattern {
         MatchPattern::Path(path, args) => { if path.len() > 1 || args.is_some() { grammar_packages_pattern_path(&mut *path, &mut *args, words, &mut &mut *intern, walk); } },
         MatchPattern::Tuple { path, args, parts } => {
@@ -365,15 +365,15 @@ pub(crate) fn grammar_packages_matched(pattern: &mut MatchPattern, words: &winno
     }
 }
 
-pub(crate) fn grammar_packages_block(block: &mut Block, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_block(block: &mut Block, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     let depth = walk.bound.len() as i64;
     for stmt in block.stmts.iter_mut() { grammar_packages_stmt(&mut (*stmt).node, words, &mut &mut *intern, walk); }
     walk.bound.truncate(nikaia_std::count::of(depth));
 }
 
-pub(crate) fn grammar_packages_maybe_block(block: &mut Option<Block>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if block.is_some() { grammar_packages_block(block.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_maybe_block(block: &mut Option<Block>, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) { if block.is_some() { grammar_packages_block(block.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_stmt(stmt: &mut Stmt, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     match stmt {
         Stmt::Let { names, ty, value, .. } => {
             grammar_packages_maybe_type(&mut *ty, words, &mut &mut *intern, walk);
@@ -413,15 +413,15 @@ pub(crate) fn grammar_packages_stmt(stmt: &mut Stmt, words: &winnow_grammar::Int
     }
 }
 
-pub(crate) fn grammar_packages_maybe(expr: &mut Option<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if expr.is_some() { grammar_packages_expr(expr.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_maybe(expr: &mut Option<Expr>, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) { if expr.is_some() { grammar_packages_expr(expr.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_all(all: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for each in all.iter_mut() { grammar_packages_expr(&mut *each, words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_all(all: &mut Vec<Expr>, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) { for each in all.iter_mut() { grammar_packages_expr(&mut *each, words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_config(config: &mut Vec<ConfigArg>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for option in config.iter_mut() { grammar_packages_expr(&mut (*option).value, words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_config(config: &mut Vec<ConfigArg>, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) { for option in config.iter_mut() { grammar_packages_expr(&mut (*option).value, words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_fields(fields: &mut Vec<FieldInit>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for field in fields.iter_mut() { grammar_packages_maybe(&mut (*field).value, words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_fields(fields: &mut Vec<FieldInit>, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) { for field in fields.iter_mut() { grammar_packages_maybe(&mut (*field).value, words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol, walk: &mut GrammarPackagesWalk) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -432,7 +432,7 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
             if walk.theirs(name, words) {
                 let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 if walk.copied(&called) { *expr = Expr::Variable(intern(&grammar_packages_made_name(&walk.package, &called)), id); } else {
-                    let path: Vec<winnow_grammar::Symbol> = vec![intern(&walk.package), name];
+                    let path: Vec<parsing::Symbol> = vec![intern(&walk.package), name];
                     *expr = Expr::Path(path, id);
                 }
                 return;

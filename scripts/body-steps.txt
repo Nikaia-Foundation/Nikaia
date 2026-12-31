@@ -379,7 +379,11 @@ file one_variant.nika tree 16
 file order.nika tree 36
 file owner_check.nika none -
 file owner_check_tests.nika none -
+file owner_parts.nika none -
 file owner_report.nika none -
+file owners.nika none -
+file owners_steps.nika none -
+file owners_tests.nika none -
 file package_graph.nika tree 47
 file package_plan.nika tree 17
 file panics.nika tree 36
@@ -653,6 +657,7 @@ table guards_inside_boxes old
 table guards_reading_boxes old
 table handed_as old
 table handed_code 21
+table handed_lambdas 21
 table handed_joins old
 table handed_sets 21
 table hasher_adds old

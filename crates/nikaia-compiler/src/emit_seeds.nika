@@ -7,6 +7,7 @@
 // analysis (`contracts::maps::analyse_with`) is the caller's (`analysed`).
 
 use std::collections
+use std::parsing
 
 /// What the packages read declare (`emit/seeds.rs` fills it).
 pub struct EmitSeedsTables {
@@ -94,7 +95,7 @@ impl EmitSeedsTables {
 	}
 
 	/// The map positions of a type, a `pub` struct's counted.
-	pub fn count(ref self, words: ref winnow_grammar::InternerContext, ty: ref Type) -> i64 {
+	pub fn count(ref self, words: ref parsing::InternerContext, ty: ref Type) -> i64 {
 		let name = words.resolve(ty.name).clone()
 		let mut sum = 0
 		if ty.code == null && !ty.is_tuple {
@@ -114,7 +115,7 @@ impl EmitSeedsTables {
 	/// written twice in one item is one position's worth.
 	pub fn distinct(
 		ref self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		ty: ref Type,
 		mut seen: collections::BTreeSet[String],
 	) -> i64 {
@@ -144,7 +145,7 @@ impl EmitSeedsTables {
 	/// Whether a type mentions a `pub` struct that declares parameters.
 	pub fn mentions_a_struct(
 		ref self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		ty: ref Type,
 	) -> bool {
 		let name = words.resolve(ty.name).clone()
@@ -529,7 +530,7 @@ fn emit_seeds_fill_makers(
 /// Whether a signature mentions a `pub` struct that declares parameters.
 fn emit_seeds_mentions(
 	tables: ref EmitSeedsTables,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	args: ref Vec[FnArg],
 	ret_type: ref Type?,
 ) -> bool {
@@ -577,7 +578,7 @@ fn emit_seeds_mentioning(
 /// it mentions a struct that declares parameters.
 fn emit_seeds_private(
 	tables: ref EmitSeedsTables,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	name: String,
 	args: ref Vec[FnArg],
 	ret_type: ref Type?,
@@ -725,7 +726,7 @@ fn emit_seeds_named(
 /// Whether a signature holds a map position.
 fn emit_seeds_holds(
 	tables: ref EmitSeedsTables,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	args: ref Vec[FnArg],
 	ret_type: ref Type?,
 ) -> bool {
@@ -1049,7 +1050,7 @@ fn emit_seeds_root(unit: ref ParsedView, e: ref Expr) -> String? {
 /// The names of a type's parts that can hold a map position (neither a
 /// tuple nor code), in order.
 fn emit_seeds_words(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ty: ref Type,
 	mut out: Vec[String],
 ) {
@@ -1063,7 +1064,7 @@ fn emit_seeds_words(
 
 /// The map types written in a type itself, a struct that holds some not
 /// counted.
-fn emit_seeds_bare(words: ref winnow_grammar::InternerContext, ty: ref Type) -> i64 {
+fn emit_seeds_bare(words: ref parsing::InternerContext, ty: ref Type) -> i64 {
 	let mut sum = 0
 	if ty.code == null && !ty.is_tuple && emit_seeds_is_map(words.resolve(ty.name).clone()) {
 		sum = 1
@@ -1076,7 +1077,7 @@ fn emit_seeds_bare(words: ref winnow_grammar::InternerContext, ty: ref Type) -> 
 
 /// A type as the key of one written type: the same text for the same type.
 pub fn emit_seeds_key(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ty: ref Type,
 	top: bool,
 ) -> String {
@@ -1258,7 +1259,7 @@ pub struct EmitSeedsShape {
 pub fn emit_seeds_returned_names(
 	tables: ref EmitSeedsTables,
 	flows: ref collections::BTreeMap[String, Vec[i64]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	top: bool,
 	mut out: collections::BTreeSet[String],
@@ -1294,7 +1295,7 @@ pub fn emit_seeds_returned_names(
 fn emit_seeds_returned_name(
 	tables: ref EmitSeedsTables,
 	flows: ref collections::BTreeMap[String, Vec[i64]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr?,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1308,7 +1309,7 @@ fn emit_seeds_returned_name(
 fn emit_seeds_handed(
 	tables: ref EmitSeedsTables,
 	flows: ref collections::BTreeMap[String, Vec[i64]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1411,7 +1412,7 @@ fn emit_seeds_block_end(block: ref Block, mut out: Vec[ref Expr]) {
 /// takes into its result. They are filled by the result, as a `return`'s are.
 pub fn emit_seeds_tail_calls(
 	flows: ref collections::BTreeMap[String, Vec[i64]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	mut out: collections::BTreeSet[i64],
 ) {
@@ -1424,7 +1425,7 @@ pub fn emit_seeds_tail_calls(
 
 fn emit_seeds_handed_calls(
 	flows: ref collections::BTreeMap[String, Vec[i64]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	mut out: collections::BTreeSet[i64],
 ) {
@@ -1458,7 +1459,7 @@ fn emit_seeds_handed_calls(
 }
 
 /// The last name of what a call names, "" where it names nothing.
-fn emit_seeds_called(words: ref winnow_grammar::InternerContext, func: ref Expr) -> String {
+fn emit_seeds_called(words: ref parsing::InternerContext, func: ref Expr) -> String {
 	return match func {
 		Expr::Variable(n, _) => words.resolve(n).clone(),
 		Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
@@ -1505,7 +1506,7 @@ pub fn emit_seeds_branches(value: ref Expr) -> Vec[ref Expr] {
 pub fn emit_seeds_flowing(
 	tables: ref EmitSeedsTables,
 	flows: ref collections::BTreeMap[String, Vec[i64]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	mut returned: collections::BTreeSet[String],
 ) {
@@ -1524,7 +1525,7 @@ pub fn emit_seeds_flowing(
 fn emit_seeds_flowing_in(
 	tables: ref EmitSeedsTables,
 	flows: ref collections::BTreeMap[String, Vec[i64]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	mut returned: collections::BTreeSet[String],
 ) {
@@ -1568,7 +1569,7 @@ fn emit_seeds_flowing_in(
 /// choose: its parameters' and its result's.
 pub fn emit_seeds_joined(
 	tables: ref EmitSeedsTables,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	exprs: ref Vec[ref Expr],
 	fixed: ref collections::BTreeSet[String],
 ) -> Vec[ref Expr] {
@@ -1636,7 +1637,7 @@ pub fn emit_seeds_joined(
 
 /// Whether a value is a part of a name in `fixed`, or a copy of one.
 fn emit_seeds_lends_fixed(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 	fixed: ref collections::BTreeSet[String],
 ) -> bool {
@@ -1651,7 +1652,7 @@ fn emit_seeds_lends_fixed(
 /// fixes (`EmitSeedsTables.calls`).
 fn emit_seeds_is_filled(
 	tables: ref EmitSeedsTables,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	value: ref Expr,
 ) -> bool {
 	return match value {
@@ -1674,7 +1675,7 @@ fn emit_seeds_puts(name: String) -> bool {
 }
 
 /// The name a chain of fields starts at, or the empty text.
-fn emit_seeds_first_name(words: ref winnow_grammar::InternerContext, value: ref Expr) -> String {
+fn emit_seeds_first_name(words: ref parsing::InternerContext, value: ref Expr) -> String {
 	return match value {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, .. } => emit_seeds_first_name(words, base),
@@ -1686,7 +1687,7 @@ fn emit_seeds_first_name(words: ref winnow_grammar::InternerContext, value: ref 
 /// caller's. One a `let` of the body shadows is left out.
 pub fn emit_seeds_held(
 	tables: ref EmitSeedsTables,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	args: ref Vec[FnArg],
 	own: bool,
 	body: ref Block,
@@ -1706,7 +1707,7 @@ pub fn emit_seeds_held(
 }
 
 fn emit_seeds_unshadowed(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1728,7 +1729,7 @@ fn emit_seeds_unshadowed(
 /// **The map fields of a literal that go nowhere the result is** (#3779,
 /// supervisor decision): made with the package's hasher, by node.
 pub fn emit_seeds_pinned(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	body: ref Block,
 	returned: ref collections::BTreeSet[String],
 	mut pinned: collections::BTreeSet[i64],
@@ -1763,7 +1764,7 @@ pub fn emit_seeds_pinned(
 }
 
 /// Whether a value makes a new map: `HashMap()`, `collections::HashSet()`.
-fn emit_seeds_makes_a_map(words: ref winnow_grammar::InternerContext, value: ref Expr) -> bool {
+fn emit_seeds_makes_a_map(words: ref parsing::InternerContext, value: ref Expr) -> bool {
 	return match value {
 		Expr::Call { func, args, .. } => {
 			if args.len() != 0 {

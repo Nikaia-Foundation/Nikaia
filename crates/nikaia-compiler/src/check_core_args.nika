@@ -7,6 +7,7 @@
 // world and a host; the walk comes back through the hub `check_core_expr`.
 
 use std::collections
+use std::parsing
 
 /// Whether the callee only **runs** its `at`th parameter: the absence of
 /// `keeps`, and run where no contract was resolved.
@@ -321,8 +322,8 @@ fn check_core_args_lambda_says_mut(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	arg: ref Expr,
-	params: ref Vec[winnow_grammar::Symbol],
-	mutable: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
+	mutable: ref Vec[parsing::Symbol],
 	given: ref Vec[Ty],
 	code: ref Ty,
 	own: bool,
@@ -478,6 +479,13 @@ fn check_core_args_lambda[H: CheckHost](
 					// contract, which may hand what it changes (#684, #3335).
 					let outer_std = state.flow.at_a_std_lambda
 					state.flow.at_a_std_lambda = !declared_here && callee != null
+					// **What it calls is its place's to say** (ADR-351 D4,
+					// #6333): the function around it is told as past a
+					// `catch`, so only a fatal error of it counts there.
+					let swallowed: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
+					if swallowed == null && state.facts.handed_lambdas.contains(id) {
+						state.flow.swallowed = collections::BTreeSet()
+					}
 					let (came_to, paused) = check_core_lambda(
 						state,
 						world,
@@ -496,6 +504,7 @@ fn check_core_args_lambda[H: CheckHost](
 						span,
 					)
 					state.flow.at_a_std_lambda = outer_std
+					state.flow.swallowed = swallowed
 					if runs {
 						check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from)
 					} else {
@@ -1401,6 +1410,16 @@ fn check_core_argument_fits[H: CheckHost](
 	if both_code {
 		return
 	}
+	// **A run of bytes handed to code that is lent `Bytes`** is lent, as a
+	// function's own parameter is (Part I 5.4, ADR-views-v5 D11, D15).
+	let bare = unviewed_type(want)
+	if want.is_a_view()
+		&& (hands_a_run(found, bare) || hands_a_run_view(found, bare) || hands_bytes(found, bare)) {
+			if !found.is_a_view() {
+				state.facts.lent_args.insert(id_of(arg) as i64)
+			}
+			return
+		}
 	let how = check_widened_slot(state, world, host, found, want, arg, span)
 	if how != null {
 		let wrap = how ?? return
@@ -1725,8 +1744,8 @@ fn check_core_args_door_block[H: CheckHost](
 	writing: bool,
 	args: ref Vec[Expr],
 	id: i64,
-	params: ref Vec[winnow_grammar::Symbol],
-	mutable: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
+	mutable: ref Vec[parsing::Symbol],
 	body: ref Block,
 	span: ref Span,
 ) -> Ty sync {
@@ -1853,7 +1872,7 @@ fn door_views_handed_back(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	body: ref Block,
-	param: winnow_grammar::Symbol,
+	param: parsing::Symbol,
 	content: ref Ty,
 	span: ref Span,
 ) sync {
@@ -1878,7 +1897,7 @@ fn door_view_handed_back(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	param: winnow_grammar::Symbol,
+	param: parsing::Symbol,
 	content: ref Ty,
 	span: ref Span,
 ) sync {
@@ -2611,13 +2630,37 @@ fn check_core_list_repeat[H: CheckHost](
 	return Ty::Named { name: "Vec", args: [element], view: false }
 }
 
-/// Record that the function being walked calls the field `key`.
+/// **What a `catch` keeps of the calls of `key`** (#725): filed while every call
+/// of it so far was inside one, with the fatal types all their handlers name
+/// (`named`, nothing outside a `catch`); one call outside makes it a call like
+/// any other for good.
+pub fn check_core_args_swallowed(
+	mut filed: collections::BTreeMap[String, collections::BTreeSet[String]],
+	key: String,
+	fresh: bool,
+	named: ref collections::BTreeSet[String]?,
+) sync {
+	let before = filed.remove(key)
+	let here = named ?? return
+	if fresh {
+		filed.insert(key.clone(), here.clone())
+	} else if before != null {
+		let mut kept = before ?? return
+		kept.retain(fn(error) { here.contains(error) })
+		filed.insert(key.clone(), kept)
+	}
+}
+
+/// Record that the function being walked calls the field `key`: a call a
+/// `catch` keeps adds nothing but its fatal errors.
 fn check_core_args_a_field_called(
 	mut state: CheckState,
 	current: String,
 	key: String,
 ) sync {
 	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	let fresh = !calls.fields_called.contains(key)
+	check_core_args_swallowed(calls.fields_swallowed, key, fresh, state.flow.swallowed)
 	calls.fields_called.insert(key.clone())
 	state.methods.insert(current.clone(), calls)
 }
@@ -2692,7 +2735,7 @@ fn check_core_a_called_field[H: CheckHost](
 	host: ref H,
 	on: ref Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	outer_inside: bool,
 	span: ref Span,
@@ -2881,7 +2924,7 @@ fn check_core_args_known_parts(agreed: ref Ty, found: ref Ty) -> Ty sync {
 fn check_core_fold_option(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	value: ref Expr,
 	found: ref Ty,
 	span: ref Span,

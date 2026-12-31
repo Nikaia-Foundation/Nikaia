@@ -168,6 +168,17 @@ pub fn throws_infer(
 				compiler::Expr::MethodCall { args, .. } if args.iter().any(fn(arg) {
 					return facts.budgeted_lambdas.contains(compiler::id_of(arg) as i64)
 				}) => over_budget(parsed, args, tasks, ledger, library),
+				// **A lambda handed to a parameter of code** (ADR-351 D4):
+				// what of its failures goes on is its callee's to say.
+				compiler::Expr::Closure { .. } => compiler::Contribution {
+					call: null,
+					given: [],
+					errors: [],
+					fatal: [],
+					result: null,
+					ordinary: false,
+					handed: facts.handed_lambdas.contains(compiler::id_of(expr) as i64),
+				},
 				else => contribution(
 					parsed,
 					expr,
@@ -226,7 +237,15 @@ fn crashed(
 	if places {
 		errors.push("task::OverBudget")
 	}
-	return compiler::Contribution { call: null, given: [], errors: errors, fatal: [], result: null }
+	return compiler::Contribution {
+		call: null,
+		given: [],
+		errors: errors,
+		fatal: [],
+		result: null,
+		ordinary: false,
+		handed: false,
+	}
 }
 
 /// What a `par_iter` lambda's elements contribute beside what the lambda
@@ -248,7 +267,15 @@ fn over_budget(
 	if places {
 		errors.push("task::OverBudget")
 	}
-	return compiler::Contribution { call: null, given: [], errors: errors, fatal: [], result: null }
+	return compiler::Contribution {
+		call: null,
+		given: [],
+		errors: errors,
+		fatal: [],
+		result: null,
+		ordinary: false,
+		handed: false,
+	}
 }
 
 /// **What one expression hands the throw-set walk**: the function of this
@@ -272,7 +299,9 @@ fn contribution(
 			given: [],
 			errors: [],
 			fatal: [],
+			ordinary: is_ordinary(typed, fatal),
 			result: typed,
+			handed: false,
 		}
 	let mut given: Vec[String] = []
 	let callee = match reach {
@@ -326,8 +355,16 @@ fn contribution(
 		given: given,
 		errors: errors,
 		fatal: fatal_errors,
+		ordinary: is_ordinary(result, fatal),
 		result: result,
+		handed: false,
 	}
+}
+
+/// Whether the type is known and no fatal error's (ADR-345 D1).
+fn is_ordinary(raised: String?, fatal: ref collections::BTreeSet[String]) -> bool sync {
+	let raised = raised ?? return false
+	return raised != UNNAMED_ERROR && !fatal.contains(compiler::without_arguments(raised))
 }
 
 /// The node a call's edge is filed by (`check_errors_bound`): its callee's

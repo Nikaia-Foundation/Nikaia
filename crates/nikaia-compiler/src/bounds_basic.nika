@@ -15,6 +15,7 @@
 // leave a list's length as it was, and whether a body binds a name again.
 
 use std::collections
+use std::parsing
 
 /// A loop `for k in lo..<xs.len()` whose body leaves `xs`'s length alone.
 struct CountedLoop {
@@ -26,7 +27,7 @@ struct CountedLoop {
 /// `xs[k]` inside a loop over `xs`'s own length that `k` counts.
 fn basic_indices(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[i64] {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	counted_block(body, [], words, out)
@@ -36,7 +37,7 @@ fn basic_indices(
 fn counted_block(
 	block: ref Block,
 	mut over: Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	for stmt in block.stmts {
@@ -67,7 +68,7 @@ fn copied(over: ref Vec[CountedLoop]) -> Vec[CountedLoop] {
 fn counted_statement(
 	stmt: ref Stmt,
 	mut over: Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	match stmt {
@@ -125,11 +126,11 @@ fn counted_statement(
 /// leaves `xs`'s length alone and does not bind `k` again; nothing for any
 /// other loop.
 fn loop_over_length(
-	binding: winnow_grammar::Symbol,
+	binding: parsing::Symbol,
 	iter: ref Expr,
 	body: ref Block,
 	over: ref Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> CountedLoop? {
 	let (start, end) = match iter {
 		Expr::Range { start, end, inclusive, .. } => {
@@ -158,7 +159,7 @@ fn loop_over_length(
 fn starts_not_negative(
 	start: ref Expr,
 	over: ref Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match start {
 		Expr::LitInt { negative, .. } => !negative,
@@ -188,7 +189,7 @@ fn indexes_its_loop(over: ref Vec[CountedLoop], list: String, at: String) -> boo
 fn counted_expr(
 	expr: ref Expr,
 	over: ref Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	match expr {
@@ -221,7 +222,7 @@ fn counted_expr(
 fn counted_all(
 	exprs: ref Vec[Expr],
 	over: ref Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	for e in exprs {
@@ -232,7 +233,7 @@ fn counted_all(
 fn counted_maybe(
 	expr: ref Expr?,
 	over: ref Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	counted_expr(expr ?? return, over, words, out)
@@ -241,7 +242,7 @@ fn counted_maybe(
 fn counted_maybe_block(
 	block: ref Block?,
 	over: ref Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	counted_block(block ?? return, copied(over), words, out)
@@ -251,7 +252,7 @@ fn counted_maybe_block(
 fn counted_children(
 	expr: ref Expr,
 	over: ref Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	match expr {
@@ -349,7 +350,7 @@ fn counted_children(
 fn counted_blocks(
 	expr: ref Expr,
 	over: ref Vec[CountedLoop],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[i64],
 ) {
 	match expr {
@@ -445,7 +446,7 @@ enum Seek {
 fn length_stays(
 	body: ref Block,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return !seek_block(body, Seek::LengthChanged(list.clone()), words)
 }
@@ -455,7 +456,7 @@ fn length_stays(
 fn elements_change(
 	stmt: ref Stmt,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return seek_statement(stmt, Seek::ElementsChanged(list.clone()), words)
 }
@@ -464,7 +465,7 @@ fn elements_change(
 fn elements_stay(
 	body: ref Block,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return !seek_block(body, Seek::ElementsChanged(list.clone()), words)
 }
@@ -473,7 +474,7 @@ fn elements_stay(
 fn rebinds_in_statement(
 	stmt: ref Stmt,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return seek_statement(stmt, Seek::Rebound(name.clone()), words)
 }
@@ -483,7 +484,7 @@ fn rebinds_in_statement(
 fn binds_in_statement(
 	stmt: ref Stmt,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return rebinds_in_statement(stmt, name, words)
 		|| seek_statement(stmt, Seek::Patterned(name.clone()), words)
@@ -494,7 +495,7 @@ fn binds_in_statement(
 fn values_read(
 	body: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return seek_block(body, Seek::ValuesRead(name.clone()), words)
 }
@@ -509,13 +510,13 @@ fn only_grows_or_measures(method: String) -> bool {
 fn rebinds_any(
 	body: ref Block,
 	names: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return seek_block(body, Seek::ReboundAny(names.clone()), words)
 }
 
 /// Whether `body` binds `name` again anywhere.
-fn rebinds(body: ref Block, name: String, words: ref winnow_grammar::InternerContext) -> bool {
+fn rebinds(body: ref Block, name: String, words: ref parsing::InternerContext) -> bool {
 	return seek_block(body, Seek::Rebound(name.clone()), words)
 }
 
@@ -523,14 +524,14 @@ fn rebinds(body: ref Block, name: String, words: ref winnow_grammar::InternerCon
 fn gives_to_a_mut(
 	body: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return seek_block(body, Seek::GivenToMut(name.clone()), words)
 }
 
 /// **A path of fields from a name** (ADR-prover-walk-v1 D3): `t`, `t.slots`,
 /// `self.at`, as the walk names it; nothing for any other expression.
-fn path_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn path_of(expr: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, name, .. } => {
@@ -556,7 +557,7 @@ fn uncut(expr: ref Expr) -> ref Expr {
 /// the list a cut is cut from (`xs|*|` of `xs[a..<b]`), of an inner list any
 /// it holds (`xs|[]|` of `xs[c]`), else every element under the path it goes
 /// through; nothing where it is no part of a name.
-fn items_place(list: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn items_place(list: ref Expr, words: ref parsing::InternerContext) -> String? {
 	let whole = uncut(list)
 	let path = path_of(whole, words)
 	if path != null {
@@ -582,7 +583,7 @@ fn items_place(list: ref Expr, words: ref winnow_grammar::InternerContext) -> St
 fn items_moved(
 	receiver: ref Expr,
 	method: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	if keeps_items(method) || !keeps_length(method) {
 		return null
@@ -603,7 +604,7 @@ fn items_moved(
 /// last write through `c`.
 fn items_lent(
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match value {
@@ -650,7 +651,7 @@ fn items_lent(
 fn lends_items(
 	value: ref Expr,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
 	items_lent(value, words, places)
@@ -664,7 +665,7 @@ fn lends_items(
 
 fn items_lent_all(
 	values: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for value in values {
@@ -674,7 +675,7 @@ fn items_lent_all(
 
 fn items_lent_tail(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	let last = block.stmts.last() ?? return
@@ -706,7 +707,7 @@ fn path_within(path: String, within: String) -> bool {
 fn holds_path(
 	expr: ref Expr,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let path = path_of(expr, words) ?? return false
 	return path_within(list, path)
@@ -715,7 +716,7 @@ fn holds_path(
 fn any_holds_path(
 	exprs: ref Vec[Expr],
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for e in exprs {
 		if holds_path(e, list, words) {
@@ -730,7 +731,7 @@ fn any_holds_path(
 fn any_lends_path(
 	exprs: ref Vec[Expr],
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for e in exprs {
 		if holds_path(uncut(e), list, words) {
@@ -747,7 +748,7 @@ fn changes_through(
 	receiver: ref Expr,
 	method: String,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let path = path_of(receiver, words) ?? return false
 	if path == list {
@@ -758,7 +759,7 @@ fn changes_through(
 
 /// **The path a write through `target` changes** (ADR-prover-walk-v1 D5): `xs` of
 /// `xs[i]`, `t.slots` of `t.slots[0].sum`, the path itself of a path.
-fn written_place(target: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+fn written_place(target: ref Expr, words: ref parsing::InternerContext) -> String? {
 	return match target {
 		Expr::Index { base, .. } => written_place(base, words),
 		Expr::Field { base, .. } => path_of(target, words) ?? written_place(base, words),
@@ -783,7 +784,7 @@ fn changes_items_through(
 	receiver: ref Expr,
 	method: String,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let path = path_of(uncut(receiver), words) ?? return false
 	if path == list {
@@ -795,7 +796,7 @@ fn changes_items_through(
 fn is_variable(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Variable(n, _) => words.resolve(n) == name,
@@ -804,9 +805,9 @@ fn is_variable(
 }
 
 fn any_symbol_in(
-	symbols: ref Vec[winnow_grammar::Symbol],
+	symbols: ref Vec[parsing::Symbol],
 	names: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for s in symbols {
 		if names.contains(words.resolve(s)) {
@@ -817,9 +818,9 @@ fn any_symbol_in(
 }
 
 fn any_symbol(
-	symbols: ref Vec[winnow_grammar::Symbol],
+	symbols: ref Vec[parsing::Symbol],
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for s in symbols {
 		if words.resolve(s) == name {
@@ -833,7 +834,7 @@ fn any_symbol(
 fn statement_says(
 	stmt: ref Stmt,
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match seek {
 		Seek::LengthChanged(list) => match stmt {
@@ -925,7 +926,7 @@ fn statement_says(
 fn expression_says(
 	expr: ref Expr,
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match seek {
 		Seek::LengthChanged(list) => match expr {
@@ -1019,7 +1020,7 @@ fn unseen_return(value: ref Expr?, seen: ref collections::BTreeSet[i64]) -> bool
 }
 
 /// The name a loop's `catch` gives the step's error, where it gives one.
-fn caught_names(caught: ref winnow_grammar::Symbol?) -> Vec[winnow_grammar::Symbol] {
+fn caught_names(caught: ref parsing::Symbol?) -> Vec[parsing::Symbol] {
 	return match caught {
 		null => [],
 		name => [name.clone()],
@@ -1029,7 +1030,7 @@ fn caught_names(caught: ref winnow_grammar::Symbol?) -> Vec[winnow_grammar::Symb
 fn seek_block(
 	block: ref Block,
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		if seek_statement(stmt.node, seek, words) {
@@ -1042,7 +1043,7 @@ fn seek_block(
 fn seek_statement(
 	stmt: ref Stmt,
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if statement_says(stmt, seek, words) {
 		return true
@@ -1065,7 +1066,7 @@ fn seek_statement(
 fn seek_all(
 	exprs: ref Vec[Expr],
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for e in exprs {
 		if seek_expr(e, seek, words) {
@@ -1078,7 +1079,7 @@ fn seek_all(
 fn seek_config(
 	config: ref Vec[ConfigArg],
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for c in config {
 		if seek_expr(c.value, seek, words) {
@@ -1091,7 +1092,7 @@ fn seek_config(
 fn seek_fields(
 	fields: ref Vec[FieldInit],
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for field in fields {
 		if seek_maybe(field.value, seek, words) {
@@ -1104,17 +1105,17 @@ fn seek_fields(
 fn seek_maybe_block(
 	block: ref Block?,
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return seek_block(block ?? return false, seek, words)
 }
 
-fn seek_maybe(expr: ref Expr?, seek: ref Seek, words: ref winnow_grammar::InternerContext) -> bool {
+fn seek_maybe(expr: ref Expr?, seek: ref Seek, words: ref parsing::InternerContext) -> bool {
 	return seek_expr(expr ?? return false, seek, words)
 }
 
 /// The expression, then each expression and each block directly inside it.
-fn seek_expr(expr: ref Expr, seek: ref Seek, words: ref winnow_grammar::InternerContext) -> bool {
+fn seek_expr(expr: ref Expr, seek: ref Seek, words: ref parsing::InternerContext) -> bool {
 	if expression_says(expr, seek, words) {
 		return true
 	}
@@ -1185,7 +1186,7 @@ fn seek_expr(expr: ref Expr, seek: ref Seek, words: ref winnow_grammar::Interner
 fn seek_arms(
 	arms: ref Vec[MatchArm],
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for arm in arms {
 		if seek_maybe(arm.guard, seek, words) {
@@ -1201,7 +1202,7 @@ fn seek_arms(
 fn seek_holes(
 	parts: ref Vec[FPart],
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for part in parts {
 		match part {
@@ -1215,7 +1216,7 @@ fn seek_holes(
 fn seek_select(
 	arms: ref Vec[SelectArm],
 	seek: ref Seek,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for arm in arms {
 		if seek_expr(arm.value, seek, words) || seek_block(arm.body, seek, words) {

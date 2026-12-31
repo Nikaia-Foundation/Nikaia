@@ -21,7 +21,7 @@ pub(crate) fn ld_variant_named(ledger: &Ledger, library: &Ledger, name: &str, wo
     None
 }
 
-pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext, ty: &Ty, argument: &Expr, computed: impl ::core::ops::FnOnce(&Ty, &Expr) -> Option<String>) -> Option<String> {
+pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &parsing::InternerContext, ty: &Ty, argument: &Expr, computed: impl ::core::ops::FnOnce(&Ty, &Expr) -> Option<String>) -> Option<String> {
     if a_literal(argument) { return Some(default_text(argument)); }
     match argument {
         Expr::Variable(word, _) => {
@@ -43,7 +43,7 @@ pub(crate) fn ld_argument_text(ledger: &Ledger, library: &Ledger, words: &winnow
     computed(ty, argument)
 }
 
-pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar::InternerContext, name: &str, attribute: &Attribute, computed: &mut impl ::core::ops::FnMut(&Ty, &Expr) -> Option<String>) -> Option<String> {
+pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &parsing::InternerContext, name: &str, attribute: &Attribute, computed: &mut impl ::core::ops::FnMut(&Ty, &Expr) -> Option<String>) -> Option<String> {
     let found = match ld_type_named(ledger, library, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut position: i64 = 0;
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

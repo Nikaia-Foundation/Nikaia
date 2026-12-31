@@ -15,6 +15,7 @@
 // can be a name of the program.
 
 use std::collections
+use std::parsing
 use std::text
 use logic
 
@@ -152,7 +153,7 @@ fn loop_record(
 	pinned: fn(ref String) -> i64? sync,
 	cond: ref Expr,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -198,7 +199,7 @@ fn loop_record_typed(
 	pinned: fn(ref String) -> i64? sync,
 	cond: ref Expr,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -286,7 +287,7 @@ fn loop_record_range(
 	high: i64,
 	inclusive: bool,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -334,7 +335,7 @@ fn loop_record_walked(
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -377,7 +378,7 @@ fn loop_record_of(
 	counter: String,
 	low: i64,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -747,7 +748,7 @@ fn loop_read(
 	path: ref LoopPath,
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claim: bool,
 ) -> i64? {
 	let mut term: i64? = null
@@ -791,7 +792,7 @@ fn loop_value(
 	mut path: LoopPath,
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	return match expr {
 		Expr::LitBool(b, _) => arena.int(if b { 1 } else { 0 }),
@@ -831,7 +832,7 @@ fn loop_bits(
 	mut path: LoopPath,
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut named: Vec[String],
 ) {
 	match expr {
@@ -903,7 +904,7 @@ fn loop_cap_top(
 	path: ref LoopPath,
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (i64, bool)? {
 	let (op, lhs, rhs) = match value {
 		Expr::Binary { op, lhs, rhs, .. } => (op, lhs, rhs),
@@ -982,7 +983,7 @@ fn loop_constant(
 	mut arena: logic::TermArena,
 	expr: ref Expr,
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let term = lin_term(expr, words, fn(name) { false }, pinned, arena.nodes) ?? return null
 	return arena.constant(term)
@@ -992,7 +993,7 @@ fn loop_constant(
 /// empty.
 fn loop_grown(
 	stmt: ref Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	appended: fn(ref Expr) -> i64? sync,
 ) -> (String, i64) {
 	let expr = match stmt {
@@ -1048,7 +1049,7 @@ fn loop_forget(mut arena: logic::TermArena, mut path: LoopPath, name: String) {
 /// have not bound theirs yet.
 fn loop_changed_inside(
 	stmt: ref Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	return match stmt {
 		Stmt::Let { value, .. } => assigned_in_expr(value, words),
@@ -1068,7 +1069,7 @@ fn loop_block(
 	state: ref Vec[String],
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -1296,7 +1297,7 @@ fn loop_block(
 				Stmt::While { cond, body } => {
 					// The body's own ends are followed by the inner walk, its
 					// `return`s pushed to `ends` (#3690).
-					let none: Vec[winnow_grammar::Symbol] = []
+					let none: Vec[parsing::Symbol] = []
 					if loop_inner_while(
 						arena,
 						stmt.node,
@@ -1414,7 +1415,7 @@ fn loop_inner_while(
 	stmt: ref Stmt,
 	cond: ref Expr,
 	walk: bool,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 	lengths: ref Vec[String],
 	path: ref LoopPath,
@@ -1423,7 +1424,7 @@ fn loop_inner_while(
 	state: ref Vec[String],
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -1571,7 +1572,7 @@ fn loop_inner_facts(
 	assigned: ref collections::BTreeSet[String],
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	let mut facts: Vec[i64] = []
 	let mut turns: Vec[LoopPath] = live.clone()
@@ -1704,7 +1705,7 @@ fn loop_exact_step(arena: ref logic::TermArena, name: String, value: i64) -> i64
 fn loop_binds_again(
 	block: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut one: collections::BTreeSet[String] = collections::BTreeSet()
 	one.insert(name.clone())
@@ -1740,7 +1741,7 @@ fn loop_read_parts(
 	path: ref LoopPath,
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holds: bool,
 ) -> Vec[i64] {
 	match cond {
@@ -1767,7 +1768,7 @@ fn loop_read_parts(
 fn loop_condition_changes(
 	cond: ref Expr,
 	followed: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let assigned = assigned_in_expr(cond, words)
 	let none: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1792,7 +1793,7 @@ fn loop_settled_parts(
 	path: ref LoopPath,
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	holds: bool,
 ) -> Vec[i64] {
 	if !loop_condition_changes(cond, path.values, words) {
@@ -1842,7 +1843,7 @@ fn loop_expr_stmt(
 	state: ref Vec[String],
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -2933,7 +2934,7 @@ fn loop_whole_let(
 	ty: ref Type?,
 	value: ref Expr,
 	inferred: String?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool sync {
 	let declared = ty ?? return loop_whole_value(value, words)
 		|| is_whole_number(inferred ?? "")
@@ -2947,7 +2948,7 @@ fn loop_unsigned_let(
 	ty: ref Type?,
 	value: ref Expr,
 	inferred: String?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool sync {
 	let declared = ty ?? return match value {
 		Expr::Cast { ty, .. } => ty.generics.is_empty() && is_unsigned(words.resolve(ty.name)),
@@ -2959,7 +2960,7 @@ fn loop_unsigned_let(
 /// Whether `value` is a cast to a whole number, or a sum, difference or
 /// product with one (#3155): `(chars[i] as i64) + 1` is an `i64`, since
 /// both sides of an operator have one type.
-fn loop_whole_value(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool sync {
+fn loop_whole_value(value: ref Expr, words: ref parsing::InternerContext) -> bool sync {
 	return match value {
 		Expr::Cast { ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)),
 		Expr::Binary { op, lhs, rhs, .. } => (op == BinaryOp::Add || op == BinaryOp::Sub || op == BinaryOp::Mul)

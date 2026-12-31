@@ -68,7 +68,7 @@ impl nikaia_std::block::DeepSize for GraphScan {
     }
 }
 
-pub fn bounds_graph(programs: &[&Program], words: &[&winnow_grammar::InternerContext], library: &Ledger) -> BoundsGraph {
+pub fn bounds_graph(programs: &[&Program], words: &[&parsing::InternerContext], library: &Ledger) -> BoundsGraph {
     if (words.len() as i64) != programs.len() as i64 { return graph_empty(); }
     let mut declared = GraphDeclared { lists: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), item_types: collections::BTreeMap::new(), owners: collections::BTreeMap::new(), params: collections::BTreeMap::new(), returns: collections::BTreeMap::new(), results: collections::BTreeSet::new(), twice: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
@@ -106,17 +106,17 @@ pub(crate) fn graph_last(name: &str) -> String {
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)
 }
 
-pub(crate) fn graph_plain(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn graph_plain(ty: &Type, words: &parsing::InternerContext) -> String {
     if !ty.generics.is_empty() || ty.is_nullable || ty.is_tuple { return String::from(""); }
     graph_last(words.resolve(ty.name))
 }
 
-pub(crate) fn graph_list(ty: &Type, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn graph_list(ty: &Type, words: &parsing::InternerContext) -> bool {
     let name = graph_last(words.resolve(ty.name));
     !ty.is_nullable && (name == "Vec" || name == "List" || name == "Array")
 }
 
-pub(crate) fn graph_declare(item: &Item, owner: &str, words: &winnow_grammar::InternerContext, declared: &mut GraphDeclared) {
+pub(crate) fn graph_declare(item: &Item, owner: &str, words: &parsing::InternerContext, declared: &mut GraphDeclared) {
     match item {
         Item::Struct { name, fields, .. } => {
             let name = *name;
@@ -182,7 +182,7 @@ pub(crate) fn graph_port(scan: &mut GraphScan, name: &str, input: bool, how: &st
 }
 
 #[inline(always)]
-pub(crate) fn graph_function(item: &Spanned<Item>, owner: &str, file: i64, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
+pub(crate) fn graph_function(item: &Spanned<Item>, owner: &str, file: i64, words: &parsing::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
     match &item.node {
         Item::Fn { name, args, body, .. } => {
             let name = *name;
@@ -214,7 +214,7 @@ pub(crate) fn graph_function(item: &Spanned<Item>, owner: &str, file: i64, words
     }
 }
 
-pub(crate) fn graph_block(block: &Block, result: &str, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
+pub(crate) fn graph_block(block: &Block, result: &str, words: &parsing::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
     let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
     for at in 0..block.stmts.len() as i64 {
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) };
@@ -257,12 +257,12 @@ pub(crate) fn graph_block(block: &Block, result: &str, words: &winnow_grammar::I
     }
 }
 
-pub(crate) fn graph_maybe(block: Option<&Block>, result: &str, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
+pub(crate) fn graph_maybe(block: Option<&Block>, result: &str, words: &parsing::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
     let present = match block { Some(__nikaia_value) => __nikaia_value, None => return };
     graph_block(present, result, words, declared, library, scan);
 }
 
-pub(crate) fn graph_let_type(ty: Option<&Type>, value: &Expr, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, scan: &GraphScan) -> String {
+pub(crate) fn graph_let_type(ty: Option<&Type>, value: &Expr, words: &parsing::InternerContext, declared: &GraphDeclared, scan: &GraphScan) -> String {
     let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return graph_type_of(value, words, declared, scan) };
     graph_plain(written, words)
 }
@@ -278,7 +278,7 @@ pub(crate) fn graph_ends(expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn graph_field(base: &Expr, name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, scan: &GraphScan) -> String {
+pub(crate) fn graph_field(base: &Expr, name: parsing::Symbol, words: &parsing::InternerContext, declared: &GraphDeclared, scan: &GraphScan) -> String {
     let field = nikaia_std::block::Text::from(words.resolve(name).to_string());
     let of = graph_type_of(base, words, declared, scan);
     if !of.is_empty() {
@@ -291,7 +291,7 @@ pub(crate) fn graph_field(base: &Expr, name: winnow_grammar::Symbol, words: &win
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&owners, (0) as usize) }, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn graph_type_of(expr: &Expr, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, scan: &GraphScan) -> String {
+pub(crate) fn graph_type_of(expr: &Expr, words: &parsing::InternerContext, declared: &GraphDeclared, scan: &GraphScan) -> String {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -358,7 +358,7 @@ pub(crate) fn graph_type_of(expr: &Expr, words: &winnow_grammar::InternerContext
     }
 }
 
-pub(crate) fn graph_callee(func: &Expr, words: &winnow_grammar::InternerContext, declared: &GraphDeclared) -> String {
+pub(crate) fn graph_callee(func: &Expr, words: &parsing::InternerContext, declared: &GraphDeclared) -> String {
     match func {
         Expr::Variable(v, _) => { let v = *v; return graph_resolved(declared, words.resolve(v)) },
         Expr::Path(segments, _) => {
@@ -370,7 +370,7 @@ pub(crate) fn graph_callee(func: &Expr, words: &winnow_grammar::InternerContext,
     }
 }
 
-pub(crate) fn graph_written_name(func: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn graph_written_name(func: &Expr, words: &parsing::InternerContext) -> String {
     match func {
         Expr::Variable(v, _) => { let v = *v; return nikaia_std::block::Text::from(words.resolve(v).to_string()) },
         Expr::Path(segments, _) => {
@@ -385,7 +385,7 @@ pub(crate) fn graph_written_name(func: &Expr, words: &winnow_grammar::InternerCo
     }
 }
 
-pub(crate) fn graph_written(target: &Expr, read: bool, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, scan: &mut GraphScan) {
+pub(crate) fn graph_written(target: &Expr, read: bool, words: &parsing::InternerContext, declared: &GraphDeclared, scan: &mut GraphScan) {
     match target {
         Expr::Field { base, name, id } => {
             let base = nikaia_std::boxed::open(base); let id = *id; let name = *name;
@@ -440,7 +440,7 @@ pub(crate) fn graph_call(key: &str, args: &[Expr], declared: &GraphDeclared, sca
     if declared.results.contains(nikaia_std::index::as_text(&key)) { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "result {}", __nikaia_f0), true, "call"); }
 }
 
-pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
+pub(crate) fn graph_expr(expr: &Expr, words: &parsing::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -632,9 +632,9 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
     }
 }
 
-pub(crate) fn graph_all(all: &[Expr], words: &winnow_grammar::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) { for each in all.iter() { graph_expr(each, words, declared, library, scan); } }
+pub(crate) fn graph_all(all: &[Expr], words: &parsing::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) { for each in all.iter() { graph_expr(each, words, declared, library, scan); } }
 
-pub(crate) fn graph_published(func: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, scan: &mut GraphScan) {
+pub(crate) fn graph_published(func: &Expr, words: &parsing::InternerContext, library: &Ledger, scan: &mut GraphScan) {
     let name = graph_written_name(func, words);
     if name.is_empty() { return; }
     let contract = match library.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };

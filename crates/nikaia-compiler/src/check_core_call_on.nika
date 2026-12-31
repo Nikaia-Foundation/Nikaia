@@ -12,6 +12,7 @@
 // as it was in Rust: a method call's receiver is never one of its arguments.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// A type by its bare name.
@@ -83,25 +84,7 @@ fn check_core_call_on_reached(mut state: CheckState, key: String?) sync {
 		// filed as swallowed while every call of it so far was; one call
 		// outside such a `catch` makes it a call like any other for good.
 		let fresh = !calls.resolved.contains(written)
-		let named: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
-		if named == null {
-			calls.swallowed.remove(written)
-		} else if fresh || calls.swallowed.contains_key(written) {
-			let here: collections::BTreeSet[String] = named ?? collections::BTreeSet()
-			let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
-			if fresh {
-				kept = here.clone()
-			} else {
-				let before: collections::BTreeSet[String] = calls.swallowed[written]?.clone()
-					?? collections::BTreeSet()
-				for error in before {
-					if here.contains(error) {
-						kept.insert(error.clone())
-					}
-				}
-			}
-			calls.swallowed.insert(written.clone(), kept)
-		}
+		check_core_args_swallowed(calls.swallowed, written, fresh, state.flow.swallowed)
 		calls.resolved.insert(written.clone())
 		if inside_a_task {
 			calls.in_a_task.resolved.insert(written)
@@ -515,7 +498,7 @@ fn check_core_call_on_undescribed[H: CheckHost](
 	host: ref H,
 	on: ref Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	entry: String,
 	type_name: String,
@@ -2952,7 +2935,7 @@ fn check_core_call_on_described[H: CheckHost](
 	host: ref H,
 	on: ref Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	entry: String,
 	key: String,
@@ -3254,7 +3237,9 @@ fn check_core_call_on_described[H: CheckHost](
 		// as at a function's call.
 		if contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
 			let given = check_core_call_from_given(state, world, host, contract, args, node)
-			check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
+			// What the call binds is not known yet, and an error over a type
+			// parameter of the callee has no name before.
+			check_core_call_bound_set_filed(state, world, host, contract, "", args, node)
 			state.may_fail_here(world, host, key, given, span)
 			check_core_call_from_newly(state, world, host, contract, args, span)
 		} else {
@@ -3474,6 +3459,7 @@ fn check_core_call_on_described[H: CheckHost](
 	let feeds = world.own.functions.contains_key(key) && check_core_call_takes_code(callee)
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
+		check_core_call_hands_lambdas(state, callee, args)
 	}
 	state.call_keepers = world.keepers.get(key)?.clone() ?? collections::BTreeMap()
 	let outer_extended: (i64, Ty)? = state.flow.extended_by?.clone()
@@ -4501,7 +4487,7 @@ fn check_core_call_on[H: CheckHost](
 	host: ref H,
 	on: Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	entry: String,
 	span: ref Span,
@@ -4943,7 +4929,7 @@ fn check_core_a_safe_call[H: CheckHost](
 	expr: ref Expr,
 	inner: Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	witness: i64,
@@ -4986,8 +4972,11 @@ fn check_core_a_safe_call[H: CheckHost](
 	// the receiver's own type's alone where it has one by that name (#1976:
 	// `root?.join(p)` on an `fs::Path?` was not lent for `TaskHandle`'s
 	// `join(within)`, and moved the field out of a borrow).
-	let own_type = check_core_safe_call_type_keys(world, inner, name)
-	let holder = if own_type { inner.clone() } else { check_core_safe_call_shared_of(inner) }
+	// A type parameter's method is its bound's (`self.held?.up(1)` on a `C?`
+	// with `[C: Counted]`), whatever other type has one by that name.
+	let answers: Ty = state.a_parameter_as_its_bound(world, inner, name) ?? inner.clone()
+	let own_type = check_core_safe_call_type_keys(world, answers, name)
+	let holder = if own_type { answers.clone() } else { check_core_safe_call_shared_of(inner) }
 	let one_type = own_type || check_core_safe_call_type_keys(world, holder, name)
 	let mut candidates = 0
 	let mut all_read = true
@@ -5032,7 +5021,7 @@ fn check_core_a_safe_call[H: CheckHost](
 	if is_index && own_type && !all_read {
 		check_core_safe_call_mut_entry(state, world, receiver, span)
 	} else if !is_index && !is_seq && own_type && !all_read {
-		check_core_safe_call_in_place(state, world, inner, receiver, name, span)
+		check_core_safe_call_in_place(state, world, answers, receiver, name, span)
 	}
 	// **And a copy of a view is text of its own** (ADR-collections-v4 D34).
 	if inner.is_a_view() && name == "clone" && given.len() == 0 {

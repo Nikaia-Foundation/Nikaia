@@ -82,7 +82,7 @@ pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[winnow_grammar::Symbol]) -> Vec<i64> {
+pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[parsing::Symbol]) -> Vec<i64> {
     let mut parts: Vec<i64> = vec![];
     if path.len() != 2 || view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) != tree { return parts; }
     for item in view.items.iter() {
@@ -129,7 +129,7 @@ pub(crate) fn rebuild_own_fields(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_is_part(words: &winnow_grammar::InternerContext, expr: &Expr, name: &str) -> bool {
+pub(crate) fn rebuild_is_part(words: &parsing::InternerContext, expr: &Expr, name: &str) -> bool {
     match expr {
         Expr::Variable(one, _) => { let one = *one; words.resolve(one) == name },
         Expr::Field { base, name: field, .. } => {
@@ -143,14 +143,14 @@ pub(crate) fn rebuild_is_part(words: &winnow_grammar::InternerContext, expr: &Ex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_mentions(words: &winnow_grammar::InternerContext, exprs: &[&Expr], name: &str) -> i64 {
+pub(crate) fn rebuild_mentions(words: &parsing::InternerContext, exprs: &[&Expr], name: &str) -> i64 {
     if !name.contains('.') { return rebuilds_mentions_in(words, exprs, name); }
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&expr| { rebuild_is_part(words, expr, name) }) as i64; } __nikaia_count } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_only_fields(words: &winnow_grammar::InternerContext, exprs: &[&Expr], node: &str) -> bool {
+pub(crate) fn rebuild_only_fields(words: &parsing::InternerContext, exprs: &[&Expr], node: &str) -> bool {
     let read = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&expr| {
         match expr {
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); copy_run_variable(words, base) == node },
@@ -834,7 +834,7 @@ pub(crate) fn rebuild_handed_on(state: &CheckState, world: &CheckWorld<'_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_last(words: &winnow_grammar::InternerContext, expr: &Expr, node: i64, name: &str) -> i64 {
+pub(crate) fn rebuild_last(words: &parsing::InternerContext, expr: &Expr, node: i64, name: &str) -> i64 {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -885,7 +885,7 @@ pub(crate) fn rebuild_last(words: &winnow_grammar::InternerContext, expr: &Expr,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_last_in(words: &winnow_grammar::InternerContext, block: &Block, node: i64, name: &str) -> i64 {
+pub(crate) fn rebuild_last_in(words: &parsing::InternerContext, block: &Block, node: i64, name: &str) -> i64 {
     let count = block.stmts.len() as i64;
     for at in 0..count {
         let stmt = &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node;

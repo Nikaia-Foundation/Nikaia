@@ -32,6 +32,7 @@
 // Made a lambda, that refusal would be lost.
 
 use std::collections
+use std::parsing
 
 /// What the walk knows of the file: its functions and its types' methods that
 /// may be handed to a step, each with the number of its parameters (a `self`
@@ -39,7 +40,7 @@ use std::collections
 struct NamedStepsKnown {
 	functions: collections::BTreeMap[String, i64],
 	methods: collections::BTreeMap[String, (i64, bool)],
-	names: Vec[winnow_grammar::Symbol],
+	names: Vec[parsing::Symbol],
 	/// The functions and methods (`T::m`) that hand back nothing: never made
 	/// `fold`'s step (ADR-372 D9).
 	in_place: collections::BTreeSet[String],
@@ -99,8 +100,8 @@ impl NamedStepsBound {
 /// **Every step handed a function by its name, in every function of the file,
 /// becomes the lambda that calls it.**
 pub fn named_steps_expand(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut items: Vec[Spanned[Item]],
 	spans: ref collections::BTreeMap[u32, Span],
 ) sync {
@@ -121,8 +122,8 @@ pub fn named_steps_expand(
 
 /// The functions and methods of the file a step may be handed.
 fn named_steps_known(
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	items: ref Vec[Spanned[Item]],
 ) -> NamedStepsKnown sync {
 	let mut known = NamedStepsKnown {
@@ -223,7 +224,7 @@ fn named_steps_step(method: String) -> (i64, i64)? sync {
 }
 
 fn named_steps_item(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut item: Item,
@@ -248,7 +249,7 @@ fn named_steps_item(
 }
 
 fn named_steps_block(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -264,7 +265,7 @@ fn named_steps_block(
 }
 
 fn named_steps_stmt(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -313,7 +314,7 @@ fn named_steps_stmt(
 }
 
 fn named_steps_maybe(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -326,7 +327,7 @@ fn named_steps_maybe(
 }
 
 fn named_steps_else(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -339,7 +340,7 @@ fn named_steps_else(
 }
 
 fn named_steps_all(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -352,7 +353,7 @@ fn named_steps_all(
 }
 
 fn named_steps_config(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -365,7 +366,7 @@ fn named_steps_config(
 }
 
 fn named_steps_fields(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -379,7 +380,7 @@ fn named_steps_fields(
 
 /// The names an arm's pattern may bind: every name of one word in it.
 fn named_steps_pattern(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut bound: NamedStepsBound,
 	pattern: ref MatchPattern,
 ) sync {
@@ -418,7 +419,7 @@ fn named_steps_pattern(
 }
 
 fn named_steps_expr(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -548,7 +549,7 @@ fn named_steps_expr(
 }
 
 fn named_steps_part(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	mut bound: NamedStepsBound,
@@ -564,11 +565,11 @@ fn named_steps_part(
 /// **The argument of a step that names a function, made the lambda that
 /// calls it**, where the step takes one and the name is one of the file's.
 fn named_steps_handed(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	bound: ref NamedStepsBound,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	mut args: Vec[Expr],
 	span: ref Span,
 ) sync {
@@ -589,7 +590,7 @@ fn named_steps_handed(
 /// back nothing (ADR-372 D9: `fold`'s step keeps its name then), or a value
 /// that may.
 fn named_steps_in_place(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	bound: ref NamedStepsBound,
 	value: ref Expr,
@@ -620,7 +621,7 @@ fn named_steps_typed(ty: ref Type) -> NamedStepsShape? sync {
 
 /// The function value an expression gives, where the file says so.
 fn named_steps_value(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	bound: ref NamedStepsBound,
 	value: ref Expr,
@@ -693,7 +694,7 @@ fn named_steps_value(
 /// The function value of a block that is one expression: a longer one may
 /// bind the name it ends in.
 fn named_steps_only(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	bound: ref NamedStepsBound,
 	block: ref Block,
@@ -723,7 +724,7 @@ fn named_steps_either(a: NamedStepsShape?, b: NamedStepsShape?) -> NamedStepsSha
 /// Whether a lambda's body surely hands something back: it ends in a value,
 /// or in a call of a function that does.
 fn named_steps_gives(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	bound: ref NamedStepsBound,
 	body: ref Block,
@@ -745,8 +746,8 @@ fn named_steps_gives(
 }
 
 fn named_steps_joined(
-	words: ref winnow_grammar::InternerContext,
-	segments: ref Vec[winnow_grammar::Symbol],
+	words: ref parsing::InternerContext,
+	segments: ref Vec[parsing::Symbol],
 ) -> String sync {
 	let mut parts: Vec[String] = []
 	for segment in segments {
@@ -761,7 +762,7 @@ fn named_steps_joined(
 /// it stands there too: that is the place `meta::here()` says as the default
 /// of an option of `f` (ADR-option-default-v1 D9).
 fn named_steps_lambda(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	known: ref NamedStepsKnown,
 	spans: ref collections::BTreeMap[u32, Span],
 	bound: ref NamedStepsBound,
@@ -769,7 +770,7 @@ fn named_steps_lambda(
 	arity: i64,
 	span: ref Span,
 ) -> Expr? sync {
-	let mut params: Vec[winnow_grammar::Symbol] = []
+	let mut params: Vec[parsing::Symbol] = []
 	let mut args: Vec[Expr] = []
 	let mut at = 0
 	while at < arity {

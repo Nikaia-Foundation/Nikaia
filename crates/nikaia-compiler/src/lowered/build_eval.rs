@@ -183,7 +183,7 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_variable<H: BtHost>(symbol: winnow_grammar::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_variable<H: BtHost>(symbol: parsing::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let name = (*(&units[nikaia_std::index::at(state.unit)])).text(symbol);
     Ok(bt_constant(&bt_package(units, state.unit), &name, host, units, state)?)
 }
@@ -270,7 +270,7 @@ pub(crate) fn bt_element(on: &BuildValue, index_value: &BuildValue) -> Result<Bu
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: parsing::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let on = bt_expr(base, host, units, state)?;
     let field = (*(&units[nikaia_std::index::at(state.unit)])).text(name);
     Ok(match on {

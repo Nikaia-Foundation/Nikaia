@@ -119,7 +119,7 @@ pub(crate) fn lands_list_element(ty: &Ty) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lands_once(words: &winnow_grammar::InternerContext, body: &Block, ledger: &Ledger, list: &str, p: &str) -> bool {
+pub(crate) fn lands_once(words: &parsing::InternerContext, body: &Block, ledger: &Ledger, list: &str, p: &str) -> bool {
     let mut at: i64 = -1;
     for i in 0..body.stmts.len() as i64 {
         if lands_statement(words, &unsafe { nikaia_std::proven::read(&body.stmts, (i) as usize) }.node, ledger, list, p) {
@@ -162,7 +162,7 @@ pub(crate) fn lands_once(words: &winnow_grammar::InternerContext, body: &Block, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn lands_statement(words: &winnow_grammar::InternerContext, stmt: &Stmt, ledger: &Ledger, list: &str, p: &str) -> bool {
+pub(crate) fn lands_statement(words: &parsing::InternerContext, stmt: &Stmt, ledger: &Ledger, list: &str, p: &str) -> bool {
     let call = match stmt {
         Stmt::Expr(value) => value.clone(),
         Stmt::Let { value, .. } => value.clone(),
@@ -228,7 +228,7 @@ pub(crate) fn lands_may_return(stmt: &Stmt) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn lands_changes(words: &winnow_grammar::InternerContext, expr: &Expr, ledger: &Ledger, list: &str) -> bool {
+pub(crate) fn lands_changes(words: &parsing::InternerContext, expr: &Expr, ledger: &Ledger, list: &str) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -253,11 +253,11 @@ pub(crate) fn lands_changes(words: &winnow_grammar::InternerContext, expr: &Expr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lands_hands_a_part(words: &winnow_grammar::InternerContext, args: &[Expr], list: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { copy_run_variable(words, arg) == "" && lands_root(words, arg) == list }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn lands_hands_a_part(words: &parsing::InternerContext, args: &[Expr], list: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { copy_run_variable(words, arg) == "" && lands_root(words, arg) == list }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lands_root(words: &winnow_grammar::InternerContext, place: &Expr) -> String { nikaia_std::index::or(root_of(words, place), || "".into()) }
+pub(crate) fn lands_root(words: &parsing::InternerContext, place: &Expr) -> String { nikaia_std::index::or(root_of(words, place), || "".into()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -266,7 +266,7 @@ pub(crate) fn lands_only_reads(method: &str) -> bool { method == "len" || method
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn lands_reads(words: &winnow_grammar::InternerContext, expr: &Expr, ledger: &Ledger, list: &str) -> i64 {
+pub(crate) fn lands_reads(words: &parsing::InternerContext, expr: &Expr, ledger: &Ledger, list: &str) -> i64 {
     match expr {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;

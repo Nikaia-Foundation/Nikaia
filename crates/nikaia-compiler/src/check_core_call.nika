@@ -9,6 +9,7 @@
 // and `a_standard_bound_not_met`.
 
 use std::collections
+use std::parsing
 
 /// A type by its bare name.
 fn check_core_call_named(name: String) -> Ty {
@@ -18,7 +19,7 @@ fn check_core_call_named(name: String) -> Ty {
 /// A path as written, `a::b::c`.
 fn check_core_call_joined(
 	world: ref CheckWorld,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 ) -> String {
 	let mut parts: Vec[String] = []
 	for segment in segments {
@@ -848,6 +849,28 @@ fn check_core_call_from_given[H: CheckHost](
 	return given
 }
 
+/// **As `check_core_call_set_filed`, for a callee with type parameters**: its
+/// own errors are named as the call binds them (`edge`), `Mode[$E]` as
+/// `Mode[i64]` or as the `Mode[$F]` of the function around the call, and what
+/// its code fails with is in the caller's names already.
+fn check_core_call_bound_set_filed[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	contract: ref FnContract,
+	edge: String,
+	args: ref Vec[Expr],
+	node: i64,
+) sync {
+	if !contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
+		return
+	}
+	let errors = bound_errors(edge, contract.fails_with)
+	let named = contract.clone() with { fails_with: errors }
+	let given = check_core_call_from_given(state, world, host, named, args, node)
+	check_core_call_set_filed(state, world, named, given.fails_with, args, node)
+}
+
 /// **What this call fails with, for the emitter** (`handed_sets`): filed
 /// where each argument the callee's `from(p)` stands for is code whose result
 /// the emitter writes itself. A list, a field or a `let` holds its code with
@@ -882,6 +905,16 @@ fn check_core_call_set_filed(
 		match args[i] {
 			Expr::Closure { .. } => {
 				made = true
+				// **A lambda that runs the function's own code fails with what
+				// the caller handed it**, which no type here says.
+				if check_core_call_runs_own(
+					state,
+					world,
+					current,
+					handed_place(current, node, param),
+				) {
+					passed.insert(f"from({param})")
+				}
 			},
 			Expr::Variable(named, _) => {
 				let written: String = f"{world.words.resolve(named)}"
@@ -921,6 +954,44 @@ fn check_core_call_set_filed(
 		filed = ["?"]
 	}
 	state.facts.handed_sets.insert(node, filed)
+}
+
+/// Whether the code handed at `place` runs a parameter of code of the function
+/// `current`, itself or through what it hands on.
+fn check_core_call_runs_own(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	current: String,
+	place: String,
+) -> bool sync {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut open: Vec[String] = [place.clone()]
+	while open.len() > 0 {
+		let next = open.pop() ?? return false
+		if !seen.insert(next.clone()) {
+			continue
+		}
+		let stored = state.stored_code.get(next) ?? continue
+		for name in stored.free {
+			// Called in a lambda it is its bare name, handed on by name its
+			// place. A name the lambda gives itself only widens the set.
+			let own = name.strip_prefix(f"@{current}::") ?? name
+			if check_core_call_a_param_of(world, current, own) {
+				return true
+			}
+		}
+		for edges in stored.bound.values() {
+			for edge in edges {
+				for line in edge.split("\n").skip(1) {
+					let (name, handed) = line.split_once("=") ?? continue
+					if name.starts_with("@") {
+						open.push(handed.clone())
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 /// **A passed function that gained an error widens the call** (ADR-351 D4
@@ -1088,8 +1159,31 @@ fn check_core_call_plain_into(
 		if throws_given(error) {
 			let param = error.strip_prefix("from(")?.strip_suffix(")") ?? ""
 			check_core_call_every_caller_into(world, name, param, set)
+		} else if error.contains("$") {
+			// Over a type parameter of `name`, and no call here binds it.
+			set.insert("?")
 		} else {
 			set.insert(error.clone())
+		}
+	}
+}
+
+/// **The lambdas written at a callee's parameters of code** (ADR-351 D4,
+/// #6333), noted before they are walked: what they fail with is their place's,
+/// which `check_core_call_feed_params` fills, and not the function's around.
+fn check_core_call_hands_lambdas(
+	mut state: CheckState,
+	callee: ref FnContract?,
+	args: ref Vec[Expr],
+) sync {
+	let signature: ref Signature = callee?.signature ?? return
+	let params = signature.params.iter().filter(fn(one) { return one.0 != "self" })
+	for ((_, ty), arg) in params.zip(args.iter()) {
+		match arg {
+			Expr::Closure { .. } if check_core_stmt_holds_code(ty) => {
+				state.facts.handed_lambdas.insert(id_of(arg) as i64)
+			}
+			else => {},
 		}
 	}
 }
@@ -1712,10 +1806,10 @@ fn check_core_call_described[H: CheckHost](
 	}
 	// **A caller replaces `from(p)` with what it passed** (ADR-351 D4).
 	let mut given = check_core_call_from_given(state, world, host, contract, args, node)
-	check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
+	let supervised = key == SUPERVISED && !world.own.functions.contains_key(key)
 	// **A supervisor fails with its children's fatal errors too** (ADR-351
 	// D5).
-	if key == SUPERVISED && !world.own.functions.contains_key(key) {
+	if supervised {
 		given.fails_with = throws_supervised(world.own, world.library)
 		// An error nobody can name arrives only where it is fatal, and then no
 		// handler names it.
@@ -1736,10 +1830,32 @@ fn check_core_call_described[H: CheckHost](
 		check_arguments_thrown_literals(state, contract, args, bound)
 		let through_a_bound = state.facts.bound_calls.contains_key(node)
 		check_errors_bound(state, key, node, bound, through_a_bound)
-		given.fails_with = bound_errors(
-			bound_edge(key, bound, collections::BTreeSet()),
-			given.fails_with,
-		)
+		let mut own: collections::BTreeSet[String] = collections::BTreeSet()
+		for (parameter, _) in state.type_parameters {
+			own.insert(parameter.clone())
+		}
+		let edge = bound_edge(key, bound, own)
+		check_core_call_bound_set_filed(state, world, host, contract, edge, args, node)
+		let plain = bound_edge(key, bound, collections::BTreeSet())
+		if supervised {
+			given.fails_with = bound_errors(plain, given.fails_with)
+		} else {
+			// The callee's own errors are named as the call binds them, what its
+			// code fails with is in this function's parameters already.
+			let named = contract.clone() with {
+				fails_with: bound_errors(plain, contract.fails_with),
+			}
+			let mut mine: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+			for parameter in own {
+				mine.insert(parameter.clone(), error_named(parameter))
+			}
+			given.fails_with = bound_errors(
+				bound_edge(key, mine, collections::BTreeSet()),
+				check_core_call_from_given(state, world, host, named, args, node).fails_with,
+			)
+		}
+	} else {
+		check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
 	}
 	state.may_fail_here(world, host, key, given, span)
 	check_core_call_from_newly(state, world, host, contract, args, span)
@@ -2706,6 +2822,9 @@ fn check_core_call_named_call[H: CheckHost](
 		|| key == "supervisor::child" && have && !declared_here
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
+		if declared_here {
+			check_core_call_hands_lambdas(state, callee, args)
+		}
 	}
 	// **A type where the parameter list holds one** (ADR-type-kinds-v1 D1).
 	let mut typed: Vec[(i64, Ty)] = []
@@ -4178,7 +4297,7 @@ fn check_core_call[H: CheckHost](
 	}
 	// **`intern(s)` in a grammar's action interns text the action built**
 	// (ADR-grammar-syntax-v1 D22, Part II 10.8): `s` a `String`, into the
-	// table `intern(p)` interns into, a `winnow_grammar::Symbol`. Outside an
+	// table `intern(p)` interns into, a `parsing::Symbol`. Outside an
 	// action it is no function (`NK1117`), and one of the program's own wins.
 	if state.inside_an_action != null
 		&& args.len() == 1
@@ -4205,7 +4324,7 @@ fn check_core_call[H: CheckHost](
 			)
 		}
 		state.facts.action_interns.insert(id_of(func) as i64)
-		return Ty::Named { name: "winnow_grammar::Symbol", args: [], view: false }
+		return Ty::Named { name: "parsing::Symbol", args: [], view: false }
 	}
 	// **`append(item)` in a grammar's action writes one item** into the
 	// output of the `output(p)` around it (ADR-grammar-syntax-v1 D23): no

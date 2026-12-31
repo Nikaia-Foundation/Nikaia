@@ -41,7 +41,7 @@ pub(crate) fn emit_match_else_unreachable(world: &EmitWorld<'_, '_, '_, '_, '_, 
 }
 
 #[inline(always)]
-pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<&[winnow_grammar::Symbol]> {
+pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<&[parsing::Symbol]> {
     (match pattern {
         MatchPattern::Path(path, ..) => Some(path),
         MatchPattern::Tuple { path, parts, .. } => {
@@ -202,7 +202,7 @@ pub(crate) fn emit_match_list_positions(pattern: &MatchPattern, sliced: &mut Vec
     }
 }
 
-pub(crate) fn emit_match_path(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> String {
+pub(crate) fn emit_match_path(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for each in path.iter() {
         let each = *each;
@@ -240,7 +240,7 @@ impl EmitState {
         if looks { return "ref "; }
         if lent_key >= 0 && self.facts.in_place_boxes.contains(&lent_key) { "ref mut " } else { "" }
     }
-    pub(crate) fn emit_match_bound(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, wild: bool, lent_key: i64, looks: bool) -> String {
+    pub(crate) fn emit_match_bound(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol, wild: bool, lent_key: i64, looks: bool) -> String {
         if wild { return String::from("_"); }
         let text = emit_text(world, name);
         let written = escaped_name(&text);
@@ -1320,7 +1320,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             _ => false,
         }
     }
-    pub(crate) fn emit_match_hides(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> bool { path.len() == 2 && self.phantoms.contains_key(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) }
+    pub(crate) fn emit_match_hides(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol]) -> bool { path.len() == 2 && self.phantoms.contains_key(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]

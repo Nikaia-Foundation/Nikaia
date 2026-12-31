@@ -112,7 +112,7 @@ pub(crate) fn cx_fails_with(contracts: &Ledger, key: &str) -> Vec<String> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], found: &[CxEntry], contracts: &Ledger, prefix: &str, package: &str, concurrent: bool, target: &str) -> Result<Option<CxExported>, nikaia_std::error::Thrown<CxRefused>> {
+pub fn cx_export(words: &parsing::InternerContext, items: &[Spanned<Item>], found: &[CxEntry], contracts: &Ledger, prefix: &str, package: &str, concurrent: bool, target: &str) -> Result<Option<CxExported>, nikaia_std::error::Thrown<CxRefused>> {
     let mut user_code: String = String::from("Sequential");
     if concurrent { user_code = String::from("Concurrent"); }
     let upper = nikaia_std::block::Text::from(prefix.to_uppercase());
@@ -528,7 +528,7 @@ impl nikaia_std::block::DeepSize for CxParams {
     }
 }
 
-pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, contracts: &Ledger, entry: &CxEntry, build: &mut CxBuild) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
+pub(crate) fn cx_wrapper(words: &parsing::InternerContext, ctx: &CxCtx, contracts: &Ledger, entry: &CxEntry, build: &mut CxBuild) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
     let prefix = &ctx.prefix;
     let written = entry.written();
     let key = entry.key();

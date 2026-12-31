@@ -15,6 +15,7 @@
 // override help?" for.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// Every reason the analysis answers `atomic` **because nothing decided
@@ -1463,7 +1464,7 @@ comptime PARALLEL: Array[ref String, 4] = ["par_iter", "par_pieces", "par_fold",
 /// writes the type (#5602). A slot whose owner is not here belongs to another
 /// file (`Fallback::ForeignFile`).
 fn declared_here(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1498,7 +1499,7 @@ fn declared_here(
 
 // Every variant the unit declares, as `Enum::Variant` (#1651).
 fn variants_here(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1518,7 +1519,7 @@ fn variants_here(
 
 // A method's own name, `new` for the one written without, or nothing for an
 // item that is not a function.
-fn method_name(names: ref winnow_grammar::InternerContext, item: ref Item) -> String {
+fn method_name(names: ref parsing::InternerContext, item: ref Item) -> String {
 	return match item {
 		Item::Fn { name, .. } => if name == null { "new" } else { a_symbols_text(names, name) },
 		else => "",
@@ -1603,12 +1604,12 @@ fn a_plain_result(contract: ref FnContract?) -> bool {
 
 /// What is said of a handle whose allocation this analysis did not watch
 /// being made (`Fallback::UnseenOrigin`): where it came from.
-fn origin_reason(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> String {
+fn origin_reason(expr: ref Expr, names: ref parsing::InternerContext) -> String {
 	let from = where_it_came_from(expr, names)
 	return f"{from}, so this analysis did not watch the allocation being made - and the count belongs to the allocation. A call handed to another thread hands its result back across one (ADR-292)"
 }
 
-fn where_it_came_from(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> String {
+fn where_it_came_from(expr: ref Expr, names: ref parsing::InternerContext) -> String {
 	return match expr {
 		Expr::Call { func, .. } => a_call_that_hands_it_back(call_path(func, names)),
 		Expr::MethodCall { method, .. } => f"`{names.resolve(method)}` hands it back",
@@ -1628,7 +1629,7 @@ fn a_call_that_hands_it_back(path: String?) -> String {
 /// type holds a `Shared`, or the tail of a block that is one.
 fn named_handle(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	scope: ref collections::BTreeMap[String, Ty],
 ) -> String? {
 	return match expr {
@@ -1649,7 +1650,7 @@ fn a_handle_in_scope(name: String, scope: ref collections::BTreeMap[String, Ty])
 
 fn a_handle_at_the_tail(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	scope: ref collections::BTreeMap[String, Ty],
 ) -> String? {
 	if block.stmts.len() == 0 {
@@ -1664,7 +1665,7 @@ fn a_handle_at_the_tail(
 /// The name of the type a name in scope has, without its view.
 fn named_type(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	scope: ref collections::BTreeMap[String, Ty],
 ) -> String? {
 	return match expr {
@@ -1682,7 +1683,7 @@ fn scope_type_name(name: String, scope: ref collections::BTreeMap[String, Ty]) -
 /// `par_iter()`, a name bound to one, or a walk chained onto either.
 fn walks_in_parallel(
 	receiver: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	parallel: ref collections::BTreeSet[String],
 ) -> bool {
 	return match receiver {
@@ -1703,7 +1704,7 @@ fn a_parallel_method(method: String) -> bool {
 }
 
 /// The name a call is written with: a bare name, or a path joined by `::`.
-fn call_path(func: ref Expr, names: ref winnow_grammar::InternerContext) -> String? {
+fn call_path(func: ref Expr, names: ref parsing::InternerContext) -> String? {
 	return match func {
 		Expr::Variable(name, _) => names.resolve(name).clone(),
 		Expr::Path(segments, _) => joined_segments(segments, names),

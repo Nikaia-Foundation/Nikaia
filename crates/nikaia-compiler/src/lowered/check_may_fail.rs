@@ -18,7 +18,10 @@ pub(crate) fn check_errors_are_bound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_fails_as_a_whole(guarded: &Expr) -> i64 {
     match guarded {
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); node_key(func) },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); node_key(base) },
+            _ => node_key(func),
+        } },
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); node_key(receiver) },
         _ => node_key(guarded),
     }
@@ -66,10 +69,7 @@ pub(crate) fn check_errors_bound(state: &mut CheckState, key: &str, node: i64, b
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_errors_filed(state: &mut CheckState, key: &str, node: i64, edge: String, as_a_method: bool) {
-    if !as_a_method {
-        state.facts.call_edges.insert(node, nikaia_std::block::Text::from(edge.to_string()));
-        if !state.facts.handed_code.contains_key(&node) { return; }
-    }
+    if !as_a_method { state.facts.call_edges.insert(node, nikaia_std::block::Text::from(edge.to_string())); }
     let mut i: i64 = 0;
     while i < state.stored_frames.len() as i64 {
         (*unsafe { nikaia_std::proven::slot(&mut state.stored_frames, (i) as usize) }).bound.entry(nikaia_std::block::Text::from(key.to_string())).or_insert_with(|| { collections::BTreeSet::new() }).insert(nikaia_std::block::Text::from(edge.to_string()));

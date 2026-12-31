@@ -373,14 +373,14 @@ pub(crate) fn check_core_comptime_reads_in<H: CheckHost>(state: &mut CheckState,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: winnow_grammar::Symbol, ty: Option<&Type>, value: &Expr, bounds: &[ConfigArg], span: &Span) -> Ty {
+pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: parsing::Symbol, ty: Option<&Type>, value: &Expr, bounds: &[ConfigArg], span: &Span) -> Ty {
     match value {
         Expr::Dsl { target, package, entry, context, content, .. } => {
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_17904 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_17904);
+                let __keep_17914 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_17914);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -662,7 +662,7 @@ pub(crate) fn check_core_comptime_can_fail(state: &mut CheckState, world: &Check
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckDslNamed<'a> {
-    pub(crate) path: Vec<winnow_grammar::Symbol>,
+    pub(crate) path: Vec<parsing::Symbol>,
     pub(crate) written: &'a str,
     pub(crate) entry: Option<String>,
     pub(crate) entries: Vec<String>,
@@ -706,7 +706,7 @@ impl<'a> CheckDslNamed<'a> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_dsl_named<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>, __keep: &'k nikaia_std::tether::Keep) -> Option<CheckDslNamed<'k>> {
+pub(crate) fn check_core_dsl_named<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: parsing::Symbol, package: Option<parsing::Symbol>, entry: Option<parsing::Symbol>, __keep: &'k nikaia_std::tether::Keep) -> Option<CheckDslNamed<'k>> {
     let own = __keep.put_viewed(nikaia_std::index::or(match world.here.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -726,7 +726,7 @@ pub(crate) fn check_core_dsl_named<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_dsl_grammar<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, package: &str, path: Vec<winnow_grammar::Symbol>, entry: Option<String>, __keep: &'k nikaia_std::tether::Keep) -> Option<CheckDslNamed<'k>> {
+pub(crate) fn check_core_dsl_grammar<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, package: &str, path: Vec<parsing::Symbol>, entry: Option<String>, __keep: &'k nikaia_std::tether::Keep) -> Option<CheckDslNamed<'k>> {
     if path.is_empty() { return None; }
     let named = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
     let written = __keep.put_viewed(check_core_call_joined(world, &path));
@@ -757,7 +757,7 @@ pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<winnow_grammar::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
+pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, path: Vec<parsing::Symbol>, written: &'r str, entry: Option<String>) -> CheckDslNamed<'r> {
     #[allow(unused_mut)] let mut entries: Vec<String> = vec![];
     #[allow(unused_mut)] let mut mains: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries;
     let mut rules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries; #[allow(unused_mut, clippy::redundant_locals)] let mut mains = mains;
@@ -1263,7 +1263,7 @@ pub(crate) fn check_core_all_known_by_rule(state: &CheckState, world: &CheckWorl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_a_comptime_named(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> bool {
+pub(crate) fn check_core_a_comptime_named(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> bool {
     let written = world.words.resolve(name);
     let local: Option<CheckLocal> = state.binding(written);
     if local.is_some() {
@@ -1327,7 +1327,7 @@ pub(crate) fn check_core_known_arguments<H: CheckHost>(state: &mut CheckState, w
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let symbol: winnow_grammar::Symbol = match func {
+    let symbol: parsing::Symbol = match func {
         Expr::Path(path, _) => match match path.last().copied() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

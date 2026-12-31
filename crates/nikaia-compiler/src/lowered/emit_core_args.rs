@@ -304,7 +304,7 @@ pub(crate) fn emit_arg_function_key(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
     }
 }
 
-pub(crate) fn emit_arg_joined(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, parts: &[winnow_grammar::Symbol]) -> String {
+pub(crate) fn emit_arg_joined(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, parts: &[parsing::Symbol]) -> String {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
@@ -992,7 +992,7 @@ impl EmitState {
                 }, || ("".into(), vec![].into()));
                 let named = runs && fails_as != "" && self.facts.failing_lambdas.contains(&node_key(arg));
                 if named { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.rust_result(), __nikaia_f1 = fails_as] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "-> {}<_, {}> ", __nikaia_f0, __nikaia_f1)); }
-                let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
+                let mut changed: Vec<parsing::Symbol> = scope.changed.copy_owned();
                 changed.extend(mutable.iter().cloned());
                 for name in changes.iter() { if owns { changed.push(world.words.intern_string(name)); } } ::core::mem::drop(changes);
                 let mut inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed, ..EmitScope::plain() };
@@ -1288,10 +1288,15 @@ impl EmitState {
     }
     #[inline(always)]
     pub(crate) fn held_boxed_code(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, arg: &Expr) -> String {
-        let name: String = match arg {
+        let written: String = match arg {
             Expr::Variable(symbol, _) => { let symbol = *symbol; emit_text(world, symbol) },
             _ => return String::from(""),
         };
+        let name = self.code_parameter_read(arg, nikaia_std::block::Text::from(written.to_string()));
+        let read: String = nikaia_std::index::or(match self.facts.code_alias_reads.get(&node_key(arg)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || written.into());
         if !self.passes_in(world, &walk.keep_function, &name) { return String::from(""); }
         let (given, _) = nikaia_std::index::or(match walk.handed_args.get(&node_key(arg)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1309,7 +1314,7 @@ impl EmitState {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     for n in 0..params.len() as i64 { names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 30, "__nikaia_a{}", __nikaia_f0), nikaia_std::block::place::Block); }
                     let joined = nikaia_std::block::Text::from(names.join(", "));
-                    let local = emit_local_name(&self.facts.comptime_names, &name);
+                    let local = emit_local_name(&self.facts.comptime_names, &read);
                     let head = if is_sync { "" } else { "async " };
                     let pause = if is_sync { "" } else { ".await" };
                     return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = joined, __nikaia_f2 = local, __nikaia_f3 = joined, __nikaia_f4 = pause] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}|{}| {}({}){}.map_err(nikaia_std::error::boxed)", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
@@ -3292,7 +3297,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_call_by_path<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, segments: &[winnow_grammar::Symbol], args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_call_by_path<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, segments: &[parsing::Symbol], args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if segments.len() == 2 {
             let written = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
             let name = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) });

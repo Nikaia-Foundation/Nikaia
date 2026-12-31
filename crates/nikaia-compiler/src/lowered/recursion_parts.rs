@@ -109,7 +109,7 @@ impl nikaia_std::block::DeepSize for PartsAround {
     }
 }
 
-pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&winnow_grammar::InternerContext], facts: &[&CheckFacts], own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
+pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&parsing::InternerContext], facts: &[&CheckFacts], own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.cycle.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |on| { on }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
     let mut bodies: Vec<&Item> = vec![];
     for program in programs.iter() {
@@ -233,7 +233,7 @@ pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&wi
     recursion_seen(graph, own);
 }
 
-pub(crate) fn parts_constants(programs: &[&Program], words: &[&winnow_grammar::InternerContext]) -> collections::BTreeMap<String, i64> {
+pub(crate) fn parts_constants(programs: &[&Program], words: &[&parsing::InternerContext]) -> collections::BTreeMap<String, i64> {
     let mut out: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut several: collections::BTreeSet<String> = collections::BTreeSet::new();
     for file in 0..programs.len() as i64 {
@@ -271,7 +271,7 @@ pub(crate) fn parts_literal(expr: &Expr) -> Option<i64> {
     }
 }
 
-pub(crate) fn parts_constant(walk: &PartsWalk, expr: &Expr, words: &winnow_grammar::InternerContext, around: &PartsAround) -> Option<i64> {
+pub(crate) fn parts_constant(walk: &PartsWalk, expr: &Expr, words: &parsing::InternerContext, around: &PartsAround) -> Option<i64> {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -381,7 +381,7 @@ pub(crate) fn parts_safely(walk: &PartsWalk, on: &[RecPart], given: &[RecPart]) 
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn parts_function(item: &Item, owner: &str, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, entry: &PartsEntry, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> PartsWalk {
+pub(crate) fn parts_function(item: &Item, owner: &str, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, entry: &PartsEntry, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> PartsWalk {
     let mut walk = PartsWalk { there: vec![], built: vec![], locals: collections::BTreeSet::new(), slots: vec![], lowest: 0, effects: vec![], lambdas: 0, returned: parts_never(), emits: false, calls: collections::BTreeMap::new(), limits: collections::BTreeSet::new(), seen: vec![], regions: vec![], additions: 0, later: 0, does: vec![], tails: collections::BTreeSet::new(), told: seen_told_start(false) };
     match item {
         Item::Fn { receiver, args, config, body, ret_type, .. } => {
@@ -427,7 +427,7 @@ pub(crate) fn parts_function(item: &Item, owner: &str, program: &Program, words:
     walk
 }
 
-pub(crate) fn parts_built(ty: &Type, own: &Ledger, words: &winnow_grammar::InternerContext) -> bool { !ty.is_nullable && (own.types.contains_key(nikaia_std::index::as_text(&(words.resolve(ty.name)))) || ty.is_tuple && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { parts_built(part, own, words) }) { __nikaia_found = true; break; } } __nikaia_found } } })) }
+pub(crate) fn parts_built(ty: &Type, own: &Ledger, words: &parsing::InternerContext) -> bool { !ty.is_nullable && (own.types.contains_key(nikaia_std::index::as_text(&(words.resolve(ty.name)))) || ty.is_tuple && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { parts_built(part, own, words) }) { __nikaia_found = true; break; } } __nikaia_found } } })) }
 
 pub(crate) fn parts_whole(k: i64) -> Vec<RecPart> { vec![RecPart { of: k, size: PART_KEPT, height: PART_KEPT }] }
 
@@ -469,7 +469,7 @@ pub(crate) fn parts_effects_same(one: &[PartsEffect], other: &[PartsEffect]) -> 
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn parts_change(walk: &mut PartsWalk, on: &Expr, effect: &PartsEffect, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn parts_change(walk: &mut PartsWalk, on: &Expr, effect: &PartsEffect, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
     if parts_idle(effect) { return; }
     let mut straight: i64 = -1;
     let mut sized = false;
@@ -568,7 +568,7 @@ pub(crate) fn parts_type_holds(ty: &Ty, wanted: &str, own: &Ledger) -> i64 {
 }
 
 #[inline(always)]
-pub(crate) fn parts_lowest(value: &Expr, words: &winnow_grammar::InternerContext, own: &Ledger) -> String {
+pub(crate) fn parts_lowest(value: &Expr, words: &parsing::InternerContext, own: &Ledger) -> String {
     let written = match value {
         Expr::Path(segments, _) => written_path(words, segments),
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match called_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") } },
@@ -587,7 +587,7 @@ pub(crate) fn parts_lowest(value: &Expr, words: &winnow_grammar::InternerContext
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn parts_assign(walk: &mut PartsWalk, target: &Expr, value: &Expr, given: &[RecPart], op: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn parts_assign(walk: &mut PartsWalk, target: &Expr, value: &Expr, given: &[RecPart], op: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
     let mut effect = parts_unknown();
     match target {
         Expr::Variable(name, _) => {
@@ -621,7 +621,7 @@ pub(crate) fn parts_assign(walk: &mut PartsWalk, target: &Expr, value: &Expr, gi
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn parts_lent(expr: &Expr, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, out: &mut collections::BTreeSet<i64>) {
+pub(crate) fn parts_lent(expr: &Expr, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, out: &mut collections::BTreeSet<i64>) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -679,7 +679,7 @@ pub(crate) fn parts_lent(expr: &Expr, env: &collections::BTreeMap<String, i64>, 
     }
 }
 
-pub(crate) fn parts_lent_block(block: &Block, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<i64>) {
+pub(crate) fn parts_lent_block(block: &Block, env: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext, out: &mut collections::BTreeSet<i64>) {
     for stmt in block.stmts.iter() {
         for expr in check_visit_stmt(&stmt.node) {
             match expr {
@@ -738,7 +738,7 @@ pub(crate) fn parts_method_puts(key: &str, handed: &[RecHanded]) -> PartsEffect 
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn parts_put(walk: &mut PartsWalk, key: &str, args: &[&Expr], handed: &[RecHanded], env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn parts_put(walk: &mut PartsWalk, key: &str, args: &[&Expr], handed: &[RecHanded], env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
     for k in 0..args.len() as i64 {
         let effect = parts_put_into(key, k, handed, own, library, around);
         parts_change(walk, *unsafe { nikaia_std::proven::read(&args, (k) as usize) }, &effect, env, program, words, facts, own, library, around);
@@ -771,7 +771,7 @@ pub(crate) fn parts_meet(after: &mut Vec<PartsSlot>, way: &[PartsSlot], count: i
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn parts_block(walk: &mut PartsWalk, block: &Block, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<RecPart> {
+pub(crate) fn parts_block(walk: &mut PartsWalk, block: &Block, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<RecPart> {
     let mut here = env.copy_owned();
     let mut last = parts_never();
     for stmt in block.stmts.iter() {
@@ -879,14 +879,14 @@ pub(crate) fn parts_block(walk: &mut PartsWalk, block: &Block, env: &collections
 
 pub(crate) fn parts_returned(walk: &mut PartsWalk, given: &[RecPart]) { if walk.lambdas == 0 { walk.returned = parts_joined(&walk.returned, given); } }
 
-pub(crate) fn parts_walks_fields(iter: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn parts_walks_fields(iter: &Expr, words: &parsing::InternerContext) -> bool {
     match iter {
         Expr::Path(segments, _) => words.resolve(match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false }) == "fields",
         _ => false,
     }
 }
 
-pub(crate) fn parts_numbered(iter: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn parts_numbered(iter: &Expr, words: &parsing::InternerContext) -> bool {
     match iter {
         Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; words.resolve(method) == "enumerate" || parts_numbered(receiver, words) },
         _ => false,
@@ -894,7 +894,7 @@ pub(crate) fn parts_numbered(iter: &Expr, words: &winnow_grammar::InternerContex
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn parts_pattern(walk: &mut PartsWalk, pattern: &MatchPattern, on: &[RecPart], roots: &collections::BTreeSet<i64>, kind: bool, words: &winnow_grammar::InternerContext, env: &mut collections::BTreeMap<String, i64>, bound: &mut collections::BTreeSet<String>) {
+pub(crate) fn parts_pattern(walk: &mut PartsWalk, pattern: &MatchPattern, on: &[RecPart], roots: &collections::BTreeSet<i64>, kind: bool, words: &parsing::InternerContext, env: &mut collections::BTreeMap<String, i64>, bound: &mut collections::BTreeSet<String>) {
     match pattern {
         MatchPattern::Path(segments, ..) => { if segments.len() == 1 { parts_named(walk, words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return }), on, roots, env, bound); } },
         MatchPattern::Tuple { path, parts, .. } => {
@@ -1001,7 +1001,7 @@ pub(crate) fn parts_field(name: &str, on: &[RecPart]) -> Vec<RecPart> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn parts_argument(walk: &mut PartsWalk, arg: &Expr, given: &[RecPart], lent: &collections::BTreeSet<i64>, soon: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> RecHanded {
+pub(crate) fn parts_argument(walk: &mut PartsWalk, arg: &Expr, given: &[RecPart], lent: &collections::BTreeSet<i64>, soon: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> RecHanded {
     match arg {
         Expr::Closure { params, mutable, body, .. } => {
             let floor = walk.slots.len() as i64;
@@ -1035,7 +1035,7 @@ pub(crate) fn parts_argument(walk: &mut PartsWalk, arg: &Expr, given: &[RecPart]
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<RecPart> {
+pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<RecPart> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1350,7 +1350,7 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn parts_method_call(walk: &mut PartsWalk, expr: &Expr, receiver: &Expr, method: &str, args: &[Expr], config: &[ConfigArg], env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<RecPart> {
+pub(crate) fn parts_method_call(walk: &mut PartsWalk, expr: &Expr, receiver: &Expr, method: &str, args: &[Expr], config: &[ConfigArg], env: &collections::BTreeMap<String, i64>, program: &Program, words: &parsing::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<RecPart> {
     let on = parts_expr(walk, receiver, env, program, words, facts, own, library, around, &mut &mut *holes_of);
     let key = nikaia_std::index::or(match facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

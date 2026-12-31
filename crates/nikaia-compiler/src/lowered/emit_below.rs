@@ -59,7 +59,7 @@ pub(crate) fn integer_limit_below(path: &str) -> String {
 }
 
 impl EmitState {
-    pub(crate) fn enters_a_grammar(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn enters_a_grammar(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: parsing::Symbol) -> bool {
         match receiver {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -372,7 +372,7 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn either_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn either_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: parsing::Symbol) -> bool {
         let wanted = world.words.resolve(field);
         if owner.contains("::") {
             let found = self.own_contracts.types.get(nikaia_std::index::as_text(&owner));
@@ -445,7 +445,7 @@ impl EmitState {
         for each in config.iter() { if self.branch_can_fail(world, statement, &each.value) { return true; } }
         false
     }
-    pub(crate) fn emit_method_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg]) -> bool { self.enters_a_grammar(world, receiver, method) || self.method_can_fail(node_key(receiver)) || self.branch_can_fail(world, statement, receiver) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config) }
+    pub(crate) fn emit_method_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg]) -> bool { self.enters_a_grammar(world, receiver, method) || self.method_can_fail(node_key(receiver)) || self.branch_can_fail(world, statement, receiver) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config) }
     pub fn emit_block_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, block: &Block) -> bool {
         for stmt in block.stmts.iter() {
             let at = stmt.span.start as i64;

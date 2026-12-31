@@ -163,7 +163,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     let out = caret(&src, 200, 1);
     let (text, _) = nikaia_std::index::or(out.split_once("\n"), || ("", ""));
     if !(text.contains('…') && text.ends_with('…')) { nikaia_std::abort::assertion_failed("assert(text.contains(\"…\") && text.ends_with(\"…\"); message: text)", Some(&(text)), &[]) };
-    match ((text.chars().count() as i64), ) { (__nikaia_left, ) => if !((__nikaia_left) <= 96 + "   1 | ".as_bytes().len() as i64 + 2) { nikaia_std::abort::assertion_failed("assert(text.scalars.count() <= 96 + \"   1 | \".bytes.len() + 2; message: text)", Some(&(text)), &[("text.scalars.count()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("96 + \"   1 | \".bytes.len() + 2", (&&nikaia_std::abort::Operand(&(96 + "   1 | ".as_bytes().len() as i64 + 2))).shown()), ]) } };
+    match ((text.chars().count() as i64), ) { (__nikaia_left, ) => if !((__nikaia_left) <= unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".as_bytes().len() as i64), 2) }) { nikaia_std::abort::assertion_failed("assert(text.scalars.count() <= 96 + \"   1 | \".bytes.len() + 2; message: text)", Some(&(text)), &[("text.scalars.count()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("96 + \"   1 | \".bytes.len() + 2", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".as_bytes().len() as i64), 2) }))).shown()), ]) } };
     let under = nikaia_std::index::or(under_caret(&out), || ' '.into());
     if !(under == 'X') { nikaia_std::abort::assertion_failed("assert(under == 'X')", None, &[("under", (&&nikaia_std::abort::Operand(&(under))).shown()), ]) };
     Ok(())

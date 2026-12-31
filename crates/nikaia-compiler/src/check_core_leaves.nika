@@ -8,6 +8,7 @@
 // the hubs `check_core_expr` and `host.block`.
 
 use std::collections
+use std::parsing
 
 /// The field of `self` that `value` reads, where it is `self.<field>`.
 fn check_core_field_of_self(world: ref CheckWorld, value: ref Expr) -> String? {
@@ -2287,8 +2288,8 @@ fn check_core_lambda[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	id: i64,
-	params: ref Vec[winnow_grammar::Symbol],
-	mutable: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
+	mutable: ref Vec[parsing::Symbol],
 	body: ref Block,
 	given: ref Vec[Ty],
 	promised: ref CheckPromises,

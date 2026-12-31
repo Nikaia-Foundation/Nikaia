@@ -31,6 +31,7 @@
 // no facts and no variables. Losing facts only costs proofs.
 
 use std::collections
+use std::parsing
 use std::text
 use logic
 
@@ -159,7 +160,7 @@ fn prove_text_callee(callee: String, library: ref Ledger) -> String {
 /// view before it is inferred that the function keeps it (#5143).
 pub fn prove_comptimes_of(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	values: ref collections::BTreeMap[i64, (String, String)],
 	whole_lets: ref collections::BTreeMap[i64, String],
 	method_callees: ref collections::BTreeMap[i64, String],
@@ -229,7 +230,7 @@ fn prove_whole(below: String) -> bool {
 /// claim is left open without it, once, and the walk repeated with it.
 pub fn prove_rounds(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	claims: ref collections::BTreeSet[(i64, i64)],
@@ -390,7 +391,7 @@ fn prove_state(
 /// (D18), and how a claim no walk reached is held.
 fn prove_walked(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	claims: ref collections::BTreeSet[(i64, i64)],
@@ -474,7 +475,7 @@ fn prove_related(
 	mut walk: ProverWalk,
 	related: ref ProveRelated,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 ) {
 	for (name, found) in related.here {
@@ -565,7 +566,7 @@ fn prove_relations(
 /// `free_function` finds, read once for the walk.
 fn prove_free_functions(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] sync {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -593,7 +594,7 @@ fn prove_free_functions(
 fn prove_summaries(
 	walk: ref ProverWalk,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, Ensured] {
 	let mut out: collections::BTreeMap[String, Ensured] = collections::BTreeMap()
 	for (key, exits) in walk.state.summaries {
@@ -742,7 +743,7 @@ fn published_into(mut contract: FnContract, found: ref Published) {
 /// data too, its source named by its key.
 pub fn prove_outside(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	method_callees: ref collections::BTreeMap[i64, String],

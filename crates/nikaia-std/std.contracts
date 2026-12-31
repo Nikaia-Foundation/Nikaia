@@ -3160,6 +3160,90 @@ sync = true
 # No `touches` line (ADR-touch-kinds-v2 D6): the thread's state is the run's own, as `thread::id`.
 signature = "()"
 
+# Texts that stay where they were put while more are (ADR-platform-layer-v1 D1-D3,
+# ADR-tether-v1): `tether`'s keep, a primitive of the parser runtime's `Texts`,
+# which decides what is kept. `put` appends and moves nothing, so it takes a plain
+# `self`; its view is of the store, and `clear` waits for it. No program names it.
+[type."mem::Texts"]
+pub = false
+crosses = true
+
+[fn."mem::Texts::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "() -> mem::Texts"
+
+[fn."mem::Texts::put"]
+pub = false
+panics = false
+sync = true
+touches = []
+keeps = ["text"]
+returns = "from self"
+signature = "(self: ref mem::Texts, text: String) -> ref(self) String"
+
+[fn."mem::Texts::len"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref mem::Texts) -> i64"
+
+[fn."mem::Texts::clear"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Texts)"
+
+# Bytes of which one stretch was checked as UTF-8, and text cut out of it without
+# checking it again (ADR-platform-layer-v1 D1-D3): `checked-text`'s run, a
+# primitive of the parser runtime's stream. `check` says how far the text goes;
+# changing the bytes takes them out and forgets what was checked.
+[type."mem::Checked"]
+pub = false
+crosses = true
+
+[fn."mem::Checked::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+keeps = ["bytes"]
+signature = "(bytes: Vec[u8]) -> mem::Checked"
+
+[fn."mem::Checked::bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+returns = "from self"
+signature = "(self: ref mem::Checked) -> ref(self) Array[u8]"
+
+[fn."mem::Checked::check"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Checked, start: i64, end: i64) -> i64"
+
+[fn."mem::Checked::text"]
+pub = false
+panics = false
+sync = true
+touches = []
+returns = "from self"
+signature = "(self: ref mem::Checked, start: i64, end: i64) -> ref(self) String?"
+
+[fn."mem::Checked::take_bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Checked) -> Vec[u8]"
+
 # ## The name of the calling thread (ADR-401)
 #
 # **`thread::id()` names the thread that calls it with a `thread::Id`**: two
@@ -11435,34 +11519,34 @@ signature = "(ref self) -> ref(self) String"
 
 # **The table a grammar interns its names into** (ADR-grammar-input-v1 D10, D12): the caller
 # makes it and hands it to an entry that reaches `ident` or `intern(p)` as
-# `words:`; every `winnow_grammar::Symbol` the parse yields reads its text
+# `words:`; every `parsing::Symbol` the parse yields reads its text
 # here after the call. One table handed to several parses gives one spelling
 # one symbol across all of them. The toolchain's own Nikaia takes it as a
-# parameter too (`words: ref winnow_grammar::InternerContext`).
-[type."winnow_grammar::InternerContext"]
+# parameter too (`words: ref parsing::InternerContext`).
+[type."parsing::InternerContext"]
 pub = true
 
 # An empty table.
-[fn."winnow_grammar::InternerContext::new"]
+[fn."parsing::InternerContext::new"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "() -> winnow_grammar::InternerContext"
+signature = "() -> parsing::InternerContext"
 
 # The text a name was interned from.
-[fn."winnow_grammar::InternerContext::resolve"]
+[fn."parsing::InternerContext::resolve"]
 pub = true
 panics = true
 sync = true
 touches = []
-signature = "(self: ref winnow_grammar::InternerContext, symbol: winnow_grammar::Symbol) -> ref(self) String"
+signature = "(self: ref parsing::InternerContext, symbol: parsing::Symbol) -> ref(self) String"
 
 # **What an error's position says** (ADR-grammar-variants-v1 D3): the build
 # option `positions:` of a grammar entry. `Lines`, the default, names the line
 # and column; `Offsets` the byte offset and column, for which a stream counts
-# no newlines. The engine's own `winnow_grammar::Positions`.
-[type."winnow_grammar::Positions"]
+# no newlines. The engine's own `parsing::Positions`.
+[type."parsing::Positions"]
 pub = true
 crosses = true
 compares = true
@@ -11472,7 +11556,7 @@ variants = ["Lines", "Offsets"]
 
 # An interned name: the compiler's tree holds one wherever the source wrote a
 # name. A `Copy` handle of one `u32`, compared as that number.
-[type."winnow_grammar::Symbol"]
+[type."parsing::Symbol"]
 pub = true
 crosses = true
 compares = true
@@ -11483,12 +11567,12 @@ hashes = true
 copies = true
 
 # A copy of the handle, which is the handle (0.0.325).
-[fn."winnow_grammar::Symbol::clone"]
+[fn."parsing::Symbol::clone"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self: ref winnow_grammar::Symbol) -> winnow_grammar::Symbol"
+signature = "(self: ref parsing::Symbol) -> parsing::Symbol"
 
 # An exact signed integer of any size (Part I 2.2, #2706): `std::bigint`,
 # written in Nikaia (`src/bigint.nika`). Not in the prelude.

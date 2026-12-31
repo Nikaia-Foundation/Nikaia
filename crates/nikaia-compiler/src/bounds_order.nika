@@ -17,7 +17,7 @@
 // The answer goes by names, so it is `true` too often rather than too seldom.
 
 use std::collections
-use std::winnow_grammar
+use std::parsing
 
 /// What one side of an assignment does.
 struct BoundsOrderSide {
@@ -74,7 +74,7 @@ pub fn bounds_moved(
 	program: ref Program,
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[i64] sync {
 	let mut walk = BoundsOrderWalk { by_lambdas: collections::BTreeSet(), asked: [] }
 	for item in program.items {
@@ -121,7 +121,7 @@ fn bounds_order_item(
 	item: ref Item,
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) sync {
 	let mut unread = bounds_order_side()
 	match item {
@@ -144,7 +144,7 @@ fn bounds_order_block(
 	mut side: BoundsOrderSide,
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) sync {
 	for stmt in block.stmts {
 		match stmt.node {
@@ -181,7 +181,7 @@ fn bounds_order_assign(
 	mut side: BoundsOrderSide,
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) sync {
 	bounds_order_change(target, side, words)
 	let parts = emit_noticed_parts(target)
@@ -217,7 +217,7 @@ fn bounds_order_onto(from: ref BoundsOrderSide, mut side: BoundsOrderSide) {
 fn bounds_order_change(
 	place: ref Expr,
 	mut side: BoundsOrderSide,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	side.changes.insert(root_of(words, place) ?? return)
 }
@@ -229,7 +229,7 @@ fn bounds_order_expr(
 	mut side: BoundsOrderSide,
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) sync {
 	bounds_order_node(expr, side, facts, ledgers, words)
 	match expr {
@@ -274,7 +274,7 @@ fn bounds_order_node(
 	mut side: BoundsOrderSide,
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) sync {
 	let key = node_key(expr)
 	if facts.mut_args.contains(key)

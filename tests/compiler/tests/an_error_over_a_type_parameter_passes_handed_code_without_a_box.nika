@@ -1,0 +1,119 @@
+// A function whose own error is over its type parameter, `Mode[E]`, and which
+// is given code that fails puts neither in a box: what a thousand failures
+// allocate does not grow with their number, through one such function, through
+// a second one it hands its code on to, and through a call in a generic
+// function, where the error is still `Mode[E]`.
+use std::mem
+
+enum Mode[E] { Back(E), Cut(E) }
+
+impl[E] Error for Mode[E] {
+	fn message(self) -> String { return "no match" }
+}
+
+struct In { at: i64, seen: i64 }
+
+trait Made {
+	fn made(at: i64) -> Self sync
+	fn place(self) -> i64 sync
+}
+
+struct Place { at: i64 }
+
+impl Made for Place {
+	fn made(at: i64) -> Self sync { return Place { at: at } }
+	fn place(self) -> i64 sync { return self.at }
+}
+
+// Its own error joins what its code fails with.
+fn first[O, E: Made](
+	mut input: In,
+	rule: fn(mut input: In) -> O sync throws,
+) -> O sync throws {
+	if input.at > 5 { throw Mode::Cut(E::made(input.at)) }
+	return rule(input)
+}
+
+// It looks at the error of its code and throws one of its own for it.
+fn cut[O, E: Made](
+	mut input: In,
+	rule: fn(mut input: In) -> O sync throws,
+) -> O sync throws {
+	return first[O, E](input, rule) catch {
+		match error {
+			Mode[E]::Back(e) => throw Mode::Cut(E::made(e.place() + 100))
+			else => throw error
+		}
+	}
+}
+
+fn alternative[O, E: Made](
+	mut input: In,
+	rule: fn(mut input: In) -> O sync throws,
+	other: O,
+) -> O sync throws {
+	let start = input.at
+	return rule(input) catch {
+		match error {
+			Mode[E]::Back(_) => {
+				input.at = start
+				other
+			}
+			Mode[E]::Cut(e) => {
+				input.seen = e.place()
+				throw Mode::Cut(e)
+			}
+			else => throw error
+		}
+	}
+}
+
+fn digit[E: Made](mut input: In) -> i64 sync throws {
+	input.at += 1
+	if input.at > 2 { throw Mode::Back(E::made(input.at)) }
+	return input.at
+}
+
+// Both in a generic function: what the call fails with is `Mode[E]`.
+fn sure[E: Made](mut input: In) -> i64 sync throws {
+	return cut[i64, E](input, fn(mut input) { digit[E](input) })
+}
+
+fn tried[E: Made](mut input: In) -> i64 sync throws {
+	return alternative[i64, E](input, fn(mut input) { digit[E](input) }, -1)
+}
+
+fn said(mut input: In) -> i64 {
+	return alternative[i64, Place](input, fn(mut input) { sure[Place](input) }, -1) catch {
+		match error {
+			Mode[Place]::Back(_) => -2
+			Mode[Place]::Cut(e) => e.at
+			else => -3
+		}
+	}
+}
+
+// The allocations of `times` calls that fail.
+fn counted(times: i64) -> i64 throws {
+	let mut input = In { at: 2, seen: 0 }
+	let mut sum = 0
+	let before = mem::allocations()
+	for _ in 0..<times {
+		input.at = 2
+		sum += tried[Place](input)
+		sum += said(input)
+	}
+	let after = mem::allocations()
+	if sum != times * 102 { println(f"a call did not fail as it should: {sum}") }
+	return after - before
+}
+
+fn main() throws {
+	let mut input = In { at: 1, seen: 0 }
+	println(f"{tried[Place](input)} {tried[Place](input)} {input.at}")
+	println(f"{said(input)} {input.seen}")
+	input.at = 6
+	println(f"{said(input)} {input.seen}")
+	println(f"allocations of one round that fails: {counted(1)}")
+	println(f"allocations of 1000 rounds that fail: {counted(1000)}")
+}

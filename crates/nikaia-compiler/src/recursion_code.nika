@@ -16,6 +16,7 @@
 // the code comes round would multiply.
 
 use std::collections
+use std::parsing
 
 /// What one argument of a call is as code.
 enum CodeGiven {
@@ -61,7 +62,7 @@ struct CodeWalk {
 fn recursion_code(
 	mut graph: RecGraph,
 	bodies: ref Vec[ref Item],
-	words: ref Vec[ref winnow_grammar::InternerContext],
+	words: ref Vec[ref parsing::InternerContext],
 	facts: ref Vec[ref CheckFacts],
 	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
 ) {
@@ -300,7 +301,7 @@ fn code_function(
 	function: ref RecFunction,
 	count: i64,
 	index: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut values: collections::BTreeSet[String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> CodeWalk {
@@ -339,7 +340,7 @@ fn code_block(
 	mut walk: CodeWalk,
 	block: ref Block,
 	index: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut values: collections::BTreeSet[String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) {
@@ -379,7 +380,7 @@ fn code_expr(
 	mut walk: CodeWalk,
 	expr: ref Expr,
 	index: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut values: collections::BTreeSet[String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) {
@@ -478,7 +479,7 @@ fn code_named(mut walk: CodeWalk, name: String, mut values: collections::BTreeSe
 fn code_fields(
 	mut walk: CodeWalk,
 	fields: ref Vec[FieldInit],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut values: collections::BTreeSet[String],
 ) {
 	for field in fields {
@@ -496,7 +497,7 @@ fn code_args(
 	on: Vec[CodeGiven],
 	args: ref Vec[Expr],
 	index: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut values: collections::BTreeSet[String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) {

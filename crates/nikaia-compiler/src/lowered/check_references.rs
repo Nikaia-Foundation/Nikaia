@@ -422,7 +422,7 @@ pub(crate) fn check_gives_back_returns_into<'a>(block: &'a Block, ways: &mut Vec
     }
 }
 
-pub(crate) fn check_gives_back(ways: &[&Expr], name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn check_gives_back(ways: &[&Expr], name: &str, words: &parsing::InternerContext) -> bool {
     for way in ways.iter() {
         let way = *way;
         if check_gives_back_tail(way, name, words) { return true; }
@@ -430,7 +430,7 @@ pub(crate) fn check_gives_back(ways: &[&Expr], name: &str, words: &winnow_gramma
     false
 }
 
-pub(crate) fn check_gives_back_parts(ways: &[&Expr], name: &str, words: &winnow_grammar::InternerContext) -> Vec<Vec<String>> {
+pub(crate) fn check_gives_back_parts(ways: &[&Expr], name: &str, words: &parsing::InternerContext) -> Vec<Vec<String>> {
     let mut found: Vec<Vec<String>> = vec![];
     for way in ways.iter() {
         let way = *way;
@@ -439,7 +439,7 @@ pub(crate) fn check_gives_back_parts(ways: &[&Expr], name: &str, words: &winnow_
     found
 }
 
-pub(crate) fn check_gives_back_parts_into(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext, found: &mut Vec<Vec<String>>) {
+pub(crate) fn check_gives_back_parts_into(expr: &Expr, name: &str, words: &parsing::InternerContext, found: &mut Vec<Vec<String>>) {
     match expr {
         Expr::Block(block, _) => { for tail in block_tail(block) { check_gives_back_parts_into(tail, name, words, found); } },
         Expr::AsyncGroup(block, _, _, _, _) => { for tail in block_tail(block) { check_gives_back_parts_into(tail, name, words, found); } },
@@ -459,7 +459,7 @@ pub(crate) fn check_gives_back_parts_into(expr: &Expr, name: &str, words: &winno
     }
 }
 
-pub(crate) fn check_gives_back_field_path(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> Option<Vec<String>> {
+pub(crate) fn check_gives_back_field_path(expr: &Expr, name: &str, words: &parsing::InternerContext) -> Option<Vec<String>> {
     match expr {
         Expr::Variable(symbol, _) => { let symbol = *symbol; if words.resolve(symbol) == name { Some(vec![]) } else { None } },
         Expr::Field { base, name: field, .. } => {
@@ -472,14 +472,14 @@ pub(crate) fn check_gives_back_field_path(expr: &Expr, name: &str, words: &winno
     }
 }
 
-pub(crate) fn check_gives_back_is_name(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn check_gives_back_is_name(expr: &Expr, name: &str, words: &parsing::InternerContext) -> bool {
     match expr {
         Expr::Variable(symbol, _) => { let symbol = *symbol; words.resolve(symbol) == name },
         _ => false,
     }
 }
 
-pub(crate) fn check_gives_back_tail(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn check_gives_back_tail(expr: &Expr, name: &str, words: &parsing::InternerContext) -> bool {
     match expr {
         Expr::Block(block, _) => check_gives_back_block_tail(block, name, words),
         Expr::AsyncGroup(block, _, _, _, _) => check_gives_back_block_tail(block, name, words),
@@ -497,7 +497,7 @@ pub(crate) fn check_gives_back_tail(expr: &Expr, name: &str, words: &winnow_gram
     }
 }
 
-pub(crate) fn check_gives_back_block_tail(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn check_gives_back_block_tail(block: &Block, name: &str, words: &parsing::InternerContext) -> bool {
     if block.stmts.is_empty() { return false; }
     match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
         Stmt::Expr(inner) => check_gives_back_tail(inner, name, words),

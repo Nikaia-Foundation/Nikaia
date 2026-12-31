@@ -19,7 +19,7 @@ fn checked(files: ref Vec[(String, String)]) throws {
 	fs::write(
 		"src/scan.nika",
 		tmp,
-		"use std::winnow_grammar\n\ngrammar Marks {\n\tentry rule top -> i64 = alpha1 _at:here -> { 0 }\n}\n",
+		"use std::parsing\n\ngrammar Marks {\n\tentry rule top -> i64 = alpha1 _at:here -> { 0 }\n}\n",
 	)
 	for (name, text) in files {
 		fs::write(f"src/{name}.nika", tmp, text)

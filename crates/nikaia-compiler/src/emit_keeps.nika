@@ -9,6 +9,7 @@
 // else by the function being written.
 
 use std::collections
+use std::parsing
 
 /// The name of a keep that stands at a statement: `__keep_3`, or `&__keep_3`
 /// where it is lent.
@@ -596,7 +597,7 @@ impl EmitState {
 		walk: ref EmitWalk,
 		function: String,
 		keeper: ref Expr,
-		field: winnow_grammar::Symbol,
+		field: parsing::Symbol,
 	) -> bool {
 		match keeper {
 			Expr::Variable(held, _) => {

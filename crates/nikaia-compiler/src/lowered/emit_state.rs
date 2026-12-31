@@ -15,7 +15,7 @@ impl nikaia_std::block::DeepSize for EmitPair {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmitKeptCall {
-    pub names: Vec<winnow_grammar::Symbol>,
+    pub names: Vec<parsing::Symbol>,
     pub call: Expr,
 }
 #[automatically_derived]
@@ -27,7 +27,7 @@ impl nikaia_std::block::DeepSize for EmitKeptCall {
 
 #[derive(Debug, Clone, Copy)]
 pub struct EmitWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
-    pub words: &'a winnow_grammar::InternerContext,
+    pub words: &'a parsing::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,
     pub items: &'a2 [Spanned<Item>],
     pub library: &'a3 Ledger,
@@ -109,7 +109,7 @@ pub struct EmitState {
     pub by_name: collections::BTreeMap<String, EmitMethod>,
     pub template_holes: collections::BTreeMap<(i64, String), Expr>,
     pub template_errors: collections::BTreeMap<(i64, String), String>,
-    pub hole_wraps: collections::BTreeMap<i64, Vec<(i64, winnow_grammar::Symbol)>>,
+    pub hole_wraps: collections::BTreeMap<i64, Vec<(i64, parsing::Symbol)>>,
     pub kept_calls: collections::BTreeMap<(String, i64), EmitKeptCall>,
     pub uses_std: bool,
     pub is_std: bool,

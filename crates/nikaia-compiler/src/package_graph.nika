@@ -8,6 +8,7 @@
 // proves (no `WALK_VERSION`, ADR-prover-loops-v1 D19).
 
 use std::collections
+use std::parsing
 
 /// **The package's graph** (ADR-prover-graph-v1 D2): its places by name, the
 /// fact programs (a function each, by its key `name` or `Type::name`, with
@@ -76,7 +77,7 @@ struct GraphScan {
 /// place.
 pub fn bounds_graph(
 	programs: ref Vec[ref Program],
-	words: ref Vec[ref winnow_grammar::InternerContext],
+	words: ref Vec[ref parsing::InternerContext],
 	library: ref Ledger,
 ) -> BoundsGraph {
 	// The words of each file, file by file: checked once here (ADR-367 D4),
@@ -167,7 +168,7 @@ fn graph_last(name: String) -> String {
 
 /// The last name of `ty` where it is one plain type, not generic, optional
 /// or a tuple; `""` otherwise.
-fn graph_plain(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+fn graph_plain(ty: ref Type, words: ref parsing::InternerContext) -> String {
 	if !ty.generics.is_empty() || ty.is_nullable || ty.is_tuple {
 		return ""
 	}
@@ -175,7 +176,7 @@ fn graph_plain(ty: ref Type, words: ref winnow_grammar::InternerContext) -> Stri
 }
 
 /// Whether `ty` is a list (`Vec`, `List`, `Array`) with a length.
-fn graph_list(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn graph_list(ty: ref Type, words: ref parsing::InternerContext) -> bool {
 	let name = graph_last(words.resolve(ty.name))
 	return !ty.is_nullable && (name == "Vec" || name == "List" || name == "Array")
 }
@@ -185,7 +186,7 @@ fn graph_list(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool 
 fn graph_declare(
 	item: ref Item,
 	owner: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut declared: GraphDeclared,
 ) {
 	match item {
@@ -283,7 +284,7 @@ fn graph_function(
 	item: ref Spanned[Item],
 	owner: String,
 	file: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	library: ref Ledger,
 	mut scan: GraphScan,
@@ -330,7 +331,7 @@ fn graph_function(
 fn graph_block(
 	block: ref Block,
 	result: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	library: ref Ledger,
 	mut scan: GraphScan,
@@ -387,7 +388,7 @@ fn graph_block(
 fn graph_maybe(
 	block: ref Block?,
 	result: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	library: ref Ledger,
 	mut scan: GraphScan,
@@ -400,7 +401,7 @@ fn graph_maybe(
 fn graph_let_type(
 	ty: ref Type?,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	scan: ref GraphScan,
 ) -> String {
@@ -426,8 +427,8 @@ fn graph_ends(expr: ref Expr) -> bool {
 /// a field so named; `""` where neither holds.
 fn graph_field(
 	base: ref Expr,
-	name: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
+	name: parsing::Symbol,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	scan: ref GraphScan,
 ) -> String {
@@ -452,7 +453,7 @@ fn graph_field(
 /// of a function of the package with a plain result; `""` otherwise.
 fn graph_type_of(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	scan: ref GraphScan,
 ) -> String {
@@ -499,7 +500,7 @@ fn graph_type_of(
 /// `""`.
 fn graph_callee(
 	func: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 ) -> String {
 	match func {
@@ -517,7 +518,7 @@ fn graph_callee(
 
 /// The name a call's callee writes (`f`, `text::digit_value`), as another
 /// package's ledger keys it, or `""`.
-fn graph_written_name(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String {
+fn graph_written_name(func: ref Expr, words: ref parsing::InternerContext) -> String {
 	match func {
 		Expr::Variable(v, _) => return words.resolve(v).clone(),
 		Expr::Path(segments, _) => {
@@ -537,7 +538,7 @@ fn graph_written_name(func: ref Expr, words: ref winnow_grammar::InternerContext
 fn graph_written(
 	target: ref Expr,
 	read: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	mut scan: GraphScan,
 ) {
@@ -631,7 +632,7 @@ fn graph_call(
 /// meets them; a block inside is walked by statement, its own `at`.
 fn graph_expr(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	library: ref Ledger,
 	mut scan: GraphScan,
@@ -837,7 +838,7 @@ fn graph_expr(
 
 fn graph_all(
 	all: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref GraphDeclared,
 	library: ref Ledger,
 	mut scan: GraphScan,
@@ -852,7 +853,7 @@ fn graph_all(
 /// without one is no place, nothing being written of it.
 fn graph_published(
 	func: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	library: ref Ledger,
 	mut scan: GraphScan,
 ) {

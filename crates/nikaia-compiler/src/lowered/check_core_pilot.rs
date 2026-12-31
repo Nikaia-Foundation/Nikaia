@@ -167,13 +167,13 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
                 if !found && option == "words" && nikaia_std::index::or(check_grammar_entry_interns(world, key), || false) {
                     found = true;
                     let given = check_core_expr(state, world, host, &c.value, span);
-                    state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("winnow_grammar::InternerContext"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = key, __nikaia_f2 = wanted] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The table `words` is `{}`, but `{}` takes a `ref {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
+                    state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("parsing::InternerContext"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = key, __nikaia_f2 = wanted] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The table `words` is `{}`, but `{}` takes a `ref {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
                 }
                 if !found && option == "positions" {
                     found = true;
                     let given = check_core_expr(state, world, host, &c.value, span);
-                    state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("winnow_grammar::Positions"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = key, __nikaia_f2 = wanted] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The option `positions` is `{}`, but `{}` takes `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
-                    if !grammar_a_stream_entry_named(world, key) { state.findings.push(check_refusal("NK1411", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 107 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a `@stream` entry, and the compiler can't choose `positions:` for a parse of the whole input yet.", __nikaia_f0), vec![String::from("`positions:` reaches the copies a stream reads first (ADR-grammar-variants-v1 D4): a whole-input parse renders its error in `std`'s helpers, which take no `winnow_grammar::Positions` yet.")], Some(String::from("Leave `positions:` out here, or call a `@stream` entry.")))); }
+                    state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("parsing::Positions"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = key, __nikaia_f2 = wanted] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The option `positions` is `{}`, but `{}` takes `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
+                    if !grammar_a_stream_entry_named(world, key) { state.findings.push(check_refusal("NK1411", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 107 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a `@stream` entry, and the compiler can't choose `positions:` for a parse of the whole input yet.", __nikaia_f0), vec![String::from("`positions:` reaches the copies a stream reads first (ADR-grammar-variants-v1 D4): a whole-input parse renders its error in `std`'s helpers, which take no `parsing::Positions` yet.")], Some(String::from("Leave `positions:` out here, or call a `@stream` entry.")))); }
                 }
                 if !found && option == "item_cap" {
                     found = true;
@@ -207,7 +207,7 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
             if !handed && !declares_words && nikaia_std::index::or(check_grammar_entry_interns(world, key), || false) {
                 let result = nikaia_std::index::or(signature.result, || Ty::Unknown);
                 let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-                if check_holds_a_symbol(&state, world, &result, &mut seen) { state.findings.push(check_refusal("NK1330", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = result.shown()] 116 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` hands back `{}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.", __nikaia_f0, __nikaia_f1), vec![String::from("Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 152 + nikaia_std::block::room(__nikaia_f0), "Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{}(input; words: table)`; `table.resolve(symbol)` reads a name back.", __nikaia_f0)))); }
+                if check_holds_a_symbol(&state, world, &result, &mut seen) { state.findings.push(check_refusal("NK1330", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = result.shown()] 109 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` hands back `{}`, which holds a `parsing::Symbol`, but it isn't handed the table its names are interned into.", __nikaia_f0, __nikaia_f1), vec![String::from("Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 145 + nikaia_std::block::room(__nikaia_f0), "Make a table and hand it over: `let table = parsing::InternerContext()`, then `{}(input; words: table)`; `table.resolve(symbol)` reads a name back.", __nikaia_f0)))); }
             }
         },
         None => { },
@@ -288,7 +288,7 @@ pub(crate) fn check_holds_a_symbol(state: &CheckState, world: &CheckWorld<'_, '_
         Ty::Named { name, args, .. } => {
             for arg in args.iter() { if check_holds_a_symbol(state, world, arg, seen) { return true; } }
             let declared = state.structs.contains_key(nikaia_std::index::as_text(&name)) || state.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) || state.enums.contains_key(nikaia_std::index::as_text(&name)) || world.parts_beside.contains_key(nikaia_std::index::as_text(&name));
-            if !declared { return name == "winnow_grammar::Symbol" || name == "Symbol"; }
+            if !declared { return name == "parsing::Symbol" || name == "Symbol"; }
             if seen.contains(nikaia_std::index::as_text(&name)) { return false; }
             seen.insert(nikaia_std::block::Text::from(name.to_string()));
             let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1270,7 +1270,7 @@ pub(crate) fn check_reflect_compared(state: &mut CheckState, world: &CheckWorld<
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_reflect_path(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, segments: &[winnow_grammar::Symbol], span: &Span) -> Option<Ty> {
+pub(crate) fn check_reflect_path(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, segments: &[parsing::Symbol], span: &Span) -> Option<Ty> {
     let meta = Ty::Named { name: String::from("meta::Type"), args: vec![], view: false };
     if segments.len() == 3 {
         if world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "meta" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "Type" && check_reflect_bare_kind(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) })) {
@@ -1460,7 +1460,7 @@ pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_
     for part in parts.iter() { check_reflect_record(state, world, part); }
 }
 
-pub(crate) fn check_reflect_no_case(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> bool { segments.len() == 3 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "meta" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "Type" && check_reflect_case_parts(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) })) < 0 }
+pub(crate) fn check_reflect_no_case(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[parsing::Symbol]) -> bool { segments.len() == 3 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "meta" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "Type" && check_reflect_case_parts(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) })) < 0 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1488,7 +1488,7 @@ pub(crate) fn check_reflect_case_parts(case: &str) -> i64 {
 }
 
 #[inline(always)]
-pub(crate) fn check_reflect_arm(words: &winnow_grammar::InternerContext, pattern: &MatchPattern) -> Option<(String, Vec<String>)> {
+pub(crate) fn check_reflect_arm(words: &parsing::InternerContext, pattern: &MatchPattern) -> Option<(String, Vec<String>)> {
     match pattern {
         MatchPattern::Otherwise => {
             let case: String = String::from("");

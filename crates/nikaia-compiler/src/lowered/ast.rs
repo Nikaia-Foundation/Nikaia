@@ -33,7 +33,7 @@ impl<T> nikaia_std::block::DeepSize for Spanned<T> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Attribute {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub args: Vec<Expr>,
     pub config: Vec<ConfigArg>,
     pub span: Span,
@@ -66,17 +66,17 @@ impl nikaia_std::block::DeepSize for Program {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
-    Fn { name: Option<winnow_grammar::Symbol>, generics: Vec<GenericParam>, receiver: Option<Receiver>, args: Vec<FnArg>, config: Vec<ConfigParam>, spread: Option<winnow_grammar::Symbol>, ret_type: Option<Type>, body: Block, is_sync: bool, sync_by: Vec<winnow_grammar::Symbol>, is_public: bool, can_throw: bool, is_extern: bool, ret_from: Vec<winnow_grammar::Symbol> },
-    Enum { name: winnow_grammar::Symbol, generics: Vec<GenericParam>, variants: Vec<EnumVariant>, is_public: bool, is_extern: bool },
-    Struct { name: winnow_grammar::Symbol, generics: Vec<GenericParam>, fields: Vec<FieldDef>, is_public: bool, is_extern: bool, rules: Vec<Spanned<Expr>> },
-    Impl { trait_name: Option<winnow_grammar::Symbol>, target: Type, methods: Vec<Spanned<Item>>, words: Vec<String>, bounds: Vec<GenericParam>, trait_args: Vec<Type>, generics: Vec<GenericParam>, types: Vec<FixedType> },
-    Trait { name: winnow_grammar::Symbol, methods: Vec<Spanned<TraitMethod>>, is_public: bool, generics: Vec<GenericParam>, requires: Vec<GenericParam>, types: Vec<GenericParam> },
+    Fn { name: Option<parsing::Symbol>, generics: Vec<GenericParam>, receiver: Option<Receiver>, args: Vec<FnArg>, config: Vec<ConfigParam>, spread: Option<parsing::Symbol>, ret_type: Option<Type>, body: Block, is_sync: bool, sync_by: Vec<parsing::Symbol>, is_public: bool, can_throw: bool, is_extern: bool, ret_from: Vec<parsing::Symbol> },
+    Enum { name: parsing::Symbol, generics: Vec<GenericParam>, variants: Vec<EnumVariant>, is_public: bool, is_extern: bool },
+    Struct { name: parsing::Symbol, generics: Vec<GenericParam>, fields: Vec<FieldDef>, is_public: bool, is_extern: bool, rules: Vec<Spanned<Expr>> },
+    Impl { trait_name: Option<parsing::Symbol>, target: Type, methods: Vec<Spanned<Item>>, words: Vec<String>, bounds: Vec<GenericParam>, trait_args: Vec<Type>, generics: Vec<GenericParam>, types: Vec<FixedType> },
+    Trait { name: parsing::Symbol, methods: Vec<Spanned<TraitMethod>>, is_public: bool, generics: Vec<GenericParam>, requires: Vec<GenericParam>, types: Vec<GenericParam> },
     Extern { abi: Option<String>, library: Option<String>, declarations: Vec<Spanned<TraitMethod>>, opaque: Vec<Spanned<OpaqueType>> },
     Test { name: String, body: Block },
     Bench { name: String, body: Block },
     Grammar(GrammarDef),
-    Comptime { name: winnow_grammar::Symbol, ty: Option<Type>, value: Expr, public: bool, bounds: Vec<ConfigArg> },
-    Import { path: Vec<winnow_grammar::Symbol>, alias: Option<winnow_grammar::Symbol> },
+    Comptime { name: parsing::Symbol, ty: Option<Type>, value: Expr, public: bool, bounds: Vec<ConfigArg> },
+    Import { path: Vec<parsing::Symbol>, alias: Option<parsing::Symbol> },
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Item {
@@ -98,10 +98,10 @@ impl nikaia_std::block::DeepSize for Block {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
-    Let { names: Vec<winnow_grammar::Symbol>, shape: Vec<i64>, mutable: bool, mut_names: Vec<bool>, deep: bool, ty: Option<Type>, value: Expr },
-    Comptime { name: winnow_grammar::Symbol, ty: Option<Type>, value: Expr, bounds: Vec<ConfigArg> },
+    Let { names: Vec<parsing::Symbol>, shape: Vec<i64>, mutable: bool, mut_names: Vec<bool>, deep: bool, ty: Option<Type>, value: Expr },
+    Comptime { name: parsing::Symbol, ty: Option<Type>, value: Expr, bounds: Vec<ConfigArg> },
     Assign { target: Expr, op: Option<BinaryOp>, value: Expr },
-    For { bindings: Vec<winnow_grammar::Symbol>, shape: Vec<i64>, mutable: bool, mut_names: Vec<bool>, iter: Expr, body: Block, handler: Option<Block>, caught: Option<winnow_grammar::Symbol>, armed: bool },
+    For { bindings: Vec<parsing::Symbol>, shape: Vec<i64>, mutable: bool, mut_names: Vec<bool>, iter: Expr, body: Block, handler: Option<Block>, caught: Option<parsing::Symbol>, armed: bool },
     While { cond: Expr, body: Block },
     Return(Option<Expr>),
     Break,
@@ -129,7 +129,7 @@ pub enum Expr {
     LitChar(String, node_id::NodeId),
     LitBool(bool, node_id::NodeId),
     LitNull(node_id::NodeId),
-    Variable(winnow_grammar::Symbol, node_id::NodeId),
+    Variable(parsing::Symbol, node_id::NodeId),
     Block(Block, node_id::NodeId),
     Select(Vec<SelectArm>, node_id::NodeId, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, bool),
     If { cond: nikaia_std::block::Boxed<Expr>, then_branch: Block, else_branch: Option<Block>, id: node_id::NodeId },
@@ -137,17 +137,17 @@ pub enum Expr {
     Spawn { body: nikaia_std::block::Boxed<Expr>, written_async: bool, child: bool, deferred: bool, within: nikaia_std::block::Boxed<Option<Expr>>, admission: nikaia_std::block::Boxed<Option<Expr>>, id: node_id::NodeId },
     Async(nikaia_std::block::Boxed<Expr>, node_id::NodeId, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>),
     AsyncGroup(Block, node_id::NodeId, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>),
-    Dsl { target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>, context: Option<winnow_grammar::Symbol>, content: String, id: node_id::NodeId },
-    Path(Vec<winnow_grammar::Symbol>, node_id::NodeId),
-    MethodCall { receiver: nikaia_std::block::Boxed<Expr>, method: winnow_grammar::Symbol, types: Vec<Type>, args: Vec<Expr>, config: Vec<ConfigArg>, id: node_id::NodeId },
-    Field { base: nikaia_std::block::Boxed<Expr>, name: winnow_grammar::Symbol, id: node_id::NodeId },
-    StructLit { name: winnow_grammar::Symbol, fields: Vec<FieldInit>, id: node_id::NodeId },
+    Dsl { target: parsing::Symbol, package: Option<parsing::Symbol>, entry: Option<parsing::Symbol>, context: Option<parsing::Symbol>, content: String, id: node_id::NodeId },
+    Path(Vec<parsing::Symbol>, node_id::NodeId),
+    MethodCall { receiver: nikaia_std::block::Boxed<Expr>, method: parsing::Symbol, types: Vec<Type>, args: Vec<Expr>, config: Vec<ConfigArg>, id: node_id::NodeId },
+    Field { base: nikaia_std::block::Boxed<Expr>, name: parsing::Symbol, id: node_id::NodeId },
+    StructLit { name: parsing::Symbol, fields: Vec<FieldInit>, id: node_id::NodeId },
     With { base: nikaia_std::block::Boxed<Expr>, fields: Vec<FieldInit>, at: u32, id: node_id::NodeId },
-    Closure { params: Vec<winnow_grammar::Symbol>, types: Vec<Option<Type>>, mutable: Vec<winnow_grammar::Symbol>, body: Block, id: node_id::NodeId },
+    Closure { params: Vec<parsing::Symbol>, types: Vec<Option<Type>>, mutable: Vec<parsing::Symbol>, body: Block, id: node_id::NodeId },
     Unary { op: UnaryOp, expr: nikaia_std::block::Boxed<Expr>, id: node_id::NodeId },
     Binary { op: BinaryOp, lhs: nikaia_std::block::Boxed<Expr>, rhs: nikaia_std::block::Boxed<Expr>, span: Span, grouped: bool, id: node_id::NodeId },
-    SafeField { base: nikaia_std::block::Boxed<Expr>, name: winnow_grammar::Symbol, id: node_id::NodeId },
-    SafeMethod { receiver: nikaia_std::block::Boxed<Expr>, method: winnow_grammar::Symbol, args: Vec<Expr>, config: Vec<ConfigArg>, id: node_id::NodeId },
+    SafeField { base: nikaia_std::block::Boxed<Expr>, name: parsing::Symbol, id: node_id::NodeId },
+    SafeMethod { receiver: nikaia_std::block::Boxed<Expr>, method: parsing::Symbol, args: Vec<Expr>, config: Vec<ConfigArg>, id: node_id::NodeId },
     Try(nikaia_std::block::Boxed<Expr>, node_id::NodeId),
     Throw(nikaia_std::block::Boxed<Expr>, node_id::NodeId),
     Return(nikaia_std::block::Boxed<Option<Expr>>, node_id::NodeId),
@@ -265,7 +265,7 @@ impl nikaia_std::block::DeepSize for FPart {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Type {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub generics: Vec<Type>,
     pub is_view: bool,
     pub is_tuple: bool,
@@ -298,8 +298,8 @@ impl nikaia_std::block::DeepSize for ExternMember {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OpaqueType {
-    pub name: winnow_grammar::Symbol,
-    pub released_by: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
+    pub released_by: parsing::Symbol,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for OpaqueType {
@@ -313,8 +313,8 @@ pub struct Code {
     pub result: nikaia_std::block::Boxed<Option<Type>>,
     pub is_sync: bool,
     pub can_throw: bool,
-    pub param_names: Vec<Option<winnow_grammar::Symbol>>,
-    pub result_from: Vec<winnow_grammar::Symbol>,
+    pub param_names: Vec<Option<parsing::Symbol>>,
+    pub result_from: Vec<parsing::Symbol>,
     pub param_keeps: Vec<bool>,
 }
 #[automatically_derived]
@@ -326,7 +326,7 @@ impl nikaia_std::block::DeepSize for Code {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnumVariant {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub fields: VariantFields,
     pub attributes: Vec<Attribute>,
     pub span: Span,
@@ -353,7 +353,7 @@ impl nikaia_std::block::DeepSize for VariantFields {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SelectArm {
-    pub binding: Option<winnow_grammar::Symbol>,
+    pub binding: Option<parsing::Symbol>,
     pub value: Expr,
     pub body: Block,
     pub at: u32,
@@ -381,7 +381,7 @@ impl nikaia_std::block::DeepSize for MatchArm {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PatternField {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub pat: MatchPattern,
 }
 #[automatically_derived]
@@ -407,12 +407,12 @@ impl nikaia_std::block::DeepSize for PatternArguments {
 pub enum MatchPattern {
     Otherwise,
     Rest,
-    RestNamed(winnow_grammar::Symbol),
+    RestNamed(parsing::Symbol),
     List(Vec<MatchPattern>),
     Literal(Expr),
-    Path(Vec<winnow_grammar::Symbol>, Option<PatternArguments>),
-    Tuple { path: Vec<winnow_grammar::Symbol>, args: Option<PatternArguments>, parts: Vec<MatchPattern> },
-    Named { path: Vec<winnow_grammar::Symbol>, args: Option<PatternArguments>, fields: Vec<PatternField>, rest: bool },
+    Path(Vec<parsing::Symbol>, Option<PatternArguments>),
+    Tuple { path: Vec<parsing::Symbol>, args: Option<PatternArguments>, parts: Vec<MatchPattern> },
+    Named { path: Vec<parsing::Symbol>, args: Option<PatternArguments>, fields: Vec<PatternField>, rest: bool },
     Or(Vec<MatchPattern>),
     Range { start: Expr, end: Expr, inclusive: bool, dots: Option<u32> },
 }
@@ -425,8 +425,8 @@ impl nikaia_std::block::DeepSize for MatchPattern {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GenericParam {
-    pub name: winnow_grammar::Symbol,
-    pub bounds: Vec<winnow_grammar::Symbol>,
+    pub name: parsing::Symbol,
+    pub bounds: Vec<parsing::Symbol>,
     pub bound_args: Vec<Vec<Type>>,
     pub fixes: Vec<Vec<FixedType>>,
 }
@@ -439,7 +439,7 @@ impl nikaia_std::block::DeepSize for GenericParam {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FixedType {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub ty: Type,
 }
 #[automatically_derived]
@@ -451,18 +451,18 @@ impl nikaia_std::block::DeepSize for FixedType {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TraitMethod {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub generics: Vec<GenericParam>,
     pub receiver: Option<Receiver>,
     pub args: Vec<FnArg>,
     pub config: Vec<ConfigParam>,
     pub ret_type: Option<Type>,
-    pub ret_from: Vec<winnow_grammar::Symbol>,
+    pub ret_from: Vec<parsing::Symbol>,
     pub is_sync: bool,
     pub can_throw: bool,
-    pub ret_of: Option<winnow_grammar::Symbol>,
-    pub ret_released: Option<winnow_grammar::Symbol>,
-    pub ret_grown: Option<winnow_grammar::Symbol>,
+    pub ret_of: Option<parsing::Symbol>,
+    pub ret_released: Option<parsing::Symbol>,
+    pub ret_grown: Option<parsing::Symbol>,
     pub ret_len: Option<Expr>,
 }
 #[automatically_derived]
@@ -474,7 +474,7 @@ impl nikaia_std::block::DeepSize for TraitMethod {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FnArg {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub ty: Type,
     pub mutable: bool,
     pub is_ref: bool,
@@ -482,7 +482,7 @@ pub struct FnArg {
     pub once: bool,
     pub is_comptime: bool,
     pub maybe_comptime: bool,
-    pub from_param: Option<winnow_grammar::Symbol>,
+    pub from_param: Option<parsing::Symbol>,
     pub span: Span,
     pub attributes: Vec<Attribute>,
 }
@@ -495,7 +495,7 @@ impl nikaia_std::block::DeepSize for FnArg {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigArg {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub value: Expr,
 }
 #[automatically_derived]
@@ -507,7 +507,7 @@ impl nikaia_std::block::DeepSize for ConfigArg {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigParam {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub ty: Type,
     pub default: Expr,
     pub default_span: Span,
@@ -521,7 +521,7 @@ impl nikaia_std::block::DeepSize for ConfigParam {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldDef {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub ty: Type,
     pub is_public: bool,
     pub span: Span,
@@ -550,10 +550,10 @@ impl nikaia_std::block::DeepSize for FieldDefault {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AsmBinding {
-    pub alias: winnow_grammar::Symbol,
+    pub alias: parsing::Symbol,
     pub direction: String,
     pub location: String,
-    pub variable: winnow_grammar::Symbol,
+    pub variable: parsing::Symbol,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for AsmBinding {
@@ -564,7 +564,7 @@ impl nikaia_std::block::DeepSize for AsmBinding {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldInit {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub value: Option<Expr>,
 }
 #[automatically_derived]
@@ -622,11 +622,11 @@ impl BinaryOp {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrammarDef {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub output: Option<Spanned<Type>>,
     pub rules: Vec<GrammarRule>,
     pub public: bool,
-    pub closed: Vec<winnow_grammar::Symbol>,
+    pub closed: Vec<parsing::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for GrammarDef {
@@ -637,7 +637,7 @@ impl nikaia_std::block::DeepSize for GrammarDef {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrammarRule {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub is_entry: bool,
     pub is_main: bool,
     pub stream: bool,
@@ -650,7 +650,7 @@ pub struct GrammarRule {
     pub config: Vec<ConfigParam>,
     pub generics: Vec<GenericParam>,
     pub copied_for: Vec<Type>,
-    pub unread: Vec<winnow_grammar::Symbol>,
+    pub unread: Vec<parsing::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for GrammarRule {
@@ -691,18 +691,18 @@ impl nikaia_std::block::DeepSize for GrammarAlt {
 pub enum Pattern {
     Seq(Vec<Spanned<Pattern>>),
     Choice(Vec<Spanned<Pattern>>),
-    Bind { name: winnow_grammar::Symbol, pat: nikaia_std::block::Boxed<Spanned<Pattern>> },
+    Bind { name: parsing::Symbol, pat: nikaia_std::block::Boxed<Spanned<Pattern>> },
     Literal(String),
-    Ref { name: winnow_grammar::Symbol, generics: Vec<Type>, args: Vec<Spanned<Pattern>>, config: Vec<ConfigArg> },
+    Ref { name: parsing::Symbol, generics: Vec<Type>, args: Vec<Spanned<Pattern>>, config: Vec<ConfigArg> },
     Repeat { pat: nikaia_std::block::Boxed<Spanned<Pattern>>, rep: Repeat },
     Group(nikaia_std::block::Boxed<Spanned<Pattern>>),
     Cut,
     Fold(FoldSpec),
-    Call { name: winnow_grammar::Symbol, generics: Vec<Type>, args: Vec<Expr>, config: Vec<ConfigArg> },
+    Call { name: parsing::Symbol, generics: Vec<Type>, args: Vec<Expr>, config: Vec<ConfigArg> },
     Counted { pat: nikaia_std::block::Boxed<Spanned<Pattern>>, low: Expr, high: Option<Expr>, comma: bool },
     Guard { cond: Expr, expected: Option<String> },
     Choose { value: Expr, arms: Vec<GrammarArm> },
-    Members { ty: Type, key: nikaia_std::block::Boxed<Spanned<Pattern>>, value: nikaia_std::block::Boxed<Spanned<Pattern>>, sep: nikaia_std::block::Boxed<Spanned<Pattern>>, on_null: nikaia_std::block::Boxed<Option<Spanned<Pattern>>>, on_unknown: nikaia_std::block::Boxed<Option<Spanned<Pattern>>>, on_name: Option<winnow_grammar::Symbol>, fields: Vec<GrammarMember> },
+    Members { ty: Type, key: nikaia_std::block::Boxed<Spanned<Pattern>>, value: nikaia_std::block::Boxed<Spanned<Pattern>>, sep: nikaia_std::block::Boxed<Spanned<Pattern>>, on_null: nikaia_std::block::Boxed<Option<Spanned<Pattern>>>, on_unknown: nikaia_std::block::Boxed<Option<Spanned<Pattern>>>, on_name: Option<parsing::Symbol>, fields: Vec<GrammarMember> },
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Pattern {
@@ -713,9 +713,9 @@ impl nikaia_std::block::DeepSize for Pattern {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GrammarMember {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub ty: Type,
-    pub value: winnow_grammar::Symbol,
+    pub value: parsing::Symbol,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for GrammarMember {
@@ -756,7 +756,7 @@ impl nikaia_std::block::DeepSize for Repeat {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FoldSpec {
     pub parallel: bool,
-    pub rule: winnow_grammar::Symbol,
+    pub rule: parsing::Symbol,
     pub generics: Vec<Type>,
     pub args: Vec<Expr>,
     pub options: Vec<ConfigArg>,
@@ -791,7 +791,7 @@ pub struct FnParams {
     pub receiver: Option<Receiver>,
     pub args: Vec<FnArg>,
     pub config: Vec<ConfigParam>,
-    pub spread: Option<winnow_grammar::Symbol>,
+    pub spread: Option<parsing::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for FnParams {
@@ -807,7 +807,7 @@ impl FnParams {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConfigZone {
     Options(Vec<ConfigParam>),
-    Spread(winnow_grammar::Symbol),
+    Spread(parsing::Symbol),
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ConfigZone {

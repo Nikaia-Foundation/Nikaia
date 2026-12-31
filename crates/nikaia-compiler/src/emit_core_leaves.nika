@@ -11,6 +11,7 @@
 // pass's `tier_hole_wrapped`.
 
 use std::collections
+use std::parsing
 
 /// `emit_around` for the wrap the checker recorded at `at`, if any.
 fn emit_leaf_wrapped(
@@ -778,7 +779,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		on_node: i64,
 		args: i64,
 		config: ref Vec[ConfigArg],
@@ -881,7 +882,7 @@ impl EmitState {
 	) -> bool sync throws {
 		for c in config {
 			if emit_text(world, c.name) == "positions" {
-				out.push("let __wg_positions: winnow_grammar::Positions = ")
+				out.push("let __wg_positions: ::nikaia_std::parsing::Positions = ")
 				self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
 				out.push("; ")
 				return true
@@ -1023,7 +1024,7 @@ impl EmitState {
 		match table {
 			null => {},
 			words => {
-				out.push("let __wg_words = winnow_grammar::InternerContext::clone(&")
+				out.push("let __wg_words = ::nikaia_std::parsing::InternerContext::clone(&")
 				self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 				out.push("); ")
 				context = emit_grammar_context("__wg_words")
@@ -1078,8 +1079,8 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		grammar_symbol: winnow_grammar::Symbol,
-		entry: winnow_grammar::Symbol,
+		grammar_symbol: parsing::Symbol,
+		entry: parsing::Symbol,
 		input: ref Expr,
 		values: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
@@ -1160,7 +1161,7 @@ impl EmitState {
 			match table {
 				null => out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &{emit_grammar_context("")}, how)){question}"),
 				words => {
-					out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &winnow_grammar::ParseContext::with_state_and_interner(nikaia_std::runtime::line_breaks(), winnow_grammar::InternerContext::clone(&")
+					out.push(f", {options}(), {claimed}, |source, how| {lowered}::parse_{rule_name}_pieces(source, &winnow_grammar::ParseContext::with_state_and_interner(nikaia_std::runtime::line_breaks(), ::nikaia_std::parsing::InternerContext::clone(&")
 					self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					out.push(f")), how)){question}")
 				},
@@ -1308,7 +1309,7 @@ impl EmitState {
 			match table {
 				null => {},
 				words => {
-					out.push("let __wg_words = winnow_grammar::InternerContext::clone(&")
+					out.push("let __wg_words = ::nikaia_std::parsing::InternerContext::clone(&")
 					self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					out.push("); ")
 					context = emit_grammar_context("__wg_words")
@@ -1516,7 +1517,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		name: String,
-		context: winnow_grammar::Symbol?,
+		context: parsing::Symbol?,
 		content: String,
 		site: i64,
 		depth: i64,

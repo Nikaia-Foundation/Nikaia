@@ -3,7 +3,7 @@
 // and giving it back (ADR-views-v5 D18): a `for` over a `@stream` entry, over
 // `io::lines()`, and a walk by `collect`. A `for` with its own `catch` may.
 use std::io
-use std::winnow_grammar
+use std::parsing
 
 grammar Lines {
 	rule WS = "" -> { }

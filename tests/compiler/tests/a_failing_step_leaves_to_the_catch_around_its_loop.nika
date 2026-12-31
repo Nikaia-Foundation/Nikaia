@@ -3,7 +3,7 @@
 // ADR-loop-failure-v2 D1), in a function with `throws` and in one without,
 // and the loop's own `catch` is asked first (D8).
 
-use std::winnow_grammar
+use std::parsing
 
 grammar Rows {
 	rule WS = "" -> { }

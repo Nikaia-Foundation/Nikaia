@@ -48,7 +48,7 @@ pub(crate) fn stored_reaches(field: &str, resolved: &collections::BTreeSet<Strin
     graph.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = FIELD, __nikaia_f1 = field] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), reaches);
 }
 
-pub(crate) fn unit_reaches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, calls: &collections::BTreeMap<String, BodyCalls>, graph: &mut collections::BTreeMap<String, Reaches>) {
+pub(crate) fn unit_reaches(items: &[Spanned<Item>], names: &parsing::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, calls: &collections::BTreeMap<String, BodyCalls>, graph: &mut collections::BTreeMap<String, Reaches>) {
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, body, .. } => {
@@ -98,14 +98,14 @@ pub fn locks_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
 
 pub(crate) fn outside_a_task(calls: &CheckMethodCalls) -> BodyCalls { BodyCalls { resolved: calls.resolved.iter().filter(move |&to| { !calls.in_a_task.resolved.contains(nikaia_std::index::as_text(&to)) }).cloned().collect(), unresolved: calls.unresolved && !calls.in_a_task.unresolved || calls.unchecked_pointer, fields_called: calls.fields_called.copy_owned() } }
 
-pub fn free_calls(body: &Block, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeSet<String> {
+pub fn free_calls(body: &Block, names: &parsing::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeSet<String> {
     let mut reaches = Reaches { itself: Lock::No, callees: collections::BTreeSet::new() };
     walk_calls(body, names, &mut *unaliased, &mut *holes_of, &mut reaches);
     reaches.callees
 }
 
 #[inline(always)]
-pub(crate) fn declared_types(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, declared: &mut collections::BTreeSet<String>) {
+pub(crate) fn declared_types(items: &[Spanned<Item>], names: &parsing::InternerContext, declared: &mut collections::BTreeSet<String>) {
     for item in items.iter() {
         match &item.node {
             Item::Enum { name, .. } => {
@@ -131,7 +131,7 @@ pub(crate) fn locking_of(graph: &collections::BTreeMap<String, Reaches>, declare
     locking(&itself, &callees, declared, library, own)
 }
 
-pub(crate) fn key_of_function(name: Option<&winnow_grammar::Symbol>, owner: &str, names: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn key_of_function(name: Option<&parsing::Symbol>, owner: &str, names: &parsing::InternerContext) -> String {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return with_owner(owner, "new") };
     with_owner(owner, names.resolve(*symbol))
 }
@@ -141,7 +141,7 @@ pub(crate) fn with_owner(owner: &str, own: &str) -> String {
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn body_reaches(body: &Block, calls: Option<&BodyCalls>, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Reaches {
+pub(crate) fn body_reaches(body: &Block, calls: Option<&BodyCalls>, names: &parsing::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Reaches {
     let mut reaches = Reaches { itself: Lock::No, callees: collections::BTreeSet::new() };
     resolved_into(calls, true, &mut reaches);
     walk_calls(body, names, &mut *unaliased, &mut *holes_of, &mut reaches);
@@ -157,7 +157,7 @@ pub(crate) fn resolved_into(calls: Option<&BodyCalls>, with_fields: bool, reache
     if with_fields { for field in known.fields_called.iter() { reaches.callees.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = FIELD, __nikaia_f1 = field] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)); } }
 }
 
-pub(crate) fn rules_reaches(def: &GrammarDef, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, calls: &collections::BTreeMap<String, BodyCalls>, graph: &mut collections::BTreeMap<String, Reaches>) {
+pub(crate) fn rules_reaches(def: &GrammarDef, names: &parsing::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, calls: &collections::BTreeMap<String, BodyCalls>, graph: &mut collections::BTreeMap<String, Reaches>) {
     let named = nikaia_std::block::Text::from(names.resolve(def.name).to_string());
     let mut whole = Reaches { itself: Lock::No, callees: collections::BTreeSet::new() };
     for rule in def.rules.iter() {
@@ -175,7 +175,7 @@ pub(crate) fn rules_reaches(def: &GrammarDef, names: &winnow_grammar::InternerCo
     }
 }
 
-pub(crate) fn walk_calls(block: &Block, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, reaches: &mut Reaches) {
+pub(crate) fn walk_calls(block: &Block, names: &parsing::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, reaches: &mut Reaches) {
     for seen in seen_in(block, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false) {
         match seen {
             Seen::Call { ref name, .. } => {

@@ -61,10 +61,10 @@ pub struct EmitSig {
     pub has_kept: bool,
     pub kept: EmitLifetimes,
     pub stores: Vec<EmitPair>,
-    pub inner_views: Vec<winnow_grammar::Symbol>,
+    pub inner_views: Vec<parsing::Symbol>,
     pub carries_input: collections::BTreeSet<String>,
     pub source_kept: bool,
-    pub source_name: Option<winnow_grammar::Symbol>,
+    pub source_name: Option<parsing::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitSig {
@@ -131,13 +131,13 @@ pub(crate) fn emit_code_over_one(params: &[String]) -> (Vec<String>, String) {
 }
 
 #[inline(always)]
-pub(crate) fn emit_fn_only_in_tests(words: &winnow_grammar::InternerContext, attributes: &[Attribute]) -> bool {
+pub(crate) fn emit_fn_only_in_tests(words: &parsing::InternerContext, attributes: &[Attribute]) -> bool {
     let mark = modules_test_only_mark();
     for attribute in attributes.iter() { if words.resolve(attribute.name) == mark { return true; } }
     false
 }
 
-pub(crate) fn emit_same_symbol(one: Option<winnow_grammar::Symbol>, other: winnow_grammar::Symbol) -> bool {
+pub(crate) fn emit_same_symbol(one: Option<parsing::Symbol>, other: parsing::Symbol) -> bool {
     match one {
         Some(symbol) => symbol == other,
         None => false,
@@ -360,7 +360,7 @@ impl EmitState {
         let written = self.emit_core_ty_counted(world, walk, crossings, host.overlaps_user_code(), ty, &lifetimes, &count);
         emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written)
     }
-    pub(crate) fn emit_how(&self, sig: &EmitSig, name: winnow_grammar::Symbol, text: &str, viewed: bool, read_only: bool) -> EmitLifetimes {
+    pub(crate) fn emit_how(&self, sig: &EmitSig, name: parsing::Symbol, text: &str, viewed: bool, read_only: bool) -> EmitLifetimes {
         if emit_store_place(&sig.stores, text) || emit_store_source(&sig.stores, text) && viewed { return EmitLifetimes::Named; }
         if sig.has_kept && self.tethered_position(&sig.key, text) { return sig.kept.clone(); }
         if sig.has_kept && sig.source_kept && emit_same_symbol(sig.source_name, name) { return sig.kept.clone(); }
@@ -590,7 +590,7 @@ impl EmitState {
                 let has_kept = kept.is_some();
                 let kept_lt: EmitLifetimes = nikaia_std::index::or(kept, || EmitLifetimes::Elided);
                 let input_empty = carries_input.is_empty();
-                let mut inner_views: Vec<winnow_grammar::Symbol> = vec![];
+                let mut inner_views: Vec<parsing::Symbol> = vec![];
                 if emit_is_elided(&lifetimes) && !has_declared_by && !has_kept {
                     match ret_type {
                         Some(ty) => {
@@ -616,7 +616,7 @@ impl EmitState {
                                     let from = nikaia_std::index::or(self.emit_fn_borrows(&key), || vec![].into());
                                     for each in args.iter() { if nikaia_std::list::contains(&from, &emit_text(world, each.name)) { inner_views.push(each.name); } }
                                 } else if carrying.len() > 1 {
-                                    let mut all: Vec<winnow_grammar::Symbol> = vec![];
+                                    let mut all: Vec<parsing::Symbol> = vec![];
                                     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
                                     let mut listed = false;
                                     let mut handed = false;
@@ -820,7 +820,7 @@ impl EmitState {
                         }
                     }
                 }
-                let mut source_name: Option<winnow_grammar::Symbol> = None;
+                let mut source_name: Option<parsing::Symbol> = None;
                 if source_at.is_some() { source_name = Some((&args[nikaia_std::index::at(nikaia_std::index::or(source_at, || 0))]).name); } else if !several_at.is_empty() { source_name = Some((&args[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&several_at, (0) as usize) })]).name); } else if source_option.is_some() { source_name = Some((&config[nikaia_std::index::at(nikaia_std::index::or(source_option, || 0))]).name); }
                 let source_kept = source_name.is_some() && has_kept && self.tethered_position(&key, "<result>");
                 let shared = source_name.is_some() && !source_kept;
@@ -1609,7 +1609,7 @@ pub(crate) fn emit_holds_viewed_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub fn emit_holds_own_text(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+pub fn emit_holds_own_text(words: &parsing::InternerContext, items: &[Spanned<Item>], ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.either { return true; }
     let own = words.resolve(ty.name);
     if own == "String" && !ty.is_view { return true; }
@@ -1634,7 +1634,7 @@ pub(crate) fn emit_names_param(ty: &Type, generics: &[GenericParam]) -> bool {
     false
 }
 
-pub fn emit_struct_named(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], target: &str) -> Option<Type> {
+pub fn emit_struct_named(words: &parsing::InternerContext, items: &[Spanned<Item>], target: &str) -> Option<Type> {
     for item in items.iter() {
         match &item.node {
             Item::Struct { name, .. } => {
@@ -1647,7 +1647,7 @@ pub fn emit_struct_named(words: &winnow_grammar::InternerContext, items: &[Spann
     None
 }
 
-pub(crate) fn emit_rooted_at(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], expr: &Expr, param: &str) -> bool {
+pub(crate) fn emit_rooted_at(words: &parsing::InternerContext, items: &[Spanned<Item>], expr: &Expr, param: &str) -> bool {
     let mut expr = expr;
     let _ = &items;
     loop {
@@ -1666,7 +1666,7 @@ pub(crate) fn emit_rooted_at(words: &winnow_grammar::InternerContext, items: &[S
     }
 }
 
-pub(crate) fn emit_rooted_type(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], expr: &Expr, param_ty: &Type) -> Option<Type> {
+pub(crate) fn emit_rooted_type(words: &parsing::InternerContext, items: &[Spanned<Item>], expr: &Expr, param_ty: &Type) -> Option<Type> {
     match expr {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
@@ -1697,7 +1697,7 @@ pub(crate) fn emit_rooted_type(words: &winnow_grammar::InternerContext, items: &
 }
 
 #[inline(always)]
-pub(crate) fn emit_only_looked_at(words: &winnow_grammar::InternerContext, all: &[&Expr]) -> collections::BTreeSet<u32> {
+pub(crate) fn emit_only_looked_at(words: &parsing::InternerContext, all: &[&Expr]) -> collections::BTreeSet<u32> {
     let mut fine: collections::BTreeSet<u32> = collections::BTreeSet::new();
     for each in all.iter() {
         let each = *each;
@@ -1738,7 +1738,7 @@ pub(crate) fn emit_only_looked_at(words: &winnow_grammar::InternerContext, all: 
     fine
 }
 
-pub fn emit_lends_own_text(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], body: &Block, param: &str, param_ty: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
+pub fn emit_lends_own_text(words: &parsing::InternerContext, items: &[Spanned<Item>], body: &Block, param: &str, param_ty: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
     let all = visited_in_block(body);
     let mut fine: collections::BTreeSet<u32> = collections::BTreeSet::new();
     if callers.contains("|mut") { for id in emit_bound_or_assigned(body) { fine.insert(id); } }
@@ -1874,7 +1874,7 @@ pub(crate) fn emit_bound_or_assigned_here(block: &Block) -> Vec<u32> {
     out
 }
 
-pub(crate) fn emit_arm_lends_own_text(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], body: &Block, pattern: &MatchPattern, scrutinee: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_arm_lends_own_text(words: &parsing::InternerContext, items: &[Spanned<Item>], body: &Block, pattern: &MatchPattern, scrutinee: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
     match pattern {
         MatchPattern::Tuple { path, parts, .. } => {
             if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable { return false; }
@@ -1924,7 +1924,7 @@ pub(crate) fn emit_arm_lends_own_text(words: &winnow_grammar::InternerContext, i
     }
 }
 
-pub(crate) fn emit_callee_lends_own_text(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], callee: &str, at: i64, callers: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_callee_lends_own_text(words: &parsing::InternerContext, items: &[Spanned<Item>], callee: &str, at: i64, callers: &mut collections::BTreeSet<String>) -> bool {
     let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1);
     if callers.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "T|{}", __nikaia_f0)))) { return true; }
     if callers.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "F|{}", __nikaia_f0)))) { return false; }
@@ -1978,7 +1978,7 @@ pub(crate) fn emit_callee_lends_own_text(words: &winnow_grammar::InternerContext
     true
 }
 
-pub fn emit_may_hold_a_view(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+pub fn emit_may_hold_a_view(words: &parsing::InternerContext, items: &[Spanned<Item>], ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.is_view || ty.either { return true; }
     for inner in ty.generics.iter() { if emit_may_hold_a_view(words, items, inner, seen) { return true; } }
     let own = words.resolve(ty.name);

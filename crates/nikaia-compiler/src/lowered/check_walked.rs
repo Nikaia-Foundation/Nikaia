@@ -158,8 +158,8 @@ pub(crate) fn check_walked_settle(state: &mut CheckState, world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> (Vec<winnow_grammar::Symbol>, Expr) {
-    let mut names: Vec<winnow_grammar::Symbol> = vec![];
+pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol) -> (Vec<parsing::Symbol>, Expr) {
+    let mut names: Vec<parsing::Symbol> = vec![];
     let mut args: Vec<Expr> = vec![];
     let mut at: i64 = 0;
     while at < arity {
@@ -222,7 +222,7 @@ pub(crate) fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String
     out
 }
 
-pub(crate) fn check_walked_written(value: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn check_walked_written(value: &Expr, words: &parsing::InternerContext) -> String {
     match value {
         Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative && n != 0u64 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) } },
         Expr::LitBool(yes, _) => { let yes = *yes; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = yes] 5, "{}", __nikaia_f0) },

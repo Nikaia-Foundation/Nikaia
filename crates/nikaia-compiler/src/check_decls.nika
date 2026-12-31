@@ -7,6 +7,7 @@
 // the declarations, so a question about them needs nothing else of the walk.
 
 use std::collections
+use std::parsing
 
 impl CheckState {
 	/// **`NK1126`: a member reached on a type parameter, which has no bound.**
@@ -61,6 +62,24 @@ impl CheckState {
 			}
 		}
 		return null
+	}
+
+	/// The bound that declares the method `member` of `on`, where `on` is a
+	/// type parameter in scope; `null` for any other type.
+	fn a_parameter_as_its_bound(
+		ref self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		member: String,
+	) -> Ty? sync {
+		return match on {
+			Ty::Named { name, args, .. } => if args.is_empty() {
+				self.bound_that_answers(world, name, member)
+			} else {
+				null
+			},
+			else => null,
+		}
 	}
 
 	/// **What a bound's arguments put in place of its trait's parameters**
@@ -376,7 +395,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 	) -> String? sync {
 		return match receiver {
 			Expr::Variable(name, _) => self.grammar_rule(

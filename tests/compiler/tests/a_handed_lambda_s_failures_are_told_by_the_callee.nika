@@ -1,0 +1,143 @@
+// What a lambda handed to a function or a method of the program throws is told
+// by the callee (ADR-351 D4): what it catches does not reach the function that
+// wrote the lambda, what it lets through does, and a fatal error always.
+struct High {}
+
+impl Error for High {
+	fn message(self) -> String sync {
+		return "high"
+	}
+}
+
+struct Low {}
+
+impl Error for Low {
+	fn message(self) -> String sync {
+		return "low"
+	}
+}
+
+struct Dead {}
+
+impl Error for Dead {
+	fn message(self) -> String sync {
+		return "dead"
+	}
+}
+
+impl Fatal for Dead {}
+
+fn caught(step: fn(n: i64) throws) sync(step) throws {
+	step(1) catch {
+		else => throw High {}
+	}
+}
+
+fn kept(step: fn(n: i64) throws) sync(step) throws {
+	step(1) catch {
+		else => throw High {}
+	}
+}
+
+fn through(step: fn(n: i64) throws) sync(step) throws {
+	step(1)
+}
+
+trait Walks {
+	fn walk(self, step: fn(n: i64) throws) sync(step) throws
+}
+
+struct Path { from: i64 }
+
+impl Path {
+	fn caught(self, step: fn(n: i64) throws) sync(step) throws {
+		step(self.from) catch {
+			else => throw High {}
+		}
+	}
+}
+
+impl Walks for Path {
+	fn walk(self, step: fn(n: i64) throws) sync(step) throws {
+		step(self.from)
+	}
+}
+
+fn low(n: i64) sync throws {
+	if n == 1 {
+		throw Low {}
+	}
+}
+
+fn dead(n: i64) sync throws {
+	if n == 1 {
+		throw Dead {}
+	}
+}
+
+fn fatal_thrown() throws {
+	caught(fn(n) {
+		if n == 1 {
+			throw Dead {}
+		}
+	})
+}
+
+fn fatal_called() throws {
+	caught(fn(n) { dead(n) })
+}
+
+fn by_method(path: Path) throws {
+	path.caught(fn(n) { low(n) })
+}
+
+fn let_through() throws {
+	through(fn(n) { low(n) })
+}
+
+fn nested() throws {
+	kept(fn(n) {
+		through(fn(m) {
+			if m == n {
+				throw Low {}
+			}
+		})
+	})
+}
+
+fn by_bound[W: Walks](walks: W) throws {
+	walks.walk(fn(n) { low(n) })
+}
+
+fn main() throws {
+	fatal_thrown() catch {
+		match error {
+			High => println("high"),
+			Dead => println("dead"),
+		}
+	}
+	fatal_called() catch {
+		match error {
+			High => println("high"),
+			Dead => println("dead"),
+		}
+	}
+	by_method(Path { from: 1 }) catch {
+		match error {
+			High => println("high"),
+		}
+	}
+	let_through() catch {
+		match error {
+			Low => println("low"),
+		}
+	}
+	nested() catch {
+		match error {
+			High => println("high"),
+		}
+	}
+	by_bound(Path { from: 1 }) catch {
+		println(error.message())
+	}
+}

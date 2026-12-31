@@ -17,6 +17,7 @@
 // is building each unit's view and the holes the emitter reads in it.
 
 use std::collections
+use std::parsing
 
 /// Which resource a **call** reaches, with the parameter filled in. A ledger
 /// says `file(path)`; a call site says `file` of `"measurements.txt"`, and
@@ -230,7 +231,7 @@ pub struct TouchGraph {
 /// analysis shares (ADR-288); a method call is the type checker's answer.
 fn unit_touches(
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	unaliased: fn(ref String) -> String sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	own: ref Ledger,
@@ -382,6 +383,7 @@ pub fn touches_infer(
 			// Unchecked memory touches everything (ADR-pointers-v1 D8).
 			unseen: calls.unresolved || calls.unchecked_pointer,
 			fields: collections::BTreeSet(),
+			fields_swallowed: collections::BTreeMap(),
 			swallowed: collections::BTreeMap(),
 			bound: collections::BTreeMap(),
 		}
@@ -785,7 +787,7 @@ pub fn touch_kind_is_known(touch: ref Touch) -> bool {
 // method calls the type checker resolved under the rule's own key.
 fn rules_into(
 	def: ref GrammarDef,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	whole: ref Reach,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -819,7 +821,7 @@ fn reached_by(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	items: ref Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	locks: ref collections::BTreeSet[String],
@@ -858,7 +860,7 @@ fn reached_call(
 	generics: ref Vec[GenericParam],
 	args: ref Vec[FnArg],
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	locks: ref collections::BTreeSet[String],
@@ -1121,7 +1123,7 @@ fn absorb(
 fn lock_doors(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	own: ref Ledger,
 ) -> LockDoors {
@@ -1168,7 +1170,7 @@ fn no_doors() -> LockDoors {
 
 fn doors_in_block(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut doors: LockDoors,
 ) {
@@ -1185,7 +1187,7 @@ fn doors_in_block(
 // One expression, and the holes of a literal: a door, by what it opens.
 fn door_at(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut doors: LockDoors,
 ) {

@@ -5,6 +5,7 @@
 // reads, and the unrolling report. Free functions over the state.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// **`NK1245` comes after every other refusal** (ADR-286 D41): a type nothing
@@ -210,9 +211,9 @@ pub fn check_walked_kept_call(
 	func: ref Expr,
 	arity: i64,
 	receiver: bool,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-) -> (Vec[winnow_grammar::Symbol], Expr) sync {
-	let mut names: Vec[winnow_grammar::Symbol] = []
+	intern: fn(ref String) -> parsing::Symbol sync,
+) -> (Vec[parsing::Symbol], Expr) sync {
+	let mut names: Vec[parsing::Symbol] = []
 	let mut args: Vec[Expr] = []
 	let mut at = 0
 	while at < arity {
@@ -341,7 +342,7 @@ fn check_walked_unrolling(
 /// literal, a name, a negation, and an ellipsis for the rest
 /// (`CheckHost::written` once). The text of a string literal is Rust's `{:?}`
 /// (`String::quoted`); `words` names a symbol.
-fn check_walked_written(value: ref Expr, words: ref winnow_grammar::InternerContext) -> String {
+fn check_walked_written(value: ref Expr, words: ref parsing::InternerContext) -> String {
 	return match value {
 		Expr::LitInt { value: n, negative, .. } => if negative && n != 0 { f"-{n}" } else { f"{n}" }
 		Expr::LitBool(yes, _) => f"{yes}"

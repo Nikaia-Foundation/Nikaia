@@ -7,9 +7,9 @@ use logic::{SvTh as _};
 
 pub(crate) fn is_offered(name: &str) -> bool { name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64" || name == "bool" || name == "char" || name == "scalar" || name == "String" || name == "str" || name == "Self" }
 
-pub fn types_this_file_declares(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> { types_declared_in(&program.items, words) }
+pub fn types_this_file_declares(program: &Program, words: &parsing::InternerContext) -> collections::BTreeSet<String> { types_declared_in(&program.items, words) }
 
-pub(crate) fn types_declared_in(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn types_declared_in(items: &[Spanned<Item>], words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in items.iter() {
         match &item.node {
@@ -28,7 +28,7 @@ pub(crate) fn types_declared_in(items: &[Spanned<Item>], words: &winnow_grammar:
     declared
 }
 
-pub fn impl_parameters(words: &winnow_grammar::InternerContext, target: &Type, declared: &collections::BTreeSet<String>) -> Vec<String> {
+pub fn impl_parameters(words: &parsing::InternerContext, target: &Type, declared: &collections::BTreeSet<String>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for slot in target.generics.iter() {
         if !slot.generics.is_empty() || slot.is_tuple || slot.is_view || slot.is_nullable { continue; }
@@ -38,7 +38,7 @@ pub fn impl_parameters(words: &winnow_grammar::InternerContext, target: &Type, d
     out
 }
 
-pub fn impl_declared_parameters(words: &winnow_grammar::InternerContext, generics: &[GenericParam], target: &Type, declared: &collections::BTreeSet<String>) -> Vec<String> {
+pub fn impl_declared_parameters(words: &parsing::InternerContext, generics: &[GenericParam], target: &Type, declared: &collections::BTreeSet<String>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     out.reserve(generics.iter().size_hint().0); for g in generics.iter() { out.push(nikaia_std::block::Text::from(words.resolve(g.name).to_string())); }
     for name in impl_parameters(words, target, declared) { if !nikaia_std::list::contains(&out, &name) { out.push(name); } }
@@ -121,7 +121,7 @@ pub(crate) fn published_constant(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 
 pub(crate) fn is_a_number(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitFloat(_, _)) }
 
-pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>]) -> Vec<DeclaredFn> {
+pub(crate) fn declared_extern(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>]) -> Vec<DeclaredFn> {
     let mut out: Vec<DeclaredFn> = vec![];
     out.reserve(declarations.iter().size_hint().0); for declaration in declarations.iter() {
         let mut declared = declared_trait_method(words, aliases, "", &declaration.node, false);
@@ -135,7 +135,7 @@ pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: 
     out
 }
 
-pub(crate) fn extern_view_of(words: &winnow_grammar::InternerContext, method: &TraitMethod) -> Vec<String> {
+pub(crate) fn extern_view_of(words: &parsing::InternerContext, method: &TraitMethod) -> Vec<String> {
     match method.ret_of {
         None => vec![],
         Some(given) => vec![nikaia_std::block::Text::from(words.resolve(given).to_string())],
@@ -158,7 +158,7 @@ pub(crate) fn extern_run_parameter(ty: &Ty) -> Ty {
     }
 }
 
-pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, definition: &GrammarDef) -> Vec<DeclaredFn> {
+pub(crate) fn declared_grammar(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, definition: &GrammarDef) -> Vec<DeclaredFn> {
     let owner = nikaia_std::block::Text::from(words.resolve(definition.name).to_string());
     let mut out: Vec<DeclaredFn> = vec![];
     out.reserve(definition.rules.iter().size_hint().0); for rule in definition.rules.iter() {
@@ -191,7 +191,7 @@ pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases:
     out
 }
 
-pub(crate) fn grammar_entry_interns(words: &winnow_grammar::InternerContext, definition: &GrammarDef, entry: &str) -> bool {
+pub(crate) fn grammar_entry_interns(words: &parsing::InternerContext, definition: &GrammarDef, entry: &str) -> bool {
     let mut rules: collections::BTreeSet<String> = collections::BTreeSet::new();
     for r in definition.rules.iter() { rules.insert(nikaia_std::block::Text::from(words.resolve(r.name).to_string())); }
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -207,7 +207,7 @@ pub(crate) fn grammar_entry_interns(words: &winnow_grammar::InternerContext, def
 }
 
 #[inline(always)]
-pub(crate) fn grammar_action_interns(words: &winnow_grammar::InternerContext, action: Option<&Block>) -> bool {
+pub(crate) fn grammar_action_interns(words: &parsing::InternerContext, action: Option<&Block>) -> bool {
     for expr in visited_in_maybe_block(action) {
         match expr {
             Expr::Call { func, args, .. } => {
@@ -224,7 +224,7 @@ pub(crate) fn grammar_action_interns(words: &winnow_grammar::InternerContext, ac
     false
 }
 
-pub(crate) fn grammar_pattern_interns(words: &winnow_grammar::InternerContext, pattern: &Pattern, rules: &collections::BTreeSet<String>, todo: &mut Vec<String>) -> bool {
+pub(crate) fn grammar_pattern_interns(words: &parsing::InternerContext, pattern: &Pattern, rules: &collections::BTreeSet<String>, todo: &mut Vec<String>) -> bool {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -354,7 +354,7 @@ impl nikaia_std::block::DeepSize for PublishedEnsures {
 }
 
 #[inline(always)]
-pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerContext, ledger: &Ledger, reads_back: impl ::core::ops::FnOnce(&str, &collections::BTreeSet<String>) -> bool) -> Option<PublishedEnsures> {
+pub(crate) fn expression_ensures(item: &Item, words: &parsing::InternerContext, ledger: &Ledger, reads_back: impl ::core::ops::FnOnce(&str, &collections::BTreeSet<String>) -> bool) -> Option<PublishedEnsures> {
     let (name, receiver, args, config, ret_type, body) = match item {
         Item::Fn { name, receiver, args, config, ret_type, body, .. } => { let name = *name; (name, receiver, &(args)[..], &(config)[..], ret_type, body) },
         _ => return None,
@@ -803,7 +803,7 @@ pub(crate) fn ledger_units_catching(units: &[ParsedView<'_, '_, '_, '_, '_, '_, 
     catching
 }
 
-pub(crate) fn item_catches(item: &Item, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn item_catches(item: &Item, words: &parsing::InternerContext) -> bool {
     match item {
         Item::Fn { body, .. } => return seek_block(body, &Seek::Caught, words),
         Item::Impl { methods, .. } => {

@@ -12,6 +12,7 @@
 // until U10.
 
 use std::collections
+use std::parsing
 
 /// The failure text of one precondition check, written in front of a call that
 /// does not prove it (ADR-269 D20).
@@ -1279,7 +1280,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -2922,7 +2923,7 @@ impl EmitState {
 			Expr::Variable(name, _) => self.passes_in(
 				world,
 				walk.keep_function,
-				emit_text(world, name),
+				self.code_parameter_read(func, emit_text(world, name)),
 			),
 			else => false,
 		}
@@ -3175,7 +3176,7 @@ impl EmitState {
 						if !table
 							&& emit_text(world, c.name) == "words"
 							&& !options.contains("words") {
-							out.push(", ::std::option::Option::Some(nikaia_std::winnow_grammar::InternerContext::clone(&")
+							out.push(", ::std::option::Option::Some(nikaia_std::parsing::InternerContext::clone(&")
 							self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
 							out.push("))")
 							table = true
@@ -3357,7 +3358,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3429,7 +3430,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3753,7 +3754,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3879,7 +3880,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -4331,7 +4332,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -5315,7 +5316,10 @@ impl EmitState {
 		if sends {
 			out.push("(std::boxed::Box::pin(")
 		}
-		let boxed = self.method_closes_a_pausing_cycle(scope.function, name)
+		// The reach goes by the name, so the call itself says whether it pauses:
+		// one that does not has no future to box (#5900).
+		let boxed = (self.method_pauses(on_node) || decided)
+			&& self.method_closes_a_pausing_cycle(scope.function, name)
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -9810,7 +9814,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,

@@ -110,7 +110,7 @@ pub(crate) struct TailFunction<'a> {
     pub(crate) key: String,
     pub(crate) name: String,
     pub(crate) method: bool,
-    pub(crate) words: &'a winnow_grammar::InternerContext,
+    pub(crate) words: &'a parsing::InternerContext,
 }
 impl<'a> TailFunction<'a> {
     #[allow(dead_code)]
@@ -162,7 +162,7 @@ pub(crate) fn tail_a_self_call(own: &TailFunction<'_>, expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn tail_pattern_names(pattern: &MatchPattern, out: &mut Vec<winnow_grammar::Symbol>) {
+pub(crate) fn tail_pattern_names(pattern: &MatchPattern, out: &mut Vec<parsing::Symbol>) {
     match pattern {
         MatchPattern::RestNamed(name) => { let name = *name; out.push(name); },
         MatchPattern::List(parts) => { for part in parts.iter() { tail_pattern_names(part, out); } },
@@ -184,7 +184,7 @@ pub(crate) fn tail_bare_return(stmt: &Stmt) -> bool {
     }
 }
 
-pub(crate) fn tail_root(expr: &Expr) -> Option<winnow_grammar::Symbol> {
+pub(crate) fn tail_root(expr: &Expr) -> Option<parsing::Symbol> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -346,7 +346,7 @@ pub(crate) fn tail_branches<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, n
             let mut around = held.copy_owned();
             around.push(value);
             for arm in arms.iter() {
-                let mut bound: Vec<winnow_grammar::Symbol> = vec![];
+                let mut bound: Vec<parsing::Symbol> = vec![];
                 tail_pattern_names(&arm.pattern, &mut bound);
                 let mut inner = names.copy_owned();
                 inner.reserve(bound.iter().size_hint().0); for one in bound.iter() {
@@ -436,7 +436,7 @@ pub(crate) fn tail_walked(state: &mut CheckState, expr: &Expr, ty: &Ty) {
     state.flow.tails.scopes.insert(at, seen);
 }
 
-pub(crate) fn tail_a_plain_std_type(name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vec!["String", "str", "Bytes", "Vec", "Array", "Fixed", "Lanes", "Mask", "Shared", "Locked", "i8", "i16", "u16", "i128", "u128", "isize", "usize", "byte", "Ordering", "Wide", "collections::HashMap", "collections::HashSet", "collections::BTreeMap", "collections::BTreeSet", "HashMap", "HashSet", "BTreeMap", "BTreeSet", "time::Duration", "time::Instant", "text::Span", "text::Pos", "text::Piece", "winnow_grammar::Symbol", "winnow_grammar::InternerContext", "Symbol", "fs::Path", "regex::Regex", "regex::Captures", "regex::Error", "ParseError", "Expected", "bigint::BigInt", "io::IoError"].iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::AsRef::<str>::as_ref(&(one)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn tail_a_plain_std_type(name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vec!["String", "str", "Bytes", "Vec", "Array", "Fixed", "Lanes", "Mask", "Shared", "Locked", "i8", "i16", "u16", "i128", "u128", "isize", "usize", "byte", "Ordering", "Wide", "collections::HashMap", "collections::HashSet", "collections::BTreeMap", "collections::BTreeSet", "HashMap", "HashSet", "BTreeMap", "BTreeSet", "time::Duration", "time::Instant", "text::Span", "text::Pos", "text::Piece", "parsing::Symbol", "parsing::InternerContext", "Symbol", "fs::Path", "regex::Regex", "regex::Captures", "regex::Error", "ParseError", "Expected", "bigint::BigInt", "io::IoError"].iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::AsRef::<str>::as_ref(&(one)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -550,7 +550,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_from_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_from_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &parsing::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
         let mut expr = expr;
         loop {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -603,7 +603,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_view_of_given(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, base: &Expr, field: &str, names: &[TailName<'_, '_>], below: i64) -> bool {
+    pub(crate) fn tail_view_of_given(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &parsing::InternerContext, base: &Expr, field: &str, names: &[TailName<'_, '_>], below: i64) -> bool {
         let named = match base {
             Expr::Variable(name, _) => { let name = *name; words.resolve(name) },
             _ => return false,
@@ -619,7 +619,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_a_place_given(&self, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64) -> bool {
+    pub(crate) fn tail_a_place_given(&self, words: &parsing::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64) -> bool {
         let mut expr = expr;
         loop {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -649,7 +649,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_parts_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, wanted: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_parts_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &parsing::InternerContext, expr: &Expr, wanted: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
         if !tail_views_type(world, wanted) || self.tail_from_outside(world, words, expr, names, below, lent) { return true; }
         if wanted.is_a_view() { return false; }
         if self.tail_a_place_given(words, expr, names, below) { return true; }
@@ -707,7 +707,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_named_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, name: &str, ty: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_named_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &parsing::InternerContext, name: &str, ty: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
         let at = self.tail_bound(names, name, below);
         if at < 0 { return false; }
         let bound = match names.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -755,7 +755,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_walked_from(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, from: &Expr, ty: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_walked_from(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &parsing::InternerContext, from: &Expr, ty: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
         match from {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -769,14 +769,14 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_lends_nothing(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_lends_nothing(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &parsing::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
         if self.tail_from_outside(world, words, expr, names, below, lent) { return true; }
         let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         !ty.is_a_view() && copies_plainly(ty)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_same(&self, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], param: i64) -> bool {
+    pub(crate) fn tail_same(&self, words: &parsing::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], param: i64) -> bool {
         match expr {
             Expr::Variable(name, _) => { let name = *name; self.tail_bound(names, words.resolve(name), names.len() as i64) == param },
             _ => false,
@@ -1204,7 +1204,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_answer(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], param: i64, lent: &[bool], into: Option<&Ty>) -> i64 {
+    pub(crate) fn tail_answer(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &parsing::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], param: i64, lent: &[bool], into: Option<&Ty>) -> i64 {
         if self.tail_same(words, expr, names, param) { return TAIL_SAME; }
         let below = names.len() as i64;
         if self.tail_from_outside(world, words, expr, names, below, lent) { return TAIL_OUTSIDE; }

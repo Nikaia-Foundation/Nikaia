@@ -49,7 +49,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub fn tuple_let(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], written: bool, found: &Ty, value: &Expr, span: &Span, empty_name: i64) -> Ty {
+    pub fn tuple_let(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], written: bool, found: &Ty, value: &Expr, span: &Span, empty_name: i64) -> Ty {
         if written { self.findings.push(check_refusal("NK1136", span, String::from("A `let` that binds several names can't have a type."), vec![String::from("The names are taken apart by position, and one type can't say which name it belongs to.")], Some(String::from("Remove the type, or bind one name and read the parts from it.")))); }
         let a_lambda_s = match value {
             Expr::Variable(name, _) => { let name = *name; world.words.resolve(name).starts_with("__nikaia_tuple") },

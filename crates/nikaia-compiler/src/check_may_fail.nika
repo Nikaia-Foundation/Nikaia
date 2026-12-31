@@ -32,7 +32,11 @@ fn check_errors_are_bound(
 /// leaves as a nested call does.
 fn check_fails_as_a_whole(guarded: ref Expr) -> i64 sync {
 	return match guarded {
-		Expr::Call { func, .. } => node_key(func),
+		// `f[T](…)` is the call of `f`, and filed as it.
+		Expr::Call { func, .. } => match func {
+			Expr::Index { base, .. } => node_key(base),
+			else => node_key(func),
+		},
 		Expr::MethodCall { receiver, .. } => node_key(receiver),
 		else => node_key(guarded),
 	}
@@ -97,12 +101,9 @@ fn check_errors_filed(
 ) sync {
 	if !as_a_method {
 		state.facts.call_edges.insert(node, edge.clone())
-		// A lambda's call of a function is named by its key alone, which says
-		// nothing of what the call hands on.
-		if !state.facts.handed_code.contains_key(node) {
-			return
-		}
 	}
+	// Code names a function it calls by its key alone, which says neither what
+	// the call hands on nor what it binds.
 	let mut i = 0
 	while i < state.stored_frames.len() as i64 {
 		state.stored_frames[i].bound.entry(key.clone()).or_insert_with(fn() {

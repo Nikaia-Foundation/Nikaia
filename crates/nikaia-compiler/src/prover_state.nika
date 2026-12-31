@@ -6,6 +6,7 @@
 // functions, and which pass it is in.
 
 use std::collections
+use std::parsing
 use logic
 
 /// What the walk keeps across functions and passes.
@@ -373,7 +374,7 @@ impl ProverState {
 		ref mut self,
 		mut arena: logic::TermArena,
 		value: ref Expr,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		scope: ref ProverScope,
 		function: String?,
 		counts: bool,
@@ -654,7 +655,7 @@ impl ProverState {
 	fn an_assert(
 		ref mut self,
 		mut arena: logic::TermArena,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		cond: ref Expr,
 		written: String,
 		names: ref collections::BTreeSet[String],
@@ -985,7 +986,7 @@ impl ProverState {
 	fn precondition_call(
 		ref mut self,
 		mut arena: logic::TermArena,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		callee: String,
 		params: ref Vec[String],
 		claims: ref Vec[PreClaim],
@@ -1208,7 +1209,7 @@ impl ProverState {
 	fn goal_at_call(
 		ref self,
 		mut arena: logic::TermArena,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		params: ref Vec[String],
 		term: i64,
 		args: ref Vec[Expr],
@@ -1258,7 +1259,7 @@ impl ProverState {
 	fn unwritten_call(
 		ref mut self,
 		mut arena: logic::TermArena,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		callee: String,
 		params: ref Vec[String],
 		checks: ref Vec[UnwrittenCheck],
@@ -1544,7 +1545,7 @@ impl ProverState {
 	fn carry_unwritten(
 		ref mut self,
 		mut arena: logic::TermArena,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		callee: String,
 		params: ref Vec[String],
 		args: ref Vec[Expr],
@@ -1640,7 +1641,7 @@ fn unread_path(
 	expr: ref Expr,
 	root: String,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	match expr {
 		Expr::MethodCall { receiver, method, args, .. } => {
@@ -1705,7 +1706,7 @@ fn postconditions_for(
 	args: ref Vec[Expr],
 	bound: String,
 	scope: ref ProverScope,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	pinned: ref collections::BTreeMap[String, i64],
 ) -> Vec[i64] {
 	let mut args_given: collections::BTreeMap[String, i64] = collections::BTreeMap()
@@ -1925,7 +1926,7 @@ fn summed_notes(
 /// keeps the length of what it searches, ADR-375 D5). Null where none is known.
 fn length_given(
 	mut arena: logic::TermArena,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	scope: ref ProverScope,
 	pinned: ref collections::BTreeMap[String, i64],
@@ -2050,7 +2051,7 @@ fn prover_pinned(
 /// `Piece { end: n }`, and `p.items.len()` the length of the list it names.
 fn given_paths(
 	mut arena: logic::TermArena,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	read: ref collections::BTreeSet[String],
 	params: ref Vec[String],
 	args: ref Vec[Expr],
@@ -2085,7 +2086,7 @@ fn property_given(
 	rest: String,
 	params: ref Vec[String],
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	if !rest.starts_with(property_mark()) && !rest.contains(f".{property_mark()}") {
 		return rest.clone()
@@ -2114,7 +2115,7 @@ fn property_given(
 /// The term for the path `rest` of fields from the argument `arg`.
 fn given_path(
 	mut arena: logic::TermArena,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	arg: ref Expr,
 	rest: String,
 	scope: ref ProverScope,

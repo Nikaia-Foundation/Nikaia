@@ -21,12 +21,12 @@ pub enum RowsUnwritten {
     NoForm { row: i64, kind: String, form: String, cells: String },
     NoHole { row: i64, kind: String, hole: String },
     PerhapsEnds { row: i64, place: i64 },
-    PartsEnd { row: i64, place: i64 },
+    VariantEnds { row: i64, place: i64 },
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowsUnwritten {
     fn heap(&self) -> usize {
-        match self { Self::NoForm { row, kind, form, cells } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*kind) + nikaia_std::__nikaia_deep_size!(*form) + nikaia_std::__nikaia_deep_size!(*cells), Self::NoHole { row, kind, hole } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*kind) + nikaia_std::__nikaia_deep_size!(*hole), Self::PerhapsEnds { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::PartsEnd { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place) }
+        match self { Self::NoForm { row, kind, form, cells } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*kind) + nikaia_std::__nikaia_deep_size!(*form) + nikaia_std::__nikaia_deep_size!(*cells), Self::NoHole { row, kind, hole } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*kind) + nikaia_std::__nikaia_deep_size!(*hole), Self::PerhapsEnds { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::VariantEnds { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place) }
     }
 }
 
@@ -45,9 +45,9 @@ impl RowsUnwritten {
                 let place = *place; let row = *row;
                 nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = place] 106, "at row {} place {} perhaps ends, and there is no form in Rust for that", __nikaia_f0, __nikaia_f1)
             },
-            RowsUnwritten::PartsEnd { row, place } => {
+            RowsUnwritten::VariantEnds { row, place } => {
                 let place = *place; let row = *row;
-                nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = place] 129, "at row {} place {} ends without the parts it gave away, and there is no form in Rust for that", __nikaia_f0, __nikaia_f1)
+                nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = place] 121, "at row {} a part of a variant of place {} ends, and there is no form in Rust for that", __nikaia_f0, __nikaia_f1)
             },
         }
     }
@@ -92,17 +92,16 @@ pub(crate) struct RowsWriting {
     pub(crate) function: RowsFunction,
     pub(crate) shapes: Vec<RowShape>,
     pub(crate) kept: Vec<i64>,
-    pub(crate) parted: Vec<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowsWriting {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.shapes) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.parted)
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.shapes) + nikaia_std::__nikaia_deep_size!(self.kept)
     }
 }
 
 pub fn rows_emitted<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, root: i64, function: &RowsFunction) -> Result<EmitOut, __NikaiaThrows_RowsFault__RowsUnwritten> {
-    let writing = RowsWriting { function: function.clone(), shapes: row_shapes(), kept: row_kept(body), parted: row_parted(body)? };
+    let writing = RowsWriting { function: function.clone(), shapes: row_shapes(), kept: row_kept(body) };
     let around = RowAround { loops: vec![], away: -1, caught: -1, target: false };
     let whole = row_rust(body, &writing, &around, root)?;
     #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -146,7 +145,7 @@ pub(crate) fn row_rust<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, writ
             rust.lends = String::from("");
         },
     }
-    if body.rows.row(n)?.kind != RowKind::Block { after = { let __nikaia_value = row_joined(&vec![nikaia_std::block::Text::from(after.to_string()), row_ends(body, writing, n, &body.cells.ends_on)?]); __nikaia_value }; }
+    if body.rows.row(n)?.kind != RowKind::Block { after = { let __nikaia_value = row_joined(&vec![nikaia_std::block::Text::from(after.to_string()), row_ends(body, n, &body.cells.ends_on)?]); __nikaia_value }; }
     rust.does = row_joined(&vec![nikaia_std::block::Text::from(rust.does.to_string()), after]);
     if !rust.does.is_empty() { rust.does = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = rust.does] 35 + nikaia_std::block::room(__nikaia_f1), "\u{1}{}\u{2}{}\u{3}", __nikaia_f0, __nikaia_f1); }
     Ok(rust)
@@ -155,7 +154,7 @@ pub(crate) fn row_rust<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, writ
 #[inline(always)]
 pub(crate) fn row_by_form<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, writing: &RowsWriting, around: &RowAround, n: i64) -> Result<RowRust, __NikaiaThrows_RowsFault__RowsUnwritten> {
     let row = body.rows.row(n)?;
-    let form = rows_form(body, n)?;
+    let form = row.form;
     for shape in writing.shapes.iter() {
         if shape.kind != row.kind || shape.form != form { continue; }
         let mut fits = true;
@@ -186,10 +185,6 @@ pub(crate) fn row_has<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, funct
     let has: Option<String> = match ::core::convert::AsRef::<str>::as_ref(&cell) {
         "t" => row_text(body, n)?,
         "p" => Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row.parts] 20, "{}", __nikaia_f0)),
-        "whole" => {
-            let text = match row_text(body, n)? { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-            if text.contains('.') { Some(String::from("no")) } else { Some(String::from("yes")) }
-        },
         "x" => row_named(body, n)?,
         "fn" => row_callee(body, n)?,
         "own" => row_yes(body.cells.owned.at(n)),
@@ -227,7 +222,10 @@ pub(crate) fn row_callee<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n:
 
 pub(crate) fn row_place<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, place: i64) -> Result<String, nikaia_std::error::Thrown<RowsFault>> {
     if place < 0 { return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = -1 ^ place] 21, "r{}", __nikaia_f0)); }
-    Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body.texts.text(place)?, __nikaia_f1 = place] 21 + nikaia_std::block::room(__nikaia_f0), "{}_{}", __nikaia_f0, __nikaia_f1))
+    let name = body.texts.text(place)?;
+    let first = nikaia_std::index::or(name.chars().next(), || '0'.into());
+    if first.is_ascii_digit() { return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 21, "p{}", __nikaia_f0)); }
+    Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = place] 21 + nikaia_std::block::room(__nikaia_f0), "{}_{}", __nikaia_f0, __nikaia_f1))
 }
 
 #[inline(always)]
@@ -263,7 +261,7 @@ pub(crate) fn row_inside<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, ar
     let written = kind == RowKind::Set && body.rows.row(n)?.parts == 2u32;
     inside.target = i == 0 && (written || kind == RowKind::Use && around.target);
     if kind == RowKind::Loop { inside.loops.push((nikaia_std::index::or(row_text(body, n)?, || "".into()), n)); }
-    if kind == RowKind::Branch && rows_form(body, n)? == RowForm::Failure { if i == 0 { inside.away = n; } else { inside.caught = n; } }
+    if kind == RowKind::Branch && body.rows.row(n)?.form == RowForm::Failure { if i == 0 { inside.away = n; } else { inside.caught = n; } }
     Ok(inside)
 }
 
@@ -328,8 +326,8 @@ pub(crate) fn row_hole_text<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>,
         "args" => Some(row_args(writing, fill)),
         "fields" => Some(row_fields(fill)),
         "pairs" => Some(row_pairs(body, writing, around, fill)?),
-        "ends" => Some(row_ends(body, writing, n, &body.cells.ends_on)?),
-        "out" => Some(row_ends(body, writing, n, &body.cells.ends_out)?),
+        "ends" => Some(row_ends(body, n, &body.cells.ends_on)?),
+        "out" => Some(row_ends(body, n, &body.cells.ends_out)?),
         "loop" => row_loop(around, &nikaia_std::index::or(row_text(body, n)?, || "".into())),
         "caught" => if around.caught < 0 { None } else { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = around.caught] 20, "{}", __nikaia_f0)) },
         "away" => Some(nikaia_std::block::Text::from(row_away(around.away >= 0).replace("$caught", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = around.away] 20, "{}", __nikaia_f0)))),
@@ -394,13 +392,19 @@ pub(crate) fn row_loop(around: &RowAround, label: &str) -> Option<String> {
     None
 }
 
-pub(crate) fn row_ends<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, writing: &RowsWriting, n: i64, column: &RowsColumn<Vec<RowEnd>>) -> Result<String, __NikaiaThrows_RowsFault__RowsUnwritten> {
+pub(crate) fn row_ends<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n: i64, column: &RowsColumn<Vec<RowEnd>>) -> Result<String, __NikaiaThrows_RowsFault__RowsUnwritten> {
     let (list, _) = match column.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(String::from("")) };
     let mut ends: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for end in list {
         if end.perhaps { return Err(nikaia_std::error::throwing(RowsUnwritten::PerhapsEnds { row: n, place: end.place }, &"row_ends").into()); }
-        if writing.parted.contains(&end.place) { return Err(nikaia_std::error::throwing(RowsUnwritten::PartsEnd { row: n, place: end.place }, &"row_ends").into()); }
-        ends.push_in(nikaia_std::block::Text::from(row_ended().replace("$place", &row_place(body, end.place)?)), nikaia_std::block::place::Block);
+        let mut spot = row_place(body, end.place)?;
+        for step in end.path.iter() {
+            let step = *step;
+            let field = body.texts.text(step)?;
+            if field.contains("::") { return Err(nikaia_std::error::throwing(RowsUnwritten::VariantEnds { row: n, place: end.place }, &"row_ends").into()); }
+            spot = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spot, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
+        }
+        ends.push_in(nikaia_std::block::Text::from(row_ended().replace("$place", &spot)), nikaia_std::block::place::Block);
     }
     Ok(nikaia_std::block::Text::from(ends.join("\n")))
 }
@@ -414,22 +418,6 @@ pub(crate) fn row_kept<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>) -> V
         }
     }
     kept
-}
-
-pub(crate) fn row_parted<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>) -> Result<Vec<i64>, nikaia_std::error::Thrown<RowsFault>> {
-    let mut parted: Vec<i64> = vec![];
-    for n in 0..body.rows.len() as i64 {
-        let (how, _) = match body.cells.how.at(n) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if how != RowHow::Move || body.rows.row(n)?.parts == 0u32 { continue; }
-        let mut from = n;
-        while body.rows.row(from)?.kind == RowKind::Use && body.rows.row(from)?.parts > 0u32 { from = match body.rows.parts(from)?.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => break }; }
-        match body.cells.name.at(from) {
-            None => { parted.push(-1 ^ from); },
-            Some((RowMeans::Place(place), _)) => { parted.push(place); },
-            Some((RowMeans::Declared(_), _)) => { },
-        }
-    }
-    Ok(parted)
 }
 
 pub(crate) fn row_places<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>) -> Vec<i64> {

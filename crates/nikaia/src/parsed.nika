@@ -2,6 +2,7 @@ use std::fs
 use std::collections
 use std::lock
 use std::hash
+use std::parsing
 use compiler
 
 /// **A parsed program together with the interner that produced its
@@ -12,7 +13,7 @@ use compiler
 /// Rust beside the parser (`parser/mod.rs`).
 pub struct Parsed {
 	pub program: compiler::Program,
-	pub interner: winnow_grammar::InternerContext,
+	pub interner: parsing::InternerContext,
 	/// What this file calls a package, to what the package is called
 	/// (ADR-286 D12): an alias is local to one file, so resolving it is
 	/// reading the file's own dictionary, part of what was parsed.
@@ -37,7 +38,7 @@ pub struct Parsed {
 	/// **What goes into a mixed position from inside an `f"…"` hole**, by the
 	/// byte the hole's `{` stands at: the id of each value and the method it
 	/// is handed over with (ADR-229 D1).
-	pub hole_wraps: collections::BTreeMap[u32, Vec[(i64, winnow_grammar::Symbol)]],
+	pub hole_wraps: collections::BTreeMap[u32, Vec[(i64, parsing::Symbol)]],
 	/// **The arms the text tiers took as a view of the name they are**, by
 	/// their nodes (ADR-text-representation-v2 D13, #712).
 	pub viewed_arms: collections::BTreeSet[i64],
@@ -62,7 +63,7 @@ pub struct Parsed {
 	/// **The call a named function stands for where a function value is
 	/// kept**, by the function's name and its arity: one tree for the checker
 	/// and the emitter, so the ids they look the call up by agree.
-	kept_calls: Locked[collections::BTreeMap[(String, i64), (Vec[winnow_grammar::Symbol], compiler::Expr)]],
+	kept_calls: Locked[collections::BTreeMap[(String, i64), (Vec[parsing::Symbol], compiler::Expr)]],
 	/// **What this file says to the bounds walks of the package's other
 	/// files** (#1581): read at the first walk that has it beside, once the
 	/// tree is final (ADR-once-field-v1).
@@ -128,7 +129,7 @@ impl Parsed {
 	}
 
 	/// The text an identifier was interned from.
-	pub fn text(ref self, sym: winnow_grammar::Symbol) -> ref String sync {
+	pub fn text(ref self, sym: parsing::Symbol) -> ref String sync {
 		return self.interner.resolve(sym)
 	}
 

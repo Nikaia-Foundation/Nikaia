@@ -8,6 +8,7 @@
 // `std`'s ledger.
 
 use std::collections
+use std::parsing
 
 /// The entries of the ledger whose key ends in `::method` and that are
 /// methods: their first parameter is `self`, or their signature is not known.
@@ -324,7 +325,7 @@ impl EmitState {
 
 	fn first_generic(
 		ref self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		generics: ref Vec[GenericParam],
 	) -> String {
 		if generics.len() == 0 {
@@ -384,7 +385,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 	) -> bool {
 		let name = world.words.resolve(method).clone()
@@ -487,7 +488,7 @@ impl EmitWalk {
 		ref self,
 		world: ref EmitWorld,
 		function: String,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 	) -> bool {
 		let set = self.nonnegative.get(function) ?? return false
 		return set.contains(world.words.resolve(name))

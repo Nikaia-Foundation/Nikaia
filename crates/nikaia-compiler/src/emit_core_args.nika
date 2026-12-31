@@ -12,6 +12,7 @@
 // stub. `expr` stays a host method until U10.
 
 use std::collections
+use std::parsing
 
 /// How a call makes the address of an `extern` position, as one number: 0 for
 /// none, 1 and 2 a run (`.as_ptr()`, `.as_mut_ptr()`), 3 and 4 one value (`&`,
@@ -482,7 +483,7 @@ fn emit_arg_function_key(world: ref EmitWorld, arg: ref Expr) -> String? {
 	}
 }
 
-fn emit_arg_joined(world: ref EmitWorld, parts: ref Vec[winnow_grammar::Symbol]) -> String {
+fn emit_arg_joined(world: ref EmitWorld, parts: ref Vec[parsing::Symbol]) -> String {
 	let mut names: Vec[String] = []
 	for part in parts {
 		names.push(emit_text(world, part))
@@ -1993,7 +1994,7 @@ impl EmitState {
 				if named {
 					out.push(f"-> {self.rust_result()}<_, {fails_as}> ")
 				}
-				let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
+				let mut changed: Vec[parsing::Symbol] = scope.changed.clone()
 				changed.extend(mutable.clone())
 				for name in changes {
 					if owns {
@@ -2511,10 +2512,12 @@ impl EmitState {
 		walk: ref EmitWalk,
 		arg: ref Expr,
 	) -> String {
-		let name: String = match arg {
+		let written: String = match arg {
 			Expr::Variable(symbol, _) => emit_text(world, symbol),
 			else => return "",
 		}
+		let name = self.code_parameter_read(arg, written.clone())
+		let read: String = self.facts.code_alias_reads.get(node_key(arg))?.clone() ?? written
 		if !self.passes_in(world, walk.keep_function, name) {
 			return ""
 		}
@@ -2535,7 +2538,7 @@ impl EmitState {
 						names.push(f"__nikaia_a{n}")
 					}
 					let joined = names.join(", ")
-					let local = emit_local_name(self.facts.comptime_names, name)
+					let local = emit_local_name(self.facts.comptime_names, read)
 					let head = if is_sync { "" } else { "async " }
 					let pause = if is_sync { "" } else { ".await" }
 					return f"{head}|{joined}| {local}({joined}){pause}.map_err(nikaia_std::error::boxed)"
@@ -6689,7 +6692,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		segments: ref Vec[winnow_grammar::Symbol],
+		segments: ref Vec[parsing::Symbol],
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,

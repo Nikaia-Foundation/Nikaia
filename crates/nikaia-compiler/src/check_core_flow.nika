@@ -10,6 +10,7 @@
 // function of its own, so a deep expression's frames stay small.
 
 use std::collections
+use std::parsing
 
 /// A type by its bare name.
 fn check_core_flow_named(name: String) -> Ty {
@@ -483,7 +484,7 @@ fn check_core_flow_unsafe[H: CheckHost](
 fn check_core_flow_select_frame(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	binding: winnow_grammar::Symbol?,
+	binding: parsing::Symbol?,
 	raced: Ty,
 ) -> Vec[CheckLocal] sync {
 	let name = binding ?? return []
@@ -805,7 +806,7 @@ fn check_core_flow_member(
 	members: ref Vec[Ty],
 	pattern: ref MatchPattern,
 ) -> Ty sync {
-	let path: Vec[winnow_grammar::Symbol] = match pattern {
+	let path: Vec[parsing::Symbol] = match pattern {
 		MatchPattern::Path(p, ..) => p.clone(),
 		MatchPattern::Tuple { path, .. } => path.clone(),
 		MatchPattern::Named { path, .. } => path.clone(),
@@ -1175,7 +1176,7 @@ fn check_core_flow_same_literal(left: ref Expr, right: ref Expr) -> bool sync {
 /// The words of a pattern's path.
 fn check_core_flow_path_words(
 	world: ref CheckWorld,
-	path: ref Vec[winnow_grammar::Symbol],
+	path: ref Vec[parsing::Symbol],
 ) -> Vec[String] sync {
 	let mut out: Vec[String] = []
 	for part in path {
@@ -4079,8 +4080,11 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// **What a handler keeps is not the function's** (#725): the walk of
 	// `throws.nika` asks the same of the tree.
 	let swallowed_outer: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
-	if swallowed_outer == null && !throws_handler_passes_on(handler, world.words) {
-		state.flow.swallowed = fatal_named(handler, world.words)
+	if !throws_handler_passes_on(handler, world.words) {
+		// A fatal error either handler names goes no further.
+		let mut named = fatal_named(handler, world.words)
+		named.extend(swallowed_outer?.clone() ?? collections::BTreeSet())
+		state.flow.swallowed = named
 	}
 	let lambda_outer = check_core_flow_lambda_caught(state, true)
 	// **A guard of its own, and the enclosing one set aside** (ADR-308).

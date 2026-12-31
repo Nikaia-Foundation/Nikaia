@@ -13,6 +13,7 @@
 // methods of `CheckState` here, generic over the host.
 
 use std::collections
+use std::parsing
 
 /// How folding an initialiser of literals came out: a value, or the refusal
 /// the build gave, with a grammar's wall already in the checker's own words.
@@ -74,9 +75,9 @@ pub trait CheckHost {
 		func: ref Expr,
 		arity: i64,
 		receiver: bool,
-	) -> (Vec[winnow_grammar::Symbol], Expr) sync
+	) -> (Vec[parsing::Symbol], Expr) sync
 	/// A symbol for a name, in the interner of this file.
-	fn intern(ref self, text: String) -> winnow_grammar::Symbol sync
+	fn intern(ref self, text: String) -> parsing::Symbol sync
 	/// The holes of a literal the emitter reads again, with the names a
 	/// template's `<for>` binds around each.
 	fn literal_holes(ref self, literal: ref Expr) -> Vec[Expr] sync

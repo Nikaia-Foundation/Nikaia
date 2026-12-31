@@ -99,14 +99,14 @@ pub(crate) fn loop_head_name(name: &str, start: i64) -> String { nikaia_std::__n
 pub(crate) fn loop_after_name(name: &str, start: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = start] 21 + nikaia_std::block::room(__nikaia_f0), "{}${}", __nikaia_f0, __nikaia_f1) }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_record(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, cond: &Expr, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>) -> Option<LoopRecord> { loop_record_typed(arena, start, state, facts, ints, &mut *pinned, cond, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone, &mut *appended, &mut |at| { loop_untyped(at) }) }
+pub(crate) fn loop_record(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, cond: &Expr, body: &Block, words: &parsing::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>) -> Option<LoopRecord> { loop_record_typed(arena, start, state, facts, ints, &mut *pinned, cond, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone, &mut *appended, &mut |at| { loop_untyped(at) }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_untyped(at: i64) -> Option<String> { None }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_record_typed(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, cond: &Expr, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut impl ::core::ops::FnMut(i64) -> Option<String>) -> Option<LoopRecord> {
+pub(crate) fn loop_record_typed(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, cond: &Expr, body: &Block, words: &parsing::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut impl ::core::ops::FnMut(i64) -> Option<String>) -> Option<LoopRecord> {
     let condition = claim_term(cond, words, &mut |name| { ints.contains(nikaia_std::index::as_text(&name)) }, &mut *pinned, &mut arena.nodes);
     if condition.is_some() { return loop_record_of(arena, start, state, facts, ints, &mut *pinned, std::convert::identity(condition), std::convert::identity(condition), "", -1, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone, &mut *appended, &mut *typed); }
     let parts = claim_parts(cond, true, words, &mut |name| { ints.contains(nikaia_std::index::as_text(&name)) }, &mut *pinned, &mut arena.nodes);
@@ -116,7 +116,7 @@ pub(crate) fn loop_record_typed(arena: &mut logic::TermArena, start: i64, state:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_record_range(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, counter: &str, low: i64, high: i64, inclusive: bool, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut impl ::core::ops::FnMut(i64) -> Option<String>) -> Option<LoopRecord> {
+pub(crate) fn loop_record_range(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, counter: &str, low: i64, high: i64, inclusive: bool, body: &Block, words: &parsing::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut impl ::core::ops::FnMut(i64) -> Option<String>) -> Option<LoopRecord> {
     let here = arena.var(counter);
     let mut condition = arena.lt(here, high);
     if inclusive { condition = arena.le(here, high); }
@@ -124,10 +124,10 @@ pub(crate) fn loop_record_range(arena: &mut logic::TermArena, start: i64, state:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_record_walked(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>) -> Option<LoopRecord> { loop_record_of(arena, start, state, facts, ints, &mut *pinned, None, None, "", -1, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone, &mut *appended, &mut |at| { loop_untyped(at) }) }
+pub(crate) fn loop_record_walked(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, body: &Block, words: &parsing::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>) -> Option<LoopRecord> { loop_record_of(arena, start, state, facts, ints, &mut *pinned, None, None, "", -1, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone, &mut *appended, &mut |at| { loop_untyped(at) }) }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, condition: Option<i64>, way_out: Option<i64>, counter: &str, low: i64, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut impl ::core::ops::FnMut(i64) -> Option<String>) -> Option<LoopRecord> {
+pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, condition: Option<i64>, way_out: Option<i64>, counter: &str, low: i64, body: &Block, words: &parsing::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut impl ::core::ops::FnMut(i64) -> Option<String>) -> Option<LoopRecord> {
     let mut state = outer.copy_owned();
     if counter != "" { state.push(nikaia_std::block::Text::from(counter.to_string())); }
     let mut before: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
@@ -362,7 +362,7 @@ pub(crate) fn loop_constant_step(arena: &mut logic::TermArena, name: &str, value
     Some(a)
 }
 
-pub(crate) fn loop_read(arena: &mut logic::TermArena, expr: &Expr, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claim: bool) -> Option<i64> {
+pub(crate) fn loop_read(arena: &mut logic::TermArena, expr: &Expr, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext, claim: bool) -> Option<i64> {
     let mut term: Option<i64> = None;
     if claim { term = claim_term(expr, words, &mut |name| { path.values.contains_key(nikaia_std::index::as_text(&name)) || ints.contains(nikaia_std::index::as_text(&name)) && !path.unread.contains(nikaia_std::index::as_text(&name)) }, &mut *pinned, &mut arena.nodes); } else { term = lin_term(expr, words, &mut |name| { path.values.contains_key(nikaia_std::index::as_text(&name)) || ints.contains(nikaia_std::index::as_text(&name)) && !path.unread.contains(nikaia_std::index::as_text(&name)) }, &mut *pinned, &mut arena.nodes); }
     let t = match term { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -370,7 +370,7 @@ pub(crate) fn loop_read(arena: &mut logic::TermArena, expr: &Expr, path: &LoopPa
 }
 
 #[inline(always)]
-pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext) -> Option<i64> {
     match expr {
         Expr::LitBool(b, _) => { let b = *b; Some(arena.int(if b { 1 } else { 0 })) },
         Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.len() == 1 && (words.resolve(method) == "min" || words.resolve(method) == "max") } => {
@@ -392,7 +392,7 @@ pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut L
     }
 }
 
-pub(crate) fn loop_bits(arena: &mut logic::TermArena, expr: &Expr, path: &mut LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, named: &mut Vec<String>) {
+pub(crate) fn loop_bits(arena: &mut logic::TermArena, expr: &Expr, path: &mut LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext, named: &mut Vec<String>) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -450,7 +450,7 @@ pub(crate) fn loop_bits(arena: &mut logic::TermArena, expr: &Expr, path: &mut Lo
 }
 
 #[inline(always)]
-pub(crate) fn loop_cap_top(arena: &mut logic::TermArena, value: &Expr, name: &str, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext) -> Option<(i64, bool)> {
+pub(crate) fn loop_cap_top(arena: &mut logic::TermArena, value: &Expr, name: &str, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext) -> Option<(i64, bool)> {
     let (op, lhs, rhs) = match value {
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (op, lhs, rhs) },
         _ => return None,
@@ -497,12 +497,12 @@ pub(crate) fn loop_capped(arena: &logic::TermArena, name: &str, ends: &[LoopEnd]
     Some((top, strict))
 }
 
-pub(crate) fn loop_constant(arena: &mut logic::TermArena, expr: &Expr, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn loop_constant(arena: &mut logic::TermArena, expr: &Expr, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext) -> Option<i64> {
     let term = match lin_term(expr, words, &mut |name| { false }, &mut *pinned, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
     arena.constant(term)
 }
 
-pub(crate) fn loop_grown(stmt: &Stmt, words: &winnow_grammar::InternerContext, appended: impl ::core::ops::FnOnce(&Expr) -> Option<i64>) -> (String, i64) {
+pub(crate) fn loop_grown(stmt: &Stmt, words: &parsing::InternerContext, appended: impl ::core::ops::FnOnce(&Expr) -> Option<i64>) -> (String, i64) {
     let expr = match stmt {
         Stmt::Expr(e) => e,
         _ => return (String::from(""), 0),
@@ -538,7 +538,7 @@ pub(crate) fn loop_forget(arena: &mut logic::TermArena, path: &mut LoopPath, nam
     path.caps.remove(nikaia_std::index::as_text(&name));
 }
 
-pub(crate) fn loop_changed_inside(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn loop_changed_inside(stmt: &Stmt, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     match stmt {
         Stmt::Let { value, .. } => assigned_in_expr(value, words),
         Stmt::Assign { value, .. } => assigned_in_expr(value, words),
@@ -547,7 +547,7 @@ pub(crate) fn loop_changed_inside(stmt: &Stmt, words: &winnow_grammar::InternerC
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[LoopPath], ends: &mut Vec<LoopEnd>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn ::core::ops::FnMut(&Expr) -> bool, appended: &mut dyn ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut dyn ::core::ops::FnMut(i64) -> Option<String>) -> Option<Vec<LoopPath>> {
+pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[LoopPath], ends: &mut Vec<LoopEnd>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn ::core::ops::FnMut(&Expr) -> bool, appended: &mut dyn ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut dyn ::core::ops::FnMut(i64) -> Option<String>) -> Option<Vec<LoopPath>> {
     let mut live = first.copy_owned();
     for stmt in block.stmts.iter() {
         let mut next: Vec<LoopPath> = vec![];
@@ -656,7 +656,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     if handled { keep = false; } else { for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } } }
                 },
                 Stmt::While { cond, body } => {
-                    let none: Vec<winnow_grammar::Symbol> = vec![];
+                    let none: Vec<parsing::Symbol> = vec![];
                     if loop_inner_while(arena, &stmt.node, cond, false, &none, body, &lengths, &p, &mut next, ends, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone, &mut &mut *appended, &mut &mut *typed) { keep = false; } else {
                         for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } }
                         for name in lengths.iter() { loop_forget(arena, &mut p, name); }
@@ -688,7 +688,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: &Expr, walk: bool, bindings: &[winnow_grammar::Symbol], body: &Block, lengths: &[String], path: &LoopPath, next: &mut Vec<LoopPath>, ends: &mut Vec<LoopEnd>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn ::core::ops::FnMut(&Expr) -> bool, appended: &mut dyn ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut dyn ::core::ops::FnMut(i64) -> Option<String>) -> bool {
+pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: &Expr, walk: bool, bindings: &[parsing::Symbol], body: &Block, lengths: &[String], path: &LoopPath, next: &mut Vec<LoopPath>, ends: &mut Vec<LoopEnd>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn ::core::ops::FnMut(&Expr) -> bool, appended: &mut dyn ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut dyn ::core::ops::FnMut(i64) -> Option<String>) -> bool {
     for name in path.values.keys() { if loop_binds_again(body, name, words) { return false; } }
     for name in state.iter() { if loop_binds_again(body, name, words) { return false; } }
     for b in bindings.iter() {
@@ -749,7 +749,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn loop_inner_facts(arena: &mut logic::TermArena, cond: &Expr, walk: bool, before: &LoopPath, head: &LoopPath, live: &[LoopPath], inner: &[LoopEnd], assigned: &collections::BTreeSet<String>, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+pub(crate) fn loop_inner_facts(arena: &mut logic::TermArena, cond: &Expr, walk: bool, before: &LoopPath, head: &LoopPath, live: &[LoopPath], inner: &[LoopEnd], assigned: &collections::BTreeSet<String>, ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext) -> Vec<i64> {
     let mut facts: Vec<i64> = vec![];
     let mut turns: Vec<LoopPath> = live.copy_owned();
     for end in inner.iter() { if end.kind == "turn" { turns.push(end.path.clone()); } }
@@ -837,7 +837,7 @@ pub(crate) fn loop_exact_step(arena: &logic::TermArena, name: &str, value: i64) 
     }
 }
 
-pub(crate) fn loop_binds_again(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn loop_binds_again(block: &Block, name: &str, words: &parsing::InternerContext) -> bool {
     let mut one: collections::BTreeSet<String> = collections::BTreeSet::new();
     one.insert(nikaia_std::block::Text::from(name.to_string()));
     if prover_binds_anywhere(block, &one, words) { return true; }
@@ -854,7 +854,7 @@ pub(crate) fn loop_binds_again(block: &Block, name: &str, words: &winnow_grammar
     false
 }
 
-pub(crate) fn loop_read_parts(arena: &mut logic::TermArena, cond: &Expr, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, holds: bool) -> Vec<i64> {
+pub(crate) fn loop_read_parts(arena: &mut logic::TermArena, cond: &Expr, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext, holds: bool) -> Vec<i64> {
     let mut cond = cond;
     let mut holds = holds;
     loop {
@@ -886,7 +886,7 @@ pub(crate) fn loop_read_parts(arena: &mut logic::TermArena, cond: &Expr, path: &
     }
 }
 
-pub(crate) fn loop_condition_changes(cond: &Expr, followed: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn loop_condition_changes(cond: &Expr, followed: &collections::BTreeMap<String, i64>, words: &parsing::InternerContext) -> bool {
     let assigned = assigned_in_expr(cond, words);
     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match followed.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| {
@@ -895,7 +895,7 @@ pub(crate) fn loop_condition_changes(cond: &Expr, followed: &collections::BTreeM
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn loop_settled_parts(arena: &mut logic::TermArena, cond: &Expr, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, holds: bool) -> Vec<i64> {
+pub(crate) fn loop_settled_parts(arena: &mut logic::TermArena, cond: &Expr, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext, holds: bool) -> Vec<i64> {
     if !loop_condition_changes(cond, &path.values, words) { return loop_read_parts(arena, cond, path, ints, &mut &mut *pinned, words, holds); }
     match cond {
         Expr::Binary { op, lhs, rhs, .. } => {
@@ -913,7 +913,7 @@ pub(crate) fn loop_settled_parts(arena: &mut logic::TermArena, cond: &Expr, path
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn loop_expr_stmt(arena: &mut logic::TermArena, expr: &Expr, span: &Span, path: &LoopPath, next: &mut Vec<LoopPath>, ends: &mut Vec<LoopEnd>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn ::core::ops::FnMut(&Expr) -> bool, appended: &mut dyn ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut dyn ::core::ops::FnMut(i64) -> Option<String>) -> Option<bool> {
+pub(crate) fn loop_expr_stmt(arena: &mut logic::TermArena, expr: &Expr, span: &Span, path: &LoopPath, next: &mut Vec<LoopPath>, ends: &mut Vec<LoopEnd>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &parsing::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn ::core::ops::FnMut(&Expr) -> bool, appended: &mut dyn ::core::ops::FnMut(&Expr) -> Option<i64>, typed: &mut dyn ::core::ops::FnMut(i64) -> Option<String>) -> Option<bool> {
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
@@ -1629,14 +1629,14 @@ pub(crate) fn loop_atoms(arena: &mut logic::TermArena, c: i64, negated: bool, ou
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn loop_whole_let(ty: Option<&Type>, value: &Expr, inferred: Option<&str>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn loop_whole_let(ty: Option<&Type>, value: &Expr, inferred: Option<&str>, words: &parsing::InternerContext) -> bool {
     let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return loop_whole_value(value, words) || is_whole_number(nikaia_std::index::or(inferred, || "")) };
     declared.generics.is_empty() && is_whole_number(words.resolve(declared.name))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn loop_unsigned_let(ty: Option<&Type>, value: &Expr, inferred: Option<&str>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn loop_unsigned_let(ty: Option<&Type>, value: &Expr, inferred: Option<&str>, words: &parsing::InternerContext) -> bool {
     let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return match value {
         Expr::Cast { ty, .. } => ty.generics.is_empty() && is_unsigned(words.resolve(ty.name)),
         _ => is_unsigned(nikaia_std::index::or(inferred, || "")),
@@ -1646,7 +1646,7 @@ pub(crate) fn loop_unsigned_let(ty: Option<&Type>, value: &Expr, inferred: Optio
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn loop_whole_value(value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn loop_whole_value(value: &Expr, words: &parsing::InternerContext) -> bool {
     match value {
         Expr::Cast { ty, .. } => ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)),
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (*op == BinaryOp::Add || *op == BinaryOp::Sub || *op == BinaryOp::Mul) && (loop_whole_value(lhs, words) || loop_whole_value(rhs, words)) },

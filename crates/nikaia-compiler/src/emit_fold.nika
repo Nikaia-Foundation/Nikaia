@@ -6,8 +6,10 @@
 // merge. An expression, a statement and the owner's type are written by the
 // host.
 
+use std::parsing
+
 /// Whether `expr` is the variable `root`.
-fn emit_is_variable(expr: ref Expr, root: winnow_grammar::Symbol) -> bool {
+fn emit_is_variable(expr: ref Expr, root: parsing::Symbol) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => name == root,
 		else => false,
@@ -16,7 +18,7 @@ fn emit_is_variable(expr: ref Expr, root: winnow_grammar::Symbol) -> bool {
 
 /// Whether `target` is a field or an element of the name `root`, at any
 /// depth: `acc.lines`, `acc.rows[i].n`. The name itself is not a part.
-fn emit_a_part_of(target: ref Expr, root: winnow_grammar::Symbol) -> bool {
+fn emit_a_part_of(target: ref Expr, root: parsing::Symbol) -> bool {
 	return match target {
 		Expr::Field { base, .. } => emit_is_variable(base, root) || emit_a_part_of(base, root),
 		Expr::Index { base, .. } => emit_is_variable(base, root) || emit_a_part_of(base, root),

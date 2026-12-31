@@ -296,7 +296,7 @@ pub struct EmitScope {
     pub caught_held: bool,
     pub caught_name: String,
     pub bound: String,
-    pub changed: Vec<winnow_grammar::Symbol>,
+    pub changed: Vec<parsing::Symbol>,
     pub tasks_channel: String,
     pub tasks_function: String,
     pub either_rule: bool,
