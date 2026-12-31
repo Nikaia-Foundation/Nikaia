@@ -455,7 +455,11 @@ pub mod runtime {
     clippy::let_unit_value,
     // A code parameter handed on is lent again, `&mut &*merge` (`rt.nika`'s
     // parallel repetition); the runtime above allows it too.
-    clippy::needless_borrows_for_generic_args
+    clippy::needless_borrows_for_generic_args,
+    // A type is lowered with the methods its source has (`texts.nika`'s `len`),
+    // and an arm's value nobody takes stays a statement (`reader.nika`'s tests).
+    clippy::len_without_is_empty,
+    path_statements
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");

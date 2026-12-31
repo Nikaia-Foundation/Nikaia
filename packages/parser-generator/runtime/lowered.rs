@@ -268,7 +268,7 @@ pub mod interner_trait {
 }
 pub mod reader {
     #[allow(unused_imports)]
-    pub use super::{Holes, NoDrops, Drops};
+    pub use super::{Holes, NoDrops, Drops, Source, Skipped, Buf, Reading, Buffer, Shelved, fold_reader, text_block};
 }
 pub mod rt {
     #[allow(unused_imports)]
@@ -346,4 +346,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "1b180c4e6854f21bb4a82f743db0bed8b290e6026af331c5aa741ab591752c2a";
+pub const LOWERED_DIGEST: &str = "8aa01dbcda4f7dbdc0105863ed2bf87856571f1fd784255e12650432b5a15684";
