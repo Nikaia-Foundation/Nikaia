@@ -1,0 +1,137 @@
+// #6349: a file in which every variable of a known formula was replaced by a
+// function of two new ones holds, per clause of the formula, one clause for
+// each way its pairs can make it false. The two variables of a pair are then
+// always together, `sv_twin.nika` reads the function their clauses say, and
+// the branch `twins` replaces each pair by one variable before the search.
+// The proof log defines that variable and derives each clause over it, so a
+// refutation is checked against the file as given: `unsat` is printed only
+// where the checker accepts the log, replayed beside the search and, with
+// `keep=0`, whole at the end. `sat` is printed only where the model, extended
+// over the pairs, holds every clause as given.
+use logic
+
+// The ordering principle on `n` elements, variable `(i, j)` saying that `i`
+// is before `j`: no two are before each other, one of two is before the
+// other, before is transitive, and each has one before it (`least`: the
+// file without those last clauses has a model, any order).
+fn ordering(n: i64, least: bool) -> Vec[Vec[i64]] {
+	let mut out: Vec[Vec[i64]] = []
+	for i in 0..<n {
+		for j in 0..<n {
+			if i < j {
+				out.push([-(i * n + j + 1), -(j * n + i + 1)])
+				out.push([i * n + j + 1, j * n + i + 1])
+			}
+			for k in 0..<n {
+				if i != j && j != k && i != k {
+					out.push([-(i * n + j + 1), -(j * n + k + 1), i * n + k + 1])
+				}
+			}
+		}
+	}
+	if least {
+		for j in 0..<n {
+			let mut clause: Vec[i64] = []
+			for i in 0..<n {
+				if i != j {
+					clause.push(i * n + j + 1)
+				}
+			}
+			out.push(clause)
+		}
+	}
+	return out
+}
+
+// `pigeons` pigeons in `holes` holes: each in one, no two in the same.
+fn pigeons(pigeons: i64, holes: i64) -> Vec[Vec[i64]] {
+	let mut out: Vec[Vec[i64]] = []
+	for p in 0..<pigeons {
+		let mut clause: Vec[i64] = []
+		for h in 0..<holes {
+			clause.push(p * holes + h + 1)
+		}
+		out.push(clause)
+	}
+	for h in 0..<holes {
+		for p in 0..<pigeons {
+			for q in 0..<p {
+				out.push([-(p * holes + h + 1), -(q * holes + h + 1)])
+			}
+		}
+	}
+	return out
+}
+
+// The signs of the pair `2v - 1`, `2v` in the clauses that say the literal
+// `lit` of `v`, where `v` is the function `kind` of the two: each a clause
+// false under one assignment that makes the literal false. `mixed` writes a
+// positive literal as an OR and a negative one as the negation of an XOR,
+// which is no function.
+fn forms(lit: i64, kind: String) -> Vec[Vec[i64]] {
+	let v = if lit > 0 { lit } else { -lit }
+	let a = 2 * v - 1
+	let b = 2 * v
+	if kind == "xor" || (kind == "mixed" && lit < 0) {
+		return if lit > 0 { [[a, b], [-a, -b]] } else { [[a, -b], [-a, b]] }
+	}
+	return if lit > 0 { [[a, b]] } else { [[-a, b], [a, -b], [-a, -b]] }
+}
+
+// `base` with every variable replaced by the function `kind` of two.
+fn replaced(base: Vec[Vec[i64]], vars: i64, kind: String) -> String {
+	let mut lines: Vec[String] = []
+	for clause in base {
+		let mut written: Vec[Vec[i64]] = [[]]
+		for lit in clause {
+			let mut next: Vec[Vec[i64]] = []
+			for head in written {
+				for form in forms(lit, kind) {
+					let mut both = head.clone()
+					both.extend(form)
+					next.push(both)
+				}
+			}
+			written = next
+		}
+		for one in written {
+			let mut words: Vec[String] = []
+			for l in one {
+				words.push(f"{l}")
+			}
+			lines.push(words.join(" ") + " 0")
+		}
+	}
+	return f"p cnf {2 * vars} {lines.len()}\n" + lines.join("\n") + "\n"
+}
+
+// The answer, and the stats line from the branch on.
+fn show(name: String, source: String, settings: String) throws {
+	let line = logic::sv_line_stats(source, "xor:" + settings, true)
+	println(f"{name}, {settings}: {line.lines().next() ?? ""}")
+	let at = line.find("branch: ") ?? return
+	println(f"  {line.after(at.start)}")
+}
+
+fn main() throws {
+	for kind in ["xor", "or"] {
+		let order = replaced(ordering(5, true), 25, kind)
+		show(f"ordering principle, {kind}", order, "budget=100000")
+		show(f"ordering principle, {kind}", order, "budget=100000,keep=0")
+		let holes = replaced(pigeons(5, 4), 20, kind)
+		show(f"pigeonhole, {kind}", holes, "budget=100000")
+		// A model of the order without a least element, and of as many holes as
+		// pigeons, checked against the clauses as given.
+		show(f"an order, {kind}", replaced(ordering(5, false), 25, kind), "budget=100000")
+		show(f"pigeons with a hole each, {kind}", replaced(pigeons(4, 4), 16, kind), "budget=100000")
+	}
+	// Without the rewriting the branch is another, and the answer the same.
+	let order = replaced(ordering(5, true), 25, "xor")
+	show("ordering principle, xor", order, "budget=100000,twin=0")
+	// The rewriting in a branch that does not have it: it reads what it can.
+	show("ordering principle, xor", order, "budget=100000,branch=general,general.twin=1")
+	// Twins whose clauses say an OR here and an XOR there are left as they are.
+	let none = replaced(pigeons(4, 3), 12, "mixed")
+	show("pigeonhole, no function", none, "budget=100000")
+	show("pigeonhole, no function", none, "budget=100000,twin=1")
+}

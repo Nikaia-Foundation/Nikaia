@@ -1,0 +1,28 @@
+ordering principle, xor, budget=100000: unsat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after
+ordering principle, xor, budget=100000,keep=0: unsat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after
+pigeonhole, xor, budget=100000: unsat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 240 clauses before, 45 after
+an order, xor, budget=100000: sat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 560 clauses before, 80 after
+pigeons with a hole each, xor, budget=100000: sat
+  branch: twins (32 of 32 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 16 of 16 pairs read (16 XOR, 0 OR, 0 AND, 0 OR with one negated), 160 clauses before, 28 after
+ordering principle, or, budget=100000: unsat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 645 clauses before, 85 after
+ordering principle, or, budget=100000,keep=0: unsat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 645 clauses before, 85 after
+pigeonhole, or, budget=100000: unsat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 365 clauses before, 45 after
+an order, or, budget=100000: sat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 640 clauses before, 80 after
+pigeons with a hole each, or, budget=100000: sat
+  branch: twins (32 of 32 variables in pairs read as a function of two, at least 90 %); settings of the branch: twin=1; twins: 16 of 16 pairs read (0 XOR, 16 OR, 0 AND, 0 OR with one negated), 220 clauses before, 28 after
+ordering principle, xor, budget=100000,twin=0: unsat
+  branch: twins (40 of 40 variables in pairs read as a function of two, at least 90 %)
+ordering principle, xor, budget=100000,branch=general,general.twin=1: unsat
+  branch: general (forced; the profile's is twins (40 of 40 variables in pairs read as a function of two, at least 90 %)); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after
+pigeonhole, no function, budget=100000: sat
+  branch: general (0 of 76 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 4 to 6 literals)
+pigeonhole, no function, budget=100000,twin=1: sat
+  branch: general (0 of 76 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 4 to 6 literals); twins: 0 of 12 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 76 clauses before, 76 after
