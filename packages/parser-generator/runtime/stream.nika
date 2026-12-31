@@ -360,7 +360,7 @@ impl Origin {
 	/// moved to the window's, and what earlier steps recorded taken out of it,
 	/// since it is in the stream's positions. Gives where the step's recoveries
 	/// begin.
-	fn begin[S](self, mut cx: ParseContext[S], rules: Vec[String], pass: Pass) -> i64 sync {
+	fn begin[S](self, mut cx: ParseContext[S], rules: Vec[ref String], pass: Pass) -> i64 sync {
 		cx.touched = false
 		cx.trivia_memo = (0, i64::MAX, i64::MAX)
 		cx.last_trivia = (i64::MAX, i64::MAX)
@@ -544,7 +544,7 @@ impl Recoveries {
 fn failed_step[S](
 	keep fail: Fail,
 	item: i64?,
-	rules: Vec[String],
+	rules: Vec[ref String],
 	mut cx: ParseContext[S],
 ) -> Fail sync {
 	return match fail {
@@ -570,7 +570,7 @@ fn failed_step[S](
 }
 
 /// `e` inside `rules`, the outermost first.
-fn in_rules(keep e: ParseError, rules: Vec[String]) -> ParseError sync {
+fn in_rules(keep e: ParseError, rules: Vec[ref String]) -> ParseError sync {
 	let mut said = e
 	for rule in rules.iter().rev() {
 		said.push_rule(rule)
@@ -647,6 +647,16 @@ enum Replay {
 	Chunk(i64),
 	/// The end of a fold.
 	Fold(Ended),
+}
+
+/// `rules` as texts of their own, for a step that is put off: the caller lends
+/// the names, the most a parse needs of them.
+fn owned_rules(rules: Vec[ref String]) -> Vec[String] sync {
+	let mut owned: Vec[String] = []
+	for rule in rules {
+		owned.push(rule.clone())
+	}
+	return owned
 }
 
 /// **What a step that matched would have recorded, not recorded yet.** The parse

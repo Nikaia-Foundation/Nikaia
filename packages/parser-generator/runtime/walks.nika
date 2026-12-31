@@ -607,7 +607,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	fn attempt[T](
 		mut self,
 		start: i64,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		pass: Pass,
 		item: i64?,
 		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[T],
@@ -627,7 +627,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	fn again[T](
 		mut self,
 		start: i64,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		pass: Pass,
 		item: i64?,
 		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[T],
@@ -658,7 +658,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	}
 
 	/// Readies the window and the context for a step.
-	fn begin(mut self, start: i64, origin: Origin, rules: Vec[String], pass: Pass) -> i64 sync {
+	fn begin(mut self, start: i64, origin: Origin, rules: Vec[ref String], pass: Pass) -> i64 sync {
 		self.ready(start)
 		let places = self.shape.places
 		let place = if places { self.buf.place(start) } else { null }
@@ -683,7 +683,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	}
 
 	/// A step's failure, with its rules and what the context knows.
-	fn told[T](mut self, keep went: Went[T], item: i64?, rules: Vec[String]) -> Went[T] sync {
+	fn told[T](mut self, keep went: Went[T], item: i64?, rules: Vec[ref String]) -> Went[T] sync {
 		let at = went.at
 		let touched = went.touched
 		return match went.gave {
@@ -724,7 +724,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	/// the fast pass runs again for its error.
 	fn run[T](
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[T],
 		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
 		held: fn() -> X,
@@ -823,14 +823,14 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 
 	/// Holds a taken step back until an error asks what it tried, where that may
 	/// reach the error.
-	fn defer_chunk(mut self, rules: Vec[String], keep run: X, keep state: S?, taken: i64) sync {
+	fn defer_chunk(mut self, rules: Vec[ref String], keep run: X, keep state: S?, taken: i64) sync {
 		let left = self.with_cx(fn(mut cx) { cx.reach })
 		let end = self.pos.saturating_add(taken)
 		let reach = chunk_reach(self.shape.track, left, self.visible, end, self.shape.k) ?? return
 		let now = state ?? self.state()
 		self.trail.pending.push(Pending {
 			run: run,
-			rules: rules.clone(),
+			rules: owned_rules(rules),
 			state: now,
 			what: Replay::Chunk(self.pos),
 			reach: reach,
@@ -838,12 +838,12 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	}
 
 	/// The same for a fold that ended: its last items, and the one that was none.
-	fn defer_ended(mut self, rules: Vec[String], keep run: X, n: i64, reach: i64?) sync {
+	fn defer_ended(mut self, rules: Vec[ref String], keep run: X, n: i64, reach: i64?) sync {
 		let ended = self.trail.ended(self.pos, n)
 		let now = self.state()
 		self.trail.pending.push(Pending {
 			run: run,
-			rules: rules.clone(),
+			rules: owned_rules(rules),
 			state: now,
 			what: Replay::Fold(ended),
 			reach: (reach ?? self.pos).max(self.pos),
@@ -853,7 +853,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	/// Runs a taken step again for what it records.
 	fn record_chunk[T](
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[T],
 		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
 		keep state: S?,
@@ -894,11 +894,12 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 		let pass = Pass { diagnose: true, last: last, replay: true }
 		for held in pending {
 			self.set_state(held.state.clone())
+			let names: Vec[ref String] = held.rules.iter().collect()
 			match held.what {
 				Replay::Chunk(start) => {
 					let furthest = self.noted.furthest?.clone()
 					let depth = self.noted.cut_depth()
-					let went = self.again(start, held.rules, pass, null, fn(mut core, start, pass, n) {
+					let went = self.again(start, names, pass, null, fn(mut core, start, pass, n) {
 						rerun(core, held.run, start, pass, n)
 					})
 					if went.touched && !last {
@@ -907,7 +908,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 				}
 				Replay::Fold(ended) => {
 					for (start, n) in items_in(ended) {
-						let _ = self.again(start, held.rules, pass, n, fn(mut core, start, pass, n) {
+						let _ = self.again(start, names, pass, n, fn(mut core, start, pass, n) {
 							rerun(core, held.run, start, pass, n)
 						})
 					}
@@ -952,7 +953,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	/// on where it stopped.
 	fn items(
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		act: fn(mut core: Core[C, S, R, B, X], act: Act, pass: Pass, n: i64) -> Did,
 		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
 		held: fn() -> X,
@@ -965,7 +966,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	/// `items`, counting on from `taken`.
 	fn items_on(
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		act: fn(mut core: Core[C, S, R, B, X], act: Act, pass: Pass, n: i64) -> Did,
 		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
 		held: fn() -> X,
@@ -1030,7 +1031,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	}
 
 	/// `begin` for a window of items: a place is found only where an item asks.
-	fn begin_items(mut self, origin: Origin, rules: Vec[String], pass: Pass) -> i64 sync {
+	fn begin_items(mut self, origin: Origin, rules: Vec[ref String], pass: Pass) -> i64 sync {
 		self.ready(self.pos)
 		let places = self.shape.places
 		let mut place: Place? = null
@@ -1180,7 +1181,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	}
 
 	/// The error of an item that failed on a diagnosing pass.
-	fn item_failed(self, keep e: ParseError?, n: i64, rules: Vec[String]) -> ParseError sync {
+	fn item_failed(self, keep e: ParseError?, n: i64, rules: Vec[ref String]) -> ParseError sync {
 		let failed = e ?? return ParseError::undiagnosed()
 		let there = self.origin_at(self.pos).moved(in_rules(failed.item(n), rules))
 		return match self.noted.furthest {
@@ -1193,7 +1194,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
 	/// reaches it.
 	fn replay_prev(
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[bool],
 		n: i64,
 		last: bool,
@@ -1669,7 +1670,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] TextStream[C, S, R, B] {
 	/// that is kept for a later error.
 	pub fn chunk[T](
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		step: fn(mut input: ParseInputOf[C], pass: Pass) -> T throws,
 		again: fn() -> TextStep[C],
 	) -> T sync(step, again) throws {
@@ -1691,7 +1692,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] TextStream[C, S, R, B] {
 	/// the parse with `Fail::Stop`.
 	pub fn chunk_each[T](
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		step: fn(mut input: ParseInputOf[C], pass: Pass, shelf: B.Shelf, mut probe: Probe[R]) -> T throws,
 		again: fn() -> TextStep[C],
 	) -> T? sync(step, again) throws {
@@ -1713,7 +1714,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] TextStream[C, S, R, B] {
 	/// taken.
 	pub fn items(
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		item: fn(mut input: ParseInputOf[C], pass: Pass, n: i64) -> bool throws,
 		again: fn() -> TextStep[C],
 	) -> i64 sync(item, again) throws {
@@ -1727,7 +1728,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] TextStream[C, S, R, B] {
 	/// To end the parse it throws `Fail::Stop`.
 	pub fn items_each(
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		item: fn(mut input: ParseInputOf[C], pass: Pass, n: i64, shelf: B.Shelf) -> bool throws,
 		again: fn() -> TextStep[C],
 	) -> i64 sync(item, again) throws {
@@ -1856,7 +1857,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] ByteStream[C, S, R, B] {
 	/// that is kept for a later error.
 	pub fn chunk[T](
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		step: fn(mut input: ParseBytesOf[C], pass: Pass) -> T throws,
 		again: fn() -> ByteStep[C],
 	) -> T sync(step, again) throws {
@@ -1878,7 +1879,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] ByteStream[C, S, R, B] {
 	/// the parse with `Fail::Stop`.
 	pub fn chunk_each[T](
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		step: fn(mut input: ParseBytesOf[C], pass: Pass, shelf: B.Shelf, mut probe: Probe[R]) -> T throws,
 		again: fn() -> ByteStep[C],
 	) -> T? sync(step, again) throws {
@@ -1900,7 +1901,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] ByteStream[C, S, R, B] {
 	/// taken.
 	pub fn items(
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		item: fn(mut input: ParseBytesOf[C], pass: Pass, n: i64) -> bool throws,
 		again: fn() -> ByteStep[C],
 	) -> i64 sync(item, again) throws {
@@ -1914,7 +1915,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] ByteStream[C, S, R, B] {
 	/// To end the parse it throws `Fail::Stop`.
 	pub fn items_each(
 		mut self,
-		rules: Vec[String],
+		rules: Vec[ref String],
 		item: fn(mut input: ParseBytesOf[C], pass: Pass, n: i64, shelf: B.Shelf) -> bool throws,
 		again: fn() -> ByteStep[C],
 	) -> i64 sync(item, again) throws {

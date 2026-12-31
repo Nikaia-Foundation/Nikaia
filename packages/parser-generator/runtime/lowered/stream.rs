@@ -307,14 +307,19 @@ impl Origin {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn begin<S>(&self, cx: &mut ParseContext<S>, rules: &[String], pass: &Pass) -> i64 {
+    pub(crate) fn begin<S>(&self, cx: &mut ParseContext<S>, rules: &[&str], pass: &Pass) -> i64 {
         cx.touched = false;
         cx.trivia_memo = (0, i64::MAX, i64::MAX);
         cx.last_trivia = (i64::MAX, i64::MAX);
         cx.furthest = None;
         cx.origin = self.at;
         cx.rules.clear();
-        if pass.diagnose { for rule in rules.iter() { cx.rules.push(nikaia_std::block::Text::from(rule.to_string())); } }
+        if pass.diagnose {
+            for rule in rules.iter() {
+                let rule = *rule;
+                cx.rules.push(nikaia_std::block::Text::from(rule.to_string()));
+            }
+        }
         cx.recovered.len() as i64
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -469,7 +474,7 @@ impl Recoveries {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn failed_step<S>(fail: Fail, item: Option<i64>, rules: &[String], cx: &mut ParseContext<S>) -> Fail {
+pub(crate) fn failed_step<S>(fail: Fail, item: Option<i64>, rules: &[&str], cx: &mut ParseContext<S>) -> Fail {
     match fail {
         Fail::Stop => Fail::Stop,
         Fail::Cut(e) => Fail::Cut(match e {
@@ -494,7 +499,7 @@ pub(crate) fn failed_step<S>(fail: Fail, item: Option<i64>, rules: &[String], cx
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn in_rules(e: ParseError, rules: &[String]) -> ParseError {
+pub(crate) fn in_rules(e: ParseError, rules: &[&str]) -> ParseError {
     let mut said = e;
     for rule in rules.iter().rev() { said.push_rule(rule); }
     said
@@ -577,6 +582,17 @@ impl nikaia_std::block::DeepSize for Replay {
     fn heap(&self) -> usize {
         match self { Self::Chunk(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Fold(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn owned_rules(rules: &[&str]) -> Vec<String> {
+    let mut owned: Vec<String> = vec![];
+    owned.reserve(rules.iter().size_hint().0); for rule in rules.iter() {
+        let rule = *rule;
+        owned.push(nikaia_std::block::Text::from(rule.to_string()));
+    }
+    owned
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1196,14 +1212,14 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
     cx.furthest = Some(wants(1, "x"));
     cx.rules.push(String::from("old"));
     let quiet = Pass { diagnose: false, last: false, replay: false };
-    match ((Origin::new(40).begin(&mut cx, &vec![String::from("line")], &quiet)), ) { (__nikaia_left, ) => if !(__nikaia_left == 0) { nikaia_std::abort::assertion_failed("assert(Origin(40).begin(cx, [\"line\"], quiet) == 0)", None, &[("Origin(40).begin(cx, [\"line\"], quiet)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match ((Origin::new(40).begin(&mut cx, &vec!["line"], &quiet)), ) { (__nikaia_left, ) => if !(__nikaia_left == 0) { nikaia_std::abort::assertion_failed("assert(Origin(40).begin(cx, [\"line\"], quiet) == 0)", None, &[("Origin(40).begin(cx, [\"line\"], quiet)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     if !(!cx.touched) { nikaia_std::abort::assertion_failed("assert(!cx.touched)", None, &[]) };
     match (&((i64::MAX, i64::MAX)), ) { (__nikaia_right, ) => if !(cx.last_trivia == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx.last_trivia == (i64::MAX, i64::MAX))", None, &[("cx.last_trivia", (&&nikaia_std::abort::Operand(&(cx.last_trivia))).shown()), ("(i64::MAX, i64::MAX)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     if !(cx.furthest.is_none()) { nikaia_std::abort::assertion_failed("assert(cx.furthest == null)", None, &[("cx.furthest", (&&nikaia_std::abort::Operand(&(cx.furthest))).shown()), ]) };
     if !(cx.origin == 40) { nikaia_std::abort::assertion_failed("assert(cx.origin == 40)", None, &[("cx.origin", (&&nikaia_std::abort::Operand(&(cx.origin))).shown()), ]) };
     if !(cx.rules.is_empty()) { nikaia_std::abort::assertion_failed("assert(cx.rules.is_empty())", None, &[]) };
     let told = Pass { diagnose: true, last: false, replay: false };
-    let first = Origin::new(41).begin(&mut cx, &vec![String::from("file"), String::from("line")], &told);
+    let first = Origin::new(41).begin(&mut cx, &vec!["file", "line"], &told);
     if !(first == 0) { nikaia_std::abort::assertion_failed("assert(first == 0)", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
     match (&(nikaia_std::block::Text::from(cx.rules.join(" "))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "file line") { nikaia_std::abort::assertion_failed("assert(cx.rules.join(\" \") == \"file line\")", None, &[("cx.rules.join(\" \")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
@@ -1245,7 +1261,7 @@ pub(crate) fn path_of(e: Option<&ParseError>) -> String {
 
 pub(crate) fn failed_seen(fail: Fail, item: Option<i64>) -> String {
     let mut cx = ParseContext::new(0);
-    let left = failed_step(fail, item, &vec![String::from("file"), String::from("line")], &mut cx);
+    let left = failed_step(fail, item, &vec!["file", "line"], &mut cx);
     let how = match left {
         Fail::Stop => nikaia_std::block::Text::from("stop"),
         Fail::Cut(ref e) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path_of((e).as_ref())] 4 + nikaia_std::block::room(__nikaia_f0), "cut {}", __nikaia_f0),
@@ -1296,7 +1312,7 @@ pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::E
     cx.recovered.push(wants(1, "before"));
     let origin = Origin { at: 10, hole: (4, 100) };
     let quiet = Pass { diagnose: true, last: false, replay: false };
-    let recovered = origin.begin(&mut cx, &vec![String::from("line")], &quiet);
+    let recovered = origin.begin(&mut cx, &vec!["line"], &quiet);
     origin.begin_drops(&mut cx);
     match ((cx.pos(4)), ) { (__nikaia_left, ) => if !(__nikaia_left == 114) { nikaia_std::abort::assertion_failed("assert(cx.pos(4) == 114)", None, &[("cx.pos(4)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     cx.furthest = Some(wants(2, "x"));
