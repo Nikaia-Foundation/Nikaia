@@ -2114,6 +2114,17 @@ mod emit_locals_lowered {
 pub use emit_locals_lowered::*;
 
 #[allow(unsafe_code)]
+mod emit_match_texts_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/emit_match_texts.rs");
+}
+#[allow(unused_imports)]
+pub use emit_match_texts_lowered::*;
+
+#[allow(unsafe_code)]
 mod emit_misc_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3555,6 +3566,17 @@ mod rows_types_lowered {
 pub use rows_types_lowered::*;
 
 #[allow(unsafe_code)]
+mod rows_types_ops_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rows_types_ops.rs");
+}
+#[allow(unused_imports)]
+pub use rows_types_ops_lowered::*;
+
+#[allow(unsafe_code)]
 mod rust_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4516,6 +4538,7 @@ pub mod emit_locals {
     #[allow(unused_imports)]
     pub use super::{nonnegative_locals, nonnegative_rebound, handed_mut};
 }
+pub mod emit_match_texts {}
 pub mod emit_misc {
     #[allow(unused_imports)]
     pub use super::{is_reserved};
@@ -5004,6 +5027,10 @@ pub mod rows_types {
     #[allow(unused_imports)]
     pub use super::{TypedShape, TypedValue, TypedThings, TypeFault, TypeRefused, TypedBody, TypesTable, types_table, rows_type, types_name};
 }
+pub mod rows_types_ops {
+    #[allow(unused_imports)]
+    pub use super::{TypedOperator, OperatorFault};
+}
 pub mod rust {
     #[allow(unused_imports)]
     pub use super::{Part, Fun, Rec, Group, RustItem, Found, Called, Rust, file};
@@ -5226,6 +5253,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(rows_report_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_run_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_types_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rows_types_ops_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(specbook_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5281,4 +5309,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "38cef780610cfd3cbaa09e37259bf3b3d1e4a56a96c45e3fb862664c6101f217";
+pub const LOWERED_DIGEST: &str = "8557e5762f17b946241446eaf8558fb7472ee03507f70f1788ed76c59a354a61";
