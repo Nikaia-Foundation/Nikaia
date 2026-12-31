@@ -1,0 +1,282 @@
+// crates/nikaia-compiler/src/owner_parts.nika
+//
+// **What is left of a value that gave parts away** (ADR-body-steps-v1 D3), for
+// the checker (`owner_check.nika`). The fields come from the declarations and
+// never from the pass that filled the cells, so a part it forgot is missed
+// here. Of an enum only an arm knows which variant it holds, by the test of its
+// pattern. A part that it moved out keeps that variant in its path, so behind
+// the arms what is left can still be named.
+
+use std::collections
+
+/// The types a body needs, by numbers of its own. What is not here is not
+/// known, and then nothing is said of what is left.
+pub struct OwnerTypes {
+	/// The type of a place; that of a value no name has by its `-1 - row`.
+	pub places: collections::BTreeMap[i64, i64],
+	pub types: collections::BTreeMap[i64, OwnerType],
+}
+
+/// What the declaration of a type says.
+pub struct OwnerType {
+	/// Each field by the number of its name, and its type.
+	pub fields: Vec[(i64, i64)],
+	/// Of an enum: what it may be.
+	pub variants: Vec[OwnerVariant],
+	/// Whether a value of it has something that has to end.
+	pub owns: bool,
+	/// Whether it cleans up after itself, so that no part may leave it.
+	pub cleans: bool,
+}
+
+/// A variant of an enum.
+pub struct OwnerVariant {
+	/// The callee of the test for it.
+	pub callee: i64,
+	/// Its full path, as an entry of *ends here* names it.
+	pub name: i64,
+	pub fields: Vec[(i64, i64)],
+}
+
+/// A part of a value, and whether it is only perhaps gone, or perhaps there.
+struct OwnerGone {
+	path: Vec[i64],
+	perhaps: bool,
+}
+
+/// What an arm knows of a part: which variants it may be. Its path has no step
+/// into a variant.
+struct OwnerNote {
+	path: Vec[i64],
+	variants: Vec[i64],
+}
+
+/// **A step into a variant**: what follows is there only where the value is that
+/// one. A field's step is its number, and `-1` is an element; a variant's is its
+/// name's number with the sign bit set, far below both.
+fn owner_variant(name: i64) -> i64 {
+	return i64::MIN ^ name
+}
+
+/// The same path without the steps into a variant, as a view names a part.
+fn owner_plain(path: ref Vec[i64]) -> Vec[i64] {
+	return path.iter().filter(fn(step) { step >= -1 }).cloned().collect()
+}
+
+/// The part at `path`, with the variants it stands in where an arm said them:
+/// one path for each that it may be.
+fn owner_ways(value: ref OwnerValue, path: ref Vec[i64]) -> Vec[Vec[i64]] {
+	let mut ways: Vec[Vec[i64]] = [[]]
+	let mut at: Vec[i64] = []
+	for step in path {
+		let variants = owner_noted(value, at)
+		let mut next: Vec[Vec[i64]] = []
+		for way in ways {
+			for variant in variants?.clone() ?? [step] {
+				let mut longer = way.clone()
+				if variants != null { longer.push(owner_variant(variant)) }
+				longer.push(step)
+				next.push(longer)
+			}
+		}
+		ways = next
+		at.push(step)
+	}
+	return ways
+}
+
+/// Whether `path` leads into a variant that the value is known not to be.
+fn owner_denied(value: ref OwnerValue, path: ref Vec[i64]) -> bool {
+	let mut at: Vec[i64] = []
+	for step in path {
+		if step >= -1 {
+			at.push(step)
+			continue
+		}
+		let known = owner_noted(value, at) ?? continue
+		if !known.iter().any(fn(variant) { owner_variant(variant) == step }) { return true }
+	}
+	return false
+}
+
+/// The parts of `value` that still have to end, or `null` where its type does
+/// not say. A value that gave nothing away is one part, the whole.
+fn owner_left(types: ref OwnerTypes, value: ref OwnerValue) -> Vec[OwnerGone]? {
+	if value.there == OwnerThere::Gone { return [] }
+	return owner_left_at(types, value, [], value.there == OwnerThere::Perhaps)
+}
+
+/// The same for the part at `path`. Of an enum that gave a part away each
+/// variant is listed that has something to end: with *perhaps*, unless an arm
+/// says that it is the one.
+fn owner_left_at(
+	types: ref OwnerTypes,
+	value: ref OwnerValue,
+	path: ref Vec[i64],
+	perhaps: bool,
+) -> Vec[OwnerGone]? {
+	let perhaps = owner_still(value, path, perhaps) ?? return []
+	let whole = OwnerGone { path: path.clone(), perhaps: perhaps }
+	if path.is_empty() && value.parts_gone.is_empty() { return [whole] }
+	let of = owner_type_at(types, value, path) ?? return null
+	if !owner_beneath(value, path) { return if of.owns { [whole] } else { [] } }
+	if of.cleans { return null }
+	if of.variants.is_empty() { return owner_left_in(types, value, path, of.fields, perhaps) }
+	// A part is gone of which no arm said the variant.
+	let unsaid = value.parts_gone.iter().any(fn(gone) {
+		owner_inside(gone.path, path) && (gone.path.get(path.len()) ?? -1) >= -1
+	})
+	if unsaid { return null }
+	let known = owner_noted(value, owner_plain(path))
+	let mut left: Vec[OwnerGone] = []
+	for variant in of.variants {
+		if !(known?.contains(variant.name) ?? true) { continue }
+		let mut inside = path.clone()
+		inside.push(owner_variant(variant.name))
+		let sure = (known?.len() ?? 0) == 1
+		let perhaps = owner_still(value, inside, perhaps || !sure) ?? continue
+		if owner_beneath(value, inside) {
+			left.extend(owner_left_in(types, value, inside, variant.fields, perhaps) ?? return null)
+			continue
+		}
+		for (_, field) in variant.fields {
+			let of = types.types.get(field) ?? return null
+			if !of.owns { continue }
+			left.push(OwnerGone { path: inside.clone(), perhaps: perhaps })
+			break
+		}
+	}
+	return left
+}
+
+/// What is left in the `fields` of the part at `path`.
+fn owner_left_in(
+	types: ref OwnerTypes,
+	value: ref OwnerValue,
+	path: ref Vec[i64],
+	fields: ref Vec[(i64, i64)],
+	perhaps: bool,
+) -> Vec[OwnerGone]? {
+	let mut left: Vec[OwnerGone] = []
+	for (field, _) in fields {
+		let mut inside = path.clone()
+		inside.push(field)
+		left.extend(owner_left_at(types, value, inside, perhaps) ?? return null)
+	}
+	return left
+}
+
+/// Whether the part at `path` is only perhaps there, `null` where it is gone.
+fn owner_still(value: ref OwnerValue, path: ref Vec[i64], perhaps: bool) -> bool? {
+	let mut perhaps = perhaps
+	for gone in value.parts_gone {
+		if gone.path != path { continue }
+		if !gone.perhaps { return null }
+		perhaps = true
+	}
+	return perhaps
+}
+
+/// The type of the part of `value` at `path`. Of a field that several variants
+/// have, only where they agree.
+fn owner_type_at(types: ref OwnerTypes, value: ref OwnerValue, path: ref Vec[i64]) -> OwnerType? {
+	let mut of = types.places.get(value.place)?.clone() ?? return null
+	let mut at: Vec[i64] = []
+	let mut inside_of: i64? = null
+	for step in path {
+		if step < -1 {
+			inside_of = step
+			continue
+		}
+		let now = types.types.get(of) ?? return null
+		let known = owner_noted(value, at)
+		let mut next: i64? = null
+		for (field, inside) in now.fields {
+			if field == step { next = inside }
+		}
+		for variant in now.variants {
+			let may_be = match inside_of {
+				null => known?.contains(variant.name) ?? true
+				one => owner_variant(variant.name) == one
+			}
+			if !may_be { continue }
+			for (field, inside) in variant.fields {
+				if field != step { continue }
+				if next != null && next != inside { return null }
+				next = inside
+			}
+		}
+		of = next ?? return null
+		inside_of = null
+		at.push(step)
+	}
+	return types.types.get(of)?.clone()
+}
+
+/// Which variants the part at `path` may be, where an arm said it.
+fn owner_noted(value: ref OwnerValue, path: ref Vec[i64]) -> Vec[i64]? {
+	for note in value.notes {
+		if note.path == path { return note.variants.clone() }
+	}
+	return null
+}
+
+/// Whether a part inside the one at `path` is gone, perhaps.
+fn owner_beneath(value: ref OwnerValue, path: ref Vec[i64]) -> bool {
+	return value.parts_gone.iter().any(fn(gone) { owner_inside(gone.path, path) })
+}
+
+/// Whether `path` is a part of `whole`, and not `whole` itself.
+fn owner_inside(path: ref Vec[i64], whole: ref Vec[i64]) -> bool {
+	return path != whole && owner_within(path, whole)
+}
+
+/// Whether `path` is `whole` or a part of it.
+fn owner_within(path: ref Vec[i64], whole: ref Vec[i64]) -> bool {
+	return whole.len() <= path.len() && whole.iter().zip(path.iter()).all(fn(pair) { pair.0 == pair.1 })
+}
+
+/// The part at `path` is gone, whatever was gone of it before.
+fn owner_gave(mut value: ref OwnerValue, path: ref Vec[i64], perhaps: bool) {
+	value.parts_gone.retain(fn(gone) { !owner_within(gone.path, path) })
+	value.parts_gone.push(OwnerGone { path: path.clone(), perhaps: perhaps })
+}
+
+/// What is known of the variants where two ways meet: a part may be any of both.
+fn owner_noted_both(a: ref Vec[OwnerNote], b: ref Vec[OwnerNote]) -> Vec[OwnerNote] {
+	let mut both: Vec[OwnerNote] = []
+	for one in a {
+		let other = b.iter().find(fn(other) { other.path == one.path }) ?? continue
+		both.push(OwnerNote {
+			path: one.path.clone(),
+			variants: owner_union(one.variants, other.variants),
+		})
+	}
+	return both
+}
+
+/// The part at `path` may be one of `variants`, or any.
+fn owner_note(mut value: ref OwnerValue, path: ref Vec[i64], variants: ref Vec[i64]?) {
+	value.notes.retain(fn(note) { note.path != path })
+	if variants == null { return }
+	value.notes.push(OwnerNote { path: path.clone(), variants: variants.clone() })
+}
+
+/// The parts gone where two ways meet: for certain what is gone on both. What
+/// leads into a variant is gone too where the value is known to be another.
+fn owner_gone_both(a: ref OwnerValue, b: ref OwnerValue) -> Vec[OwnerGone] {
+	if a.parts_gone == b.parts_gone { return a.parts_gone.clone() }
+	let mut both: Vec[OwnerGone] = []
+	for one in a.parts_gone.iter().chain(b.parts_gone.iter()) {
+		if both.iter().any(fn(old) { old.path == one.path }) { continue }
+		let sure = owner_gone_sure(a, one.path) && owner_gone_sure(b, one.path)
+		both.push(OwnerGone { path: one.path.clone(), perhaps: !sure })
+	}
+	return both
+}
+
+fn owner_gone_sure(value: ref OwnerValue, path: ref Vec[i64]) -> bool {
+	return owner_denied(value, path) || value.parts_gone.iter().any(fn(one) {
+		!one.perhaps && owner_within(path, one.path)
+	})
+}
