@@ -103,7 +103,7 @@ test "rows emit: each statement knows the place of its row" {
 
 test "rows emit: how a value is taken" {
 	// Looked at, moved into another name, and given back.
-	assert(emit_line("
+	let moved = emit_line("
 		make/text t=hi own=yes
 		set x=a p=1
 		use x=a how=lo looks=a
@@ -112,9 +112,10 @@ test "rows emit: how a value is taken" {
 		leave/return p=1
 		block p=3
 		--
-	", "String", "") == "fn made() -> String { let mut a_1; { let r0 = String::from(\"hi\"); a_1 = r0; let r2 = &a_1; let r3 = say(r2); let r4 = a_1; return r4; } }")
+	", "String", "")
+	assert(moved == "fn made() -> String { let mut a_1; { let r0 = String::from(\"hi\"); a_1 = r0; let r2 = &a_1; let r3 = say(r2); let r4 = a_1; return r4; } }")
 	// An element is reached at its row, and changed there.
-	assert(emit_line("
+	let element = emit_line("
 		make t=Vec
 		set x=l p=1
 		use x=l how=ch
@@ -129,7 +130,8 @@ test "rows emit: how a value is taken" {
 		leave/return p=1
 		block p=4
 		--
-	", "List<i64>", "") == "fn made() -> List<i64> { let mut l_1; { let r0 = nikaia_std::block::List::from_array_in([], nikaia_std::block::place::Block); l_1 = r0; let _ = &l_1; l_1.push_in(7_i64, nikaia_std::block::place::Block); l_1[(0_i64) as usize] = 8_i64; let r10 = l_1; return r10; } }")
+	", "List<i64>", "")
+	assert(element == "fn made() -> List<i64> { let mut l_1; { let r0 = nikaia_std::block::List::from_array_in([], nikaia_std::block::place::Block); l_1 = r0; let _ = &l_1; l_1.push_in(7_i64, nikaia_std::block::place::Block); l_1[(0_i64) as usize] = 8_i64; let r10 = l_1; return r10; } }")
 }
 
 test "rows emit: a loop with a value, and the way out of it" {
@@ -185,12 +187,13 @@ test "rows emit: an error goes to its catch, after what ends on the way" {
 
 test "rows emit: a row that no form has is refused with its cells" {
 	// Whether the call can fail is open.
-	assert(emit_told("
+	let unsure = emit_told("
 		make/text t=hi own=yes
 		call fn=say p=1 fails=open
 		block p=1
 		--
-	", "", "") == "row 1, `call`, has no form in Rust for its cells: callee: say, pauses: no")
+	", "", "")
+	assert(unsure == "row 1, `call`, has no form in Rust for its cells: callee: say, pauses: no")
 	// Whether the text has a value of its own is open.
 	let mut body = rows_written("make/text t=hi\nblock p=1\n--\n")
 	let function = RowsFunction { name: "made", params: [], result: "", fails_with: "", unit: 0 }
@@ -202,14 +205,15 @@ test "rows emit: a row that no form has is refused with its cells" {
 }
 
 test "rows emit: what has no form yet" {
-	assert(emit_told("
+	let pattern = emit_told("
 		make/text t=hi
 		set/pattern x=v p=1
 		block p=1
 		--
-	", "", "") == "row 1, `set` of the form `pattern`, has no form in Rust for its cells: name: place 1")
+	", "", "")
+	assert(pattern == "row 1, `set` of the form `pattern`, has no form in Rust for its cells: name: place 1")
 	// A value that ended on one way only.
-	assert(emit_told("
+	let perhaps = emit_told("
 		make/text t=hi
 		set x=a p=1
 		make/truth t=true
@@ -221,9 +225,10 @@ test "rows emit: what has no form yet" {
 		leave/return p=1 out=a?
 		block p=3
 		--
-	", "i64", "") == "at row 8 place 1 perhaps ends, and there is no form in Rust for that")
+	", "i64", "")
+	assert(perhaps == "at row 8 place 1 perhaps ends, and there is no form in Rust for that")
 	// A pair that gave a part away.
-	assert(emit_told("
+	let parts = emit_told("
 		make/text t=x
 		make/text t=y
 		make t=Pair p=2
@@ -234,5 +239,6 @@ test "rows emit: what has no form yet" {
 		leave/return p=0 out=a,b
 		block p=3
 		--
-	", "", "") == "at row 7 place 3 ends without the parts it gave away, and there is no form in Rust for that")
+	", "", "")
+	assert(parts == "at row 7 place 3 ends without the parts it gave away, and there is no form in Rust for that")
 }
