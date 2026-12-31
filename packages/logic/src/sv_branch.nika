@@ -104,6 +104,8 @@ struct SvSearch {
 	cut: i64,
 	/// The reductions' schedule (`SvSat.reduce_kind`).
 	reduce: i64,
+	/// The seed of the walks' random numbers (`SvProbsat.seed`).
+	seed: i64,
 	vivify: i64,
 	vivify_irr: i64,
 	simplify: SvSimplify,
@@ -125,6 +127,7 @@ fn sv_search_settings() -> SvSearch {
 		keep: SV_DIMACS_KEEP,
 		cut: 75,
 		reduce: 0,
+		seed: 0,
 		vivify: SV_VIVIFY_LEARNED,
 		vivify_irr: SV_VIVIFY_GIVEN,
 		simplify: SvSimplify {
@@ -186,6 +189,7 @@ fn sv_search_solver(
 	s.minimize = set.minimize
 	s.chrono = set.chrono
 	s.walk.effort = set.walk
+	s.walk.seed = set.seed
 	// Every variable is true at first, as kissat's are (its option `phase`).
 	for v in 0..<s.phase.len() {
 		s.phase[v] = true

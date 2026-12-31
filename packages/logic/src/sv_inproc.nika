@@ -65,6 +65,15 @@ pub struct SvInproc {
 	/// the propagations at the end of the last one.
 	next: i64,
 	propagated: i64,
+	/// The search's ticks at the end of the last round that changed the
+	/// query's clauses, and what the rounds had changed by then (`inproc_changed`).
+	/// kissat eliminates only where a clause of the query went since its last
+	/// elimination, and its walk counts the ticks since (`kissat_eliminating`,
+	/// `SET_EFFORT_LIMIT`): where simplifying finds nothing, the walk gets more.
+	ticked: i64,
+	changed: i64,
+	/// Clauses of the query that subsumption deleted or shortened.
+	changed_given: i64,
 	/// Rounds run, and clauses a level-zero literal satisfied dropped.
 	pub rounds: i64,
 	pub satisfied: i64,
@@ -333,6 +342,9 @@ fn sv_inproc() -> SvInproc {
 		most: 0,
 		next: 0,
 		propagated: 0,
+		ticked: 0,
+		changed: 0,
+		changed_given: 0,
 		rounds: 0,
 		satisfied: 0,
 		vivify: sv_vivify(),
@@ -471,6 +483,19 @@ impl SvSat {
 		self.inproc.next = self.stats.conflicts
 			+ sv_inproc_interval(self.inproc.step, self.inproc.rounds)
 		self.inproc.propagated = self.stats.propagations
+		let changed = self.inproc_changed()
+		if changed != self.inproc.changed {
+			self.inproc.changed = changed
+			self.inproc.ticked = self.stats.ticks
+		}
+	}
+
+	/// What the rounds changed in the query's clauses so far: literals fixed,
+	/// clauses a fixed literal satisfies dropped, clauses of the query
+	/// subsumed or shortened, variables eliminated. Read at level zero.
+	fn inproc_changed(ref self) -> i64 {
+		return self.trail.len() + self.inproc.satisfied + self.inproc.changed_given
+			+ self.inproc.eliminated
 	}
 
 	/// Merges equal gates before the search, where that is on: those of the

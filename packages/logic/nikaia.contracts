@@ -2641,6 +2641,12 @@ touches = []
 views = ["frozen: borrowed"]
 signature = "(ref self, frozen: ref Vec[bool]) -> Vec[i64]"
 
+[fn."SvSat::inproc_changed"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> i64"
+
 [fn."SvSat::inproc_congruence"]
 sync = "inferred"
 locks = "?"
@@ -15103,7 +15109,7 @@ hashes = true
 
 [type."SvInproc"]
 pub = true
-fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "pub most: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub sweep: SvSweep", "pub subst: SvSubst", "merge: SvMerge", "pub congr: SvCongr", "pub fraig: SvFraig", "pub backbone: SvBackbone", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
+fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "pub most: i64", "next: i64", "propagated: i64", "ticked: i64", "changed: i64", "changed_given: i64", "pub rounds: i64", "pub satisfied: i64", "pub vivify: SvVivify", "pub sweep: SvSweep", "pub subst: SvSubst", "merge: SvMerge", "pub congr: SvCongr", "pub fraig: SvFraig", "pub backbone: SvBackbone", "pub subsume: bool", "pub sub_glue: i64", "seen: i64", "fresh: Vec[bool]", "pub subsumed: i64", "pub strengthened: i64", "pub promoted: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: SvLists[u32]", "laid: i64", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "side: Vec[u32]", "held: Vec[u32]", "gate: Vec[bool]", "rest: SvClauses", "number: Vec[u32]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
 compares = true
 equates = true
 hashes = true
@@ -15385,7 +15391,7 @@ copies = true
 
 [type."SvProbsat"]
 pub = true
-fields = ["pub effort: i64", "pub floor: i64", "propagated: i64", "pub walks: i64", "pub improved: i64", "pub flips: i64", "pub steps: i64", "pub least: i64", "truth: Vec[bool]", "lits: Vec[u32]", "starts: Vec[u32]", "occurs: Vec[u32]", "occurs_at: Vec[u32]", "holding: Vec[u32]", "place: Vec[u32]", "broken: Vec[u32]", "best: Vec[bool]", "trail: Vec[u32]", "kept: i64", "weights: Vec[i64]"]
+fields = ["pub effort: i64", "pub floor: i64", "pub seed: i64", "pub walks: i64", "pub improved: i64", "pub flips: i64", "pub steps: i64", "pub least: i64", "truth: Vec[bool]", "lits: Vec[u32]", "starts: Vec[u32]", "occurs: Vec[u32]", "occurs_at: Vec[u32]", "holding: Vec[u32]", "place: Vec[u32]", "broken: Vec[u32]", "best: Vec[bool]", "trail: Vec[u32]", "kept: i64", "weights: Vec[i64]"]
 compares = true
 equates = true
 hashes = true
@@ -15512,14 +15518,14 @@ copies = true
 
 [type."SvSatStats"]
 pub = true
-fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "learned_lits: i64", "minimized: i64", "shrinkable: i64", "shrunk: i64", "breaks: i64", "defined: i64", "replaced: i64", "added: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "reused: i64", "promoted: i64", "in_use: i64"]
+fields = ["decisions: i64", "propagations: i64", "ticks: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "learned_lits: i64", "minimized: i64", "shrinkable: i64", "shrunk: i64", "breaks: i64", "defined: i64", "replaced: i64", "added: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "reused: i64", "promoted: i64", "in_use: i64"]
 compares = true
 equates = true
 hashes = true
 copies = true
 
 [type."SvScan"]
-fields = ["kept: i64", "conflict: i64"]
+fields = ["kept: i64", "conflict: i64", "ticks: i64"]
 compares = true
 equates = true
 hashes = true
@@ -15532,7 +15538,7 @@ equates = true
 hashes = true
 
 [type."SvSearch"]
-fields = ["rows: i64", "gather: i64", "concat: i64", "steps: i64", "minimize: bool", "chrono: i64", "bva: i64", "elim: i64", "walk: i64", "subsume: bool", "keep: i64", "cut: i64", "reduce: i64", "vivify: i64", "vivify_irr: i64", "simplify: SvSimplify"]
+fields = ["rows: i64", "gather: i64", "concat: i64", "steps: i64", "minimize: bool", "chrono: i64", "bva: i64", "elim: i64", "walk: i64", "subsume: bool", "keep: i64", "cut: i64", "reduce: i64", "seed: i64", "vivify: i64", "vivify_irr: i64", "simplify: SvSimplify"]
 compares = true
 equates = true
 hashes = true

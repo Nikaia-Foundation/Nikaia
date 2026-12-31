@@ -23,13 +23,15 @@
 
 /// The walk: its knobs, what it did, and its lists while one runs.
 pub struct SvProbsat {
-	/// The steps of a walk per mille of the search's propagations; `0`
+	/// The steps of a walk per mille of the search's ticks since the last
+	/// round of inprocessing that changed a clause (`SvInproc.ticked`); `0`
 	/// lets the rephasing keep the saved phases where a walk is due.
 	pub effort: i64,
-	/// The propagations a walk may always count on.
+	/// The ticks a walk may always count on (kissat's `mineffort`).
 	pub floor: i64,
-	/// The propagations at the end of the last walk.
-	propagated: i64,
+	/// What the walks' random numbers start from besides the walk's number:
+	/// another seed, another run of the same search (`seed=N`).
+	pub seed: i64,
 	/// Walks run, those that improved the phases, the variables they
 	/// flipped, the steps they took, and the fewest false clauses of the
 	/// last one.
@@ -73,7 +75,7 @@ fn sv_probsat() -> SvProbsat {
 	return SvProbsat {
 		effort: 0,
 		floor: 10000000,
-		propagated: 0,
+		seed: 0,
 		walks: 0,
 		improved: 0,
 		flips: 0,
@@ -275,7 +277,7 @@ impl SvProbsat {
 		self.least = start
 		self.trail = []
 		self.kept = 0
-		let mut random = sv_random(self.walks * 7919 + 1)
+		let mut random = sv_random(self.walks * 7919 + 1 + self.seed * 104729)
 		let end = self.steps + limit
 		while self.least > 0 && self.steps < end {
 			let l = self.choose(random)
@@ -318,11 +320,10 @@ impl SvSat {
 	/// Walks from the target phases, at level zero, and saves the phases of
 	/// the best assignment where it has fewer false clauses than they.
 	fn probsat_walk(ref mut self) {
-		let since = self.stats.propagations - self.walk.propagated
+		let since = self.stats.ticks - self.inproc.ticked
 		let limit = (if since > self.walk.floor { since } else { self.walk.floor })
 			* self.walk.effort
 			/ 1000
-		self.walk.propagated = self.stats.propagations
 		self.probsat_load()
 		if self.walk.run(limit) {
 			self.walk.improved += 1

@@ -357,6 +357,8 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 				set.cut = value
 			} else if name == "reduce" {
 				set.reduce = value
+			} else if name == "seed" {
+				set.seed = value
 			} else if name == "vivify" {
 				set.vivify = value
 			} else if name == "vivify_irr" {

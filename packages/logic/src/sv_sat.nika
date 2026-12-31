@@ -80,6 +80,10 @@ pub enum SvSatAnswer {
 pub struct SvSatStats {
 	decisions: i64,
 	propagations: i64,
+	/// The ticks of the search's propagation, kissat's `search_ticks`: one
+	/// for a literal, one for each eight watches of its lists, one for each
+	/// clause read.
+	ticks: i64,
 	conflicts: i64,
 	learned: i64,
 	deleted: i64,
@@ -141,11 +145,12 @@ struct SvMoved {
 	blocker: u32,
 }
 
-/// What a scan of one list came to: the watches kept, at its front, and the
-/// conflicting clause or `-1`.
+/// What a scan of one list came to: the watches kept, at its front, the
+/// conflicting clause or `-1`, and the ticks it took.
 struct SvScan {
 	kept: i64,
 	conflict: i64,
+	ticks: i64,
 }
 
 /// A variable a minimization walk goes back to (`sv_redundant`): the words of
@@ -535,6 +540,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		stats: SvSatStats {
 			decisions: 0,
 			propagations: 0,
+			ticks: 0,
 			conflicts: 0,
 			learned: 0,
 			deleted: 0,
@@ -739,6 +745,7 @@ fn sv_scan(
 	let mut i = 0
 	let mut j = 0
 	let mut conflict: i64 = -1
+	let mut read: i64 = 0
 	while i < list.len() {
 		let w = list[i]
 		i += 1
@@ -748,6 +755,7 @@ fn sv_scan(
 			continue
 		}
 		let c = w.clause as i64
+		read += 1
 		let size = arena[c] as i64
 		let mut lits = arena[c + 3..<c + 3 + size]
 		let other = lits[0] ^ lits[1] ^ f
@@ -807,7 +815,7 @@ fn sv_scan(
 	} else {
 		j = list.len()
 	}
-	return SvScan { kept: j, conflict: conflict }
+	return SvScan { kept: j, conflict: conflict, ticks: read }
 }
 
 /// Visits the clauses watching each literal the trail makes false from place
@@ -832,6 +840,7 @@ fn sv_propagate(
 ) -> SvScan {
 	let mut next = at
 	let mut conflict: i64 = -1
+	let mut ticks: i64 = 0
 	while next < trail.len() {
 		let f = trail[next] ^ 1
 		next += 1
@@ -852,6 +861,7 @@ fn sv_propagate(
 			}
 		}
 		let long = watches.spans[f as i64]
+		ticks += 1 + (short.size as i64 + long.size as i64 + 7) / 8
 		if long.size > 0 {
 			let from = long.from as i64
 			let done = sv_scan(
@@ -872,6 +882,7 @@ fn sv_propagate(
 				}
 				moved.truncate(0)
 			}
+			ticks += done.ticks
 			conflict = done.conflict
 			if conflict >= 0 {
 				break
@@ -881,7 +892,7 @@ fn sv_propagate(
 			break
 		}
 	}
-	return SvScan { kept: next, conflict: conflict }
+	return SvScan { kept: next, conflict: conflict, ticks: ticks }
 }
 
 /// Resolves on a clause of `lits`, whose literal `p` is the one resolved
@@ -1140,7 +1151,7 @@ impl SvSat {
 			c += size + 3
 		}
 		let left = self.var_count() - fixed - gone
-		return f"; left: variables fixed {fixed}, eliminated {gone}, open {left}, binary clauses {two / 2}, longer clauses {given}, learned clauses kept {learned}"
+		return f"; left: variables fixed {fixed}, eliminated {gone}, open {left}, binary clauses {two / 2}, longer clauses {given}, learned clauses kept {learned}; search ticks {self.stats.ticks}"
 	}
 
 	/// Whether literal `l` is true in the assignment (the model, after
@@ -1405,6 +1416,7 @@ impl SvSat {
 			)
 			at = done.kept
 			conflict = done.conflict
+			self.stats.ticks += done.ticks
 			if level == 0 || mixed {
 				for i in before..<self.trail.len() {
 					let l = self.trail[i]
