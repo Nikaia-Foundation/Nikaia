@@ -376,6 +376,8 @@ fn steps_shared(sources: ref Vec[Source]) -> Vec[String] throws {
 	}
 	for source in sources {
 		if checker.contains(source.name) || source.name == "owner_check_tests.nika" { continue }
+		// The computation's tests ask the checker whether it confirms what was filled.
+		if source.name == "owners_tests.nika" { continue }
 		for line in source.lines {
 			if !mine.iter().any(fn(name) { line.contains(name) }) { continue }
 			for name in steps_named(line) {
