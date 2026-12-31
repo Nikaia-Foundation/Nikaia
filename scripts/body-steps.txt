@@ -438,6 +438,7 @@ file rows_names.nika none -
 file rows_print.nika none -
 file rows_report.nika none -
 file rows_run.nika none -
+file rows_types.nika none -
 file rust.nika none -
 file rustc_words.nika none -
 file sharing.nika tree 33
