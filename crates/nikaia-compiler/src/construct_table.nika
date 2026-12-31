@@ -195,7 +195,8 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 		// Row 0 is `let`, row 1 `let mut`, row 2 `immutable`: the written type, if
 		// there is one, then the value. `let (a, b) = pair()` is row 0 without a text
 		// for the whole value, then for each name row 3, the use of that value, row 4,
-		// its part by its number, and the name's own row 0 or 1; `_` writes none.
+		// its part by its number, and the name's own row 0 or 1; `_` writes none. A name
+		// of a nested tuple has a row 4 for each step, one on the other.
 		// `let _ = e` is row 5, a block: what `e` made ends with the line.
 		ConstructEntry {
 			construct: "Stmt::Let",

@@ -91,7 +91,8 @@ rows. Each kind of cell is one column, indexed by the row's number.
   section of the specification.
 * A cell that is open where its pass ends is an error at that row: the
   program's, with a reason in the user's words, or the compiler's own. An
-  unknown type is such a cell.
+  unknown type is such a cell. The rows below one whose cell *read as* names a
+  block do not run, and their cells stay empty.
 * A pass that has to try or repeat does so in memory of its own and fills the
   cell when it has decided. A type of which a part is known refers to an open
   cell for the rest.
@@ -183,11 +184,16 @@ rows. Each kind of cell is one column, indexed by the row's number.
   loop leaves with, and for a variable assigned in several branches.
 * **Exactly one of the `set` rows of a pattern runs.** Two rules on names give
   that, at every depth: the alternatives of an `|` set the same names
-  (`NK1155`), and parts that stand side by side set different ones (`NK1433`).
+  (`NK1155`), and parts that stand side by side set different ones (`NK2742`).
   A name found again in another alternative is therefore the same place; a
   name found again side by side is the error. The parser writes the
   alternatives as they stand and does not multiply them out, so the rows grow
   with the source.
+* **A place without a name is meant by a `use` without a text**: the last one
+  set before it. It counts to the end of the block it stands in; one that a
+  pattern sets for a part of its value counts for the next row only, the
+  pattern of that part. A name inside a nested tuple, `let ((a, b), c) = x`,
+  takes the part of a part and needs no place of its own.
 * **A pattern is one row that says yes or no**: a block of the form *tests*, or
   a branch of the form *either* for its alternatives. In a block of tests the
   rows stand as the pattern is written, a test or the `set` of a name, and a

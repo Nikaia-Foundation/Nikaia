@@ -276,6 +276,15 @@ impl Rows {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn copy(&mut self, n: i64) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
+        for at in self.first(n)?..=n {
+            let row: Row = *self.row(at)?;
+            self.append(row);
+        }
+        Ok(unsafe { nikaia_std::proven::sub::<i64>(self.rows.len() as i64, 1) })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn cut(&mut self, to: i64) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
         if to < self.firsts.len() as i64 { return Err(nikaia_std::error::throwing(RowsFault::CutsSettled { row: to }, &"cut")); }
         self.rows.truncate(nikaia_std::count::of(to));

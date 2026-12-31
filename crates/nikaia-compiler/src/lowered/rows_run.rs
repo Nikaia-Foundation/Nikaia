@@ -2100,7 +2100,13 @@ pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<R
             let (construct, which) = nikaia_std::index::or(first.split_once('/'), || (::core::convert::AsRef::<str>::as_ref(&*first), "0"));
             let entry = construct_planned(nikaia_std::block::Text::from(construct.to_string()), nikaia_std::index::or(text::parse_i64(which), || 0))?;
             rows_as_entry(&body, n, &entry)?;
-            if entry.writes.kind == RowKind::Use || entry.writes.kind == RowKind::Call { name = nikaia_std::index::or_maybe(name, || named); }
+            let has_name = match entry.writes.kind {
+                RowKind::Use => true,
+                RowKind::Call => true,
+                RowKind::Set => matches!(entry.writes.form, RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Pattern),
+                _ => false,
+            };
+            if has_name { name = nikaia_std::index::or_maybe(name, || named); }
             body.rows.write(&entry.writes, u32::try_from(parts).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), name, at)?;
             continue;
         }
@@ -2172,9 +2178,15 @@ pub(crate) fn rows_ends<__S0: nikaia_std::hash::Seed>(texts: &mut RowsTexts<__S0
 }
 
 pub(crate) fn rows_tried(text: &str) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    if rows_all_named(text) {
+        let named = names_tried(text, &vec![])?;
+        if named != "" { return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 7 + nikaia_std::block::room(__nikaia_f0), "names: {}", __nikaia_f0)); }
+    }
     let body = rows_written::<nikaia_std::hash::Keyed>(text)?;
     Ok(rows_tried_of(&body, unsafe { nikaia_std::proven::sub::<i64>(body.rows.settled(), 1) })?)
 }
+
+pub(crate) fn rows_all_named(text: &str) -> bool { nikaia_std::text::text_lines(&text).map(|line| { line.trim() }).all(|line| { line.is_empty() || line == "--" || line.contains("::") || line.starts_with("block") || line.starts_with("make") || line.starts_with("use") || line.starts_with("call") }) }
 
 pub(crate) fn rows_tried_of<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, root: i64) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     let early = rows_told_of(body, root, true, false)?;

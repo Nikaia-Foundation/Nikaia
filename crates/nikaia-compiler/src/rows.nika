@@ -272,6 +272,16 @@ impl Rows {
 		})
 	}
 
+	/// Appends the settled row `n` again, with all it is made from, and gives
+	/// the number of the copy.
+	pub fn copy(mut self, n: i64) -> i64 sync throws {
+		for at in self.first(n)..=n {
+			let row: Row = self.row(at)
+			self.append(row)
+		}
+		return self.rows.len() - 1
+	}
+
 	/// Takes back every row from number `to` on. A settled row stays: what
 	/// was read by a pass is not taken back.
 	pub fn cut(mut self, to: i64) sync throws {

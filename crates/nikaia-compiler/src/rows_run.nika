@@ -2399,9 +2399,19 @@ fn rows_written(text: String) -> RowsBody throws {
 			let (construct, which) = first.split_once("/") ?? (first, "0")
 			let entry = construct_planned(construct.clone(), text::parse_i64(which) ?? 0)
 			rows_as_entry(body, n, entry)
-			if entry.writes.kind == RowKind::Use || entry.writes.kind == RowKind::Call {
-				name = name ?? named
+			let has_name = match entry.writes.kind {
+				RowKind::Use => true
+				RowKind::Call => true
+				RowKind::Set => match entry.writes.form {
+					RowForm::New => true
+					RowForm::Changing => true
+					RowForm::Fixed => true
+					RowForm::Pattern => true
+					else => false
+				}
+				else => false
 			}
+			if has_name { name = name ?? named }
 			body.rows.write(entry.writes, parts as u32, name, at)
 			continue
 		}
@@ -2543,8 +2553,22 @@ fn rows_ends(mut texts: ref RowsTexts, word: String) -> Vec[RowEnd] {
 /// ended. It gives the same with a task run early or late, and the same but
 /// for the ends without the cells of the owners.
 fn rows_tried(text: String) -> String throws {
+	// The pass over the names finds each name the body is written with.
+	if rows_all_named(text) {
+		let named = names_tried(text, [])
+		if named != "" { return f"names: {named}" }
+	}
 	let body = rows_written(text)
 	return rows_tried_of(body, body.rows.settled() - 1)
+}
+
+/// Whether `text` writes by its kind alone no row whose name hangs on its construct:
+/// a `set`, a branch or a loop of that kind does not say where its name counts.
+fn rows_all_named(text: String) -> bool {
+	return text.lines().map(fn(line) { line.trim() }).all(fn(line) {
+		line.is_empty() || line == "--" || line.contains("::") || line.starts_with("block") ||
+			line.starts_with("make") || line.starts_with("use") || line.starts_with("call")
+	})
 }
 
 /// The same with the root's row named: a block put in later stands behind it.
