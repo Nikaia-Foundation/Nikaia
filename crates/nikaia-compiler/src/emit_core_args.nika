@@ -2511,10 +2511,12 @@ impl EmitState {
 		walk: ref EmitWalk,
 		arg: ref Expr,
 	) -> String {
-		let name: String = match arg {
+		let written: String = match arg {
 			Expr::Variable(symbol, _) => emit_text(world, symbol),
 			else => return "",
 		}
+		let name = self.code_parameter_read(arg, written.clone())
+		let read: String = self.facts.code_alias_reads.get(node_key(arg))?.clone() ?? written
 		if !self.passes_in(world, walk.keep_function, name) {
 			return ""
 		}
@@ -2535,7 +2537,7 @@ impl EmitState {
 						names.push(f"__nikaia_a{n}")
 					}
 					let joined = names.join(", ")
-					let local = emit_local_name(self.facts.comptime_names, name)
+					let local = emit_local_name(self.facts.comptime_names, read)
 					let head = if is_sync { "" } else { "async " }
 					let pause = if is_sync { "" } else { ".await" }
 					return f"{head}|{joined}| {local}({joined}){pause}.map_err(nikaia_std::error::boxed)"

@@ -2862,6 +2862,39 @@ mod owner_report_lowered {
 pub use owner_report_lowered::*;
 
 #[allow(unsafe_code)]
+mod owners_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owners.rs");
+}
+#[allow(unused_imports)]
+pub use owners_lowered::*;
+
+#[allow(unsafe_code)]
+mod owners_steps_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owners_steps.rs");
+}
+#[allow(unused_imports)]
+pub use owners_steps_lowered::*;
+
+#[allow(unsafe_code)]
+mod owners_tests_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/owners_tests.rs");
+}
+#[allow(unused_imports)]
+pub use owners_tests_lowered::*;
+
+#[allow(unsafe_code)]
 mod package_graph_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4133,7 +4166,10 @@ pub mod check_copies {
     #[allow(unused_imports)]
     pub use super::{check_parts_beside};
 }
-pub mod check_core_args {}
+pub mod check_core_args {
+    #[allow(unused_imports)]
+    pub use super::{check_core_args_swallowed};
+}
 pub mod check_core_call {}
 pub mod check_core_call_on {}
 pub mod check_core_comptime {}
@@ -4717,6 +4753,15 @@ pub mod owner_report {
     #[allow(unused_imports)]
     pub use super::{owner_finding};
 }
+pub mod owners {
+    #[allow(unused_imports)]
+    pub use super::{owners_fill};
+}
+pub mod owners_steps {
+    #[allow(unused_imports)]
+    pub use super::{OwnersAsked, OwnersLine, OwnersType, OwnersVariant, OwnersRefused, OwnersBits, OwnersKind, owners_variant, OwnersSpot, OwnersEnds, OwnersStep, OwnersFlow, owners_flow, owners_second};
+}
+pub mod owners_tests {}
 pub mod package_graph {
     #[allow(unused_imports)]
     pub use super::{BoundsGraph, GraphPort, bounds_graph, bounds_graph_trace};
@@ -5146,6 +5191,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(modules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(owner_check_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(owner_report_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(owners_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(package_plan_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5219,4 +5265,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "91421279c3af606c1c06356f17434307fc652c9e93a254c9d2f46a30edc49024";
+pub const LOWERED_DIGEST: &str = "cd6b1c87b76ff3b5febc9729970aabe629dfb9c69079ccdcfcdd8df2d5d8c6b9";

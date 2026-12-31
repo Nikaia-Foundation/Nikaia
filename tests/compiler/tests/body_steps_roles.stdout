@@ -24,4 +24,4 @@ body-steps: 0 tables, 3 files: current
 body-steps: owner_check.nika uses `Owners` of owners.nika: the checker of the owners shares nothing with what it checks
 body-steps: owner_check.nika uses `owners_end` of owners.nika: the checker of the owners shares nothing with what it checks
 --check -> 1
-body-steps: owners.nika uses `owner_at` of owner_check.nika: the checker of the owners shares nothing with what it checks
+body-steps: owners.nika uses `owner_at` of the checker: the checker of the owners shares nothing with what it checks

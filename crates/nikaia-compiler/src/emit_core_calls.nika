@@ -2922,7 +2922,7 @@ impl EmitState {
 			Expr::Variable(name, _) => self.passes_in(
 				world,
 				walk.keep_function,
-				emit_text(world, name),
+				self.code_parameter_read(func, emit_text(world, name)),
 			),
 			else => false,
 		}

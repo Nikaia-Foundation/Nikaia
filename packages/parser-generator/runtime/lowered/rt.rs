@@ -1060,7 +1060,7 @@ pub async fn expected<O, I: ParserInput, E: RtError, __NikaiaFails: nikaia_std::
     } })
 }
 
-pub async fn dec<T, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut ParseInputOf<'_, C>, rule: impl ::core::ops::AsyncFnOnce(&mut ParseInputOf<'_, C>) -> Result<(text::Pos, text::Pos), __NikaiaFails>, read: impl ::core::ops::AsyncFnOnce(&str) -> Result<T, __NikaiaFails>) -> Result<T, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
+pub async fn dec<T, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut ParseInputOf<'_, C>, rule: impl ::core::ops::AsyncFnOnce(&mut ParseInputOf<'_, C>) -> Result<(text::Pos, text::Pos), __NikaiaFails>, read: impl ::core::ops::AsyncFnOnce(&str) -> Result<T, std::boxed::Box<dyn std::error::Error>>) -> Result<T, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     if !E::recording() { return Ok((match dec_run::<T, C, E, _>(input, rule, read).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? })); }
     let start = input.kept();
     let aside = set_aside(input);
@@ -1081,7 +1081,7 @@ pub async fn dec<T, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(
     let value = match read(input.text.text().between(from, to)).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::error::boxed(error);
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             { match error {
                     _ => {
                         let reason = nikaia_std::block::Text::from(error.to_string());
@@ -1096,13 +1096,13 @@ pub async fn dec<T, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(
     Ok(value)
 }
 
-pub async fn dec_run<T, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut ParseInputOf<'_, C>, rule: impl ::core::ops::AsyncFnOnce(&mut ParseInputOf<'_, C>) -> Result<(text::Pos, text::Pos), __NikaiaFails>, read: impl ::core::ops::AsyncFnOnce(&str) -> Result<T, __NikaiaFails>) -> Result<T, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
+pub async fn dec_run<T, C: Ctx, E: RtError, __NikaiaFails: nikaia_std::error::Held>(input: &mut ParseInputOf<'_, C>, rule: impl ::core::ops::AsyncFnOnce(&mut ParseInputOf<'_, C>) -> Result<(text::Pos, text::Pos), __NikaiaFails>, read: impl ::core::ops::AsyncFnOnce(&str) -> Result<T, std::boxed::Box<dyn std::error::Error>>) -> Result<T, nikaia_std::error::Entering<__NikaiaFails>> where E: ::core::fmt::Debug + 'static {
     let start = input.kept();
     let (from, to) = (match rule(input).await { __nikaia_result => __nikaia_result? });
     Ok(match read(input.text.text().between(from, to)).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = nikaia_std::error::boxed(error);
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             { match error {
                     _ => {
                         let reason = nikaia_std::block::Text::from(error.to_string());
@@ -1444,13 +1444,13 @@ pub(crate) async fn __nikaia_test_34() -> Result<(), std::boxed::Box<dyn std::er
     for (source, sure, want) in cases.iter() {
         let sure = *sure;let source = *source;let want = *want;
         let seen = run_noted(source, async |i| { let __nikaia_done = {
-            let n = (match nikaia_std::rt::exec::settled(dec::<u8, ParseContext<i64>, ParseError, _>(i, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { (match noting_digits(i, sure).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }, async |__nikaia_a0| u8_of(__nikaia_a0).map_err(::core::convert::Into::into))).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? });
+            let n = (match nikaia_std::rt::exec::settled(dec::<u8, ParseContext<i64>, ParseError, _>(i, async |i| -> Result<_, nikaia_std::error::Thrown<ErrMode<ParseError>>> { let __nikaia_done = { noting_digits(i, sure).await? }; Ok(__nikaia_done) }, async |__nikaia_a0| u8_of(__nikaia_a0).map_err(::core::convert::Into::into))).map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<ErrMode<ParseError>>>::held) { __nikaia_result => __nikaia_result? });
             nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0)
         }; Ok(__nikaia_done) }).await;
         if !(seen == want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = seen] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
     }
     let seen = run_noted("-999a", async |i| { let __nikaia_done = {
-        let n = (match nikaia_std::rt::exec::settled(dec_run::<u8, ParseContext<i64>, ParseError, _>(i, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { (match noting_digits(i, false).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }, async |__nikaia_a0| u8_of(__nikaia_a0).map_err(::core::convert::Into::into))).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? });
+        let n = (match nikaia_std::rt::exec::settled(dec_run::<u8, ParseContext<i64>, ParseError, _>(i, async |i| -> Result<_, nikaia_std::error::Thrown<ErrMode<ParseError>>> { let __nikaia_done = { noting_digits(i, false).await? }; Ok(__nikaia_done) }, async |__nikaia_a0| u8_of(__nikaia_a0).map_err(::core::convert::Into::into))).map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<ErrMode<ParseError>>>::held) { __nikaia_result => __nikaia_result? });
         nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0)
     }; Ok(__nikaia_done) }).await;
     if !(seen == "back 1 number too large to fit in target type at 1; 4 expected `!`; found unexpected token `a`") { nikaia_std::abort::assertion_failed("assert(seen == \"back 1 number too large to fit in target type at 1; 4 expected `!`; found unexpected token `a`\"; message: seen)", Some(&(seen)), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };

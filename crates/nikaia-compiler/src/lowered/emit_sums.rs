@@ -197,6 +197,14 @@ impl EmitState {
         params
     }
     pub(crate) fn passes_in(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, name: &str) -> bool { function != "" && nikaia_std::list::contains(&self.passing_params(world, function), &name) }
+    pub(crate) fn code_parameter_read(&self, node: &Expr, name: String) -> String {
+        let names = match self.facts.code_alias_chains.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return name };
+        let origin: String = nikaia_std::index::or(match names.first().map(|__nikaia_it| __nikaia_it.origin.as_str()) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || "".into());
+        if origin == "" { name } else { origin }
+    }
     pub(crate) fn handed_error(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, key: &str, node: i64, args: &[Expr]) -> String {
         if self.passing_params(world, key).is_empty() { return String::from(""); }
         let set: Vec<String> = match match self.facts.handed_sets.get(&node) {

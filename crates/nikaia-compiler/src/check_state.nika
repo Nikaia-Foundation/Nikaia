@@ -1275,10 +1275,12 @@ pub struct CheckCodeAlias {
 }
 
 /// One name a read of a second name can be written as, and the binding of it
-/// where it is a second name itself (`-1` for the code's own).
+/// where it is a second name itself (`-1` for the code's own). `origin` is the
+/// parameter whose code the read names; empty where a `let` holds the code.
 pub struct CheckCodeName {
 	pub name: String,
 	pub id: i64,
+	pub origin: String,
 }
 
 /// A second name bound again in front of the `let` that hides its code: the

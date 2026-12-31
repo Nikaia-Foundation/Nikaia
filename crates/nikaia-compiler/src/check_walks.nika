@@ -2319,15 +2319,15 @@ impl CheckState {
 		let mut names: Vec[CheckCodeName] = []
 		let mut id = self.binding_id(name) ?? return names
 		let mut called = name.clone()
+		let first = self.facts.code_aliases.get(id) ?? return names
+		let origin: String = if first.parameter { first.origin.clone() } else { "" }
 		while true {
 			let alias = self.facts.code_aliases.get(id)
-			if alias == null && names.is_empty() {
-				return names
-			}
 			if (self.binding_id(called) ?? -1) == id {
 				names.push(CheckCodeName {
 					name: called.clone(),
 					id: if alias == null { -1 } else { id },
+					origin: origin.clone(),
 				})
 			}
 			let next = alias ?? return names
@@ -2371,7 +2371,11 @@ impl CheckState {
 					})
 					self.facts.code_alias_rebound.insert(at, again)
 				}
-				names = [CheckCodeName { name: deepest.name.clone(), id: -1 }]
+				names = [CheckCodeName {
+					name: deepest.name.clone(),
+					id: -1,
+					origin: deepest.origin.clone(),
+				}]
 			}
 		}
 		self.facts.code_alias_chains.insert(node, names)

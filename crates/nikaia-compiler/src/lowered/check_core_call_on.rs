@@ -55,22 +55,7 @@ pub(crate) fn check_core_call_on_reached(state: &mut CheckState, key: Option<&st
     let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
     if have {
         let fresh = !calls.resolved.contains(nikaia_std::index::as_text(&written));
-        let named: Option<collections::BTreeSet<String>> = match state.flow.swallowed.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        };
-        if named.is_none() { calls.swallowed.remove(nikaia_std::index::as_text(&written)); } else if fresh || calls.swallowed.contains_key(nikaia_std::index::as_text(&written)) {
-            let here: collections::BTreeSet<String> = nikaia_std::index::or(named, || collections::BTreeSet::new().into());
-            let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
-            if fresh { kept = here.copy_owned(); } else {
-                let before: collections::BTreeSet<String> = nikaia_std::index::or(match *nikaia_std::index::get(&calls.swallowed, &written) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || collections::BTreeSet::new().into());
-                for error in before.iter() { if here.contains(nikaia_std::index::as_text(&error)) { kept.insert(nikaia_std::block::Text::from(error.to_string())); } }
-            }
-            calls.swallowed.insert(nikaia_std::block::Text::from(written.to_string()), kept);
-        }
+        check_core_args_swallowed(&mut calls.swallowed, &written, fresh, (state.flow.swallowed).as_ref());
         calls.resolved.insert(nikaia_std::block::Text::from(written.to_string()));
         if inside_a_task { calls.in_a_task.resolved.insert(written); }
     } else {
@@ -2666,8 +2651,8 @@ pub(crate) fn check_core_call_on_a_caught_error(state: &CheckState, world: &Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = entry] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple151984| {
-        let (_, contract) = __nikaia_tuple151984;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple151398| {
+        let (_, contract) = __nikaia_tuple151398;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
