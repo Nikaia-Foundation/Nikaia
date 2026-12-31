@@ -1,6 +1,6 @@
 # ADR-registry-1: Nikaia Packages Have a Registry of Their Own — a Git Index Whose Versions Arrive by Pull Request, a Canonical Archive Hashed With SHA-256, and Mirrors Anyone Can Run; crates.io Carries No Nikaia Package
 
-**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429)); the file's format in D1 December 25, 2026 (#4609); how a review is given in D5 December 26, 2026 (#5525)
+**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429)); the file's format in D1 December 25, 2026 (#4609); how a review is given in D5 December 26, 2026 (#5525); the registry's signatures in D5 December 31, 2026 (#5431)
 **Date:** November 8, 2026
 **Answers:** whether a Nikaia package keeps being published to crates.io under
 the `nikaia_` prefix with its `.nika` sources ([ADR-286](adr-286.md) D23-D27),
@@ -290,6 +290,20 @@ A client accepts an index commit only with that signature; it checks one key,
 not one per author. The authors' signatures stay in the index, for whoever
 wants to check them too.
 
+**The index may carry more than one signature of the registry** (owner,
+2026-12-31). It starts with one: Git's SSH signature of each merge, made with
+an Ed25519 key of its own that is used for nothing else, so Git and GitHub can
+check it. Ed25519 does not hold against a quantum computer. So two more may be
+added later, ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), which rest on different
+assumptions, a lattice problem and a hash function. Each signature names its
+scheme and has a key of its own, never one derived from another's, so that
+each key can be held by a different party. A signature added later is made
+over a SHA-256 hash of the index's files, not over Git's commit id, which is
+SHA-1. Which signatures a client asks for is the client's rule, and it asks
+for every one of them: a scheme that is added makes a forgery harder and none
+easier. Where the added signatures are kept, and who holds which key, is
+decided when the first of them is added.
+
 A **new package and a change of owner** need a human review and the same
 waiting period, with the current owners told. A new version of a known
 package is merged automatically when every check is green.
@@ -518,6 +532,8 @@ Two major versions side by side are a case of this rule, not a separate one.
 * How a private registry authenticates access.
 * How the owners are told of a new key (D5), and how the registry's own key
   is replaced and announced to clients.
+* Where a signature of the registry beside Git's is kept, and who holds its
+  key (D5).
 * Which compression a mirror may offer besides zstd, and the values of D4's
   limits on archive size, file size, file count and path length.
 * Who keeps the registry: its maintainers, its reviewers, who decides a
