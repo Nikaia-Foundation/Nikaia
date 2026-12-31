@@ -2485,7 +2485,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                         any = true;
                     } else if a_tuple(&open_part_type(&bound, i, parts.len() as i64)) {
                         let mut inner = state.open_tuple_of(world, part);
-                        if inner.is_empty() { inner = state.open_tuples_in(world, vec![part], &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1), span); }
+                        if inner.is_empty() { inner = state.open_tuples_in(world, &vec![part], &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1), span); }
                         at = state.open_nested(inner);
                         any = any || at != -1;
                     } else {

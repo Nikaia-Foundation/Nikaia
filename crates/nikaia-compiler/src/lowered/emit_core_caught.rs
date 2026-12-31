@@ -173,7 +173,7 @@ pub(crate) fn emit_caught_repeats(block: &Block) -> bool {
 }
 
 impl EmitState {
-    pub(crate) fn emit_caught_nodes_pause(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, nodes: Vec<&Expr>) -> bool {
+    pub(crate) fn emit_caught_nodes_pause(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, nodes: &[&Expr]) -> bool {
         for each in emit_caught_with_guards(&nodes) {
             if self.expr_pauses(world, each) || self.emit_catch_is_a_field_call(each) || self.emit_catch_calls_given_code(world, each) { return true; }
             let waits = match each {
@@ -190,7 +190,7 @@ impl EmitState {
     pub(crate) fn emit_caught_stmt_pauses(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, at: i64) -> bool {
         if self.facts.pausing_loops.contains(&at) { return true; }
         for block in check_visit_stmt_blocks(stmt) { for each in check_visit_blocks_within(block) { for inner in each.stmts.iter() { if self.facts.pausing_loops.contains(&(inner.span.start as i64)) { return true; } } } }
-        self.emit_caught_nodes_pause(world, visited_in_stmt(stmt))
+        self.emit_caught_nodes_pause(world, &visited_in_stmt(stmt))
     }
     #[inline(always)]
     pub(crate) fn emit_caught_block_pauses(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) -> bool {
@@ -325,7 +325,7 @@ impl EmitState {
             Expr::Call { args, .. } => { handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_caught_is(world, name, arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || emit_caught_in_a_lambda(world, name, &visited_in_expr(node)); },
             _ => { },
         }
-        if (whole || handed) && self.emit_caught_nodes_pause(world, visited_in_expr(node)) { return Ok(false); }
+        if (whole || handed) && self.emit_caught_nodes_pause(world, &visited_in_expr(node)) { return Ok(false); }
         if !whole && !handed && !moved { return Ok(false); }
         let read = escaped_name(name);
         let from = emit_caught_from(slot);
@@ -351,7 +351,7 @@ impl EmitState {
         }
         let nodes = visited_in_expr(&arm.body);
         if emit_caught_reads(world, &name, &nodes).is_empty() { return Some((String::from("drop(__nikaia_caught); "), name, 0)); }
-        let mut pauses = self.emit_caught_nodes_pause(world, nodes);
+        let mut pauses = self.emit_caught_nodes_pause(world, &nodes); ::core::mem::drop(nodes);
         for block in check_visit_expr_blocks(&arm.body) {
             pauses = pauses || self.emit_caught_block_pauses(world, block);
             if name != "error" && emit_caught_is_its_own(world, &name, block) { return None; }
