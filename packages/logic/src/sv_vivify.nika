@@ -27,8 +27,8 @@
 // * **The clauses of the query** are tried after the learned ones, sorted by
 //   their most frequent literal alone. One the others imply is deleted only
 //   where no learned clause was needed for it: the search forgets those.
-// * **How long.** `learned` per mille of the propagations of the search since
-//   the last round, split three to three to one between the learned clauses of
+// * **How long.** `learned` per mille of the ticks of the search since
+//   the last round (kissat's `vivifyeffort` of its search ticks), split three to three to one between the learned clauses of
 //   the first glue tier, the second and the rest (the tiers of `reduce`), and
 //   `given` per mille for the clauses of the query. What one does not use the
 //   next one has. The clauses a round did not reach come
@@ -54,8 +54,8 @@
 
 /// Vivification's knobs, its counters and what it works on.
 pub struct SvVivify {
-	/// The propagations it may make, per mille of the search's since the
-	/// last round, on learned clauses and on those of the query.
+	/// The ticks it may spend, per mille of the search's since the last
+	/// round, on learned clauses and on those of the query.
 	pub learned: i64,
 	pub given: i64,
 	/// What it did to the clauses of the query, then to the learned ones.
@@ -190,10 +190,11 @@ fn sv_viv_before(ranks: ref Vec[u32], a: SvVivifyKey, b: SvVivifyKey) -> i64 {
 
 impl SvSat {
 	/// Vivifies clauses, at level zero with the trail propagated and the watch
-	/// lists whole, while its share of the propagations lasts.
+	/// lists whole, while its share of the ticks lasts.
 	fn vivify(ref mut self) {
 		let base = self.stats.propagations
-		let spent = base - self.inproc.propagated
+		let start = self.stats.ticks
+		let spent = start - self.inproc.round_ticks
 		self.inproc_reserve(self.var_count())
 		self.inproc.vivify.order = sv_viv_order(
 			self.arena[0..<self.arena.len()],
@@ -214,26 +215,26 @@ impl SvSat {
 			// Where the tiers are one, it has the share of both.
 			let part = if tier1 == tier2 { 6 } else { 3 }
 			let first = self.vivify_learned(0, tier1)
-			self.vivify_each(first, base + share * part / 7)
+			self.vivify_each(first, start + share * part / 7)
 			let second = self.vivify_learned(tier1 + 1, tier2)
-			self.vivify_each(second, base + share * 6 / 7)
+			self.vivify_each(second, start + share * 6 / 7)
 			let third = self.vivify_learned(tier2 + 1, 4294967295)
-			self.vivify_each(third, base + share)
+			self.vivify_each(third, start + share)
 		}
 		let rest = spent * self.inproc.vivify.given / 1000
 		if rest > 0 && !self.refuted {
 			let query = self.vivify_given()
-			self.vivify_each(query, base + share + rest)
+			self.vivify_each(query, start + share + rest)
 		}
 		self.vivify_back(0)
 		self.inproc.vivify.propagations += self.stats.propagations - base
 		self.stats.propagations = base
 	}
 
-	/// Tries the clauses `order` until the propagations reach `limit`.
+	/// Tries the clauses `order` until the ticks reach `limit`.
 	fn vivify_each(ref mut self, order: ref Vec[u32], limit: i64) {
 		for at in order {
-			if self.refuted || self.stats.propagations >= limit || self.book.log.over() {
+			if self.refuted || self.stats.ticks >= limit || self.book.log.over() {
 				return
 			}
 			let c = at as i64
@@ -823,6 +824,7 @@ fn sv_viv_test(vars: u32, clauses: Vec[Vec[u32]], lits: Vec[u32], hints: Vec[u32
 	let id = s.book.log.learn(lits, hints)
 	s.add_clause(lits, id, 2, true)
 	s.stats.propagations = 100
+	s.stats.ticks = 100000
 	s.inproc.vivify.learned = 1000000
 	s.inproc.vivify.given = 0
 	s.vivify()
@@ -880,6 +882,7 @@ test "vivification: a learned clause the others imply is deleted" {
 // and the live clauses of the query of three or more literals.
 fn sv_viv_test_given(q: ref SvQuery, mut s: SvSat) -> String {
 	s.stats.propagations = 100
+	s.stats.ticks = 100000
 	s.inproc.vivify.learned = 0
 	s.inproc.vivify.given = 1000000
 	s.vivify()

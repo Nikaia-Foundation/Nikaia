@@ -72,6 +72,9 @@ pub struct SvInproc {
 	/// `SET_EFFORT_LIMIT`): where simplifying finds nothing, the walk gets more.
 	ticked: i64,
 	changed: i64,
+	/// The search's ticks at the end of the last round, whatever it did. A
+	/// round's own ticks are not the search's: it takes them back at its end.
+	round_ticks: i64,
 	/// Clauses of the query that subsumption deleted or shortened.
 	changed_given: i64,
 	/// Rounds run, and clauses a level-zero literal satisfied dropped.
@@ -343,6 +346,7 @@ fn sv_inproc() -> SvInproc {
 		next: 0,
 		propagated: 0,
 		ticked: 0,
+		round_ticks: 0,
 		changed: 0,
 		changed_given: 0,
 		rounds: 0,
@@ -436,6 +440,7 @@ impl SvSat {
 		let explained = self.gauss.reasons.len() > 0
 		self.xor_purge()
 		self.inproc.rounds += 1
+		let ticks = self.stats.ticks
 		if self.inproc_probes() || self.inproc.congr.effort > 0 {
 			// The lists still name the explanations just deleted.
 			if explained {
@@ -483,6 +488,8 @@ impl SvSat {
 		self.inproc.next = self.stats.conflicts
 			+ sv_inproc_interval(self.inproc.step, self.inproc.rounds)
 		self.inproc.propagated = self.stats.propagations
+		self.stats.ticks = ticks
+		self.inproc.round_ticks = ticks
 		let changed = self.inproc_changed()
 		if changed != self.inproc.changed {
 			self.inproc.changed = changed
