@@ -707,7 +707,7 @@ src/math.nika:2: the program stopped: assertion failed: division by zero
 
 ### 14.3. A Test With Parameters: Proved for Every Value, or Sampled
 
-*Decided, not built yet* ([ADR-testing-v1](adr/adr-testing-v1.md) D18, [#1367](https://github.com/Nikaia-Foundation/Nikaia/issues/1367)): today a `test` takes no parameters.
+*Decided, not built yet* ([ADR-testing-v1](adr/adr-testing-v1.md) D18, [#6350](https://github.com/Nikaia-Foundation/Nikaia/issues/6350), [#6351](https://github.com/Nikaia-Foundation/Nikaia/issues/6351)): today a `test` takes no parameters.
 
 **A test may declare parameters, and then claims its `assert`s for every value of them.** `nikaia test` hands such a test to the prover first, as it hands it a function's body, with the parameters free. There are three outcomes, and the report names the one each test had:
 
