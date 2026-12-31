@@ -20,12 +20,29 @@ pub(crate) fn owners_case(text: &str) -> Result<OwnerCase, __NikaiaThrows_RowsFa
 }
 
 #[inline(always)]
-pub(crate) fn owners_asked(case: &OwnerCase) -> Result<OwnersAsked, nikaia_std::error::Thrown<RowsFault>> {
+pub(crate) fn owners_asked(case: &OwnerCase, text: &str) -> Result<OwnersAsked, __NikaiaThrows_RowsFault__RowsStuck> {
+    let said = owner_case(text)?;
+    let mut argued: collections::BTreeMap<i64, OwnersArgument> = collections::BTreeMap::new();
+    let mut called: collections::BTreeMap<i64, OwnersLine> = collections::BTreeMap::new();
+    for n in 0..said.body.rows.len() as i64 {
+        let row = said.body.rows.row(n)?;
+        if row.kind == RowKind::Call { called.insert(n, OwnersLine { changes: vec![], keeps: vec![], borrows: vec![], once: vec![], owns: false }); }
+        if row.kind != RowKind::Make || row.form != RowForm::Given { continue; }
+        let own = match said.body.cells.owned.at(n) {
+            Some((own, _)) => own,
+            None => false,
+        };
+        let views = match said.body.cells.looks.at(n) {
+            Some((ref looks, _)) => !looks.is_empty(),
+            None => false,
+        };
+        argued.insert(n, if own { OwnersArgument::Own } else if views { OwnersArgument::View } else { OwnersArgument::Plain });
+    }
     let mut lines: collections::BTreeMap<i64, OwnersLine> = collections::BTreeMap::new();
     for (callee, line) in case.lines.iter() {
         let callee = *callee;
         let name = case.body.texts.text(callee)?;
-        lines.insert(callee, OwnersLine { changes: line.changes.copy_owned(), keeps: line.keeps.copy_owned(), borrows: line.borrows.copy_owned(), owns: name == "fail" });
+        lines.insert(callee, OwnersLine { changes: line.changes.copy_owned(), keeps: line.keeps.copy_owned(), borrows: line.borrows.copy_owned(), once: line.once.copy_owned(), owns: name == "fail" });
     }
     let mut types: collections::BTreeMap<i64, OwnersType> = collections::BTreeMap::new();
     for (name, one) in case.types.types.iter() {
@@ -40,7 +57,7 @@ pub(crate) fn owners_asked(case: &OwnerCase) -> Result<OwnersAsked, nikaia_std::
         }
         types.insert(name, OwnersType { owns: one.owns, cleans: one.cleans, fields, variants, element });
     }
-    Ok(OwnersAsked { root: case.root, given: case.given.copy_owned(), lines, places: case.types.places.copy_owned(), types })
+    Ok(OwnersAsked { root: case.root, given: case.given.copy_owned(), lines, places: case.types.places.copy_owned(), types, argued, called })
 }
 
 pub(crate) fn owners_named<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, said: String) -> String {
@@ -59,7 +76,7 @@ pub(crate) fn owners_named<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, 
 
 pub(crate) fn owners_filled(text: &str) -> Result<OwnerCase, std::boxed::Box<dyn std::error::Error>> {
     let mut case = owners_case(text)?;
-    let asked = owners_asked(&case)?;
+    let asked = owners_asked(&case, text)?;
     owners_fill(&mut case.body, &asked)?;
     Ok(case)
 }
@@ -69,12 +86,9 @@ pub(crate) fn owners_runs(text: &str) -> String {
         Ok(value) => value,
         Err(error) => { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error.message()] 13 + nikaia_std::block::room(__nikaia_f0), "not written: {}", __nikaia_f0); },
     };
-    let asked = match owners_asked(&case) {
+    let asked = match owners_asked(&case, text) {
         Ok(value) => value,
-        Err(error) => {
-            let (error, __nikaia_site) = error.split();
-            return error.message();
-        },
+        Err(error) => { return error.message(); },
     };
     match owners_fill(&mut case.body, &asked) {
         Ok(_) => {},
@@ -166,7 +180,7 @@ pub(crate) fn owners_ends<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, e
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let body: String = String::from("
+    let body = "
 		make/text t=hi
 		set x=a p=1
 		use x=a
@@ -179,10 +193,10 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 		leave/return p=1
 		block p=5
 		--
-	");
-    let ran = owners_runs(&body);
+	";
+    let ran = owners_runs(body);
     if !(ran == "hi; said hi") { nikaia_std::abort::assertion_failed("assert(ran == \"hi; said hi\")", None, &[("ran", (&&nikaia_std::abort::Operand(&(ran))).shown()), ]) };
-    let cells = owners_cells(&body)?;
+    let cells = owners_cells(body)?;
     if !(cells == "0 own=yes; 2 how=lo own=no looks=a; 4 how=lo own=no looks=a; 5 own=no; 6 how=mo own=yes; 8 how=mo own=yes") { nikaia_std::abort::assertion_failed("assert(cells == \"0 own=yes; 2 how=lo own=no looks=a; 4 how=lo own=no looks=a; 5 own=no; 6 how=mo own=yes; 8 how=mo own=yes\")", None, &[("cells", (&&nikaia_std::abort::Operand(&(cells))).shown()), ]) };
     Ok(())
 }
@@ -311,7 +325,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let body: String = String::from("
+    let body = "
 		make/text t=hi
 		set x=a p=1
 		make/truth t=true
@@ -323,10 +337,10 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 		leave/return p=1
 		block p=3
 		--
-	");
-    let ran = owners_runs(&body);
+	";
+    let ran = owners_runs(body);
     if !(ran == "1; ended b") { nikaia_std::abort::assertion_failed("assert(ran == \"1; ended b\")", None, &[("ran", (&&nikaia_std::abort::Operand(&(ran))).shown()), ]) };
-    let cells = owners_cells(&body)?;
+    let cells = owners_cells(body)?;
     if !(cells.contains("8 out=a?")) { nikaia_std::abort::assertion_failed("assert(cells.contains(\"8 out=a?\"))", None, &[]) };
     Ok(())
 }
@@ -578,7 +592,7 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
 		--
 	");
     if !(seen == "row 6: `l` changes or ends here, and `v` still looks into it") { nikaia_std::abort::assertion_failed("assert(seen == \"row 6: `l` changes or ends here, and `v` still looks into it\")", None, &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
-    let unwaited: String = String::from("
+    let unwaited = "
 		make/text t=hi
 		set x=a p=1
 		use x=a
@@ -588,8 +602,8 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
 		leave/return p=1
 		block p=3
 		--
-	");
-    let task = owners_runs(&unwaited);
+	";
+    let task = owners_runs(unwaited);
     if !(task == "row 6: the task in `t` ends here, and nobody waited for it") { nikaia_std::abort::assertion_failed("assert(task == \"row 6: the task in `t` ends here, and nobody waited for it\")", None, &[("task", (&&nikaia_std::abort::Operand(&(task))).shown()), ]) };
     Ok(())
 }
@@ -680,6 +694,336 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn owners_sure(text: &str) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    let case = owners_filled(text)?;
+    match owner_check(&case.body, case.root, &case.given, &case.lines, &case.types) {
+        Ok(_) => {},
+        Err(error) => { return Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owners_named(&case.body, error.message())] 15 + nikaia_std::block::room(__nikaia_f0), "not confirmed: {}", __nikaia_f0)); },
+    }; ::core::mem::drop(case);
+    Ok(owners_cells(text)?)
+}
+
+pub(crate) fn owners_both(text: &'static str) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+    Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owners_runs(text), __nikaia_f1 = owners_cells(text)?] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n{}", __nikaia_f0, __nikaia_f1))
+}
+
+pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = owners_both("
+		make/text t=hi
+		set x=a p=1
+		make/number t=3
+		make/number t=4
+		make t=L p=2
+		use x=a
+		call fn=say p=1
+		block p=1
+		make/code p=1 more=14
+		call fn=each p=2
+		make/number t=0
+		leave/return p=1
+		block p=3
+		--
+		use x=a
+		block p=1
+		--
+	")?;
+    if !(got == "0; said hi hi; ended a\n0 own=yes; 2 own=no; 3 own=no; 4 own=no; 5 how=lo own=no looks=a; 6 own=no; 8 own=no looks=a; 9 own=no; 10 own=no; 11 out=a; 13 how=lo own=no looks=a") { nikaia_std::abort::assertion_failed("assert(got == \"0; said hi hi; ended a\\n0 own=yes; 2 own=no; 3 own=no; 4 own=no; 5 how=lo own=no looks=a; 6 own=no; 8 own=no looks=a; 9 own=no; 10 own=no; 11 out=a; 13 how=lo own=no looks=a\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = owners_both("
+		make/text t=hi
+		set x=a p=1
+		use x=a
+		call fn=say p=1
+		block p=1
+		make/code p=1 more=12
+		set x=f p=1
+		call x=f fn=() p=0
+		make/number t=0
+		leave/return p=1
+		block p=4
+		--
+		use x=a
+		block p=1
+		--
+	")?;
+    if !(got == "0; said hi; ended f\n0 own=yes; 2 how=lo own=no looks=a; 3 own=no; 5 own=yes; 7 how=re own=no looks=f; 8 own=no; 9 out=f; 11 how=mo own=yes") { nikaia_std::abort::assertion_failed("assert(got == \"0; said hi; ended f\\n0 own=yes; 2 how=lo own=no looks=a; 3 own=no; 5 own=yes; 7 how=re own=no looks=f; 8 own=no; 9 out=f; 11 how=mo own=yes\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = owners_runs("
+		make/text t=hi
+		set x=a p=1
+		make/text t=ho
+		set x=a p=1
+		block p=1
+		make/code p=1 more=11
+		set x=f p=1
+		make/number t=0
+		leave/return p=1
+		block p=3
+		--
+		use x=a
+		block p=1
+		--
+	");
+    if !(got == "row 5: the lambda is kept, and changes `a`") { nikaia_std::abort::assertion_failed("assert(got == \"row 5: the lambda is kept, and changes `a`\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn owners_giving(name: &str, after: &str) -> String {
+    owners_runs(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = after] 216 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "
+		make/text t=hi
+		set x=a p=1
+		use x=a
+		set x=b p=1
+		block p=1
+		make/code p=1 more=13
+		call fn={} p=1
+		use x={}
+		call fn=say p=1
+		make/number t=0
+		leave/return p=1
+		block p=4
+		--
+		use x=a
+		block p=1
+		--
+	", __nikaia_f0, __nikaia_f1))
+}
+
+pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = owners_giving("say", "a");
+    if !(got == "0; said a lambda hi; ended a") { nikaia_std::abort::assertion_failed("assert(got == \"0; said a lambda hi; ended a\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = owners_sure("
+		make/text t=hi
+		set x=a p=1
+		use x=a
+		set x=b p=1
+		block p=1
+		make/code p=1 more=11
+		call fn=once p=1
+		make/number t=0
+		leave/return p=1
+		block p=3
+		--
+		use x=a
+		block p=1
+		--
+	")?;
+    if !(got == "0 own=yes; 2 how=mo own=yes; 4 on=b; 5 own=yes; 6 own=no; 7 own=no; 10 how=mo own=yes") { nikaia_std::abort::assertion_failed("assert(got == \"0 own=yes; 2 how=mo own=yes; 4 on=b; 5 own=yes; 6 own=no; 7 own=no; 10 how=mo own=yes\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn owners_brought(given: &str, list: &str, after: &str) -> String {
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = given, __nikaia_f2 = after] 435 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "
+		make/text t=hi
+		set x=a p=1
+		make/text t=ho
+		set x=b p=1
+		use x=a
+		set x=last p=1
+		use x=b
+		set x=w p=1
+		{}
+		make t=L p=1
+		{}
+		set x=x p=1
+		use x=x
+		set x=last p=1
+		block p=2
+		make/code p=1 more=29
+		call fn=each p=2
+		make/number t=4
+		set x={} p=1
+		use x=last
+		call fn=say p=1
+		use x=a
+		call fn=say p=1
+		use x=b
+		call fn=say p=1
+		make/number t=0
+		leave/return p=1
+		block p=10
+		--
+		use x=last
+		block p=1
+		--
+	", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+}
+
+pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let given: String = String::from("make/given t=0 own=no looks=x");
+    let got = owners_sure(&owners_brought(&given, "use x=w", "d"))?;
+    if !(got == "0 own=yes; 2 own=yes; 4 how=lo own=no looks=a; 6 how=lo own=no looks=b; 8 how=lo own=no looks=b; 9 own=no looks=b; 10 own=no looks=x; 12 how=lo own=no looks=x; 15 own=no looks=a,last,b; 16 own=no; 17 own=no; 19 how=lo own=no looks=a,b; 20 own=no; 21 how=lo own=no looks=a; 22 own=no; 23 how=lo own=no looks=b; 24 own=no; 25 own=no; 26 out=b,a; 28 how=ch") { nikaia_std::abort::assertion_failed("assert(got == \"0 own=yes; 2 own=yes; 4 how=lo own=no looks=a; 6 how=lo own=no looks=b; 8 how=lo own=no looks=b; 9 own=no looks=b; 10 own=no looks=x; 12 how=lo own=no looks=x; 15 own=no looks=a,last,b; 16 own=no; 17 own=no; 19 how=lo own=no looks=a,b; 20 own=no; 21 how=lo own=no looks=a; 22 own=no; 23 how=lo own=no looks=b; 24 own=no; 25 own=no; 26 out=b,a; 28 how=ch\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = owners_runs(&owners_brought(&given, "use x=w", "b"));
+    if !(got == "row 16: the value of row 9 changes or ends here, and `last` still looks into it") { nikaia_std::abort::assertion_failed("assert(got == \"row 16: the value of row 9 changes or ends here, and `last` still looks into it\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = owners_runs(&owners_brought(&given, "make/text t=hu", "d"));
+    if !(got == "row 16: the value of row 9 changes or ends here, and `last` still looks into it") { nikaia_std::abort::assertion_failed("assert(got == \"row 16: the value of row 9 changes or ends here, and `last` still looks into it\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = owners_both("
+		make/text t=hi
+		set x=a p=1
+		make/text t=ho
+		set x=b p=1
+		use x=a
+		set x=v p=1
+		use x=b
+		set x=last p=1
+		make/number t=3
+		make t=L p=1
+		use x=v
+		set x=last p=1
+		block p=1
+		make/code p=1 more=24
+		call fn=each p=2
+		use x=last
+		call fn=say p=1
+		use x=b
+		call fn=say p=1
+		make/number t=0
+		leave/return p=1
+		block p=8
+		--
+		use x=v
+		use x=last
+		block p=2
+		--
+	")?;
+    if !(got == "0; said hi ho; ended v b\n0 own=yes; 2 own=yes; 4 how=mo own=yes; 6 how=lo own=no looks=b; 8 own=no; 9 own=no; 10 how=lo own=no looks=v; 13 own=no looks=v,b,last; 14 own=no; 15 how=lo own=no looks=b,v; 16 own=no; 17 how=lo own=no looks=b; 18 own=no; 19 own=no; 20 out=v,b; 22 how=lo own=no looks=v; 23 how=ch") { nikaia_std::abort::assertion_failed("assert(got == \"0; said hi ho; ended v b\\n0 own=yes; 2 own=yes; 4 how=mo own=yes; 6 how=lo own=no looks=b; 8 own=no; 9 own=no; 10 how=lo own=no looks=v; 13 own=no looks=v,b,last; 14 own=no; 15 how=lo own=no looks=b,v; 16 own=no; 17 how=lo own=no looks=b; 18 own=no; 19 own=no; 20 out=v,b; 22 how=lo own=no looks=v; 23 how=ch\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_19() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = owners_both("
+		make/text t=hi
+		set x=a p=1
+		make/text t=ho
+		set x=b p=1
+		use x=b
+		set x=last p=1
+		make/number t=3
+		make/number t=4
+		make t=L p=2
+		use x=last
+		call fn=say p=1
+		use x=a
+		set x=last p=1
+		block p=2
+		make/code p=1 more=23
+		call fn=each p=2
+		use x=b
+		call fn=say p=1
+		make/number t=0
+		leave/return p=1
+		block p=6
+		--
+		use x=a
+		use x=last
+		block p=2
+		--
+	")?;
+    if !(got == "0; said ho hi ho; ended b a\n0 own=yes; 2 own=yes; 4 how=lo own=no looks=b; 6 own=no; 7 own=no; 8 own=no; 9 how=lo own=no looks=b,a; 10 own=no; 11 how=lo own=no looks=a; 14 own=no looks=a,b,last; 15 own=no; 16 how=lo own=no looks=b; 17 own=no; 18 own=no; 19 out=b,a; 21 how=lo own=no looks=a; 22 how=ch") { nikaia_std::abort::assertion_failed("assert(got == \"0; said ho hi ho; ended b a\\n0 own=yes; 2 own=yes; 4 how=lo own=no looks=b; 6 own=no; 7 own=no; 8 own=no; 9 how=lo own=no looks=b,a; 10 own=no; 11 how=lo own=no looks=a; 14 own=no looks=a,b,last; 15 own=no; 16 how=lo own=no looks=b; 17 own=no; 18 own=no; 19 out=b,a; 21 how=lo own=no looks=a; 22 how=ch\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn owners_handed(value: &str) -> String {
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 293 + nikaia_std::block::room(__nikaia_f0), "
+		make/text t=hi
+		set x=a p=1
+		use x=a
+		make/given t=0 own=no looks=x
+		set x=x p=1
+		make/given t=1 own=no looks=y
+		set x=y p=1
+		use x=x
+		{}
+		call fn=push p=2
+		block p=3
+		make/code p=1 more=16
+		call fn=each p=2
+		make/number t=0
+		leave/return p=1
+		block p=3
+		--
+		block p=0
+		--
+	", __nikaia_f0)
+}
+
+pub(crate) fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = owners_cells(&owners_handed("make/number t=1"))?;
+    if !(got == "0 own=yes; 2 how=lo own=no looks=a; 3 own=no looks=x; 5 own=no looks=y; 7 how=ch; 8 own=no; 9 own=no; 11 own=no; 12 own=no; 13 own=no; 14 out=a") { nikaia_std::abort::assertion_failed("assert(got == \"0 own=yes; 2 how=lo own=no looks=a; 3 own=no looks=x; 5 own=no looks=y; 7 how=ch; 8 own=no; 9 own=no; 11 own=no; 12 own=no; 13 own=no; 14 out=a\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = owners_runs(&owners_handed("use x=y"));
+    if !(got == "row 9: who owns what a lambda puts into its argument is not worked out yet") { nikaia_std::abort::assertion_failed("assert(got == \"row 9: who owns what a lambda puts into its argument is not worked out yet\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_21() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = owners_both("
+		make/text t=hi
+		set x=a p=1
+		make/text t=ho
+		set x=b p=1
+		use x=a
+		set x=last p=1
+		make/given t=0 own=no looks=x
+		set x=x p=1
+		use x=x
+		set x=last p=1
+		block p=2
+		make/code p=1 more=22
+		use x=b
+		call fn=() p=2
+		use x=last
+		call fn=say p=1
+		use x=b
+		call fn=say p=1
+		make/number t=0
+		leave/return p=1
+		block p=7
+		--
+		use x=last
+		block p=1
+		--
+	")?;
+    if !(got == "0; said ho ho; ended last last b\n0 own=yes; 2 own=yes; 4 how=mo own=yes; 6 own=no looks=x; 8 how=lo own=no looks=x; 11 own=no looks=last,b; 12 how=lo own=no looks=b; 13 own=no looks=last,b; 14 how=lo own=no looks=b,last; 15 own=no; 16 how=lo own=no looks=b; 17 own=no; 18 own=no; 19 out=last,b; 21 how=ch") { nikaia_std::abort::assertion_failed("assert(got == \"0; said ho ho; ended last last b\\n0 own=yes; 2 own=yes; 4 how=mo own=yes; 6 own=no looks=x; 8 how=lo own=no looks=x; 11 own=no looks=last,b; 12 how=lo own=no looks=b; 13 own=no looks=last,b; 14 how=lo own=no looks=b,last; 15 own=no; 16 how=lo own=no looks=b; 17 own=no; 18 own=no; 19 out=last,b; 21 how=ch\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_22() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let got = owners_both("
+		make/text t=hi
+		set x=a p=1
+		make/number t=3
+		make/number t=4
+		make t=L p=2
+		make/text t=in
+		set x=c p=1
+		make/truth t=true
+		use x=c
+		leave/return p=1
+		block p=1
+		branch p=2
+		use x=a
+		call fn=say p=1
+		block p=3
+		make/code p=1 more=21
+		call fn=each p=2
+		make/number t=0
+		leave/return p=1
+		block p=3
+		--
+		use x=a
+		block p=1
+		--
+	")?;
+    if !(got == "0; ended a\n0 own=yes; 2 own=no; 3 own=no; 4 own=no; 5 own=yes; 7 own=no; 8 how=mo own=yes; 12 how=lo own=no looks=a; 13 own=no; 14 on=c; 15 own=no looks=a; 16 own=no; 17 own=no; 18 out=a; 20 how=lo own=no looks=a") { nikaia_std::abort::assertion_failed("assert(got == \"0; ended a\\n0 own=yes; 2 own=no; 3 own=no; 4 own=no; 5 own=yes; 7 own=no; 8 how=mo own=yes; 12 how=lo own=no looks=a; 13 own=no; 14 on=c; 15 own=no looks=a; 16 own=no; 17 own=no; 18 out=a; 20 how=lo own=no looks=a\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn owners_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -698,5 +1042,14 @@ pub(crate) fn owners_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(
         ("owners_tests::owners_what_is_refused_in_words", __nikaia_test_11),
         ("owners_tests::owners_what_is_filled_is_written_in_rust", __nikaia_test_12),
         ("owners_tests::owners_a_task_that_changes_what_it_borrows_is_not_worked_out_yet", __nikaia_test_13),
+        ("owners_tests::owners_a_lambda_that_is_handed_to_a_call_borrows", __nikaia_test_14),
+        ("owners_tests::owners_a_lambda_that_is_kept_takes_along_what_it_holds", __nikaia_test_15),
+        ("owners_tests::owners_a_lambda_that_gives_away_what_it_holds", __nikaia_test_16),
+        ("owners_tests::owners_what_a_lambda_leaves_a_view_of_in_a_place_around_it", __nikaia_test_17),
+        ("owners_tests::owners_a_view_that_a_lambda_holds", __nikaia_test_18),
+        ("owners_tests::owners_a_lambda_finds_what_its_last_run_left", __nikaia_test_19),
+        ("owners_tests::owners_a_lambda_that_puts_one_argument_into_another", __nikaia_test_20),
+        ("owners_tests::owners_a_lambda_without_a_name_that_is_called_where_it_stands", __nikaia_test_21),
+        ("owners_tests::owners_a_return_in_a_lambda", __nikaia_test_22),
     ]
 }
