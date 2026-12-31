@@ -85,6 +85,27 @@ issue of its own. The counts per family and per logic, and how they changed
 since the run before, are in §9; this page does not copy them, so that they
 are kept in one place.
 
+## Against the SAT solver kissat
+
+The part of the new engine that searches through cases is a SAT solver of its
+own, and it is measured against kissat 4.0.5 on 128 files of the SAT
+Competition 2025, all of at most 2 MiB. Each solver gets 60 seconds of
+processor time per file. On 2026-12-31 ours answered 43 of the 128 files and
+kissat 44, and no answer was wrong. Counting an unanswered file as 120
+seconds, ours took 83.9 seconds per file on average and kissat 84.4.
+
+<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Files answered by the solver written in Nikaia, 43 of 128, 34 %"><span style="width: 34%"></span></div><p class="rq-note">Answered by the solver written in Nikaia, 43 of 128 files (34 %), measured on 2026-12-31.</p></div>
+<div class="rq-metric"><div class="rq-metric-bar" role="img" aria-label="Files answered by kissat 4.0.5, 44 of 128, 34 %"><span style="width: 34%"></span></div><p class="rq-note">Answered by kissat 4.0.5, 44 of 128 files (34 %), measured on 2026-12-31.</p></div>
+
+The two answer different files. Eight are answered by ours alone, among them
+puzzles about weighing and a parity problem, and nine by kissat alone. Most of
+the 128 files were also used to improve our solver. On the 38 that came in
+last, ours answered 8 and kissat 10, which says more about files neither has
+seen. The competition itself allows 5,000 seconds and larger files, and how
+ours does there has not been measured yet. The method and the
+files by name are in §7.25 of
+[`docs/solver-research.md`](https://github.com/Nikaia-Foundation/Nikaia/blob/develop/docs/solver-research.md).
+
 ## What is being built
 
 The solver that is to follow the reference solver is decided part by part in
@@ -137,7 +158,7 @@ where that one gives up, and checks the proof of either before it uses it. How t
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">CDCL(T) skeleton</span><span class="rq-stage rq-stage-built">built</span></div>
 <div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="CDCL(T) skeleton, about 75 % built, 20 % held back for what is not yet known"><span class="rq-known" style="width: 80%"><span class="rq-done" style="width: 94%"></span></span><span class="rq-unknown" style="width: 20%"></span></div><span class="rq-pct">75 %</span></div>
-<p class="rq-note">Decisions, unit propagation, conflict analysis, backjumping and learned clauses, so a question with many cases learns from each dead end instead of trying them one after another. The compiler asks it where the reference solver gives up. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D12, D16)</p>
+<p class="rq-note">Decisions, unit propagation, conflict analysis, backjumping and learned clauses, so a question with many cases learns from each dead end instead of trying them one after another. The compiler asks it where the reference solver gives up. How it does on public SAT problems is shown <a href="#against-the-sat-solver-kissat">above</a>. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D12, D16)</p>
 </div>
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Simplex over the integers</span><span class="rq-stage rq-stage-built">built</span></div>

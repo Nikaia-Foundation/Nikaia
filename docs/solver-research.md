@@ -707,7 +707,7 @@ marked as such above.
 
 ## 7. Our SAT core against kissat and CaDiCaL (SAT Competition 2025)
 
-Later figures are in sections 7.23 and 7.24; this table is where the work started.
+The newest figures are at the end of section 7.25; this table is where the work started.
 Measured 2026-12-19 at `develop` 731a2548 under "Solver: measure our SAT
 core against kissat and CaDiCaL on SAT Competition 2025 files" (#4071):
 `nikaia run scripts/solver.nika -- compare --sat --timeout 60 --jobs 3
@@ -2439,6 +2439,29 @@ the search restarted one conflict early and went another way from there on.
 `sv_sat_tens` counts the digits, and on 7 of 7 files checked the default now takes the
 same decisions, propagations, conflicts and restarts as the trial, so the figures of
 section 7.24 hold for the code.
+
+**Where the core stands against kissat.** All 128 files, one run each, 60 s of
+processor time, four runs at once, measured on 2026-12-31 with the search of commit
+8b78f863b4 at its defaults (the choice of section 7.23 on) and with kissat 4.0.5:
+
+| files | ours answered | ours PAR-2 | kissat answered | kissat PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| 90 used for tuning since the start | 35 | 78.5 s | 34 | 80.5 s |
+| 38 first used in section 7.20 | 8 | 96.7 s | 10 | 93.6 s |
+| **all 128** | **43** | **83.9 s** | **44** | **84.4 s** |
+
+No answer is wrong and no two disagree. 35 files are answered by both, 18 of them faster by ours.
+Only ours answers crafted-cec/0876, erdos-discrepancy/9dcb, oddball-weighing/296f and /1c30,
+polynomial-multiplication/7e58, tseitin-formulas/42f1 and unknown-cases/2de9 and /3bfa.
+Only kissat answers battleship/d88c, diagnosis/9a83, edge-matching/64cb,
+fixed-shape-random/474e, hgen/2d0c, hardware-verification/d672, hidoku/6147,
+random-csp/72a0 and school-timetabling/24bd.
+
+So the two are level here, within what one run a file can tell: kissat itself
+answered 43 in the run before. It does not say that they are level in the competition.
+The sample holds only files of at most 2 MiB, the limit there is 5000 s, and the 38 files,
+where kissat is ahead, have been looked at too since section 7.20. A run with a
+long limit has not been made yet.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
