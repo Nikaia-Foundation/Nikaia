@@ -133,6 +133,19 @@ impl SvStream {
 				at += 1
 				continue
 			}
+			if steps.kinds[at] == 2 {
+				// A deletion, read where it stands (#6355): what
+				// `sv_rule_delete` says of an entry held or gone.
+				let id = steps.words[steps.starts[at]]
+				if self.holds(id) {
+					self.drop_entry(id as i64)
+				} else {
+					self.failed = self.done + at
+					self.why = f"delete: entry {id}: entry 0 is already deleted"
+				}
+				at += 1
+				continue
+			}
 			let step = steps.at(at)
 			let why = self.step(inputs, step)
 			if why != "" {
