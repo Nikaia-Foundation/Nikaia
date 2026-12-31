@@ -728,7 +728,7 @@ fn error_sets(
 		}
 		throws_grow(sets, calls, fatal_calls, fatal, own)
 	}
-	return throws_settled(sets, calls, own, places)
+	return throws_settled(sets, own, places)
 }
 
 /// The nodes of `sets` whose set is empty while the ledger declares them
@@ -868,7 +868,7 @@ fn error_sets_callees_first(
 		let column = throws_of_unit(unit, direct, calls, fatal_calls, fatal, stored, own, places)
 		stored.extend(column)
 	}
-	return throws_settled(stored, calls, own, places)
+	return throws_settled(stored, own, places)
 }
 
 /// Tarjan's walk over the throws graph: each node's visit number and lowest
@@ -963,7 +963,6 @@ fn throws_connect(
 /// on named by its own parameter, `?` where it names nothing.
 fn throws_settled(
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
-	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
 	places: ref collections::BTreeSet[String],
 ) -> collections::BTreeMap[String, Vec[String]] {
@@ -994,12 +993,10 @@ fn throws_settled(
 				continue
 			}
 			let mut through: String = error.clone()
-			for callee in (calls[name]?.clone() ?? collections::BTreeSet()) {
-				if places.contains(callee) && callee.starts_with(f"{name}::") {
-					let held = sets[callee]?.clone() ?? collections::BTreeSet()
-					if held.contains(error) {
-						through = f"from({callee})"
-					}
+			for (param, _) in contract.signature?.params ?? [] {
+				let place = f"{name}::{param}"
+				if places.contains(place) && (sets[place]?.contains(error) ?? false) {
+					through = f"from({place})"
 				}
 			}
 			mapped.insert(through)

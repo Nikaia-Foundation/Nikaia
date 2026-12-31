@@ -267,6 +267,13 @@ impl Outer {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn stretch(window: &[u8], from: i64, to: i64) -> &[u8] {
+    if from < 0 || from > to || to > window.len() as i64 { panic("a place lies in the window it was found in"); }
+    &unsafe { nikaia_std::proven::cut(&window, (from) as usize, (to) as usize) }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn join(earlier: Option<ParseError>, later: Option<ParseError>) -> Option<ParseError> {
     let first = match earlier { Some(__nikaia_value) => __nikaia_value, None => return later };
     let second = match later { Some(__nikaia_value) => __nikaia_value, None => return Some(first) };
@@ -295,31 +302,37 @@ impl Place {
         let (from, gone) = hole;
         if at >= from { return self.past_hole(&window, origin, from, gone, at); }
         let (known, counted) = if at >= self.seen.0 { self.seen } else { (0, 0) };
-        let line = known + nikaia_std::index::or(last_newline(&nikaia_std::index::get(&window, nikaia_std::index::part(known..at))), || -1) + 1;
-        let lines = counted + count_lines(&nikaia_std::index::get(&window, nikaia_std::index::part(known..line)));
+        let line = match last_newline(stretch(&window, known, at)) {
+            None => known,
+            Some(i) => known.saturating_add(i).saturating_add(1),
+        };
+        let lines = counted.saturating_add(count_lines(stretch(&window, known, line)));
         self.seen = (line, lines);
         if line == 0 && !self.prefix.is_empty() {
             let end = nikaia_std::index::or(window.find(10, at), || (window.len() as i64).into());
             let mut bytes = self.prefix.copy_owned();
-            bytes.extend(unsafe { nikaia_std::proven::cut(&window, (0) as usize, (end) as usize) }.iter().copied());
+            bytes.extend(stretch(&window, 0, end).iter().copied());
             let line = Bytes(bytes);
-            return (Lines { bytes: &unsafe { nikaia_std::proven::cut(&line, (0) as usize, (line.len() as i64) as usize) }, dropped: origin - self.prefix.len() as i64, lines: self.lines + lines, line_start: self.line_start }).excerpt(origin + at);
+            return (Lines { bytes: &unsafe { nikaia_std::proven::cut(&line, (0) as usize, (line.len() as i64) as usize) }, dropped: origin.saturating_sub(self.prefix.len() as i64), lines: self.lines.saturating_add(lines), line_start: self.line_start }).excerpt(origin.saturating_add(at));
         }
-        (Lines { bytes: &nikaia_std::index::get(&window, nikaia_std::index::part_from(line..)), dropped: origin + line, lines: self.lines + lines, line_start: if line == 0 { self.line_start } else { origin + line } }).excerpt(origin + at)
+        let begins = origin.saturating_add(line);
+        let line_start = if line == 0 { self.line_start } else { begins };
+        lines_of(stretch(&window, line, window.len() as i64), (begins, self.lines.saturating_add(lines), line_start)).excerpt(origin.saturating_add(at))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn past_hole(&self, window: &[u8], origin: i64, from: i64, gone: i64, at: i64) -> Option<Excerpt> {
-        let before = &nikaia_std::index::get(&window, nikaia_std::index::part(0..from));
+        let before = stretch(&window, 0, from);
         let (hole_lines, after) = nikaia_std::index::or(self.hole, || (0, i64::MAX.into()));
-        let dropped = origin + from + gone;
+        let dropped = origin.saturating_add(from).saturating_add(gone);
         let line_start = if after != i64::MAX { after } else {
             match last_newline(before) {
                 None => self.line_start,
-                Some(i) => origin + i + 1,
+                Some(i) => origin.saturating_add(i).saturating_add(1),
             }
         };
-        (Lines { bytes: &nikaia_std::index::get(&window, nikaia_std::index::part_from(from..)), dropped, lines: self.lines + count_lines(before) + hole_lines, line_start }).excerpt(dropped + (at - from))
+        let lines = self.lines.saturating_add(count_lines(before)).saturating_add(hole_lines);
+        lines_of(stretch(&window, from, window.len() as i64), (dropped, lines, line_start)).excerpt(dropped.saturating_add(at.saturating_sub(from)))
     }
 }
 
@@ -353,7 +366,7 @@ pub(crate) fn located<I: ParserInput + Ctx>(input: &mut I, e: ParseError) -> Par
     let mut core = given;
     if core.undiagnosed { return ParseError { core: Some(core) }; }
     let at = core.offset.min(input.whole_bytes().len() as i64);
-    let open = input.whole_bytes().len() as i64 - at < 64 && input.whole_bytes().find(10, at).is_none();
+    let open = (input.whole_bytes().len() as i64).saturating_sub(at) < 64 && input.whole_bytes().find(10, at).is_none();
     let mut drops = nikaia_std::index::or(input.with_context(|cx| {
         if open { (*cx).touched = true; }
         let drops = std::mem::take(&mut (*cx).drops);

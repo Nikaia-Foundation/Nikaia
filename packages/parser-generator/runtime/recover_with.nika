@@ -331,6 +331,15 @@ impl Outer {
 	}
 }
 
+// The bytes of a window from `from` to `to`. A place in it that does not lie
+// there is a mistake of the stream.
+fn stretch(window: Bytes, from: i64, to: i64) -> Bytes from window sync {
+	if from < 0 || from > to || to > window.len() {
+		panic("a place lies in the window it was found in")
+	}
+	return window[from..<to]
+}
+
 // Two records, the earlier first.
 fn join(keep earlier: ParseError?, keep later: ParseError?) -> ParseError? sync {
 	let first = earlier ?? return later
@@ -373,49 +382,51 @@ impl Place {
 		}
 		// The lines counted for the last error are not counted again.
 		let (known, counted) = if at >= self.seen.0 { self.seen } else { (0, 0) }
-		let line = known + (last_newline(window[known..<at]) ?? -1) + 1
-		let lines = counted + count_lines(window[known..<line])
+		let line = match last_newline(stretch(window, known, at)) {
+			null => known,
+			i => known.saturating_add(i).saturating_add(1),
+		}
+		let lines = counted.saturating_add(count_lines(stretch(window, known, line)))
 		self.seen = (line, lines)
 		if line == 0 && !self.prefix.is_empty() {
 			let end = window.find(10; from: at) ?? window.len()
 			let mut bytes = self.prefix.clone()
-			bytes.extend(window[0..<end].iter())
+			bytes.extend(stretch(window, 0, end).iter())
 			let line = Bytes(bytes)
 			return Lines {
 				bytes: line[0..],
-				dropped: origin - self.prefix.len(),
-				lines: self.lines + lines,
+				dropped: origin.saturating_sub(self.prefix.len()),
+				lines: self.lines.saturating_add(lines),
 				line_start: self.line_start,
-			}.excerpt(origin + at)
+			}.excerpt(origin.saturating_add(at))
 		}
-		return Lines {
-			bytes: window[line..],
-			dropped: origin + line,
-			lines: self.lines + lines,
-			line_start: if line == 0 { self.line_start } else { origin + line },
-		}.excerpt(origin + at)
+		let begins = origin.saturating_add(line)
+		let line_start = if line == 0 { self.line_start } else { begins }
+		return lines_of(
+			stretch(window, line, window.len()),
+			(begins, self.lines.saturating_add(lines), line_start),
+		).excerpt(origin.saturating_add(at))
 	}
 
 	/// `excerpt` past the drop: a line that began in it or before it is shown
 	/// from the drop on.
 	fn past_hole(self, window: Bytes, origin: i64, from: i64, gone: i64, at: i64) -> Excerpt? sync {
-		let before = window[0..<from]
+		let before = stretch(window, 0, from)
 		let (hole_lines, after) = self.hole ?? (0, i64::MAX)
-		let dropped = origin + from + gone
+		let dropped = origin.saturating_add(from).saturating_add(gone)
 		let line_start = if after != i64::MAX {
 			after
 		} else {
 			match last_newline(before) {
 				null => self.line_start,
-				i => origin + i + 1,
+				i => origin.saturating_add(i).saturating_add(1),
 			}
 		}
-		return Lines {
-			bytes: window[from..],
-			dropped: dropped,
-			lines: self.lines + count_lines(before) + hole_lines,
-			line_start: line_start,
-		}.excerpt(dropped + (at - from))
+		let lines = self.lines.saturating_add(count_lines(before)).saturating_add(hole_lines)
+		return lines_of(
+			stretch(window, from, window.len()),
+			(dropped, lines, line_start),
+		).excerpt(dropped.saturating_add(at.saturating_sub(from)))
 	}
 }
 
@@ -458,7 +469,7 @@ fn located[I: ParserInput + Ctx](mut input: I, keep e: ParseError) -> ParseError
 	let at = core.offset.min(input.whole_bytes().len())
 	// The word found there, or its line, may go on past what a stream has
 	// read; outside of one nobody asks.
-	let open = input.whole_bytes().len() - at < 64 &&
+	let open = input.whole_bytes().len().saturating_sub(at) < 64 &&
 		input.whole_bytes().find(10; from: at) == null
 	// Out of the context while it is changed: the bytes are the input's.
 	let mut drops = input.with_context(fn(mut cx) {

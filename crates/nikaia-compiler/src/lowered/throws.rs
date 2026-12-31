@@ -437,7 +437,7 @@ pub(crate) fn error_sets(direct: &collections::BTreeMap<String, collections::BTr
         } ::core::mem::drop(unnamed);
         throws_grow(&mut sets, calls, fatal_calls, fatal, own);
     } else { ::core::mem::drop(unnamed); }
-    throws_settled(&sets, calls, own, places)
+    throws_settled(&sets, own, places)
 }
 
 #[inline(always)]
@@ -521,7 +521,7 @@ pub(crate) fn error_sets_callees_first(direct: &collections::BTreeMap<String, co
         let column = throws_of_unit(&unit, direct, calls, fatal_calls, fatal, &stored, own, places);
         stored.extend(column);
     }
-    throws_settled(&stored, calls, own, places)
+    throws_settled(&stored, own, places)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -583,7 +583,7 @@ pub(crate) fn throws_connect(direct: &collections::BTreeMap<String, collections:
     walk.units.push(unit);
 }
 
-pub(crate) fn throws_settled(sets: &collections::BTreeMap<String, collections::BTreeSet<String>>, calls: &collections::BTreeMap<String, collections::BTreeSet<String>>, own: &Ledger, places: &collections::BTreeSet<String>) -> collections::BTreeMap<String, Vec<String>> {
+pub(crate) fn throws_settled(sets: &collections::BTreeMap<String, collections::BTreeSet<String>>, own: &Ledger, places: &collections::BTreeSet<String>) -> collections::BTreeMap<String, Vec<String>> {
     let mut settled: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (name, set) in sets.iter() {
         if places.contains(nikaia_std::index::as_text(&name)) {
@@ -602,17 +602,12 @@ pub(crate) fn throws_settled(sets: &collections::BTreeMap<String, collections::B
                 continue;
             }
             let mut through: String = nikaia_std::block::Text::from(error.to_string());
-            for callee in nikaia_std::index::or(match *nikaia_std::index::get(&calls, name) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            }, || collections::BTreeSet::new().into()) {
-                if places.contains(nikaia_std::index::as_text(&callee)) && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) {
-                    let held = nikaia_std::index::or(match *nikaia_std::index::get(&sets, &callee) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                        None => None,
-                    }, || collections::BTreeSet::new().into());
-                    if held.contains(nikaia_std::index::as_text(&error)) { through = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 6 + nikaia_std::block::room(__nikaia_f0), "from({})", __nikaia_f0); }
-                }
+            for (param, _) in nikaia_std::index::or(contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.params), || &[][..]) {
+                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = param] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                if places.contains(nikaia_std::index::as_text(&place)) && nikaia_std::index::or(match *nikaia_std::index::get(&sets, &place) {
+                    Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&error))),
+                    None => None,
+                }, || false) { through = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 6 + nikaia_std::block::room(__nikaia_f0), "from({})", __nikaia_f0); }
             }
             mapped.insert(through);
         }
