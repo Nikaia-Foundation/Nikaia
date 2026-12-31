@@ -1,53 +1,53 @@
 # Working in this repository
 
-The rules every session and agent needs. What only the main session does
-(versions, CI, `promote`, issues, the driver, hooks) is in
-`docs/supervisor.md`.
+The rules every session and agent needs. Only a session that runs a driver
+(`scripts/drive.nika`) also reads `docs/supervisor.md`.
 
-## Trunk-based: everyone works on `develop` (#437)
+## From a commit to `main`: the lanes queue, the integrator lands
 
-* **`main` is the default branch and the last tested state; `develop` is the
-  trunk.** A session starts on `main` or a branch made from it, so it switches
-  first: `git fetch origin develop && git checkout -B develop origin/develop`.
-  Nobody pushes to `main`.
-* **Before each commit, the cheap checks**: build, `cargo fmt --all`, the tests the
-  change touches, `cargo clippy --all-targets -- -D warnings` (a lint in a
-  lowered file is allowed in the crate-level allow list of
+* **Three branches, moved by CI alone.** `main` is the default branch and
+  the last fully tested state, `develop` is the landed work, `stage` lies
+  between them. Nobody pushes one of them by hand.
+* **Start from `develop`.** A session starts on `main` or a branch made from
+  it, so it switches first:
+  `git fetch origin develop && git checkout -B develop origin/develop`.
+* **Who pushes what.**
+  * An agent (builder, QA) commits locally and pushes nothing; the driver
+    that started it checks and pushes.
+  * A lane's driver pushes the lane's queue ref `queue/<lane>`, and sets
+    `checked/<lane>` and `checked-at/<lane>` on a commit with the newest
+    `develop` merged in whose build, short checks and affected tests are
+    green. No person or agent sets a mark by hand.
+  * A session without a driver pushes only the branch its start
+    instructions name.
+  * A session that prepares a package or repairs `develop` or `stage` may
+    create and push package branches, also where its start instructions
+    name one branch only (the owner's explicit permission):
+    `queue/<day.month>` of the day the building starts (`queue/24.12`, the
+    next that day `queue/24.12-2`) and, taken first,
+    `queue/<day.month>.priority.<word>`. New branches only, no force-push.
+  * The integrator alone pushes `ci/integrator`.
+* **How work lands.** Marked states are put together into a package. The
+  integrator pushes it to `ci/integrator`, where the full suite runs once.
+  Green, CI moves `develop` to exactly that commit and then `stage`, whose
+  slow checks move `main`. Red, nothing moves.
+* **Before each commit, the cheap checks**: build, `cargo fmt --all`, the
+  tests the change touches, `cargo clippy --all-targets -- -D warnings` (a
+  lint in a lowered file is allowed in the crate-level allow list of
   `crates/nikaia-compiler/src/lib.rs`, not fixed in the file) and
-  `nikaia run scripts/pre-push.nika` (fmt, ADR citations, version and, when
-  guide/ or website/ is staged, the pages' examples, on what is staged, not the
-  working tree; the badges are the driver's and only shown).
-  Never the full suite.
-  Small commits, often.
-* **Agents commit, the supervisor pushes.** A builder or QA agent
-  commits locally; the driver or the main session tests and pushes
-  (`docs/supervisor.md`). A lane pushes only its queue ref `queue/<lane>`;
-  its driver, never a person or agent by hand, also sets `checked/<lane>` and
-  `checked-at/<lane>` on a commit with the newest `develop` merged in whose
-  build, short checks and affected tests are green (#4838; owner, 2026-12-24);
-  the integrator alone lands the queue (#3826; owner, 2026-12-23), one small
-  package at a time through `ci/integrator`. The solver
-  session hands blocking fixes over on `queue/solver-fixes`
-  (`docs/supervisor.md`).
-* **Package branches may be created and pushed by every session that prepares
-  a package or repairs `develop` or `stage`** (owner, 2026-12-24): this is the
-  owner's explicit permission, also where a session's start instructions name
-  one branch only. The names are `queue/<day.month>` of the day the building
-  starts (`queue/24.12`, the next that day `queue/24.12-2`) and, taken first,
-  `queue/<day.month>.priority.<word>`. New branches only, no force-push;
-  `develop`, `stage` and `ci/integrator` are not covered
-  (`docs/supervisor.md`, *Packages*).
-* **Version raises and new error codes are the supervisor's.** An agent
-  commits without touching the version lines, `CHANGELOG.md` or the badges,
-  names in its report what the change decided, and takes a new `NK` code only
-  from the block the supervisor reserved for it.
-* **The commit that finishes an issue says `Fixes #N`**; that word closes it
-  when the driver pushes it to `develop` (owner, 2026-11-21). Never write `fix #N`, `fixed #N` or
+  `nikaia run scripts/pre-push.nika`. Never the full suite. Small commits,
+  often.
+* **Version raises and new error codes are the driver's session's.** An
+  agent commits without touching the version lines, `CHANGELOG.md` or the
+  badges, names in its report what the change decided, and takes a new `NK`
+  code only from the block reserved for it.
+* **The commit that finishes an issue says `Fixes #N`**; that word closes
+  the issue when the commit lands. Never write `fix #N`, `fixed #N` or
   `closes #N` (any tense, in prose too) for an issue the commit does not
   finish; write `the fix for #N`. `(#N)` and `Part of #N` close nothing.
-* **Every open issue carries exactly one status label**: `ready`, `decision`,
-  `blocked`, `wip` or `note` (`docs/README.md`). Whoever files an issue or
-  changes its state sets the label.
+* **Every open issue carries exactly one status label**: `ready`,
+  `decision`, `blocked`, `wip` or `note` (`docs/README.md`). Whoever files
+  an issue or changes its state sets the label.
 
 ## winnow-grammar: pull requests only, pins on `main` (owner, 2026-12-08)
 
@@ -110,10 +110,8 @@ The rules every session and agent needs. What only the main session does
 
 ## Who reads what else
 
-* **Every main session** (each is a supervisor of its own work, owner
-  2026-11-14: runs its own driver, which queues the lane's issues and releases
-  version and `CHANGELOG.md` after each push, starts agents, talks to the owner,
-  watches CI, runs decision rounds and keeps the lanes and the issues):
+* **A session that runs a driver** (it queues the lane's issues, releases
+  version and `CHANGELOG.md`, starts agents and watches CI through it):
   `docs/supervisor.md`.
 * **Builders**: `.claude/agents/builder.md` (the cycle and the gate) and
   `docs/builder-facts.md` (*Core*: where things live, the traps of every run),
