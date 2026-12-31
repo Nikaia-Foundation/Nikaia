@@ -33,7 +33,7 @@ impl nikaia_std::block::DeepSize for RowCellShown {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rows_columns() -> Vec<RowCell> { vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn, RowCell::Built, RowCell::Fails, RowCell::Pauses, RowCell::Waits, RowCell::How, RowCell::Owned, RowCell::Looks, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn] }
+pub(crate) fn rows_columns() -> Vec<RowCell> { vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn, RowCell::Built, RowCell::Fails, RowCell::Pauses, RowCell::Waits, RowCell::How, RowCell::Owned, RowCell::Looks, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn, RowCell::Stored] }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -126,6 +126,10 @@ pub(crate) fn rows_cell_text<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
         },
         RowCell::EndsOn => rows_ends_text(texts, &match cells.ends_on.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) })?,
         RowCell::EndsOut => rows_ends_text(texts, &match cells.ends_out.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) })?,
+        RowCell::Stored => {
+            let (stored, rule) = match cells.stored.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
+            (stored.word(), rule)
+        },
         RowCell::Turn => {
             let (turn, rule) = match cells.at_turn.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
             (rows_turn_text(&turn), rule)

@@ -137,12 +137,13 @@ pub(crate) fn owner_types<__S0: nikaia_std::hash::Seed>(texts: &mut RowsTexts<__
             } } } }
             continue;
         }
-        let mut one = OwnerType { fields: vec![], variants: vec![], owns: false, cleans: false };
+        let mut one = OwnerType { fields: vec![], variants: vec![], owns: false, cleans: false, text: false };
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match words.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 2; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
             let word = __nikaia_item; 
             match ::core::convert::AsRef::<str>::as_ref(&word) {
                 "own" => { one.owns = true; },
                 "cleans" => { one.cleans = true; },
+                "text" => { one.text = true; },
                 _ => {
                     let (variant, fields) = nikaia_std::index::or(word.split_once('/'), || ("".into(), std::convert::AsRef::<str>::as_ref(&*word)));
                     let mut found: Vec<(i64, i64)> = vec![];
@@ -298,6 +299,7 @@ pub(crate) fn owner_others(line: &str) -> Vec<String> {
             "t" | "p" | "fn" | "to" | "as" | "more" => { continue; },
             "how" => { for how in ["re", "co", "mo", "lo", "ch", "mo own=yes", "mo own=no"] { others.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = how] 4 + nikaia_std::block::room(__nikaia_f0), "how={}", __nikaia_f0), nikaia_std::block::place::Block); } },
             "own" => { others = vec![String::from(""), String::from("own=yes"), String::from("own=no")]; },
+            "stored" => { others = vec![String::from(""), String::from("stored=view"), String::from("stored=either")]; },
             "on" | "out" | "looks" | "set" | "read" | "drop" => {
                 let items: Vec<String> = value.split(',').map(|item| { nikaia_std::block::Text::from(item.to_string()) }).collect::<Vec<_>>();
                 others.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for gone in items.iter() {
@@ -1403,6 +1405,37 @@ pub(crate) fn __nikaia_test_38() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_39() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let body: String = String::from("
+		make/text t=a own=yes
+		set x=a p=1
+		make/truth t=true
+		make/text t=o own=yes
+		set x=r p=1 stored=either
+		block p=1
+		use x=a how=lo looks=a
+		set x=r p=1 stored=either
+		block p=1
+		branch p=3
+		use x=r how=lo looks=r,a
+		call fn=say p=1
+		use x=a how=lo looks=a
+		call fn=len p=1 own=no
+		leave/return p=1 out=r,a
+		block p=4
+		--
+		type Text own text
+		type Other own
+		typed r:Text a:Text
+	");
+    let refused = owner_refuses(&body, &vec![(4, "set x=r p=1", "row 4: its cell `stored as` is open"), (4, "set x=r p=1 stored=view", "row 4: its cell `stored as` says less than the row does"), (7, "set x=r p=1", "row 7: its cell `stored as` is open"), (10, "use x=r how=lo looks=r,a stored=either", "row 10: its cell `stored as` says less than the row does"), (19, "typed r:Other a:Text", "row 4: its cell `stored as` says less than the row does"), (19, "typed a:Text", "row 4: nothing says whether `r` holds a text")]);
+    let viewed = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("either", "view")), &"r:Text", &"r:Other");
+    let kept = owner_refuses(&viewed, &vec![(10, "use x=r how=mo own=yes looks=a\n@14 leave/return p=1 out=a", "row 10: `r` is only a view of a value kept beside it, and is changed or given on here"), (11, "make/text t=x own=yes\ncall fn=push p=2\n@10 use x=r how=ch", "row 10: `r` is only a view of a value kept beside it, and is changed or given on here"), (4, "set x=r p=1", "row 4: its cell `stored as` is open")]);
+    if !(refused == "") { nikaia_std::abort::assertion_failed("assert(refused == \"\")", None, &[("refused", (&&nikaia_std::abort::Operand(&(refused))).shown()), ]) };
+    if !(kept == "") { nikaia_std::abort::assertion_failed("assert(kept == \"\")", None, &[("kept", (&&nikaia_std::abort::Operand(&(kept))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn owner_check_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -1446,5 +1479,6 @@ pub(crate) fn owner_check_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Res
         ("owner_check_tests::owner_check_a_view_that_a_lambda_holds", __nikaia_test_36),
         ("owner_check_tests::owner_check_a_lambda_that_finds_what_its_last_run_left", __nikaia_test_37),
         ("owner_check_tests::owner_check_a_lambda_that_puts_one_argument_into_another", __nikaia_test_38),
+        ("owner_check_tests::owner_check_how_a_value_is_stored_that_is_its_own_on_one_way_and_a_view_on_the_other", __nikaia_test_39),
     ]
 }

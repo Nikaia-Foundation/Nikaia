@@ -50,7 +50,7 @@ struct OwnersFact {
 pub fn owners_fill(mut body: ref RowsBody, asked: ref OwnersAsked) throws {
 	let mut flow = owners_flow(body, asked)
 	let mut facts = owners_facts(flow, body, asked)
-	while owners_relaxed(flow, facts, body) {
+	while owners_relaxed(flow, facts, body) || owners_apart(flow, body, asked) {
 		flow.fresh(asked)
 		facts = owners_facts(flow, body, asked)
 	}
@@ -60,6 +60,7 @@ pub fn owners_fill(mut body: ref RowsBody, asked: ref OwnersAsked) throws {
 	}
 	body.cells.turn(rows_passes().get(4)?.clone() ?? return)
 	owners_values(flow, body)
+	owners_stored(flow, body, asked)
 	for (at, step) in flow.steps.clone().iter().enumerate() {
 		if !facts.met(at) { continue }
 		let ended = owners_ended(flow, facts, asked, at)
@@ -442,6 +443,46 @@ fn owners_looks(mut flow: ref OwnersFlow, body: ref RowsBody, n: i64) -> bool th
 		if !flow.looked.contains(part) { flow.looked.push(part) }
 	}
 	return true
+}
+
+/// A place whose origins disagree in the form is only looked at, unless it holds
+/// a text: a row that gives its value on looks at it instead where it can. Says
+/// whether one does so now.
+fn owners_apart(
+	mut flow: ref OwnersFlow,
+	body: ref RowsBody,
+	asked: ref OwnersAsked,
+) -> bool throws {
+	for (row, place, could) in flow.given_on {
+		if !flow.kind(place).mixed() { continue }
+		if owners_text(flow, asked, row, place) { continue }
+		if could && owners_looks(flow, body, row) { return true }
+		throw OwnersRefused::Mixed { row: row, place: place }
+	}
+	return false
+}
+
+/// Whether the place that row `row` is about holds a text.
+fn owners_text(
+	flow: ref OwnersFlow,
+	asked: ref OwnersAsked,
+	row: i64,
+	place: i64,
+) -> bool throws {
+	let of = flow.type_at(asked, OwnersSpot { place: place, path: [] })
+	return of?.text ?? throw OwnersRefused::NoType { row: row }
+}
+
+/// *stored as* of each row that sets a place whose origins disagree in the form.
+fn owners_stored(flow: ref OwnersFlow, mut body: ref RowsBody, asked: ref OwnersAsked) throws {
+	let mut done: Vec[i64] = []
+	for (row, place) in flow.written {
+		if done.contains(row) || !flow.kind(place).mixed() { continue }
+		done.push(row)
+		let text = owners_text(flow, asked, row, place)
+		let stored = if text { RowStored::Either } else { RowStored::View }
+		body.cells.stored.fill(row, stored, OWNERS_RULE)
+	}
 }
 
 /// *how*, *own or view* and *looks into* of each row that has a value and

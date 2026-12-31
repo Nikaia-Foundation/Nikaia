@@ -2158,7 +2158,7 @@ pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<R
 // this was written - see `contracts::sync`.
 pub(crate) fn rows_written_before<__S0: nikaia_std::hash::Seed>(text: &str, later: &[RowCell]) -> Result<RowsBody<__S0>, __NikaiaThrows_RowsFault__RowsStuck> {
     let mut body = RowsBody { rows: Rows::new(), cells: RowsCells::new(), texts: RowsTexts::new() };
-    let every = RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Name, RowCell::ReadAs, RowCell::Built, RowCell::Callee, RowCell::Conversion, RowCell::FilledIn, RowCell::Waits, RowCell::How, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn], reads: vec![] };
+    let every = RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Name, RowCell::ReadAs, RowCell::Built, RowCell::Callee, RowCell::Conversion, RowCell::FilledIn, RowCell::Waits, RowCell::How, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn, RowCell::Stored], reads: vec![] };
     body.cells.turn(&every);
     let ids = rows_ids_of(text);
     for line in nikaia_std::text::text_lines(&text) {
@@ -2198,6 +2198,7 @@ pub(crate) fn rows_written_before<__S0: nikaia_std::hash::Seed>(text: &str, late
                 "as" => { body.cells.read_as.fill(n, rows_id_of(&ids, value), 0)?; },
                 "built" => { body.cells.built.fill(n, rows_id_of(&ids, value), 0)?; },
                 "how" => { body.cells.how.fill(n, rows_how(value)?, 0)?; },
+                "stored" => { body.cells.stored.fill(n, rows_stored(value)?, 0)?; },
                 "on" => { ({ let __nikaia_arg1 = rows_ends(&mut body.texts, value); body.cells.ends_on.fill(n, __nikaia_arg1, 0)? }); },
                 "out" => { ({ let __nikaia_arg1 = rows_ends(&mut body.texts, value); body.cells.ends_out.fill(n, __nikaia_arg1, 0)? }); },
                 "before" => { waits.before = value.split(',').map(|id| { rows_id_of(&ids, id) }).collect::<Vec<_>>(); },
@@ -2264,6 +2265,14 @@ pub(crate) fn rows_how(word: &str) -> Result<RowHow, nikaia_std::error::Thrown<R
         "lo" => RowHow::Look,
         "ch" => RowHow::Change,
         _ => return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: 0, wants: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 17 + nikaia_std::block::room(__nikaia_f0), "a word for how `{}`", __nikaia_f0) }, &"rows_how")),
+    })
+}
+
+pub(crate) fn rows_stored(word: &str) -> Result<RowStored, nikaia_std::error::Thrown<RowsStuck>> {
+    Ok(match word {
+        "view" => RowStored::View,
+        "either" => RowStored::Either,
+        _ => return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: 0, wants: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 29 + nikaia_std::block::room(__nikaia_f0), "a word for the stored form `{}`", __nikaia_f0) }, &"rows_stored")),
     })
 }
 

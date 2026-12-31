@@ -135,6 +135,7 @@ impl nikaia_std::block::DeepSize for OwnersLine {
 pub struct OwnersType {
     pub owns: bool,
     pub cleans: bool,
+    pub text: bool,
     pub fields: Vec<(i64, i64)>,
     pub variants: Vec<OwnersVariant>,
     pub element: Option<i64>,
@@ -142,7 +143,7 @@ pub struct OwnersType {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for OwnersType {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.owns) + nikaia_std::__nikaia_deep_size!(self.cleans) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.element)
+        nikaia_std::__nikaia_deep_size!(self.owns) + nikaia_std::__nikaia_deep_size!(self.cleans) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.element)
     }
 }
 
@@ -169,11 +170,12 @@ pub enum OwnersRefused {
     NotWaited { row: i64, place: i64 },
     Held { row: i64, place: i64 },
     Kept { row: i64, place: i64 },
+    Mixed { row: i64, place: i64 },
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for OwnersRefused {
     fn heap(&self) -> usize {
-        match self { Self::Unbuilt { row, what } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*what), Self::NoType { row } => nikaia_std::__nikaia_deep_size!(*row), Self::UsedLater { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::StillSeen { row, place, by } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place) + nikaia_std::__nikaia_deep_size!(*by), Self::NoPart { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::NotWaited { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::Held { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::Kept { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place) }
+        match self { Self::Unbuilt { row, what } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*what), Self::NoType { row } => nikaia_std::__nikaia_deep_size!(*row), Self::UsedLater { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::StillSeen { row, place, by } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place) + nikaia_std::__nikaia_deep_size!(*by), Self::NoPart { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::NotWaited { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::Held { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::Kept { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place), Self::Mixed { row, place } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*place) }
     }
 }
 
@@ -207,6 +209,10 @@ impl OwnersRefused {
             OwnersRefused::Kept { row, place } => {
                 let place = *place; let row = *row;
                 nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = place] 84, "row {}: the lambda is kept, and changes place {}", __nikaia_f0, __nikaia_f1)
+            },
+            OwnersRefused::Mixed { row, place } => {
+                let place = *place; let row = *row;
+                nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = owners_at(place)] 116 + nikaia_std::block::room(__nikaia_f1), "row {}: {} has a value of its own on one way and a view on another, and can't be changed or given on", __nikaia_f0, __nikaia_f1)
             },
         }
     }
@@ -269,15 +275,16 @@ pub struct OwnersKind {
     pub looks: Vec<i64>,
     pub gives: bool,
     pub solid: bool,
+    pub view: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for OwnersKind {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.tasks) + nikaia_std::__nikaia_deep_size!(self.looks) + nikaia_std::__nikaia_deep_size!(self.gives) + nikaia_std::__nikaia_deep_size!(self.solid)
+        nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.tasks) + nikaia_std::__nikaia_deep_size!(self.looks) + nikaia_std::__nikaia_deep_size!(self.gives) + nikaia_std::__nikaia_deep_size!(self.solid) + nikaia_std::__nikaia_deep_size!(self.view)
     }
 }
 
-pub(crate) fn owners_nothing() -> OwnersKind { OwnersKind { own: false, tasks: vec![], looks: vec![], gives: false, solid: false } }
+pub(crate) fn owners_nothing() -> OwnersKind { OwnersKind { own: false, tasks: vec![], looks: vec![], gives: false, solid: false, view: false } }
 
 pub fn owners_variant(name: i64) -> i64 { i64::MIN ^ name }
 
@@ -290,12 +297,14 @@ impl OwnersKind {
             self.tasks.push(row);
             more = true;
         }
-        if other.solid && !self.solid { more = true; }
+        if other.solid && !self.solid || other.view && !self.view { more = true; }
+        self.view = self.view || other.view;
         self.solid = self.solid || other.solid;
         self.own = self.own || other.own;
         self.gives = self.gives || other.gives;
         self.look(&other.looks) || more
     }
+    pub fn mixed(&self) -> bool { self.own && self.view }
     pub(crate) fn look(&mut self, into: &[i64]) -> bool {
         let mut more = false;
         for place in into.iter() {
@@ -412,6 +421,8 @@ pub struct OwnersFlow {
     pub spots: Vec<OwnersSpot>,
     pub parents: collections::BTreeMap<i64, i64>,
     pub homes: collections::BTreeMap<i64, i64>,
+    pub written: Vec<(i64, i64)>,
+    pub given_on: Vec<(i64, i64, bool)>,
     pub heads: Vec<(i64, i64)>,
     pub rows: Vec<i64>,
     pub codes: Vec<OwnersCode>,
@@ -427,7 +438,7 @@ pub struct OwnersFlow {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for OwnersFlow {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.looked) + nikaia_std::__nikaia_deep_size!(self.bringing) + nikaia_std::__nikaia_deep_size!(self.hows) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.spots) + nikaia_std::__nikaia_deep_size!(self.parents) + nikaia_std::__nikaia_deep_size!(self.homes) + nikaia_std::__nikaia_deep_size!(self.heads) + nikaia_std::__nikaia_deep_size!(self.rows) + nikaia_std::__nikaia_deep_size!(self.codes) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.around) + nikaia_std::__nikaia_deep_size!(self.reached) + nikaia_std::__nikaia_deep_size!(self.taking) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.more) + nikaia_std::__nikaia_deep_size!(self.short)
+        nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.looked) + nikaia_std::__nikaia_deep_size!(self.bringing) + nikaia_std::__nikaia_deep_size!(self.hows) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.spots) + nikaia_std::__nikaia_deep_size!(self.parents) + nikaia_std::__nikaia_deep_size!(self.homes) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.given_on) + nikaia_std::__nikaia_deep_size!(self.heads) + nikaia_std::__nikaia_deep_size!(self.rows) + nikaia_std::__nikaia_deep_size!(self.codes) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.around) + nikaia_std::__nikaia_deep_size!(self.reached) + nikaia_std::__nikaia_deep_size!(self.taking) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.more) + nikaia_std::__nikaia_deep_size!(self.short)
     }
 }
 
@@ -445,7 +456,7 @@ impl nikaia_std::block::DeepSize for OwnersShort {
 }
 
 pub fn owners_flow<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, asked: &OwnersAsked) -> Result<OwnersFlow, nikaia_std::error::Thrown<RowsFault>> {
-    let mut flow = OwnersFlow { kinds: collections::BTreeMap::new(), looked: vec![], bringing: vec![], hows: collections::BTreeMap::new(), steps: vec![], spots: vec![], parents: collections::BTreeMap::new(), homes: collections::BTreeMap::new(), heads: vec![], rows: vec![], codes: vec![], within: vec![], open: vec![], around: vec![], reached: vec![], taking: vec![], known: vec![], more: false, short: None };
+    let mut flow = OwnersFlow { kinds: collections::BTreeMap::new(), looked: vec![], bringing: vec![], hows: collections::BTreeMap::new(), steps: vec![], spots: vec![], parents: collections::BTreeMap::new(), homes: collections::BTreeMap::new(), written: vec![], given_on: vec![], heads: vec![], rows: vec![], codes: vec![], within: vec![], open: vec![], around: vec![], reached: vec![], taking: vec![], known: vec![], more: false, short: None };
     flow.below(body, asked.root)?;
     flow.fresh(asked);
     Ok(flow)
@@ -464,7 +475,10 @@ impl OwnersFlow {
                     kind.own = true;
                     kind.solid = true;
                 },
-                OwnersArgument::View => { kind.looks.push(place); },
+                OwnersArgument::View => {
+                    kind.looks.push(place);
+                    kind.view = true;
+                },
             }
             self.kinds.insert(place, kind);
         }
@@ -581,7 +595,9 @@ impl OwnersFlow {
     pub(crate) fn goes_on(&mut self, at: i64, to: i64) { if at >= 0 && at < self.steps.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut self.steps, (at) as usize) }).next.push(to); } }
     pub(crate) fn gives(&mut self, n: i64, kind: &OwnersKind) {
         let place = self.own(n);
-        self.grow(place, kind);
+        let mut kind = kind.clone();
+        if !kind.own && !kind.solid && !kind.looks.is_empty() { kind.view = true; }
+        self.grow(place, &kind);
         let mut step = self.step(n);
         step.sets = Some(self.spot(place, vec![]));
         self.put(step);
@@ -593,6 +609,8 @@ impl OwnersFlow {
     }
     pub fn over<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked) -> Result<bool, std::boxed::Box<dyn std::error::Error>> {
         self.steps = vec![];
+        self.written = vec![];
+        self.given_on = vec![];
         self.heads = vec![];
         self.hows = collections::BTreeMap::new();
         self.homes = collections::BTreeMap::new();
@@ -626,12 +644,12 @@ impl OwnersFlow {
             RowKind::Use => { self.used(body, asked, n, &want)?; },
             RowKind::Set => { self.set(body, asked, n)?; },
             RowKind::Call => { self.call(body, asked, n)?; },
-            RowKind::Branch => { self.branch(body, asked, n)?; },
-            RowKind::Loop => { self.turns(body, asked, n)?; },
+            RowKind::Branch => { self.branch(body, asked, n, &want)?; },
+            RowKind::Loop => { self.turns(body, asked, n, &want)?; },
             RowKind::Leave => { self.leave(body, asked, n)?; },
             RowKind::Start => { self.call(body, asked, n)?; },
             RowKind::Wait => { self.wait(body, asked, n)?; },
-            RowKind::Block => { self.block(body, asked, n)?; },
+            RowKind::Block => { self.block(body, asked, n, &want)?; },
         }
         Ok(())
     }
@@ -675,6 +693,7 @@ impl OwnersFlow {
                 self.uses(&mut step, part);
             }
             self.put(step);
+            kind.view = false;
         }
         self.gives(n, &kind);
         Ok(())
@@ -693,7 +712,7 @@ impl OwnersFlow {
             OwnersArgument::View => {
                 let at = nikaia_std::index::or(self.within.last().copied(), || -1);
                 if at >= 0 && at < self.codes.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut self.codes, (at) as usize) }).given.push(place); }
-                self.grow(place, &OwnersKind { own: false, tasks: vec![], looks: vec![place], gives: false, solid: false });
+                self.grow(place, &OwnersKind { own: false, tasks: vec![], looks: vec![place], gives: false, solid: false, view: true });
             },
         }
         Ok(kind)
@@ -778,7 +797,7 @@ impl OwnersFlow {
             let from = self.kind(place);
             if !from.tasks.is_empty() { return Err(nikaia_std::error::throwing(OwnersRefused::Unbuilt { row: part, what: String::from("a task in a lambda") }, &"holds").into()); }
             let looks = self.looks_at(part, place);
-            let mut kind = OwnersKind { own: false, tasks: vec![], looks: looks.copy_owned(), gives: false, solid: false };
+            let mut kind = OwnersKind { own: false, tasks: vec![], looks: looks.copy_owned(), gives: false, solid: false, view: false };
             let mut how = RowHow::Look;
             let gone = code.once && moved.contains(&place);
             if gone { how = RowHow::Move; } else if changed.contains(&place) {
@@ -786,6 +805,7 @@ impl OwnersFlow {
                 how = RowHow::Change;
                 kind.look(&vec![place]);
                 if at >= 0 && at < self.codes.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut self.codes, (at) as usize) }).changes.push(place); }
+                self.given_on.push((part, place, false));
             } else if !from.own { if looks.is_empty() || from.solid && !runs { how = RowHow::Copy; } else if from.solid { kind.look(&vec![place]); } } else if runs { kind.look(&vec![place]); } else { how = RowHow::Move; }
             let given = code.gives.contains(&place);
             let copied = how == RowHow::Copy && from.solid;
@@ -796,6 +816,7 @@ impl OwnersFlow {
             if how == RowHow::Move {
                 kind.own = true;
                 taken.moves.push((whole, part));
+                self.given_on.push((part, place, false));
             }
             if !gone { taken.sees.push(whole); }
             self.put(taken);
@@ -804,6 +825,7 @@ impl OwnersFlow {
             made.join(&kind);
         }
         self.put(step);
+        made.view = false;
         self.gives(n, &made);
         Ok(())
     }
@@ -908,7 +930,8 @@ impl OwnersFlow {
         let seen = self.spot(spot.place, spot.path.copy_owned());
         if *want == OwnersWant::Change {
             self.hows.insert(n, RowHow::Change);
-            self.gives(n, &OwnersKind { own: false, tasks: vec![], looks: vec![spot.place], gives: false, solid: false });
+            self.given_on.push((n, spot.place, false));
+            self.gives(n, &OwnersKind { own: false, tasks: vec![], looks: vec![spot.place], gives: false, solid: false, view: true });
             return Ok(());
         }
         let of = self.type_at(asked, &spot);
@@ -931,7 +954,9 @@ impl OwnersFlow {
             kind.own = true;
             if whole { kind.tasks = from.tasks.copy_owned(); }
             kind.gives = whole && from.gives;
+            self.given_on.push((n, spot.place, true));
         }
+        kind.view = how == RowHow::Look || from.view;
         if how == RowHow::Look && from.solid { kind.look(&vec![spot.place]); }
         kind.solid = from.solid && how != RowHow::Look;
         for (taken, row) in self.taking.iter() {
@@ -990,6 +1015,7 @@ impl OwnersFlow {
         self.row(body, asked, last, &want)?;
         let kind = self.kind(self.own(last));
         if !more || !spot.path.is_empty() { if spot.path.is_empty() { self.grow(spot.place, &kind); } else { self.takes(spot.place, &kind); } }
+        if more || !spot.path.is_empty() { self.given_on.push((n, spot.place, false)); } else { self.written.push((n, spot.place)); }
         if parts.len() > 1 {
             let place = spot.place;
             self.known = self.known.iter().filter(|&one| { nikaia_std::index::or(self.spots.get::<usize>(nikaia_std::count::of(one.0)).map(|__nikaia_it| __nikaia_it.place), || place) != place }).cloned().collect::<Vec<_>>();
@@ -1002,7 +1028,7 @@ impl OwnersFlow {
         self.put(step);
         Ok(())
     }
-    pub(crate) fn takes(&mut self, place: i64, kind: &OwnersKind) { self.grow(place, &OwnersKind { own: false, tasks: vec![], looks: kind.looks.copy_owned(), gives: false, solid: false }); }
+    pub(crate) fn takes(&mut self, place: i64, kind: &OwnersKind) { self.grow(place, &OwnersKind { own: false, tasks: vec![], looks: kind.looks.copy_owned(), gives: false, solid: false, view: false }); }
     pub(crate) fn call<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked, n: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let starts = body.rows.row(n)?.kind == RowKind::Start;
         let mut valued = false;
@@ -1053,7 +1079,7 @@ impl OwnersFlow {
         }
         let mut step = self.step(n);
         for part in body.rows.parts(n)? { self.uses(&mut step, part); }
-        let mut kind = OwnersKind { own: line.owns, tasks: vec![], looks: vec![], gives: false, solid: !line.views };
+        let mut kind = OwnersKind { own: line.owns, tasks: vec![], looks: vec![], gives: false, solid: !line.views, view: line.views };
         if place.is_some() {
             let mut from = self.kind(place.unwrap());
             from.looks = self.looks_at(n, place.unwrap());
@@ -1100,6 +1126,7 @@ impl OwnersFlow {
             kind.gives = line.owns;
             kind.own = true;
             kind.solid = true;
+            kind.view = false;
             kind.tasks = vec![n];
         }
         if nikaia_std::index::or(body.cells.fails.at(n).as_ref().map(|__nikaia_it| __nikaia_it.0), || false) { self.fails(n); }
@@ -1108,7 +1135,7 @@ impl OwnersFlow {
             let (callee, _) = found.unwrap();
             let to = match asked.lines.get(&callee) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(OwnersRefused::Unbuilt { row: n, what: String::from("what a conversion does") }, &"call")) };
             if !to.borrows.is_empty() && kind.solid { self.ends_early(n, -1 ^ n, -1 ^ n); }
-            kind = { let __nikaia_value = OwnersKind { own: to.owns, tasks: vec![], looks: if to.borrows.is_empty() { vec![] } else { kind.looks.copy_owned() }, gives: false, solid: !to.views }; __nikaia_value };
+            kind = { let __nikaia_value = OwnersKind { own: to.owns, tasks: vec![], looks: if to.borrows.is_empty() { vec![] } else { kind.looks.copy_owned() }, gives: false, solid: !to.views, view: to.views }; __nikaia_value };
         }
         self.gives(n, &kind);
         Ok(())
@@ -1148,7 +1175,7 @@ impl OwnersFlow {
         self.put(step);
         if nikaia_std::index::or(body.cells.fails.at(n).as_ref().map(|__nikaia_it| __nikaia_it.0), || false) { self.fails(n); }
         let gives = self.kind(self.own(part)).gives;
-        self.gives(n, &OwnersKind { own: gives, tasks: vec![], looks: vec![], gives: false, solid: true });
+        self.gives(n, &OwnersKind { own: gives, tasks: vec![], looks: vec![], gives: false, solid: true, view: false });
         Ok(())
     }
     pub(crate) fn fails(&mut self, n: i64) {
@@ -1206,18 +1233,44 @@ impl OwnersFlow {
         self.open = vec![];
         Ok(())
     }
-    pub(crate) fn taken<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, n: i64) {
-        let place = match owners_place(body, n) { Some(__nikaia_value) => __nikaia_value, None => return };
+    pub(crate) fn taken<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked, n: i64, want: &OwnersWant) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
+        let place = match owners_place(body, n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let kind = self.kind(place);
+        let goes = match want {
+            OwnersWant::Nothing => {
+                let code = nikaia_std::index::or(self.within.last().copied(), || -1);
+                let block = if code >= 0 && code < self.codes.len() as i64 { unsafe { nikaia_std::proven::read(&self.codes, (code) as usize) }.block } else { -1 };
+                n == asked.root || block == n
+            },
+            OwnersWant::Read | OwnersWant::Into => false,
+            OwnersWant::Own => !self.goes_along(body, n)?,
+            OwnersWant::Change => true,
+        };
+        if goes { self.given_on.push((n, place, false)); }
         let whole = self.spot(place, vec![]);
         let mut step = self.step(n);
         step.sees.push(whole);
         step.moves.push((whole, n));
         self.put(step);
         self.gives(n, &kind);
+        Ok(())
+    }
+    pub(crate) fn goes_along<__S0: nikaia_std::hash::Seed>(&self, body: &RowsBody<__S0>, n: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
+        let mut at = n;
+        let mut above = match self.parents.get(&n) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return Ok(false) };
+        while owners_meant(body, above).is_some() {
+            at = above;
+            above = match self.parents.get(&above).copied() { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return Ok(false) };
+        }
+        let row = body.rows.row(above)?;
+        if row.kind == RowKind::Use { return Ok(true); }
+        if row.kind != RowKind::Set || row.form == RowForm::Part { return Ok(false); }
+        if row.parts == 1u32 { return Ok(true); }
+        let first = match body.rows.parts(above)?.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        Ok(first == at || body.rows.row(first)?.parts == 0u32)
     }
     #[inline(always)]
-    pub(crate) fn branch<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked, n: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn branch<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked, n: i64, want: &OwnersWant) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let parts = body.rows.parts(n)?;
         let mut behind: Vec<i64> = vec![];
         if body.rows.row(n)?.form == RowForm::Failure {
@@ -1232,7 +1285,7 @@ impl OwnersFlow {
             behind.extend(self.open.iter().cloned());
             self.open = behind;
             self.put(self.step(n));
-            self.taken(body, n);
+            self.taken(body, asked, n, &want)?;
             return Ok(());
         }
         let outside = self.known.copy_owned();
@@ -1265,7 +1318,7 @@ impl OwnersFlow {
         behind.extend(self.open.iter().cloned());
         self.open = behind;
         self.put(self.step(n));
-        self.taken(body, n);
+        self.taken(body, asked, n, &want)?;
         Ok(())
     }
     pub(crate) fn several<__S0: nikaia_std::hash::Seed>(&self, body: &RowsBody<__S0>, n: i64) -> Result<bool, nikaia_std::error::Thrown<RowsFault>> {
@@ -1374,7 +1427,7 @@ impl OwnersFlow {
         Ok(Some(spot))
     }
     #[inline(always)]
-    pub(crate) fn turns<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked, n: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn turns<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked, n: i64, want: &OwnersWant) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let head = self.put(self.step(n));
         self.heads.push((n, head));
         let label = body.rows.row(n)?.text;
@@ -1384,7 +1437,7 @@ impl OwnersFlow {
         let around = match self.around.pop() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         self.open = around.out;
         self.put(self.step(n));
-        self.taken(body, n);
+        self.taken(body, asked, n, &want)?;
         Ok(())
     }
     pub(crate) fn statement(&mut self) -> Vec<i64> {
@@ -1413,7 +1466,7 @@ impl OwnersFlow {
         Ok(())
     }
     #[inline(always)]
-    pub(crate) fn block<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked, n: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn block<__S0: nikaia_std::hash::Seed>(&mut self, body: &RowsBody<__S0>, asked: &OwnersAsked, n: i64, want: &OwnersWant) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         for part in body.rows.parts(n)? {
             let outer = self.statement();
             self.row(body, asked, part, &OwnersWant::Nothing)?;
@@ -1427,7 +1480,7 @@ impl OwnersFlow {
         let mut step = self.step(n);
         step.ends = OwnersEnds::Home;
         self.put(step);
-        self.taken(body, n);
+        self.taken(body, asked, n, &want)?;
         Ok(())
     }
 }

@@ -2460,6 +2460,7 @@ fn rows_written_before(text: String, later: Vec[RowCell]) -> RowsBody sync throw
 			RowCell::EndsOn,
 			RowCell::EndsOut,
 			RowCell::Turn,
+			RowCell::Stored,
 		],
 		reads: [],
 	}
@@ -2503,6 +2504,7 @@ fn rows_written_before(text: String, later: Vec[RowCell]) -> RowsBody sync throw
 				"as" => body.cells.read_as.fill(n, rows_id_of(ids, value), 0)
 				"built" => body.cells.built.fill(n, rows_id_of(ids, value), 0)
 				"how" => body.cells.how.fill(n, rows_how(value), 0)
+				"stored" => body.cells.stored.fill(n, rows_stored(value), 0)
 				"on" => body.cells.ends_on.fill(n, rows_ends(body.texts, value), 0)
 				"out" => body.cells.ends_out.fill(n, rows_ends(body.texts, value), 0)
 				"before" => waits.before = value.split(",").map(fn(id) {
@@ -2654,6 +2656,14 @@ fn rows_how(word: String) -> RowHow throws {
 		"lo" => RowHow::Look
 		"ch" => RowHow::Change
 		else => throw RowsStuck::NotFit { row: 0, wants: f"a word for how `{word}`" }
+	}
+}
+
+fn rows_stored(word: String) -> RowStored throws {
+	return match word {
+		"view" => RowStored::View
+		"either" => RowStored::Either
+		else => throw RowsStuck::NotFit { row: 0, wants: f"a word for the stored form `{word}`" }
 	}
 }
 

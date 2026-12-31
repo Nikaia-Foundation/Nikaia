@@ -27,6 +27,8 @@ pub struct OwnerType {
 	pub owns: bool,
 	/// Whether it cleans up after itself, so that no part may leave it.
 	pub cleans: bool,
+	/// Whether it is a text.
+	pub text: bool,
 }
 
 /// A variant of an enum.

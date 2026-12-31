@@ -197,11 +197,18 @@ fn owner_types(mut texts: ref RowsTexts, declared: ref Vec[Vec[String]]) -> Owne
 			}
 			continue
 		}
-		let mut one = OwnerType { fields: [], variants: [], owns: false, cleans: false }
+		let mut one = OwnerType {
+			fields: [],
+			variants: [],
+			owns: false,
+			cleans: false,
+			text: false,
+		}
 		for word in words.iter().skip(2) {
 			match word {
 				"own" => one.owns = true
 				"cleans" => one.cleans = true
+				"text" => one.text = true
 				else => {
 					let (variant, fields) = word.split_once("/") ?? ("", word.clone())
 					let mut found: Vec[(i64, i64)] = []
@@ -361,6 +368,7 @@ fn owner_others(line: String) -> Vec[String] {
 				}
 			}
 			"own" => others = ["", "own=yes", "own=no"]
+			"stored" => others = ["", "stored=view", "stored=either"]
 			"on" | "out" | "looks" | "set" | "read" | "drop" => {
 				let items: Vec[String] = value.split(",").map(fn(item) { item.clone() }).collect()
 				for gone in items {
@@ -1894,4 +1902,57 @@ test "owner check: a lambda that puts one argument into another" {
 	assert(said == "confirmed")
 	let said = owner_handed("use x=y how=co looks=y")
 	assert(said == "row 9: the view in `x` looks into what row 9 changed")
+}
+
+test "owner check: how a value is stored that is its own on one way and a view on the other" {
+	let body = "
+		make/text t=a own=yes
+		set x=a p=1
+		make/truth t=true
+		make/text t=o own=yes
+		set x=r p=1 stored=either
+		block p=1
+		use x=a how=lo looks=a
+		set x=r p=1 stored=either
+		block p=1
+		branch p=3
+		use x=r how=lo looks=r,a
+		call fn=say p=1
+		use x=a how=lo looks=a
+		call fn=len p=1 own=no
+		leave/return p=1 out=r,a
+		block p=4
+		--
+		type Text own text
+		type Other own
+		typed r:Text a:Text
+	"
+	let refused = owner_refuses(body, [
+		(4, "set x=r p=1", "row 4: its cell `stored as` is open"),
+		(4, "set x=r p=1 stored=view", "row 4: its cell `stored as` says less than the row does"),
+		(7, "set x=r p=1", "row 7: its cell `stored as` is open"),
+		(
+			10,
+			"use x=r how=lo looks=r,a stored=either",
+			"row 10: its cell `stored as` says less than the row does",
+		),
+		(19, "typed r:Other a:Text", "row 4: its cell `stored as` says less than the row does"),
+		(19, "typed a:Text", "row 4: nothing says whether `r` holds a text"),
+	])
+	let viewed = body.replace("either", "view").replace("r:Text", "r:Other")
+	let kept = owner_refuses(viewed, [
+		(
+			10,
+			"use x=r how=mo own=yes looks=a\n@14 leave/return p=1 out=a",
+			"row 10: `r` is only a view of a value kept beside it, and is changed or given on here",
+		),
+		(
+			11,
+			"make/text t=x own=yes\ncall fn=push p=2\n@10 use x=r how=ch",
+			"row 10: `r` is only a view of a value kept beside it, and is changed or given on here",
+		),
+		(4, "set x=r p=1", "row 4: its cell `stored as` is open"),
+	])
+	assert(refused == "")
+	assert(kept == "")
 }

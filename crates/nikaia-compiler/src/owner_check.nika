@@ -85,6 +85,18 @@ struct OwnerValue {
 	/// whether views of its arguments are among them.
 	brings: Vec[OwnerSpot],
 	hands: bool,
+	/// The place it was taken out of as a whole, whose forms it may have.
+	from: i64?,
+}
+
+/// What a row put into a place: a value of its own, a view, or neither for
+/// sure. `row` is -1 for what was there before any row.
+struct OwnerPut {
+	place: i64,
+	row: i64,
+	own: bool,
+	view: bool,
+	from: i64?,
 }
 
 /// What holds in front of a row, or that no way leads there.
@@ -145,6 +157,10 @@ pub enum OwnerWhy {
 	InParts(i64),
 	/// A part of what goes only as a whole.
 	Whole(i64),
+	/// It is a view on every way, and its value is kept beside it on some.
+	Beside(i64),
+	/// Its type does not say whether it holds a text.
+	Untyped(i64),
 	/// A lambda only borrowed it.
 	Borrowed(i64),
 	/// The lambda holds it, and may be called again.
@@ -172,6 +188,8 @@ impl OwnerWhy {
 			OwnerWhy::Unknown(place) => f"nothing says what is left of {owner_at(place)}, which gave a part away"
 			OwnerWhy::InParts(place) => f"{owner_at(place)} ends as a whole, and a part of it moved or ended"
 			OwnerWhy::Whole(place) => f"a part of {owner_at(place)} goes alone, and it goes only as a whole"
+			OwnerWhy::Beside(place) => f"{owner_at(place)} is only a view of a value kept beside it, and is changed or given on here"
+			OwnerWhy::Untyped(place) => f"nothing says whether {owner_at(place)} holds a text"
 			OwnerWhy::Borrowed(place) => f"the lambda borrowed {owner_at(place)}, and does more with it here"
 			OwnerWhy::Again(place) => f"the lambda may run again, and {owner_at(place)} is not what it was then"
 			OwnerWhy::Misshapen => "its parts or its form do not fit its kind"
@@ -231,8 +249,16 @@ pub fn owner_check(
 ) throws {
 	let mut values: Vec[OwnerValue] = []
 	let mut views: Vec[i64] = []
+	let mut puts: Vec[OwnerPut] = []
 	for (place, what) in given {
 		if what == OwnerGiven::View { views.push(place) }
+		puts.push(OwnerPut {
+			place: place,
+			row: -1,
+			own: what == OwnerGiven::Own,
+			view: what == OwnerGiven::View,
+			from: null,
+		})
 		values.push(owner_param(place, what == OwnerGiven::Own))
 	}
 	let mut walk = OwnerWalk {
@@ -249,6 +275,8 @@ pub fn owner_check(
 		touched: [],
 		handed: [],
 		once: [],
+		puts: puts,
+		goes: [],
 		now: OwnerHeld { here: true, values: values },
 		catches: [],
 		loops: [],
@@ -258,6 +286,80 @@ pub fn owner_check(
 		walk.leaves(root, root)
 		walk.left(root)
 	}
+	owner_stored(body, types, walk.puts, walk.goes)
+}
+
+/// **The cell *stored as***: where a place got a value of its own from one row
+/// and a view from another, each row that sets it says how it is stored, and all
+/// say the same: a text as either of the two, any other as a view. Such a view
+/// moves on nowhere and is changed nowhere (`goes`).
+fn owner_stored(
+	body: ref RowsBody,
+	types: ref OwnerTypes,
+	puts: ref Vec[OwnerPut],
+	goes: ref Vec[(i64, i64)],
+) throws {
+	for n in 0..<body.rows.len() {
+		if body.cells.stored.at(n) != null && body.rows.row(n).kind != RowKind::Set {
+			throw owner_no(n, OwnerWhy::NotFit(RowCell::Stored))
+		}
+	}
+	let mut own: Vec[i64] = []
+	let mut view: Vec[i64] = []
+	// What was taken out of a place has the forms of that place.
+	while true {
+		let known = own.len() + view.len()
+		for put in puts {
+			let from = put.from ?? put.place
+			if (put.own || own.contains(from)) && !own.contains(put.place) { own.push(put.place) }
+			if (put.view || view.contains(from)) && !view.contains(put.place) {
+				view.push(put.place)
+			}
+		}
+		if own.len() + view.len() == known { break }
+	}
+	for put in puts {
+		let place = put.place
+		let differ = own.contains(place) && view.contains(place)
+		let says = owner_says(body, put.row)
+		if says == null && !differ {
+			// Then no row that sets the place says it.
+			let other = puts.iter().any(fn(one) {
+				one.place == place && owner_says(body, one.row) != null
+			})
+			if other && put.row >= 0 { throw owner_no(put.row, OwnerWhy::NotFit(RowCell::Stored)) }
+			continue
+		}
+		let text = owner_text(types, puts, place)
+			?? throw owner_no(put.row, OwnerWhy::Untyped(place))
+		if put.row >= 0 {
+			let stored = says ?? throw owner_no(put.row, OwnerWhy::Open(RowCell::Stored))
+			let fits = if text { RowStored::Either } else { RowStored::View }
+			if stored != fits { throw owner_no(put.row, OwnerWhy::NotFit(RowCell::Stored)) }
+		}
+		if text || !differ { continue }
+		for (gone, row) in goes {
+			if gone == place { throw owner_no(row, OwnerWhy::Beside(place)) }
+		}
+	}
+}
+
+/// How row `row` stores what it puts into its place; -1 is no row.
+fn owner_says(body: ref RowsBody, row: i64) -> RowStored? {
+	if row < 0 { return null }
+	let (stored, _) = body.cells.stored.at(row) ?? return null
+	return stored
+}
+
+/// Whether what `place` holds is a text; `null` where its type is not known. One
+/// without a type of its own has that of the place it was taken out of.
+fn owner_text(types: ref OwnerTypes, puts: ref Vec[OwnerPut], place: i64) -> bool? {
+	let of = types.places.get(place)?.clone()
+	if of != null { return types.types.get(of)?.text }
+	let from = puts.iter().find(fn(put) { put.place == place && put.row < 0 })?.from
+		?? return null
+	let of = types.places.get(from)?.clone() ?? return null
+	return types.types.get(of)?.text
 }
 
 struct OwnerWalk {
@@ -284,6 +386,10 @@ struct OwnerWalk {
 	handed: Vec[i64],
 	/// The lambdas that go to a callee which calls them at most once.
 	once: Vec[i64],
+	/// What was put into the places as a whole, and which of them were changed or
+	/// gave their value on, with the row.
+	puts: Vec[OwnerPut],
+	goes: Vec[(i64, i64)],
 	now: OwnerHeld,
 	/// For each `catch` the walk is in, what holds where a failure reaches it.
 	catches: Vec[OwnerHeld],
@@ -437,9 +543,36 @@ impl OwnerWalk {
 
 	/// The value of row `part`, which row `n` keeps or gives out.
 	fn kept(mut self, n: i64, part: i64) -> OwnerValue? throws {
+		let value = self.stays_on(n, part) ?? return null
+		let from = value.from
+		if from != null { self.goes_on(from, part) }
+		return value
+	}
+
+	/// The same where a place gets the value, which may be stored as it was.
+	fn stays_on(mut self, n: i64, part: i64) -> OwnerValue? throws {
 		let value = self.taken(n, part) ?? return null
 		if value.passes { throw owner_no(part, OwnerWhy::NotFit(RowCell::How)) }
 		return value
+	}
+
+	/// Row `n` changes what `place` holds or gives it on.
+	fn goes_on(mut self, place: i64, n: i64) {
+		if !self.goes.contains((place, n)) { self.goes.push((place, n)) }
+	}
+
+	/// Row `n` puts `value` into the whole of `place`.
+	fn puts_in(mut self, place: i64, n: i64, value: ref OwnerValue) {
+		let itself = value.looks.iter().any(fn(spot) { spot.place == place })
+		let put = OwnerPut {
+			place: place,
+			row: n,
+			own: value.own == OwnerSays::Yes,
+			view: value.own == OwnerSays::No && !value.looks.is_empty()
+				&& (value.view == OwnerSays::Yes || itself),
+			from: value.from,
+		}
+		if !self.puts.contains(put) { self.puts.push(put) }
 	}
 
 	fn fly(mut self, n: i64, value: OwnerValue) {
@@ -558,6 +691,8 @@ impl OwnerWalk {
 				touched: [],
 				handed: [],
 				once: [],
+				puts: [],
+				goes: [],
 				now: OwnerHeld { here: true, values: values.clone() },
 				catches: [],
 				loops: [],
@@ -568,6 +703,8 @@ impl OwnerWalk {
 				inside.left(block)
 			}
 			touched = owner_union(touched, inside.touched)
+			self.puts = owner_union(self.puts, inside.puts)
+			self.goes = owner_union(self.goes, inside.goes)
 			let known = brought.len()
 			for one in inside.brought {
 				if !brought.contains(one) { brought.push(one.clone()) }
@@ -631,8 +768,10 @@ impl OwnerWalk {
 		let behind = owner_behind(there, spot)
 		match owner_how(self.body, n) {
 			RowHow::Move => {
-				let part = owner_part(there, spot)
+				let mut part = owner_part(there, spot)
 				self.moves(n, there, spot)
+				self.goes_on(spot.place, n)
+				if spot.path.is_empty() { part.from = spot.place }
 				return part
 			}
 			RowHow::Copy => return owner_part(there, spot)
@@ -652,6 +791,7 @@ impl OwnerWalk {
 			}
 			// Reserved until the row of the call.
 			RowHow::Change => {
+				self.goes_on(spot.place, n)
 				let mut value = owner_view(behind, there)
 				value.changes = behind
 				value.passes = true
@@ -666,6 +806,7 @@ impl OwnerWalk {
 		if self.body.rows.row(n).kind != RowKind::Use || owner_declared(self.body, n) {
 			// A value nobody named gets a place.
 			let value = self.part(n, n) ?? return null
+			self.puts_in(owner_own(n), -1, value)
 			self.put(n, owner_own(n), value)
 			return OwnerSpot { place: owner_own(n), path: [] }
 		}
@@ -840,6 +981,7 @@ impl OwnerWalk {
 			if self.body.cells.callee.at(n) == null { self.back(spot) }
 			let there = self.asked(n, spot)
 			changed = owner_behind(there, spot)
+			self.goes_on(spot.place, n)
 			old = there
 		}
 		let given = whole && owner_form(self.body, last) == RowForm::Given
@@ -850,10 +992,12 @@ impl OwnerWalk {
 			}
 		}
 		// `+=` reads its part, any other write keeps it.
-		let found = if self.body.cells.callee.at(n) == null {
-			self.kept(n, last)
-		} else {
+		let found = if self.body.cells.callee.at(n) != null {
 			self.taken(n, last)
+		} else if whole {
+			self.stays_on(n, last)
+		} else {
+			self.kept(n, last)
 		}
 		let mut value = found ?? throw owner_no(n, OwnerWhy::Misshapen)
 		value.passes = false
@@ -863,7 +1007,9 @@ impl OwnerWalk {
 			self.handed.push(spot.place)
 		}
 		if whole {
-			if old != null { owner_into(value, old, last) }
+			if old == null { self.puts_in(spot.place, n, value) } else {
+				owner_into(value, old, last)
+			}
 			self.put(n, spot.place, value)
 			return null
 		}
@@ -928,6 +1074,8 @@ impl OwnerWalk {
 			owner_moves(self.types, part, there, spot)
 			let mut waiting = owner_confirmed(self.body, part, owner_part(there, spot))
 			waiting.looks.push(spot.clone())
+			if spot.path.is_empty() { waiting.from = spot.place }
+			self.goes_on(spot.place, part)
 			waiting.waits = [spot]
 			value = waiting
 		} else {
@@ -938,6 +1086,7 @@ impl OwnerWalk {
 		if before != null && before.there != OwnerThere::Gone {
 			throw owner_no(n, OwnerWhy::SetTwice(place))
 		}
+		self.puts_in(place, n, found)
 		self.put(part, place, found)
 	}
 
@@ -1205,7 +1354,9 @@ impl OwnerWalk {
 		let spot = OwnerSpot { place: owner_place(self.body, n), path: [] }
 		let there = self.asked(n, spot)
 		self.moves(n, there, spot)
-		return owner_part(there, spot)
+		let mut given = owner_part(there, spot)
+		given.from = spot.place
+		return given
 	}
 
 	/// **loop**: its block once, from what its cell says of the start of a turn.
@@ -1676,6 +1827,7 @@ fn owner_value(own: OwnerSays, looks: Vec[OwnerSpot]) -> OwnerValue {
 		task: null,
 		brings: [],
 		hands: false,
+		from: null,
 	}
 }
 

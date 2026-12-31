@@ -58,6 +58,8 @@ pub struct OwnersType {
 	pub owns: bool,
 	/// Whether it cleans up after itself, so that no part may leave it.
 	pub cleans: bool,
+	/// Whether it is a text.
+	pub text: bool,
 	/// Each field by the number of its name, and its type.
 	pub fields: Vec[(i64, i64)],
 	pub variants: Vec[OwnersVariant],
@@ -91,6 +93,9 @@ pub enum OwnersRefused {
 	Held { row: i64, place: i64 },
 	/// A lambda that is kept changes something around it.
 	Kept { row: i64, place: i64 },
+	/// The place has a value of its own on one way and a view on another, and is
+	/// changed or given on here.
+	Mixed { row: i64, place: i64 },
 }
 
 /// A place in words; one without a name is the value of a row.
@@ -120,6 +125,9 @@ impl Error for OwnersRefused {
 			}
 			OwnersRefused::Kept { row, place } => {
 				f"row {row}: the lambda is kept, and changes place {place}"
+			},
+			OwnersRefused::Mixed { row, place } => {
+				f"row {row}: {owners_at(place)} has a value of its own on one way and a view on another, and can't be changed or given on"
 			},
 		}
 	}
@@ -182,11 +190,13 @@ pub struct OwnersKind {
 	/// Whether it may be more than a view: a look at it is then a view of the
 	/// place, and not only of what it looks into.
 	pub solid: bool,
+	/// Whether it may be a view itself, and not only hold one.
+	pub view: bool,
 }
 
 /// A place that holds nothing yet.
 fn owners_nothing() -> OwnersKind {
-	return OwnersKind { own: false, tasks: [], looks: [], gives: false, solid: false }
+	return OwnersKind { own: false, tasks: [], looks: [], gives: false, solid: false, view: false }
 }
 
 /// The step of a path into the variant `name`: its name's number with the sign
@@ -204,11 +214,18 @@ impl OwnersKind {
 			self.tasks.push(row)
 			more = true
 		}
-		if other.solid && !self.solid { more = true }
+		if (other.solid && !self.solid) || (other.view && !self.view) { more = true }
+		self.view = self.view || other.view
 		self.solid = self.solid || other.solid
 		self.own = self.own || other.own
 		self.gives = self.gives || other.gives
 		return self.look(other.looks) || more
+	}
+
+	/// Whether its origins disagree in the form: one gives a value of its own and
+	/// another a view.
+	pub fn mixed(self) -> bool {
+		return self.own && self.view
 	}
 
 	fn look(mut self, into: ref Vec[i64]) -> bool {
@@ -319,6 +336,11 @@ pub struct OwnersFlow {
 	pub parents: collections::BTreeMap[i64, i64],
 	/// The row at whose end a place ends.
 	pub homes: collections::BTreeMap[i64, i64],
+	/// The rows that set a whole place, each with that place.
+	pub written: Vec[(i64, i64)],
+	/// The rows that change a place or give its value on, each with that place,
+	/// and whether the row could look at it instead.
+	pub given_on: Vec[(i64, i64, bool)],
 	/// The first step of each loop.
 	pub heads: Vec[(i64, i64)],
 	/// The rows that take part in this function, in their order.
@@ -360,6 +382,8 @@ pub fn owners_flow(body: ref RowsBody, asked: ref OwnersAsked) -> OwnersFlow thr
 		spots: [],
 		parents: collections::BTreeMap(),
 		homes: collections::BTreeMap(),
+		written: [],
+		given_on: [],
 		heads: [],
 		rows: [],
 		codes: [],
@@ -390,7 +414,10 @@ impl OwnersFlow {
 					kind.own = true
 					kind.solid = true
 				}
-				OwnersArgument::View => kind.looks.push(place)
+				OwnersArgument::View => {
+					kind.looks.push(place)
+					kind.view = true
+				}
 			}
 			self.kinds.insert(place, kind)
 		}
@@ -545,6 +572,9 @@ impl OwnersFlow {
 	/// Row `n` has a value: it stands in a place of its own until it is used.
 	fn gives(mut self, n: i64, kind: ref OwnersKind) {
 		let place = self.own(n)
+		let mut kind = kind.clone()
+		// What looks into something, and is neither its own nor holds it, is a view.
+		if !kind.own && !kind.solid && !kind.looks.is_empty() { kind.view = true }
 		self.grow(place, kind)
 		let mut step = self.step(n)
 		step.sets = self.spot(place, [])
@@ -562,6 +592,8 @@ impl OwnersFlow {
 	/// something new, and then it is gone over again.
 	pub fn over(mut self, body: ref RowsBody, asked: ref OwnersAsked) -> bool throws {
 		self.steps = []
+		self.written = []
+		self.given_on = []
 		self.heads = []
 		self.hows = collections::BTreeMap()
 		self.homes = collections::BTreeMap()
@@ -598,12 +630,12 @@ impl OwnersFlow {
 			RowKind::Use => self.used(body, asked, n, want)
 			RowKind::Set => self.set(body, asked, n)
 			RowKind::Call => self.call(body, asked, n)
-			RowKind::Branch => self.branch(body, asked, n)
-			RowKind::Loop => self.turns(body, asked, n)
+			RowKind::Branch => self.branch(body, asked, n, want)
+			RowKind::Loop => self.turns(body, asked, n, want)
 			RowKind::Leave => self.leave(body, asked, n)
 			RowKind::Start => self.call(body, asked, n)
 			RowKind::Wait => self.wait(body, asked, n)
-			RowKind::Block => self.block(body, asked, n)
+			RowKind::Block => self.block(body, asked, n, want)
 		}
 	}
 
@@ -651,6 +683,8 @@ impl OwnersFlow {
 			let mut step = self.step(n)
 			for part in parts { self.uses(step, part) }
 			self.put(step)
+			// It holds the views of its parts, and is none.
+			kind.view = false
 		}
 		self.gives(n, kind)
 	}
@@ -680,6 +714,7 @@ impl OwnersFlow {
 						looks: [place],
 						gives: false,
 						solid: false,
+						view: true,
 					},
 				)
 			}
@@ -805,6 +840,7 @@ impl OwnersFlow {
 				looks: looks.clone(),
 				gives: false,
 				solid: false,
+				view: false,
 			}
 			let mut how = RowHow::Look
 			let gone = code.once && moved.contains(place)
@@ -815,6 +851,7 @@ impl OwnersFlow {
 				how = RowHow::Change
 				kind.look([place])
 				if at >= 0 && at < self.codes.len() { self.codes[at].changes.push(place) }
+				self.given_on.push((part, place, false))
 			} else if !from.own {
 				if looks.is_empty() || (from.solid && !runs) {
 					how = RowHow::Copy
@@ -837,6 +874,7 @@ impl OwnersFlow {
 			if how == RowHow::Move {
 				kind.own = true
 				taken.moves.push((whole, part))
+				self.given_on.push((part, place, false))
 			}
 			// What its block gave away is not read again here.
 			if !gone { taken.sees.push(whole) }
@@ -846,6 +884,7 @@ impl OwnersFlow {
 			made.join(kind)
 		}
 		self.put(step)
+		made.view = false
 		self.gives(n, made)
 	}
 
@@ -958,6 +997,7 @@ impl OwnersFlow {
 			// The place is reserved from here: what changes it before the call
 			// would change it under the row that has it.
 			self.hows.insert(n, RowHow::Change)
+			self.given_on.push((n, spot.place, false))
 			self.gives(
 				n,
 				OwnersKind {
@@ -966,6 +1006,7 @@ impl OwnersFlow {
 					looks: [spot.place],
 					gives: false,
 					solid: false,
+					view: true,
 				},
 			)
 			return
@@ -1000,7 +1041,9 @@ impl OwnersFlow {
 			kind.own = true
 			if whole { kind.tasks = from.tasks.clone() }
 			kind.gives = whole && from.gives
+			self.given_on.push((n, spot.place, true))
 		}
+		kind.view = how == RowHow::Look || from.view
 		if how == RowHow::Look && from.solid { kind.look([spot.place]) }
 		kind.solid = from.solid && how != RowHow::Look
 		// Until the arm is taken, the value of a pattern's name is still where the
@@ -1075,6 +1118,11 @@ impl OwnersFlow {
 				self.takes(spot.place, kind)
 			}
 		}
+		if more || !spot.path.is_empty() {
+			self.given_on.push((n, spot.place, false))
+		} else {
+			self.written.push((n, spot.place))
+		}
 		if parts.len() > 1 {
 			// Which variant it is now, no test says any more.
 			let place = spot.place
@@ -1100,6 +1148,7 @@ impl OwnersFlow {
 				looks: kind.looks.clone(),
 				gives: false,
 				solid: false,
+				view: false,
 			},
 		)
 	}
@@ -1172,6 +1221,7 @@ impl OwnersFlow {
 			looks: [],
 			gives: false,
 			solid: !line.views,
+			view: line.views,
 		}
 		if place != null {
 			// It is reached last.
@@ -1229,6 +1279,7 @@ impl OwnersFlow {
 			kind.gives = line.owns
 			kind.own = true
 			kind.solid = true
+			kind.view = false
 			kind.tasks = [n]
 		}
 		if body.cells.fails.at(n)?.0 ?? false { self.fails(n) }
@@ -1244,6 +1295,7 @@ impl OwnersFlow {
 				looks: if to.borrows.is_empty() { [] } else { kind.looks.clone() },
 				gives: false,
 				solid: !to.views,
+				view: to.views,
 			}
 		}
 		self.gives(n, kind)
@@ -1292,7 +1344,10 @@ impl OwnersFlow {
 		self.put(step)
 		if body.cells.fails.at(n)?.0 ?? false { self.fails(n) }
 		let gives = self.kind(self.own(part)).gives
-		self.gives(n, OwnersKind { own: gives, tasks: [], looks: [], gives: false, solid: true })
+		self.gives(
+			n,
+			OwnersKind { own: gives, tasks: [], looks: [], gives: false, solid: true, view: false },
+		)
 	}
 
 	/// The way on where row `n` fails, beside the one where it does not.
@@ -1368,9 +1423,30 @@ impl OwnersFlow {
 	}
 
 	/// The value of row `n` that its name has: it leaves that place.
-	fn taken(mut self, body: ref RowsBody, n: i64) {
+	fn taken(
+		mut self,
+		body: ref RowsBody,
+		asked: ref OwnersAsked,
+		n: i64,
+		want: OwnersWant,
+	) throws {
 		let place = owners_place(body, n) ?? return
 		let kind = self.kind(place)
+		let goes = match want {
+			OwnersWant::Nothing => {
+				let code = self.within.last() ?? -1
+				let block = if code >= 0 && code < self.codes.len() {
+					self.codes[code].block
+				} else {
+					-1
+				}
+				n == asked.root || block == n
+			}
+			OwnersWant::Read | OwnersWant::Into => false
+			OwnersWant::Own => !self.goes_along(body, n)
+			OwnersWant::Change => true
+		}
+		if goes { self.given_on.push((n, place, false)) }
 		let whole = self.spot(place, [])
 		let mut step = self.step(n)
 		step.sees.push(whole)
@@ -1379,9 +1455,32 @@ impl OwnersFlow {
 		self.gives(n, kind)
 	}
 
+	/// Whether the value of row `n` goes on to a place as a whole, or is only what
+	/// a part is reached through.
+	fn goes_along(self, body: ref RowsBody, n: i64) -> bool throws {
+		let mut at = n
+		let mut above = self.parents.get(n) ?? return false
+		while owners_meant(body, above) != null {
+			at = above
+			above = self.parents.get(above) ?? return false
+		}
+		let row = body.rows.row(above)
+		if row.kind == RowKind::Use { return true }
+		if row.kind != RowKind::Set || row.form == RowForm::Part { return false }
+		if row.parts == 1 { return true }
+		let first = body.rows.parts(above).first() ?? return false
+		return first == at || body.rows.row(first).parts == 0
+	}
+
 	/// **branch**: each block starts with what held at its condition, and behind
 	/// it holds what may be from any of them.
-	fn branch(mut self, body: ref RowsBody, asked: ref OwnersAsked, n: i64) throws {
+	fn branch(
+		mut self,
+		body: ref RowsBody,
+		asked: ref OwnersAsked,
+		n: i64,
+		want: OwnersWant,
+	) throws {
 		let parts = body.rows.parts(n)
 		let mut behind: Vec[i64] = []
 		if body.rows.row(n).form == RowForm::Failure {
@@ -1403,7 +1502,7 @@ impl OwnersFlow {
 			behind.extend(self.open.clone())
 			self.open = behind
 			self.put(self.step(n))
-			self.taken(body, n)
+			self.taken(body, asked, n, want)
 			return
 		}
 		let outside = self.known.clone()
@@ -1436,7 +1535,7 @@ impl OwnersFlow {
 		behind.extend(self.open.clone())
 		self.open = behind
 		self.put(self.step(n))
-		self.taken(body, n)
+		self.taken(body, asked, n, want)
 	}
 
 	/// Whether the condition `n` has alternatives.
@@ -1555,7 +1654,13 @@ impl OwnersFlow {
 
 	/// **loop**: a turn starts with what may be from the row above or from the
 	/// turn before.
-	fn turns(mut self, body: ref RowsBody, asked: ref OwnersAsked, n: i64) throws {
+	fn turns(
+		mut self,
+		body: ref RowsBody,
+		asked: ref OwnersAsked,
+		n: i64,
+		want: OwnersWant,
+	) throws {
 		let head = self.put(self.step(n))
 		self.heads.push((n, head))
 		let label = body.rows.row(n).text
@@ -1572,7 +1677,7 @@ impl OwnersFlow {
 		let around = self.around.pop() ?? return
 		self.open = around.out
 		self.put(self.step(n))
-		self.taken(body, n)
+		self.taken(body, asked, n, want)
 	}
 
 	/// Starts a statement: the values that parts are reached through belong to it.
@@ -1606,7 +1711,13 @@ impl OwnersFlow {
 	}
 
 	/// **block**: its rows run in turn, and what has its home here ends with it.
-	fn block(mut self, body: ref RowsBody, asked: ref OwnersAsked, n: i64) throws {
+	fn block(
+		mut self,
+		body: ref RowsBody,
+		asked: ref OwnersAsked,
+		n: i64,
+		want: OwnersWant,
+	) throws {
 		for part in body.rows.parts(n) {
 			let outer = self.statement()
 			self.row(body, asked, part, OwnersWant::Nothing)
@@ -1622,7 +1733,7 @@ impl OwnersFlow {
 		let mut step = self.step(n)
 		step.ends = OwnersEnds::Home
 		self.put(step)
-		self.taken(body, n)
+		self.taken(body, asked, n, want)
 	}
 }
 

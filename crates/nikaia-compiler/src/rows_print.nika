@@ -47,6 +47,7 @@ fn rows_columns() -> Vec[RowCell] sync {
 		RowCell::EndsOn,
 		RowCell::EndsOut,
 		RowCell::Turn,
+		RowCell::Stored,
 	]
 }
 
@@ -160,6 +161,10 @@ fn rows_cell_text(
 		}
 		RowCell::EndsOn => rows_ends_text(texts, cells.ends_on.at(n) ?? return null)
 		RowCell::EndsOut => rows_ends_text(texts, cells.ends_out.at(n) ?? return null)
+		RowCell::Stored => {
+			let (stored, rule) = cells.stored.at(n) ?? return null
+			(stored.word(), rule)
+		}
 		RowCell::Turn => {
 			let (turn, rule) = cells.at_turn.at(n) ?? return null
 			(rows_turn_text(turn), rule)

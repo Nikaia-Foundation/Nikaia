@@ -57,7 +57,7 @@ impl nikaia_std::block::DeepSize for OwnersFact {
 pub fn owners_fill<__S0: nikaia_std::hash::Seed>(body: &mut RowsBody<__S0>, asked: &OwnersAsked) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut flow = owners_flow(&body, asked)?;
     let mut facts = owners_facts(&mut flow, &body, asked)?;
-    while owners_relaxed(&mut flow, &facts, &body)? {
+    while owners_relaxed(&mut flow, &facts, &body)? || owners_apart(&mut flow, &body, asked)? {
         flow.fresh(asked);
         facts = owners_facts(&mut flow, &body, asked)?;
     }
@@ -71,6 +71,7 @@ pub fn owners_fill<__S0: nikaia_std::hash::Seed>(body: &mut RowsBody<__S0>, aske
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) });
     owners_values(&flow, body)?;
+    owners_stored(&flow, body, asked)?;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match flow.steps.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, step) = __nikaia_item; 
         if !facts.met(at) { continue; }
@@ -422,6 +423,36 @@ pub(crate) fn owners_looks<__S0: nikaia_std::hash::Seed>(flow: &mut OwnersFlow, 
         if !flow.looked.contains(&part) { flow.looked.push(part); }
     }
     Ok(true)
+}
+
+#[inline(always)]
+pub(crate) fn owners_apart<__S0: nikaia_std::hash::Seed>(flow: &mut OwnersFlow, body: &RowsBody<__S0>, asked: &OwnersAsked) -> Result<bool, __NikaiaThrows_OwnersRefused__RowsFault> {
+    for (row, place, could) in flow.given_on.iter() {
+        let row = *row;let place = *place;let could = *could;
+        if !flow.kind(place).mixed() { continue; }
+        if owners_text(&flow, asked, row, place)? { continue; }
+        if could && owners_looks(flow, body, row)? { return Ok(true); }
+        return Err(nikaia_std::error::throwing(OwnersRefused::Mixed { row, place }, &"owners_apart").into());
+    }
+    Ok(false)
+}
+
+pub(crate) fn owners_text(flow: &OwnersFlow, asked: &OwnersAsked, row: i64, place: i64) -> Result<bool, nikaia_std::error::Thrown<OwnersRefused>> {
+    let of = flow.type_at(asked, &OwnersSpot { place, path: vec![] });
+    Ok(match of.as_ref().map(|__nikaia_it| __nikaia_it.text) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(OwnersRefused::NoType { row }, &"owners_text")) })
+}
+
+pub(crate) fn owners_stored<__S0: nikaia_std::hash::Seed>(flow: &OwnersFlow, body: &mut RowsBody<__S0>, asked: &OwnersAsked) -> Result<(), __NikaiaThrows_OwnersRefused__RowsFault> {
+    let mut done: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    done.reserve_in(flow.written.iter().size_hint().0, nikaia_std::block::place::Block); for (row, place) in flow.written.iter() {
+        let row = *row;let place = *place;
+        if done.contains(&row) || !flow.kind(place).mixed() { continue; }
+        done.push_in(row, nikaia_std::block::place::Block);
+        let text = owners_text(flow, asked, row, place)?;
+        let stored = if text { RowStored::Either } else { RowStored::View };
+        body.cells.stored.fill(row, stored, OWNERS_RULE)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn owners_values<__S0: nikaia_std::hash::Seed>(flow: &OwnersFlow, body: &mut RowsBody<__S0>) -> Result<(), nikaia_std::error::Thrown<RowsFault>> {
