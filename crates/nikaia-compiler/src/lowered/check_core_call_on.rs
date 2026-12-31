@@ -2928,8 +2928,9 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
             written = String::from("join(within, on_timeout)");
         }
     }
-    let own_type = check_core_safe_call_type_keys(world, &inner, &name);
-    let holder = if own_type { inner.clone() } else { check_core_safe_call_shared_of(&inner) };
+    let answers: Ty = nikaia_std::index::or(state.a_parameter_as_its_bound(world, &inner, &name), || inner.clone().into());
+    let own_type = check_core_safe_call_type_keys(world, &answers, &name);
+    let holder = if own_type { answers.clone() } else { check_core_safe_call_shared_of(&inner) };
     let one_type = own_type || check_core_safe_call_type_keys(world, &holder, &name);
     let mut candidates = 0;
     let mut all_read = true;
@@ -2944,12 +2945,12 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         candidates += 1;
         let contract = match *nikaia_std::index::get(&world.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if contract.mutates { all_read = false; }
-    }
+    } ::core::mem::drop(holder);
     let is_index = matches!(receiver, Expr::Index { .. });
     let is_seq = matches!(inner, Ty::Seq { .. });
     let lent = candidates > 0 && all_read && !is_index && !is_seq && !inner.is_a_view();
     if lent { state.facts.lent_reaches.insert(id_of(receiver) as i64); }
-    if is_index && own_type && !all_read { check_core_safe_call_mut_entry(state, world, receiver, span); } else if !is_index && !is_seq && own_type && !all_read { check_core_safe_call_in_place(state, world, &inner, receiver, &name, span); }
+    if is_index && own_type && !all_read { ::core::mem::drop(answers); check_core_safe_call_mut_entry(state, world, receiver, span); } else if !is_index && !is_seq && own_type && !all_read { check_core_safe_call_in_place(state, world, &answers, receiver, &name, span); ::core::mem::drop(answers); } else { ::core::mem::drop(answers); }
     if inner.is_a_view() && name == "clone" && given.is_empty() {
         state.facts.owned_copies.insert(id_of(receiver) as i64);
         if inner.owned().text() == "String" { state.facts.text_copies.insert(id_of(receiver) as i64); }

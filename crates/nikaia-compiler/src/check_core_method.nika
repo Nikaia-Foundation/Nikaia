@@ -814,6 +814,20 @@ fn check_core_method_on_unmarked_text(
 	return if found.contract.mutates { found } else { null }
 }
 
+/// The method `name` a type parameter `on` has by its bound (Part I 4.7).
+fn check_core_method_of_a_bound(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	name: String,
+) -> CheckResolved? sync {
+	let bound = state.a_parameter_as_its_bound(world, on, name) ?? return null
+	return match bound {
+		Ty::Named { name: owner, .. } => resolve_method(world, f"{owner}::{name}"),
+		else => null,
+	}
+}
+
 /// **D3**: a method that changes its subject, called on a parameter, where
 /// every candidate for the name agrees.
 fn check_core_method_changes(
@@ -843,6 +857,7 @@ fn check_core_method_changes(
 	// Only a receiver whose method is not found asks every candidate.
 	let typed: CheckResolved? = match on {
 		Ty::Named { name: owner, .. } => resolve_method(world, f"{owner}::{name}")
+			?? check_core_method_of_a_bound(state, world, on, name)
 			?? check_core_method_on_unmarked_text(state, world, on, receiver, name),
 		else => null,
 	}

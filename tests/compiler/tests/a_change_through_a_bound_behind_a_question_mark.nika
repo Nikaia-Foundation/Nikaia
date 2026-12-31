@@ -1,0 +1,60 @@
+// A change through a bound reaches the value behind `?.`: in a field of
+// `self` and in a `mut` parameter (#5900). Another type has a method of the
+// same name that changes nothing, and decides nothing here.
+trait Counted {
+	fn up(mut self, by: i64) -> i64 sync
+	fn now(self) -> i64 sync
+}
+
+struct Tally {
+	n: i64,
+}
+
+impl Counted for Tally {
+	fn up(mut self, by: i64) -> i64 sync {
+		self.n += by
+		return self.n
+	}
+	fn now(self) -> i64 sync {
+		return self.n
+	}
+}
+
+// Has a method of the same name that changes nothing.
+struct Ladder {
+	steps: i64,
+}
+
+impl Ladder {
+	fn up(self, by: i64) -> i64 sync {
+		return self.steps + by
+	}
+}
+
+struct Holds[C] {
+	held: C?,
+}
+
+impl[C: Counted] Holds[C] {
+	fn go(mut self, by: i64) -> i64 sync {
+		return self.held?.up(by) ?? 0
+	}
+	fn now(self) -> i64 sync {
+		return self.held?.now() ?? 0
+	}
+}
+
+fn twice[C: Counted](mut c: C?) -> i64 sync {
+	let first = c?.up(1) ?? 0
+	return (c?.up(1) ?? 0) + first
+}
+
+fn main() throws {
+	let mut h = Holds { held: Tally { n: 1 } }
+	let a = h.go(2)
+	let b = h.go(3)
+	println(f"{a} {b} {h.now()}")
+	let mut t: Tally? = Tally { n: 10 }
+	println(f"{twice(t)} {t?.now() ?? 0}")
+	println(f"{Ladder { steps: 4 }.up(1)}")
+}
