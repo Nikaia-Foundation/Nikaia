@@ -27,7 +27,7 @@ struct OwnerCase {
 ///
 /// A line `given a` makes `a` a parameter that is a view, and `given a own` one
 /// with a value of its own.
-fn owner_case(text: String) -> OwnerCase throws {
+fn owner_case(text: String) -> OwnerCase sync throws {
 	let mut kept: Vec[String] = []
 	let mut root = -1
 	let mut mine: Vec[Vec[(String, String)]] = []
