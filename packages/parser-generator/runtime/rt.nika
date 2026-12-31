@@ -2721,7 +2721,8 @@ fn a_digit[E: RtError](mut i: ParseInputOf[ParseContext[i64]]) -> i64 throws {
 	if i.rest().starts_with("!") {
 		throw ErrMode::Cut(E::from_parse_error(ParseError::from_input(i)))
 	}
-	let ahead = if i.rest_bytes().is_empty() { 48 } else { i.rest_bytes()[0] }
+	let bytes = i.rest_bytes()
+	let ahead = if bytes.len() > 0 { bytes[0] } else { 48 }
 	digit[ParseContext[i64], E](i)
 	return ahead as i64 - 48
 }
@@ -2859,7 +2860,7 @@ fn summed(source: String, tracked: bool, in_place: bool) -> String {
 				false,
 				fn(mut i) { a_digit[ParseError](i) },
 				fn { 0 },
-				fn(mut all, n) { all += n },
+				fn(mut all, n) { all = all.wrapping_add(n) },
 			)
 		} else if tracked {
 			par_fold_recording[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
@@ -2877,7 +2878,7 @@ fn summed(source: String, tracked: bool, in_place: bool) -> String {
 				false,
 				fn(mut i) { a_digit[ParseError](i) },
 				fn { 0 },
-				fn(mut all, n) { all += n },
+				fn(mut all, n) { all = all.wrapping_add(n) },
 			)
 		} else {
 			fold_recording[i64, i64, ParseInputOf[ParseContext[i64]], ParseError](
@@ -3082,7 +3083,7 @@ test "the fast pass goes on from a failure and forgets what its cuts set aside" 
 fn skips(mut i: ParseInputOf[ParseContext[i64]], sure: bool) -> String throws {
 	for _ in 0..<2 {
 		let space = fn(mut i: ParseInputOf[ParseContext[i64]]) {
-			i.with_context(fn(mut cx) { cx.user_state += 1 })
+			i.with_context(fn(mut cx) { cx.user_state = cx.user_state.wrapping_add(1) })
 			while i.rest().starts_with(" ") {
 				i.advance(1)
 			}
@@ -3122,7 +3123,7 @@ fn digits_summed[E: RtError](mut i: ParseInputOf[ParseContext[i64]]) -> i64 thro
 		false,
 		fn(mut i) {
 			let n = a_digit[E](i)
-			i.with_context(fn(mut cx) { cx.user_state += 1 })
+			i.with_context(fn(mut cx) { cx.user_state = cx.user_state.wrapping_add(1) })
 			n
 		},
 		fn { 0 },
@@ -3217,7 +3218,7 @@ test "the end of an entry point asks for the end of the input" {
 }
 
 /// A letter that may be missing.
-fn maybe_a[E: RtError](mut i: ParseInputOf[ParseContext[i64]]) -> String? throws {
+fn maybe_a(mut i: ParseInputOf[ParseContext[i64]]) -> String? throws {
 	if i.rest().starts_with("a") {
 		i.advance(1)
 		return "a".clone()
@@ -3232,8 +3233,8 @@ test "a value that is null is one" {
 		let mut seen = ""
 		let found = entry(
 			input,
-			fn(mut i) { maybe_a[EmptyError](i) },
-			fn(mut i) { maybe_a[ParseError](i) },
+			fn(mut i) { maybe_a(i) },
+			fn(mut i) { maybe_a(i) },
 		) catch {
 			else => {
 				seen = "failed"
@@ -3265,7 +3266,8 @@ fn lines_folded[E: RtError, I: ParserInput + Ctx](mut i: I) -> String sync throw
 }
 
 fn line_digit[E: RtError, I: ParserInput + Ctx](mut i: I) -> String sync throws {
-	let ahead = if i.rest_bytes().is_empty() { 0 } else { i.rest_bytes()[0] }
+	let bytes = i.rest_bytes()
+	let ahead = if bytes.len() > 0 { bytes[0] } else { 0 }
 	if ahead == 33 {
 		throw ErrMode::Cut(E::from_parse_error(ParseError::from_input(i)))
 	}

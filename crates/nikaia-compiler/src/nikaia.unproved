@@ -2,7 +2,7 @@
 # ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
-index 814
+index 808
 overflow 883
 division 3
 pub-field 0
@@ -159,7 +159,7 @@ file signature.nika 2 0 0 0
 file specbook.nika 0 4 0 0
 file spelling.nika 9 7 0 0
 file sync.nika 0 1 0 0
-file sysroot_cache.nika 8 0 0 0
+file sysroot_cache.nika 2 0 0 0
 file sysroot_package.nika 8 10 0 0
 file template.nika 5 4 0 0
 file tether.nika 2 2 0 0

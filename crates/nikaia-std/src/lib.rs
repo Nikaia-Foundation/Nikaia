@@ -450,7 +450,10 @@ pub mod runtime {
     // all three are on the compiler crate's list.
     clippy::redundant_pattern_matching,
     clippy::needless_else,
-    clippy::let_unit_value
+    clippy::let_unit_value,
+    // A code parameter handed on is lent again, `&mut &*merge` (`rt.nika`'s
+    // parallel repetition); the runtime above allows it too.
+    clippy::needless_borrows_for_generic_args
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
