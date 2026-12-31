@@ -1,0 +1,125 @@
+// #6338: `tools/registry -- facts PACKAGE` says whether a package opens a
+// boundary to C or takes in foreign code (ADR-registry-1 D18): the `extern`
+// blocks it declares, the C libraries its manifest links (ADR-324 D2) and the
+// Rust crates it depends on. A package of Nikaia alone has none of the three.
+// A function of an `extern` block has no `touches`: it reaches everything.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the packages it uses.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tool/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in [
+		"src/main.nika",
+		"src/index.nika",
+		"src/publish.nika",
+		"src/check.nika",
+		"src/workflows.nika",
+		"src/pages.nika",
+		"src/search.nika",
+		"src/facts.nika",
+	] {
+		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// A library made in the scratch directory and built, so that it has its
+/// ledgers.
+fn package(
+	nikaia: String,
+	dir: String,
+	tmp: ref fs::Root,
+	name: String,
+	tables: String,
+	source: String,
+) throws {
+	fs::create_dir(f"{name}/src", tmp; recursive: true)
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n{tables}",
+	)
+	fs::write(f"{name}/src/main.nika", tmp, source)
+	let built = process::command(nikaia, ["build"]).dir(f"{dir}/{name}").run()
+	if !built.ok {
+		eprintln(built.stderr)
+		process::exit(2)
+	}
+}
+
+/// A Rust crate with one function, beside the packages.
+fn rust_crate(tmp: ref fs::Root) throws {
+	fs::create_dir("halves/src", tmp; recursive: true)
+	fs::write(
+		"halves/Cargo.toml",
+		tmp,
+		"[package]\nname = \"halves\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write("halves/src/lib.rs", tmp, "pub fn half(n: i64) -> i64 {\n    n / 2\n}\n")
+}
+
+fn facts(nikaia: String, dir: String, name: String) throws {
+	println(f"facts {name}:")
+	let out = process::command(
+		nikaia,
+		["run", "--", "facts", f"{dir}/{name}"],
+	).dir(f"{dir}/tool").run()
+	print(out.stdout)
+	if !out.ok {
+		println((out.stderr.trim().lines().last() ?? "").replace(f"{dir}/", ""))
+	}
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	copy_tool(repo, tmp)
+	rust_crate(tmp)
+	package(nikaia, dir, tmp, "plain", "", PLAIN)
+	package(
+		nikaia,
+		dir,
+		tmp,
+		"zipped",
+		"\n[library.z]\npkg-config = \"zlib\"\n\n[dependencies]\nhalves = { type = \"rust\", path = \"../halves\" }\n",
+		ZIPPED,
+	)
+	facts(nikaia, dir, "plain")
+	facts(nikaia, dir, "zipped")
+}
+
+comptime PLAIN: ref String = "/// Twice a number, or the largest one.
+pub fn twice(n: i64) -> i64 {
+	return n.saturating_mul(2)
+}
+"
+
+comptime ZIPPED: ref String = "extern(library: \"z\") {
+	fn zlibCompileFlags() -> u64
+}
+
+/// Whether zlib answers.
+pub fn answers() -> bool {
+	let flags = unsafe { zlibCompileFlags() }
+	return flags != 0
+}
+"

@@ -2,13 +2,14 @@
 //
 // **The facts a version's value is worked out from** (ADR-registry-1 D18,
 // #6338): what the package's `pub` functions reach, how many of them can
-// panic, which raw sinks its build allows, and how many of its checks are not
-// proved.
+// panic, which raw sinks its build allows, how many of its checks are not
+// proved, and whether it opens a boundary to C or takes in foreign code.
 //
 // Every fact is the compiler's: the package is built with `--locked`, and the
-// ledger `nikaia.contracts` and the reports `--bounds` and `--trust` say the
-// rest. Nothing is read from an entry of the index, and no value is worked
-// out here: how much each fact counts is not decided (§6 of the record).
+// ledger `nikaia.contracts`, the reports `--bounds`, `--trust` and
+// `--constructs` and the manifest's tables say the rest. Nothing is read from
+// an entry of the index, and no value is worked out here: how much each fact
+// counts is not decided (§6 of the record).
 
 use std::collections
 use std::fs
@@ -30,6 +31,16 @@ struct Contract {
 	touches: Vec[String]?,
 }
 
+/// The manifest's `[library.NAME]` tables: the C libraries the package links
+/// (ADR-324 D2).
+struct Linking {
+	library: collections::BTreeMap[String, Library]?,
+}
+
+struct Library {
+	@toml::Name("pkg-config") pkg_config: String,
+}
+
 /// **`facts PACKAGE`**: the facts of the package in `dir`, one in each line.
 fn facts(dir: String) -> String throws {
 	let here = (fs::canonical(dir, fs::Root::Anywhere) catch {
@@ -43,6 +54,7 @@ fn facts(dir: String) -> String throws {
 	out.push_str(reaches_lines(dir))
 	out.push_str(f"allow: {named(allowed(report(dir, here, "--trust")))}\n")
 	out.push_str(checks_line(bounds))
+	out.push_str(foreign_line(dir, manifest, report(dir, here, "--constructs")))
 	return out
 }
 
@@ -197,6 +209,32 @@ fn unread(line: String) -> Refused {
 	return Refused {
 		why: f"`nikaia build --bounds` counts in a way this tool does not read: {line}"
 	}
+}
+
+/// **The boundary to C and foreign code**: the `extern` blocks the package
+/// declares (ADR-324 D6), as the `--constructs` report counts them, the C
+/// libraries its manifest links (ADR-324 D2) and the Rust crates it depends
+/// on (`type = "rust"`). A `pub extern fn`, which C calls, is not among
+/// them: the report names it as any other function.
+fn foreign_line(dir: String, manifest: ref Manifest, constructs: ref Vec[String]) -> String throws {
+	let blocks = constructs.iter().filter(fn(line) { line.starts_with("Item::Extern ") }).count()
+	let text = fs::read_to_string("nikaia.toml", fs::Root::Dir(dir.clone())) catch {
+		throw Refused { why: f"{dir}/nikaia.toml: {error}" }
+	}
+	let linking = toml::read_known[Linking](text) catch {
+		throw Refused { why: f"{dir}/nikaia.toml: {error}" }
+	}
+	let mut libraries: Vec[String] = []
+	for (name, _) in linking.library ?? collections::BTreeMap() {
+		libraries.push(name)
+	}
+	let mut crates: Vec[String] = []
+	for (name, declared) in manifest.dependencies?.clone() ?? collections::BTreeMap() {
+		if (declared.type ?? "") == "rust" {
+			crates.push(name)
+		}
+	}
+	return f"foreign: {blocks} extern blocks; C libraries: {named(libraries)}; Rust crates: {named(crates)}\n"
 }
 
 /// Names in one line, or that there are none.

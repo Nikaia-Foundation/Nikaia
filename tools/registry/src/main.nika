@@ -40,7 +40,9 @@
 // * `facts PACKAGE` builds the package in the directory PACKAGE and prints the
 //   facts a version's value is worked out from (`facts.nika`, D18): what its
 //   `pub` functions reach, how many of them can panic, the raw sinks its
-//   build allows and how many of its checks are not proved.
+//   build allows, how many of its checks are not proved, and its boundary to
+//   C and foreign code: its `extern` blocks, the C libraries it links and the
+//   Rust crates it depends on.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which

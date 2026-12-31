@@ -180,6 +180,14 @@ reaches = ["stack"]
 views = ["asked: borrowed", "after: borrowed"]
 signature = "(asked: ref Asked, after: ref IndexFile) -> Verdict"
 
+[fn."foreign_line"]
+throws = ["Refused"]
+reaches = ["stack"]
+touches = ["file('nikaia.toml') read"]
+provenance = "untrusted"
+views = ["dir: borrowed", "manifest: borrowed", "constructs: borrowed"]
+signature = "(dir: String, manifest: ref Manifest, constructs: ref Vec[String]) -> String"
+
 [fn."found_in"]
 sync = "inferred"
 throws = ["io::IoError", "process::Exit"]
@@ -1748,6 +1756,13 @@ reaches = ["stack"]
 touches = []
 signature = "(input: ?) -> Contracts"
 
+[fn."toml__Toml::read_known__Linking"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
+touches = []
+signature = "(input: ?) -> Linking"
+
 [fn."toml__Toml::read_known__Manifest"]
 sync = true
 throws = ["ParseError"]
@@ -1802,6 +1817,14 @@ reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: ref String) -> Contracts"
+
+[fn."toml__read_known__Linking"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: ref String) -> Linking"
 
 [fn."toml__read_known__Manifest"]
 sync = true
@@ -2146,6 +2169,19 @@ hashes = true
 
 [type."IndexFile"]
 fields = ["package: Head", "version: Vec[Version]"]
+compares = true
+equates = true
+hashes = true
+
+[type."Library"]
+fields = ["pkg_config: String"]
+field_attributes = ["pkg_config: toml::Name { value: \"pkg-config\" }"]
+compares = true
+equates = true
+hashes = true
+
+[type."Linking"]
+fields = ["library: collections::BTreeMap[String, Library]?"]
 compares = true
 equates = true
 hashes = true
