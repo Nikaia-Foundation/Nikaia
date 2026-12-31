@@ -1,0 +1,10 @@
+error[NK2105]: You're using `error` again, but it was taken apart by `match`.
+   --> tests/a_text_taken_out_of_a_caught_error_read_later_is_refused.nika:21:3
+    |
+ 21 | 		println(error.message())
+    |   ^
+    |
+    = note: `error` is an `Error[A, B]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `error.clone()`.
+

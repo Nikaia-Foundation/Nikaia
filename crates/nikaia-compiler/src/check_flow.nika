@@ -491,6 +491,9 @@ pub struct CheckFlow {
 	pub pending_coalesces: Vec[CheckPendingCoalesce],
 	/// Names of owned text beside a `+` that are lent if read again (#1324).
 	pub pending_concatenations: Vec[CheckPendingConcat],
+	/// The `match`es over a caught error, looked at in place if it is read
+	/// again (#6194).
+	pub pending_errors: Vec[CheckPendingError],
 	/// Handles handed on by value, duplicated if read again (#1502).
 	pub pending_handles: Vec[CheckPendingHandle],
 	/// The names of this body that keep a lambda for later (#5724).
@@ -1394,6 +1397,7 @@ impl CheckFlow {
 			read_index: collections::BTreeMap(),
 			pending_coalesces: Vec(),
 			pending_concatenations: Vec(),
+			pending_errors: Vec(),
 			pending_handles: Vec(),
 			keepers: Vec(),
 			code_calls: Vec(),

@@ -4230,7 +4230,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckIndexed, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckIndexed, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingError, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -5139,4 +5139,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "eea8560610cbd9e089379b5f00b2a7087e8feba648b0101d90f5197004de429b";
+pub const LOWERED_DIGEST: &str = "8c930abe7b59b4901f96efa35b065533519162b8dd0c4fe23ca84282849d98b1";

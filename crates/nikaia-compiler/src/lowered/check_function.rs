@@ -1926,6 +1926,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.a_part_left_out();
     landed_reads_decided(state, world, body);
     state.concatenated_names_read_again();
+    state.caught_errors_read_again();
     state.handles_read_again();
     state.needless_place_clones_said();
     state.data_handed_over_is_used_again(world);
