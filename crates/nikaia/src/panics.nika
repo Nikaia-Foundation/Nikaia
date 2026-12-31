@@ -168,6 +168,7 @@ fn panics_called(calls: ref compiler::CheckMethodCalls) -> compiler::MethodsCall
 		resolved: calls.resolved.clone(),
 		unseen: calls.unresolved,
 		fields: calls.fields_called.clone(),
+		fields_swallowed: collections::BTreeMap(),
 		swallowed: collections::BTreeMap(),
 		bound: collections::BTreeMap(),
 	}

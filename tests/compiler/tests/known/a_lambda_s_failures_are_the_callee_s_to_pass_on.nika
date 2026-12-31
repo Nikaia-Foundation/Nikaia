@@ -1,0 +1,63 @@
+// Known defect: what a lambda throws counts for the function that writes it, also where the callee catches it (#6333)
+//
+// `caught` keeps whatever its code fails with and throws `High` alone, so a
+// typed handler around a function that only hands it a lambda names `High`.
+struct High {}
+
+impl Error for High {
+	fn message(self) -> String sync {
+		return "high"
+	}
+}
+
+struct Low {}
+
+impl Error for Low {
+	fn message(self) -> String sync {
+		return "low"
+	}
+}
+
+fn caught(step: fn(n: i64) throws) sync(step) throws {
+	step(1) catch {
+		else => throw High {}
+	}
+}
+
+fn low(n: i64) sync throws {
+	if n == 1 {
+		throw Low {}
+	}
+}
+
+fn by_code(step: fn(n: i64) throws) sync(step) throws {
+	caught(fn(n) { step(n) })
+}
+
+fn by_call() throws {
+	caught(fn(n) { low(n) })
+}
+
+fn by_throw() throws {
+	caught(fn(n) {
+		if n == 1 {
+			throw Low {}
+		}
+	})
+}
+
+fn shown(e: High) -> String {
+	return e.message()
+}
+
+fn main() throws {
+	by_code(low) catch {
+		println(shown(error))
+	}
+	by_call() catch {
+		println(shown(error))
+	}
+	by_throw() catch {
+		println(shown(error))
+	}
+}

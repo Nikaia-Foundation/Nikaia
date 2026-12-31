@@ -396,7 +396,6 @@ pub(crate) fn check_core_call_mut_place(state: &mut CheckState, world: &CheckWor
     }
 }
 
-#[inline(always)]
 pub(crate) fn check_core_call_a_param_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, current: &str, name: &str) -> bool {
     let contract = match *nikaia_std::index::get(&world.own.functions, current) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -487,7 +486,10 @@ pub(crate) fn check_core_call_set_filed(state: &mut CheckState, world: &CheckWor
         if !nikaia_std::list::contains(&contract.fails_with, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param] 6 + nikaia_std::block::room(__nikaia_f0), "from({})", __nikaia_f0)) { continue; }
         if i >= args.len() as i64 { return; }
         match unsafe { nikaia_std::proven::read(&args, (i) as usize) } {
-            Expr::Closure { .. } => { made = true; },
+            Expr::Closure { .. } => {
+                made = true;
+                if check_core_call_runs_own(&state, world, &current, &handed_place(&current, node, param)) { passed.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param] 6 + nikaia_std::block::room(__nikaia_f0), "from({})", __nikaia_f0)); }
+            },
             Expr::Variable(named, _) => {
                 let named = *named;
                 let written: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(named)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
@@ -511,6 +513,31 @@ pub(crate) fn check_core_call_set_filed(state: &mut CheckState, world: &CheckWor
         None => None,
     }, || vec![].into()) != filed { filed = vec![String::from("?")]; }
     state.facts.handed_sets.insert(node, filed);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_runs_own(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, current: &str, place: &str) -> bool {
+    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut open: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(place.to_string())], nikaia_std::block::place::Block);
+    while !open.is_empty() {
+        let next = match open.pop() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !seen.insert(nikaia_std::block::Text::from(next.to_string())) { continue; }
+        let stored = match state.stored_code.get(nikaia_std::index::as_text(&next)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for name in stored.free.iter() {
+            let own = nikaia_std::index::or(name.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = current] 3 + nikaia_std::block::room(__nikaia_f0), "@{}::", __nikaia_f0)), || std::convert::AsRef::<str>::as_ref(name));
+            if check_core_call_a_param_of(world, current, own) { return true; }
+        }
+        for edges in stored.bound.values() {
+            for edge in edges.iter() {
+                for line in edge.split("\n").skip(1) {
+                    let (name, handed) = match line.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if name.starts_with('@') { open.push_in(nikaia_std::block::Text::from(handed.to_string()), nikaia_std::block::place::Block); }
+                }
+            }
+        }
+    }
+    false
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

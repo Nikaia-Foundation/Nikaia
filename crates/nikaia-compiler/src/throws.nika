@@ -49,6 +49,9 @@ pub struct MethodsCalled {
 	pub unseen: bool,
 	/// The function fields it calls through, as `Type.field` (ADR-351 D2).
 	pub fields: collections::BTreeSet[String],
+	/// Those of `fields` called only inside a `catch` that keeps what it
+	/// caught, with the fatal types its handler names.
+	pub fields_swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// Those of `resolved` called only inside a `catch` that keeps what it
 	/// caught, with the fatal types its handler names (#725).
 	pub swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
@@ -109,6 +112,7 @@ pub fn throws_graph(
 			resolved: calls.resolved.clone(),
 			unseen: calls.unresolved || calls.code_fails,
 			fields: calls.fields_called.clone(),
+			fields_swallowed: calls.fields_swallowed.clone(),
 			swallowed: calls.swallowed.clone(),
 			bound: bound,
 		}
@@ -430,7 +434,12 @@ fn methods_into(
 	mut fatal_calls: collections::BTreeMap[String, collections::BTreeSet[String]],
 ) {
 	let known = resolved ?? return
-	called.extend(known.fields.clone())
+	for place in known.fields {
+		match known.fields_swallowed[place] {
+			null => called.insert(place.clone()),
+			taken => fatal_calls.insert(place.clone(), taken.clone()),
+		}
+	}
 	if known.unseen {
 		named.insert(UNNAMED.clone())
 	}
@@ -528,6 +537,7 @@ fn stored_throws(
 		resolved: resolved.clone(),
 		unseen: false,
 		fields: collections::BTreeSet(),
+		fields_swallowed: collections::BTreeMap(),
 		swallowed: collections::BTreeMap(),
 		bound: bound.clone(),
 	}

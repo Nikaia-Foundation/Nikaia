@@ -21,13 +21,14 @@ pub struct MethodsCalled {
     pub resolved: collections::BTreeSet<String>,
     pub unseen: bool,
     pub fields: collections::BTreeSet<String>,
+    pub fields_swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub bound: collections::BTreeMap<String, collections::BTreeSet<String>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for MethodsCalled {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unseen) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.bound)
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unseen) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fields_swallowed) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.bound)
     }
 }
 
@@ -61,7 +62,7 @@ pub fn throws_graph(own: &Ledger, library: &Ledger, resolved: &collections::BTre
             let each: collections::BTreeSet<String> = edges.values().cloned().collect();
             bound.insert(nikaia_std::block::Text::from(callee.to_string()), each);
         }
-        let called = MethodsCalled { resolved: calls.resolved.copy_owned(), unseen: calls.unresolved || calls.code_fails, fields: calls.fields_called.copy_owned(), swallowed: calls.swallowed.copy_owned(), bound };
+        let called = MethodsCalled { resolved: calls.resolved.copy_owned(), unseen: calls.unresolved || calls.code_fails, fields: calls.fields_called.copy_owned(), fields_swallowed: calls.fields_swallowed.copy_owned(), swallowed: calls.swallowed.copy_owned(), bound };
         methods.insert(nikaia_std::block::Text::from(key.to_string()), called);
         if !calls.joined.is_empty() { joined.insert(nikaia_std::block::Text::from(key.to_string()), calls.joined.copy_owned()); }
         if !calls.sure_called.is_empty() { sure.insert(nikaia_std::block::Text::from(key.to_string()), calls.sure_called.copy_owned()); }
@@ -126,8 +127,8 @@ pub(crate) fn trait_methods(own: &Ledger, graph: &mut ThrowsGraph) {
 }
 
 pub(crate) fn supervised_place(own: &Ledger, library: &Ledger, places: &mut collections::BTreeSet<String>, graph: &mut ThrowsGraph) {
-    let unseen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple9935| {
-        let (name, contract) = __nikaia_tuple9935;
+    let unseen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple10197| {
+        let (name, contract) = __nikaia_tuple10197;
         takes_an_unseen_child(own, name, contract)
     }) { __nikaia_found = true; break; } } __nikaia_found } } });
     if !unseen && !places.contains(nikaia_std::index::as_text(&CHILD_BODY)) { return; }
@@ -253,7 +254,12 @@ pub(crate) fn with_methods(key: &str, thrown: &Thrown, own: &Ledger, library: &L
 #[inline(always)]
 pub(crate) fn methods_into(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, fatal: &collections::BTreeSet<String>, named: &mut collections::BTreeSet<String>, called: &mut collections::BTreeSet<String>, fatal_calls: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
     let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
-    called.extend(known.fields.iter().cloned());
+    for place in known.fields.iter() {
+        match *nikaia_std::index::get(&known.fields_swallowed, place) {
+            None => { called.insert(nikaia_std::block::Text::from(place.to_string())); },
+            Some(taken) => { fatal_calls.insert(nikaia_std::block::Text::from(place.to_string()), taken.copy_owned()); },
+        }
+    }
     if known.unseen { named.insert(nikaia_std::block::Text::from(UNNAMED.to_string())); }
     for callee in known.resolved.iter() {
         let edges = method_edges(known, callee);
@@ -313,7 +319,7 @@ pub(crate) fn stored_throws(field: &str, resolved: &collections::BTreeSet<String
             if callee == SUPERVISED { called.insert(nikaia_std::block::Text::from(callee.to_string())); }
         }
     }
-    let known: Option<MethodsCalled> = Some(MethodsCalled { resolved: resolved.copy_owned(), unseen: false, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new(), bound: bound.copy_owned() });
+    let known: Option<MethodsCalled> = Some(MethodsCalled { resolved: resolved.copy_owned(), unseen: false, fields: collections::BTreeSet::new(), fields_swallowed: collections::BTreeMap::new(), swallowed: collections::BTreeMap::new(), bound: bound.copy_owned() });
     let mut fatal_calls: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     methods_into((known).as_ref(), own, library, &graph.fatal, &mut named, &mut called, &mut fatal_calls);
     graph.direct.insert(nikaia_std::block::Text::from(field.to_string()), named);
