@@ -50,7 +50,7 @@ pub(crate) fn tier_beside_texts(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn tier_ask<'r, 'r1, 'r2, 'r3, 'r4>(names: &'r winnow_grammar::InternerContext, aliases: &'r1 collections::BTreeMap<String, String>, library: &'r2 Ledger, methods: &'r3 MethodIndex, beside: &'r4 TierBeside) -> TierAsk<'r, 'r1, 'r2, 'r3, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4> { TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beside_texts: &beside.texts, beside_bytes: &beside.bytes, beneath: &beside.beneath, members: &beside.members, code_fields: &beside.code_fields, beside_params: &beside.params } }
+pub(crate) fn tier_ask<'r, 'r1, 'r2, 'r3, 'r4>(names: &'r parsing::InternerContext, aliases: &'r1 collections::BTreeMap<String, String>, library: &'r2 Ledger, methods: &'r3 MethodIndex, beside: &'r4 TierBeside) -> TierAsk<'r, 'r1, 'r2, 'r3, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4, 'r4> { TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beside_texts: &beside.texts, beside_bytes: &beside.bytes, beneath: &beside.beneath, members: &beside.members, code_fields: &beside.code_fields, beside_params: &beside.params } }
 
 pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
     let files = vec![file];
@@ -64,7 +64,7 @@ pub struct TierRefined {
     pub grown_lets: collections::BTreeSet<i64>,
     pub dropped_views: collections::BTreeSet<i64>,
     pub refused_moves: collections::BTreeMap<i64, TierRefusal>,
-    pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
+    pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, parsing::Symbol)>>,
     pub said: Option<Vec<String>>,
     pub views: collections::BTreeSet<String>,
 }
@@ -75,7 +75,7 @@ impl nikaia_std::block::DeepSize for TierRefined {
     }
 }
 
-pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, library: &Ledger, methods: &MethodIndex, beside: &TierBeside) -> TierRefined {
+pub fn tier_refine(program: &mut Program, names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, library: &Ledger, methods: &MethodIndex, beside: &TierBeside) -> TierRefined {
     tier_separate_repeated_ids(program);
     tier_comptime_text_is_a_view(program, names);
     let ask = tier_ask(names, aliases, library, methods, beside);
@@ -83,8 +83,8 @@ pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContex
     let handed = tier_hand_back(program, names, &beside.fills, &decided.tiers);
     let mut refined = TierRefined { viewed_arms: decided.viewed_arms.copy_owned(), given_pushes: decided.given_pushes.copy_owned(), grown_lets: decided.grown_lets.copy_owned(), dropped_views: decided.dropped_views.copy_owned(), refused_moves: decided.refused_moves.copy_owned(), hole_wraps: collections::BTreeMap::new(), said: None, views: handed.copy_owned() };
     if decided.tiers.is_empty() && decided.lets.is_empty() && decided.adopted.is_empty() { return refined; }
-    let into: Vec<winnow_grammar::Symbol> = nikaia_std::block::List::from_array_in([names.intern_string("into_either"), names.intern_string("into_either_maybe"), names.intern_string("either_items"), names.intern_string("either_keys"), names.intern_string("either_values"), names.intern_string("either_pairs")], nikaia_std::block::place::Block);
-    let mut wraps: collections::BTreeMap<i64, winnow_grammar::Symbol> = collections::BTreeMap::new();
+    let into: Vec<parsing::Symbol> = nikaia_std::block::List::from_array_in([names.intern_string("into_either"), names.intern_string("into_either_maybe"), names.intern_string("either_items"), names.intern_string("either_keys"), names.intern_string("either_values"), names.intern_string("either_pairs")], nikaia_std::block::place::Block);
+    let mut wraps: collections::BTreeMap<i64, parsing::Symbol> = collections::BTreeMap::new();
     for (at, hand) in decided.wraps.iter() {
         let at = *at;let hand = *hand;
         let symbol = match into.get::<usize>(nikaia_std::count::of(hand_number(&hand))).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -94,7 +94,7 @@ pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContex
         let at = *at;
         let mut nodes: collections::BTreeSet<(i64, i64)> = collections::BTreeSet::new();
         for wrap in held.iter() { nodes.insert((id_of(&wrap.value) as i64, hand_number(&wrap.hand))); }
-        let mut one: Vec<(i64, winnow_grammar::Symbol)> = vec![];
+        let mut one: Vec<(i64, parsing::Symbol)> = vec![];
         one.reserve(nodes.iter().size_hint().0); for (node, hand) in nodes.iter() {
             let node = *node;let hand = *hand;
             let symbol = match into.get::<usize>(nikaia_std::count::of(hand)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -119,7 +119,7 @@ pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContex
     refined
 }
 
-pub fn tier_wrap_hole(hole: &mut Expr, wraps: &[(i64, winnow_grammar::Symbol)]) {
+pub fn tier_wrap_hole(hole: &mut Expr, wraps: &[(i64, parsing::Symbol)]) {
     let mut job = tier_job(TIER_WRAPS);
     for (id, method) in wraps.iter() {
         let id = *id;let method = *method;
@@ -128,7 +128,7 @@ pub fn tier_wrap_hole(hole: &mut Expr, wraps: &[(i64, winnow_grammar::Symbol)]) 
     tier_walk_expr(hole, &mut job);
 }
 
-pub fn tier_hole_wrapped(hole: &Expr, wraps: &[(i64, winnow_grammar::Symbol)]) -> Expr {
+pub fn tier_hole_wrapped(hole: &Expr, wraps: &[(i64, parsing::Symbol)]) -> Expr {
     let mut wrapped = hole.clone();
     tier_wrap_hole(&mut wrapped, wraps);
     wrapped
@@ -141,7 +141,7 @@ pub(crate) fn tier_separate_repeated_ids(program: &mut Program) {
 }
 
 #[inline(always)]
-pub(crate) fn tier_comptime_text_is_a_view(program: &mut Program, names: &winnow_grammar::InternerContext) {
+pub(crate) fn tier_comptime_text_is_a_view(program: &mut Program, names: &parsing::InternerContext) {
     let mut job = tier_job(TIER_COMPTIME);
     job.text = Some(names.intern_string("String"));
     for item in program.items.iter_mut() {
@@ -174,8 +174,8 @@ pub(crate) const TIER_ASSETS: i64 = 3;
 pub(crate) struct TierJob {
     pub(crate) kind: i64,
     pub(crate) seen: collections::BTreeSet<u32>,
-    pub(crate) text: Option<winnow_grammar::Symbol>,
-    pub(crate) wraps: collections::BTreeMap<i64, winnow_grammar::Symbol>,
+    pub(crate) text: Option<parsing::Symbol>,
+    pub(crate) wraps: collections::BTreeMap<i64, parsing::Symbol>,
     pub(crate) read: collections::BTreeMap<String, String>,
 }
 #[automatically_derived]
@@ -207,7 +207,7 @@ pub(crate) fn tier_visit_stmt(stmt: &mut Stmt, job: &TierJob) {
     }
 }
 
-pub(crate) fn tier_wrapped(expr: &mut Expr, method: winnow_grammar::Symbol) {
+pub(crate) fn tier_wrapped(expr: &mut Expr, method: parsing::Symbol) {
     node_id::NodeId::fresh();
     *expr = { let __nikaia_value = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(expr.clone()), method, types: vec![], args: vec![], config: vec![], id: node_id::NodeId::fresh() }; __nikaia_value };
 }

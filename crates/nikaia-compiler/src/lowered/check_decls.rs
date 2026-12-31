@@ -160,7 +160,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn grammar_entry(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol) -> Option<String> {
+    pub(crate) fn grammar_entry(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: parsing::Symbol) -> Option<String> {
         match receiver {
             Expr::Variable(name, _) => { let name = *name; self.grammar_rule(world.words.resolve(name), world.words.resolve(method)) },
             _ => None,

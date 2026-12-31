@@ -10,6 +10,7 @@
 use std::collections
 use std::fs
 use std::hash
+use std::parsing
 use std::text
 
 /// The names a file declares: what one package's namespace counts
@@ -18,7 +19,7 @@ use std::text
 /// (ADR-286 D5). Each with the item that declares it, where a second
 /// declaration is refused (#1364).
 pub fn declared_at(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> Vec[(String, Span)] {
 	let mut out: Vec[(String, Span)] = []
@@ -41,7 +42,7 @@ pub fn declared_at(
 /// sees it (`NK1340`). `beside` says whether `<package>.nika` is a file next
 /// to this one.
 pub fn a_use_refused(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	usable: ref ModulesUsable,
 	alone: bool,
@@ -476,7 +477,7 @@ pub struct ModulesUses {
 /// uses a package; `source` is the file's text. A directory of a dependency
 /// is asked of the dependency's own table (D42).
 pub fn modules_uses(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	usable: ref ModulesUsable,
 	alone: bool,
@@ -545,7 +546,7 @@ pub fn modules_uses(
 }
 
 // The segments a `use` names, or none for any other item.
-fn use_segments(names: ref winnow_grammar::InternerContext, item: ref Item) -> Vec[String] {
+fn use_segments(names: ref parsing::InternerContext, item: ref Item) -> Vec[String] {
 	let mut out: Vec[String] = []
 	match item {
 		Item::Import { path, .. } => {
@@ -559,7 +560,7 @@ fn use_segments(names: ref winnow_grammar::InternerContext, item: ref Item) -> V
 }
 
 // What a `use … as …` calls its package, or nothing.
-fn alias_of(names: ref winnow_grammar::InternerContext, item: ref Item) -> String {
+fn alias_of(names: ref parsing::InternerContext, item: ref Item) -> String {
 	return match item {
 		Item::Import { alias, .. } => a_symbols_text(names, alias),
 		else => "",
@@ -1349,7 +1350,7 @@ pub fn test_function(k: i64) -> String {
 /// of `tests` it uses; a `use` is added for each it has none for. `tests` is
 /// the package each test is in, `null` for the program's own.
 pub fn test_dispatcher(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	tests: ref Vec[String?],
 	dispatch: String,
@@ -1385,7 +1386,7 @@ pub fn modules_test_count(items: ref Vec[Spanned[Item]]) -> i64 {
 /// calls it `c`), its last segment where the entry has no such `use`: then
 /// one is added to `text`.
 fn modules_word_for(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	path: String,
 	mut text: String,
@@ -1409,9 +1410,9 @@ fn modules_word_for(
 /// meets one-word packages and aliases alone.
 pub fn modules_paths_as_words(
 	mut items: Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	paths: ref collections::BTreeMap[String, String],
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) {
 	let mut kept: Vec[Spanned[Item]] = []
 	for item in items.drain() {
@@ -1425,7 +1426,7 @@ pub fn modules_paths_as_words(
 		}
 		let called = alias_of(names, item.node)
 		let prefix = if called.is_empty() { project_members_prefix(written) } else { called }
-		let alias: winnow_grammar::Symbol? = if prefix == word { null } else { intern(prefix) }
+		let alias: parsing::Symbol? = if prefix == word { null } else { intern(prefix) }
 		kept.push(Spanned {
 			node: Item::Import { path: [intern(word)], alias: alias },
 			span: item.span,
@@ -1442,9 +1443,9 @@ pub fn modules_paths_as_words(
 /// entry's interner, which answers the symbol `main` already has.
 pub fn modules_dispatcher_as_main(
 	mut items: Vec[Spanned[Item]],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	dispatch: String,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) {
 	let main = intern("main")
 	let mut kept: Vec[Spanned[Item]] = []
@@ -1472,7 +1473,7 @@ pub fn modules_dispatcher_as_main(
 }
 
 // A function under another name; any other item as it is.
-fn modules_named(item: Item, to: winnow_grammar::Symbol) -> Item {
+fn modules_named(item: Item, to: parsing::Symbol) -> Item {
 	return match item {
 		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => Item::Fn {
 			name: to,
@@ -1504,7 +1505,7 @@ pub fn modules_tests_as_functions(
 	source: String,
 	first: i64,
 	is_public: bool,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Vec[(String, i64)] {
 	let mut tests: Vec[(String, i64)] = []
 	let mut kept: Vec[Spanned[Item]] = []
@@ -1512,7 +1513,7 @@ pub fn modules_tests_as_functions(
 		let start = item.span.start as i64
 		match item.node {
 			Item::Test { name, body } => {
-				let function: winnow_grammar::Symbol? = intern(test_function(first + tests.len()))
+				let function: parsing::Symbol? = intern(test_function(first + tests.len()))
 				tests.push((name, modules_line_of(source, start)))
 				let node = Item::Fn {
 					name: function,
@@ -1736,7 +1737,7 @@ fn modules_line_of(source: String, at: i64) -> i64 {
 /// with a function's name counts as a call of it), which is the cautious
 /// direction for a permission. The holes of an `f"..."` are expressions too.
 pub fn modules_names_in(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	mut out: collections::BTreeSet[String],
 ) {
@@ -1766,7 +1767,7 @@ pub fn modules_names_in(
 // it builds: a `pub` type whose maps are the keyed one (a barrier) is built
 // with it.
 fn modules_note(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	e: ref Expr,
 	mut out: collections::BTreeSet[String],
 ) {
@@ -2618,7 +2619,7 @@ pub trait ModulesProgramHost[P: EmitHolesHost] {
 	/// The items of unit `at`.
 	fn unit_program(ref self, at: i64) -> ref Program sync
 	/// The names of unit `at`.
-	fn unit_words(ref self, at: i64) -> ref winnow_grammar::InternerContext sync
+	fn unit_words(ref self, at: i64) -> ref parsing::InternerContext sync
 	/// The path unit `at` was read from.
 	fn unit_path(ref self, at: i64) -> fs::Path sync
 	/// The text of unit `at`.

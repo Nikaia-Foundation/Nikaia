@@ -37,6 +37,7 @@
 use std::collections
 use std::env
 use std::fs
+use std::parsing
 use std::text
 use logic
 
@@ -47,7 +48,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "107.4"
+pub comptime WALK_VERSION: ref String = "107.5"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -236,7 +237,7 @@ pub fn bounds_body_key(body: ref Block) -> (u32, u32, i64)? {
 pub fn bounds_proven(
 	program: ref Program,
 	moved: collections::BTreeSet[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
 	shared: Shared[BoundsShared],
 	at: i64,
@@ -330,7 +331,7 @@ pub fn bounds_proven(
 /// [`bounds_proven`], over the program as the walks read it.
 fn bounds_proven_in(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
 	shared: Shared[BoundsShared],
 	at: i64,
@@ -446,7 +447,7 @@ struct BpProvenRun {
 /// [`bounds_proven`]'s walk, once.
 fn bp_proven_run(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
 	shared: Shared[BoundsShared],
 	at: i64,
@@ -1120,7 +1121,7 @@ fn bf_unword(word: String) -> String {
 pub fn bounds_found(
 	program: ref Program,
 	moved: collections::BTreeSet[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
 	shared: Shared[BoundsShared],
 	at: i64,
@@ -1178,7 +1179,7 @@ pub fn bounds_found(
 /// [`bounds_found`], over the program as the walks read it.
 fn bounds_found_in(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
 	shared: Shared[BoundsShared],
 	at: i64,
@@ -1412,7 +1413,7 @@ pub fn bp_facts_text(facts: ref CheckFacts, alike: bool) -> String {
 /// returns.
 fn bp_context(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
 	shared: Shared[BoundsShared],
 	at: i64,
@@ -1523,7 +1524,7 @@ fn bp_context(
 fn bp_names_reached(
 	program: ref Program,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	bp_names_of(body, words, names)
@@ -1568,7 +1569,7 @@ fn bp_names_reached(
 /// The names `body`'s expressions name, into `names`.
 fn bp_names_of(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut names: collections::BTreeSet[String],
 ) {
 	for expr in visited_in_block(body) {
@@ -1613,7 +1614,7 @@ fn bp_names_of(
 fn bp_rules_again(
 	mut context: BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	bodies: ref Vec[ref Spanned[Item]],
 	owners: ref Vec[String],
 	order: ref Vec[i64],
@@ -1755,7 +1756,7 @@ comptime BP_NOTHING_HELD: i64 = 8
 fn bp_pre_walks(
 	mut context: BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	passes: fn(mut CheckProving) sync,
@@ -1840,7 +1841,7 @@ fn bp_walk_adopted(
 	nonnegative: collections::BTreeSet[String],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	function: String,
 	at: i64,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
@@ -1911,7 +1912,7 @@ fn bp_measures(
 	owners: ref Vec[String],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 ) {
@@ -2034,7 +2035,7 @@ fn bp_rule_ranges(
 	rules: ref collections::BTreeSet[String],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	passes: fn(mut CheckProving) sync,
 ) -> collections::BTreeMap[String, Range] {
@@ -2095,7 +2096,7 @@ fn bp_rule_values(
 	def: ref GrammarDef,
 	rules: ref collections::BTreeSet[String],
 	ranges: ref collections::BTreeMap[String, Range],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, FbGiven] {
 	let mut out: collections::BTreeMap[String, FbGiven] = collections::BTreeMap()
 	for rule in def.rules {
@@ -2271,7 +2272,7 @@ fn bp_opened(
 /// keeps a walk that would find nothing.
 fn bp_opened_reached(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	open: ref collections::BTreeSet[String],
 ) -> bool {
 	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
@@ -2308,7 +2309,7 @@ fn bp_opened_reached(
 /// Whether a parameter of `args` is of a type of `owners`.
 fn bp_args_reach(
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	owners: ref collections::BTreeSet[String],
 ) -> bool {
 	for arg in args {
@@ -2320,15 +2321,15 @@ fn bp_args_reach(
 }
 
 /// A function's name, empty for the anonymous constructor (Kap 4.2).
-fn bp_name(name: winnow_grammar::Symbol?, words: ref winnow_grammar::InternerContext) -> String {
+fn bp_name(name: parsing::Symbol?, words: ref parsing::InternerContext) -> String {
 	let symbol = name ?? return ""
 	return words.resolve(symbol).clone()
 }
 
 /// The names of `symbols`, as the walk reads them.
 fn bp_names(
-	symbols: ref Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
+	symbols: ref Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for symbol in symbols {
@@ -2342,7 +2343,7 @@ fn bp_names(
 /// one is decided.
 fn bp_decided(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	values: ref collections::BTreeMap[i64, (String, String)],
 ) -> collections::BTreeMap[String, bool] {
 	let mut out: collections::BTreeMap[String, bool] = collections::BTreeMap()
@@ -2372,7 +2373,7 @@ fn bp_decided(
 /// #2161).
 fn bp_computed(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	values: ref collections::BTreeMap[i64, (String, String)],
 ) -> collections::BTreeMap[String, i64] {
 	let mut out: collections::BTreeMap[String, i64] = collections::BTreeMap()

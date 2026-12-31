@@ -37,7 +37,7 @@ pub(crate) fn something_public_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_import_that_brings_a_name_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], span: &Span) {
+    pub(crate) fn an_import_that_brings_a_name_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], span: &Span) {
         let mut segments: Vec<String> = vec![];
         segments.reserve(path.iter().size_hint().0); for part in path.iter() {
             let part = *part;

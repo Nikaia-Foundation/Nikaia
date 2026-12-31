@@ -332,7 +332,7 @@ pub(crate) fn check_core_flow_unsafe<H: CheckHost>(state: &mut CheckState, world
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_select_frame(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: Option<winnow_grammar::Symbol>, raced: Ty) -> Vec<CheckLocal> {
+pub(crate) fn check_core_flow_select_frame(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: Option<parsing::Symbol>, raced: Ty) -> Vec<CheckLocal> {
     let name = match binding { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let id = state.a_new_binding();
     vec![CheckLocal::free(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), raced, id)]
@@ -495,7 +495,7 @@ pub(crate) fn check_core_flow_copied_lent_arms(state: &mut CheckState, world: &C
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, members: &[Ty], pattern: &MatchPattern) -> Ty {
-    let path: Vec<winnow_grammar::Symbol> = match pattern {
+    let path: Vec<parsing::Symbol> = match pattern {
         MatchPattern::Path(p, ..) => p.copy_owned(),
         MatchPattern::Tuple { path, .. } => path.copy_owned(),
         MatchPattern::Named { path, .. } => path.copy_owned(),
@@ -766,7 +766,7 @@ pub(crate) fn check_core_flow_same_literal(left: &Expr, right: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_path_words(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> Vec<String> {
+pub(crate) fn check_core_flow_path_words(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     out.reserve(path.iter().size_hint().0); for part in path.iter() {
         let part = *part;
@@ -1737,6 +1737,8 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let a_map_read = state.flow.map_read_sites.contains(&(id_of(value) as i64));
     let lent_subject = state.facts.lent_scrutinees.contains(&(id_of(value) as i64)) && !state.facts.text_scrutinees.contains(&(id_of(value) as i64));
     let by_reference = through_the_reference || a_list || a_map_read || listed || lent_subject || name != "" && (on.is_a_view() || state.got_past_a_jump.contains(nikaia_std::index::as_text(&name)));
+    let a_place = name != "" || dotted_path(world, value).is_some();
+    check_core_flow_nested_texts(state, value, &arm.pattern, a_place && !by_reference);
     if out_of_a_place { state.parts_an_arm_gives_out(world, &nikaia_std::index::or(dotted_path(world, value), || "".into()), outer, &arm.body, &ty, handed_from, reads_from, gives_from, span); }
     check_core_flow_lent_parts(state, world, host, &arm.body, &parts, handed_from, changed_from, by_reference, a_list);
     let place = if name != "" { name } else { nikaia_std::index::or(dotted_path(world, value), || "".into()) };
@@ -2151,6 +2153,47 @@ pub(crate) fn check_core_flow_parts_at(pattern: &MatchPattern, at: i64, count: i
             let parts: Vec<MatchPattern> = match check_core_flow_tuple_parts(pattern, count) { Some(__nikaia_value) => __nikaia_value, None => return };
             out.push((*(&parts[(at) as usize])).clone());
         },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_nested_texts(state: &mut CheckState, value: &Expr, pattern: &MatchPattern, of_a_place: bool) {
+    match pattern {
+        MatchPattern::Literal(_) => { },
+        MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { check_core_flow_nested_texts(state, value, alternative, of_a_place); } },
+        _ => {
+            match value {
+                Expr::Tuple(values, _) => {
+                    let count = values.len() as i64;
+                    let parts: Option<Vec<MatchPattern>> = check_core_flow_tuple_parts(pattern, count);
+                    if parts.is_none() { check_core_flow_texts_inside(state, pattern, false); }
+                    for (one, part) in values.iter().zip(nikaia_std::index::or(parts, || vec![].into()).iter()) { check_core_flow_nested_texts(state, one, part, false); }
+                },
+                _ => { check_core_flow_texts_inside(state, pattern, of_a_place); },
+            }
+        },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_texts_inside(state: &mut CheckState, pattern: &MatchPattern, of_a_place: bool) {
+    match pattern {
+        MatchPattern::Literal(literal) => {
+            match literal {
+                Expr::LitStr { id, .. } => {
+                    let id = *id;
+                    state.facts.nested_texts.insert(i64::from(id.get()), of_a_place);
+                },
+                _ => { },
+            }
+        },
+        MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { check_core_flow_texts_inside(state, part, of_a_place); } },
+        MatchPattern::List(parts) => { for part in parts.iter() { check_core_flow_texts_inside(state, part, of_a_place); } },
+        MatchPattern::Or(parts) => { for part in parts.iter() { check_core_flow_texts_inside(state, part, of_a_place); } },
+        MatchPattern::Named { fields, .. } => { for field in fields.iter() { check_core_flow_texts_inside(state, &field.pat, of_a_place); } },
+        _ => { },
     }
 }
 

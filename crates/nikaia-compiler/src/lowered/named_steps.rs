@@ -5,7 +5,7 @@
 pub(crate) struct NamedStepsKnown {
     pub(crate) functions: collections::BTreeMap<String, i64>,
     pub(crate) methods: collections::BTreeMap<String, (i64, bool)>,
-    pub(crate) names: Vec<winnow_grammar::Symbol>,
+    pub(crate) names: Vec<parsing::Symbol>,
     pub(crate) in_place: collections::BTreeSet<String>,
     pub(crate) returns: collections::BTreeMap<String, NamedStepsShape>,
 }
@@ -71,7 +71,7 @@ impl NamedStepsBound {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) {
+pub fn named_steps_expand(words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) {
     let known = named_steps_known(words, &mut *intern, &items);
     for item in items.iter_mut() {
         let span = (*item).span.clone();
@@ -89,7 +89,7 @@ pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_known(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, items: &[Spanned<Item>]) -> NamedStepsKnown {
+pub(crate) fn named_steps_known(words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol, items: &[Spanned<Item>]) -> NamedStepsKnown {
     let mut known = NamedStepsKnown { functions: collections::BTreeMap::new(), methods: collections::BTreeMap::new(), names: vec![intern("__nikaia_arg0"), intern("__nikaia_arg1")], in_place: collections::BTreeSet::new(), returns: collections::BTreeMap::new() };
     for item in items.iter() {
         match &item.node {
@@ -147,7 +147,7 @@ pub(crate) fn named_steps_step(method: &str) -> Option<(i64, i64)> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn named_steps_item(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, span: &Span) {
+pub(crate) fn named_steps_item(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, span: &Span) {
     let mut bound = NamedStepsBound::empty();
     match item {
         Item::Fn { args, config, body, .. } => {
@@ -166,7 +166,7 @@ pub(crate) fn named_steps_item(words: &winnow_grammar::InternerContext, known: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_block(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, block: &mut Block, span: &Span) {
+pub(crate) fn named_steps_block(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, block: &mut Block, span: &Span) {
     let outside = bound.values.len() as i64;
     for stmt in block.stmts.iter_mut() {
         let here = (*stmt).span.clone();
@@ -178,7 +178,7 @@ pub(crate) fn named_steps_block(words: &winnow_grammar::InternerContext, known: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn named_steps_stmt(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, stmt: &mut Stmt, span: &Span) {
+pub(crate) fn named_steps_stmt(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, stmt: &mut Stmt, span: &Span) {
     match stmt {
         Stmt::Let { names, shape, ty, value, .. } => {
             named_steps_expr(words, known, spans, bound, &mut *value, span);
@@ -224,27 +224,27 @@ pub(crate) fn named_steps_stmt(words: &winnow_grammar::InternerContext, known: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_maybe(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, expr: &mut Option<Expr>, span: &Span) { if expr.is_some() { named_steps_expr(words, known, spans, bound, expr.as_mut().unwrap(), span); } }
+pub(crate) fn named_steps_maybe(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, expr: &mut Option<Expr>, span: &Span) { if expr.is_some() { named_steps_expr(words, known, spans, bound, expr.as_mut().unwrap(), span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_else(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, block: &mut Option<Block>, span: &Span) { if block.is_some() { named_steps_block(words, known, spans, bound, block.as_mut().unwrap(), span); } }
+pub(crate) fn named_steps_else(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, block: &mut Option<Block>, span: &Span) { if block.is_some() { named_steps_block(words, known, spans, bound, block.as_mut().unwrap(), span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_all(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, all: &mut Vec<Expr>, span: &Span) { for each in all.iter_mut() { named_steps_expr(words, known, spans, bound, &mut *each, span); } }
+pub(crate) fn named_steps_all(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, all: &mut Vec<Expr>, span: &Span) { for each in all.iter_mut() { named_steps_expr(words, known, spans, bound, &mut *each, span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_config(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, config: &mut Vec<ConfigArg>, span: &Span) { for option in config.iter_mut() { named_steps_expr(words, known, spans, bound, &mut (*option).value, span); } }
+pub(crate) fn named_steps_config(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, config: &mut Vec<ConfigArg>, span: &Span) { for option in config.iter_mut() { named_steps_expr(words, known, spans, bound, &mut (*option).value, span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_fields(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, fields: &mut Vec<FieldInit>, span: &Span) { for field in fields.iter_mut() { named_steps_maybe(words, known, spans, bound, &mut (*field).value, span); } }
+pub(crate) fn named_steps_fields(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, fields: &mut Vec<FieldInit>, span: &Span) { for field in fields.iter_mut() { named_steps_maybe(words, known, spans, bound, &mut (*field).value, span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_pattern(words: &winnow_grammar::InternerContext, bound: &mut NamedStepsBound, pattern: &MatchPattern) {
+pub(crate) fn named_steps_pattern(words: &parsing::InternerContext, bound: &mut NamedStepsBound, pattern: &MatchPattern) {
     match pattern {
         MatchPattern::RestNamed(name) => {
             let name = *name;
@@ -266,7 +266,7 @@ pub(crate) fn named_steps_pattern(words: &winnow_grammar::InternerContext, bound
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, expr: &mut Expr, span: &Span) {
+pub(crate) fn named_steps_expr(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, expr: &mut Expr, span: &Span) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -387,7 +387,7 @@ pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_part(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, part: &mut FPart, span: &Span) {
+pub(crate) fn named_steps_part(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut NamedStepsBound, part: &mut FPart, span: &Span) {
     match part {
         FPart::Hole { expr, .. } => { named_steps_expr(words, known, spans, bound, &mut *expr, span); },
         FPart::Text(_) => { },
@@ -396,7 +396,7 @@ pub(crate) fn named_steps_part(words: &winnow_grammar::InternerContext, known: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_handed(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &NamedStepsBound, method: winnow_grammar::Symbol, args: &mut Vec<Expr>, span: &Span) {
+pub(crate) fn named_steps_handed(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &NamedStepsBound, method: parsing::Symbol, args: &mut Vec<Expr>, span: &Span) {
     let step = words.resolve(method);
     let (at, arity) = match named_steps_step(step) { Some(__nikaia_value) => __nikaia_value, None => return };
     if at >= args.len() as i64 { return; }
@@ -407,7 +407,7 @@ pub(crate) fn named_steps_handed(words: &winnow_grammar::InternerContext, known:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_in_place(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &NamedStepsBound, value: &Expr) -> bool {
+pub(crate) fn named_steps_in_place(words: &parsing::InternerContext, known: &NamedStepsKnown, bound: &NamedStepsBound, value: &Expr) -> bool {
     let shape = match named_steps_value(words, known, bound, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
     !shape.hands_back
 }
@@ -429,7 +429,7 @@ pub(crate) fn named_steps_typed(ty: &Type) -> Option<NamedStepsShape> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_value(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &NamedStepsBound, value: &Expr) -> Option<NamedStepsShape> {
+pub(crate) fn named_steps_value(words: &parsing::InternerContext, known: &NamedStepsKnown, bound: &NamedStepsBound, value: &Expr) -> Option<NamedStepsShape> {
     match value {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -488,7 +488,7 @@ pub(crate) fn named_steps_value(words: &winnow_grammar::InternerContext, known: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_only(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &NamedStepsBound, block: &Block) -> Option<NamedStepsShape> {
+pub(crate) fn named_steps_only(words: &parsing::InternerContext, known: &NamedStepsKnown, bound: &NamedStepsBound, block: &Block) -> Option<NamedStepsShape> {
     if block.stmts.len() != 1 { return None; }
     match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
         Stmt::Expr(value) => named_steps_value(words, known, bound, value),
@@ -507,7 +507,7 @@ pub(crate) fn named_steps_either(a: Option<NamedStepsShape>, b: Option<&NamedSte
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_gives(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &NamedStepsBound, body: &Block) -> bool {
+pub(crate) fn named_steps_gives(words: &parsing::InternerContext, known: &NamedStepsKnown, bound: &NamedStepsBound, body: &Block) -> bool {
     if body.stmts.is_empty() { return false; }
     match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node {
         Stmt::Return(value) => value.is_some(),
@@ -525,7 +525,7 @@ pub(crate) fn named_steps_gives(words: &winnow_grammar::InternerContext, known: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_joined(words: &winnow_grammar::InternerContext, segments: &[winnow_grammar::Symbol]) -> String {
+pub(crate) fn named_steps_joined(words: &parsing::InternerContext, segments: &[parsing::Symbol]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
@@ -536,8 +536,8 @@ pub(crate) fn named_steps_joined(words: &winnow_grammar::InternerContext, segmen
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_lambda(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &NamedStepsBound, value: &Expr, arity: i64, span: &Span) -> Option<Expr> {
-    let mut params: Vec<winnow_grammar::Symbol> = vec![];
+pub(crate) fn named_steps_lambda(words: &parsing::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &NamedStepsBound, value: &Expr, arity: i64, span: &Span) -> Option<Expr> {
+    let mut params: Vec<parsing::Symbol> = vec![];
     let mut args: Vec<Expr> = vec![];
     let mut at: i64 = 0;
     while at < arity {

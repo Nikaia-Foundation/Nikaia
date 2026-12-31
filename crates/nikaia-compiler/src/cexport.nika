@@ -19,6 +19,7 @@
 //   boundary owns and the hash of the ledger the header was derived from (D12).
 
 use std::collections
+use std::parsing
 
 /// Where the header names the ledger's digest, filled in once the lowering has
 /// written the ledger.
@@ -156,7 +157,7 @@ fn cx_fails_with(contracts: ref Ledger, key: String) -> Vec[String] {
 /// starts has a pool for user code. Nothing for a package that declares no entry
 /// point: a package the library depends on exports nothing of its own.
 pub fn cx_export(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	found: Vec[CxEntry],
 	contracts: ref Ledger,
@@ -773,7 +774,7 @@ struct CxParams {
 
 /// **One wrapper**, its line in the header, and the entry in each binding.
 fn cx_wrapper(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ctx: ref CxCtx,
 	contracts: ref Ledger,
 	entry: ref CxEntry,

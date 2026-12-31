@@ -1,0 +1,70 @@
+// **A map a function hands back in a tuple or a list is filled by its result**
+// (ADR-010 D9), as one handed back by name is; a map written as an argument that
+// the callee only reads is filled where it stands.
+
+use std::collections
+
+pub struct Body {
+	names: collections::HashMap[String, i64],
+	count: i64,
+}
+
+pub fn written(text: String) -> collections::HashMap[String, i64] {
+	let mut names: collections::HashMap[String, i64] = collections::HashMap()
+	names.insert(text.clone(), 1)
+	return names
+}
+
+pub fn size(m: collections::HashMap[String, i64]) -> i64 {
+	return m.len() as i64
+}
+
+/// A map handed back in a tuple, by name.
+pub fn paired(text: String) -> (collections::HashMap[String, i64], i64) {
+	let made = written(text)
+	return (made, 2)
+}
+
+/// And written in it, at the body's end.
+pub fn at_the_end(text: String) -> (i64, collections::HashMap[String, i64]) {
+	(3, written(text))
+}
+
+/// Two maps in a list.
+pub fn listed(text: String) -> Vec[collections::HashMap[String, i64]] {
+	let first = written(text)
+	return [first, written("second")]
+}
+
+/// Taken out of a tuple, and handed on.
+pub fn taken(text: String) -> collections::HashMap[String, i64] {
+	let (names, count) = paired(text)
+	if count != 2 {
+		return written("none")
+	}
+	return names
+}
+
+/// A map the result does not take, written where it is read.
+pub fn beside(text: String) -> Body {
+	let names = written(text)
+	let count = size(written("b"))
+	return Body { names: names, count: count + size(written("c")) }
+}
+
+pub fn beside_in_the_result(text: String) -> Body {
+	return Body { names: written(text), count: size(written("b")) }
+}
+
+fn main() throws {
+	let (one, two) = paired("a")
+	println(f"{one.len()} {two}")
+	let (three, other) = at_the_end("a")
+	println(f"{three} {other.len()}")
+	println(listed("a").len())
+	println(taken("a").len())
+	println(beside("a").count)
+	println(beside_in_the_result("a").count)
+	let typed: i64 = size(written("t"))
+	println(typed)
+}

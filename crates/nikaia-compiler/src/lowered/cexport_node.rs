@@ -50,7 +50,7 @@ impl CxNode {
         self.methods.insert(nikaia_std::block::Text::from(owner.to_string()), list);
     }
     pub fn empty() -> CxNode { CxNode { functions: vec![], trampolines: vec![], exported: vec![], members: collections::BTreeMap::new(), constructors: collections::BTreeMap::new(), methods: collections::BTreeMap::new(), any_async: false } }
-    pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool, pauses: bool) {
+    pub fn entry(&mut self, words: &parsing::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool, pauses: bool) {
         let prefix = &ctx.prefix;
         let by_value = entry.of_a_record(&ctx.records);
         let owner_name = match entry.owner.as_ref() {

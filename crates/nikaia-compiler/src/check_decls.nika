@@ -7,6 +7,7 @@
 // the declarations, so a question about them needs nothing else of the walk.
 
 use std::collections
+use std::parsing
 
 impl CheckState {
 	/// **`NK1126`: a member reached on a type parameter, which has no bound.**
@@ -394,7 +395,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 	) -> String? sync {
 		return match receiver {
 			Expr::Variable(name, _) => self.grammar_rule(

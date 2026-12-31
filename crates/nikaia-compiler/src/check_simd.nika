@@ -12,6 +12,7 @@
 // ADR-hint-here-v1 D3) is asked here too.
 
 use std::collections
+use std::parsing
 
 /// **`std::simd`'s kinds**: `"Lanes"`, `"Fixed"` or `"Mask"` for one of its
 /// vectors or masks, `""` for any other type.
@@ -1351,7 +1352,7 @@ fn check_simd_one_register(
 /// `u64`, `i64`, `f32` or `f64`, and a `Fixed`'s count a literal power of two
 /// from 2 to 64.
 fn simd_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	name: String,
 	ty: ref Type,
 	span: ref Span,

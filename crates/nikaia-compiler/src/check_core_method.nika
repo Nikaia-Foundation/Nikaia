@@ -13,6 +13,7 @@
 // receiver says it is one; from there on `args` is that longer list.
 
 use std::collections
+use std::parsing
 
 /// A type by its bare name.
 fn check_core_method_named(name: String) -> Ty {
@@ -1322,7 +1323,7 @@ fn check_core_method_called[H: CheckHost](
 	expr: ref Expr,
 	on: Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	written: String,
 	span: ref Span,
@@ -2032,7 +2033,10 @@ fn check_core_method_called[H: CheckHost](
 		// **A tuple a lending walk hands on is a view of the element too**:
 		// its type says no view, the walk does (`lent_walks`).
 		match value {
-			Ty::Nullable(inner) if state.a_tuple_of_copies(world, inner) => {},
+			// **One of copies is the tuple itself** (#6181), as `get`'s is.
+			Ty::Nullable(inner) if state.a_tuple_of_copies(world, inner) => {
+				let added = state.facts.copied_walks.insert(id_of(expr) as i64)
+			},
 			else => {
 				let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64)
 			},
@@ -2445,7 +2449,7 @@ fn check_core_method[H: CheckHost](
 	expr: ref Expr,
 	safe: bool,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,
@@ -3033,7 +3037,7 @@ fn check_core_method_walked[H: CheckHost](
 	expr: ref Expr,
 	safe: bool,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,
@@ -3179,7 +3183,9 @@ fn check_core_method_walked[H: CheckHost](
 						state.flow.list_gets.insert(id_of(expr) as i64)
 					}
 				}
-				return check_core_a_safe_call(
+				state.flow.walk_lent = false
+				state.flow.walk_handed = false
+				let reached = check_core_a_safe_call(
 					state,
 					world,
 					host,
@@ -3192,6 +3198,22 @@ fn check_core_method_walked[H: CheckHost](
 					witness,
 					span,
 				)
+				// **A walk behind `?.` lends its items as the plain one does**
+				// (#6181), and a tuple of copies it hands on is the tuple
+				// itself.
+				if state.flow.walk_lent {
+					let lent = state.flow.lent_walks.insert(id_of(expr) as i64)
+				}
+				state.flow.walk_lent = false
+				let handed = state.flow.walk_handed
+				state.flow.walk_handed = false
+				match reached {
+					Ty::Nullable(value) if handed && state.a_tuple_of_copies(world, value) => {
+						let added = state.facts.copied_reads.insert(id_of(expr) as i64)
+					},
+					else => {},
+				}
+				return reached
 			},
 			Ty::Unknown | Ty::OpenInteger => {
 				unknown = true

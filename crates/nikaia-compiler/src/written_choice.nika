@@ -25,7 +25,7 @@
 
 use std::collections
 use std::node_id
-use std::winnow_grammar
+use std::parsing
 
 /// The steps of a chain that run nothing until the chain is walked.
 comptime LAZY_STEPS: Array[String, 17] = [
@@ -36,11 +36,11 @@ comptime LAZY_STEPS: Array[String, 17] = [
 /// The names a choice is written with, interned before the numbering.
 pub struct ChoiceNames {
 	/// Which arm was chosen.
-	key: winnow_grammar::Symbol,
+	key: parsing::Symbol,
 	/// The lambda's parameters, where its arms name them apart.
-	handed: Vec[winnow_grammar::Symbol],
+	handed: Vec[parsing::Symbol],
 	/// What is bound before the choice.
-	before: Vec[winnow_grammar::Symbol],
+	before: Vec[parsing::Symbol],
 }
 
 /// What a choice is made of, read before it is written anew.
@@ -65,9 +65,9 @@ enum ChoiceForm {
 
 /// The parameters of a choice's lambdas, and whether every arm names them so.
 struct ChoiceParameters {
-	names: Vec[winnow_grammar::Symbol],
+	names: Vec[parsing::Symbol],
 	types: Vec[Type?],
-	mutable: Vec[winnow_grammar::Symbol],
+	mutable: Vec[parsing::Symbol],
 	same: bool,
 }
 
@@ -75,7 +75,7 @@ struct ChoiceParameters {
 struct ChoiceWriting {
 	inside: bool,
 	/// The lambda's parameters, and whether every arm names them so.
-	params: Vec[winnow_grammar::Symbol],
+	params: Vec[parsing::Symbol],
 	same: bool,
 	/// The body of each arm, where the condition stands before the call.
 	bodies: Vec[Block],
@@ -84,13 +84,13 @@ struct ChoiceWriting {
 /// The names of the choice at `at`: `width` is its arms, counted below zero,
 /// and `names` how many names it may take.
 pub fn choice_names(
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	at: i64,
 	width: i64,
 	names: i64,
 ) -> ChoiceNames {
-	let mut handed: Vec[winnow_grammar::Symbol] = []
-	let mut before: Vec[winnow_grammar::Symbol] = []
+	let mut handed: Vec[parsing::Symbol] = []
+	let mut before: Vec[parsing::Symbol] = []
 	for i in 0..<names {
 		handed.push(intern(f"__handed{at}_{i}"))
 		before.push(intern(f"__before{at}_{i}"))
@@ -134,7 +134,7 @@ fn choice_form(expr: ref Expr) -> ChoiceForm? {
 	}
 	let still = !parts.acts && parts.asked.iter().all(fn(each) { choice_still(each) })
 	if still {
-		let mut read: Vec[winnow_grammar::Symbol] = []
+		let mut read: Vec[parsing::Symbol] = []
 		for each in parts.asked {
 			for one in check_visit_preorder(each) {
 				match one {
@@ -243,7 +243,7 @@ fn choice_binds(pattern: ref MatchPattern) -> bool {
 fn choice_arity(parts: ref ChoiceParts) -> i64? {
 	let mut arity: i64? = null
 	let mut changes = false
-	let mut names: Vec[winnow_grammar::Symbol] = []
+	let mut names: Vec[parsing::Symbol] = []
 	let mut same = true
 	for leaf in parts.leaves {
 		match leaf {
@@ -299,7 +299,7 @@ fn choice_asks_null(expr: ref Expr) -> bool {
 
 /// Whether a lambda may change one of `names`: it assigns to a place of it,
 /// calls a method on it, or hands it to a call.
-fn choice_may_change(leaf: ref Expr, names: ref Vec[winnow_grammar::Symbol]) -> bool {
+fn choice_may_change(leaf: ref Expr, names: ref Vec[parsing::Symbol]) -> bool {
 	let body = match leaf {
 		Expr::Closure { body, .. } => body,
 		else => return false,
@@ -322,7 +322,7 @@ fn choice_may_change(leaf: ref Expr, names: ref Vec[winnow_grammar::Symbol]) -> 
 	return false
 }
 
-fn choice_hands_on(expr: ref Expr, names: ref Vec[winnow_grammar::Symbol]) -> bool {
+fn choice_hands_on(expr: ref Expr, names: ref Vec[parsing::Symbol]) -> bool {
 	return match expr {
 		Expr::Call { args, .. } => args.iter().any(fn(arg) { choice_place_of(arg, names) }),
 		Expr::MethodCall { receiver, args, .. } | Expr::SafeMethod { receiver, args, .. } =>
@@ -342,7 +342,7 @@ fn choice_hands_on(expr: ref Expr, names: ref Vec[winnow_grammar::Symbol]) -> bo
 }
 
 /// Whether `expr` is a place of one of `names`.
-fn choice_place_of(expr: ref Expr, names: ref Vec[winnow_grammar::Symbol]) -> bool {
+fn choice_place_of(expr: ref Expr, names: ref Vec[parsing::Symbol]) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => names.contains(name),
 		Expr::Field { base, .. } => choice_place_of(base, names),
@@ -473,7 +473,7 @@ fn choice_call_written(
 ) -> (Expr, Vec[Expr]) {
 	let at = choice_first(plan, args)
 	let mut out: Vec[Expr] = []
-	let mut before: Vec[winnow_grammar::Symbol] = []
+	let mut before: Vec[parsing::Symbol] = []
 	let mut span = Span::nowhere()
 	for (i, arg) in args.iter().enumerate() {
 		if i == at {
@@ -549,7 +549,7 @@ fn choice_receiver(
 	}
 }
 
-fn choice_let(name: winnow_grammar::Symbol, value: Expr, span: Span) -> Spanned[Stmt] {
+fn choice_let(name: parsing::Symbol, value: Expr, span: Span) -> Spanned[Stmt] {
 	return Spanned {
 		node: Stmt::Let {
 			names: [name],

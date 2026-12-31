@@ -19,6 +19,7 @@
 
 use std::collections
 use std::node_id
+use std::parsing
 
 /// The key the follow answers by: a function's key and a name in it.
 fn check_handed_key(function: String, name: String) -> String sync {
@@ -161,7 +162,7 @@ fn check_handed_round_in(
 
 fn check_handed_name(
 	view: ref ParsedView,
-	name: winnow_grammar::Symbol?,
+	name: parsing::Symbol?,
 	target: String?,
 ) -> String sync {
 	let mut own_name: String = "new"
@@ -330,7 +331,7 @@ fn check_handed_insert(
 fn check_handed_holds(
 	view: ref ParsedView,
 	key: String,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	number: u32,
 	held: ref collections::BTreeMap[String, String],
 ) -> String? sync {

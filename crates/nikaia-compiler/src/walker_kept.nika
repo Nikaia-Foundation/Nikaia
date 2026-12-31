@@ -9,7 +9,7 @@
 use std::collections
 use std::hash
 use std::node_id
-use std::winnow_grammar
+use std::parsing
 
 /// **The key of what `lower-std` keeps of a file's walk** (`facts_kept.nika`,
 /// ADR-100 D8): the pass, the walker's digest, the run's `salt`, whether a book
@@ -101,10 +101,10 @@ pub fn walker_facts_line(
 
 /// The first `count` names of a file's table, in the order of their numbers,
 /// hashed: the tree a walk reads names them by number (`Parsed::walk_read`).
-pub fn walker_words(names: ref winnow_grammar::InternerContext, count: u32) -> String sync {
+pub fn walker_words(names: ref parsing::InternerContext, count: u32) -> String sync {
 	let mut written: String = ""
 	for word in 0..<count {
-		written.push_str(names.resolve(winnow_grammar::Symbol::from_index(word)).quoted())
+		written.push_str(names.resolve(parsing::Symbol::from_index(word)).quoted())
 	}
 	return hash::sha256_hex(written.bytes().collect())
 }
@@ -201,7 +201,7 @@ test "a pass says which files it proved and how many it took" {
 fn walker_tree(value: bool, number: u32) -> Spanned[Item] sync {
 	return Spanned {
 		node: Item::Comptime {
-			name: winnow_grammar::Symbol::from_index(0),
+			name: parsing::Symbol::from_index(0),
 			ty: null,
 			value: Expr::LitBool(value, node_id::NodeId::numbered(number)),
 			public: false,

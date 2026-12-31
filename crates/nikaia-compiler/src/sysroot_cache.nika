@@ -482,6 +482,18 @@ pub fn sysroot_names(
 	for (key, row) in own.functions.iter() {
 		sysroot_row(all, key, none, f"function {key} {row:?}")
 	}
+	// **The sums the package's functions fail with**, each reached by its
+	// members: the file that declares a member writes the sum
+	// (`emit_sums_written`), whichever file's function fails with it.
+	let mut sums: collections::BTreeSet[Vec[String]] = collections::BTreeSet()
+	for (_, row) in own.functions.iter() {
+		if row.fails_with.len() > 1 {
+			sums.insert(row.fails_with.clone())
+		}
+	}
+	for members in sums {
+		sysroot_row(all, "", members, f"sum {members:?}")
+	}
 	for (key, row) in own.types.iter() {
 		sysroot_row(all, key, none, f"type {key} {row:?}")
 	}
@@ -1406,6 +1418,15 @@ test "native is the cpu found" {
 
 /// The key of a file `text` in a package that declares `declared`.
 fn sysroot_test_key(declared: ref Vec[(String, String)], text: String) -> String sync {
+	return sysroot_test_key_of(declared, Ledger::blank(), text)
+}
+
+/// The same with the package's ledger `own`.
+fn sysroot_test_key_of(
+	declared: ref Vec[(String, String)],
+	own: ref Ledger,
+	text: String,
+) -> String sync {
 	let mut rows: Vec[SysrootDeclared] = []
 	for (name, row) in declared {
 		rows.push(SysrootDeclared { names: [name.clone()], text: row.clone() })
@@ -1422,7 +1443,7 @@ fn sysroot_test_key(declared: ref Vec[(String, String)], text: String) -> String
 		["a.nika"],
 		[rows],
 		[""],
-		Ledger::blank(),
+		own,
 		graphs,
 		collections::BTreeMap(),
 		fills,
@@ -1440,6 +1461,22 @@ fn sysroot_test_declared(far: String, other: String) -> Vec[(String, String)] sy
 		("Far", far),
 		("other", other),
 	]
+}
+
+/// A sum is written by the file that declares its first member, so that file's
+/// key follows which sums the functions of the other files fail with.
+test "a file's key reads the sums its errors are members of" {
+	let declared = sysroot_test_declared("struct Far", "fn other()")
+	let mut own = Ledger::blank()
+	let mut fails = FnContract::empty()
+	fails.fails_with = ["Far"]
+	own.functions.insert("elsewhere", fails.clone())
+	let alone = sysroot_test_key_of(declared, own, "Far")
+	let other = sysroot_test_key_of(declared, own, "other()")
+	fails.fails_with = ["Far", "Middle"]
+	own.functions.insert("elsewhere", fails)
+	assert(alone != sysroot_test_key_of(declared, own, "Far"))
+	assert(other == sysroot_test_key_of(declared, own, "other()"))
 }
 
 /// #1909, #2154: what a file names, and what that names in turn, is in its

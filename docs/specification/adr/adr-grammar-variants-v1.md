@@ -127,7 +127,7 @@ the line and the line's text, as much of it as the stream still holds, and no
 line number; the copy keeps no count of newlines. The two copies match the
 same input the same way, yield the same items and fail on the same input; only
 the message of a `ParseError` differs. `Positions` is
-`winnow_grammar::Positions`, beside `winnow_grammar::InternerContext`.
+`parsing::Positions`, beside `parsing::InternerContext`.
 
 ### D4 — The option means the same over every input.
 

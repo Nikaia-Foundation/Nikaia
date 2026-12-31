@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lambda_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn lambda_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], body: &Block) -> collections::BTreeSet<String> {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     outside_in_block(world.words, body, false, &bound_too(world.words, &vec![], params), &mut named);
     named
@@ -19,7 +19,7 @@ pub(crate) fn task_body_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bound_too(words: &winnow_grammar::InternerContext, own: &[String], names: &[winnow_grammar::Symbol]) -> Vec<String> {
+pub(crate) fn bound_too(words: &parsing::InternerContext, own: &[String], names: &[parsing::Symbol]) -> Vec<String> {
     let mut out = own.copy_owned();
     out.reserve(names.iter().size_hint().0); for name in names.iter() {
         let name = *name;
@@ -34,7 +34,7 @@ pub(crate) fn outside_name(name: &str, own: &[String], out: &mut collections::BT
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_block(words: &winnow_grammar::InternerContext, block: &Block, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
+pub(crate) fn outside_in_block(words: &parsing::InternerContext, block: &Block, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
     let mut bound = own.copy_owned();
     for stmt in block.stmts.iter() {
         match &stmt.node {
@@ -76,11 +76,11 @@ pub(crate) fn outside_in_block(words: &winnow_grammar::InternerContext, block: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_maybe(words: &winnow_grammar::InternerContext, expr: Option<&Expr>, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) { outside_in_expr(words, match expr { Some(__nikaia_value) => __nikaia_value, None => return }, raw, own, out); }
+pub(crate) fn outside_in_maybe(words: &parsing::InternerContext, expr: Option<&Expr>, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) { outside_in_expr(words, match expr { Some(__nikaia_value) => __nikaia_value, None => return }, raw, own, out); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
+pub(crate) fn outside_in_expr(words: &parsing::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -175,11 +175,11 @@ pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Ex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_labels(words: &winnow_grammar::InternerContext, fields: &[FieldInit], own: &[String], out: &mut collections::BTreeSet<String>) { for field in fields.iter() { if field.value.is_none() { outside_name(words.resolve(field.name), own, out); } } }
+pub(crate) fn outside_in_labels(words: &parsing::InternerContext, fields: &[FieldInit], own: &[String], out: &mut collections::BTreeSet<String>) { for field in fields.iter() { if field.value.is_none() { outside_name(words.resolve(field.name), own, out); } } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn outside_in_raw(words: &winnow_grammar::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
+pub(crate) fn outside_in_raw(words: &parsing::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
     if !raw { return; }
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, words, &mut named);
@@ -188,7 +188,7 @@ pub(crate) fn outside_in_raw(words: &winnow_grammar::InternerContext, expr: &Exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn lambda_own(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol]) -> collections::BTreeSet<String> {
+pub(crate) fn lambda_own(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol]) -> collections::BTreeSet<String> {
     let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
     for p in params.iter() {
         let p = *p;
@@ -284,7 +284,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn hulls_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol], body: &Block) {
+    pub(crate) fn hulls_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[parsing::Symbol], body: &Block) {
         let own = lambda_own(world, params);
         let named = lambda_names(world, params, body);
         let mut hulls: Vec<String> = vec![];
@@ -296,7 +296,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_run_lambdas_captures(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, id: i64, params: &[winnow_grammar::Symbol], body: &Block) {
+    pub(crate) fn a_run_lambdas_captures(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, id: i64, params: &[parsing::Symbol], body: &Block) {
         let own = lambda_own(world, params);
         let named = lambda_names(world, params, body);
         let mut captured: Vec<String> = vec![];
@@ -309,7 +309,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_lambda_a_step_moves(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], body: &Block) -> Option<Vec<String>> {
+    pub(crate) fn a_lambda_a_step_moves(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], body: &Block) -> Option<Vec<String>> {
         let own = lambda_own(world, params);
         let mut reads = false;
         let mut texts: Vec<String> = vec![];
@@ -367,7 +367,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn takes_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol], body: &Block, pauses: bool, who: &str, span: &Span) {
+    pub(crate) fn takes_of_a_lambda(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[parsing::Symbol], body: &Block, pauses: bool, who: &str, span: &Span) {
         let named = lambda_names(world, params, body);
         #[allow(unused_mut)] let mut owned: Vec<String> = vec![];
         let mut copies: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut owned = owned;
@@ -502,7 +502,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn state_of_a_child(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], block: &Block, span: &Span) {
+    pub(crate) fn state_of_a_child(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], block: &Block, span: &Span) {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         outside_in_block(world.words, block, true, &bound_too(world.words, &vec![], params), &mut named);
         for name in named.iter() {
@@ -518,7 +518,7 @@ impl CheckState {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_lambda_hands_back_text_it_does_not_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, code: &Ty, params: &[winnow_grammar::Symbol], body: &Block, tail: &Ty, span: &Span) {
+    pub(crate) fn a_lambda_hands_back_text_it_does_not_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, code: &Ty, params: &[parsing::Symbol], body: &Block, tail: &Ty, span: &Span) {
         let result: Ty = match code {
             Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); match match result {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -783,7 +783,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_made_walk(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], iter: &Expr) {
+    pub(crate) fn a_made_walk(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[parsing::Symbol], iter: &Expr) {
         if self.flow.lambda_frames.is_empty() { return; }
         for name in bindings.iter() {
             let name = *name;
@@ -879,7 +879,7 @@ pub(crate) fn made_parts(expr: &Expr) -> Vec<&Expr> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn made_rooted_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol]) -> bool {
+pub(crate) fn made_rooted_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[parsing::Symbol]) -> bool {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]

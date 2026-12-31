@@ -43,7 +43,7 @@ pub(crate) fn grammar_a_stream_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_a_stream_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> bool {
+pub(crate) fn grammar_a_stream_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[parsing::Symbol]) -> bool {
     if segments.len() == 2 {
         let book = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         let rule = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
@@ -336,7 +336,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn reference_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, generics: &[Type], args: &[Spanned<Pattern>], rules: &collections::BTreeSet<String>) -> Ty {
+    pub(crate) fn reference_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol, generics: &[Type], args: &[Spanned<Pattern>], rules: &collections::BTreeSet<String>) -> Ty {
         let called = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
         if rules.contains(nikaia_std::index::as_text(&called)) {
             return nikaia_std::index::or(match *nikaia_std::index::get(&self.rule_results, &called) {
@@ -355,7 +355,7 @@ impl CheckState {
                 if called == "raw_ident" || called == "string" || called == "alpha1" || called == "multispace0" || called == "multispace1" { return pattern_text(); }
             }
             if (called == "until" || called == "text") && !args.is_empty() { return pattern_text(); }
-            if called == "ident" && args.is_empty() || called == "intern" && args.len() == 1 { return pattern_named("winnow_grammar::Symbol", false); }
+            if called == "ident" && args.is_empty() || called == "intern" && args.len() == 1 { return pattern_named("parsing::Symbol", false); }
             if called == "bytes" && !args.is_empty() { return pattern_named("Bytes", true); }
             if called == "span" && args.len() == 1 { return pattern_named(&if self.a_grammar_over_text() { "text::Match" } else { "text::Span" }, false); }
             if called == "here" && args.is_empty() { return pattern_named(&if self.a_grammar_over_text() { "text::Pos" } else { "u32" }, false); }
@@ -534,7 +534,7 @@ pub(crate) fn grammar_member_calls(pattern: &Pattern) -> Vec<Pattern> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_member_turn(owner: String, function: winnow_grammar::Symbol) -> Expr { comptime_turn_marked(owner, String::from(""), String::from("__nikaia_field"), &Expr::Variable(function, fresh_id())) }
+pub(crate) fn grammar_member_turn(owner: String, function: parsing::Symbol) -> Expr { comptime_turn_marked(owner, String::from(""), String::from("__nikaia_field"), &Expr::Variable(function, fresh_id())) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -875,7 +875,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn grammar_until_bound<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: winnow_grammar::Symbol, config: &[ConfigArg], scope: &[CheckLocal], span: &Span) {
+    pub(crate) fn grammar_until_bound<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: parsing::Symbol, config: &[ConfigArg], scope: &[CheckLocal], span: &Span) {
         if config.is_empty() { return; }
         let called = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
         if called != "until" {
@@ -940,7 +940,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn grammar_call<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, name: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], scope: &[CheckLocal], span: &Span) {
+    pub(crate) fn grammar_call<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, name: parsing::Symbol, args: &[Expr], config: &[ConfigArg], scope: &[CheckLocal], span: &Span) {
         let called = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
         let grammar_name = nikaia_std::block::Text::from(world.words.resolve(gram.name).to_string());
         for rule in gram.rules.iter() {

@@ -833,7 +833,7 @@ fn check_arguments[H: CheckHost](
 			state.expect_type(
 				world,
 				found_option.owned(),
-				Ty::Named { name: "winnow_grammar::InternerContext", args: [], view: false },
+				Ty::Named { name: "parsing::InternerContext", args: [], view: false },
 				span,
 				"argument",
 				fn(was, wanted) {
@@ -856,9 +856,9 @@ fn check_arguments[H: CheckHost](
 			state.findings.push(check_refusal(
 				"NK1330",
 				span,
-				f"`{key}` hands back `{result.shown()}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.",
+				f"`{key}` hands back `{result.shown()}`, which holds a `parsing::Symbol`, but it isn't handed the table its names are interned into.",
 				["Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11)."],
-				f"Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{key}(input; words: table)`; `table.resolve(symbol)` reads a name back.",
+				f"Make a table and hand it over: `let table = parsing::InternerContext()`, then `{key}(input; words: table)`; `table.resolve(symbol)` reads a name back.",
 			))
 		}
 	}

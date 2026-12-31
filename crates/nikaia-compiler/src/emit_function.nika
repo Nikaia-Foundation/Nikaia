@@ -11,6 +11,7 @@
 // The ledger is read through `emit_fn_*` helpers that take the function's key,
 // so no contract is held across a call.
 use std::collections
+use std::parsing
 
 /// What the seed table says at the start of a function (ADR-010 D9): where its
 /// hidden type parameters begin, whether it declares any, and whether the
@@ -64,10 +65,10 @@ pub struct EmitSig {
 	pub has_kept: bool,
 	pub kept: EmitLifetimes,
 	pub stores: Vec[EmitPair],
-	pub inner_views: Vec[winnow_grammar::Symbol],
+	pub inner_views: Vec[parsing::Symbol],
 	pub carries_input: collections::BTreeSet[String],
 	pub source_kept: bool,
-	pub source_name: winnow_grammar::Symbol?,
+	pub source_name: parsing::Symbol?,
 }
 
 /// `<'a, T>`, or nothing at all where there is nothing to declare.
@@ -155,7 +156,7 @@ fn emit_code_over_one(params: ref Vec[String]) -> (Vec[String], String) {
 // Whether the function carries `modules_test_only_mark`, which `lower-std`
 // puts on what only a tools file's tests reach (#1160).
 fn emit_fn_only_in_tests(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	attributes: ref Vec[Attribute],
 ) -> bool {
 	let mark = modules_test_only_mark()
@@ -167,7 +168,7 @@ fn emit_fn_only_in_tests(
 	return false
 }
 
-fn emit_same_symbol(one: winnow_grammar::Symbol?, other: winnow_grammar::Symbol) -> bool {
+fn emit_same_symbol(one: parsing::Symbol?, other: parsing::Symbol) -> bool {
 	return match one {
 		symbol => symbol == other,
 		null => false,
@@ -662,7 +663,7 @@ impl EmitState {
 	fn emit_how(
 		ref self,
 		sig: ref EmitSig,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		text: String,
 		viewed: bool,
 		read_only: bool,
@@ -1090,7 +1091,7 @@ impl EmitState {
 
 				// **A view handed back out of a parameter that holds views**
 				// (ADR-text-representation-v2 D20).
-				let mut inner_views: Vec[winnow_grammar::Symbol] = []
+				let mut inner_views: Vec[parsing::Symbol] = []
 				if emit_is_elided(lifetimes) && !has_declared_by && !has_kept {
 					match ret_type {
 						ty => {
@@ -1170,7 +1171,7 @@ impl EmitState {
 									// views all handed over are `several_at`'s
 									// below (#1523). A method's `self` holds no
 									// views here, so the result is not from it.
-									let mut all: Vec[winnow_grammar::Symbol] = []
+									let mut all: Vec[parsing::Symbol] = []
 									let mut names: Vec[String] = []
 									let mut listed = false
 									let mut handed = false
@@ -1657,7 +1658,7 @@ impl EmitState {
 						}
 					}
 				}
-				let mut source_name: winnow_grammar::Symbol? = null
+				let mut source_name: parsing::Symbol? = null
 				if source_at != null {
 					source_name = args[source_at ?? 0].name
 				} else if !several_at.is_empty() {
@@ -3408,7 +3409,7 @@ fn emit_holds_viewed_text(
 /// generics or a field of a struct of this file. A view read out of such text
 /// points into the value, not into what the value views (#3185).
 pub fn emit_holds_own_text(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	ty: ref Type,
 	mut seen: collections::BTreeSet[String],
@@ -3466,7 +3467,7 @@ fn emit_names_param(ty: ref Type, generics: ref Vec[GenericParam]) -> bool {
 /// The type of the struct of this file named `target`, its own parameters
 /// not written; `null` for any other owner (#3363).
 pub fn emit_struct_named(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	target: String,
 ) -> Type? {
@@ -3497,7 +3498,7 @@ pub fn emit_struct_named(
 
 /// Whether `expr` is the parameter `param` or a chain of fields read off it.
 fn emit_rooted_at(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	expr: ref Expr,
 	param: String,
@@ -3513,7 +3514,7 @@ fn emit_rooted_at(
 /// `null` where it is not known, as of a field whose type names a parameter
 /// of its struct (#5897).
 fn emit_rooted_type(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	expr: ref Expr,
 	param_ty: ref Type,
@@ -3555,7 +3556,7 @@ fn emit_rooted_type(
 /// (`.clone()`, `.len()`, an f-string's hole, a comparison), and the bases of
 /// longer chains of fields, which are judged on their own.
 fn emit_only_looked_at(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	all: ref Vec[ref Expr],
 ) -> collections::BTreeSet[u32] {
 	let mut fine: collections::BTreeSet[u32] = collections::BTreeSet()
@@ -3610,7 +3611,7 @@ fn emit_only_looked_at(
 /// the parameter views (ADR-text-representation-v2 D21): `fn ev_text<'r>(s:
 /// &Sc<'r, 'r>) -> EitherText<'r>`.
 pub fn emit_lends_own_text(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	body: ref Block,
 	param: String,
@@ -3805,7 +3806,7 @@ fn emit_bound_or_assigned_here(block: ref Block) -> Vec[u32] {
 /// Whether a variant's pattern `E::V(a, b)` over an enum of this file binds a
 /// part whose uses in `body` lend text it holds itself (#2417).
 fn emit_arm_lends_own_text(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	body: ref Block,
 	pattern: ref MatchPattern,
@@ -3886,7 +3887,7 @@ fn emit_arm_lends_own_text(
 /// taken for one on the way to itself (#2417). A `false` found while a cycle
 /// was cut (`|cut`) is not kept, since the cut call may still lend.
 fn emit_callee_lends_own_text(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	callee: String,
 	at: i64,
@@ -3986,7 +3987,7 @@ fn emit_callee_lends_own_text(
 /// type this file does not declare, other than the scalars and the
 /// collections, whose elements decide.
 pub fn emit_may_hold_a_view(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	ty: ref Type,
 	mut seen: collections::BTreeSet[String],

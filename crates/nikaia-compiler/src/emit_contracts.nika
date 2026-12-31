@@ -10,6 +10,7 @@
 
 use std::collections
 use std::env
+use std::parsing
 
 /// What the prover proved of the check's sites (`bounds::Proven`), the parts
 /// the emitter's state reads.
@@ -120,7 +121,7 @@ pub trait EmitContractsHost {
 		library_methods: ref MethodIndex,
 	) -> Vec[BufferPlan] sync
 	/// What the tier pass wrapped in each hole (`Parsed::hole_wraps`).
-	fn hole_wraps(ref self) -> collections::BTreeMap[i64, Vec[(i64, winnow_grammar::Symbol)]] sync
+	fn hole_wraps(ref self) -> collections::BTreeMap[i64, Vec[(i64, parsing::Symbol)]] sync
 }
 
 /// **A value that goes into a keep is made outside** (ADR-tether-v1 D9, D23,
@@ -749,7 +750,7 @@ fn emit_contracts_code_cycle_graph(
 /// **Whether the file declares a program's `main`**: the entry of its
 /// package, the file that writes the package's sums (`write_error_sums`).
 fn emit_contracts_declares_main(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> bool {
 	for item in items {

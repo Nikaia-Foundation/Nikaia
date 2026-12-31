@@ -9,6 +9,7 @@
 // and `a_standard_bound_not_met`.
 
 use std::collections
+use std::parsing
 
 /// A type by its bare name.
 fn check_core_call_named(name: String) -> Ty {
@@ -18,7 +19,7 @@ fn check_core_call_named(name: String) -> Ty {
 /// A path as written, `a::b::c`.
 fn check_core_call_joined(
 	world: ref CheckWorld,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 ) -> String {
 	let mut parts: Vec[String] = []
 	for segment in segments {
@@ -4296,7 +4297,7 @@ fn check_core_call[H: CheckHost](
 	}
 	// **`intern(s)` in a grammar's action interns text the action built**
 	// (ADR-grammar-syntax-v1 D22, Part II 10.8): `s` a `String`, into the
-	// table `intern(p)` interns into, a `winnow_grammar::Symbol`. Outside an
+	// table `intern(p)` interns into, a `parsing::Symbol`. Outside an
 	// action it is no function (`NK1117`), and one of the program's own wins.
 	if state.inside_an_action != null
 		&& args.len() == 1
@@ -4323,7 +4324,7 @@ fn check_core_call[H: CheckHost](
 			)
 		}
 		state.facts.action_interns.insert(id_of(func) as i64)
-		return Ty::Named { name: "winnow_grammar::Symbol", args: [], view: false }
+		return Ty::Named { name: "parsing::Symbol", args: [], view: false }
 	}
 	// **`append(item)` in a grammar's action writes one item** into the
 	// output of the `output(p)` around it (ADR-grammar-syntax-v1 D23): no

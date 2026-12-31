@@ -3,13 +3,13 @@
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Postfix {
-    Field(winnow_grammar::Symbol),
-    SafeField(winnow_grammar::Symbol),
-    SafeMethod(winnow_grammar::Symbol, Vec<Expr>, Vec<ConfigArg>),
-    Method(winnow_grammar::Symbol, Vec<Expr>, Vec<ConfigArg>),
-    TypedMethod(winnow_grammar::Symbol, Vec<Type>, Vec<Expr>, Vec<ConfigArg>),
+    Field(parsing::Symbol),
+    SafeField(parsing::Symbol),
+    SafeMethod(parsing::Symbol, Vec<Expr>, Vec<ConfigArg>),
+    Method(parsing::Symbol, Vec<Expr>, Vec<ConfigArg>),
+    TypedMethod(parsing::Symbol, Vec<Type>, Vec<Expr>, Vec<ConfigArg>),
     Index(Expr),
-    IndexFrom(Expr, winnow_grammar::Symbol),
+    IndexFrom(Expr, parsing::Symbol),
     With(Vec<FieldInit>, u32),
 }
 #[automatically_derived]
@@ -19,9 +19,9 @@ impl nikaia_std::block::DeepSize for Postfix {
     }
 }
 
-pub fn split_mut(params: &[(bool, winnow_grammar::Symbol)]) -> (Vec<winnow_grammar::Symbol>, Vec<winnow_grammar::Symbol>) {
-    let mut names: Vec<winnow_grammar::Symbol> = vec![];
-    let mut mutable: Vec<winnow_grammar::Symbol> = vec![];
+pub fn split_mut(params: &[(bool, parsing::Symbol)]) -> (Vec<parsing::Symbol>, Vec<parsing::Symbol>) {
+    let mut names: Vec<parsing::Symbol> = vec![];
+    let mut mutable: Vec<parsing::Symbol> = vec![];
     names.reserve(params.iter().size_hint().0); for param in params.iter() {
         let param = *param;
         names.push(param.1);
@@ -30,7 +30,7 @@ pub fn split_mut(params: &[(bool, winnow_grammar::Symbol)]) -> (Vec<winnow_gramm
     (names, mutable)
 }
 
-pub fn unpacked(body: &mut Block, unpacks: &[(winnow_grammar::Symbol, Vec<winnow_grammar::Symbol>, Vec<i64>, Span)]) {
+pub fn unpacked(body: &mut Block, unpacks: &[(parsing::Symbol, Vec<parsing::Symbol>, Vec<i64>, Span)]) {
     let mut at: i64 = 0;
     for u in unpacks.iter() {
         let open = Stmt::Let { names: u.1.copy_owned(), shape: u.2.copy_owned(), mutable: false, mut_names: vec![], deep: false, ty: None, value: Expr::Variable(u.0, node_id::NodeId::parsed()) };
@@ -39,7 +39,7 @@ pub fn unpacked(body: &mut Block, unpacks: &[(winnow_grammar::Symbol, Vec<winnow
     }
 }
 
-pub fn flat_shape(pattern: (Vec<winnow_grammar::Symbol>, Vec<i64>)) -> (Vec<winnow_grammar::Symbol>, Vec<i64>) {
+pub fn flat_shape(pattern: (Vec<parsing::Symbol>, Vec<i64>)) -> (Vec<parsing::Symbol>, Vec<i64>) {
     let (names, shape) = pattern;
     let tuples = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match shape.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&w| { w > 0 }) as i64; } __nikaia_count } } });
     if tuples <= 1 { return (names, vec![]); }
@@ -53,10 +53,10 @@ pub fn marked_names(whole: bool, marks: Vec<bool>) -> (bool, Vec<bool>) {
     (true, marks)
 }
 
-pub fn lambda(params: &[(bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>)], body: Block) -> Expr {
-    let mut plain: Vec<(bool, winnow_grammar::Symbol)> = vec![];
+pub fn lambda(params: &[(bool, parsing::Symbol, Option<((Vec<parsing::Symbol>, Vec<i64>), Span)>, Option<Type>)], body: Block) -> Expr {
+    let mut plain: Vec<(bool, parsing::Symbol)> = vec![];
     let mut types: Vec<Option<Type>> = vec![];
-    let mut unpacks: Vec<(winnow_grammar::Symbol, Vec<winnow_grammar::Symbol>, Vec<i64>, Span)> = vec![];
+    let mut unpacks: Vec<(parsing::Symbol, Vec<parsing::Symbol>, Vec<i64>, Span)> = vec![];
     for (mutable, name, pattern, ty) in params.iter() {
         let mutable = *mutable;let name = *name;
         plain.push((mutable, name));
@@ -149,7 +149,7 @@ pub fn counted_pattern(pat: Spanned<Pattern>, low: Expr, comma: bool, high: Opti
     Spanned { node: Pattern::Counted { pat: nikaia_std::block::Boxed::new(pat), low, high, comma }, span, doc: None, attributes: vec![] }
 }
 
-pub fn delimited_pattern(open: String, inner: Spanned<Pattern>, close: String, label: Option<winnow_grammar::Symbol>, span: Span) -> Spanned<Pattern> {
+pub fn delimited_pattern(open: String, inner: Spanned<Pattern>, close: String, label: Option<parsing::Symbol>, span: Span) -> Spanned<Pattern> {
     let mut parts: Vec<Spanned<Pattern>> = vec![tree_build_pattern(Pattern::Literal(open), span)];
     let at = inner.span;
     let several = matches!(inner.node, Pattern::Seq(_) | Pattern::Choice(_));
@@ -177,14 +177,14 @@ pub(crate) fn tree_build_written_count(e: &Expr) -> Option<u32> {
     }
 }
 
-pub fn bracket_arguments(args: Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
+pub fn bracket_arguments(args: Vec<Expr>, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol) -> Expr {
     let mut parts: Vec<Expr> = vec![];
     for arg in args.into_iter() { parts.push(tree_build_type_argument(arg, words, &mut *intern)); }
     if parts.len() == 1 { return parts.remove(0); }
     Expr::Tuple(parts, node_id::NodeId::parsed())
 }
 
-pub(crate) fn tree_build_type_argument(arg: Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
+pub(crate) fn tree_build_type_argument(arg: Expr, words: &parsing::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> parsing::Symbol) -> Expr {
     let id = match arg {
         Expr::Index { id, .. } => id,
         Expr::Tuple(_, id) => id,
@@ -194,7 +194,7 @@ pub(crate) fn tree_build_type_argument(arg: Expr, words: &winnow_grammar::Intern
     Expr::TypeArgument(ty, id)
 }
 
-pub(crate) fn tree_build_type_of(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<Type> {
+pub(crate) fn tree_build_type_of(expr: &Expr, words: &parsing::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> parsing::Symbol) -> Option<Type> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; return Some(tree_build_type_named(name, vec![], false)) },
         Expr::Path(segments, _) => {
@@ -221,5 +221,5 @@ pub(crate) fn tree_build_type_of(expr: &Expr, words: &winnow_grammar::InternerCo
     }
 }
 
-pub(crate) fn tree_build_type_named(name: winnow_grammar::Symbol, generics: Vec<Type>, tuple: bool) -> Type { Type { name, generics, is_view: false, is_tuple: tuple, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
+pub(crate) fn tree_build_type_named(name: parsing::Symbol, generics: Vec<Type>, tuple: bool) -> Type { Type { name, generics, is_view: false, is_tuple: tuple, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
 

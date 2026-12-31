@@ -51,7 +51,7 @@ pub(crate) fn width_of_binary(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
     vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = left, __nikaia_f1 = into, __nikaia_f2 = sign, __nikaia_f3 = right] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "({} as {}) {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)]
 }
 
-pub(crate) fn width_of_method(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, into: &str) -> Vec<String> {
+pub(crate) fn width_of_method(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: parsing::Symbol, into: &str) -> Vec<String> {
     let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
     if !name.starts_with("wrapping_") && !name.starts_with("saturating_") && !name.starts_with("truncating_") && !name.starts_with("bits_as_") && !name.starts_with("rotate_") { return vec![]; }
     vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(world.words, receiver), __nikaia_f1 = into, __nikaia_f2 = name] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "({} as {}).{}(…)", __nikaia_f0, __nikaia_f1, __nikaia_f2)]
@@ -438,7 +438,7 @@ pub(crate) fn a_parameter_binding(local: &CheckLocal) -> bool {
     at.kind == CheckKind::Parameter
 }
 
-pub(crate) fn a_variant_path(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> bool {
+pub(crate) fn a_variant_path(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[parsing::Symbol]) -> bool {
     if segments.len() != 2 { return false; }
     state.is_variant(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }))
 }

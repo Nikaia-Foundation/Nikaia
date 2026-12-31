@@ -106,14 +106,14 @@ impl nikaia_std::block::DeepSize for ShapeSeen {
     }
 }
 
-pub(crate) fn shape_bound_counts(args: &[FnArg], body: &Block, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, i64> {
+pub(crate) fn shape_bound_counts(args: &[FnArg], body: &Block, around: &Around, words: &parsing::InternerContext) -> collections::BTreeMap<String, i64> {
     let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: collections::BTreeSet::new(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new(), seeds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: collections::BTreeSet::new(), binding: "parameter" };
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     seen.bound
 }
 
-pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTreeSet<String>, around: &Around, words: &winnow_grammar::InternerContext) -> BodyShape {
+pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTreeSet<String>, around: &Around, words: &parsing::InternerContext) -> BodyShape {
     let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new(), seeds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned(), binding: "parameter" };
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
@@ -153,7 +153,7 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
     seen.shape
 }
 
-pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -212,7 +212,7 @@ pub(crate) fn key_root(key: &str) -> String {
     nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())
 }
 
-pub(crate) fn root_name(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn root_name(expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -245,7 +245,7 @@ pub(crate) fn is_whole_number(ty: &str) -> bool {
     }
 }
 
-pub(crate) fn plain_name(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn plain_name(ty: &Type, words: &parsing::InternerContext) -> String {
     if !ty.generics.is_empty() { return String::from(""); }
     nikaia_std::block::Text::from(words.resolve(ty.name).to_string())
 }
@@ -264,7 +264,7 @@ pub(crate) fn bind_let_kind(value: &Expr) -> &'static str {
     }
 }
 
-pub(crate) fn bind_all(names: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn bind_all(names: &[parsing::Symbol], words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     for n in names.iter() {
         let n = *n;
         bind_name(words.resolve(n), seen);
@@ -273,7 +273,7 @@ pub(crate) fn bind_all(names: &[winnow_grammar::Symbol], words: &winnow_grammar:
 
 pub(crate) fn once(name: &str, seen: &ShapeSeen) -> bool { nikaia_std::index::or(seen.bound.get(nikaia_std::index::as_text(&name)), || 0) == 1 }
 
-pub(crate) fn bind_pattern(pattern: &MatchPattern, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn bind_pattern(pattern: &MatchPattern, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     match pattern {
         MatchPattern::Path(segments, ..) => { bind_all(segments, words, seen); },
         MatchPattern::Tuple { parts, .. } => { for p in parts.iter() { bind_pattern(p, words, seen); } },
@@ -296,7 +296,7 @@ pub(crate) fn is_list_literal(expr: &Expr) -> bool { matches!(expr, Expr::ListLi
 
 pub(crate) fn is_index(expr: &Expr) -> bool { matches!(expr, Expr::Index { .. }) }
 
-pub(crate) fn declared_name(ty: Option<&Type>, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn declared_name(ty: Option<&Type>, words: &parsing::InternerContext) -> Option<String> {
     let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(plain_name(t, words))
 }
@@ -307,7 +307,7 @@ pub(crate) fn read_narrow(name: &str, ty: &str, seen: &mut ShapeSeen) {
     if most <= 65535 { seen.shape.narrow.insert(nikaia_std::block::Text::from(name.to_string()), most); }
 }
 
-pub(crate) fn read_let(name: &str, mutable: bool, ty: Option<&Type>, value: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn read_let(name: &str, mutable: bool, ty: Option<&Type>, value: &Expr, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     if !once(name, &seen) { return; }
     let declared = declared_name(ty, words);
     let whole = declared.is_none() || is_whole_number(nikaia_std::index::or(declared.as_deref(), || ""));
@@ -323,7 +323,7 @@ pub(crate) fn read_let(name: &str, mutable: bool, ty: Option<&Type>, value: &Exp
     read_seed(name, mutable, ty, value, words, seen);
 }
 
-pub(crate) fn read_seed(name: &str, mutable: bool, ty: Option<&Type>, value: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn read_seed(name: &str, mutable: bool, ty: Option<&Type>, value: &Expr, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     if !mutable { return; }
     let copied = seed_copied(value, words, &seen);
     if copied.is_some() {
@@ -344,7 +344,7 @@ pub(crate) fn read_seed(name: &str, mutable: bool, ty: Option<&Type>, value: &Ex
     seen.shape.seeds.insert(nikaia_std::block::Text::from(name.to_string()), seed);
 }
 
-pub(crate) fn seed_copied(value: &Expr, words: &winnow_grammar::InternerContext, seen: &ShapeSeen) -> Option<Range> {
+pub(crate) fn seed_copied(value: &Expr, words: &parsing::InternerContext, seen: &ShapeSeen) -> Option<Range> {
     match value {
         Expr::Variable(n, _) => { let n = *n; match seen.shape.seeds.get(nikaia_std::index::as_text(&(words.resolve(n)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -366,7 +366,7 @@ pub(crate) fn seed_of(items: &[Expr]) -> Option<Range> {
     Some(Range { lo: std::convert::identity(lo), hi })
 }
 
-pub(crate) fn returning_call(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) -> bool {
+pub(crate) fn returning_call(expr: &Expr, words: &parsing::InternerContext, seen: &mut ShapeSeen) -> bool {
     let name = match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(name, _) => { let name = *name; words.resolve(name) },
@@ -379,7 +379,7 @@ pub(crate) fn returning_call(expr: &Expr, words: &winnow_grammar::InternerContex
     answer
 }
 
-pub(crate) fn is_empty_map(expr: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn is_empty_map(expr: &Expr, words: &parsing::InternerContext) -> bool {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -398,18 +398,18 @@ pub(crate) fn is_empty_map(expr: &Expr, words: &winnow_grammar::InternerContext)
     }
 }
 
-pub(crate) fn read_alias(name: &str, value: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn read_alias(name: &str, value: &Expr, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     if !once(name, &seen) || seen.shape.roots.contains(nikaia_std::index::as_text(&name)) { return; }
     let key = match elements_key(&seen.shape, value, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     seen.shape.aliases.insert(nikaia_std::block::Text::from(name.to_string()), key);
 }
 
-pub(crate) fn lose(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn lose(expr: &Expr, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     let root = match root_name(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     seen.lost.insert(root);
 }
 
-pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     let writes = writes_a_value(method, args.len() as i64).is_some();
     if !writes && !only_removes(method) && !keeps_length(method) { lose(receiver, words, seen); }
     if around_changes(around, method) {
@@ -491,7 +491,7 @@ pub(crate) fn around_fields(around: &Around) -> &collections::BTreeMap<String, V
     &around.rule_fields
 }
 
-pub(crate) fn lose_by_call(func: &Expr, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn lose_by_call(func: &Expr, args: &[Expr], around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     let params = callee_params(func, around, words);
     let mut at: i64 = 0;
     for arg in args.iter() {
@@ -500,7 +500,7 @@ pub(crate) fn lose_by_call(func: &Expr, args: &[Expr], around: &Around, words: &
     }
 }
 
-pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar::InternerContext) -> Option<Vec<bool>> {
+pub(crate) fn callee_params(func: &Expr, around: &Around, words: &parsing::InternerContext) -> Option<Vec<bool>> {
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -525,7 +525,7 @@ pub(crate) fn hands_on(params: Option<&[bool]>, at: i64) -> bool {
     true
 }
 
-pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     match look {
         Look::Bound => { match stmt {
             Stmt::Let { names, value, .. } => {
@@ -579,7 +579,7 @@ pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &winnow_gramm
 }
 
 #[inline(always)]
-pub(crate) fn look_expr_here(expr: &Expr, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn look_expr_here(expr: &Expr, look: &Look, deferred: bool, around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     match look {
         Look::Bound => { match expr {
             Expr::Closure { params, .. } => {
@@ -624,9 +624,9 @@ pub(crate) fn look_expr_here(expr: &Expr, look: &Look, deferred: bool, around: &
     }
 }
 
-pub(crate) fn look_block(block: &Block, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) { for stmt in block.stmts.iter() { look_statement(&stmt.node, &look, deferred, around, words, seen); } }
+pub(crate) fn look_block(block: &Block, look: &Look, deferred: bool, around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) { for stmt in block.stmts.iter() { look_statement(&stmt.node, &look, deferred, around, words, seen); } }
 
-pub(crate) fn look_statement(stmt: &Stmt, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn look_statement(stmt: &Stmt, look: &Look, deferred: bool, around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     look_statement_here(stmt, &look, words, seen);
     match stmt {
         Stmt::For { iter, body, handler, .. } => {
@@ -650,15 +650,15 @@ pub(crate) fn look_statement(stmt: &Stmt, look: &Look, deferred: bool, around: &
     }
 }
 
-pub(crate) fn look_maybe(expr: Option<&Expr>, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) { look_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, &look, deferred, around, words, seen); }
+pub(crate) fn look_maybe(expr: Option<&Expr>, look: &Look, deferred: bool, around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) { look_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, &look, deferred, around, words, seen); }
 
-pub(crate) fn look_all(exprs: &[Expr], look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) { for e in exprs.iter() { look_expr(e, &look, deferred, around, words, seen); } }
+pub(crate) fn look_all(exprs: &[Expr], look: &Look, deferred: bool, around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) { for e in exprs.iter() { look_expr(e, &look, deferred, around, words, seen); } }
 
-pub(crate) fn look_config(config: &[ConfigArg], look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) { for c in config.iter() { look_expr(&c.value, &look, deferred, around, words, seen); } }
+pub(crate) fn look_config(config: &[ConfigArg], look: &Look, deferred: bool, around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) { for c in config.iter() { look_expr(&c.value, &look, deferred, around, words, seen); } }
 
-pub(crate) fn look_fields(fields: &[FieldInit], look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) { for field in fields.iter() { look_maybe((field.value).as_ref(), &look, deferred, around, words, seen); } }
+pub(crate) fn look_fields(fields: &[FieldInit], look: &Look, deferred: bool, around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) { for field in fields.iter() { look_maybe((field.value).as_ref(), &look, deferred, around, words, seen); } }
 
-pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Around, words: &parsing::InternerContext, seen: &mut ShapeSeen) {
     let mut expr = expr;
     let mut deferred = deferred;
     loop {

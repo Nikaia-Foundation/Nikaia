@@ -6,38 +6,38 @@ version = 2
 toolchain = "described"
 inference = "described"
 
-# `winnow_grammar::Symbol`, the table it is interned into,
-# `winnow_grammar::InternerContext`, and its `new` and `resolve` are `std`'s
+# `parsing::Symbol`, the table it is interned into,
+# `parsing::InternerContext`, and its `new` and `resolve` are `std`'s
 # (ADR-grammar-input-v1 D12): a program makes the table its grammar interns into and reads
 # its symbols back.
 
 # A name interned into the table (#1592): the text tiers declare a `let`
 # with a type of `std`'s ledger the file never wrote. The table is shared
 # (`&self`), so interning reads it as a view.
-[fn."winnow_grammar::InternerContext::intern_string"]
+[fn."parsing::InternerContext::intern_string"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self: ref winnow_grammar::InternerContext, text: ref String) -> winnow_grammar::Symbol"
+signature = "(self: ref parsing::InternerContext, text: ref String) -> parsing::Symbol"
 
 # A second handle on the same table, one count: what a struct declared in
 # another file keeps, so that its field types are read in their own names.
-[fn."winnow_grammar::InternerContext::clone"]
+[fn."parsing::InternerContext::clone"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self: ref winnow_grammar::InternerContext) -> winnow_grammar::InternerContext"
+signature = "(self: ref parsing::InternerContext) -> parsing::InternerContext"
 
 # The name with this number, the reverse of its order (#4715): a walk's key
 # writes every word of a file's table, whichever names its tree holds.
-[fn."winnow_grammar::Symbol::from_index"]
+[fn."parsing::Symbol::from_index"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "(index: u32) -> winnow_grammar::Symbol"
+signature = "(index: u32) -> parsing::Symbol"
 
 # FNV-1a over a key's bytes from a seeded offset basis (ADR-311 D9): lives in
 # the runtime, `runtime/fixed.nika`, which `Fixed::get` calls at run time; the

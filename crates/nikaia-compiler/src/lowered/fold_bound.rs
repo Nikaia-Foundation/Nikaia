@@ -55,7 +55,7 @@ pub trait FbHost {
 #[derive(Debug, Clone, Copy)]
 pub struct FbSource<'a, 'a1> {
     pub program: &'a Program,
-    pub words: &'a1 winnow_grammar::InternerContext,
+    pub words: &'a1 parsing::InternerContext,
 }
 impl<'a, 'a1> FbSource<'a, 'a1> {
     #[allow(dead_code)]
@@ -86,7 +86,7 @@ impl<'a> nikaia_std::block::DeepSize for FbWidths<'a> {
 }
 
 impl<'a> FbWidths<'a> {
-    pub(crate) fn rule(&mut self, words: &winnow_grammar::InternerContext, name: &str, boundary: u64) -> u64 {
+    pub(crate) fn rule(&mut self, words: &parsing::InternerContext, name: &str, boundary: u64) -> u64 {
         let found = self.known.get(nikaia_std::index::as_text(&name));
         if found.is_some() { return nikaia_std::index::or(found, || 0u64); }
         if self.open.contains(nikaia_std::index::as_text(&name)) { return 0u64; }
@@ -108,7 +108,7 @@ impl<'a> FbWidths<'a> {
         if self.open.is_empty() { self.known.insert(nikaia_std::block::Text::from(name.to_string()), w); }
         w
     }
-    pub(crate) fn pattern(&mut self, words: &winnow_grammar::InternerContext, pattern: &Pattern, boundary: u64) -> u64 {
+    pub(crate) fn pattern(&mut self, words: &parsing::InternerContext, pattern: &Pattern, boundary: u64) -> u64 {
         let mut pattern = pattern;
         loop {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -300,7 +300,7 @@ impl nikaia_std::block::DeepSize for FbTy {
 }
 
 impl FbTy {
-    pub(crate) fn of(words: &winnow_grammar::InternerContext, ty: &Type) -> FbTy {
+    pub(crate) fn of(words: &parsing::InternerContext, ty: &Type) -> FbTy {
         let written = nikaia_std::block::Text::from(words.resolve(ty.name).to_string());
         let mut args: Vec<FbTy> = vec![];
         args.reserve(ty.generics.iter().size_hint().0); for g in ty.generics.iter() { args.push(FbTy::of(words, g)); }
@@ -369,7 +369,7 @@ pub(crate) fn fb_literal_amount(value: &Expr) -> Option<FbAmount> {
     }
 }
 
-pub(crate) fn fb_field_name(words: &winnow_grammar::InternerContext, target: &Expr) -> Option<String> {
+pub(crate) fn fb_field_name(words: &parsing::InternerContext, target: &Expr) -> Option<String> {
     match target {
         Expr::Field { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         Expr::SafeField { name, .. } => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
@@ -377,7 +377,7 @@ pub(crate) fn fb_field_name(words: &winnow_grammar::InternerContext, target: &Ex
     }
 }
 
-pub(crate) fn fb_named(words: &winnow_grammar::InternerContext, expr: &Expr, name: &str) -> bool {
+pub(crate) fn fb_named(words: &parsing::InternerContext, expr: &Expr, name: &str) -> bool {
     match expr {
         Expr::Variable(v, _) => { let v = *v; words.resolve(v) == name },
         _ => false,
@@ -471,7 +471,7 @@ impl<'a, 'a1> nikaia_std::block::DeepSize for FbFn<'a, 'a1> {
 
 #[derive(Debug, Clone)]
 pub struct FbIndex<'a, 'a1, 'a2> {
-    pub(crate) words: &'a winnow_grammar::InternerContext,
+    pub(crate) words: &'a parsing::InternerContext,
     pub(crate) structs: collections::BTreeMap<String, Vec<FbField<'a1>>>,
     pub(crate) methods: collections::BTreeMap<String, Vec<i64>>,
     pub(crate) impls: collections::BTreeSet<String>,
@@ -492,7 +492,7 @@ impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for FbIndex<'a, 'a1, 'a2> {
     }
 }
 
-pub(crate) fn fb_text_opt(words: &winnow_grammar::InternerContext, sym: Option<winnow_grammar::Symbol>) -> String {
+pub(crate) fn fb_text_opt(words: &parsing::InternerContext, sym: Option<parsing::Symbol>) -> String {
     let held = match sym { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     nikaia_std::block::Text::from(words.resolve(held).to_string())
 }
@@ -517,7 +517,7 @@ pub(crate) fn fb_vec_of(m: &collections::BTreeMap<String, Vec<i64>>, key: &str) 
 }
 
 impl<'a> FbIndex<'a, 'a, 'a> {
-    pub(crate) fn text(&self, sym: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(sym).to_string()) }
+    pub(crate) fn text(&self, sym: parsing::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(sym).to_string()) }
     pub(crate) fn reach(&mut self, name: String, at: i64) { self.reached_by.entry(String::from(name)).or_insert(collections::BTreeSet::new()).insert(at); }
     pub(crate) fn of<'r>(source: &FbSource<'r, 'r>) -> FbIndex<'r, 'r, 'r> {
         let words = source.words;
@@ -748,7 +748,7 @@ pub(crate) fn fb_unref(expr: &Expr) -> &Expr {
     }
 }
 
-pub(crate) fn fb_acc_name(words: &winnow_grammar::InternerContext, init: &Expr) -> Option<String> {
+pub(crate) fn fb_acc_name(words: &parsing::InternerContext, init: &Expr) -> Option<String> {
     match init {
         Expr::Variable(name, _) => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         Expr::StructLit { name, .. } => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
@@ -1137,7 +1137,7 @@ impl FbWalk {
         }
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn method<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, call: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], env: &collections::BTreeMap<String, FbTy>, looped: bool) {
+    pub(crate) fn method<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, call: &Expr, receiver: &Expr, method: parsing::Symbol, args: &[Expr], env: &collections::BTreeMap<String, FbTy>, looped: bool) {
         let name = ix.text(method);
         let once = name == "and_modify" || name == "or_insert_with" || name == "or_insert_with_key";
         for arg in args.iter() {
@@ -1638,7 +1638,7 @@ pub fn fb_whole_changes_itself(source: &FbSource<'_, '_>) -> bool {
     false
 }
 
-pub(crate) fn fb_is_param(expr: &Expr, param: winnow_grammar::Symbol) -> bool {
+pub(crate) fn fb_is_param(expr: &Expr, param: parsing::Symbol) -> bool {
     match expr {
         Expr::Variable(v, _) => { let v = *v; v == param },
         _ => false,

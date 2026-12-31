@@ -295,6 +295,9 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
     for file in declared.iter() { all.reserve(file.iter().size_hint().0); for one in file.iter() { all.push(one.clone()); } }
     let none: Vec<String> = vec![];
     for (key, row) in own.functions.iter() { sysroot_row(&mut all, key, &none, format!("function {} {:?}", key, row)); }
+    let mut sums: collections::BTreeSet<Vec<String>> = collections::BTreeSet::new();
+    for (_, row) in own.functions.iter() { if row.fails_with.len() > 1 { sums.insert(row.fails_with.copy_owned()); } }
+    for members in sums.iter() { sysroot_row(&mut all, "", members, format!("sum {:?}", members)); } ::core::mem::drop(sums);
     for (key, row) in own.types.iter() { sysroot_row(&mut all, key, &none, format!("type {} {:?}", key, row)); }
     for (key, row) in own.code_locks.iter() { sysroot_row(&mut all, key, &none, format!("code lock {} {:?}", key, row)); }
     for (key, row) in own.code_throws.iter() { sysroot_row(&mut all, key, row, format!("code throws {} {:?}", key, row)); }
@@ -348,8 +351,8 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
         if (*unsafe { nikaia_std::proven::read(&texts, (group) as usize) }).is_empty() { order.push(group); }
         sysroot_part(&mut (*unsafe { nikaia_std::proven::slot(&mut texts, (group) as usize) }), &one.text);
     } } } }
-    SysrootNames { whole: hash::sha256_hex(&read), word_groups: word_ids.iter().map(|__nikaia_tuple22179| {
-        let (word, id) = __nikaia_tuple22179; let id = nikaia_std::num::value(id);
+    SysrootNames { whole: hash::sha256_hex(&read), word_groups: word_ids.iter().map(|__nikaia_tuple22651| {
+        let (word, id) = __nikaia_tuple22651; let id = nikaia_std::num::value(id);
         (nikaia_std::block::Text::from(word.to_string()), nikaia_std::index::or(groups.get::<usize>(nikaia_std::count::of(id)).copied(), || -1))
     }).collect(), group_next: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nexts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |next| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match next.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), group_digests: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { hash::sha256_hex(text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), group_order: order }
 }
@@ -1047,12 +1050,16 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn sysroot_test_key(declared: &[(String, String)], text: &str) -> String {
+pub(crate) fn sysroot_test_key(declared: &[(String, String)], text: &'static str) -> String { sysroot_test_key_of(declared, &Ledger::blank(), text) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sysroot_test_key_of(declared: &[(String, String)], own: &Ledger, text: &str) -> String {
     let mut rows: Vec<SysrootDeclared> = vec![];
     rows.reserve(declared.iter().size_hint().0); for (name, row) in declared.iter() { rows.push(SysrootDeclared { names: vec![nikaia_std::block::Text::from(name.to_string())], text: nikaia_std::block::Text::from(row.to_string()) }); }
     let graphs = EmitReachGraphs { pausing_reach: std::sync::Arc::new(collections::BTreeMap::new()), code_cycle_graph: std::sync::Arc::new(collections::BTreeMap::new()) };
     let fills = SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() };
-    let names = sysroot_names("c", "", "", &vec![String::from("a.nika")], &vec![rows], &vec![String::from("")], &Ledger::blank(), &graphs, &collections::BTreeMap::new(), &fills, &collections::BTreeSet::new(), &vec![]);
+    let names = sysroot_names("c", "", "", &vec![String::from("a.nika")], &vec![rows], &vec![String::from("")], own, &graphs, &collections::BTreeMap::new(), &fills, &collections::BTreeSet::new(), &vec![]);
     sysroot_named_key(&names, "a.nika", text, "")
 }
 
@@ -1061,6 +1068,21 @@ pub(crate) fn sysroot_test_key(declared: &[(String, String)], text: &str) -> Str
 pub(crate) fn sysroot_test_declared(far: String, other: String) -> Vec<(String, String)> { vec![(String::from("near"), String::from("fn near() -> Middle")), (String::from("Middle"), String::from("struct Middle { near: near, far: Far }")), (String::from("Far"), far), (String::from("other"), other)] }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let declared = sysroot_test_declared(String::from("struct Far"), String::from("fn other()"));
+    let mut own = Ledger::blank();
+    let mut fails = FnContract::empty();
+    fails.fails_with = vec![String::from("Far")];
+    own.functions.insert(String::from("elsewhere"), fails.clone());
+    let alone = sysroot_test_key_of(&declared, &own, "Far");
+    let other = sysroot_test_key_of(&declared, &own, "other()");
+    fails.fails_with = vec![String::from("Far"), String::from("Middle")];
+    own.functions.insert(String::from("elsewhere"), fails);
+    match (&(sysroot_test_key_of(&declared, &own, "Far")), ) { (__nikaia_right, ) => if !(alone != (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(alone != sysroot_test_key_of(declared, own, \"Far\"))", None, &[("alone", (&&nikaia_std::abort::Operand(&(alone))).shown()), ("sysroot_test_key_of(declared, own, \"Far\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(sysroot_test_key_of(&declared, &own, "other()")), ) { (__nikaia_right, ) => if !(other == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(other == sysroot_test_key_of(declared, own, \"other()\"))", None, &[("other", (&&nikaia_std::abort::Operand(&(other))).shown()), ("sysroot_test_key_of(declared, own, \"other()\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let one = sysroot_test_key(&sysroot_test_declared(String::from("struct Far"), String::from("fn other() -> near")), "near()");
     let further = sysroot_test_key(&sysroot_test_declared(String::from("struct Far { x: i64 }"), String::from("fn other() -> near")), "near()");
     if !(one != further) { nikaia_std::abort::assertion_failed("assert(one != further)", None, &[("one", (&&nikaia_std::abort::Operand(&(one))).shown()), ("further", (&&nikaia_std::abort::Operand(&(further))).shown()), ]) };
@@ -1079,7 +1101,8 @@ pub(crate) fn sysroot_cache_nikaia_tests() -> Vec<(&'static str, fn() -> Result<
         ("sysroot_cache::the_lowering_key_follows_text_and_compiler", __nikaia_test_1_to_its_end),
         ("sysroot_cache::x86_64_has_four_levels_and_native", __nikaia_test_2),
         ("sysroot_cache::native_is_the_cpu_found", __nikaia_test_3),
-        ("sysroot_cache::a_file_s_key_reads_what_its_text_reaches_by_name", __nikaia_test_4),
+        ("sysroot_cache::a_file_s_key_reads_the_sums_its_errors_are_members_of", __nikaia_test_4),
+        ("sysroot_cache::a_file_s_key_reads_what_its_text_reaches_by_name", __nikaia_test_5),
     ]
 }
 

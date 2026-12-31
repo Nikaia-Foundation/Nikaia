@@ -13,6 +13,7 @@
 // or a name the walk cannot place is read as one that ends after it.
 
 use std::collections
+use std::parsing
 
 /// What an argument is to the next pass.
 /// The parameter itself, handed on.
@@ -188,7 +189,7 @@ struct TailFunction {
 	key: String,
 	name: String,
 	method: bool,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 }
 
 /// **Whether the type of a trait's method has one of that name of its own**,
@@ -244,7 +245,7 @@ fn tail_a_self_call(own: ref TailFunction, expr: ref Expr) -> bool {
 /// The names a pattern binds.
 fn tail_pattern_names(
 	pattern: ref MatchPattern,
-	mut out: Vec[winnow_grammar::Symbol],
+	mut out: Vec[parsing::Symbol],
 ) {
 	match pattern {
 		MatchPattern::RestNamed(name) => out.push(name),
@@ -285,7 +286,7 @@ fn tail_bare_return(stmt: ref Stmt) -> bool {
 }
 
 /// The name a place starts at, through its fields and its elements.
-fn tail_root(expr: ref Expr) -> winnow_grammar::Symbol? {
+fn tail_root(expr: ref Expr) -> parsing::Symbol? {
 	return match expr {
 		Expr::Variable(name, _) => name,
 		Expr::Field { base, .. } => tail_root(base),
@@ -475,7 +476,7 @@ fn tail_branches[S: TailSites](
 			let mut around = held.clone()
 			around.push(value)
 			for arm in arms {
-				let mut bound: Vec[winnow_grammar::Symbol] = []
+				let mut bound: Vec[parsing::Symbol] = []
 				tail_pattern_names(arm.pattern, bound)
 				let mut inner = names.clone()
 				for one in bound {
@@ -615,7 +616,7 @@ fn tail_a_plain_std_type(name: String) -> bool {
 		"collections::HashMap", "collections::HashSet", "collections::BTreeMap",
 		"collections::BTreeSet", "HashMap", "HashSet", "BTreeMap", "BTreeSet",
 		"time::Duration", "time::Instant", "text::Span", "text::Pos", "text::Piece",
-		"winnow_grammar::Symbol", "winnow_grammar::InternerContext", "Symbol", "fs::Path",
+		"parsing::Symbol", "parsing::InternerContext", "Symbol", "fs::Path",
 		"regex::Regex", "regex::Captures", "regex::Error", "ParseError", "Expected",
 		"bigint::BigInt", "io::IoError",
 	].iter().any(fn(one) { one == name })
@@ -824,7 +825,7 @@ impl CheckState {
 	fn tail_from_outside(
 		ref self,
 		world: ref CheckWorld,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		expr: ref Expr,
 		names: ref Vec[TailName],
 		below: i64,
@@ -925,7 +926,7 @@ impl CheckState {
 	fn tail_view_of_given(
 		ref self,
 		world: ref CheckWorld,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		base: ref Expr,
 		field: String,
 		names: ref Vec[TailName],
@@ -950,7 +951,7 @@ impl CheckState {
 	/// Whether `expr` is a parameter, or a field of one.
 	fn tail_a_place_given(
 		ref self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		expr: ref Expr,
 		names: ref Vec[TailName],
 		below: i64,
@@ -979,7 +980,7 @@ impl CheckState {
 	fn tail_parts_outside(
 		ref self,
 		world: ref CheckWorld,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		expr: ref Expr,
 		wanted: ref Ty,
 		names: ref Vec[TailName],
@@ -1095,7 +1096,7 @@ impl CheckState {
 	fn tail_named_outside(
 		ref self,
 		world: ref CheckWorld,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		name: String,
 		ty: ref Ty,
 		names: ref Vec[TailName],
@@ -1171,7 +1172,7 @@ impl CheckState {
 	fn tail_walked_from(
 		ref self,
 		world: ref CheckWorld,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		from: ref Expr,
 		ty: ref Ty,
 		names: ref Vec[TailName],
@@ -1199,7 +1200,7 @@ impl CheckState {
 	fn tail_lends_nothing(
 		ref self,
 		world: ref CheckWorld,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		expr: ref Expr,
 		names: ref Vec[TailName],
 		below: i64,
@@ -1215,7 +1216,7 @@ impl CheckState {
 	/// Whether `expr` is the parameter at `param`, handed on as it is.
 	fn tail_same(
 		ref self,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		expr: ref Expr,
 		names: ref Vec[TailName],
 		param: i64,
@@ -1901,7 +1902,7 @@ impl CheckState {
 	fn tail_answer(
 		ref self,
 		world: ref CheckWorld,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		expr: ref Expr,
 		names: ref Vec[TailName],
 		param: i64,

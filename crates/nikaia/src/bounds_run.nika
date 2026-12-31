@@ -3,6 +3,7 @@ use std::env
 use std::fs
 use std::hash
 use std::lock
+use std::parsing
 use compiler
 
 // **Which index and overflow checks a proof shows are not needed**
@@ -711,7 +712,7 @@ fn bounds_caller_file(
 /// trees, their words and what each says of its calls.
 pub struct BoundsCallers {
 	pub programs: Vec[ref compiler::Program],
-	pub words: Vec[ref winnow_grammar::InternerContext],
+	pub words: Vec[ref parsing::InternerContext],
 	pub files: Vec[compiler::BoundsCallerFile],
 }
 
@@ -725,7 +726,7 @@ pub fn bounds_callers_of(
 	proven: ref compiler::BoundsAllProven,
 ) -> BoundsCallers sync {
 	let mut programs: Vec[ref compiler::Program] = []
-	let mut words: Vec[ref winnow_grammar::InternerContext] = []
+	let mut words: Vec[ref parsing::InternerContext] = []
 	let mut files = [bounds_caller_file(path, source, proven)]
 	programs.push(parsed.program)
 	words.push(parsed.interner)

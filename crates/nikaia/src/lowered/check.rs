@@ -247,8 +247,8 @@ pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, inde
     let at = here_among(parsed, ask.beside);
     let here_at = nikaia_std::index::or(at, || -1);
     let here = parsed.view();
-    let world = compiler::CheckWorld { words: &parsed.interner, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, callees: compiler::check_callees(&here, indexed), here, parts_beside: compiler::check_parts_beside(&views, here_at), beside: views, here_at, fields_by_base: indexes.fields, package_files: indexes.files, newly_throws: ask.newly.thrown.copy_owned(), keepers: ask.newly.keepers.copy_owned(), newly_keeps: ask.newly.keeps.iter().map(|__nikaia_tuple11038| {
-        let (callee, all) = __nikaia_tuple11038;
+    let world = compiler::CheckWorld { words: &parsed.interner, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, callees: compiler::check_callees(&here, indexed), here, parts_beside: compiler::check_parts_beside(&views, here_at), beside: views, here_at, fields_by_base: indexes.fields, package_files: indexes.files, newly_throws: ask.newly.thrown.copy_owned(), keepers: ask.newly.keepers.copy_owned(), newly_keeps: ask.newly.keeps.iter().map(|__nikaia_tuple11055| {
+        let (callee, all) = __nikaia_tuple11055;
         let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |kept| { (nikaia_std::block::Text::from(kept.param.to_string()), kept.now, nikaia_std::block::Text::from(kept.ty.to_string())) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         (nikaia_std::block::Text::from(callee.to_string()), moved)
     }).collect(), package: ask.package.as_ref().map(|__nikaia_it| &__nikaia_it.check), raw_sinks_warn: build_state::raw_sinks_are_warn(), races: nikaia_std::block::List::from((build_state::program_races_table()).into_iter().map(|x0| nikaia_std::block::Text::from(x0)).collect::<::std::vec::Vec<_>>()) };
@@ -321,8 +321,8 @@ impl<'a> Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => return not_run(String::from("It is not a call of a function by name.")),
         };
         let value = compiler::Expr::Call { func: nikaia_std::block::Boxed::new(named), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |value| { ast::int_literal(compiler::integer_of_count(value).magnitude, value < 0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), config: vec![], id: compiler::fresh_id() };
-        let known: collections::BTreeMap<String, compiler::BuildValue> = comptimes.iter().map(|__nikaia_tuple18016| {
-            let (name, value) = __nikaia_tuple18016; let value = nikaia_std::num::value(value);
+        let known: collections::BTreeMap<String, compiler::BuildValue> = comptimes.iter().map(|__nikaia_tuple18033| {
+            let (name, value) = __nikaia_tuple18033; let value = nikaia_std::num::value(value);
             (nikaia_std::block::Text::from(name.to_string()), compiler::BuildValue::Int(compiler::integer_of_count(value)))
         }).collect();
         match self.compute_comptime(&value, result, CLAIM_BOUND, &known, &collections::BTreeMap::new(), None, None) {
@@ -378,10 +378,10 @@ impl<'a> compiler::CheckHost for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn kept_call(&self, func: &compiler::Expr, arity: i64, receiver: bool) -> (Vec<winnow_grammar::Symbol>, compiler::Expr) { { let (t0_0, t0_1) = self.parsed.kept_function_call(func, arity, receiver); (nikaia_std::block::List::from(t0_0), t0_1) } }
+    fn kept_call(&self, func: &compiler::Expr, arity: i64, receiver: bool) -> (Vec<parsing::Symbol>, compiler::Expr) { { let (t0_0, t0_1) = self.parsed.kept_function_call(func, arity, receiver); (nikaia_std::block::List::from(t0_0), t0_1) } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn intern(&self, text: &str) -> winnow_grammar::Symbol { self.parsed.interner.intern_string(text) }
+    fn intern(&self, text: &str) -> parsing::Symbol { self.parsed.interner.intern_string(text) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn free_calls(&self, body: &compiler::Block) -> collections::BTreeSet<String> { locks_free_calls(self.parsed, body) }

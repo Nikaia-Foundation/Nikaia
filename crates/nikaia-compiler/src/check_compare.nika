@@ -7,6 +7,7 @@
 // checker (ADR-294, #125, #558, C-5g).
 
 use std::collections
+use std::parsing
 
 /// The primitives that compare, totally and in order.
 comptime COMPARE_PLAIN: Array[ref String, 11] = [
@@ -957,7 +958,7 @@ impl CheckState {
 fn compare_wrapped_by_the_tiers(
 	body: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for expr in visited_in_expr(body) {
 		match expr {
@@ -1268,7 +1269,7 @@ fn compare_language_impls(asking: ref CheckComparable, here: ref ParsedView) -> 
 fn compare_language_impl(
 	asking: ref CheckComparable,
 	here: ref ParsedView,
-	trait_name: winnow_grammar::Symbol?,
+	trait_name: parsing::Symbol?,
 	target: ref Type,
 	words: ref Vec[String],
 	span: ref Span,

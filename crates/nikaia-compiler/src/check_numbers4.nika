@@ -7,6 +7,7 @@
 // A node is named by its id (`id_of`, ADR-340), the tables are keyed on it.
 
 use std::collections
+use std::parsing
 
 /// **The operations whose result is of their operands' type**: arithmetic and
 /// the bit operators (ADR-285 D23).
@@ -612,7 +613,7 @@ impl CheckState {
 	fn element_of_a_name(
 		ref self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		index: ref Expr,
 	) -> CheckConstant? sync {
 		let local = self.binding(world.words.resolve(name)) ?? return null
@@ -836,7 +837,7 @@ impl CheckState {
 	fn a_name_of_an_open_number(
 		ref self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		node: i64,
 	) -> bool sync {
 		let local = self.binding(world.words.resolve(name)) ?? return false
@@ -1948,7 +1949,7 @@ impl CheckState {
 	fn open_items_named(
 		ref self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 	) -> i64? sync {
 		let local = self.binding(world.words.resolve(name)) ?? return null
 		let element = self.flow.open_elements[local.id] ?? return null

@@ -27,6 +27,7 @@
 // only a tree built whole in the same place. Every other call lends.
 
 use std::collections
+use std::parsing
 
 // --- What the body says ---
 
@@ -143,7 +144,7 @@ fn rebuild_own_parts(view: ref ParsedView, tree: String, func: ref Expr) -> Vec[
 fn rebuild_own_parts_at(
 	view: ref ParsedView,
 	tree: String,
-	path: ref Vec[winnow_grammar::Symbol],
+	path: ref Vec[parsing::Symbol],
 ) -> Vec[i64] sync {
 	let mut parts: Vec[i64] = []
 	if path.len() != 2 || view.text(path[0]) != tree {
@@ -206,7 +207,7 @@ fn rebuild_own_fields(view: ref ParsedView, tree: String) -> Vec[String] sync {
 /// Whether `expr` is the part `name` of an arm: a name the pattern binds, `l`,
 /// or a field of the node it binds, `n.left`.
 fn rebuild_is_part(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	name: String,
 ) -> bool sync {
@@ -222,7 +223,7 @@ fn rebuild_is_part(
 
 /// How often the expressions name the part `name` (`rebuild_is_part`).
 fn rebuild_mentions(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	exprs: ref Vec[ref Expr],
 	name: String,
 ) -> i64 sync {
@@ -234,7 +235,7 @@ fn rebuild_mentions(
 
 /// Whether the expressions name `node` only to read a field of it.
 fn rebuild_only_fields(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	exprs: ref Vec[ref Expr],
 	node: String,
 ) -> bool sync {
@@ -833,12 +834,12 @@ fn rebuild_plan_arm(
 					|| (!boxes.contains(at)
 							&& !binds_a_part(part)
 							&& !pattern_names(world, part).is_empty()) {
-								state.facts.reuse_arms.insert(
-									body,
-									"a pattern inside the arm's takes a part apart",
-								)
-								return
-							}
+					state.facts.reuse_arms.insert(
+						body,
+						"a pattern inside the arm's takes a part apart",
+					)
+					return
+				}
 			}
 			for at in boxes {
 				if at >= written.len() {
@@ -1225,7 +1226,7 @@ fn rebuild_handed_on(
 /// **Whether the mention `node` of `name` in `expr` is the last one on its
 /// way**: 0 for no, 1 for yes, 2 where the way ends there with a `return`.
 fn rebuild_last(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	node: i64,
 	name: String,
@@ -1280,7 +1281,7 @@ fn rebuild_last(
 }
 
 fn rebuild_last_in(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	node: i64,
 	name: String,
@@ -1553,8 +1554,12 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		let texts = self.emit_match_texts_asked(world, walk, host, arm.pattern, depth, flow, scope)
+		if !texts.is_empty() {
+			out.push(f" if {texts}")
+		}
 		for at in 0..<nests {
-			out.push(if at == 0 { " if " } else { " && " })
+			out.push(if at == 0 && texts.is_empty() { " if " } else { " && " })
 			out.push(f"matches!(nikaia_std::boxed::peek(&__nikaia_box{at}), ")
 			self.emit_core_nest_written(
 				world,
@@ -1569,6 +1574,7 @@ impl EmitState {
 				flow,
 				scope,
 			)
+			self.emit_match_nest_texts(world, walk, out, host, arm.pattern, at, depth, flow, scope)
 			out.push(")")
 		}
 		out.push(" => ")
@@ -1790,7 +1796,7 @@ impl EmitState {
 				flow,
 				scope,
 			)
-			let bound = if self.nest_alternatives(world, arm.pattern, nest, 0).1 {
+			let bound = if self.nest_alternatives(world, arm.pattern, nest) {
 				f"({written.buf})"
 			} else {
 				written.buf.clone()

@@ -82,7 +82,7 @@ pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[winnow_grammar::Symbol]) -> Vec<i64> {
+pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[parsing::Symbol]) -> Vec<i64> {
     let mut parts: Vec<i64> = vec![];
     if path.len() != 2 || view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) != tree { return parts; }
     for item in view.items.iter() {
@@ -129,7 +129,7 @@ pub(crate) fn rebuild_own_fields(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_is_part(words: &winnow_grammar::InternerContext, expr: &Expr, name: &str) -> bool {
+pub(crate) fn rebuild_is_part(words: &parsing::InternerContext, expr: &Expr, name: &str) -> bool {
     match expr {
         Expr::Variable(one, _) => { let one = *one; words.resolve(one) == name },
         Expr::Field { base, name: field, .. } => {
@@ -143,14 +143,14 @@ pub(crate) fn rebuild_is_part(words: &winnow_grammar::InternerContext, expr: &Ex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_mentions(words: &winnow_grammar::InternerContext, exprs: &[&Expr], name: &str) -> i64 {
+pub(crate) fn rebuild_mentions(words: &parsing::InternerContext, exprs: &[&Expr], name: &str) -> i64 {
     if !name.contains('.') { return rebuilds_mentions_in(words, exprs, name); }
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&expr| { rebuild_is_part(words, expr, name) }) as i64; } __nikaia_count } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_only_fields(words: &winnow_grammar::InternerContext, exprs: &[&Expr], node: &str) -> bool {
+pub(crate) fn rebuild_only_fields(words: &parsing::InternerContext, exprs: &[&Expr], node: &str) -> bool {
     let read = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&expr| {
         match expr {
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); copy_run_variable(words, base) == node },
@@ -834,7 +834,7 @@ pub(crate) fn rebuild_handed_on(state: &CheckState, world: &CheckWorld<'_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_last(words: &winnow_grammar::InternerContext, expr: &Expr, node: i64, name: &str) -> i64 {
+pub(crate) fn rebuild_last(words: &parsing::InternerContext, expr: &Expr, node: i64, name: &str) -> i64 {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -885,7 +885,7 @@ pub(crate) fn rebuild_last(words: &winnow_grammar::InternerContext, expr: &Expr,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_last_in(words: &winnow_grammar::InternerContext, block: &Block, node: i64, name: &str) -> i64 {
+pub(crate) fn rebuild_last_in(words: &parsing::InternerContext, block: &Block, node: i64, name: &str) -> i64 {
     let count = block.stmts.len() as i64;
     for at in 0..count {
         let stmt = &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node;
@@ -1073,10 +1073,13 @@ impl EmitState {
             _ => { },
         }
         let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, true, depth, flow, scope)?;
+        let texts = self.emit_match_texts_asked(world, walk, host, &arm.pattern, depth, flow, scope)?;
+        if !texts.is_empty() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = texts] 4 + nikaia_std::block::room(__nikaia_f0), " if {}", __nikaia_f0)); }
         for at in 0..nests {
-            out.push(&if at == 0 { String::from(" if ") } else { String::from(" && ") });
+            out.push(&if at == 0 && texts.is_empty() { String::from(" if ") } else { String::from(" && ") });
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 69, "matches!(nikaia_std::boxed::peek(&__nikaia_box{}), ", __nikaia_f0));
             self.emit_core_nest_written(world, walk, out, host, &arm.pattern, at, 0, true, depth, flow, scope)?;
+            self.emit_match_nest_texts(world, walk, out, host, &arm.pattern, at, depth, flow, scope)?;
             out.push(")");
         }
         out.push(" => ");
@@ -1198,7 +1201,7 @@ impl EmitState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (nest, opened) = __nikaia_item; 
             let mut written = EmitOut::empty();
             self.emit_core_nest_written(world, walk, &mut written, host, &arm.pattern, nest, 0, false, depth, flow, scope)?;
-            let bound = if self.nest_alternatives(world, &arm.pattern, nest, 0).1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written.buf] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) } else { nikaia_std::block::Text::from(written.buf.to_string()) };
+            let bound = if self.nest_alternatives(world, &arm.pattern, nest) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written.buf] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) } else { nikaia_std::block::Text::from(written.buf.to_string()) };
             { use ::core::fmt::Write as _; let _ = lead.write_fmt(format_args!("let {} = {} else {{ unreachable!(\"the guard matched it\") }}; ", bound, opened)); };
         } } } }
         let outer = walk.owned_tree;

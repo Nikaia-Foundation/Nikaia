@@ -19,7 +19,7 @@ pub struct DeclaredStruct {
     pub generic: bool,
     pub fields: Vec<(String, Type)>,
     pub owned: collections::BTreeSet<String>,
-    pub names: winnow_grammar::InternerContext,
+    pub names: parsing::InternerContext,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for DeclaredStruct {
@@ -29,7 +29,7 @@ impl nikaia_std::block::DeepSize for DeclaredStruct {
 }
 
 impl KeepContext {
-    pub fn of(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> KeepContext {
+    pub fn of(names: &parsing::InternerContext, items: &[Spanned<Item>]) -> KeepContext {
         let mut structs: collections::BTreeMap<String, DeclaredStruct> = collections::BTreeMap::new();
         let mut variants: collections::BTreeSet<String> = collections::BTreeSet::new();
         for item in items.iter() {
@@ -53,7 +53,7 @@ impl KeepContext {
         }
         KeepContext { borrowing: borrowing_types(names, items), structs, variants }
     }
-    pub(crate) fn not_held(&self, names: &winnow_grammar::InternerContext, ty: &Type, seen: &mut Vec<String>) -> Option<String> {
+    pub(crate) fn not_held(&self, names: &parsing::InternerContext, ty: &Type, seen: &mut Vec<String>) -> Option<String> {
         let name = names.resolve(ty.name);
         if ty.is_view {
             if name == "String" && ty.generics.is_empty() { return None; }
@@ -87,19 +87,19 @@ impl KeepContext {
         }
         None
     }
-    pub fn carries(&self, names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+    pub fn carries(&self, names: &parsing::InternerContext, ty: &Type) -> bool {
         if ty.is_view && !ty.lasting || self.borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
         for argument in ty.generics.iter() { if self.carries(names, argument) { return true; } }
         false
     }
 }
 
-pub(crate) fn owns_text(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+pub(crate) fn owns_text(names: &parsing::InternerContext, ty: &Type) -> bool {
     if ty.is_view || ty.is_tuple || (*ty.code).is_some() || ty.is_nullable || ty.lasting { return false; }
     last_segment(names.resolve(ty.name)) == "String"
 }
 
-pub(crate) fn struct_in(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> Option<String> {
+pub(crate) fn struct_in(names: &parsing::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> Option<String> {
     let name = names.resolve(ty.name);
     if borrowing.contains(nikaia_std::index::as_text(&name)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
     for argument in ty.generics.iter() {
@@ -109,7 +109,7 @@ pub(crate) fn struct_in(names: &winnow_grammar::InternerContext, ty: &Type, borr
     None
 }
 
-pub(crate) fn names_a_struct_of_views(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn names_a_struct_of_views(names: &parsing::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
     if borrowing.contains(nikaia_std::index::as_text(&(names.resolve(ty.name)))) { return true; }
     for argument in ty.generics.iter() { if names_a_struct_of_views(names, argument, borrowing) { return true; } }
     false
@@ -188,7 +188,7 @@ pub(crate) fn keeping_method_key(ledger: &Ledger, methods: &MethodIndex, target:
     found
 }
 
-pub fn written_callee(names: &winnow_grammar::InternerContext, func: &Expr, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<String> {
+pub fn written_callee(names: &parsing::InternerContext, func: &Expr, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> Option<String> {
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
         Expr::Path(segments, _) => Some(unaliased(&joined_segments(segments, names))),
@@ -203,7 +203,7 @@ pub fn written_callee(names: &winnow_grammar::InternerContext, func: &Expr, unal
     }
 }
 
-pub(crate) fn types_in_brackets(names: &winnow_grammar::InternerContext, index: &Expr) -> bool {
+pub(crate) fn types_in_brackets(names: &parsing::InternerContext, index: &Expr) -> bool {
     match index {
         Expr::TypeArgument(_, _) => true,
         Expr::Variable(name, _) => { let name = *name; a_type_word(names.resolve(name)) },
@@ -222,7 +222,7 @@ pub(crate) fn a_type_word(word: &str) -> bool {
     first >= 'A' && first <= 'Z' || word == "bool" || word == "char" || word == "int" || kind_a_number_name(word)
 }
 
-pub fn root_of(names: &winnow_grammar::InternerContext, expr: &Expr) -> Option<String> {
+pub fn root_of(names: &parsing::InternerContext, expr: &Expr) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -243,7 +243,7 @@ pub fn root_of(names: &winnow_grammar::InternerContext, expr: &Expr) -> Option<S
     }
 }
 
-pub(crate) fn taken_from(names: &winnow_grammar::InternerContext, value: &Expr) -> Option<String> {
+pub(crate) fn taken_from(names: &parsing::InternerContext, value: &Expr) -> Option<String> {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]

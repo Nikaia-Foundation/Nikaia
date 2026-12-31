@@ -58,7 +58,7 @@ pub(crate) fn way_out_of_a_read(why: &Denied, path: &str) -> String {
     }
 }
 
-pub fn assets_read_in(value: &Expr, read: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) -> Expr {
+pub fn assets_read_in(value: &Expr, read: &collections::BTreeMap<String, String>, words: &parsing::InternerContext) -> Expr {
     let mut rewritten = value.clone();
     if read.is_empty() { return rewritten; }
     let mut job = tier_job(TIER_ASSETS);
@@ -68,7 +68,7 @@ pub fn assets_read_in(value: &Expr, read: &collections::BTreeMap<String, String>
     rewritten
 }
 
-pub(crate) fn assets_text_read_for(expr: &Expr, asset: winnow_grammar::Symbol, read: &collections::BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn assets_text_read_for(expr: &Expr, asset: parsing::Symbol, read: &collections::BTreeMap<String, String>) -> Option<String> {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);

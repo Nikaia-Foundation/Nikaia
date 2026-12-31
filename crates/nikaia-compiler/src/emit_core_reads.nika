@@ -10,6 +10,8 @@
 // the Rust method of the same name is a one-line stub. `expr` and
 // `block_opening_with` stay host methods until U10.
 
+use std::parsing
+
 /// Whether `expr` is a call of `len` with nothing in the parentheses.
 fn emit_read_a_length(world: ref EmitWorld, expr: ref Expr) -> bool {
 	return match expr {
@@ -1441,7 +1443,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr,
 		reached: bool,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,

@@ -2,7 +2,7 @@
 // (ADR-loop-failure-v2 D1), in the grammar's own file too (#5147): the function
 // around it says `throws` or handles it. A `@stream` entry's call only makes a
 // walk, so `made` needs neither; `walked`, whose loop has no `catch`, does.
-use std::winnow_grammar
+use std::parsing
 
 grammar Lines {
 	rule WS = "" -> { }

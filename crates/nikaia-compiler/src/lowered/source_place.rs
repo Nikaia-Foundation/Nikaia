@@ -15,8 +15,8 @@ pub(crate) const SOURCE_PACKAGE_NEW: &str = "meta::Package::new";
 pub struct SourceFunction {
     pub start: u32,
     pub end: u32,
-    pub owner: Option<winnow_grammar::Symbol>,
-    pub name: winnow_grammar::Symbol,
+    pub owner: Option<parsing::Symbol>,
+    pub name: parsing::Symbol,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SourceFunction {
@@ -74,7 +74,7 @@ pub fn source_functions(items: &[Spanned<Item>]) -> Vec<SourceFunction> {
     found
 }
 
-pub(crate) fn source_function(into: &mut Vec<SourceFunction>, span: &Span, owner: Option<winnow_grammar::Symbol>, name: Option<winnow_grammar::Symbol>) {
+pub(crate) fn source_function(into: &mut Vec<SourceFunction>, span: &Span, owner: Option<parsing::Symbol>, name: Option<parsing::Symbol>) {
     let name = match name { Some(__nikaia_value) => __nikaia_value, None => return };
     into.push(SourceFunction { start: span.start, end: span.end, owner, name });
 }
@@ -85,7 +85,7 @@ pub(crate) fn source_module(file: &str) -> String {
     ::core::convert::identity(match nikaia_std::index::or(below.strip_suffix(".nika"), || std::convert::AsRef::<str>::as_ref(below)).split('/') { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &"::"; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } })
 }
 
-pub(crate) fn source_function_at(origin: &SourceOrigin, words: &winnow_grammar::InternerContext, at: i64) -> String {
+pub(crate) fn source_function_at(origin: &SourceOrigin, words: &parsing::InternerContext, at: i64) -> String {
     for function in origin.functions.iter() {
         let function = *function;
         if (function.start as i64) <= at && at < function.end as i64 {
@@ -112,7 +112,7 @@ pub(crate) fn source_line_column(source: &str, at: i64) -> (i64, i64) {
     (line, column)
 }
 
-pub fn source_place(origin: &SourceOrigin, words: &winnow_grammar::InternerContext, at: i64) -> BuildValue {
+pub fn source_place(origin: &SourceOrigin, words: &parsing::InternerContext, at: i64) -> BuildValue {
     let (line, column) = source_line_column(&origin.source, at);
     BuildValue::Constant { constructor: nikaia_std::block::Text::from(SOURCE_PLACE_NEW.to_string()), parts: vec![BuildValue::Text(nikaia_std::block::Text::from(origin.file.to_string())), BuildValue::Int(integer(u64::try_from(line).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")), false)), BuildValue::Int(integer(u64::try_from(column).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")), false)), BuildValue::Text(source_function_at(origin, words, at)), BuildValue::Text(source_module(&origin.file)), BuildValue::Text(nikaia_std::block::Text::from(origin.package.to_string()))] }
 }
@@ -133,7 +133,7 @@ pub fn source_field(constructor: &str, parts: &[BuildValue], name: &str) -> Opti
     None
 }
 
-pub fn source_asked(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> Option<String> {
+pub fn source_asked(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> Option<String> {
     match expr {
         Expr::Call { func, args, config, .. } if args.is_empty() && config.is_empty() => {
             let func = nikaia_std::boxed::open(func);
@@ -143,7 +143,7 @@ pub fn source_asked(words: &winnow_grammar::InternerContext, aliases: &collectio
     }
 }
 
-pub(crate) fn source_asked_by(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, func: &Expr) -> Option<String> {
+pub(crate) fn source_asked_by(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, func: &Expr) -> Option<String> {
     let path = match func {
         Expr::Path(path, _) if path.len() == 2 => path,
         _ => return None,
@@ -170,9 +170,9 @@ pub(crate) fn source_place_written(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 
 pub(crate) fn source_written(value: &BuildValue) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(literal_of(value, &mut |number| { format!("{}", number) }), || "".into())] 12 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::{}", __nikaia_f0) }
 
-pub fn source_is_here(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> bool { nikaia_std::index::or(source_asked(words, aliases, expr), || "".into()) == SOURCE_HERE }
+pub fn source_is_here(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> bool { nikaia_std::index::or(source_asked(words, aliases, expr), || "".into()) == SOURCE_HERE }
 
-pub fn source_holds_here(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> bool {
+pub fn source_holds_here(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> bool {
     for one in visited_in_expr(expr) { if source_is_here(words, aliases, one) { return true; } }
     false
 }

@@ -441,7 +441,7 @@ pub(crate) fn bounds_caller_file(path: String, source: String, proven: &compiler
 #[derive(Debug, Clone)]
 pub struct BoundsCallers<'a, 'a1> {
     pub programs: Vec<&'a compiler::Program>,
-    pub words: Vec<&'a1 winnow_grammar::InternerContext>,
+    pub words: Vec<&'a1 parsing::InternerContext>,
     pub files: Vec<compiler::BoundsCallerFile>,
 }
 impl<'a, 'a1> BoundsCallers<'a, 'a1> {
@@ -459,7 +459,7 @@ impl<'a, 'a1> nikaia_std::block::DeepSize for BoundsCallers<'a, 'a1> {
 // this was written - see `contracts::sync`.
 pub fn bounds_callers_of<'r>(parsed: &'r Parsed, beside: &'r [&'r Parsed], source: String, path: String, proven: &compiler::BoundsAllProven) -> BoundsCallers<'r, 'r> {
     let mut programs: Vec<&compiler::Program> = vec![];
-    let mut words: Vec<&winnow_grammar::InternerContext> = vec![];
+    let mut words: Vec<&parsing::InternerContext> = vec![];
     let mut files = vec![bounds_caller_file(path, source, proven)];
     programs.push(&parsed.program);
     words.push(&parsed.interner);

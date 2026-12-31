@@ -8,10 +8,11 @@
 // this file.
 
 use std::collections
+use std::parsing
 
 /// Every `extern` function's parameter types, by name.
 fn foreign_params(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Vec[Type]] {
 	let mut out: collections::BTreeMap[String, Vec[Type]] = collections::BTreeMap()
@@ -34,7 +35,7 @@ fn foreign_params(
 
 /// Every `extern` handle type and the function that releases it.
 pub fn opaque_handles(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -56,7 +57,7 @@ pub fn opaque_handles(
 
 /// Every `extern` function's result type, by name.
 fn foreign_results(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Type] {
 	let mut out: collections::BTreeMap[String, Type] = collections::BTreeMap()
@@ -77,7 +78,7 @@ fn foreign_results(
 /// The traits an `impl` names through a path (`io::Write`), which the unit
 /// does not declare.
 fn foreign_traits(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -98,7 +99,7 @@ fn foreign_traits(
 
 /// The types a unit declares an `impl Error` for.
 fn declared_errors(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -120,7 +121,7 @@ fn declared_errors(
 /// (`struct Slow[T: Diag]`): whoever names one with a parameter has to write
 /// that bound again.
 fn bounded_types(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -177,9 +178,9 @@ fn variant_slot(owner: String, variant: String, at: i64) -> String {
 
 /// A name with its package, `package::target`, or the target alone.
 fn dsl_name(
-	words: ref winnow_grammar::InternerContext,
-	package: winnow_grammar::Symbol?,
-	target: winnow_grammar::Symbol,
+	words: ref parsing::InternerContext,
+	package: parsing::Symbol?,
+	target: parsing::Symbol,
 ) -> String {
 	let held = package ?? return words.resolve(target).clone()
 	return f"{words.resolve(held)}::{words.resolve(target)}"
@@ -258,7 +259,7 @@ fn library_error_path(name: String, is_std: bool) -> String {
 /// was copied into the `io::IoError`'s half, where `ParseError { .. }` is
 /// no pattern and `ParseError =>` binds the other error too.
 fn member_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	declared: ref collections::BTreeSet[String],
 	library: ref Ledger,
 	own: ref Ledger,
@@ -311,7 +312,7 @@ fn member_of(
 	return member
 }
 
-fn match_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
+fn match_path(pattern: ref MatchPattern) -> Vec[parsing::Symbol]? {
 	match pattern {
 		MatchPattern::Path(path, ..) => {
 			return path.clone()

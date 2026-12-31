@@ -2038,6 +2038,12 @@ pub fn rows_value_text(value: &RowValue) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<RowsBody<__S0>, __NikaiaThrows_RowsFault__RowsStuck> {
+    Ok(rows_written_before::<_>(text, &vec![])?)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn rows_written_before<__S0: nikaia_std::hash::Seed>(text: &str, later: &[RowCell]) -> Result<RowsBody<__S0>, __NikaiaThrows_RowsFault__RowsStuck> {
     let mut body = RowsBody { rows: Rows::new(), cells: RowsCells::new(), texts: RowsTexts::new() };
     let every = RowsPass { pass: RowPass::Owners, fills: vec![RowCell::Name, RowCell::ReadAs, RowCell::Built, RowCell::Callee, RowCell::Conversion, RowCell::FilledIn, RowCell::Waits, RowCell::How, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn], reads: vec![] };
     body.cells.turn(&every);
@@ -2092,7 +2098,7 @@ pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<R
                     turns = true;
                     turn.moved.push(body.texts.number(value));
                 },
-                _ => { return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: n, wants: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "a cell `{}`", __nikaia_f0) }, &"rows_written").into()); },
+                _ => { return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: n, wants: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "a cell `{}`", __nikaia_f0) }, &"rows_written_before").into()); },
             }
         } ::core::mem::drop(words);
         if turns { body.cells.at_turn.fill(n, turn, 0)?; }
@@ -2101,7 +2107,7 @@ pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<R
         if first.contains("::") {
             let (construct, which) = nikaia_std::index::or(first.split_once('/'), || (::core::convert::AsRef::<str>::as_ref(&*first), "0"));
             let entry = construct_planned(nikaia_std::block::Text::from(construct.to_string()), nikaia_std::index::or(text::parse_i64(which), || 0))?;
-            rows_as_entry(&body, n, &entry)?;
+            rows_as_entry(&body, n, &entry, &later)?;
             let has_name = match entry.writes.kind {
                 RowKind::Use => true,
                 RowKind::Call => true,
@@ -2120,8 +2126,8 @@ pub(crate) fn rows_written<__S0: nikaia_std::hash::Seed>(text: &str) -> Result<R
 }
 
 #[inline(always)]
-pub(crate) fn rows_as_entry<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n: i64, entry: &ConstructPlan) -> Result<(), nikaia_std::error::Thrown<RowsStuck>> {
-    for (cell, filled) in [(RowCell::Name, body.cells.name.at(n).is_some()), (RowCell::ReadAs, body.cells.read_as.at(n).is_some()), (RowCell::Built, body.cells.built.at(n).is_some()), (RowCell::Callee, body.cells.callee.at(n).is_some()), (RowCell::FilledIn, body.cells.filled_in.at(n).is_some())] { if entry.open.contains(&cell) { if !filled { return Err(nikaia_std::error::throwing(RowsStuck::Open { row: n, cell }, &"rows_as_entry")); } } else if filled && !entry.may.contains(&cell) { return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: n, wants: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cell.word()] 10 + nikaia_std::block::room(__nikaia_f0), "no cell `{}`", __nikaia_f0) }, &"rows_as_entry")); } }
+pub(crate) fn rows_as_entry<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>, n: i64, entry: &ConstructPlan, later: &[RowCell]) -> Result<(), nikaia_std::error::Thrown<RowsStuck>> {
+    for (cell, filled) in [(RowCell::Name, body.cells.name.at(n).is_some()), (RowCell::ReadAs, body.cells.read_as.at(n).is_some()), (RowCell::Built, body.cells.built.at(n).is_some()), (RowCell::Callee, body.cells.callee.at(n).is_some()), (RowCell::FilledIn, body.cells.filled_in.at(n).is_some())] { if entry.open.contains(&cell) { if !filled && !later.contains(&cell) { return Err(nikaia_std::error::throwing(RowsStuck::Open { row: n, cell }, &"rows_as_entry")); } } else if filled && !entry.may.contains(&cell) { return Err(nikaia_std::error::throwing(RowsStuck::NotFit { row: n, wants: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cell.word()] 10 + nikaia_std::block::room(__nikaia_f0), "no cell `{}`", __nikaia_f0) }, &"rows_as_entry")); } }
     Ok(())
 }
 

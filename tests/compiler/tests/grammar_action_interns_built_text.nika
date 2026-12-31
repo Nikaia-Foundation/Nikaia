@@ -4,17 +4,17 @@
 // either way are one symbol, and an entry whose only interning is in an
 // action takes `words:` as one using `intern(p)` does.
 
-use std::winnow_grammar
+use std::parsing
 
 grammar G {
 	rule WS = " "* -> { }
-	entry rule path -> winnow_grammar::Symbol = a:text(ident) "::" b:text(ident) eof -> { intern(f"{a}::{b}") }
+	entry rule path -> parsing::Symbol = a:text(ident) "::" b:text(ident) eof -> { intern(f"{a}::{b}") }
 	entry rule same -> bool = a:intern(raw_ident) "," b:text(raw_ident) eof -> { a == intern(f"{b}") }
-	entry rule built -> winnow_grammar::Symbol = a:text(raw_ident) eof -> { intern(a) }
+	entry rule built -> parsing::Symbol = a:text(raw_ident) eof -> { intern(a) }
 }
 
 fn main() throws {
-	let words = winnow_grammar::InternerContext()
+	let words = parsing::InternerContext()
 	let s = G::path(Bytes("a :: b".bytes().collect()); words: words)
 	println(words.resolve(s))
 	println(G::same(Bytes("ab,ab".bytes().collect()); words: words))

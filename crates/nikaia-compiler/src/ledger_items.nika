@@ -9,6 +9,7 @@
 // and the build-time directory that computes a default stay Rust.
 
 use std::collections
+use std::parsing
 use logic
 
 /// The types Part I 2.2 offers, by name. Two questions read it: whether `as`
@@ -33,7 +34,7 @@ fn is_offered(name: String) -> bool {
 /// Every type name this file declares.
 pub fn types_this_file_declares(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	return types_declared_in(program.items, words)
 }
@@ -41,7 +42,7 @@ pub fn types_this_file_declares(
 /// The same, over a file's items.
 fn types_declared_in(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in items {
@@ -69,7 +70,7 @@ fn types_declared_in(
 /// type: a bare name that is neither one of Part I 2.2's types nor one this
 /// package declares stands for a type rather than being one (ADR-295 D4).
 pub fn impl_parameters(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	target: ref Type,
 	declared: ref collections::BTreeSet[String],
 ) -> Vec[String] {
@@ -90,7 +91,7 @@ pub fn impl_parameters(
 /// brackets' first, `[I]` of `impl[I] Parser[I] for Fixed`, then the target's
 /// slots (`impl_parameters`), each name once.
 pub fn impl_declared_parameters(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	generics: ref Vec[GenericParam],
 	target: ref Type,
 	declared: ref collections::BTreeSet[String],
@@ -235,7 +236,7 @@ fn is_a_number(expr: ref Expr) -> bool {
 /// What C does not say is fail-closed (D4): `touches` stays absent, which is
 /// everything, and `locks` is `may`, since a C body can take any lock.
 fn declared_extern(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	declarations: ref Vec[Spanned[TraitMethod]],
 ) -> Vec[DeclaredFn] {
@@ -267,7 +268,7 @@ fn declared_extern(
 /// The handle `of` names, as the one parameter an `extern` declaration's
 /// result points into (ADR-c-boundary-v2 D19).
 fn extern_view_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	method: ref TraitMethod,
 ) -> Vec[String] {
 	return match method.ret_of {
@@ -309,7 +310,7 @@ fn extern_run_parameter(ty: ref Ty) -> Ty {
 /// because a mapping, an owned string and a view all reach the parser the
 /// same way.
 fn declared_grammar(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	definition: ref GrammarDef,
 ) -> Vec[DeclaredFn] {
@@ -389,7 +390,7 @@ fn declared_grammar(
 /// **Whether the entry `entry` of `definition` interns** (ADR-grammar-input-v1 D10): the
 /// rules it reaches, walked once each, call `ident` or `intern(p)`.
 fn grammar_entry_interns(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	definition: ref GrammarDef,
 	entry: String,
 ) -> bool {
@@ -421,7 +422,7 @@ fn grammar_entry_interns(
 /// **Whether an action interns text it built**, `intern(s)` (ADR-grammar-syntax-v1
 /// D22): into the same table as `intern(p)`, so the entry that reaches it
 /// takes `words:` as one reaching `intern(p)` does.
-fn grammar_action_interns(words: ref winnow_grammar::InternerContext, action: ref Block?) -> bool {
+fn grammar_action_interns(words: ref parsing::InternerContext, action: ref Block?) -> bool {
 	for expr in visited_in_maybe_block(action) {
 		match expr {
 			Expr::Call { func, args, .. } => {
@@ -442,7 +443,7 @@ fn grammar_action_interns(words: ref winnow_grammar::InternerContext, action: re
 /// Whether `pattern` calls `ident` or `intern(p)` itself; the rules of the
 /// grammar it names go on `todo`.
 fn grammar_pattern_interns(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	pattern: ref Pattern,
 	rules: ref collections::BTreeSet[String],
 	mut todo: Vec[String],
@@ -610,7 +611,7 @@ pub struct PublishedEnsures {
 /// back, not the source's, which may abbreviate.
 fn expression_ensures(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ledger: ref Ledger,
 	reads_back: fn(ref String, ref collections::BTreeSet[String]) -> bool sync,
 ) -> PublishedEnsures? {
@@ -1542,7 +1543,7 @@ fn ledger_units_catching(units: ref Vec[ParsedView]) -> Vec[i64] {
 	return catching
 }
 
-fn item_catches(item: ref Item, words: ref winnow_grammar::InternerContext) -> bool {
+fn item_catches(item: ref Item, words: ref parsing::InternerContext) -> bool {
 	match item {
 		Item::Fn { body, .. } => return seek_block(body, Seek::Caught, words),
 		Item::Impl { methods, .. } => {

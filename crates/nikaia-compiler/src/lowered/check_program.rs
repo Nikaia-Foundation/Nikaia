@@ -547,7 +547,7 @@ pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: 
                 Item::Impl { trait_name, target, methods, bounds, generics, .. } if { let trait_name = *trait_name; trait_name.is_none() } => {
                     let owner = world.here.text(target.name);
                     for method in methods.iter() {
-                        let named: Option<winnow_grammar::Symbol> = match &method.node {
+                        let named: Option<parsing::Symbol> = match &method.node {
                             Item::Fn { name: written, .. } => { let written = *written; written },
                             _ => None,
                         };
@@ -599,7 +599,7 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
                         let trait_name = *trait_name;
                         let owner = world.here.text(target.name);
                         for method in methods.iter() {
-                            let named: Option<winnow_grammar::Symbol> = match &method.node {
+                            let named: Option<parsing::Symbol> = match &method.node {
                                 Item::Fn { name: written, .. } => { let written = *written; written },
                                 _ => None,
                             };

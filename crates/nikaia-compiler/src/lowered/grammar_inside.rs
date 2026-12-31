@@ -69,7 +69,7 @@ pub fn grammar_inside_refusal(gone: &collections::BTreeMap<String, String>, name
     Some(CheckWall::InsideAnother { outer: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = rule] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), inner: Some(nikaia_std::block::Text::from(inner.to_string())) })
 }
 
-pub fn grammar_inside_without(items: &mut Vec<Spanned<Item>>, words: &winnow_grammar::InternerContext, package: Option<&str>, gone: &collections::BTreeMap<String, String>) {
+pub fn grammar_inside_without(items: &mut Vec<Spanned<Item>>, words: &parsing::InternerContext, package: Option<&str>, gone: &collections::BTreeMap<String, String>) {
     let named = nikaia_std::index::or(match package {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
@@ -291,7 +291,7 @@ pub(crate) fn inside_path(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn inside_block_named(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>) -> String {
+pub(crate) fn inside_block_named(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: parsing::Symbol, package: Option<parsing::Symbol>, entry: Option<parsing::Symbol>) -> String {
     let mut named = unit.text(target);
     if package.is_some() { named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a_symbols_text(unit.words, std::convert::identity(package)), __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
     if entry.is_some() { named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = a_symbols_text(unit.words, std::convert::identity(entry))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }

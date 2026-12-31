@@ -7,6 +7,7 @@
 // world and a host; the walk comes back through the hub `check_core_expr`.
 
 use std::collections
+use std::parsing
 
 /// Whether the callee only **runs** its `at`th parameter: the absence of
 /// `keeps`, and run where no contract was resolved.
@@ -321,8 +322,8 @@ fn check_core_args_lambda_says_mut(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	arg: ref Expr,
-	params: ref Vec[winnow_grammar::Symbol],
-	mutable: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
+	mutable: ref Vec[parsing::Symbol],
 	given: ref Vec[Ty],
 	code: ref Ty,
 	own: bool,
@@ -1743,8 +1744,8 @@ fn check_core_args_door_block[H: CheckHost](
 	writing: bool,
 	args: ref Vec[Expr],
 	id: i64,
-	params: ref Vec[winnow_grammar::Symbol],
-	mutable: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
+	mutable: ref Vec[parsing::Symbol],
 	body: ref Block,
 	span: ref Span,
 ) -> Ty sync {
@@ -1871,7 +1872,7 @@ fn door_views_handed_back(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	body: ref Block,
-	param: winnow_grammar::Symbol,
+	param: parsing::Symbol,
 	content: ref Ty,
 	span: ref Span,
 ) sync {
@@ -1896,7 +1897,7 @@ fn door_view_handed_back(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	param: winnow_grammar::Symbol,
+	param: parsing::Symbol,
 	content: ref Ty,
 	span: ref Span,
 ) sync {
@@ -2734,7 +2735,7 @@ fn check_core_a_called_field[H: CheckHost](
 	host: ref H,
 	on: ref Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	outer_inside: bool,
 	span: ref Span,
@@ -2923,7 +2924,7 @@ fn check_core_args_known_parts(agreed: ref Ty, found: ref Ty) -> Ty sync {
 fn check_core_fold_option(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	value: ref Expr,
 	found: ref Ty,
 	span: ref Span,

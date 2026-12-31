@@ -176,7 +176,7 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
         } {
             Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple14574| {
                 let (p, _) = __nikaia_tuple14574;
-                p == param
+                ::core::convert::AsRef::<str>::as_ref(&(p)) == ::core::convert::AsRef::<str>::as_ref(&(param))
             }).map(|at| at as i64),
             None => None,
         };

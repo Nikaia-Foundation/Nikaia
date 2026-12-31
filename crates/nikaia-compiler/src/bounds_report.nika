@@ -8,6 +8,7 @@
 // is handed in as sets of nodes, built by the compiler.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// **What the check and the proof say about one file**, read once: the lists
@@ -143,7 +144,7 @@ fn bounds_report_no_function() -> String {
 /// as `facts.callers` has them.
 pub fn bounds_report_checked(
 	programs: ref Vec[ref Program],
-	texts: ref Vec[ref winnow_grammar::InternerContext],
+	texts: ref Vec[ref parsing::InternerContext],
 	source: String,
 	path: String,
 	facts: ref BoundsReportFacts,
@@ -205,7 +206,7 @@ fn bounds_report_opened_fields(facts: ref BoundsReportFacts, key: i64, proved: b
 /// walk's reason as a note and the guard where the value arrives as the help.
 pub fn bounds_report_unproved(
 	programs: ref Vec[ref Program],
-	texts: ref Vec[ref winnow_grammar::InternerContext],
+	texts: ref Vec[ref parsing::InternerContext],
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -264,7 +265,7 @@ pub fn bounds_report_unproved(
 /// call that does not prove it and what that call lacks (#5216).
 fn bounds_report_sites(
 	programs: ref Vec[ref Program],
-	texts: ref Vec[ref winnow_grammar::InternerContext],
+	texts: ref Vec[ref parsing::InternerContext],
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -294,7 +295,7 @@ fn bounds_report_sites(
 /// [`bounds_report_sites`], each reason as read off its own function.
 fn bounds_report_sites_in(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -499,7 +500,7 @@ fn bounds_report_spaces(text: String, width: i64) -> String {
 fn bounds_report_function(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -512,7 +513,7 @@ fn bounds_report_function(
 fn bounds_report_lambda(
 	lambda: ref Expr,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -669,7 +670,7 @@ fn bounds_report_block(
 	block: ref Block,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -717,7 +718,7 @@ fn bounds_report_stmt(
 	span: ref Span,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -800,7 +801,7 @@ fn bounds_report_visit(
 	expr: ref Expr,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -821,7 +822,7 @@ fn bounds_report_site(
 	expr: ref Expr,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	facts: ref BoundsReportFacts,
 	mut walk: BoundsReportWalk,
@@ -1018,7 +1019,7 @@ fn bounds_report_keeps(op: BinaryOp) -> String {
 /// **The guard that proves an index** where the value arrives (ADR-prover-refusals-v1
 /// D5): `return if i < 0 || i >= xs.len()`, a cut's bounds likewise.
 fn bounds_report_index_guard(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	base: ref Expr,
 	index: ref Expr,
 ) -> String {
@@ -1042,7 +1043,7 @@ fn bounds_report_index_guard(
 /// (ADR-prover-refusals-v1 D5): a divisor that is not zero, or the operands bounded.
 fn bounds_report_operation_guard(
 	op: BinaryOp,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	lhs: ref Expr,
 	rhs: ref Expr,
 ) -> String {

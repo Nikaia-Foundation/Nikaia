@@ -33,6 +33,7 @@
 // positions of one written type are one group.
 
 use std::collections
+use std::parsing
 
 fn mp_result() -> String {
 	return "<result>"
@@ -43,7 +44,7 @@ fn mp_self() -> String {
 }
 
 /// The text of a name.
-fn mp_text(words: ref winnow_grammar::InternerContext, s: winnow_grammar::Symbol) -> String {
+fn mp_text(words: ref parsing::InternerContext, s: parsing::Symbol) -> String {
 	return words.resolve(s).clone()
 }
 
@@ -336,7 +337,7 @@ enum MpRes {
 
 struct MpBody {
 	/// The words the unit's names are made of.
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	/// The parameters, by name.
 	params: collections::BTreeSet[String],
 	/// The maps a name holds: the way down to each, and its root. A parameter
@@ -514,7 +515,7 @@ impl MpBody {
 		}
 	}
 
-	fn ends_in_a_map(ref self, segments: ref Vec[winnow_grammar::Symbol]) -> bool {
+	fn ends_in_a_map(ref self, segments: ref Vec[parsing::Symbol]) -> bool {
 		if segments.is_empty() {
 			return false
 		}
@@ -739,7 +740,7 @@ impl MpBody {
 
 	/// **A `let` of a map read out of a map that holds maps** (#3781): the
 	/// name stands for that map's root.
-	fn let_a_held_map(ref mut self, word: winnow_grammar::Symbol, value: ref Expr) -> bool {
+	fn let_a_held_map(ref mut self, word: parsing::Symbol, value: ref Expr) -> bool {
 		let name = mp_text(self.words, word)
 		if self.params.contains(name) || self.roots.contains_key(name) {
 			return false

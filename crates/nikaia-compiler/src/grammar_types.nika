@@ -30,13 +30,14 @@
 // another. The function as written is not kept either.
 
 use std::collections
+use std::parsing
 
 /// **One copy a call of an entry asks for**: the grammar, the rule as written
 /// and the types the brackets wrote, under the symbols the program's
 /// interner gives the names.
 pub struct GrammarTypesCall {
-	pub owner: winnow_grammar::Symbol,
-	pub rule: winnow_grammar::Symbol,
+	pub owner: parsing::Symbol,
+	pub rule: parsing::Symbol,
 	pub types: Vec[Type],
 	/// Whether `rule` is a function that hands its types on, `owner` then
 	/// the package it is of, empty for the file's own.
@@ -46,7 +47,7 @@ pub struct GrammarTypesCall {
 /// **The name of a rule's copy** for the list of types `types`: `read__i64`,
 /// spelled as a function's copy is (`check_specialised`).
 fn grammar_types_copy_name(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rule: String,
 	types: ref Vec[Type],
 ) -> String {
@@ -58,7 +59,7 @@ fn grammar_types_copy_name(
 }
 
 /// A type as the program writes it: `Vec[i64]`, `(A, B)`, `T?`.
-fn grammar_types_spelled(words: ref winnow_grammar::InternerContext, ty: ref Type) -> String {
+fn grammar_types_spelled(words: ref parsing::InternerContext, ty: ref Type) -> String {
 	let mut parts: Vec[String] = []
 	for arg in ty.generics {
 		parts.push(grammar_types_spelled(words, arg))
@@ -237,9 +238,9 @@ pub fn grammar_types_needed(package: ref GrammarTypesPackage) -> bool {
 /// writes by an alias is written by what the alias stands for.
 fn grammar_types_reworded(
 	ty: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Type {
 	let mut copy = ty.clone()
 	copy.name = intern(unaliased_in(aliases, words.resolve(ty.name)))
@@ -255,7 +256,7 @@ fn grammar_types_reworded(
 		if handed != null {
 			code.result = grammar_types_reworded(handed ?? return copy, words, aliases, intern)
 		}
-		let mut names: Vec[winnow_grammar::Symbol?] = []
+		let mut names: Vec[parsing::Symbol?] = []
 		for name in code.param_names {
 			match name {
 				null => names.push(null),
@@ -263,7 +264,7 @@ fn grammar_types_reworded(
 			}
 		}
 		code.param_names = names
-		let mut from: Vec[winnow_grammar::Symbol] = []
+		let mut from: Vec[parsing::Symbol] = []
 		for name in code.result_from {
 			from.push(intern(words.resolve(name)))
 		}
@@ -284,8 +285,8 @@ pub fn grammar_types_beside(
 	theirs: ref GrammarTypesPackage,
 	called: String,
 	tests_it: bool,
-	words: ref winnow_grammar::InternerContext,
-	share: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	share: fn(ref String) -> parsing::Symbol sync,
 ) {
 	grammar_types_forwards_beside(package, theirs, called, tests_it)
 	if !tests_it && theirs.offered.len() == 0 && theirs.forwards.len() == 0 {
@@ -367,8 +368,8 @@ fn grammar_types_by_path(
 	ty: ref Type,
 	theirs: ref GrammarTypesPackage,
 	called: String,
-	words: ref winnow_grammar::InternerContext,
-	share: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	share: fn(ref String) -> parsing::Symbol sync,
 ) -> Type {
 	let mut copy = ty.clone()
 	copy.name = share(grammar_types_theirs(words.resolve(ty.name).clone(), theirs, called))
@@ -385,9 +386,9 @@ fn grammar_types_by_path(
 /// fields, each `enum`, each `trait` and `impl`.
 pub fn grammar_types_read(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
-	share: fn(ref String) -> winnow_grammar::Symbol sync,
+	share: fn(ref String) -> parsing::Symbol sync,
 	mut package: GrammarTypesPackage,
 ) {
 	for (name, _) in declared_at(words, items) {
@@ -447,7 +448,7 @@ pub fn grammar_types_read(
 			},
 			Item::Impl { trait_name, target, .. } => {
 				if trait_name != null {
-					let named: winnow_grammar::Symbol = trait_name ?? target.name
+					let named: parsing::Symbol = trait_name ?? target.name
 					package.impls.insert(f"{words.resolve(named)} for {words.resolve(target.name)}")
 				}
 			},
@@ -463,9 +464,9 @@ pub fn grammar_types_read(
 /// `read[T]` of a file, or a package, read after its own.
 pub fn grammar_types_forwards(
 	items: ref Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut package: GrammarTypesPackage,
 ) -> bool {
 	if package.rules.len() == 0 && package.forwards.len() == 0 {
@@ -506,7 +507,7 @@ pub fn grammar_types_forwards(
 fn grammar_types_mentions(
 	ty: ref Type,
 	own: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if own.contains(words.resolve(ty.name)) {
 		return true
@@ -520,7 +521,7 @@ fn grammar_types_mentions(
 fn grammar_types_hands_on(
 	item: ref Item,
 	package: ref GrammarTypesPackage,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match item {
 		Item::Fn { name, receiver, generics, .. } => {
@@ -574,11 +575,11 @@ fn grammar_types_function_name(owner: String, name: String) -> String {
 pub fn grammar_types_functions(
 	items: ref Vec[Spanned[Item]],
 	owner: String,
-	shared: ref winnow_grammar::InternerContext,
-	words: ref winnow_grammar::InternerContext,
+	shared: ref parsing::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	share: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
+	share: fn(ref String) -> parsing::Symbol sync,
 	mut package: GrammarTypesPackage,
 ) -> GrammarTypesExpanded {
 	let plain: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -588,7 +589,7 @@ pub fn grammar_types_functions(
 		match item.node {
 			Item::Fn { name, .. } => {
 				if name != null {
-					let named: winnow_grammar::Symbol = name ?? continue
+					let named: parsing::Symbol = name ?? continue
 					declared.insert(f"{words.resolve(named)}", out.len() as i64)
 				}
 			},
@@ -659,10 +660,10 @@ pub fn grammar_types_functions(
 /// A function that hands its types on made the copy `named` for `types`.
 fn grammar_types_function(
 	item: Item,
-	named: winnow_grammar::Symbol,
+	named: parsing::Symbol,
 	types: ref Vec[Type],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
 ) -> Item {
 	match item {
@@ -717,9 +718,9 @@ fn grammar_types_ask_shared(
 	call: ref GrammarTypesCall,
 	file: i64,
 	id: u32,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
-	share: fn(ref String) -> winnow_grammar::Symbol sync,
+	share: fn(ref String) -> parsing::Symbol sync,
 ) {
 	let owner = f"{words.resolve(call.owner)}"
 	let rule = f"{words.resolve(call.rule)}"
@@ -754,10 +755,10 @@ pub fn grammar_types_call(
 	mut items: Vec[Spanned[Item]],
 	file: i64,
 	spans: ref collections::BTreeMap[u32, Span],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-	share: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
+	share: fn(ref String) -> parsing::Symbol sync,
 	mut package: GrammarTypesPackage,
 ) -> GrammarTypesRefusal? {
 	if package.rules.len() == 0 && package.forwards.len() == 0 {
@@ -918,9 +919,9 @@ pub fn grammar_types_copied_beside(
 /// taken into the package. Whether the file named one.
 pub fn grammar_types_take(
 	mut items: Vec[Spanned[Item]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut package: GrammarTypesPackage,
 ) -> bool {
 	if package.copied.len() == 0 {
@@ -942,8 +943,8 @@ pub fn grammar_types_take(
 /// The name of a function that exists only as copies made the package's own.
 fn grammar_types_take_named(
 	mut expr: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	match expr {
@@ -1022,9 +1023,9 @@ pub fn grammar_types_asked_of_package(
 pub fn grammar_types_copy(
 	items: Vec[Spanned[Item]],
 	package: ref GrammarTypesPackage,
-	shared: ref winnow_grammar::InternerContext,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	shared: ref parsing::InternerContext,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> GrammarTypesExpanded {
 	let mut wanted = false
 	for item in items {
@@ -1110,8 +1111,8 @@ pub fn grammar_types_copy(
 pub fn grammar_types_asked_words(
 	items: ref Vec[Spanned[Item]],
 	package: ref GrammarTypesPackage,
-	shared: ref winnow_grammar::InternerContext,
-	words: ref winnow_grammar::InternerContext,
+	shared: ref parsing::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	let mut owned: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut functions: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1215,7 +1216,7 @@ fn grammar_types_has_members(pattern: ref Spanned[Pattern]) -> bool {
 
 /// A call of a rule with types, as the program writes it: `Value[f64?]`.
 fn grammar_types_called(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rule: String,
 	types: ref Vec[Type],
 ) -> String {
@@ -1229,8 +1230,8 @@ fn grammar_types_called(
 fn grammar_types_def(
 	def: ref GrammarDef,
 	calls: ref Vec[GrammarTypesCall],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
 ) -> GrammarDef {
 	let mut generic: collections::BTreeMap[String, GrammarRule] = collections::BTreeMap()
@@ -1320,7 +1321,7 @@ fn grammar_types_def(
 /// without the rules only those reach.
 fn grammar_types_offered_only(
 	def: ref GrammarDef,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> GrammarDef {
 	let kept = def.rules.iter().filter(fn(r) {
 		!r.is_entry || r.generics.len() > 0
@@ -1337,7 +1338,7 @@ fn grammar_types_offered_only(
 fn grammar_types_pruned(
 	before: ref Vec[GrammarRule],
 	after: Vec[GrammarRule],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[GrammarRule] {
 	let mut left: collections::BTreeSet[String] = collections::BTreeSet()
 	for rule in after {
@@ -1371,7 +1372,7 @@ fn grammar_types_pruned(
 fn grammar_types_reached(
 	rules: ref Vec[GrammarRule],
 	seeds: Vec[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut calls: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for rule in rules {
@@ -1400,7 +1401,7 @@ fn grammar_types_reached(
 /// Every name a pattern may call a rule by, a rule handed on as a value too.
 fn grammar_types_calls_in(
 	pattern: ref Pattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match pattern {
@@ -1458,7 +1459,7 @@ fn grammar_types_calls_in(
 /// The names among a rule's arguments.
 fn grammar_types_values_in(
 	args: ref Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	for arg in args {
@@ -1478,7 +1479,7 @@ fn grammar_types_values_in(
 fn grammar_types_bounds(
 	parameter: ref GenericParam,
 	given: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut work: GrammarTypesWork,
 ) {
 	let actual = grammar_types_spelled(words, given)
@@ -1551,7 +1552,7 @@ fn grammar_types_refuse(
 fn grammar_types_kind(
 	ty: ref Type,
 	shapes: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	if ty.is_nullable {
 		return "Maybe"
@@ -1590,11 +1591,11 @@ fn grammar_types_parts(ty: ref Type, kind: String) -> Vec[Type] {
 fn grammar_types_rule(
 	rule: ref GrammarRule,
 	bound: ref collections::BTreeMap[String, Type],
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	generic: ref collections::BTreeMap[String, GrammarRule],
-	owner: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	owner: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
 ) -> GrammarRule {
 	let mut copy = rule.clone()
@@ -1634,7 +1635,7 @@ fn grammar_types_rule(
 	let again = node_numbers_alts_again(alts)
 	copy.alts = again.alts
 	work.again.extend(again.pairs)
-	let mut unread: Vec[winnow_grammar::Symbol] = []
+	let mut unread: Vec[parsing::Symbol] = []
 	for name in rule.args.iter().map(fn(a) { a.name.clone() }).chain(rule.config.iter().map(fn(c) {
 		c.name.clone()
 	})) {
@@ -1651,7 +1652,7 @@ fn grammar_types_rule(
 /// does not follow (a `dsl` block, `asm`, a task's options) counts as
 /// reading it: a value called unread is written under another name
 /// (`emit_value_name`), where a read of it would name nothing.
-fn grammar_types_alts_read(alts: ref Vec[GrammarAlt], name: winnow_grammar::Symbol) -> bool {
+fn grammar_types_alts_read(alts: ref Vec[GrammarAlt], name: parsing::Symbol) -> bool {
 	return alts.iter().any(fn(alt) {
 		grammar_types_pattern_reads(alt.pattern.node, name) || match alt.action {
 			action => visited_in_block(action).iter().any(fn(e) { grammar_types_reads(e, name) }),
@@ -1660,7 +1661,7 @@ fn grammar_types_alts_read(alts: ref Vec[GrammarAlt], name: winnow_grammar::Symb
 	})
 }
 
-fn grammar_types_pattern_reads(pattern: ref Pattern, name: winnow_grammar::Symbol) -> bool {
+fn grammar_types_pattern_reads(pattern: ref Pattern, name: parsing::Symbol) -> bool {
 	return match pattern {
 		Pattern::Seq(parts) => parts.iter().any(fn(p) {
 			grammar_types_pattern_reads(p.node, name)
@@ -1709,24 +1710,24 @@ fn grammar_types_pattern_reads(pattern: ref Pattern, name: winnow_grammar::Symbo
 	}
 }
 
-fn grammar_types_options_read(options: ref Vec[ConfigArg], name: winnow_grammar::Symbol) -> bool {
+fn grammar_types_options_read(options: ref Vec[ConfigArg], name: parsing::Symbol) -> bool {
 	return options.iter().any(fn(o) { grammar_types_expr_reads(o.value, name) })
 }
 
-fn grammar_types_maybe_reads(expr: ref Expr?, name: winnow_grammar::Symbol) -> bool {
+fn grammar_types_maybe_reads(expr: ref Expr?, name: parsing::Symbol) -> bool {
 	return match expr {
 		e => grammar_types_expr_reads(e, name),
 		null => false,
 	}
 }
 
-fn grammar_types_expr_reads(expr: ref Expr, name: winnow_grammar::Symbol) -> bool {
+fn grammar_types_expr_reads(expr: ref Expr, name: parsing::Symbol) -> bool {
 	return visited_in_expr(expr).iter().any(fn(e) { grammar_types_reads(e, name) })
 }
 
 /// Whether one expression of `visited_in_expr`'s list names `name` itself,
 /// or holds what that walk passes by.
-fn grammar_types_reads(expr: ref Expr, name: winnow_grammar::Symbol) -> bool {
+fn grammar_types_reads(expr: ref Expr, name: parsing::Symbol) -> bool {
 	return match expr {
 		Expr::Variable(v, _) => v == name,
 		Expr::StructLit { fields, .. } => fields.iter().any(fn(f) {
@@ -1758,7 +1759,7 @@ fn grammar_types_reads(expr: ref Expr, name: winnow_grammar::Symbol) -> bool {
 /// `.clone()` that another copy may need (`NK1350`, #4671).
 fn grammar_types_held(
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	work: ref GrammarTypesWork,
 ) -> Vec[Type] {
 	let mut held: Vec[Type] = []
@@ -1790,9 +1791,9 @@ fn grammar_types_alts(
 	bound: ref collections::BTreeMap[String, Type],
 	rule: String,
 	generic: ref collections::BTreeMap[String, GrammarRule],
-	owner: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	owner: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
 ) -> Vec[GrammarAlt] {
 	let mut out: Vec[GrammarAlt] = []
@@ -1847,9 +1848,9 @@ fn grammar_types_choose(
 	bound: ref collections::BTreeMap[String, Type],
 	rule: String,
 	generic: ref collections::BTreeMap[String, GrammarRule],
-	owner: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	owner: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
 ) -> Vec[GrammarAlt] {
 	let none: Vec[GrammarAlt] = []
@@ -1948,7 +1949,7 @@ fn grammar_types_choose(
 /// The reason of an arm that is `refuse("why")` alone; `null` for any other.
 fn grammar_types_refused_why(
 	alts: ref Vec[GrammarAlt],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String? {
 	if alts.len() != 1 || alts[0].action != null {
 		return null
@@ -1974,8 +1975,8 @@ fn grammar_types_refused_why(
 fn grammar_types_put_expr(
 	expr: ref Expr,
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Expr {
 	if bound.len() == 0 {
 		return expr.clone()
@@ -1989,8 +1990,8 @@ fn grammar_types_put_expr(
 fn grammar_types_put_exprs(
 	exprs: ref Vec[Expr],
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Vec[Expr] {
 	let mut out: Vec[Expr] = []
 	for expr in exprs {
@@ -2003,8 +2004,8 @@ fn grammar_types_put_exprs(
 fn grammar_types_put_options(
 	options: ref Vec[ConfigArg],
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Vec[ConfigArg] {
 	let mut out: Vec[ConfigArg] = []
 	for one in options {
@@ -2018,7 +2019,7 @@ fn grammar_types_put_options(
 
 /// The rule a `members[S]` names by `Value[_]`, `null:` or `unknown:`: the
 /// name of the reference or the call the parser made of it.
-pub fn members_rule_name(pattern: ref Pattern) -> winnow_grammar::Symbol? {
+pub fn members_rule_name(pattern: ref Pattern) -> parsing::Symbol? {
 	return match pattern {
 		Pattern::Ref { name, .. } => name,
 		Pattern::Call { name, .. } => name,
@@ -2030,7 +2031,7 @@ pub fn members_rule_name(pattern: ref Pattern) -> winnow_grammar::Symbol? {
 /// the values it is called with.
 pub fn members_value_as(
 	value: ref Spanned[Pattern],
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 ) -> Spanned[Pattern] {
 	let mut copy = value.clone()
 	match value.node {
@@ -2054,12 +2055,12 @@ pub fn members_value_as(
 /// that takes types is only met in its copies.
 fn grammar_types_members(
 	built: ref Type,
-	value: winnow_grammar::Symbol,
+	value: parsing::Symbol,
 	span: ref Span,
 	generic: ref collections::BTreeMap[String, GrammarRule],
-	owner: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	owner: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
 ) -> Vec[GrammarMember] {
 	let mut out: Vec[GrammarMember] = []
@@ -2109,7 +2110,7 @@ fn grammar_types_members(
 fn grammar_types_put(
 	ty: ref Type,
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Type {
 	if ty.generics.len() == 0 && !ty.is_tuple {
 		let given: Type? = bound.get(words.resolve(ty.name))?.clone()
@@ -2132,9 +2133,9 @@ fn grammar_types_patterns(
 	parts: ref Vec[Spanned[Pattern]],
 	bound: ref collections::BTreeMap[String, Type],
 	generic: ref collections::BTreeMap[String, GrammarRule],
-	owner: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	owner: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
 ) -> Vec[Spanned[Pattern]] {
 	let mut out: Vec[Spanned[Pattern]] = []
@@ -2148,15 +2149,15 @@ fn grammar_types_patterns(
 /// in: a rule that takes types is its copy's name, which is queued, and no
 /// types; any other is as written.
 fn grammar_types_handed(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	generics: ref Vec[Type],
 	bound: ref collections::BTreeMap[String, Type],
 	generic: ref collections::BTreeMap[String, GrammarRule],
-	owner: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	owner: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
-) -> (winnow_grammar::Symbol, Vec[Type]) {
+) -> (parsing::Symbol, Vec[Type]) {
 	let mut types: Vec[Type] = []
 	for ty in generics {
 		types.push(grammar_types_put(ty, bound, words))
@@ -2182,9 +2183,9 @@ fn grammar_types_pattern(
 	pattern: ref Spanned[Pattern],
 	bound: ref collections::BTreeMap[String, Type],
 	generic: ref collections::BTreeMap[String, GrammarRule],
-	owner: winnow_grammar::Symbol,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	owner: parsing::Symbol,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut work: GrammarTypesWork,
 ) -> Spanned[Pattern] {
 	let mut copy = pattern.clone()
@@ -2405,8 +2406,8 @@ pub struct GrammarTypesAsked {
 fn grammar_types_asked(
 	expr: ref Expr,
 	walk: ref GrammarTypesWalk,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> GrammarTypesAsked? {
 	match expr {
 		Expr::Call { func, .. } => match func {
@@ -2456,8 +2457,8 @@ fn grammar_types_asked_function(
 	named: String,
 	index: ref Expr,
 	walk: ref GrammarTypesWalk,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> GrammarTypesAsked? {
 	let of = unaliased_in(walk.aliases, named)
 	let (package, name) = grammar_types_forward_of(of, walk.forwards, walk.hidden) ?? return null
@@ -2495,11 +2496,11 @@ fn grammar_types_asked_function(
 /// The call of `segments` with the brackets `index`, where `segments` names
 /// a rule of `generic`.
 fn grammar_types_asked_of(
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 	index: ref Expr,
 	walk: ref GrammarTypesWalk,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> GrammarTypesAsked? {
 	if segments.len() != 2 && segments.len() != 3 {
 		return null
@@ -2560,8 +2561,8 @@ struct GrammarTypesBracket {
 /// The parts of the brackets `index` (`[i64]`, `[K, V]`) read as types.
 fn grammar_types_bracket(
 	index: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> GrammarTypesBracket {
 	let mut out = GrammarTypesBracket { types: [], value: null }
 	match index {
@@ -2582,8 +2583,8 @@ fn grammar_types_bracket(
 /// One part of the brackets: its type kept, or the part named as a value.
 fn grammar_types_bracket_part(
 	part: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut out: GrammarTypesBracket,
 ) -> bool {
 	match grammar_types_written(part, words, intern) {
@@ -2602,8 +2603,8 @@ fn grammar_types_bracket_part(
 /// `i64`, `json::Value`, `Vec[i64]`; nothing for a value.
 fn grammar_types_written(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Type? {
 	match expr {
 		Expr::Variable(name, _) => return grammar_types_named(name, []),
@@ -2628,7 +2629,7 @@ fn grammar_types_written(
 }
 
 /// A plain type of the name `name` and the type arguments `generics`.
-fn grammar_types_named(name: winnow_grammar::Symbol, generics: Vec[Type]) -> Type {
+fn grammar_types_named(name: parsing::Symbol, generics: Vec[Type]) -> Type {
 	return Type {
 		name: name,
 		generics: generics,
@@ -2674,10 +2675,10 @@ fn grammar_types_untyped_refused(callee: String, span: ref Span) -> GrammarTypes
 /// **The type a rule's type parameter `name` stands for in a copy**, where
 /// it is put as a value's head (`T::kind`, `T::from(…)`): a plain type only.
 fn grammar_types_plain(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
-) -> winnow_grammar::Symbol? {
+	words: ref parsing::InternerContext,
+) -> parsing::Symbol? {
 	let ty = bound.get(words.resolve(name)) ?? return null
 	if ty.generics.len() == 0 && !ty.is_nullable && !ty.is_tuple {
 		return ty.name
@@ -2692,8 +2693,8 @@ fn grammar_types_plain(
 fn grammar_types_put_block(
 	block: ref Block,
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Block {
 	let mut copy = block.clone()
 	let mut walk = grammar_types_putting(bound)
@@ -2779,8 +2780,8 @@ fn grammar_types_putting(bound: ref collections::BTreeMap[String, Type]) -> Gram
 /// The blocks of an item: a function's, a test's, a bench's, each method's.
 fn grammar_types_walk_item(
 	mut item: Item,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	match item {
@@ -2806,8 +2807,8 @@ fn grammar_types_walk_item(
 
 fn grammar_types_walk_alts(
 	mut alts: Vec[GrammarAlt],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	for mut alt in alts {
@@ -2819,8 +2820,8 @@ fn grammar_types_walk_alts(
 /// The guards, the folds and the actions inside a pattern.
 fn grammar_types_walk_pattern(
 	mut pattern: Pattern,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	match pattern {
@@ -2855,8 +2856,8 @@ fn grammar_types_walk_pattern(
 
 fn grammar_types_walk_block(
 	mut block: Block,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	for mut stmt in block.stmts {
@@ -2867,8 +2868,8 @@ fn grammar_types_walk_block(
 
 fn grammar_types_walk_stmt(
 	mut stmt: Stmt,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	match stmt {
@@ -2896,8 +2897,8 @@ fn grammar_types_walk_stmt(
 
 fn grammar_types_walk_maybe(
 	mut expr: Expr?,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	if expr != null {
@@ -2907,8 +2908,8 @@ fn grammar_types_walk_maybe(
 
 fn grammar_types_walk_else(
 	mut block: Block?,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	if block != null {
@@ -2918,8 +2919,8 @@ fn grammar_types_walk_else(
 
 fn grammar_types_walk_all(
 	mut all: Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	for mut each in all {
@@ -2929,8 +2930,8 @@ fn grammar_types_walk_all(
 
 fn grammar_types_walk_config(
 	mut config: Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	for mut option in config {
@@ -2940,8 +2941,8 @@ fn grammar_types_walk_config(
 
 fn grammar_types_walk_fields(
 	mut fields: Vec[FieldInit],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	for mut field in fields {
@@ -2951,8 +2952,8 @@ fn grammar_types_walk_fields(
 
 fn grammar_types_walk_expr(
 	mut expr: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	match expr {
@@ -3063,7 +3064,7 @@ fn grammar_types_walk_expr(
 /// A statement's written type with the copy's types put in.
 fn grammar_types_visit_stmt(
 	mut stmt: Stmt,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walk: ref GrammarTypesWalk,
 ) {
 	if !walk.putting {
@@ -3079,7 +3080,7 @@ fn grammar_types_visit_stmt(
 fn grammar_types_put_written(
 	mut ty: Type?,
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if ty != null {
 		ty = grammar_types_put(ty, bound, words)
@@ -3090,7 +3091,7 @@ fn grammar_types_put_written(
 /// (ADR-generic-enums-v1 D9).
 fn grammar_types_put_in_pattern(
 	mut pattern: MatchPattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walk: ref GrammarTypesWalk,
 ) {
 	match pattern {
@@ -3123,7 +3124,7 @@ fn grammar_types_put_in_pattern(
 
 fn grammar_types_put_in_arguments(
 	mut args: PatternArguments?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	walk: ref GrammarTypesWalk,
 ) {
 	let written: PatternArguments = args?.clone() ?? return
@@ -3139,8 +3140,8 @@ fn grammar_types_put_in_arguments(
 /// call's brackets, and a parameter standing as a name or as a path's head.
 fn grammar_types_put_in(
 	mut expr: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	walk: ref GrammarTypesWalk,
 ) {
 	match expr {
@@ -3196,7 +3197,7 @@ fn grammar_types_put_in(
 fn grammar_types_put_bracket(
 	index: Expr,
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Expr {
 	match index {
 		Expr::Variable(name, id) => {
@@ -3223,8 +3224,8 @@ fn grammar_types_constructor(
 	func: ref Expr,
 	given: i64,
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Expr? {
 	if given != 0 {
 		return null
@@ -3235,7 +3236,7 @@ fn grammar_types_constructor(
 	}
 	let ty: Type = bound.get(f"$new {words.resolve(name)}")?.clone() ?? return null
 	let written = f"{words.resolve(ty.name)}"
-	let mut segments: Vec[winnow_grammar::Symbol] = []
+	let mut segments: Vec[parsing::Symbol] = []
 	for part in written.split("::") {
 		segments.push(intern(part))
 	}
@@ -3250,8 +3251,8 @@ fn grammar_types_constructor(
 fn grammar_types_head(
 	expr: ref Expr,
 	bound: ref collections::BTreeMap[String, Type],
-	words: ref winnow_grammar::InternerContext,
-) -> winnow_grammar::Symbol? {
+	words: ref parsing::InternerContext,
+) -> parsing::Symbol? {
 	return match expr {
 		Expr::Variable(name, _) => grammar_types_plain(name, bound, words),
 		Expr::Path(segments, _) => if segments.len() > 0 {
@@ -3268,8 +3269,8 @@ fn grammar_types_head(
 /// refusal, unless there is one.
 fn grammar_types_ask(
 	mut expr: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 	mut walk: GrammarTypesWalk,
 ) {
 	let call_id = id_of(expr)

@@ -19,6 +19,7 @@
 // (`PartsEntry`). Both start as "everything" and only lose.
 
 use std::collections
+use std::parsing
 
 /// What a call hands on of the parameter `of` that keeps names: all it held
 /// at the entry, and with `added` a name it did not, by the parts each way
@@ -153,7 +154,7 @@ fn seen_parameter(
 	param: i64,
 	ty: ref Type,
 	own: ref Ledger,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let name = words.resolve(ty.name)
 	if ty.is_nullable || own.types.contains_key(name) || !seen_keeps_names(name) {
@@ -199,7 +200,7 @@ fn seen_named(
 	walk: ref PartsWalk,
 	expr: ref Expr,
 	env: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64 {
 	return match expr {
 		Expr::Variable(name, _) => seen_slot(walk, env.get(words.resolve(name)) ?? return -1),
@@ -222,7 +223,7 @@ fn seen_path(
 	walk: ref PartsWalk,
 	expr: ref Expr,
 	env: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	around: ref PartsAround,
 ) -> PartsAbsent? {
 	return match expr {
@@ -461,7 +462,7 @@ fn seen_when(
 	quiet: bool,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -570,7 +571,7 @@ fn seen_callee(
 	walk: ref PartsWalk,
 	expr: ref Expr,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -627,7 +628,7 @@ fn seen_answered(
 	quiet: bool,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -648,7 +649,7 @@ fn seen_told(
 	call: ref Expr,
 	told: ref PartsFacts,
 	env: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	around: ref PartsAround,
 ) -> Vec[PartsBound] {
 	let mut out: Vec[PartsBound] = []
@@ -691,7 +692,7 @@ fn seen_value(
 	there: bool,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -797,7 +798,7 @@ fn seen_bind(mut walk: PartsWalk, slot: i64, found: ref Vec[PartsBound], made: b
 fn seen_made(
 	expr: ref Expr,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -926,7 +927,7 @@ fn seen_tells(
 	quiet: bool,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1086,11 +1087,11 @@ fn seen_entry(entry: ref PartsEntry, handed: ref Vec[RecHanded], count: i64) -> 
 /// `for s in seen { if s == name { return … } }`. Behind it, it is not.
 fn seen_searched(
 	mut walk: PartsWalk,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	iter: ref Expr,
 	body: ref Block,
 	env: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	around: ref PartsAround,
 ) {
 	if walk.seen.is_empty() || bindings.len() != 1 || body.stmts.len() != 1 {
@@ -1137,7 +1138,7 @@ fn seen_searched(
 fn seen_is_name(
 	expr: ref Expr,
 	wanted: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name) == wanted,
@@ -1152,7 +1153,7 @@ fn seen_handed(
 	args: ref Vec[ref Expr],
 	mut handed: Vec[RecHanded],
 	env: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	around: ref PartsAround,
 ) {
 	if walk.seen.is_empty() || walk.later > 0 {
@@ -1190,7 +1191,7 @@ fn seen_touched(
 	but: i64,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1222,7 +1223,7 @@ fn seen_call(
 	handed: ref Vec[RecHanded],
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1279,7 +1280,7 @@ fn seen_put(
 	args: ref Vec[ref Expr],
 	handed: ref Vec[RecHanded],
 	env: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	around: ref PartsAround,
 ) {
 	let given = args.get(1) ?? return
@@ -1316,7 +1317,7 @@ fn seen_assign(
 	target: ref Expr,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	facts: ref CheckFacts,
 	own: ref Ledger,
 	library: ref Ledger,

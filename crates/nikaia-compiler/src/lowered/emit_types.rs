@@ -8,7 +8,7 @@ pub(crate) fn emit_base(name: &str) -> String {
 }
 
 #[inline(always)]
-pub(crate) fn emit_segments(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> Vec<String> {
+pub(crate) fn emit_segments(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     out.reserve(path.iter().size_hint().0); for symbol in path.iter() {
         let symbol = *symbol;
@@ -71,14 +71,14 @@ impl EmitState {
         if self.is_boxed(owner, member) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lowered] 26 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::block::Boxed<{}>", __nikaia_f0); }
         lowered
     }
-    pub(crate) fn boxed_part(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], at: i64) -> bool {
+    pub(crate) fn boxed_part(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], at: i64) -> bool {
         if path.len() < 2 { return false; }
         let names = emit_segments(world, path);
         let owner = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) };
         let variant = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) };
         self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(owner, &boxed_member(variant, at, ""))
     }
-    pub(crate) fn boxed_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], field: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn boxed_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], field: parsing::Symbol) -> bool {
         if path.len() < 2 { return false; }
         let names = emit_segments(world, path);
         let owner = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) };
@@ -94,7 +94,7 @@ impl EmitState {
         }
     }
     #[inline(always)]
-    pub(crate) fn looks_inside_parts(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], parts: &[MatchPattern]) -> bool {
+    pub(crate) fn looks_inside_parts(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], parts: &[MatchPattern]) -> bool {
         for at in 0..parts.len() as i64 {
             if self.boxed_part(world, path, at) && !binds_a_part(unsafe { nikaia_std::proven::read(&parts, (at) as usize) }) { return true; }
             if self.looks_inside_a_box(world, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }) { return true; }
@@ -102,7 +102,7 @@ impl EmitState {
         false
     }
     #[inline(always)]
-    pub(crate) fn looks_inside_fields(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], fields: &[PatternField]) -> bool {
+    pub(crate) fn looks_inside_fields(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], fields: &[PatternField]) -> bool {
         for field in fields.iter() {
             if self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) { return true; }
             if self.looks_inside_a_box(world, &field.pat) { return true; }
@@ -114,7 +114,7 @@ impl EmitState {
         for alternative in alternatives.iter() { if self.looks_inside_a_box(world, alternative) { return true; } }
         false
     }
-    pub fn borrows(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> bool {
+    pub fn borrows(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> bool {
         let text = world.words.resolve(name);
         self.borrowing.contains(nikaia_std::index::as_text(&text)) || self.tethered.contains(nikaia_std::index::as_text(&text))
     }
@@ -205,7 +205,7 @@ impl EmitState {
         String::from("core::ffi::c_void")
     }
     pub(crate) fn writes_a_run(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { ty.is_slice || ty.is_view && world.words.resolve(ty.name) == "Array" && ty.generics.len() == 1 }
-    pub(crate) fn called_name<'r>(&self, words: &'r winnow_grammar::InternerContext, func: &Expr) -> &'r str {
+    pub(crate) fn called_name<'r>(&self, words: &'r parsing::InternerContext, func: &Expr) -> &'r str {
         match func {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -215,7 +215,7 @@ impl EmitState {
         }
         ""
     }
-    pub fn derives(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> String {
+    pub fn derives(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> String {
         let text = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
         let mut parts: Vec<&'static str> = vec!["Debug"];
         if !self.facts.uncloned.contains(nikaia_std::index::as_text(&text)) { parts.push("Clone"); }

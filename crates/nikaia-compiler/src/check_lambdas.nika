@@ -6,12 +6,13 @@
 // away from the code after it.
 
 use std::collections
+use std::parsing
 
 /// **The names a lambda reads from outside it**, once each (#4970): not its
 /// parameters, nor a read of a name something inside it binds first.
 fn lambda_names(
 	world: ref CheckWorld,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 	body: ref Block,
 ) -> collections::BTreeSet[String] sync {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
@@ -30,9 +31,9 @@ fn task_body_names(world: ref CheckWorld, body: ref Expr) -> collections::BTreeS
 
 /// The names in `own`, and `names` too.
 fn bound_too(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Vec[String],
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 ) -> Vec[String] sync {
 	let mut out = own.clone()
 	for name in names {
@@ -50,7 +51,7 @@ fn outside_name(name: String, own: ref Vec[String], mut out: collections::BTreeS
 /// The names `block` reads that neither `own` nor a `let` before the read
 /// binds. `raw` counts the words of a `dsl` or `asm` text.
 fn outside_in_block(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	raw: bool,
 	own: ref Vec[String],
@@ -99,7 +100,7 @@ fn outside_in_block(
 }
 
 fn outside_in_maybe(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr?,
 	raw: bool,
 	own: ref Vec[String],
@@ -111,7 +112,7 @@ fn outside_in_maybe(
 /// The names `expr` reads that `own` does not hold. A method, a type and the
 /// module of a path are no variables.
 fn outside_in_expr(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	raw: bool,
 	own: ref Vec[String],
@@ -200,7 +201,7 @@ fn outside_in_expr(
 
 /// A field that stands alone (`Kept { v }`) reads the variable of its name.
 fn outside_in_labels(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	fields: ref Vec[FieldInit],
 	own: ref Vec[String],
 	mut out: collections::BTreeSet[String],
@@ -213,7 +214,7 @@ fn outside_in_labels(
 }
 
 fn outside_in_raw(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	expr: ref Expr,
 	raw: bool,
 	own: ref Vec[String],
@@ -232,7 +233,7 @@ fn outside_in_raw(
 /// The names a lambda's own parameters are.
 fn lambda_own(
 	world: ref CheckWorld,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 ) -> collections::BTreeSet[String] sync {
 	let mut own: collections::BTreeSet[String] = collections::BTreeSet()
 	for p in params {
@@ -367,7 +368,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		value: ref Expr,
-		params: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
 		body: ref Block,
 	) sync {
 		let own = lambda_own(world, params)
@@ -391,7 +392,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		id: i64,
-		params: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
 		body: ref Block,
 	) sync {
 		let own = lambda_own(world, params)
@@ -420,7 +421,7 @@ impl CheckState {
 	fn a_lambda_a_step_moves(
 		ref self,
 		world: ref CheckWorld,
-		params: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
 		body: ref Block,
 	) -> Vec[String]? sync {
 		let own = lambda_own(world, params)
@@ -524,7 +525,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		value: ref Expr,
-		params: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
 		body: ref Block,
 		pauses: bool,
 		who: String,
@@ -766,7 +767,7 @@ impl CheckState {
 	fn state_of_a_child(
 		ref mut self,
 		world: ref CheckWorld,
-		params: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
 		block: ref Block,
 		span: ref Span,
 	) sync {
@@ -802,7 +803,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		code: ref Ty,
-		params: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
 		body: ref Block,
 		tail: ref Ty,
 		span: ref Span,
@@ -1231,7 +1232,7 @@ impl CheckState {
 	fn a_made_walk(
 		ref mut self,
 		world: ref CheckWorld,
-		bindings: ref Vec[winnow_grammar::Symbol],
+		bindings: ref Vec[parsing::Symbol],
 		iter: ref Expr,
 	) sync {
 		if self.flow.lambda_frames.is_empty() {
@@ -1374,7 +1375,7 @@ fn made_parts(expr: ref Expr) -> Vec[ref Expr] sync {
 fn made_rooted_at(
 	world: ref CheckWorld,
 	value: ref Expr,
-	params: ref Vec[winnow_grammar::Symbol],
+	params: ref Vec[parsing::Symbol],
 ) -> bool sync {
 	return match value {
 		Expr::Variable(name, _) => params.contains(name),

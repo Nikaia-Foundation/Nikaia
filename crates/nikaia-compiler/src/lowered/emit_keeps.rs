@@ -278,7 +278,7 @@ impl EmitState {
         for inner in ty.generics.iter() { if self.names_borrowing(world, inner) { return true; } }
         false
     }
-    pub(crate) fn held_field_carries_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, keeper: &Expr, field: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn held_field_carries_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, keeper: &Expr, field: parsing::Symbol) -> bool {
         match keeper {
             Expr::Variable(held, _) => {
                 let held = *held;

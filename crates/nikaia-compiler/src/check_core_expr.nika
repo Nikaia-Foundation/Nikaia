@@ -11,6 +11,7 @@
 // One function per arm, so a deep expression's frames stay small.
 
 use std::collections
+use std::parsing
 
 /// The escapes a literal may write (`build_time::ESCAPES`).
 comptime CHECK_CORE_EXPR_ESCAPES: ref String = "\\n \\r \\t \\0 \\\\ \\' \\\" \\xNN \\u{…}"
@@ -1233,7 +1234,7 @@ fn check_core_expr_another_part(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	base: ref Expr,
-	field: winnow_grammar::Symbol,
+	field: parsing::Symbol,
 ) -> (i64, (String, Span)) sync {
 	let none = (-1, (String(), Span { start: 0, end: 0 }))
 	let name: String = match base {
@@ -1301,7 +1302,7 @@ fn check_core_expr_variable[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	expr: ref Expr,
-	symbol: winnow_grammar::Symbol,
+	symbol: parsing::Symbol,
 	span: ref Span,
 ) -> Ty sync {
 	let name = world.words.resolve(symbol).clone()
@@ -1487,7 +1488,7 @@ fn check_core_expr_path(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	expr: ref Expr,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 	span: ref Span,
 ) -> Ty sync {
 	let mut names: Vec[String] = []
@@ -1802,10 +1803,10 @@ fn check_core_expr_dsl[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	expr: ref Expr,
-	target: winnow_grammar::Symbol,
-	package: winnow_grammar::Symbol?,
-	entry: winnow_grammar::Symbol?,
-	context: winnow_grammar::Symbol?,
+	target: parsing::Symbol,
+	package: parsing::Symbol?,
+	entry: parsing::Symbol?,
+	context: parsing::Symbol?,
 	content: String,
 	span: ref Span,
 ) -> Ty sync {

@@ -620,7 +620,7 @@ pub(crate) fn check_core_stmt_an_arm_part_viewed(state: &mut CheckState, id: i64
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_a_mut_view_of_a_struct_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], value: &Expr, found: &Ty) -> bool {
+pub(crate) fn check_core_stmt_a_mut_view_of_a_struct_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], shape: &[i64], value: &Expr, found: &Ty) -> bool {
     if names.len() != 1 || !shape.is_empty() { return false; }
     if !check_core_stmt_a_lent_struct(state, found) && !check_core_stmt_a_viewed_held_value(state, world, found) { return false; }
     match value {
@@ -794,7 +794,7 @@ pub(crate) fn check_core_stmt_a_call(value: &Expr) -> bool { matches!(value, Exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_counted(words: &winnow_grammar::InternerContext, iter: &Expr) -> bool {
+pub(crate) fn check_core_stmt_counted(words: &parsing::InternerContext, iter: &Expr) -> bool {
     match iter {
         Expr::MethodCall { method, args, .. } => {
             let method = *method;
@@ -896,7 +896,7 @@ pub(crate) fn check_core_stmt_a_part_of_an_owned_parameter(state: &CheckState, w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_over_a_changing_part(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, ty: Option<&Type>, value: &Expr) -> i64 {
+pub(crate) fn check_core_stmt_over_a_changing_part(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], shape: &[i64], mutable: bool, ty: Option<&Type>, value: &Expr) -> i64 {
     if mutable || ty.is_some() || names.len() != 1 || !shape.is_empty() { return 0; }
     match value {
         Expr::Field { .. } => { },
@@ -1193,7 +1193,7 @@ pub(crate) fn check_core_stmt_number_lists(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_open_fields(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: &str, written: winnow_grammar::Symbol, fields: &[FieldInit], bound: &Ty, span: &Span) -> Vec<(String, i64, i64)> {
+pub(crate) fn check_core_stmt_open_fields(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: &str, written: parsing::Symbol, fields: &[FieldInit], bound: &Ty, span: &Span) -> Vec<(String, i64, i64)> {
     #[allow(unused_mut)] let mut opens: Vec<(String, i64, i64)> = vec![];
     let mut by_parameter: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut opens = opens;
     let args: Vec<Ty> = match bound {
@@ -1374,7 +1374,7 @@ pub(crate) fn check_core_stmt_bound_in_a_task(state: &mut CheckState, name: &str
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_lent_let(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], span: &Span) {
+pub(crate) fn check_core_stmt_lent_let(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], span: &Span) {
     state.facts.lent_lets.insert(span.start as i64);
     match check_core_turn_key(&state, span.start as i64) {
         Some(key) => { state.facts.turn_lent_lets.insert(key, true); },
@@ -1394,7 +1394,7 @@ pub(crate) fn check_core_stmt_not_yet_lent(state: &mut CheckState, start: i64) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_lent_names(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol]) {
+pub(crate) fn check_core_stmt_lent_names(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol]) {
     for n in names.iter() {
         let n = *n;
         let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(n)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
@@ -1846,7 +1846,7 @@ pub(crate) fn check_core_stmt_a_text_got_off_a_loan(state: &CheckState, world: &
     found.ty.is_a_view() || !nikaia_std::list::contains(&check_function_keeps(world, &key), &root)
 }
 
-pub(crate) fn check_core_stmt_ignores(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64]) -> bool { names.len() == 1 && shape.is_empty() && world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == "_" }
+pub(crate) fn check_core_stmt_ignores(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], shape: &[i64]) -> bool { names.len() == 1 && shape.is_empty() && world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == "_" }
 
 pub(crate) fn check_core_stmt_a_read_place(value: &Expr) -> bool { matches!(value, Expr::Variable(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. }) }
 
@@ -1937,7 +1937,7 @@ pub(crate) fn check_core_stmt_rooted_at_self(state: &CheckState, world: &CheckWo
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], deep: bool, ty: Option<&Type>, value: &Expr, span: &Span) -> Ty {
+pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, names: &[parsing::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], deep: bool, ty: Option<&Type>, value: &Expr, span: &Span) -> Ty {
     let by_use: Option<Ty> = match state.flow.let_lambda_use.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -2802,7 +2802,7 @@ pub(crate) fn check_core_stmt_a_cut(value: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_a_read_only_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, bound: winnow_grammar::Symbol, id: i64, span: &Span) {
+pub(crate) fn check_core_stmt_a_read_only_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, bound: parsing::Symbol, id: i64, span: &Span) {
     let name: String = nikaia_std::block::Text::from(world.words.resolve(bound).to_string());
     let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
     let cut = check_core_stmt_a_cut(value);
@@ -3078,7 +3078,7 @@ pub(crate) fn check_core_stmt_an_open_type(world: &CheckWorld<'_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_a_variant_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol], of: &str) -> bool {
+pub(crate) fn check_core_stmt_a_variant_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[parsing::Symbol], of: &str) -> bool {
     if segments.len() < 2 { return false; }
     let owner = match segments.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 2) })).copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
     world.words.resolve(owner) == of
@@ -3894,7 +3894,7 @@ pub(crate) fn check_core_stmt_a_whole_list_owned(state: &CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_a_name_handed_whole(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> bool {
+pub(crate) fn check_core_stmt_a_name_handed_whole(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[parsing::Symbol], body: &Block) -> bool {
     let mut kept: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
     for expr in visited_in_block(body) {
         match expr {
@@ -4097,7 +4097,7 @@ pub(crate) fn check_core_stmt_bound_as_walked(state: &CheckState, name: &str, bo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_the_later_read_named(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block, list: &str, later: &CheckLastWalk, from: i64) {
+pub(crate) fn check_core_stmt_the_later_read_named(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[parsing::Symbol], body: &Block, list: &str, later: &CheckLastWalk, from: i64) {
     let mut uses: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for expr in visited_in_block(body) {
         match expr {
@@ -4153,7 +4153,7 @@ pub(crate) fn check_core_stmt_walks_a_list(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_only_sums(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: winnow_grammar::Symbol, body: &Block, frame_at: i64) -> bool {
+pub(crate) fn check_core_stmt_only_sums(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: parsing::Symbol, body: &Block, frame_at: i64) -> bool {
     if body.stmts.len() != 1 { return false; }
     let element = world.words.resolve(binding);
     let item = match match state.scope.get::<usize>(nikaia_std::count::of(frame_at)) {
@@ -4351,7 +4351,7 @@ pub(crate) fn check_core_stmt_an_empty_list_walked(state: &CheckState, world: &C
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, armed: bool, span: &Span) -> Ty {
+pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bindings: &[parsing::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&parsing::Symbol>, armed: bool, span: &Span) -> Ty {
     state.the_caller_writes_no_reference(iter, span, "a `for` lends what it iterates");
     let collected = a_collect_of_a_chain(world, iter).is_some();
     if collected { state.stored_frames.push(CheckStoredCode::empty()); }
@@ -4835,7 +4835,7 @@ pub(crate) fn check_core_stmt_jump(state: &mut CheckState, word: &str, span: &Sp
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn check_core_stmt_a_stream_let(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, ty: Option<&Type>, value: &Expr, span: &Span) {
+pub(crate) fn check_core_stmt_a_stream_let(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], shape: &[i64], mutable: bool, ty: Option<&Type>, value: &Expr, span: &Span) {
     if names.len() != 1 || !shape.is_empty() || mutable || ty.is_some() || !grammar_a_stream_call(world, value) { return; }
     let fixed = match value {
         Expr::Call { args, config, .. } => {
@@ -4967,7 +4967,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_a_pending_task(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr) {
+pub(crate) fn check_core_stmt_a_pending_task(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], value: &Expr) {
     if names.len() != 1 { return; }
     match value {
         Expr::Async(inner, _, _, _, _) if state.flow.fallible_tasks.contains(&(id_of(value) as i64)) => {
@@ -4984,7 +4984,7 @@ pub(crate) fn check_core_stmt_a_pending_task(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_an_any_order_lock(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr) {
+pub(crate) fn check_core_stmt_an_any_order_lock(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], value: &Expr) {
     if names.len() != 1 { return; }
     let made = match value {
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
@@ -5377,7 +5377,7 @@ pub(crate) fn check_core_stmt_a_lambda(value: &Expr) -> bool { matches!(check_pe
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_types_written(params: &[winnow_grammar::Symbol], types: &[Option<Type>]) -> bool { !params.is_empty() && (types.len() as i64) == params.len() as i64 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |t| { t.is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) }
+pub(crate) fn check_core_stmt_types_written(params: &[parsing::Symbol], types: &[Option<Type>]) -> bool { !params.is_empty() && (types.len() as i64) == params.len() as i64 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |t| { t.is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -5774,7 +5774,7 @@ pub(crate) fn check_core_stmt_handed_in<H: CheckHost>(state: &CheckState, world:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_stmt_code_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: winnow_grammar::Symbol, field: &str) -> Option<Ty> {
+pub(crate) fn check_core_stmt_code_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: parsing::Symbol, field: &str) -> Option<Ty> {
     let owner: String = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(written)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0));
     let declared: Vec<FieldContract> = match state.fields_of(world, &owner) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for f in declared.iter() {
@@ -6999,7 +6999,7 @@ pub(crate) fn check_core_kept_text_method(method: &str) -> bool { method == "len
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_counted_view(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, name: &str) -> bool {
+pub(crate) fn check_core_counted_view(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: parsing::Symbol, name: &str) -> bool {
     if !check_core_a_plain_text(state, name) { return false; }
     match receiver {
         Expr::Field { base, name: field, .. } => {
@@ -7912,7 +7912,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_async_binding(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, names: &[winnow_grammar::Symbol], task: &Expr, group: i64, others: i64, last: bool, span: &Span) -> i64 {
+pub(crate) fn check_async_binding(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, names: &[parsing::Symbol], task: &Expr, group: i64, others: i64, last: bool, span: &Span) -> i64 {
     let count = block.stmts.len() as i64;
     let mut wanted: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in names.iter() {
@@ -7951,7 +7951,7 @@ pub(crate) fn check_async_binding(state: &mut CheckState, world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_child_binding(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, names: &[winnow_grammar::Symbol], task: &Expr, group: i64) -> i64 {
+pub(crate) fn check_child_binding(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, names: &[parsing::Symbol], task: &Expr, group: i64) -> i64 {
     let count = block.stmts.len() as i64;
     let mut wanted: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in names.iter() {
@@ -8007,7 +8007,7 @@ pub(crate) fn starts_a_task(stmt: &Stmt) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_async_in(state: &mut CheckState, words: &winnow_grammar::InternerContext, expr: &Expr, group: i64, span: &Span) {
+pub(crate) fn check_async_in(state: &mut CheckState, words: &parsing::InternerContext, expr: &Expr, group: i64, span: &Span) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -8064,7 +8064,7 @@ pub(crate) fn check_async_in(state: &mut CheckState, words: &winnow_grammar::Int
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_async_operands(state: &mut CheckState, words: &winnow_grammar::InternerContext, parts: &[&Expr], at: i64, group: i64, span: &Span) {
+pub(crate) fn check_async_operands(state: &mut CheckState, words: &parsing::InternerContext, parts: &[&Expr], at: i64, group: i64, span: &Span) {
     let mut computed = 0;
     for part in parts.iter() {
         let part = *part;
@@ -8091,7 +8091,7 @@ pub(crate) fn check_async_operands(state: &mut CheckState, words: &winnow_gramma
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_async_a_tier_wrap(words: &winnow_grammar::InternerContext, expr: &Expr) -> bool {
+pub(crate) fn check_async_a_tier_wrap(words: &parsing::InternerContext, expr: &Expr) -> bool {
     match expr {
         Expr::MethodCall { method, args, config, .. } => {
             let method = *method;
@@ -8104,7 +8104,7 @@ pub(crate) fn check_async_a_tier_wrap(words: &winnow_grammar::InternerContext, e
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_async_past_tier_wrap<'r>(words: &winnow_grammar::InternerContext, expr: &'r Expr) -> &'r Expr {
+pub(crate) fn check_async_past_tier_wrap<'r>(words: &parsing::InternerContext, expr: &'r Expr) -> &'r Expr {
     match expr {
         Expr::MethodCall { receiver, .. } if check_async_a_tier_wrap(words, expr) => { let receiver = nikaia_std::boxed::open(receiver); receiver },
         _ => expr,
@@ -10220,7 +10220,7 @@ pub(crate) fn check_core_stmt_listed_texts(value: &Expr) -> Vec<(i64, i64)> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_channel_made(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], found: &Ty, value: &Expr) {
+pub(crate) fn check_core_stmt_channel_made(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], shape: &[i64], found: &Ty, value: &Expr) {
     if names.len() != 2 || !shape.is_empty() { return; }
     let pair = match value {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); id_of(func) as i64 },

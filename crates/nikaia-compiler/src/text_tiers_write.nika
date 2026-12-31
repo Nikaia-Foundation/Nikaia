@@ -10,6 +10,7 @@
 
 use std::collections
 use std::node_id
+use std::parsing
 
 /// What a package's files read of each other: the published fields of the
 /// published structs, as written (`tier_beside_fields`), what the struct
@@ -117,7 +118,7 @@ fn tier_beside_texts(
 
 /// What the decision of one file is handed.
 fn tier_ask(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	library: ref Ledger,
 	methods: ref MethodIndex,
@@ -170,7 +171,7 @@ pub struct TierRefined {
 	pub refused_moves: collections::BTreeMap[i64, TierRefusal],
 	/// Each hole's wraps, by the byte its `{` stands at: the value's id and
 	/// the method it is wrapped in, the first of each id the one taken.
-	pub hole_wraps: collections::BTreeMap[u32, Vec[(i64, winnow_grammar::Symbol)]],
+	pub hole_wraps: collections::BTreeMap[u32, Vec[(i64, parsing::Symbol)]],
 	pub said: Vec[String]?,
 	pub views: collections::BTreeSet[String],
 }
@@ -183,7 +184,7 @@ pub struct TierRefined {
 /// into the types (`tier_write`).
 pub fn tier_refine(
 	mut program: Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	library: ref Ledger,
 	methods: ref MethodIndex,
@@ -211,7 +212,7 @@ pub fn tier_refine(
 	if decided.tiers.len() == 0 && decided.lets.len() == 0 && decided.adopted.len() == 0 {
 		return refined
 	}
-	let into: Vec[winnow_grammar::Symbol] = [
+	let into: Vec[parsing::Symbol] = [
 		names.intern_string("into_either"),
 		names.intern_string("into_either_maybe"),
 		names.intern_string("either_items"),
@@ -219,7 +220,7 @@ pub fn tier_refine(
 		names.intern_string("either_values"),
 		names.intern_string("either_pairs"),
 	]
-	let mut wraps: collections::BTreeMap[i64, winnow_grammar::Symbol] = collections::BTreeMap()
+	let mut wraps: collections::BTreeMap[i64, parsing::Symbol] = collections::BTreeMap()
 	for (at, hand) in decided.wraps {
 		let symbol = into.get(hand_number(hand)) ?? continue
 		wraps.insert(at, symbol)
@@ -231,7 +232,7 @@ pub fn tier_refine(
 		for wrap in held {
 			nodes.insert((id_of(wrap.value) as i64, hand_number(wrap.hand)))
 		}
-		let mut one: Vec[(i64, winnow_grammar::Symbol)] = []
+		let mut one: Vec[(i64, parsing::Symbol)] = []
 		for (node, hand) in nodes {
 			let symbol = into.get(hand) ?? continue
 			one.push((node, symbol))
@@ -281,7 +282,7 @@ pub fn tier_refine(
 /// the first of `wraps` with its id the one taken. The wrapper takes an id of
 /// its own and what it wraps keeps its own, so a reader of the copy finds
 /// what the checker recorded about the value.
-pub fn tier_wrap_hole(mut hole: Expr, wraps: ref Vec[(i64, winnow_grammar::Symbol)]) {
+pub fn tier_wrap_hole(mut hole: Expr, wraps: ref Vec[(i64, parsing::Symbol)]) {
 	let mut job = tier_job(TIER_WRAPS)
 	for (id, method) in wraps {
 		if !job.wraps.contains_key(id) {
@@ -292,7 +293,7 @@ pub fn tier_wrap_hole(mut hole: Expr, wraps: ref Vec[(i64, winnow_grammar::Symbo
 }
 
 /// A copy of `hole` with its wraps applied (`tier_wrap_hole`).
-pub fn tier_hole_wrapped(hole: ref Expr, wraps: ref Vec[(i64, winnow_grammar::Symbol)]) -> Expr {
+pub fn tier_hole_wrapped(hole: ref Expr, wraps: ref Vec[(i64, parsing::Symbol)]) -> Expr {
 	let mut wrapped = hole.clone()
 	tier_wrap_hole(wrapped, wraps)
 	return wrapped
@@ -314,7 +315,7 @@ fn tier_separate_repeated_ids(mut program: Program) {
 /// means what `comptime X: ref String` means, and every later reader reads it
 /// so. Only a bare `String`; a `String?`, a `Vec[String]` or a struct with a
 /// `String` field is not text the build fixes as one view.
-fn tier_comptime_text_is_a_view(mut program: Program, names: ref winnow_grammar::InternerContext) {
+fn tier_comptime_text_is_a_view(mut program: Program, names: ref parsing::InternerContext) {
 	let mut job = tier_job(TIER_COMPTIME)
 	job.text = names.intern_string("String")
 	for mut item in program.items {
@@ -361,9 +362,9 @@ struct TierJob {
 	/// The ids met so far (`TIER_IDS`).
 	seen: collections::BTreeSet[u32],
 	/// `String` (`TIER_COMPTIME`), or `asset` (`TIER_ASSETS`).
-	text: winnow_grammar::Symbol?,
+	text: parsing::Symbol?,
 	/// The method each id is wrapped in (`TIER_WRAPS`).
-	wraps: collections::BTreeMap[i64, winnow_grammar::Symbol],
+	wraps: collections::BTreeMap[i64, parsing::Symbol],
 	/// The text read for each path (`TIER_ASSETS`).
 	read: collections::BTreeMap[String, String],
 }
@@ -409,7 +410,7 @@ fn tier_visit_stmt(mut stmt: Stmt, job: ref TierJob) {
 /// and the call is a node of its own. The value's place stood empty for a
 /// moment under the id first taken here, which keeps the ids handed out
 /// after it where they were.
-fn tier_wrapped(mut expr: Expr, keep method: winnow_grammar::Symbol) {
+fn tier_wrapped(mut expr: Expr, keep method: parsing::Symbol) {
 	node_id::NodeId::fresh()
 	expr = Expr::MethodCall {
 		receiver: expr.clone(),

@@ -1,0 +1,1548 @@
+// crates/nikaia-compiler/src/rows_types.nika
+//
+// **The type of every value of a body** (ADR-body-steps-v1 D2, D5): the second
+// pass over the rows. It reads the rows, *name* and *read as*, and what is
+// declared around the body, and fills *type* and *callee*.
+//
+// A row's parts run before it, so one walk sees every part before its whole. What
+// is not known there is an open type, which a later row fills: the walk writes
+// nothing into the column before the whole body is seen. A number is such an
+// open type too, which keeps the numbers written for it until a use asks for a
+// type (Part I 2.2). Whether a value is a view is not in its type.
+//
+// **What it covers**: literals, names, `let`, assignments, fields, the elements
+// of a list, and the operators (`rows_types_ops.nika`). A row of another construct is an error of the compiler
+// here, never a type that is unknown and goes on.
+
+use std::collections
+use std::text
+
+/// A type as its declaration says it, texts and types by their numbers.
+pub struct TypedShape {
+	/// The names of the types it takes.
+	pub takes: Vec[i64],
+	/// The name of each field, and its type.
+	pub fields: Vec[(i64, i64)],
+	/// The type a value of it is read as where it has not itself what is asked
+	/// for: what its `deref` gives.
+	pub reads_as: i64?,
+	/// The operators its declarations give it.
+	pub operators: Vec[TypedOperator],
+}
+
+/// A constant, a `static` or a function that a body can name.
+pub struct TypedValue {
+	/// The names of the types it takes.
+	pub takes: Vec[i64],
+	pub type_of: i64,
+}
+
+/// **What is declared outside of a body, as far as a type hangs on it.**
+pub struct TypedThings {
+	/// The full path of each type that can be written here, by the name that
+	/// reaches it: the module's, those built in, and the types a declaration
+	/// around the body takes.
+	pub types: collections::HashMap[String, String],
+	/// By the number of the type's path.
+	pub shapes: collections::HashMap[i64, TypedShape],
+	/// By the number of the path.
+	pub values: collections::HashMap[i64, TypedValue],
+}
+
+/// What is wrong with a value's type in the program. Types and texts stand by
+/// their numbers.
+pub enum TypeFault {
+	/// Two types meet that are not one.
+	Differ { wanted: i64, got: i64 },
+	/// The type its uses ask for does not hold a number.
+	NotHeld { number: Integer, type_of: i64 },
+	NoField { type_of: i64, field: i64 },
+	/// The field of a value that may be missing, or an element of it.
+	Missing { type_of: i64, field: i64? },
+	/// An index into what has no elements.
+	NoElements { type_of: i64 },
+	NoIndex { type_of: i64 },
+	/// Nothing in the body says what an open part of this type is.
+	NotSaid { type_of: i64 },
+	/// No type has the name that is written.
+	NoSuchType { name: i64 },
+	/// The name of a type or a module where a value stands.
+	NoValue { name: i64 },
+	/// What an operator says of its sides.
+	Operator { fault: OperatorFault },
+}
+
+pub struct TypeRefused {
+	pub row: i64,
+	pub fault: TypeFault,
+}
+
+/// What the pass gives beside its column.
+pub struct TypedBody {
+	/// The type of each place, by the place's number.
+	pub places: Vec[i64],
+	pub refused: Vec[TypeRefused],
+}
+
+/// **The table of constructs as this pass reads it**, made once.
+pub struct TypesTable {
+	/// For each construct the rows whose cell *type* has to be filled.
+	opens: Vec[Vec[(RowKind, RowForm)]],
+	/// And those whose cell *callee* has to be.
+	callees: Vec[Vec[(RowKind, RowForm)]],
+	/// What the call of each construct is.
+	kinds: Vec[TypesCalls],
+	sections: Vec[String],
+}
+
+pub fn types_table() -> TypesTable sync {
+	let mut table = TypesTable { opens: [], callees: [], kinds: [], sections: [] }
+	for entry in constructs_of_a_body() {
+		let mut found: Vec[(RowKind, RowForm)] = []
+		let mut callees: Vec[(RowKind, RowForm)] = []
+		let mut section = String()
+		match entry.says {
+			ConstructSays::Later { rows, section: at, .. } => {
+				section = at.clone()
+				types_rows(found, rows, RowCell::Type)
+				types_rows(callees, rows, RowCell::Callee)
+			}
+			ConstructSays::Rows { rows, section: at } => {
+				section = at.clone()
+				types_rows(found, rows, RowCell::Type)
+				types_rows(callees, rows, RowCell::Callee)
+			}
+			ConstructSays::Step(_) => {}
+			ConstructSays::Held { .. } => {}
+		}
+		table.opens.push(found)
+		table.callees.push(callees)
+		table.kinds.push(types_calls(entry.construct))
+		table.sections.push(section)
+	}
+	return table
+}
+
+fn types_rows(
+	mut found: ref Vec[(RowKind, RowForm)],
+	rows: ref Vec[ConstructRow],
+	cell: RowCell,
+) sync {
+	for row in rows {
+		if row.open.contains(cell) { found.push((row.kind, row.form)) }
+	}
+}
+
+impl TypesTable {
+	/// Whether `row` has to have its cell *type* filled.
+	fn asks(self, row: ref Row) -> bool sync {
+		let rows = self.opens.get(row.construct as i64) ?? return false
+		return rows.iter().any(fn(entry) { entry.0 == row.kind && entry.1 == row.form })
+	}
+
+	/// Whether `row` has to have its cell *callee* filled.
+	fn asks_callee(self, row: ref Row) -> bool sync {
+		// `a = b` calls nothing, and is told from `a += b` by its missing sign.
+		if row.kind == RowKind::Set && row.text == null { return false }
+		let rows = self.callees.get(row.construct as i64) ?? return false
+		return rows.iter().any(fn(entry) { entry.0 == row.kind && entry.1 == row.form })
+	}
+
+	/// What the call of `row`'s construct is.
+	fn calls(self, row: ref Row) -> TypesCalls sync {
+		return self.kinds.get(row.construct as i64)?.clone() ?? TypesCalls::Else
+	}
+}
+
+/// What is written for an open type.
+enum TypesWritten {
+	Whole,
+	/// Written with a point, which a whole number never is (Part I 2.4).
+	Decimal,
+	/// `'a'`, a `u8` or a `scalar` (ADR-320 D8).
+	Letter,
+}
+
+/// How a number came to be.
+enum TypesHow {
+	Written,
+	/// Computed from numbers that are written.
+	Counted,
+	/// So too, with a shift in it: its bits are cut to the type's.
+	Shifted,
+}
+
+struct TypesNumber {
+	is: Integer,
+	row: i64,
+	how: TypesHow,
+}
+
+/// The numbers written for one open type.
+struct TypesNumbers {
+	written: TypesWritten,
+	/// It is an index, which asks for `i64` where nothing else asks.
+	index: bool,
+	/// The whole ones.
+	values: Vec[TypesNumber],
+}
+
+/// What hangs on a type that may still be open.
+enum TypesAsk {
+	/// The field or the number of the part.
+	Field(i64),
+	/// The type of the index.
+	Element(i64),
+	Operator(TypesOperator),
+	Cast,
+}
+
+struct TypesLater {
+	row: i64,
+	of: i64,
+	ask: TypesAsk,
+	gives: i64,
+	/// `of` is what the value is read as already, which is looked for once.
+	through: bool,
+}
+
+/// What the pass keeps while it walks.
+struct TypesWalk {
+	/// The type of each place.
+	places: Vec[i64],
+	/// The type of each row that has one.
+	of: collections::HashMap[i64, i64],
+	/// Every row that has to have its cell *type*, with the rule.
+	wanted: Vec[(i64, i64)],
+	/// The row and the type of each number that is written.
+	written: Vec[(i64, i64)],
+	/// By the open type they are written for.
+	numbers: collections::HashMap[i64, TypesNumbers],
+	later: Vec[TypesLater],
+	/// The open types an error of the program has left open: no second error is
+	/// said of them.
+	lost: collections::HashSet[i64],
+	refused: Vec[TypeRefused],
+	/// Every row that has to have its cell *callee*, with the rule.
+	called_for: Vec[(i64, i64)],
+	/// The text of each row's callee.
+	callees: collections::HashMap[i64, i64],
+	/// The row and the text of each character and each number with a point.
+	spelled: Vec[(i64, i64)],
+	/// The value of each row that is made of written whole numbers alone.
+	exact: collections::HashMap[i64, TypesNumber],
+	/// What the numbers of the body are computed from.
+	steps: Vec[TypesStep],
+}
+
+/// **Fills *type* and *callee* of the body whose last row is `root`**, whose names are
+/// `named`. `given` are the types of its parameters and `gives` that of its
+/// value, `null` where the body itself says it.
+pub fn rows_type(
+	table: ref TypesTable,
+	declared: ref TypedThings,
+	named: ref NamedBody,
+	given: ref Vec[i64],
+	gives: i64?,
+	mut types: ref RowsTypes,
+	mut body: ref RowsBody,
+	root: i64,
+) -> TypedBody throws {
+	let mut walk = TypesWalk {
+		places: [],
+		of: collections::HashMap(),
+		wanted: [],
+		written: [],
+		numbers: collections::HashMap(),
+		later: [],
+		lost: collections::HashSet(),
+		refused: [],
+		called_for: [],
+		callees: collections::HashMap(),
+		spelled: [],
+		exact: collections::HashMap(),
+		steps: [],
+	}
+	let mut value = -1
+	match body.cells.name.at(root) {
+		null => {}
+		(means, _) => {
+			match means {
+				RowMeans::Place(place) => { value = place }
+				RowMeans::Declared(_) => {}
+			}
+		}
+	}
+	for n in 0..<named.places.len() {
+		let of_its_own = given.get(n)?.clone() ?? types.open()
+		walk.places.push(if value == n { gives ?? of_its_own } else { of_its_own })
+	}
+	walk.row(table, declared, named, types, body, root)
+	walk.settle(declared, types, body.texts)
+	walk.decide(types, body.texts)
+	walk.settle(declared, types, body.texts)
+	walk.compute(types, body.texts)
+	walk.end(types)
+	for (n, rule) in walk.wanted.clone() {
+		let type_of = walk.type_at(n)
+		match types_open_part(types, type_of) {
+			null => {
+				let known = types.known(type_of)
+				body.cells.type_of.fill(n, known, rule)
+			}
+			open => {
+				if walk.lost.insert(open) {
+					walk.refuse(n, TypeFault::NotSaid { type_of: type_of })
+				}
+			}
+		}
+	}
+	for (n, rule) in walk.called_for {
+		match walk.callees.get(n)?.clone() {
+			null => {
+				if walk.refused.is_empty() && named.refused.is_empty() {
+					throw RowsFault::StillOpen {
+						cell: RowCell::Callee,
+						row: n,
+						pass: RowPass::Types,
+					}
+				}
+			}
+			callee => body.cells.callee.fill(n, callee, rule)
+		}
+	}
+	return TypedBody { places: walk.places, refused: walk.refused }
+}
+
+/// The type `n` stands for: what an open one was filled with, as far as it was.
+fn types_root(types: ref RowsTypes, n: i64) -> i64 sync throws {
+	return match types.type_of(n) {
+		RowType::Named { .. } => n
+		RowType::Open(cell) => match types.filled(cell) {
+			null => n
+			is => types_root(types, is)
+		}
+	}
+}
+
+/// The first open type that stands in type `n`, if one does.
+fn types_open_part(types: ref RowsTypes, n: i64) -> i64? sync throws {
+	let root = types_root(types, n)
+	match types.type_of(root) {
+		RowType::Open(_) => return root
+		RowType::Named { takes, .. } => {
+			for part in takes {
+				let open = types_open_part(types, part)
+				if open != null { return open }
+			}
+			return null
+		}
+	}
+}
+
+/// Type `n` with `put` in the place of the names a declaration takes.
+fn types_put(
+	mut types: ref RowsTypes,
+	n: i64,
+	put: ref collections::HashMap[i64, i64],
+) -> i64 sync throws {
+	match types.type_of(n).clone() {
+		RowType::Open(_) => return n
+		RowType::Named { name, takes } => {
+			if takes.is_empty() { return put.get(name)?.clone() ?? n }
+			let mut parts: Vec[i64] = []
+			for part in takes { parts.push(types_put(types, part, put)) }
+			return types.named(name, parts)
+		}
+	}
+}
+
+/// The name of a type whose two names mean one: `int` is `i64` (Part I 2.2), and
+/// a text is a `String`, whether it is a view or not.
+pub fn types_name(name: String) -> String sync {
+	return match name {
+		"int" => "i64"
+		"str" => "String"
+		else => name.clone()
+	}
+}
+
+fn types_whole(name: String) -> bool sync {
+	return ["i32", "i64", "u8", "u32", "u64"].contains(name)
+}
+
+impl TypesWalk {
+	fn refuse(mut self, row: i64, fault: TypeFault) sync {
+		self.refused.push(TypeRefused { row: row, fault: fault })
+	}
+
+	/// The type of row `n`. One without is of a construct this pass does not cover.
+	fn type_at(self, n: i64) -> i64 sync throws {
+		return self.of.get(n)?.clone()
+			?? throw RowsFault::StillOpen { cell: RowCell::Type, row: n, pass: RowPass::Types }
+	}
+
+	/// A type that an error of the program leaves open.
+	fn gone(mut self, mut types: ref RowsTypes) -> i64 sync {
+		let open = types.open()
+		self.lost.insert(open)
+		return open
+	}
+
+	/// Every open part of type `n` is left open by an error.
+	fn lose(mut self, types: ref RowsTypes, n: i64) sync throws {
+		let root = types_root(types, n)
+		match types.type_of(root) {
+			RowType::Open(_) => { self.lost.insert(root) }
+			RowType::Named { takes, .. } => {
+				for part in takes { self.lose(types, part) }
+			}
+		}
+	}
+
+	/// Walks row `n` after all it is made from.
+	fn row(
+		mut self,
+		table: ref TypesTable,
+		declared: ref TypedThings,
+		named: ref NamedBody,
+		mut types: ref RowsTypes,
+		mut body: ref RowsBody,
+		n: i64,
+	) throws {
+		let row: Row = body.rows.row(n)
+		if table.asks(row) {
+			let rule = body.texts.number(table.sections.get(row.construct as i64) ?? "")
+			self.wanted.push((n, rule))
+		}
+		if table.asks_callee(row) {
+			let rule = body.texts.number(table.sections.get(row.construct as i64) ?? "")
+			self.called_for.push((n, rule))
+		}
+		match body.cells.read_as.at(n) {
+			null => {}
+			(meant, _) => {
+				self.row(table, declared, named, types, body, meant)
+				match self.of.get(meant)?.clone() {
+					null => {}
+					type_of => { self.of.insert(n, type_of) }
+				}
+				return
+			}
+		}
+		if row.kind == RowKind::Use && row.form == RowForm::Type {
+			let type_of = self.named_type(declared, types, body, n)
+			self.of.insert(n, type_of)
+			return
+		}
+		let skips = row.kind == RowKind::Branch && table.calls(row) == TypesCalls::Skips
+		let truth = types.named(body.texts.number("bool"), [])
+		if skips {
+			// Both sides of `&&` give the place their value, which is a `bool`.
+			match body.cells.name.read(n) {
+				RowMeans::Place(place) => { self.one(types, body.texts, self.place(place), truth) }
+				RowMeans::Declared(_) => {}
+			}
+		}
+		let parts = body.rows.parts(n)
+		for part in parts { self.row(table, declared, named, types, body, part) }
+		if skips {
+			let first = parts.first() ?? throw RowsFault::NoSuchRow { row: n }
+			self.meet(types, body.texts, first, truth, self.type_at(first))
+			self.of.insert(n, truth)
+			return
+		}
+		match row.kind {
+			RowKind::Make => {
+				let type_of = self.made(types, body.texts, row, n) ?? return
+				self.of.insert(n, type_of)
+			}
+			RowKind::Use => {
+				let type_of = self.used(declared, named, types, body, row, n) ?? return
+				self.of.insert(n, type_of)
+			}
+			RowKind::Call => {
+				let type_of = self.called(table, declared, types, body, row, n) ?? return
+				self.of.insert(n, type_of)
+			}
+			RowKind::Set => self.set(declared, named, types, body, row, n)
+			else => {}
+		}
+	}
+
+	/// The type row `n` writes.
+	fn named_type(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut body: ref RowsBody,
+		n: i64,
+	) -> i64 throws {
+		let row: Row = body.rows.row(n)
+		let mut takes: Vec[i64] = []
+		for part in body.rows.parts(n) {
+			takes.push(self.named_type(declared, types, body, part))
+		}
+		let written = names_text_of(row) ?? throw RowsFault::NoSuchRow { row: n }
+		let path = declared.types.get(body.texts.text(written))?.clone()
+		if path == null {
+			self.refuse(n, TypeFault::NoSuchType { name: written })
+			return self.gone(types)
+		}
+		let name = body.texts.number(types_name(path ?? ""))
+		return types.named(name, takes)
+	}
+
+	/// The type of a value that stands as it is written.
+	fn made(
+		mut self,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		row: Row,
+		n: i64,
+	) -> i64? throws {
+		return match row.form {
+			RowForm::Number => {
+				let text = names_text_of(row) ?? throw RowsFault::NoSuchRow { row: n }
+				let digits = texts.text(text)
+				let magnitude = text::parse_u64(digits.trim_start_matches("-"))
+					?? throw RowsFault::NoSuchText { text: text }
+				let number = integer(magnitude, digits.starts_with("-"))
+				let value = TypesNumber { is: number, row: n, how: TypesHow::Written }
+				self.exact.insert(n, value)
+				self.steps.push(TypesStep::Literal { row: n, is: number })
+				self.number(types, n, TypesWritten::Whole, [value])
+			}
+			RowForm::Decimal => self.spelled_out(types, row, n, TypesWritten::Decimal)
+			RowForm::Text => types.named(texts.number("String"), [])
+			RowForm::Scalar => self.spelled_out(types, row, n, TypesWritten::Letter)
+			RowForm::Truth => types.named(texts.number("bool"), [])
+			RowForm::Null => {
+				let of = types.open()
+				types.named(texts.number("?"), [of])
+			}
+			else => null
+		}
+	}
+
+	/// A character, or a number with a point, whose text says what it can be.
+	fn spelled_out(
+		mut self,
+		mut types: ref RowsTypes,
+		row: Row,
+		n: i64,
+		written: TypesWritten,
+	) -> i64 throws {
+		let text = names_text_of(row) ?? throw RowsFault::NoSuchRow { row: n }
+		self.spelled.push((n, text))
+		return self.number(types, n, written, [])
+	}
+
+	fn number(
+		mut self,
+		mut types: ref RowsTypes,
+		n: i64,
+		written: TypesWritten,
+		values: Vec[TypesNumber],
+	) -> i64 {
+		let open = types.open()
+		self.numbers.insert(open, TypesNumbers { written: written, index: false, values: values })
+		self.written.push((n, open))
+		return open
+	}
+
+	/// The type of a use: of a place or a declaration, a field or an element.
+	fn used(
+		mut self,
+		declared: ref TypedThings,
+		named: ref NamedBody,
+		mut types: ref RowsTypes,
+		mut body: ref RowsBody,
+		row: Row,
+		n: i64,
+	) -> i64? throws {
+		let parts = body.rows.parts(n)
+		match row.form {
+			RowForm::Plain => {
+				if named.refused.iter().any(fn(r) { r.row == n }) { return self.gone(types) }
+				match body.cells.name.read(n) {
+					RowMeans::Place(place) => {
+						self.steps.push(TypesStep::Use { row: n, place: place })
+						return self.place(place)
+					}
+					RowMeans::Declared(path) => {
+						match declared.values.get(path) {
+							null => {
+								self.refuse(n, TypeFault::NoValue { name: path })
+								return self.gone(types)
+							}
+							value => {
+								let mut put: collections::HashMap[i64, i64] = collections::HashMap()
+								for name in value.takes { put.insert(name, types.open()) }
+								return types_put(types, value.type_of, put)
+							}
+						}
+					}
+				}
+			}
+			RowForm::Field => {
+				let of = parts.first() ?? throw RowsFault::NoSuchRow { row: n }
+				let field = names_text_of(row) ?? throw RowsFault::NoSuchRow { row: n }
+				let whole = self.type_at(of)
+				return self.asked(declared, types, body.texts, n, whole, TypesAsk::Field(field))
+			}
+			RowForm::Index => {
+				let of = parts.first() ?? throw RowsFault::NoSuchRow { row: n }
+				let at = parts.last() ?? throw RowsFault::NoSuchRow { row: n }
+				let whole = self.type_at(of)
+				let index = self.type_at(at)
+				return self.asked(declared, types, body.texts, n, whole, TypesAsk::Element(index))
+			}
+			else => return null
+		}
+	}
+
+	fn place(self, n: i64) -> i64 throws {
+		return self.places.get(n)?.clone() ?? throw RowsFault::NoSuchRow { row: n }
+	}
+
+	/// A row that gives a place, or a part of one, its value.
+	fn set(
+		mut self,
+		declared: ref TypedThings,
+		named: ref NamedBody,
+		mut types: ref RowsTypes,
+		mut body: ref RowsBody,
+		row: Row,
+		n: i64,
+	) throws {
+		let parts = body.rows.parts(n)
+		let value = parts.last() ?? return
+		let of_a_name = match row.form {
+			RowForm::New => true
+			RowForm::Changing => true
+			RowForm::Fixed => true
+			RowForm::Gives => true
+			RowForm::Plain => {
+				match names_text_of(row) {
+					null => {}
+					text => {
+						let sign = body.texts.text(text).trim_end_matches("=").clone()
+						let does = types_sign(sign, true)
+							?? throw RowsFault::NoSuchText { text: text }
+						let place = self.type_at(parts.first() ?? return)
+						self.operates(declared, types, body, n, sign, does, place, true)
+						return
+					}
+				}
+				false
+			}
+			else => return
+		}
+		let got = self.type_at(value)
+		if !of_a_name || parts.len() == 2 {
+			// The place that is written to, or the type that is.
+			let first = parts.first() ?? return
+			let wanted = self.type_at(first)
+			self.meet(types, body.texts, value, wanted, got)
+			if !of_a_name { return }
+			if named.refused.iter().any(fn(r) { r.row == n }) { return }
+			match body.cells.name.read(n) {
+				RowMeans::Place(place) => {
+					self.holds(row, place, value)
+					let place = self.place(place)
+					self.meet(types, body.texts, n, place, wanted)
+				}
+				RowMeans::Declared(_) => {}
+			}
+			return
+		}
+		if named.refused.iter().any(fn(r) { r.row == n }) { return }
+		match body.cells.name.read(n) {
+			RowMeans::Place(place) => {
+				self.holds(row, place, value)
+				let place = self.place(place)
+				self.meet(types, body.texts, value, place, got)
+			}
+			RowMeans::Declared(_) => {}
+		}
+	}
+
+	/// A name that is set only here has the number its value has.
+	fn holds(mut self, row: Row, place: i64, value: i64) sync {
+		if row.form == RowForm::New || row.form == RowForm::Fixed {
+			self.steps.push(TypesStep::Set { place: place, value: value })
+		}
+	}
+
+	/// **The value of row `n`, of type `got`, stands where `wanted` is wanted.**
+	fn meet(
+		mut self,
+		mut types: ref RowsTypes,
+		texts: ref RowsTexts,
+		n: i64,
+		wanted: i64,
+		got: i64,
+	) throws {
+		if self.one(types, texts, wanted, got) { return }
+		self.refuse(n, TypeFault::Differ { wanted: wanted, got: got })
+		self.lose(types, wanted)
+		self.lose(types, got)
+	}
+
+	/// Makes two types one, by what is open in them. Says whether they are.
+	fn one(
+		mut self,
+		mut types: ref RowsTypes,
+		texts: ref RowsTexts,
+		a: i64,
+		b: i64,
+	) -> bool throws {
+		let a = types_root(types, a)
+		let b = types_root(types, b)
+		if a == b { return true }
+		match (types.type_of(a).clone(), types.type_of(b).clone()) {
+			(RowType::Named { name, takes }, RowType::Named { name: other, takes: others }) => {
+				if name != other || takes.len() != others.len() { return false }
+				for (part, with_part) in takes.iter().zip(others.iter()) {
+					if !self.one(types, texts, part, with_part) { return false }
+				}
+				return true
+			}
+			(RowType::Open(_), RowType::Open(_)) => return self.joined(types, a, b)
+			(RowType::Open(_), RowType::Named { .. }) => return self.known_as(types, texts, a, b)
+			(RowType::Named { .. }, RowType::Open(_)) => return self.known_as(types, texts, b, a)
+		}
+	}
+
+	/// Two open types are one from here on, with the numbers of both.
+	fn joined(mut self, mut types: ref RowsTypes, a: i64, b: i64) -> bool throws {
+		match (self.numbers.get(a)?.clone(), self.numbers.get(b)?.clone()) {
+			(null, _) => {}
+			(mine, null) => { self.numbers.insert(b, mine) }
+			(mine, others) => {
+				if mine.written != others.written { return false }
+				let mut values = others.values.clone()
+				values.extend(mine.values.clone())
+				self.numbers.insert(b, TypesNumbers {
+					written: mine.written,
+					index: mine.index || others.index,
+					values: values,
+				})
+			}
+		}
+		if self.lost.contains(a) { self.lost.insert(b) }
+		types.fill(a, b)
+		return true
+	}
+
+	/// The open type `open` is the type `is`, if that holds its numbers.
+	fn known_as(
+		mut self,
+		mut types: ref RowsTypes,
+		texts: ref RowsTexts,
+		open: i64,
+		is: i64,
+	) -> bool throws {
+		if types.holds(is, open) { return false }
+		match self.numbers.get(open)?.clone() {
+			null => {}
+			numbers => {
+				let name = types_head(types, texts, is)
+				if !types_takes(numbers.written, name) { return false }
+				for number in numbers.values {
+					// The bits of a shift are cut to the type, whichever that is.
+					if number.how == TypesHow::Shifted || integer_fits(number.is, name) { continue }
+					self.refuse_number(number, is)
+				}
+				self.spells(types, texts, open, name)
+			}
+		}
+		types.fill(open, is)
+		return true
+	}
+
+	/// The type of what is asked of a value of type `of`, open where that is.
+	fn asked(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		n: i64,
+		of: i64,
+		ask: TypesAsk,
+	) -> i64 throws {
+		let gives = types.open()
+		let later = TypesLater { row: n, of: of, ask: ask, gives: gives, through: false }
+		if !self.answered(declared, types, texts, later) { self.later.push(later) }
+		return gives
+	}
+
+	/// Answers what was asked of a type, if it is known by now.
+	fn answered(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+	) -> bool throws {
+		match later.ask {
+			TypesAsk::Operator(op) => return self.operated(declared, types, texts, later, op)
+			TypesAsk::Cast => return self.casted(types, texts, later)
+			else => {}
+		}
+		let of = types_root(types, later.of)
+		match types.type_of(of).clone() {
+			RowType::Open(_) => return false
+			RowType::Named { name, takes } => {
+				let said = texts.text(name)
+				match later.ask {
+					TypesAsk::Operator(_) | TypesAsk::Cast => return false
+					TypesAsk::Field(field) => {
+						if said == "?" {
+							self.refuse(later.row, TypeFault::Missing { type_of: of, field: field })
+							self.lose(types, later.gives)
+							return true
+						}
+						match types_field(declared, types, texts, name, takes, field) {
+							null => {}
+							is => {
+								self.meet(types, texts, later.row, later.gives, is)
+								return true
+							}
+						}
+						if self.read_as(declared, types, texts, later, name, takes) { return true }
+						self.refuse(later.row, TypeFault::NoField { type_of: of, field: field })
+						self.lose(types, later.gives)
+						return true
+					}
+					TypesAsk::Element(index) => {
+						if said == "?" {
+							self.refuse(later.row, TypeFault::Missing { type_of: of, field: null })
+							self.lose(types, later.gives)
+							return true
+						}
+						let kind = check_core_places_base(said)
+						// An index into a map is the call of a function, and one by a range.
+						if ["HashMap", "BTreeMap", "Map"].contains(kind) { return false }
+						if types_head(types, texts, index) == "Range" { return false }
+						let element = if kind == "Bytes" {
+							types.named(texts.number("u8"), [])
+						} else if check_core_places_a_list(kind)
+							|| said.starts_with("raw::Pointer") {
+							takes.first() ?? throw RowsFault::NoSuchType { type: of }
+						} else {
+							if self.read_as(declared, types, texts, later, name, takes) {
+								return true
+							}
+							self.refuse(later.row, TypeFault::NoElements { type_of: of })
+							self.lose(types, later.gives)
+							return true
+						}
+						if !self.an_index(types, texts, later.row, index) { return false }
+						self.meet(types, texts, later.row, later.gives, element)
+						return true
+					}
+				}
+			}
+		}
+	}
+
+	/// Asks it of what a value of the type `name` of `takes` is read as, if there
+	/// is such a type.
+	fn read_as(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+		later: ref TypesLater,
+		name: i64,
+		takes: ref Vec[i64],
+	) -> bool throws {
+		if later.through { return false }
+		let is = types_read_as(declared, types, name, takes) ?? return false
+		let inside = later.clone() with { of: is, through: true }
+		if !self.answered(declared, types, texts, inside) { self.later.push(inside) }
+		return true
+	}
+
+	/// Whether it is known that the type `index` is a whole number or is none,
+	/// which is refused at row `n`.
+	fn an_index(
+		mut self,
+		types: ref RowsTypes,
+		texts: ref RowsTexts,
+		n: i64,
+		index: i64,
+	) -> bool throws {
+		let at = types_root(types, index)
+		if types_is_open(types, at) {
+			let numbers = self.numbers.get(at)?.clone() ?? return false
+			if numbers.written != TypesWritten::Whole {
+				self.refuse(n, TypeFault::NoIndex { type_of: at })
+			}
+			self.numbers.insert(at, numbers with { index: true })
+			return true
+		}
+		if !types_whole(types_head(types, texts, at)) {
+			self.refuse(n, TypeFault::NoIndex { type_of: at })
+		}
+		return true
+	}
+
+	/// Asks again what was not answered, until no answer gives another.
+	fn settle(
+		mut self,
+		declared: ref TypedThings,
+		mut types: ref RowsTypes,
+		mut texts: ref RowsTexts,
+	) throws {
+		let mut moved = true
+		while moved {
+			moved = false
+			let left = self.later.clone()
+			self.later = []
+			for later in left {
+				if self.answered(declared, types, texts, later) {
+					moved = true
+				} else {
+					self.later.push(later)
+				}
+			}
+			if !moved { moved = self.press(types, texts) }
+		}
+	}
+
+	/// **A number no use has asked for a type** gets the first that holds all that
+	/// is written for it (Part I 2.4).
+	fn decide(mut self, mut types: ref RowsTypes, mut texts: ref RowsTexts) throws {
+		for (_, type_of) in self.written.clone() {
+			let open = types_root(types, type_of)
+			let numbers = self.numbers.get(open)?.clone() ?? continue
+			let small = !numbers.index &&
+				numbers.values.iter().all(fn(value) { integer_fits(value.is, "i32") })
+			let name = match numbers.written {
+				TypesWritten::Decimal => "f64"
+				TypesWritten::Letter => "scalar"
+				TypesWritten::Whole => if small { "i32" } else { "i64" }
+			}
+			match types.type_of(open) {
+				RowType::Named { .. } => {}
+				RowType::Open(_) => {
+					let is = types.named(texts.number(name), [])
+					self.known_as(types, texts, open, is)
+					for number in numbers.values {
+						if number.how == TypesHow::Shifted && !integer_fits(number.is, name) {
+							self.refuse_number(number, is)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// What is still not answered hangs on a type the program does not say, or the
+	/// compiler has no rule for it.
+	fn end(mut self, types: ref RowsTypes) throws {
+		for later in self.later.clone() {
+			let mut open = types_is_open(types, later.of)
+			match later.ask {
+				TypesAsk::Element(index) => { open = open || types_is_open(types, index) }
+				TypesAsk::Operator(op) => {
+					open = open || types_open_part(types, later.of) != null
+						|| types_open_part(types, op.other) != null
+				}
+				else => {}
+			}
+			if !open {
+				throw RowsFault::StillOpen {
+					cell: RowCell::Type,
+					row: later.row,
+					pass: RowPass::Types,
+				}
+			}
+			self.lose(types, later.gives)
+		}
+	}
+}
+
+fn types_is_open(types: ref RowsTypes, n: i64) -> bool sync throws {
+	return match types.type_of(types_root(types, n)) {
+		RowType::Open(_) => true
+		RowType::Named { .. } => false
+	}
+}
+
+/// The name of type `n` without what it takes, empty where it is open.
+fn types_head(types: ref RowsTypes, texts: ref RowsTexts, n: i64) -> String sync throws {
+	return match types.type_of(types_root(types, n)) {
+		RowType::Named { name, .. } => texts.text(name).clone()
+		RowType::Open(_) => String()
+	}
+}
+
+/// The type of the field `field` of the type `name` of `takes`, or of that part
+/// of a tuple.
+fn types_field(
+	declared: ref TypedThings,
+	mut types: ref RowsTypes,
+	texts: ref RowsTexts,
+	name: i64,
+	takes: ref Vec[i64],
+	field: i64,
+) -> i64? throws {
+	if texts.text(name) == "()" {
+		let part = text::parse_i64(texts.text(field)) ?? return null
+		return takes.get(part)?.clone()
+	}
+	let record = declared.shapes.get(name) ?? return null
+	for (has, type_of) in record.fields {
+		if has == field { return types_of_a_part(types, record, takes, type_of) }
+	}
+	return null
+}
+
+/// The type a value of the type `name` of `takes` is read as, if there is one.
+fn types_read_as(
+	declared: ref TypedThings,
+	mut types: ref RowsTypes,
+	name: i64,
+	takes: ref Vec[i64],
+) -> i64? throws {
+	let record = declared.shapes.get(name) ?? return null
+	let is = record.reads_as ?? return null
+	return types_of_a_part(types, record, takes, is)
+}
+
+/// `type_of`, which the declaration `record` writes, in the type of it that takes
+/// `takes`.
+fn types_of_a_part(
+	mut types: ref RowsTypes,
+	record: ref TypedShape,
+	takes: ref Vec[i64],
+	type_of: i64,
+) -> i64 throws {
+	let mut put: collections::HashMap[i64, i64] = collections::HashMap()
+	for (at, taken) in record.takes.iter().enumerate() {
+		put.insert(taken, takes.get(at)?.clone() ?? types.open())
+	}
+	return types_put(types, type_of, put)
+}
+
+impl TypeFault {
+	/// What the program is told.
+	pub fn message(self, texts: ref RowsTexts, types: ref RowsTypes) -> String throws {
+		return match self {
+			TypeFault::Differ { wanted, got } => {
+				let got = rows_type_text(texts, types, got)
+				f"This is `{got}`, and `{rows_type_text(texts, types, wanted)}` is wanted here."
+			}
+			TypeFault::NotHeld { number, type_of } => {
+				let type_of = rows_type_text(texts, types, type_of)
+				f"`{integer_text(number)}` doesn't fit in {an_or_a(type_of)} `{type_of}`."
+			}
+			TypeFault::NoField { type_of, field } => {
+				let field = texts.text(field)
+				if types_head(types, texts, type_of) == "()" {
+					f"This tuple has no part `.{field}`."
+				} else {
+					f"`{rows_type_text(texts, types, type_of)}` has no field called `{field}`."
+				}
+			}
+			TypeFault::Missing { type_of, field } => {
+				let type_of = rows_type_text(texts, types, type_of)
+				match field {
+					null => f"This `{type_of}` may be missing, so you can't take an element of it directly."
+					field => f"This `{type_of}` may be missing, so you can't reach its field `{texts.text(field)}` directly."
+				}
+			}
+			TypeFault::NoElements { type_of } => {
+				f"`{rows_type_text(texts, types, type_of)}` has no elements to take one of by an index."
+			}
+			TypeFault::NoIndex { type_of } => {
+				f"An index is a whole number, and this is `{rows_type_text(texts, types, type_of)}`."
+			}
+			TypeFault::NotSaid { type_of } => {
+				let type_of = rows_type_text(texts, types, type_of)
+				if type_of == "?" {
+					"Nothing says what type this has."
+				} else {
+					f"This is `{type_of}`, and nothing says what the open part is."
+				}
+			}
+			TypeFault::NoSuchType { name } => f"There is no type `{texts.text(name)}`."
+			TypeFault::NoValue { name } => f"`{texts.text(name)}` isn't a value."
+			TypeFault::Operator { fault } => fault.message(texts, types)
+		}
+	}
+}
+
+/// The type `written` says, for a test: `Vec[(i64, T)]`, `fn(i64) -> i64`, `P?`.
+fn types_read(mut texts: ref RowsTexts, mut types: ref RowsTypes, written: String) -> i64 {
+	let text = written.trim()
+	match text.strip_suffix("?") {
+		null => {}
+		of => {
+			let of = types_read(texts, types, of.clone())
+			return types.named(texts.number("?"), [of])
+		}
+	}
+	match text.strip_prefix("fn(")?.split_once(") -> ") {
+		null => {}
+		(given, gives) => {
+			let mut takes = types_read_all(texts, types, given.clone())
+			takes.push(types_read(texts, types, gives.clone()))
+			return types.named(texts.number("fn"), takes)
+		}
+	}
+	match text.strip_prefix("(")?.strip_suffix(")") {
+		null => {}
+		parts => {
+			let takes = types_read_all(texts, types, parts.clone())
+			return types.named(texts.number("()"), takes)
+		}
+	}
+	let (name, more) = text.split_once("[") ?? (text, "")
+	let takes = types_read_all(texts, types, (more.strip_suffix("]") ?? more).clone())
+	return types.named(texts.number(types_name(name)), takes)
+}
+
+fn types_read_all(
+	mut texts: ref RowsTexts,
+	mut types: ref RowsTypes,
+	written: String,
+) -> Vec[i64] {
+	let mut found: Vec[i64] = []
+	let mut depth = 0
+	let mut one = String()
+	for c in written.scalars {
+		if c == ',' && depth == 0 {
+			found.push(types_read(texts, types, one.clone()))
+			one = String()
+			continue
+		}
+		if c == '[' || c == '(' { depth = depth + 1 }
+		if c == ']' || c == ')' { depth = depth - 1 }
+		one.push(c)
+	}
+	if one.trim() != "" { found.push(types_read(texts, types, one)) }
+	return found
+}
+
+/// **The two passes on a body that is written out** (`rows_written`), whose
+/// parameters are `given`: `p: Pair[i64]`. Gives the type of each row that has
+/// one, then what is refused. Around the body stand
+///
+/// ```nika
+/// struct Point { x: i64, part: (i32, String) }   // with `+`, `==` and `* u32`
+/// struct Pair[A] { one: A, all: Vec[A], other: Point? }
+/// struct Shared[A] { }        // whose `deref` gives an `A`
+/// comptime LIMIT: u8 = 9
+/// fn same[A](a: A) -> A
+/// ```
+fn types_tried(given: Vec[String], text: String) -> String throws {
+	return types_tried_as(given, null, text)
+}
+
+fn types_tried_as(given: Vec[String], gives: String?, text: String) -> String throws {
+	let (_, said) = types_filled(given, gives, text)
+	return said
+}
+
+/// The body with its cells filled, and what is said of it.
+fn types_filled(
+	given: Vec[String],
+	gives: String?,
+	text: String,
+) -> (RowsBody, String) throws {
+	let mut body = rows_written_before(text, [RowCell::Callee])
+	let mut paths: collections::HashMap[String, NamedThing] = collections::HashMap()
+	for (path, kind) in [
+		("Point", NamedKind::Type),
+		("LIMIT", NamedKind::Constant),
+		("same", NamedKind::Function),
+	] {
+		paths.insert(path.clone(), NamedThing { path: path.clone(), kind: kind })
+	}
+	let mut types = RowsTypes()
+	let mut declared = TypedThings {
+		types: collections::HashMap(),
+		shapes: collections::HashMap(),
+		values: collections::HashMap(),
+	}
+	for name in [
+		"Point",
+		"Pair",
+		"Vec",
+		"HashMap",
+		"String",
+		"int",
+		"i64",
+		"i32",
+		"u8",
+		"u32",
+		"u64",
+		"f32",
+		"f64",
+		"scalar",
+		"bool",
+		"?", "()",
+	] {
+		declared.types.insert(name.clone(), name.clone())
+	}
+	let mut points: Vec[TypedOperator] = []
+	for (sign, takes, gives, callee) in [
+		("+", "Point, Point", "Point", "Point::add"),
+		("*", "Point, u32", "Point", "Point::times"),
+		("*", "u32, Point", "Point", "Point::times_of"),
+		("==", "Point, Point", "bool", "Point::equals"),
+	] {
+		points.push(TypedOperator {
+			sign: body.texts.number(sign),
+			takes: types_read_all(body.texts, types, takes),
+			gives: types_read(body.texts, types, gives),
+			callee: body.texts.number(callee),
+		})
+	}
+	let of = body.texts.number("A")
+	declared.shapes.insert(body.texts.number("Point"), TypedShape {
+		takes: [],
+		fields: [
+			(body.texts.number("x"), types_read(body.texts, types, "i64")),
+			(body.texts.number("part"), types_read(body.texts, types, "(i32, String)")),
+		],
+		reads_as: null,
+		operators: points,
+	})
+	declared.shapes.insert(body.texts.number("Pair"), TypedShape {
+		takes: [of],
+		fields: [
+			(body.texts.number("one"), types_read(body.texts, types, "A")),
+			(body.texts.number("all"), types_read(body.texts, types, "Vec[A]")),
+			(body.texts.number("other"), types_read(body.texts, types, "Point?")),
+		],
+		reads_as: null,
+		operators: [],
+	})
+	declared.shapes.insert(body.texts.number("Shared"), TypedShape {
+		takes: [of],
+		fields: [],
+		reads_as: types_read(body.texts, types, "A"),
+		operators: [],
+	})
+	declared.values.insert(body.texts.number("LIMIT"), TypedValue {
+		takes: [],
+		type_of: types_read(body.texts, types, "u8"),
+	})
+	declared.values.insert(body.texts.number("same"), TypedValue {
+		takes: [of],
+		type_of: types_read(body.texts, types, "fn(A) -> A"),
+	})
+	let mut names: Vec[String] = []
+	let mut asked: Vec[i64] = []
+	for one in given {
+		let (name, type_of) = one.split_once(": ") ?? continue
+		names.push(name.clone())
+		asked.push(types_read(body.texts, types, type_of.clone()))
+	}
+	let passes = rows_passes()
+	let root = body.rows.settled() - 1
+	body.cells = RowsCells()
+	body.cells.turn(passes.first() ?? throw RowsFault::NoSuchRow { row: 0 })
+	let named = rows_name(names_table(), paths, names, body, root)
+	body.cells.turn(passes.get(1) ?? throw RowsFault::NoSuchRow { row: 1 })
+	let mut wanted: i64? = null
+	match gives {
+		null => {}
+		gives => { wanted = types_read(body.texts, types, gives.clone()) }
+	}
+	let typed = rows_type(types_table(), declared, named, asked, wanted, types, body, root)
+	let mut told: Vec[String] = []
+	for n in 0..<body.rows.settled() {
+		let (type_of, _) = body.cells.type_of.at(n) ?? continue
+		told.push(f"{n} {rows_type_text(body.texts, types, type_of)}")
+	}
+	let mut lines: Vec[String] = [told.join(", ")]
+	for refused in named.refused {
+		lines.push(f"row {refused.row}: {refused.fault.message()}")
+	}
+	for refused in typed.refused {
+		lines.push(f"row {refused.row}: {refused.fault.message(body.texts, types)}")
+	}
+	return (body, lines.join("\n"))
+}
+
+test "a literal has the type it is written as" {
+	let got = types_tried([], "
+		Expr::LitInt t=1
+		Stmt::Let x=a p=1
+		Expr::LitInt t=3000000000
+		Stmt::Let x=b p=1
+		Expr::LitFloat t=1.5
+		Stmt::Let x=c p=1
+		Expr::LitStr t=no
+		Stmt::Let x=d p=1
+		Expr::LitChar t=n
+		Stmt::Let x=e p=1
+		Expr::LitBool t=true
+		Stmt::Let x=f p=1
+		block p=6
+		--")
+	assert(got == "0 i32, 2 i64, 4 f64, 6 String, 8 scalar, 10 bool")
+}
+
+test "a number has the type a use asks for, wherever that stands" {
+	// `let a = 5; let b = a; let c: u8 = b`
+	let got = types_tried([], "
+		Expr::LitInt t=5
+		Stmt::Let x=a p=1
+		Expr::Variable x=a
+		Stmt::Let x=b p=1
+		Expr::TypeArgument t=u8
+		Expr::Variable x=b
+		Stmt::Let x=c p=2
+		block p=3
+		--")
+	assert(got == "0 u8, 2 u8, 5 u8")
+}
+
+test "where no use asks, all that a name is given decides" {
+	// `let mut n = 1; n = 3000000000; n = -1`
+	let got = types_tried([], "
+		Expr::LitInt t=1
+		Stmt::Let/1 x=n p=1
+		Stmt::Assign/3 x=n
+		Expr::LitInt t=3000000000
+		Stmt::Assign/0 p=2
+		Stmt::Assign/3 x=n
+		Expr::LitInt t=-1
+		Stmt::Assign/0 p=2
+		block p=3
+		--")
+	assert(got == "0 i64, 2 i64, 3 i64, 5 i64, 6 i64")
+}
+
+test "a number its type does not hold is refused where it is written" {
+	// `let a: u8 = 300; let b = 9223372036854775808`
+	let got = types_tried([], "
+		Expr::TypeArgument t=u8
+		Expr::LitInt t=300
+		Stmt::Let x=a p=2
+		Expr::LitInt t=9223372036854775808
+		Stmt::Let x=b p=1
+		block p=2
+		--")
+	assert(got == "1 u8, 3 i64\nrow 1: `300` doesn't fit in a `u8`.\nrow 3: `9223372036854775808` doesn't fit in an `i64`.")
+}
+
+test "a number above every i64 is a u64 where a use asks" {
+	let got = types_tried([], "
+		Expr::TypeArgument t=u64
+		Expr::LitInt t=9223372036854775808
+		Stmt::Let x=a p=2
+		block p=1
+		--")
+	assert(got == "1 u64")
+}
+
+test "two uses that ask for two types are refused at the second" {
+	// `let a = 5; let b: u8 = a; let c: i64 = a`
+	let got = types_tried([], "
+		Expr::LitInt t=5
+		Stmt::Let x=a p=1
+		Expr::TypeArgument t=u8
+		Expr::Variable x=a
+		Stmt::Let x=b p=2
+		Expr::TypeArgument t=int
+		Expr::Variable x=a
+		Stmt::Let x=c p=2
+		block p=3
+		--")
+	assert(got == "0 u8, 3 u8, 6 u8\nrow 6: This is `u8`, and `i64` is wanted here.")
+}
+
+test "a whole number is no number with a point" {
+	// `let mut a = 1; a = 1.5`
+	let got = types_tried([], "
+		Expr::LitInt t=1
+		Stmt::Let/1 x=a p=1
+		Stmt::Assign/3 x=a
+		Expr::LitFloat t=1.5
+		Stmt::Assign/0 p=2
+		block p=2
+		--")
+	assert(got == "0 i32, 2 i32, 3 f64\nrow 3: This is `f64`, and `i32` is wanted here.")
+}
+
+test "a field has the type its struct says, with what the struct takes" {
+	// `p.one.part.1; p.all[0].x; p.other`
+	let got = types_tried(["p: Pair[Point]"], "
+		Expr::Variable x=p
+		Expr::Field t=one p=1
+		Expr::Field t=part p=1
+		Expr::Field t=1 p=1
+		Stmt::Let x=a p=1
+		Expr::Variable x=p
+		Expr::Field t=all p=1
+		Expr::LitInt t=0
+		Expr::Index p=2
+		Expr::Field t=x p=1
+		Stmt::Let x=b p=1
+		Expr::Variable x=p
+		Expr::Field t=other p=1
+		Stmt::Let x=c p=1
+		block p=3
+		--")
+	assert(got == "0 Pair[Point], 1 Point, 2 (i32, String), 3 String, 5 Pair[Point], 6 Vec[Point], 7 i64, 8 Point, 9 i64, 11 Pair[Point], 12 Point?")
+}
+
+test "a field that is not there is refused, and what hangs on it is not" {
+	// `let a = p.y.z; let b = p.part.2; let c = q.x`
+	let got = types_tried(["p: Point", "q: Point?"], "
+		Expr::Variable x=p
+		Expr::Field t=y p=1
+		Expr::Field t=z p=1
+		Stmt::Let x=a p=1
+		Expr::Variable x=p
+		Expr::Field t=part p=1
+		Expr::Field t=2 p=1
+		Stmt::Let x=b p=1
+		Expr::Variable x=q
+		Expr::Field t=x p=1
+		Stmt::Let x=c p=1
+		block p=3
+		--")
+	assert(got == "0 Point, 4 Point, 5 (i32, String), 8 Point?\nrow 1: `Point` has no field called `y`.\nrow 6: This tuple has no part `.2`.\nrow 9: This `Point?` may be missing, so you can't reach its field `x` directly.")
+}
+
+test "an index asks for an i64 only where nothing else does" {
+	// `let i = 0; xs[i]; let j = 0; xs[j]; let k: u8 = j`
+	let got = types_tried(["xs: Vec[String]"], "
+		Expr::LitInt t=0
+		Stmt::Let x=i p=1
+		Expr::Variable x=xs
+		Expr::Variable x=i
+		Expr::Index p=2
+		Stmt::Let x=a p=1
+		Expr::LitInt t=0
+		Stmt::Let x=j p=1
+		Expr::Variable x=xs
+		Expr::Variable x=j
+		Expr::Index p=2
+		Stmt::Let x=b p=1
+		Expr::TypeArgument t=u8
+		Expr::Variable x=j
+		Stmt::Let x=k p=2
+		block p=5
+		--")
+	assert(got == "0 i64, 2 Vec[String], 3 i64, 4 String, 6 u8, 8 Vec[String], 9 u8, 10 String, 13 u8")
+}
+
+test "an index into what has no elements, and one that is no number" {
+	// `let a = s[0]; let b = xs["no"]; let c = xs[1.5]; let d = ys[true]`
+	let got = types_tried(["s: String", "xs: Vec[bool]", "ys: Vec[bool]?"], "
+		Expr::Variable x=s
+		Expr::LitInt t=0
+		Expr::Index p=2
+		Stmt::Let x=a p=1
+		Expr::Variable x=xs
+		Expr::LitStr t=no
+		Expr::Index p=2
+		Stmt::Let x=b p=1
+		Expr::Variable x=xs
+		Expr::LitFloat t=1.5
+		Expr::Index p=2
+		Stmt::Let x=c p=1
+		Expr::Variable x=ys
+		Expr::LitBool t=true
+		Expr::Index p=2
+		Stmt::Let x=d p=1
+		block p=4
+		--")
+	assert(got == "0 String, 1 i32, 4 Vec[bool], 5 String, 6 bool, 8 Vec[bool], 9 f64, 10 bool, 12 Vec[bool]?, 13 bool\nrow 2: `String` has no elements to take one of by an index.\nrow 6: An index is a whole number, and this is `String`.\nrow 10: An index is a whole number, and this is `f64`.\nrow 14: This `Vec[bool]?` may be missing, so you can't take an element of it directly.")
+}
+
+test "an index into a map is a call, which this pass does not give yet" {
+	let got = rows_said(fn() {
+		types_tried(["m: HashMap[String, i64]"], "
+			Expr::Variable x=m
+			Expr::LitStr t=no
+			Expr::Index p=2
+			Stmt::Let x=a p=1
+			block p=1
+			--")
+	})
+	assert(got == "the pass `types` reads `type` of row 2, which is still open")
+}
+
+test "what a type has not itself is asked of what it is read as" {
+	// `let a = p.x; let b = xs[0]; let c = b[1]`
+	let got = types_tried(["p: Shared[Point]", "xs: Shared[Vec[Bytes]]"], "
+		Expr::Variable x=p
+		Expr::Field t=x p=1
+		Stmt::Let x=a p=1
+		Expr::Variable x=xs
+		Expr::LitInt t=0
+		Expr::Index p=2
+		Stmt::Let x=b p=1
+		Expr::Variable x=b
+		Expr::LitInt t=1
+		Expr::Index p=2
+		Stmt::Let x=c p=1
+		block p=3
+		--")
+	assert(got == "0 Shared[Point], 1 i64, 3 Shared[Vec[Bytes]], 4 i64, 5 Bytes, 7 Bytes, 8 i64, 9 u8")
+}
+
+test "a declared value has its type, and a function one of its own at each use" {
+	// `let a = LIMIT; let mut f = same; let b: u8 = LIMIT; let c = Point`
+	let got = types_tried([], "
+		Expr::Path x=@LIMIT
+		Stmt::Let x=a p=1
+		Expr::Path x=@Point
+		Stmt::Let x=c p=1
+		Expr::Path x=@same
+		Stmt::Let x=f p=1
+		block p=3
+		--")
+	assert(got == "0 u8\nrow 2: `Point` isn't a value.\nrow 4: This is `fn(?) -> ?`, and nothing says what the open part is.")
+}
+
+test "`null` has the type its place says, and is refused where none does" {
+	// `let mut a = null; a = p; let b = null`
+	let got = types_tried(["p: Point?"], "
+		Expr::LitNull
+		Stmt::Let/1 x=a p=1
+		Stmt::Assign/3 x=a
+		Expr::Variable x=p
+		Stmt::Assign/0 p=2
+		Expr::LitNull
+		Stmt::Let x=b p=1
+		block p=3
+		--")
+	assert(got == "0 Point?, 2 Point?, 3 Point?\nrow 5: This is `??`, and nothing says what the open part is.")
+}
+
+test "a type that is written has its arguments, and one that is not there is refused" {
+	// `let a: Vec[int] = xs; let b: Gone = 1`
+	let got = types_tried(["xs: Vec[i64]"], "
+		Expr::TypeArgument t=int
+		Expr::TypeArgument t=Vec p=1
+		Expr::Variable x=xs
+		Stmt::Let x=a p=2
+		Expr::TypeArgument t=Gone
+		Expr::LitInt t=1
+		Stmt::Let x=b p=2
+		block p=2
+		--")
+	assert(got == "2 Vec[i64], 5 i32\nrow 4: There is no type `Gone`.")
+}
+
+test "the value of the body has the type its function gives" {
+	let got = types_tried_as([], "u8", "
+		Expr::LitInt t=5
+		Stmt::Expr x=r p=1
+		block x=r p=1
+		--")
+	assert(got == "0 u8")
+}

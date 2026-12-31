@@ -127,7 +127,7 @@ pub(crate) fn once_in_turns(seen: &mut OnceSeen, now: i64) -> i64 {
     once_many(seen, now)
 }
 
-pub(crate) fn once_named(name: Option<winnow_grammar::Symbol>, of: &OnceBody<'_, '_, '_, '_>, seen: &mut OnceSeen, now: i64) -> i64 {
+pub(crate) fn once_named(name: Option<parsing::Symbol>, of: &OnceBody<'_, '_, '_, '_>, seen: &mut OnceSeen, now: i64) -> i64 {
     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return now };
     if of.view.text(named) == of.parameter { return once_many(seen, now); }
     now
@@ -416,7 +416,7 @@ pub(crate) fn once_argument(arg: &Expr, once: bool, of: &OnceBody<'_, '_, '_, '_
     }
 }
 
-pub(crate) fn once_method(receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], of: &OnceBody<'_, '_, '_, '_>, seen: &mut OnceSeen, now: i64) -> i64 {
+pub(crate) fn once_method(receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg], of: &OnceBody<'_, '_, '_, '_>, seen: &mut OnceSeen, now: i64) -> i64 {
     let mut at = once_in(receiver, of, seen, now);
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, arg) = __nikaia_item; 

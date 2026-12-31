@@ -48,7 +48,7 @@ impl nikaia_std::block::DeepSize for PanicsGraph {
     }
 }
 
-pub fn unit_panics(program: &Program, names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) -> Vec<String> {
+pub fn unit_panics(program: &Program, names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) -> Vec<String> {
     let mut walked: Vec<String> = vec![];
     for item in program.items.iter() {
         match &item.node {
@@ -367,7 +367,7 @@ pub(crate) fn panics_worth_proving(graph: &PanicsGraph, answers: &collections::B
     false
 }
 
-pub fn panics_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
+pub fn panics_of_task(task: &Expr, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
     let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     match task {
         Expr::Closure { body, .. } => { panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach); },
@@ -384,7 +384,7 @@ pub fn panics_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_gramm
     false
 }
 
-pub fn places_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
+pub fn places_of_task(task: &Expr, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
     let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     match task {
         Expr::Closure { body, .. } => { panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach); },
@@ -402,7 +402,7 @@ pub(crate) fn panics_own(reach: &PanicReach) -> Panics {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_function(key: &str, body: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) {
+pub(crate) fn panics_function(key: &str, body: &Block, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) {
     let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach);
     panics_methods(*nikaia_std::index::get(&graph.methods, key), own, library, &mut reach);
@@ -466,10 +466,10 @@ pub(crate) fn panics_check(proved: bool, facts: &PanicFacts, reach: &mut PanicRe
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_block(block: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) { for stmt in block.stmts.iter() { panics_stmt(&stmt.node, &stmt.span, items, names, &mut &mut *holes_of, facts, own, library, reach); } }
+pub(crate) fn panics_block(block: &Block, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) { for stmt in block.stmts.iter() { panics_stmt(&stmt.node, &stmt.span, items, names, &mut &mut *holes_of, facts, own, library, reach); } }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_stmt(stmt: &Stmt, span: &Span, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
+pub(crate) fn panics_stmt(stmt: &Stmt, span: &Span, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     match stmt {
         Stmt::Let { value, .. } => { panics_expr(value, items, names, &mut &mut *holes_of, facts, own, library, reach); },
         Stmt::Comptime { .. } => { },
@@ -519,7 +519,7 @@ pub(crate) fn panics_division(divisor: &Expr, reach: &mut PanicReach) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
+pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     if facts.placed.contains(&node_key(expr)) { reach.places = true; }
     match expr {
         Expr::Async(_, _, within, _, _) => {
@@ -593,7 +593,7 @@ pub(crate) fn panics_blocks(expr: &Expr) -> Vec<&Block> {
     out
 }
 
-pub(crate) fn panics_call(expr: &Expr, func: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
+pub(crate) fn panics_call(expr: &Expr, func: &Expr, items: &[Spanned<Item>], names: &parsing::InternerContext, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     match func {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;

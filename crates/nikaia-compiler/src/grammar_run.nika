@@ -11,6 +11,7 @@ use std::collections
 use std::env
 use std::fs
 use std::hash
+use std::parsing
 use std::process
 
 /// What the compiler hands a grammar run.
@@ -202,7 +203,7 @@ pub trait GrammarDriverHost {
 /// dependencies' modules, then the dump and a `main` that parses `rule`.
 pub fn grammar_run_driver[H: GrammarDriverHost](
 	host: ref H,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	program: ref Program,
 	ledger: ref Ledger,
@@ -243,7 +244,7 @@ pub fn grammar_run_driver[H: GrammarDriverHost](
 /// pushed onto `out`, or the wall that names the type with no crossed form.
 /// What the Rust `dumper` keeps is handing over the program's file.
 fn grammar_run_dump(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	program: ref Program,
 	ledger: ref Ledger,
@@ -278,7 +279,7 @@ pub fn grammar_run_shapes_empty() -> Shapes {
 /// be declared in a file beside the one that computes it. A name already
 /// there stays as it was.
 pub fn grammar_run_shapes_add(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	program: ref Program,
 	mut shapes: Shapes,
@@ -343,7 +344,7 @@ pub fn grammar_run_shapes_qualified(shapes: ref Shapes, package: String, mut int
 /// each field's name as Rust reads it; the first declaration of a name is the
 /// one read.
 pub fn grammar_run_shapes(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	program: ref Program,
 	ledger: ref Ledger,
@@ -372,7 +373,7 @@ fn grammar_run_constant(name: String, constant: String) -> (String, String)? {
 
 /// One variant as the dump reads it: what it carries, and whether by name.
 fn grammar_run_variant(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	held: ref EnumVariant,
 ) -> VariantShape {
@@ -394,7 +395,7 @@ fn grammar_run_variant(
 
 /// One field as the dump reads it, with its name as Rust spells it.
 fn grammar_run_field(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	field: ref FieldDef,
 ) -> FieldShape {

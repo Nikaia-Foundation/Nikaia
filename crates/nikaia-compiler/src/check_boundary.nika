@@ -5,6 +5,8 @@
 // that need the program's declarations, moved from the compiler's checker
 // (ADR-294, #125, #558).
 
+use std::parsing
+
 impl CheckState {
 	/// **What a declared type is called below**, where `rust_constant_type`
 	/// cannot say.
@@ -805,7 +807,7 @@ fn written_from_of(world: ref CheckWorld, key: String) -> Vec[String] sync {
 /// ledger's key `key`.
 fn written_from_names(
 	world: ref CheckWorld,
-	name: winnow_grammar::Symbol?,
+	name: parsing::Symbol?,
 	owner: String?,
 	key: String,
 ) -> bool sync {

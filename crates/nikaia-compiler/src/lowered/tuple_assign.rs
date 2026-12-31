@@ -7,7 +7,7 @@ pub fn is_a_tuple_part(name: &str) -> bool { name.starts_with("__nikaia_part·")
 
 pub const TUPLE_ASSIGNED: &str = "A tuple on the left of `=`";
 
-pub fn tuple_part(name: winnow_grammar::Symbol, place: Expr) -> Expr { Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(name, node_id::NodeId::parsed())), args: vec![place], config: vec![], id: node_id::NodeId::parsed() } }
+pub fn tuple_part(name: parsing::Symbol, place: Expr) -> Expr { Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(name, node_id::NodeId::parsed())), args: vec![place], config: vec![], id: node_id::NodeId::parsed() } }
 
 pub fn assigns_a_tuple(stmt: &Stmt) -> bool {
     match stmt {
@@ -23,7 +23,7 @@ pub fn tuple_assignment(written: Spanned<Stmt>) -> Vec<Spanned<Stmt>> {
     let span = written.span;
     match written.node {
         Stmt::Assign { target, value, .. } => {
-            let mut names: Vec<winnow_grammar::Symbol> = vec![];
+            let mut names: Vec<parsing::Symbol> = vec![];
             let mut shape: Vec<i64> = vec![];
             let mut places: Vec<Spanned<Stmt>> = vec![];
             tuple_positions(target, &span, &mut names, &mut shape, &mut places);
@@ -36,7 +36,7 @@ pub fn tuple_assignment(written: Spanned<Stmt>) -> Vec<Spanned<Stmt>> {
     }
 }
 
-pub(crate) fn tuple_positions(target: Expr, whole: &Span, names: &mut Vec<winnow_grammar::Symbol>, shape: &mut Vec<i64>, places: &mut Vec<Spanned<Stmt>>) {
+pub(crate) fn tuple_positions(target: Expr, whole: &Span, names: &mut Vec<parsing::Symbol>, shape: &mut Vec<i64>, places: &mut Vec<Spanned<Stmt>>) {
     match target {
         Expr::Tuple(items, _) => {
             shape.push(items.len() as i64);

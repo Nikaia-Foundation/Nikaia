@@ -8,20 +8,20 @@ use compiler::{BtHost as _, CheckHost as _, CheckTreeHost as _, CheckWalkedPasse
 #[derive(Debug)]
 pub struct Parsed {
     pub program: compiler::Program,
-    pub interner: winnow_grammar::InternerContext,
+    pub interner: parsing::InternerContext,
     pub aliases: collections::BTreeMap<String, String>,
     pub text_tiers: Vec<String>,
     pub text_views: collections::BTreeSet<String>,
     pub package: Option<String>,
     pub package_root: Option<fs::Path>,
-    pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
+    pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, parsing::Symbol)>>,
     pub viewed_arms: collections::BTreeSet<i64>,
     pub given_pushes: collections::BTreeSet<i64>,
     pub grown_lets: collections::BTreeSet<i64>,
     pub dropped_views: collections::BTreeSet<i64>,
     pub refused_moves: collections::BTreeMap<i64, compiler::TierRefusal>,
     pub(crate) holes: nikaia_std::lock::Crossing<collections::BTreeMap<(u32, String), compiler::Expr>>,
-    pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)>>,
+    pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<parsing::Symbol>, compiler::Expr)>>,
     pub(crate) bounds_beside: lock::Once<compiler::BoundsBeside>,
     pub bounds: BoundsHeld,
     pub(crate) proof_handed: lock::Once<compiler::HandedProof>,
@@ -54,7 +54,7 @@ impl Parsed {
     pub fn kept_function_text(&self, func: &compiler::Expr) -> String { compiler::parsed_kept_function_text(func, &self.interner) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn text(&self, sym: winnow_grammar::Symbol) -> &str { self.interner.resolve(sym) }
+    pub fn text(&self, sym: parsing::Symbol) -> &str { self.interner.resolve(sym) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
@@ -196,8 +196,8 @@ impl compiler::EmitHolesHost for Parsed {
     // this was written - see `contracts::sync`.
     fn cached_holes(&self) -> collections::BTreeMap<(i64, String), compiler::Expr> {
         self.holes.access(|holes| {
-            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple15239| {
-                let ((site, text), expr) = __nikaia_tuple15239; let site = nikaia_std::num::value(site);
+            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple15228| {
+                let ((site, text), expr) = __nikaia_tuple15228; let site = nikaia_std::num::value(site);
                 ((site as i64, nikaia_std::block::Text::from(text.to_string())), expr.clone())
             }).collect();
             all
@@ -207,8 +207,8 @@ impl compiler::EmitHolesHost for Parsed {
     // this was written - see `contracts::sync`.
     fn cached_kept_calls(&self) -> collections::BTreeMap<(String, i64), compiler::EmitKeptCall> {
         self.kept_calls.access(|kept| {
-            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple15597| {
-                let (key, (names, call)) = __nikaia_tuple15597;
+            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple15586| {
+                let (key, (names, call)) = __nikaia_tuple15586;
                 (key.clone(), compiler::EmitKeptCall { names: names.copy_owned(), call: call.clone() })
             }).collect();
             all

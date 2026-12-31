@@ -32,7 +32,7 @@ pub fn project_test_runs_var() -> String {
 /// none reads a file, the network, a process, the environment, the clock or a
 /// source of randomness. **A module not listed counts as reaching outside**,
 /// so one added to `std` costs a run until it is named here.
-comptime PROJECT_TEST_RUNS_PURE: Array[ref String, 47] = [
+comptime PROJECT_TEST_RUNS_PURE: Array[ref String, 48] = [
 	"abort",
 	"arm",
 	"bigint",
@@ -67,6 +67,7 @@ comptime PROJECT_TEST_RUNS_PURE: Array[ref String, 47] = [
 	"node_id",
 	"num",
 	"par",
+	"parsing",
 	"prelude",
 	"proven",
 	"range",

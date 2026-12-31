@@ -8,6 +8,8 @@
 // list handed down (`_into`) rather than joining a new list per node; the
 // lowering lends that list for the call alone, with no keep (#3307).
 
+use std::parsing
+
 /// Every expression inside this block, in the order a walk meets them.
 pub fn visited_in_block(block: ref Block) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
@@ -240,8 +242,8 @@ fn walk_template_holes(
 /// **Every `for` loop with one name inside this block**, nested ones and
 /// those in a block of an expression among them, in no particular order: the
 /// node of what it walks and the name it binds (#2417).
-pub fn loops_in_block(block: ref Block) -> Vec[(u32, winnow_grammar::Symbol)] {
-	let mut out: Vec[(u32, winnow_grammar::Symbol)] = loop_heads(block)
+pub fn loops_in_block(block: ref Block) -> Vec[(u32, parsing::Symbol)] {
+	let mut out: Vec[(u32, parsing::Symbol)] = loop_heads(block)
 	for each in visited_in_block(block) {
 		match each {
 			Expr::Block(inner, _) => out.extend(loop_heads(inner)),
@@ -263,8 +265,8 @@ pub fn loops_in_block(block: ref Block) -> Vec[(u32, winnow_grammar::Symbol)] {
 }
 
 /// The `for` loops among a block's statements and in the bodies of its loops.
-fn loop_heads(block: ref Block) -> Vec[(u32, winnow_grammar::Symbol)] {
-	let mut out: Vec[(u32, winnow_grammar::Symbol)] = []
+fn loop_heads(block: ref Block) -> Vec[(u32, parsing::Symbol)] {
+	let mut out: Vec[(u32, parsing::Symbol)] = []
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::For { bindings, iter, body, .. } => {

@@ -45,9 +45,9 @@ pub fn walker_facts_line(pass_name: &str, proved: &collections::BTreeMap<String,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_words(names: &winnow_grammar::InternerContext, count: u32) -> String {
+pub fn walker_words(names: &parsing::InternerContext, count: u32) -> String {
     let mut written: String = String::from("");
-    for word in 0..count { written.push_str(&names.resolve(winnow_grammar::Symbol::from_index(word)).quoted()); }
+    for word in 0..count { written.push_str(&names.resolve(parsing::Symbol::from_index(word)).quoted()); }
     hash::sha256_hex(written.as_bytes())
 }
 
@@ -112,7 +112,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walker_tree(value: bool, number: u32) -> Spanned<Item> { Spanned { node: Item::Comptime { name: winnow_grammar::Symbol::from_index(0u32), ty: None, value: Expr::LitBool(value, node_id::NodeId::numbered(number)), public: false, bounds: vec![] }, span: Span::nowhere(), doc: None, attributes: vec![] } }
+pub(crate) fn walker_tree(value: bool, number: u32) -> Spanned<Item> { Spanned { node: Item::Comptime { name: parsing::Symbol::from_index(0u32), ty: None, value: Expr::LitBool(value, node_id::NodeId::numbered(number)), public: false, bounds: vec![] }, span: Span::nowhere(), doc: None, attributes: vec![] } }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let tree = walker_item(&walker_tree(true, 7u32));

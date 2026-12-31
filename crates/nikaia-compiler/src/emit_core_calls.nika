@@ -12,6 +12,7 @@
 // until U10.
 
 use std::collections
+use std::parsing
 
 /// The failure text of one precondition check, written in front of a call that
 /// does not prove it (ADR-269 D20).
@@ -1279,7 +1280,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -3181,7 +3182,7 @@ impl EmitState {
 						if !table
 							&& emit_text(world, c.name) == "words"
 							&& !options.contains("words") {
-							out.push(", ::std::option::Option::Some(nikaia_std::winnow_grammar::InternerContext::clone(&")
+							out.push(", ::std::option::Option::Some(nikaia_std::parsing::InternerContext::clone(&")
 							self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
 							out.push("))")
 							table = true
@@ -3363,7 +3364,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3435,7 +3436,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3759,7 +3760,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -3885,7 +3886,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -4329,7 +4330,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -9811,7 +9812,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,

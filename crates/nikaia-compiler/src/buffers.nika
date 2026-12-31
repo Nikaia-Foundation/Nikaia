@@ -15,6 +15,7 @@
 // list and branch, and records where a view leaves the scope that made it.
 
 use std::collections
+use std::parsing
 
 /// Where a view leaves the scope that made it.
 pub enum Escape {
@@ -260,7 +261,7 @@ pub struct PartPut {
 /// the next: the interner, the two ledgers, the unit's items and what its
 /// declarations say about views.
 pub struct BufferAsk {
-	pub names: ref winnow_grammar::InternerContext,
+	pub names: ref parsing::InternerContext,
 	pub own: ref Ledger,
 	/// `own`'s functions by a method's name.
 	pub own_methods: ref MethodIndex,
@@ -4948,7 +4949,7 @@ fn a_named_buffer(made: ref Buffer) -> bool {
 // that hands back a buffer of its own makes one; and a name declared `String`
 // is text of this frame's own, built or moved here.
 fn made_here(
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	value: ref Expr,
 	ty: ref Type?,
 	mutable: bool,
@@ -7285,7 +7286,7 @@ fn type_of_items(list: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> Ty
 fn takes_its_elements(
 	at: i64,
 	iter: ref Expr,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	body: ref Block,
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
@@ -9587,7 +9588,7 @@ fn a_sequence_container(written: ref Type?, ask: ref BufferAsk) -> bool {
 /// none (a number, text of its own), -1 where the struct is not known.
 fn written_view_fields(
 	keeper: String,
-	field: winnow_grammar::Symbol,
+	field: parsing::Symbol,
 	ask: ref BufferAsk,
 	walk: ref BufferWalk,
 ) -> i64 {

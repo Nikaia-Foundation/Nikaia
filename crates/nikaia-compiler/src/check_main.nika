@@ -10,6 +10,7 @@
 // (`emit_entry.nika`).
 
 use std::collections
+use std::parsing
 
 /// Whether a word can be a value of the type named `name`: `int`, a
 /// fixed-width integer, `f64`, `bool` or `String` (ADR-cli-v1 D2).
@@ -25,7 +26,7 @@ fn main_word_type(name: String) -> bool {
 /// whether `ty` is the last subject parameter, which may be a `Vec[T]`.
 fn main_refused_type(
 	ty: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	last: bool,
 ) -> String? {
 	if ty.is_view || ty.is_mut {
@@ -56,7 +57,7 @@ fn main_refused_type(
 }
 
 /// Whether `ty` is `never` as written (ADR-never-v1 D1, D11).
-fn main_never_written(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn main_never_written(ty: ref Type, words: ref parsing::InternerContext) -> bool {
 	return words.resolve(ty.name) == "never"
 		&& ty.generics.len() == 0
 		&& !ty.is_nullable

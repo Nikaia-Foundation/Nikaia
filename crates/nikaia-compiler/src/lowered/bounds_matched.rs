@@ -24,7 +24,7 @@ pub(crate) fn bm_empty() -> BmMatched { BmMatched { given: collections::BTreeMap
 
 pub(crate) fn bm_range(lo: i64, hi: i64) -> Range { Range { lo: Some(lo), hi: Some(hi) } }
 
-pub(crate) fn bm_class(words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, pattern: &Pattern) -> Option<Range> {
+pub(crate) fn bm_class(words: &parsing::InternerContext, rules: &collections::BTreeSet<String>, pattern: &Pattern) -> Option<Range> {
     match pattern {
         Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
@@ -49,7 +49,7 @@ pub(crate) fn bm_is_digit(class: Option<&Range>) -> bool {
     nikaia_std::index::or(held.lo, || -1) == 48 && nikaia_std::index::or(held.hi, || -1) == 57
 }
 
-pub(crate) fn bm_matched(words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, pattern: &Pattern, found: &mut BmMatched) {
+pub(crate) fn bm_matched(words: &parsing::InternerContext, rules: &collections::BTreeSet<String>, pattern: &Pattern, found: &mut BmMatched) {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -69,7 +69,7 @@ pub(crate) fn bm_matched(words: &winnow_grammar::InternerContext, rules: &collec
 }
 
 #[inline(always)]
-pub(crate) fn bm_bound(words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, bound_name: &str, what: &Pattern, found: &mut BmMatched) {
+pub(crate) fn bm_bound(words: &parsing::InternerContext, rules: &collections::BTreeSet<String>, bound_name: &str, what: &Pattern, found: &mut BmMatched) {
     let class = bm_class(words, rules, what);
     if class.is_some() {
         found.classes.insert(nikaia_std::block::Text::from(bound_name.to_string()), nikaia_std::index::or(class, || bm_range(0, 0)));

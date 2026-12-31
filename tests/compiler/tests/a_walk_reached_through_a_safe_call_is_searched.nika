@@ -1,0 +1,42 @@
+//! `find`, `find_map`, `any`, `all`, `nth`, `next` and `position` step the
+//! walk they are called on, and do so behind `?.` too.
+
+struct Step {
+	known: Vec[(i64, i64)],
+}
+
+fn found(steps: ref Vec[Step], at: i64, spot: i64) -> i64? {
+	return steps.get(at)?.known?.iter()?.find(fn(one) { one.0 == spot })?.1
+}
+
+fn mapped(steps: ref Vec[Step], at: i64, spot: i64) -> i64? {
+	return steps.get(at)?.known?.iter()?.find_map(fn(one) { if one.0 == spot { one.1 } else { null } })
+}
+
+fn any_of(steps: ref Vec[Step], at: i64, spot: i64) -> bool? {
+	return steps.get(at)?.known?.iter()?.any(fn(one) { one.0 == spot })
+}
+
+fn all_of(steps: ref Vec[Step], at: i64, spot: i64) -> bool? {
+	return steps.get(at)?.known?.iter()?.all(fn(one) { one.0 == spot })
+}
+
+fn second(steps: ref Vec[Step], at: i64) -> i64? {
+	return steps.get(at)?.known?.iter()?.nth(1)?.1
+}
+
+fn first(steps: ref Vec[Step], at: i64) -> i64? {
+	return steps.get(at)?.known?.iter()?.next()?.1
+}
+
+fn place(steps: ref Vec[Step], at: i64, spot: i64) -> i64? {
+	return steps.get(at)?.known?.iter()?.position(fn(one) { one.0 == spot })
+}
+
+
+fn main() throws {
+	let steps = [Step { known: [(1, 2), (3, 4)] }]
+	println(f"{found(steps, 0, 3) ?? 0} {mapped(steps, 0, 3) ?? 0} {found(steps, 9, 3) ?? 0}")
+	println(f"{any_of(steps, 0, 3) ?? false} {all_of(steps, 0, 3) ?? true}")
+	println(f"{second(steps, 0) ?? 0} {first(steps, 0) ?? 0} {place(steps, 0, 3) ?? 9}")
+}

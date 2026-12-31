@@ -266,7 +266,7 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, name: winnow_grammar::Symbol, span: &Span) -> Ty {
+pub(crate) fn check_core_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, name: parsing::Symbol, span: &Span) -> Ty {
     let mut read = check_core_expr(state, world, host, base, span);
     if !safe && is_a_choice(base) {
         let lent = state.lent_choice_read(world, base, true);
@@ -291,7 +291,7 @@ pub(crate) fn stamped_if(seen: bool, got: Ty) -> Ty {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, read: &Ty, name: winnow_grammar::Symbol, span: &Span) -> Ty {
+pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, read: &Ty, name: parsing::Symbol, span: &Span) -> Ty {
     let seen_base = read.is_seen();
     let on = read.unseen();
     let field: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
@@ -1004,7 +1004,7 @@ pub(crate) fn check_core_places_give_handle(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, written: winnow_grammar::Symbol, fields: &[FieldInit], span: &Span) -> Ty {
+pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, written: parsing::Symbol, fields: &[FieldInit], span: &Span) -> Ty {
     let name: String = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(written)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0));
     if !state.declared_a_variant(expr, &name) { state.declared_use(expr, CheckDeclared::Type(nikaia_std::block::Text::from(name.to_string()))); }
     let declared: Option<Vec<FieldContract>> = state.fields_of(world, &name);
@@ -1551,7 +1551,7 @@ pub(crate) fn check_pos_text_param(params: &[(String, Ty)]) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn check_pos_sources(words: &winnow_grammar::InternerContext, params: &[(String, Ty)], args: &[FnArg], body: &Block) -> Vec<(String, String)> {
+pub fn check_pos_sources(words: &parsing::InternerContext, params: &[(String, Ty)], args: &[FnArg], body: &Block) -> Vec<(String, String)> {
     #[allow(unused_mut)] let mut texts: Vec<String> = vec![];
     for param in params.iter() { if check_pos_a_text(&param.1) { texts.push(nikaia_std::block::Text::from(param.0.to_string())); } }
     let mut out: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
@@ -1587,7 +1587,7 @@ pub fn check_pos_sources(words: &winnow_grammar::InternerContext, params: &[(Str
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_pos_used_with(words: &winnow_grammar::InternerContext, texts: &[String], position: &str, expr: &Expr) -> Option<String> {
+pub(crate) fn check_pos_used_with(words: &parsing::InternerContext, texts: &[String], position: &str, expr: &Expr) -> Option<String> {
     match expr {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1611,7 +1611,7 @@ pub(crate) fn check_pos_used_with(words: &winnow_grammar::InternerContext, texts
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_pos_text_parameter(words: &winnow_grammar::InternerContext, texts: &[String], expr: &Expr) -> Option<String> {
+pub(crate) fn check_pos_text_parameter(words: &parsing::InternerContext, texts: &[String], expr: &Expr) -> Option<String> {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1625,7 +1625,7 @@ pub(crate) fn check_pos_text_parameter(words: &winnow_grammar::InternerContext, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_pos_of_parameter(words: &winnow_grammar::InternerContext, position: &str, expr: &Expr) -> bool {
+pub(crate) fn check_pos_of_parameter(words: &parsing::InternerContext, position: &str, expr: &Expr) -> bool {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1665,7 +1665,7 @@ pub(crate) fn check_pos_of_parameter(words: &winnow_grammar::InternerContext, po
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_pos_of_text_parameter(words: &winnow_grammar::InternerContext, texts: &[String], expr: &Expr) -> Option<String> {
+pub(crate) fn check_pos_of_text_parameter(words: &parsing::InternerContext, texts: &[String], expr: &Expr) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1832,7 +1832,7 @@ pub(crate) fn check_pos_written_from(state: &mut CheckState, world: &CheckWorld<
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             continue;
         }
-        let source: winnow_grammar::Symbol = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let source: parsing::Symbol = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
         let named = world.words.resolve(source);
         let own = world.words.resolve(arg.name);
         let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });

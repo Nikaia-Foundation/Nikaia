@@ -154,7 +154,7 @@ pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>
     }
 }
 
-pub(crate) fn emit_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(world.words.resolve(name).to_string()) }
+pub(crate) fn emit_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> String { nikaia_std::block::Text::from(world.words.resolve(name).to_string()) }
 
 pub(crate) fn emit_declared_empty(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: &Stmt) -> Option<String> {
     match declared {
@@ -163,7 +163,7 @@ pub(crate) fn emit_declared_empty(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn emit_empty_list_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], mutable: bool, value: &Expr) -> Option<String> {
+pub(crate) fn emit_empty_list_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[parsing::Symbol], mutable: bool, value: &Expr) -> Option<String> {
     if !mutable || names.len() != 1 { return None; }
     match value {
         Expr::ListLit { items, .. } => if items.is_empty() { Some(emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) })) } else { None },
@@ -398,7 +398,7 @@ pub(crate) fn emit_ledger_takes_a_keep(ledger: &Ledger, name: &str) -> bool {
 }
 
 impl EmitWalk {
-    pub fn reflected(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, member: winnow_grammar::Symbol, wanted: &str) -> Option<String> {
+    pub fn reflected(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, member: parsing::Symbol, wanted: &str) -> Option<String> {
         match base {
             Expr::Variable(name, _) => { let name = *name; if emit_text(world, member) == wanted {
                 match self.field_names.get(nikaia_std::index::as_text(&(emit_text(world, name)))) {

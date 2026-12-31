@@ -7,6 +7,8 @@
 // library's, what an `impl` says about a method, a refusal with its place, the
 // build's settings as booleans, and the two halves `Flow` splits into.
 
+use std::parsing
+
 /// Where a statement stands in the body it is in (ADR-grammar-lowering-v1 D2's "the lowering
 /// never guesses a meaning"): not a value position, a value, or a value that
 /// may be a `return`.
@@ -401,7 +403,7 @@ pub struct EmitScope {
 	pub caught_held: bool,
 	pub caught_name: String,
 	pub bound: String,
-	pub changed: Vec[winnow_grammar::Symbol],
+	pub changed: Vec[parsing::Symbol],
 	/// **The channel a group's tasks fail in** (ADR-346 D7), and the
 	/// function whose channel it is (`""` where it is the box): set where the
 	/// group opens, and carried into its lambdas.

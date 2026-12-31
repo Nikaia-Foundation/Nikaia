@@ -76,7 +76,7 @@ impl ReachPlace {
     }
 }
 
-pub(crate) fn pausing_edges(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, items: &[Spanned<Item>], index: &ReachIndex, place: &ReachPlace) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+pub(crate) fn pausing_edges(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, items: &[Spanned<Item>], index: &ReachIndex, place: &ReachPlace) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let empty: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     if index.keys.is_empty() { return empty; }
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
@@ -165,7 +165,7 @@ pub(crate) fn pausing_reach(graph: &collections::BTreeMap<String, collections::B
     kept
 }
 
-pub(crate) fn reach_method_name(words: &winnow_grammar::InternerContext, name: Option<winnow_grammar::Symbol>) -> String {
+pub(crate) fn reach_method_name(words: &parsing::InternerContext, name: Option<parsing::Symbol>) -> String {
     let held = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("new") };
     nikaia_std::block::Text::from(words.resolve(held).to_string())
 }
@@ -177,7 +177,7 @@ pub(crate) fn reach_last_segment(key: &str) -> String {
     last
 }
 
-pub(crate) fn reach_parameters(words: &winnow_grammar::InternerContext, lists: &[&[GenericParam]]) -> collections::BTreeSet<String> {
+pub(crate) fn reach_parameters(words: &parsing::InternerContext, lists: &[&[GenericParam]]) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     for list in lists.iter() {
         let list = *list;
@@ -186,7 +186,7 @@ pub(crate) fn reach_parameters(words: &winnow_grammar::InternerContext, lists: &
     found
 }
 
-pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, pausing: &collections::BTreeSet<String>, by_last: &collections::BTreeMap<String, Vec<String>>, place: &ReachPlace, parameters: &collections::BTreeSet<String>, body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn reach_edges_of(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, pausing: &collections::BTreeSet<String>, by_last: &collections::BTreeMap<String, Vec<String>>, place: &ReachPlace, parameters: &collections::BTreeSet<String>, body: &Block) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for expr in visited_in_block(body) {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -236,7 +236,7 @@ pub(crate) fn reach_set_for(reaches: &collections::BTreeMap<String, collections:
     found.copy_owned()
 }
 
-pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, items: &[Spanned<Item>], index: &ReachIndex, place: &ReachPlace) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+pub(crate) fn code_cycle_edges(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, items: &[Spanned<Item>], index: &ReachIndex, place: &ReachPlace) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {

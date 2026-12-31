@@ -683,8 +683,8 @@ impl Slots {
     }
     pub(crate) fn only_keeps_force(&mut self) {
         let kept = &self.kept;
-        self.forced = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kept.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple34012| {
-            let (key, why) = __nikaia_tuple34012;
+        self.forced = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kept.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple34029| {
+            let (key, why) = __nikaia_tuple34029;
             Forced { key: nikaia_std::block::Text::from(key.to_string()), why: nikaia_std::block::Text::from(why.to_string()), fallback: None }
         }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     }
@@ -751,8 +751,8 @@ pub(crate) fn owner_of_slot(key: &str) -> (String, String) {
 pub fn a_slot_can_be_shared(own: &Ledger) -> bool {
     a_field_holds_shared(own) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |contract| {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple38381| {
-            let (_, ty) = __nikaia_tuple38381;
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple38398| {
+            let (_, ty) = __nikaia_tuple38398;
             holds_shared(ty)
         }) { __nikaia_found = true; break; } } __nikaia_found } } }) || holds_shared(nikaia_std::index::or(signature.result.as_ref(), || &Ty::Unknown))
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
@@ -972,7 +972,7 @@ pub(crate) fn class_before(a: &Class, b: &Class) -> bool {
 
 pub(crate) const PARALLEL: [&str; 4] = ["par_iter", "par_pieces", "par_fold", "par_map"];
 
-pub(crate) fn declared_here(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+pub(crate) fn declared_here(names: &parsing::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in items.iter() {
         match &item.node {
@@ -1002,7 +1002,7 @@ pub(crate) fn declared_here(names: &winnow_grammar::InternerContext, items: &[Sp
     out
 }
 
-pub(crate) fn variants_here(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+pub(crate) fn variants_here(names: &parsing::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in items.iter() {
         match &item.node {
@@ -1017,7 +1017,7 @@ pub(crate) fn variants_here(names: &winnow_grammar::InternerContext, items: &[Sp
     out
 }
 
-pub(crate) fn method_name(names: &winnow_grammar::InternerContext, item: &Item) -> String {
+pub(crate) fn method_name(names: &parsing::InternerContext, item: &Item) -> String {
     match item {
         Item::Fn { name, .. } => { let name = *name; if name.is_none() { String::from("new") } else { a_symbols_text(names, std::convert::identity(name)) } },
         _ => String::from(""),
@@ -1072,12 +1072,12 @@ pub(crate) fn a_plain_result(contract: Option<&FnContract>) -> bool {
     !result.is_unknown() && !holds_shared(result)
 }
 
-pub(crate) fn origin_reason(expr: &Expr, names: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn origin_reason(expr: &Expr, names: &parsing::InternerContext) -> String {
     let from = where_it_came_from(expr, names);
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from] 176 + nikaia_std::block::room(__nikaia_f0), "{}, so this analysis did not watch the allocation being made - and the count belongs to the allocation. A call handed to another thread hands its result back across one (ADR-292)", __nikaia_f0)
 }
 
-pub(crate) fn where_it_came_from(expr: &Expr, names: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn where_it_came_from(expr: &Expr, names: &parsing::InternerContext) -> String {
     match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); a_call_that_hands_it_back((call_path(func, names)).as_deref()) },
         Expr::MethodCall { method, .. } => { let method = *method; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.resolve(method)] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` hands it back", __nikaia_f0) },
@@ -1093,7 +1093,7 @@ pub(crate) fn a_call_that_hands_it_back(path: Option<&str>) -> String {
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` hands it back", __nikaia_f0)
 }
 
-pub(crate) fn named_handle(expr: &Expr, names: &winnow_grammar::InternerContext, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
+pub(crate) fn named_handle(expr: &Expr, names: &parsing::InternerContext, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; a_handle_in_scope(names.resolve(name), scope) },
         Expr::Block(block, _) => a_handle_at_the_tail(block, names, scope),
@@ -1108,7 +1108,7 @@ pub(crate) fn a_handle_in_scope(name: &str, scope: &collections::BTreeMap<String
     None
 }
 
-pub(crate) fn a_handle_at_the_tail(block: &Block, names: &winnow_grammar::InternerContext, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
+pub(crate) fn a_handle_at_the_tail(block: &Block, names: &parsing::InternerContext, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
     if block.stmts.is_empty() { return None; }
     match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
         Stmt::Expr(tail) => named_handle(tail, names, scope),
@@ -1116,7 +1116,7 @@ pub(crate) fn a_handle_at_the_tail(block: &Block, names: &winnow_grammar::Intern
     }
 }
 
-pub(crate) fn named_type(expr: &Expr, names: &winnow_grammar::InternerContext, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
+pub(crate) fn named_type(expr: &Expr, names: &parsing::InternerContext, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; scope_type_name(names.resolve(name), scope) },
         _ => None,
@@ -1128,7 +1128,7 @@ pub(crate) fn scope_type_name(name: &str, scope: &collections::BTreeMap<String, 
     Some(without_a_view(&ty.text()))
 }
 
-pub(crate) fn walks_in_parallel(receiver: &Expr, names: &winnow_grammar::InternerContext, parallel: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn walks_in_parallel(receiver: &Expr, names: &parsing::InternerContext, parallel: &collections::BTreeSet<String>) -> bool {
     match receiver {
         Expr::Variable(name, _) => { let name = *name; parallel.contains(nikaia_std::index::as_text(&(names.resolve(name)))) },
         Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; a_parallel_method(names.resolve(method)) || walks_in_parallel(receiver, names, parallel) },
@@ -1144,7 +1144,7 @@ pub(crate) fn a_parallel_method(method: &str) -> bool {
     false
 }
 
-pub(crate) fn call_path(func: &Expr, names: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn call_path(func: &Expr, names: &parsing::InternerContext) -> Option<String> {
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
         Expr::Path(segments, _) => Some(joined_segments(segments, names)),

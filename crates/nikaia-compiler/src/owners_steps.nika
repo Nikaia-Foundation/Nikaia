@@ -138,7 +138,8 @@ impl OwnersBits {
 /// a task, or neither, as a number is.
 pub struct OwnersKind {
 	pub own: bool,
-	pub task: bool,
+	/// The rows that may have started the task, none where it is no task.
+	pub tasks: Vec[i64],
 	pub looks: Vec[i64],
 	/// Of a task: whether what it gives is a value of its own.
 	pub gives: bool,
@@ -146,7 +147,7 @@ pub struct OwnersKind {
 
 /// A place that holds nothing yet, or a number.
 fn owners_nothing() -> OwnersKind {
-	return OwnersKind { own: false, task: false, looks: [], gives: false }
+	return OwnersKind { own: false, tasks: [], looks: [], gives: false }
 }
 
 /// The step of a path into the variant `name`: its name's number with the sign
@@ -158,9 +159,13 @@ pub fn owners_variant(name: i64) -> i64 {
 impl OwnersKind {
 	/// Takes in what `other` may be, and says whether that was more.
 	fn join(mut self, other: ref OwnersKind) -> bool {
-		let more = (other.own && !self.own) || (other.task && !self.task)
+		let mut more = other.own && !self.own
+		for row in other.tasks {
+			if self.tasks.contains(row) { continue }
+			self.tasks.push(row)
+			more = true
+		}
 		self.own = self.own || other.own
-		self.task = self.task || other.task
 		self.gives = self.gives || other.gives
 		return self.look(other.looks) || more
 	}
@@ -340,9 +345,8 @@ impl OwnersFlow {
 
 	/// The number of a spot; the same spot has one.
 	pub fn spot(mut self, place: i64, path: Vec[i64]) -> i64 {
-		for (i, spot) in self.spots.iter().enumerate() {
-			if spot.place == place && spot.path == path { return i }
-		}
+		let known = self.spots.iter().position(fn(spot) { spot.place == place && spot.path == path })
+		if known != null { return known }
 		let next = self.spots.len()
 		self.spots.push(OwnersSpot { place: place, path: path })
 		return next
@@ -515,7 +519,9 @@ impl OwnersFlow {
 				of = now.element ?? return null
 				continue
 			}
-			of = owners_second(fields ?? now.fields.clone(), step) ?? return null
+			let within = fields ?? now.fields.clone()
+			let (_, inside) = within.iter().find(fn(field) { field.0 == step }) ?? return null
+			of = inside
 			fields = null
 		}
 		return asked.types.get(of)?.clone()
@@ -567,7 +573,7 @@ impl OwnersFlow {
 			// The place is reserved from here: what changes it before the call
 			// would change it under the row that has it.
 			self.hows.insert(n, RowHow::Change)
-			self.gives(n, OwnersKind { own: false, task: false, looks: [spot.place], gives: false })
+			self.gives(n, OwnersKind { own: false, tasks: [], looks: [spot.place], gives: false })
 			return
 		}
 		let of = self.type_at(asked, spot)
@@ -592,8 +598,8 @@ impl OwnersFlow {
 		if how == RowHow::Move || how == RowHow::Look { kind.looks = from.looks.clone() }
 		if how == RowHow::Move {
 			kind.own = true
-			kind.task = whole && from.task
-			kind.gives = kind.task && from.gives
+			if whole { kind.tasks = from.tasks.clone() }
+			kind.gives = whole && from.gives
 		}
 		if how == RowHow::Look && from.own { kind.look([spot.place]) }
 		// Until the arm is taken, the value of a pattern's name is still where the
@@ -678,7 +684,7 @@ impl OwnersFlow {
 
 	/// The value in `place` changes and has the value `kind` in it now.
 	fn takes(mut self, place: i64, kind: ref OwnersKind) {
-		self.grow(place, OwnersKind { own: false, task: false, looks: kind.looks.clone(), gives: false })
+		self.grow(place, OwnersKind { own: false, tasks: [], looks: kind.looks.clone(), gives: false })
 	}
 
 	/// **call** and **start**: the line of the callee says what happens to each
@@ -710,7 +716,7 @@ impl OwnersFlow {
 		}
 		let mut step = self.step(n)
 		for part in parts { self.uses(step, part) }
-		let mut kind = OwnersKind { own: line.owns, task: false, looks: [], gives: false }
+		let mut kind = OwnersKind { own: line.owns, tasks: [], looks: [], gives: false }
 		for (i, part) in parts.iter().enumerate() {
 			let given = self.kind(self.own(part))
 			if starts { kind.look(given.looks) }
@@ -733,7 +739,7 @@ impl OwnersFlow {
 		if starts {
 			kind.gives = line.owns
 			kind.own = true
-			kind.task = true
+			kind.tasks = [n]
 		}
 		if body.cells.fails.at(n)?.0 ?? false { self.fails(n) }
 		let found = body.cells.conversion.at(n)
@@ -743,7 +749,7 @@ impl OwnersFlow {
 			if !to.borrows.is_empty() && kind.own { throw OwnersRefused::StillSeen { row: n, place: -1 ^ n, by: -1 ^ n } }
 			kind = OwnersKind {
 				own: to.owns,
-				task: false,
+				tasks: [],
 				looks: if to.borrows.is_empty() { [] } else { kind.looks.clone() },
 				gives: false,
 			}
@@ -761,7 +767,7 @@ impl OwnersFlow {
 		self.put(step)
 		if body.cells.fails.at(n)?.0 ?? false { self.fails(n) }
 		let gives = self.kind(self.own(part)).gives
-		self.gives(n, OwnersKind { own: gives, task: false, looks: [], gives: false })
+		self.gives(n, OwnersKind { own: gives, tasks: [], looks: [], gives: false })
 	}
 
 	/// The way on where row `n` fails, beside the one where it does not.
@@ -1057,7 +1063,7 @@ impl OwnersFlow {
 			self.row(body, asked, part, OwnersWant::Nothing)
 			self.close(body, part, outer)
 			let place = self.own(part)
-			if self.kind(place).task { throw OwnersRefused::NotWaited { row: part, place: -1 ^ part } }
+			if !self.kind(place).tasks.is_empty() { throw OwnersRefused::NotWaited { row: part, place: -1 ^ part } }
 			let mut step = self.step(part)
 			step.drops.push(place)
 			self.put(step)
@@ -1067,14 +1073,6 @@ impl OwnersFlow {
 		self.put(step)
 		self.taken(body, n)
 	}
-}
-
-/// The second number of the pair that starts with `first`.
-pub fn owners_second(pairs: ref Vec[(i64, i64)], first: i64) -> i64? {
-	for (one, second) in pairs {
-		if one == first { return second }
-	}
-	return null
 }
 
 /// The place that a row names, or none where it names a function or nothing.

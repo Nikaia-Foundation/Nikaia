@@ -380,7 +380,11 @@ pub(crate) fn owners_relaxed<__S0: nikaia_std::hash::Seed>(flow: &mut OwnersFlow
         if spot.is_some() { if facts.before(at).have.has(spot.unwrap()) { others.push_in(match flow.spots.get::<usize>(nikaia_std::count::of(spot.unwrap())).map(|__nikaia_it| __nikaia_it.place) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::place::Turn); } }
         for place in facts.ending(&flow, at) {
             if !facts.before(at).have.has(facts.whole(&flow, place)) { continue; }
-            if flow.kind(place).task && step.ends == OwnersEnds::Home { return Err(nikaia_std::error::throwing(OwnersRefused::NotWaited { row: step.row, place }, &"owners_relaxed").into()); }
+            let listed = match step.ends {
+                OwnersEnds::Out(_) => nikaia_std::index::or(body.cells.waits.at(step.row).map(|__nikaia_it| __nikaia_it.0).map(|__nikaia_it| __nikaia_it.out), || vec![].into()),
+                _ => vec![],
+            };
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match flow.kind(place).tasks.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |row| { !listed.contains(&row) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Err(nikaia_std::error::throwing(OwnersRefused::NotWaited { row: step.row, place }, &"owners_relaxed").into()); }
             others.push_in(place, nikaia_std::block::place::Block);
         }
         for place in others.iter() {
@@ -468,7 +472,13 @@ pub(crate) fn owners_left(flow: &mut OwnersFlow, facts: &OwnersFacts, asked: &Ow
         ended.push(RowEnd { place: whole.place, path: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match whole.path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |step| { if step < -1 { owners_variant(step) } else { step } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), perhaps: unsure || state.lack.has(spot) });
         return Ok(());
     }
-    let known = owners_second(match flow.steps.get::<usize>(nikaia_std::count::of(at)).map(|__nikaia_it| &__nikaia_it.known) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }, spot);
+    let known = (match match flow.steps.get::<usize>(nikaia_std::count::of(at)).map(|__nikaia_it| &__nikaia_it.known) {
+        Some(__nikaia_it) => Some(__nikaia_it.iter()),
+        None => None,
+    } {
+        Some(mut __nikaia_it) => __nikaia_it.find(|one| { one.0 == spot }),
+        None => None,
+    }.copied()).as_ref().map(|__nikaia_it| __nikaia_it.1);
     for part in flow.parts_at(asked, &whole) {
         let found = known;
         if found.is_some() { if part != owners_variant(found.unwrap()) { continue; } }

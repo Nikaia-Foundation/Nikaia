@@ -44,7 +44,7 @@
 
 use std::collections
 use std::node_id
-use std::winnow_grammar
+use std::parsing
 
 /// A file's items, numbered: the tree, the span of each number less `first`,
 /// and the next free number.
@@ -88,10 +88,10 @@ struct NodeNumbersState {
 	again: bool,
 	pairs: Vec[(u32, u32)],
 	/// `@likely` and `@unlikely` as the file interned them, or none.
-	weight_words: Vec[winnow_grammar::Symbol],
+	weight_words: Vec[parsing::Symbol],
 	weights: Vec[(i64, bool)],
 	/// `Self` as the file interned it, or none.
-	self_word: winnow_grammar::Symbol?,
+	self_word: parsing::Symbol?,
 	/// The type whose `impl` the walk stands in, as the head writes it.
 	owner: Type?,
 	/// How wide the file's spreads are, or none.
@@ -118,8 +118,8 @@ pub fn node_numbers_items(
 	source: String,
 	items: Vec[Spanned[Item]],
 	first: u32,
-	weight_words: Vec[winnow_grammar::Symbol],
-	self_word: winnow_grammar::Symbol?,
+	weight_words: Vec[parsing::Symbol],
+	self_word: parsing::Symbol?,
 	plan: SpreadPlan?,
 ) -> NodeNumbersItems {
 	let mut st = NodeNumbersState {
@@ -960,9 +960,9 @@ fn numbers_condition(expr: Expr, mut st: NodeNumbersState) -> Expr {
 /// A path as every pass after this one reads it: `Self::m` in an `impl` is
 /// the `m` of the impl's type.
 fn numbers_path(
-	segments: Vec[winnow_grammar::Symbol],
+	segments: Vec[parsing::Symbol],
 	st: ref NodeNumbersState,
-) -> Vec[winnow_grammar::Symbol] {
+) -> Vec[parsing::Symbol] {
 	let word = st.self_word ?? return segments
 	let owner = st.owner?.name ?? return segments
 	if segments.len() != 2 || segments[0] != word {
@@ -974,9 +974,9 @@ fn numbers_path(
 /// The name of a struct literal: `Self { … }` in an `impl` is the impl's
 /// type's.
 fn numbers_literal_name(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	st: ref NodeNumbersState,
-) -> winnow_grammar::Symbol {
+) -> parsing::Symbol {
 	let word = st.self_word ?? return name
 	return if name == word { st.owner?.name ?? name } else { name }
 }
@@ -996,7 +996,7 @@ fn numbers_maybe_type(ty: Type?, st: ref NodeNumbersState) -> Type? {
 
 /// `ty` with each name of `swaps` as the type beside it, in every part of it;
 /// all at once, so a type put in is not read again.
-fn types_put_in(ty: Type, swaps: ref Vec[(winnow_grammar::Symbol, Type)]) -> Type {
+fn types_put_in(ty: Type, swaps: ref Vec[(parsing::Symbol, Type)]) -> Type {
 	let mut out = ty
 	if out.generics.is_empty() && !out.is_tuple && out.code == null && out.count == null {
 		for (name, given) in swaps {

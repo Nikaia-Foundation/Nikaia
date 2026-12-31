@@ -153,6 +153,12 @@ pub mod time;
 /// The parser backend a generated program's grammars run on.
 pub use winnow_grammar;
 
+/// `std::parsing`: the table of names a grammar fills, a name in it, and the
+/// places a parse error is given in.
+pub mod parsing {
+    pub use winnow_grammar::{InternerContext, Positions, Symbol};
+}
+
 /// `std::bigint`: an exact signed integer of any size (Part I 2.2, #2706),
 /// `src/bigint.nika` lowered to `src/bigint.rs`, wired in as `text` is below.
 ///
@@ -515,6 +521,8 @@ pub mod prelude {
     pub use crate::simd;
     // `hint::here` (ADR-hint-here-v1).
     pub use crate::hint;
+    // `parsing::Symbol`, `parsing::InternerContext`: a grammar's names.
+    pub use crate::parsing;
     // `raw::Pointer`, `raw::PointerMut` and `raw::alloc` (ADR-pointers-v1).
     pub use crate::raw;
     // `p.to_address()` of a raw pointer (ADR-pointers-v1 D2).
