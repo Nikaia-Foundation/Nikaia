@@ -313,6 +313,14 @@ impl Origin {
         }
         cx.recovered.len() as i64
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn begin_drops<S>(&self, cx: &mut ParseContext<S>) {
+        cx.drops = Some(match cx.drops {
+            None => StepDrops { hole: self.hole, ..StepDrops::new() },
+            Some(_) => { let Some(drops) = std::mem::replace(&mut cx.drops, None) else { unreachable!("the pattern matched it") }; StepDrops { hole: self.hole, can_skip: false, ..drops } },
+        });
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -362,6 +370,97 @@ impl Noted {
             Some(_) => { let Some(earlier) = std::mem::replace(&mut self.furthest, None) else { unreachable!("the pattern matched it") }; earlier.merge(e) },
         });
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn cut_depth(&self) -> i64 { self.cut_stash.len() as i64 }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn cut_end(&mut self, depth: i64) {
+        if (self.cut_stash.len() as i64) <= depth { return; }
+        let mut open_still: Vec<Option<ParseError>> = vec![];
+        let mut aside: Vec<ParseError> = vec![];
+        for before in self.cut_stash.drain(..) {
+            if (open_still.len() as i64) < depth { open_still.push(before); } else {
+                match before {
+                    None => { },
+                    Some(e) => { aside.push(e); },
+                }
+            }
+        }
+        self.cut_stash = open_still;
+        for e in aside.into_iter() { self.add_before(e); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn add_before(&mut self, e: ParseError) {
+        self.furthest = Some(match self.furthest {
+            None => e,
+            Some(_) => { let Some(later) = std::mem::replace(&mut self.furthest, None) else { unreachable!("the pattern matched it") }; e.merge(later) },
+        });
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn end_attempt<S>(&mut self, cx: &mut ParseContext<S>, origin: &Origin, recovered: i64) {
+        cx.rules.clear();
+        cx.origin = 0;
+        cx.drops = match cx.drops {
+            None => None,
+            Some(_) => { let Some(drops) = std::mem::replace(&mut cx.drops, None) else { unreachable!("the pattern matched it") }; Some(StepDrops { hole: (i64::MAX, 0), ..drops }) },
+        };
+        self.end_step(cx, &origin);
+        let mut said: Vec<ParseError> = vec![];
+        while (cx.recovered.len() as i64) > recovered {
+            match cx.recovered.pop() {
+                None => { break; },
+                Some(e) => { said.push(origin.moved(e)); },
+            }
+        }
+        for e in said.into_iter().rev() { cx.recovered.push(e); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn failure(&self, fail: Fail, origin: &Origin) -> Fail {
+        match fail {
+            Fail::Stop => Fail::Stop,
+            Fail::Cut(e) => Fail::Cut(self.furthest_with(e, &origin)),
+            Fail::Backtrack(e) => Fail::Backtrack(self.furthest_with(e, &origin)),
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn furthest_with(&self, e: Option<ParseError>, origin: &Origin) -> Option<ParseError> {
+        match e {
+            None => None,
+            Some(e) => match &self.furthest {
+                None => Some(origin.moved(e)),
+                Some(earlier) => Some(earlier.clone().merge(origin.moved(e))),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Recoveries {
+    pub(crate) counted: i64,
+    pub(crate) collected: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Recoveries {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.counted) + nikaia_std::__nikaia_deep_size!(self.collected)
+    }
+}
+
+impl Recoveries {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn of<S>(cx: &ParseContext<S>) -> Recoveries { Recoveries { counted: cx.recoveries, collected: cx.recovered.len() as i64 } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn roll_back<S>(self, cx: &mut ParseContext<S>) {
+        cx.recoveries = self.counted;
+        cx.recovered.truncate(nikaia_std::count::of(self.collected));
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -395,6 +494,199 @@ pub(crate) fn in_rules(e: ParseError, rules: &[&'static str]) -> ParseError {
     let mut said = e;
     for rule in rules.iter().rev() { said.push_rule(rule); }
     said
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Reaching {
+    pub(crate) start: i64,
+    pub(crate) reach: i64,
+    pub(crate) n: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reaching {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.n)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Ended {
+    pub(crate) earlier: Vec<(i64, i64)>,
+    pub(crate) prev: Option<(i64, i64)>,
+    pub(crate) next: (i64, i64),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Ended {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.earlier) + nikaia_std::__nikaia_deep_size!(self.prev) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
+}
+
+impl Ended {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn each(&self, body: &mut impl ::core::ops::FnMut(i64, i64)) {
+        for (start, n) in self.earlier.iter() {
+            let start = *start;let n = *n;
+            body(start, n);
+        }
+        match self.prev {
+            None => { },
+            Some((start, n)) => { body(start, n); },
+        }
+        body(self.next.0, self.next.1);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn start(&self) -> i64 {
+        let mut first = self.next.0;
+        for (start, _) in self.earlier.iter() {
+            let start = *start;
+            first = first.min(start);
+        }
+        match self.prev {
+            None => first,
+            Some((start, _)) => first.min(start),
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn moved_back(self, by: i64) -> Ended {
+        let mut items = self;
+        for item in items.earlier.iter_mut() { (*item).0 = (*item).0.saturating_sub(by); }
+        items.prev = match items.prev {
+            None => None,
+            Some((start, n)) => Some((start.saturating_sub(by), n)),
+        };
+        items.next.0 = items.next.0.saturating_sub(by);
+        items
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Replay {
+    Chunk(i64),
+    Fold(Ended),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Replay {
+    fn heap(&self) -> usize {
+        match self { Self::Chunk(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Fold(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Pending<X, S> {
+    pub(crate) run: X,
+    pub(crate) rules: Vec<String>,
+    pub(crate) state: S,
+    pub(crate) what: Replay,
+    pub(crate) reach: i64,
+}
+#[automatically_derived]
+impl<X, S> nikaia_std::block::DeepSize for Pending<X, S> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.run) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.reach)
+    }
+}
+
+impl<X, S> Pending<X, S> {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn start(&self) -> i64 {
+        match &self.what {
+            Replay::Chunk(start) => { let start = *start; start },
+            Replay::Fold(items) => items.start(),
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn shift_back(&mut self, by: i64) {
+        self.reach = self.reach.saturating_sub(by);
+        self.what = match self.what {
+            Replay::Chunk(start) => Replay::Chunk(start.saturating_sub(by)),
+            Replay::Fold(_) => { #[allow(irrefutable_let_patterns)] let Replay::Fold(items) = std::mem::replace(&mut self.what, Replay::Chunk(Default::default())) else { unreachable!("the pattern matched it") }; Replay::Fold(items.moved_back(by)) },
+        };
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Trail<X, S> {
+    pub(crate) k: i64,
+    pub(crate) prev: Option<i64>,
+    pub(crate) reaching: Vec<Reaching>,
+    pub(crate) pending: Vec<Pending<X, S>>,
+}
+#[automatically_derived]
+impl<X, S> nikaia_std::block::DeepSize for Trail<X, S> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.k) + nikaia_std::__nikaia_deep_size!(self.prev) + nikaia_std::__nikaia_deep_size!(self.reaching) + nikaia_std::__nikaia_deep_size!(self.pending)
+    }
+}
+
+impl<X, S> Trail<X, S> {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn new(k: i64) -> Trail<X, S> { Trail { k, prev: None, reaching: vec![], pending: vec![] } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn prune(&mut self, pos: i64) {
+        let k = self.k;
+        self.reaching.retain(|item| { item.reach.saturating_add(k) >= pos });
+        self.pending.retain(|step| { step.reach.saturating_add(k) >= pos });
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn ended(&mut self, pos: i64, n: i64) -> Ended {
+        self.prune(pos);
+        let next = (pos, n.saturating_add(1));
+        let prev = match self.prev { Some(__nikaia_value) => __nikaia_value, None => return Ended { earlier: vec![], prev: None, next } };
+        Ended { earlier: self.before(prev), prev: Some((prev, n)), next }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn before(&self, prev: i64) -> Vec<(i64, i64)> {
+        let mut earlier: Vec<(i64, i64)> = vec![];
+        for item in self.reaching.iter() {
+            let item = *item;
+            if item.start < prev { earlier.push((item.start, item.n)); }
+        }
+        earlier
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn needed(&mut self, pos: i64) -> i64 {
+        self.prune(pos);
+        let mut first = pos.min(nikaia_std::index::or(self.prev, || pos));
+        match self.reaching.first() {
+            None => { },
+            Some(item) => { first = first.min(item.start); },
+        }
+        for step in self.pending.iter() { first = first.min(step.start()); }
+        first
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn shift_back(&mut self, by: i64) {
+        self.prev = match self.prev {
+            None => None,
+            Some(prev) => Some(prev.saturating_sub(by)),
+        };
+        for item in self.reaching.iter_mut() {
+            (*item).start = (*item).start.saturating_sub(by);
+            (*item).reach = (*item).reach.saturating_sub(by);
+        }
+        for step in self.pending.iter_mut() { (*step).shift_back(by); }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn chunk_reach(track: bool, left: i64, visible: i64, end: i64, k: i64) -> Option<i64> {
+    if !track { return Some(end); }
+    if left == i64::MAX { return None; }
+    let reach = visible.saturating_sub(left);
+    if reach.saturating_add(k) < end { None } else { Some(reach) }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -778,6 +1070,119 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut noted = Noted::new();
+    noted.cut_stash.push(Some(wants(9, "outer")));
+    let depth = noted.cut_depth();
+    noted.cut_end(depth);
+    if !(noted.furthest.is_none()) { nikaia_std::abort::assertion_failed("assert(noted.furthest == null)", None, &[("noted.furthest", (&&nikaia_std::abort::Operand(&(noted.furthest))).shown()), ]) };
+    noted.cut_stash.push(Some(wants(3, "x")));
+    noted.cut_stash.push(None);
+    noted.cut_stash.push(Some(wants(3, "y")));
+    noted.add(wants(2, "z"));
+    noted.cut_end(depth);
+    match ((noted.cut_depth()), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert(noted.cut_depth() == 1)", None, &[("noted.cut_depth()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    let said = noted_as((noted.furthest).as_ref());
+    if !(said.starts_with("3 [y x]")) { nikaia_std::abort::assertion_failed("assert(said.starts_with(\"3 [y x]\"); message: said)", Some(&(said)), &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut cx = ParseContext::new(0);
+    cx.recovered.push(wants(1, "before"));
+    let origin = Origin { at: 10, hole: (4, 100) };
+    let quiet = Pass { diagnose: true, last: false, replay: false };
+    let recovered = origin.begin(&mut cx, vec!["line"], &quiet);
+    origin.begin_drops(&mut cx);
+    match ((cx.pos(4)), ) { (__nikaia_left, ) => if !(__nikaia_left == 114) { nikaia_std::abort::assertion_failed("assert(cx.pos(4) == 114)", None, &[("cx.pos(4)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    cx.furthest = Some(wants(2, "x"));
+    cx.recovered.push(wants(1, "a"));
+    cx.recovered.push(wants(5, "b"));
+    let mut noted = Noted::new();
+    noted.end_attempt(&mut cx, &origin, recovered);
+    match ((cx.pos(4)), ) { (__nikaia_left, ) => if !(__nikaia_left == 4) { nikaia_std::abort::assertion_failed("assert(cx.pos(4) == 4)", None, &[("cx.pos(4)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    if !(cx.rules.is_empty()) { nikaia_std::abort::assertion_failed("assert(cx.rules.is_empty())", None, &[]) };
+    if !(noted_as((noted.furthest).as_ref()).starts_with("12 [x]")) { nikaia_std::abort::assertion_failed("assert(noted_as(noted.furthest).starts_with(\"12 [x]\"))", None, &[]) };
+    let places: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match cx.recovered.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |e| { nikaia_std::index::or(e.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || -1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    match (&(vec![1, 11, 115]), ) { (__nikaia_right, ) => if !(places == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(places == [1, 11, 115])", None, &[("places", (&&nikaia_std::abort::Operand(&(places))).shown()), ("[1, 11, 115]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    let near = noted_as((noted.failure(Fail::Cut(Some(wants(0, "y"))), &origin).error()).as_ref());
+    if !(near.starts_with("12 [x]")) { nikaia_std::abort::assertion_failed("assert(near.starts_with(\"12 [x]\"); message: near)", Some(&(near)), &[]) };
+    let far = noted_as((noted.failure(Fail::Backtrack(Some(wants(3, "y"))), &origin).error()).as_ref());
+    if !(far.starts_with("13 [y]")) { nikaia_std::abort::assertion_failed("assert(far.starts_with(\"13 [y]\"); message: far)", Some(&(far)), &[]) };
+    if !(noted_as((noted.furthest).as_ref()).starts_with("12 [x]")) { nikaia_std::abort::assertion_failed("assert(noted_as(noted.furthest).starts_with(\"12 [x]\"))", None, &[]) };
+    match (&(noted.failure(Fail::Cut(None), &origin).error()), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(noted.failure(Fail::Cut(null), origin).error() == null)", None, &[("noted.failure(Fail::Cut(null), origin).error()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut cx = ParseContext::new(0);
+    cx.recoveries = 2;
+    cx.recovered.push(wants(1, "a"));
+    let before = Recoveries::of(&cx);
+    cx.recoveries = 4;
+    cx.recovered.push(wants(2, "b"));
+    before.roll_back(&mut cx);
+    if !(cx.recoveries == 2) { nikaia_std::abort::assertion_failed("assert(cx.recoveries == 2)", None, &[("cx.recoveries", (&&nikaia_std::abort::Operand(&(cx.recoveries))).shown()), ]) };
+    if !(cx.recovered.len() == 1) { nikaia_std::abort::assertion_failed("assert(cx.recovered.len() == 1)", None, &[("cx.recovered.len()", (&&nikaia_std::abort::Operand(&(cx.recovered.len() as i64))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn items_of(items: &Ended) -> String {
+    let mut said: Vec<String> = vec![];
+    items.each(&mut |start, n| { said.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = start] 41, "{}@{}", __nikaia_f0, __nikaia_f1)); });
+    nikaia_std::block::Text::from(said.join(" "))
+}
+
+pub(crate) fn trail_of(reaches: &[i64]) -> Trail<i64, i64> {
+    let mut trail: Trail<i64, i64> = Trail::new(1);
+    for ((start, n), reach) in vec![(0i64, 1i64), (10i64, 2i64), (20i64, 3i64)].iter().zip(reaches.iter().copied()) {
+        let start = *start;let n = *n;
+        trail.reaching.push(Reaching { start, reach, n });
+        trail.prev = Some(start);
+    }
+    trail
+}
+
+pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([(items_of(&trail_of(&vec![]).ended(4, 0)), "1@4"), (items_of(&trail_of(&vec![10, 20, 30]).ended(30, 3)), "3@20 4@30"), (items_of(&trail_of(&vec![29, 20, 30]).ended(30, 3)), "1@0 3@20 4@30"), (items_of(&trail_of(&vec![28, 31, 30]).ended(30, 3)), "2@10 3@20 4@30")], nikaia_std::block::place::Block);
+    for (got, want) in cases.iter() {
+        let want = *want;
+        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = got, __nikaia_f1 = want] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, not {}", __nikaia_f0, __nikaia_f1))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) fn step_of(what: Replay, reach: i64) -> Pending<i64, i64> { Pending { run: 0, rules: vec![], state: 0, what, reach } }
+
+pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut trail = trail_of(&vec![10, 28, 30]);
+    let last_items = trail.needed(30);
+    if !(last_items == 20) { nikaia_std::abort::assertion_failed("assert(last_items == 20)", None, &[("last_items", (&&nikaia_std::abort::Operand(&(last_items))).shown()), ]) };
+    trail.pending.push(step_of(Replay::Chunk(5), 29));
+    let with_a_chunk = trail.needed(30);
+    if !(with_a_chunk == 5) { nikaia_std::abort::assertion_failed("assert(with_a_chunk == 5)", None, &[("with_a_chunk", (&&nikaia_std::abort::Operand(&(with_a_chunk))).shown()), ]) };
+    let fold = Ended { earlier: vec![(3, 1), (6, 2)], prev: Some((8, 3)), next: (12, 4) };
+    trail.pending.push(step_of(Replay::Fold(fold), 40));
+    let with_a_fold = trail.needed(31);
+    if !(with_a_fold == 3) { nikaia_std::abort::assertion_failed("assert(with_a_fold == 3)", None, &[("with_a_fold", (&&nikaia_std::abort::Operand(&(with_a_fold))).shown()), ]) };
+    if !(trail.pending.len() == 1) { nikaia_std::abort::assertion_failed("assert(trail.pending.len() == 1)", None, &[("trail.pending.len()", (&&nikaia_std::abort::Operand(&(trail.pending.len() as i64))).shown()), ]) };
+    trail.shift_back(3);
+    let moved = trail.needed(38);
+    if !(moved == 0) { nikaia_std::abort::assertion_failed("assert(moved == 0)", None, &[("moved", (&&nikaia_std::abort::Operand(&(moved))).shown()), ]) };
+    let behind_it = trail.needed(39);
+    if !(behind_it == 17) { nikaia_std::abort::assertion_failed("assert(behind_it == 17)", None, &[("behind_it", (&&nikaia_std::abort::Operand(&(behind_it))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_19() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let cases = nikaia_std::block::List::from_array_in([(nikaia_std::index::or(chunk_reach(false, i64::MAX, 50, 20, 1), || -1), 20i64), (nikaia_std::index::or(chunk_reach(true, i64::MAX, 50, 20, 1), || -1), -1i64), (nikaia_std::index::or(chunk_reach(true, 32, 50, 20, 1), || -1), -1i64), (nikaia_std::index::or(chunk_reach(true, 31, 50, 20, 1), || -1), 19i64), (nikaia_std::index::or(chunk_reach(true, 10, 50, 20, 1), || -1), 40i64)], nikaia_std::block::place::Block);
+    for (got, want) in cases.iter() {
+        let got = *got;let want = *want;
+        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = got, __nikaia_f1 = want] 46, "{}, not {}", __nikaia_f0, __nikaia_f1))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+    }
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn stream_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -796,6 +1201,12 @@ pub(crate) fn stream_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std
         ("stream::what_the_steps_recorded_is_merged_and_a_cut_sets_it_aside", __nikaia_test_11),
         ("stream::a_step_s_failure_is_numbered_and_a_backtrack_in_an_item_is_recorded", __nikaia_test_12),
         ("stream::a_rule_s_failure_becomes_the_step_s", __nikaia_test_13),
+        ("stream::a_cut_s_scope_over_several_steps_gives_back_what_the_cut_set_aside", __nikaia_test_14),
+        ("stream::an_attempt_that_ends_leaves_its_records_in_the_stream_s_positions", __nikaia_test_15),
+        ("stream::a_try_that_is_parsed_again_counts_its_recoveries_once", __nikaia_test_16),
+        ("stream::a_fold_s_end_is_explained_with_the_items_whose_failures_get_there", __nikaia_test_17),
+        ("stream::the_buffer_keeps_what_a_later_error_is_explained_with", __nikaia_test_18),
+        ("stream::a_matched_step_s_failures_matter_up_to_the_next_step", __nikaia_test_19),
     ]
 }
 

@@ -364,6 +364,15 @@ impl Origin {
 		}
 		return cx.recovered.len()
 	}
+
+	/// What an attempt of a grammar that may drop does besides `begin`: the hole
+	/// in its window, and no drop, since only a step of the items' fold drops.
+	fn begin_drops[S](self, mut cx: ParseContext[S]) sync {
+		cx.drops = match cx.drops {
+			null => StepDrops() with { hole: self.hole },
+			drops => drops with { hole: self.hole, can_skip: false },
+		}
+	}
 }
 
 /// **What the steps so far recorded**, in the positions of the whole input.
@@ -410,6 +419,113 @@ impl Noted {
 			earlier => earlier.merge(e),
 		}
 	}
+
+	/// How many cuts are open: where a cut's scope that spans steps begins. Taken
+	/// before the prefix of its rule and given to `cut_end` after the suffix.
+	fn cut_depth(self) -> i64 sync {
+		return self.cut_stash.len()
+	}
+
+	/// **The end of a cut's scope that spans steps**, whose rule matched: what the
+	/// cut set aside competes again with everything recorded since.
+	fn cut_end(mut self, depth: i64) sync {
+		if self.cut_stash.len() <= depth {
+			return
+		}
+		let mut open_still: Vec[ParseError?] = []
+		let mut aside: Vec[ParseError] = []
+		for before in self.cut_stash.drain() {
+			if open_still.len() < depth {
+				open_still.push(before)
+			} else {
+				match before {
+					null => {}
+					e => aside.push(e),
+				}
+			}
+		}
+		self.cut_stash = open_still
+		for e in aside.drain() {
+			self.add_before(e)
+		}
+	}
+
+	/// Records `e`, which was recorded before the furthest.
+	fn add_before(mut self, keep e: ParseError) sync {
+		self.furthest = match self.furthest {
+			null => e,
+			later => e.merge(later),
+		}
+	}
+
+	/// **What every attempt does once its step returned**: the context is outside
+	/// a step again, and what the step recorded, its recoveries from `recovered`
+	/// on included, is in the stream's positions. Whoever holds back matched steps
+	/// hands them over first when the cut stash is not empty: their failures come
+	/// before the ones the cut set aside.
+	fn end_attempt[S](
+		mut self,
+		mut cx: ParseContext[S],
+		origin: Origin,
+		recovered: i64,
+	) sync {
+		cx.rules.clear()
+		cx.origin = 0
+		cx.drops = match cx.drops {
+			null => null,
+			drops => drops with { hole: (i64::MAX, 0) },
+		}
+		self.end_step(cx, origin)
+		let mut said: Vec[ParseError] = []
+		while cx.recovered.len() > recovered {
+			match cx.recovered.pop() {
+				null => break,
+				e => said.push(origin.moved(e)),
+			}
+		}
+		for e in said.drain().rev() {
+			cx.recovered.push(e)
+		}
+	}
+
+	/// A step's failure in the stream's positions, with what was recorded as far
+	/// on: called after `end_attempt`.
+	fn failure(self, keep fail: Fail, origin: Origin) -> Fail sync {
+		return match fail {
+			Fail::Stop => Fail::Stop,
+			Fail::Cut(e) => Fail::Cut(self.furthest_with(e, origin)),
+			Fail::Backtrack(e) => Fail::Backtrack(self.furthest_with(e, origin)),
+		}
+	}
+
+	fn furthest_with(self, keep e: ParseError?, origin: Origin) -> ParseError? sync {
+		return match e {
+			null => null,
+			e => match self.furthest {
+				null => origin.moved(e),
+				earlier => earlier.clone().merge(origin.moved(e)),
+			},
+		}
+	}
+}
+
+/// **What a try undoes that is parsed again**: the recoveries it counted and
+/// collected.
+struct Recoveries {
+	counted: i64,
+	collected: i64,
+}
+
+impl Recoveries {
+	fn of[S](cx: ParseContext[S]) -> Recoveries sync {
+		return Recoveries { counted: cx.recoveries, collected: cx.recovered.len() }
+	}
+
+	/// Takes back what came since.
+	fn roll_back[S](self, mut cx: ParseContext[S]) sync {
+		cx.recoveries = self.counted
+		cx.recovered.truncate(self.collected)
+	}
 }
 
 /// **What a step's failure is to the stream**: that of `item`, a number counted
@@ -450,6 +566,205 @@ fn in_rules(keep e: ParseError, rules: Vec[String]) -> ParseError sync {
 		said.push_rule(rule)
 	}
 	return said
+}
+
+/// **An item whose failures got as far as its own end**, by its positions in
+/// the buffer.
+struct Reaching {
+	start: i64,
+	/// The furthest one of its failures got.
+	reach: i64,
+	/// Its number, counted from 1.
+	n: i64,
+}
+
+/// **The items the end of a fold is explained with**, each by its start in the
+/// buffer and its number: parsed again in this order.
+struct Ended {
+	/// Items taken before the last one whose failures may reach the end, the
+	/// oldest first.
+	earlier: Vec[(i64, i64)],
+	/// The last item taken; not in `earlier`, so that a fold that ends cleanly
+	/// allocates nothing.
+	prev: (i64, i64)?,
+	/// The item that did not come.
+	next: (i64, i64),
+}
+
+impl Ended {
+	/// Hands every item to `body`, the oldest first.
+	fn each(self, body: fn(start: i64, n: i64) sync) sync {
+		for (start, n) in self.earlier {
+			body(start, n)
+		}
+		match self.prev {
+			null => {}
+			(start, n) => body(start, n),
+		}
+		body(self.next.0, self.next.1)
+	}
+
+	/// The first byte of the buffer that is parsed again.
+	fn start(self) -> i64 sync {
+		let mut first = self.next.0
+		for (start, _) in self.earlier {
+			first = first.min(start)
+		}
+		return match self.prev {
+			null => first,
+			(start, _) => first.min(start),
+		}
+	}
+
+	/// The same items after the buffer dropped its first `by` bytes.
+	fn moved_back(keep self, by: i64) -> Ended sync {
+		let mut items = self
+		for mut item in items.earlier {
+			item.0 = item.0.saturating_sub(by)
+		}
+		items.prev = match items.prev {
+			null => null,
+			(start, n) => (start.saturating_sub(by), n),
+		}
+		items.next.0 = items.next.0.saturating_sub(by)
+		return items
+	}
+}
+
+/// What is parsed again for a `Pending`.
+enum Replay {
+	/// A prefix or a suffix, by its start in the buffer.
+	Chunk(i64),
+	/// The end of a fold.
+	Fold(Ended),
+}
+
+/// **What a step that matched would have recorded, not recorded yet.** The parse
+/// in memory records it only once its fast pass has failed; so the stream parses
+/// the step again for it only when a failure comes, or a cut sets the records
+/// aside, and forgets it once it is past where the step's failures got.
+struct Pending[X, S] {
+	/// The step's rule, to run again.
+	run: X,
+	/// The rules the step is in, the outermost first.
+	rules: Vec[String],
+	/// The user state the step starts from.
+	state: S,
+	what: Replay,
+	/// The furthest its failures may have got, in the buffer.
+	reach: i64,
+}
+
+impl[X, S] Pending[X, S] {
+	/// The first byte of the buffer it parses again.
+	fn start(self) -> i64 sync {
+		return match self.what {
+			Replay::Chunk(start) => start,
+			Replay::Fold(items) => items.start(),
+		}
+	}
+
+	fn shift_back(mut self, by: i64) sync {
+		self.reach = self.reach.saturating_sub(by)
+		self.what = match self.what {
+			Replay::Chunk(start) => Replay::Chunk(start.saturating_sub(by)),
+			Replay::Fold(items) => Replay::Fold(items.moved_back(by)),
+		}
+	}
+}
+
+/// **What of the steps taken an error further on may still have to be explained
+/// with**, by positions in the buffer: the bytes it names must stay there.
+struct Trail[X, S] {
+	/// How far the grammar looks ahead: a failure that far before the next step
+	/// still competes with one in it.
+	k: i64,
+	/// The start of the last item taken.
+	prev: i64?,
+	/// The items taken whose failures got as far as their end, the oldest first.
+	reaching: Vec[Reaching],
+	/// The steps whose records are not taken yet, the oldest first.
+	pending: Vec[Pending[X, S]],
+}
+
+impl[X, S] Trail[X, S] {
+	fn new(k: i64) -> Trail[X, S] sync {
+		return Trail { k: k, prev: null, reaching: [], pending: [] }
+	}
+
+	/// Forgets what lies behind the step at `pos`: an error from there on is
+	/// further, and beats it.
+	fn prune(mut self, pos: i64) sync {
+		let k = self.k
+		self.reaching.retain(fn(item) { item.reach.saturating_add(k) >= pos })
+		self.pending.retain(fn(step) { step.reach.saturating_add(k) >= pos })
+	}
+
+	/// The items a fold that ended at `pos` after `n` of them is explained with.
+	fn ended(mut self, pos: i64, n: i64) -> Ended sync {
+		self.prune(pos)
+		let next = (pos, n.saturating_add(1))
+		let prev = self.prev ?? return Ended { earlier: [], prev: null, next: next }
+		return Ended { earlier: self.before(prev), prev: (prev, n), next: next }
+	}
+
+	/// The reaching items that begin before `prev`, by start and number.
+	fn before(self, prev: i64) -> Vec[(i64, i64)] sync {
+		let mut earlier: Vec[(i64, i64)] = []
+		for item in self.reaching {
+			if item.start < prev {
+				earlier.push((item.start, item.n))
+			}
+		}
+		return earlier
+	}
+
+	/// Where what the stream still needs begins, its next step at `pos`.
+	fn needed(mut self, pos: i64) -> i64 sync {
+		self.prune(pos)
+		let mut first = pos.min(self.prev ?? pos)
+		match self.reaching.first() {
+			null => {}
+			item => {
+				first = first.min(item.start)
+			}
+		}
+		for step in self.pending {
+			first = first.min(step.start())
+		}
+		return first
+	}
+
+	/// The same steps after the buffer dropped its first `by` bytes.
+	fn shift_back(mut self, by: i64) sync {
+		self.prev = match self.prev {
+			null => null,
+			prev => prev.saturating_sub(by),
+		}
+		for mut item in self.reaching {
+			item.start = item.start.saturating_sub(by)
+			item.reach = item.reach.saturating_sub(by)
+		}
+		for mut step in self.pending {
+			step.shift_back(by)
+		}
+	}
+}
+
+/// **How far the failures of a matched prefix or suffix may matter**, in the
+/// buffer; `null` where no error behind it can lose to one of them. The step
+/// ended at `end`, and its furthest failure had `left` bytes up to `visible`
+/// behind it, `i64::MAX` where it had none. A grammar that does not note that
+/// (`track`) has its failures stay within the step.
+fn chunk_reach(track: bool, left: i64, visible: i64, end: i64, k: i64) -> i64? sync {
+	if !track {
+		return end
+	}
+	if left == i64::MAX {
+		return null
+	}
+	let reach = visible.saturating_sub(left)
+	return if reach.saturating_add(k) < end { null } else { reach }
 }
 
 /// An input over `text`, for the rules below.
@@ -825,4 +1140,127 @@ test "a rule's failure becomes the step's" {
 	assert(quiet.message() == ParseError::undiagnosed().message())
 	assert(quiet.error() == null)
 	assert(Fail::Stop.message() == "stopped by the caller")
+}
+
+test "a cut's scope over several steps gives back what the cut set aside" {
+	let mut noted = Noted()
+	noted.cut_stash.push(wants(9, "outer"))
+	let depth = noted.cut_depth()
+	noted.cut_end(depth)
+	assert(noted.furthest == null)
+	noted.cut_stash.push(wants(3, "x"))
+	noted.cut_stash.push(null)
+	noted.cut_stash.push(wants(3, "y"))
+	noted.add(wants(2, "z"))
+	noted.cut_end(depth)
+	assert(noted.cut_depth() == 1)
+	let said = noted_as(noted.furthest)
+	assert(said.starts_with("3 [y x]"); message: said)
+}
+
+test "an attempt that ends leaves its records in the stream's positions" {
+	let mut cx = ParseContext(0)
+	cx.recovered.push(wants(1, "before"))
+	let origin = Origin { at: 10, hole: (4, 100) }
+	let quiet = Pass { diagnose: true, last: false, replay: false }
+	let recovered = origin.begin(cx, ["line"], quiet)
+	origin.begin_drops(cx)
+	assert(cx.pos(4) == 114)
+	cx.furthest = wants(2, "x")
+	cx.recovered.push(wants(1, "a"))
+	cx.recovered.push(wants(5, "b"))
+	let mut noted = Noted()
+	noted.end_attempt(cx, origin, recovered)
+	assert(cx.pos(4) == 4)
+	assert(cx.rules.is_empty())
+	assert(noted_as(noted.furthest).starts_with("12 [x]"))
+	let places: Vec[i64] = cx.recovered.iter().map(fn(e) { e.core?.offset ?? -1 }).collect()
+	assert(places == [1, 11, 115])
+	// The furthest failure wins over the step's own, and stays recorded.
+	let near = noted_as(noted.failure(Fail::Cut(wants(0, "y")), origin).error())
+	assert(near.starts_with("12 [x]"); message: near)
+	let far = noted_as(noted.failure(Fail::Backtrack(wants(3, "y")), origin).error())
+	assert(far.starts_with("13 [y]"); message: far)
+	assert(noted_as(noted.furthest).starts_with("12 [x]"))
+	assert(noted.failure(Fail::Cut(null), origin).error() == null)
+}
+
+test "a try that is parsed again counts its recoveries once" {
+	let mut cx = ParseContext(0)
+	cx.recoveries = 2
+	cx.recovered.push(wants(1, "a"))
+	let before = Recoveries::of(cx)
+	cx.recoveries = 4
+	cx.recovered.push(wants(2, "b"))
+	before.roll_back(cx)
+	assert(cx.recoveries == 2)
+	assert(cx.recovered.len() == 1)
+}
+
+fn items_of(items: Ended) -> String {
+	let mut said: Vec[String] = []
+	items.each(fn(start, n) { said.push(f"{n}@{start}") })
+	return said.join(" ")
+}
+
+/// A trail with one lookahead byte whose items 1 to 3 begin at 0, 10 and 20.
+fn trail_of(reaches: Vec[i64]) -> Trail[i64, i64] {
+	let mut trail: Trail[i64, i64] = Trail(1)
+	for ((start, n), reach) in [(0, 1), (10, 2), (20, 3)].iter().zip(reaches.iter()) {
+		trail.reaching.push(Reaching { start: start, reach: reach, n: n })
+		trail.prev = start
+	}
+	return trail
+}
+
+test "a fold's end is explained with the items whose failures get there" {
+	let cases = [
+		(items_of(trail_of([]).ended(4, 0)), "1@4"),
+		// The last item goes in whether or not its failures got that far.
+		(items_of(trail_of([10, 20, 30]).ended(30, 3)), "3@20 4@30"),
+		(items_of(trail_of([29, 20, 30]).ended(30, 3)), "1@0 3@20 4@30"),
+		(items_of(trail_of([28, 31, 30]).ended(30, 3)), "2@10 3@20 4@30"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+/// The step that failed `reach` far and begins at `start`.
+fn step_of(keep what: Replay, reach: i64) -> Pending[i64, i64] {
+	return Pending { run: 0, rules: [], state: 0, what: what, reach: reach }
+}
+
+test "the buffer keeps what a later error is explained with" {
+	let mut trail = trail_of([10, 28, 30])
+	let last_items = trail.needed(30)
+	assert(last_items == 20)
+	trail.pending.push(step_of(Replay::Chunk(5), 29))
+	let with_a_chunk = trail.needed(30)
+	assert(with_a_chunk == 5)
+	let fold = Ended { earlier: [(3, 1), (6, 2)], prev: (8, 3), next: (12, 4) }
+	trail.pending.push(step_of(Replay::Fold(fold), 40))
+	// Past the first step's failures, not the second's.
+	let with_a_fold = trail.needed(31)
+	assert(with_a_fold == 3)
+	assert(trail.pending.len() == 1)
+	trail.shift_back(3)
+	let moved = trail.needed(38)
+	assert(moved == 0)
+	let behind_it = trail.needed(39)
+	assert(behind_it == 17)
+}
+
+test "a matched step's failures matter up to the next step" {
+	let cases = [
+		// Not noted: they stay within the step.
+		(chunk_reach(false, i64::MAX, 50, 20, 1) ?? -1, 20),
+		(chunk_reach(true, i64::MAX, 50, 20, 1) ?? -1, -1),
+		(chunk_reach(true, 32, 50, 20, 1) ?? -1, -1),
+		(chunk_reach(true, 31, 50, 20, 1) ?? -1, 19),
+		(chunk_reach(true, 10, 50, 20, 1) ?? -1, 40),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
 }
