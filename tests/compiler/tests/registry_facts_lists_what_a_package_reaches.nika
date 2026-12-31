@@ -5,7 +5,8 @@
 // many of its checks are not proved. A package that only computes reaches
 // nothing; one that reads a file its caller names needs an `[allow]` key, and
 // that function's entry has no `touches`, which means it reaches everything
-// (Part III 13.5). The facts are of the sources that were built: a source
+// (Part III 13.5). The functions of a package it uses, which its ledger
+// holds as `sums::total`, are not its own and are not counted. The facts are of the sources that were built: a source
 // changed after its ledger was written is refused, as `--locked` refuses it.
 use std::env
 use std::fs
@@ -92,6 +93,15 @@ fn main() throws {
 	package(nikaia, dir, tmp, "notes", "\n[allow]\nuntrusted-paths-read = true\n", NOTES)
 	facts(nikaia, dir, "sums")
 	facts(nikaia, dir, "notes")
+	package(
+		nikaia,
+		dir,
+		tmp,
+		"doubles",
+		"\n[dependencies]\nsums = { path = \"../sums\" }\n",
+		DOUBLES,
+	)
+	facts(nikaia, dir, "doubles")
 	fs::write("sums/src/main.nika", tmp, SUMS + "\npub fn one() -> i64 {\n\treturn 1\n}\n")
 	facts(nikaia, dir, "sums")
 	facts(nikaia, dir, "none")
@@ -132,5 +142,13 @@ pub fn now() -> time::Duration {
 /// The first note, a file the package names itself.
 pub fn first() -> String throws {
 	return fs::read_to_string(\"notes/first.txt\", fs::Root::Dir(\".\"))
+}
+"
+
+comptime DOUBLES: ref String = "use sums
+
+/// Twice the sum of a list.
+pub fn double_total(xs: ref Vec[i64]) -> i64 {
+	return sums::total(xs).saturating_mul(2)
 }
 "

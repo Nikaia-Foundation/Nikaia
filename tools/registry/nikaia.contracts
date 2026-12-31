@@ -1301,6 +1301,15 @@ reaches = ["stack"]
 provenance = "untrusted"
 signature = "(keep index: String) -> Vec[IndexFile]"
 
+[fn."packages_of"]
+throws = ["Refused"]
+places = true
+reaches = ["stack"]
+touches = ["file('nikaia.toml') read"]
+provenance = "untrusted"
+views = ["files: borrowed"]
+signature = "(files: ref Vec[String]) -> Vec[String]"
+
 [fn."page_end"]
 sync = "inferred"
 panics = false
@@ -1350,8 +1359,8 @@ places = true
 reaches = ["stack"]
 touches = ["file('nikaia.contracts') read"]
 provenance = "untrusted"
-views = ["dir: borrowed"]
-signature = "(dir: String) -> String"
+views = ["dir: borrowed", "used: borrowed"]
+signature = "(dir: String, used: ref Vec[String]) -> String"
 
 [fn."read_at"]
 sync = "inferred"
@@ -1364,6 +1373,7 @@ signature = "(place: String, text: String) -> IndexFile"
 
 [fn."read_manifest"]
 throws = ["Refused"]
+mixed = ["dir"]
 reaches = ["stack"]
 touches = ["file('nikaia.toml') read"]
 provenance = "untrusted"
@@ -1391,7 +1401,7 @@ locks = true
 panics = false
 provenance = "untrusted"
 views = ["dir: borrowed", "here: borrowed", "option: borrowed"]
-signature = "(dir: String, here: String, option: String) -> Vec[String]"
+signature = "(dir: String, here: String, option: String) -> Report"
 
 [fn."repository_link"]
 sync = "inferred"
@@ -2225,6 +2235,12 @@ tethered = ["commit"]
 
 [type."Refused"]
 fields = ["why: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."Report"]
+fields = ["own: Vec[String]", "others: Vec[String]"]
 compares = true
 equates = true
 hashes = true
