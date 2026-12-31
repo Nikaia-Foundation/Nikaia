@@ -200,6 +200,17 @@ mod stream_lowered {
 #[allow(unused_imports)]
 pub use stream_lowered::*;
 
+#[allow(unsafe_code)]
+mod texts_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/texts.rs");
+}
+#[allow(unused_imports)]
+pub use texts_lowered::*;
+
 pub mod ascii {
     #[allow(unused_imports)]
     pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
@@ -252,6 +263,10 @@ pub mod stream {
     #[allow(unused_imports)]
     pub use super::{edge, edge_reach, edge_exact, edge_reach_exact, edge_quoted, touch, span_at, span_past, Pass, Fail, diagnosed_item, commit_item, slice_passes, see};
 }
+pub mod texts {
+    #[allow(unused_imports)]
+    pub use super::{Texts};
+}
 
 /// **The `test` blocks of this package and of its dependencies** (#2082), by
 /// name, as `nikaia test --std` runs them.
@@ -270,6 +285,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(reader_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(texts_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
 
@@ -310,4 +326,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "341dfe83515f63bb884ec4a50df4ada34af7d31eaf496f610aa416ad8d6197ff";
+pub const LOWERED_DIGEST: &str = "ed3ffbd1c80d0b830e36cb0f6307e7dc3236e9fdedd176f24cdaecb2be255df4";
