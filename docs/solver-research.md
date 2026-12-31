@@ -2579,6 +2579,76 @@ independent-set/41f5. As processor time the profile is the difference of a run
 with and without it: 0.8 s on independent-set/41f5, 0.45 s on
 at-least-two-sol/cdf5, 0.13 s on random-circuits/e7ee.
 
+### 7.27 Pairs read as a function of two are rewritten before the search (#6349)
+
+Three files of the sample are a formula in which every variable was replaced
+by the XOR of two new ones: ordering-principle-xor/22c8 and /4f4d and
+xor_op/bea8. A clause of `k` variables is written as its `2^k` clauses, one
+per assignment of the pairs that makes it false: a positive literal as the two
+forms of equal signs, a negative one as the two of mixed signs. In each file
+the clauses of six literals are the transitivity of an order (two negative
+literals, one positive: 474 240 of 22c8's 477 680 clauses), those of four say
+that no two elements are before each other, and 40 clauses of three positive
+literals close it.
+
+`sv_twin.nika` reads, for each pair of variables that are always together
+(`sv_twins`), the clauses that agree in everything but the pair's two
+literals, and which function of the two they say: XOR, OR, AND, an OR with one
+side negated, each with its negation. A pair whose clauses all say one
+function gets a fresh variable defined as it, and each group of clauses
+becomes one clause over that variable. In the proof log the variable is a
+`Define` step with the four clauses of its truth table, and a group's clause
+follows by two `Learn` steps from the group and the definition, so the checker
+replays the rewriting against the file as given. A model is extended over the
+pairs from the fresh variables' values. Where at least 90 per cent of the
+variables lie in read pairs the file is of the branch `twins`, asked before
+the gates, whose setting `twin=1` switches the rewriting on; `NAME.twin=1`
+does so in another branch.
+
+Run of 2026-12-31, the rod at the commit of this section, `ulimit -t 60`, at
+most two at once; times are user plus system, and a second run of the same
+file differs by up to half a second:
+
+| file | pairs read | clauses before | after | with the branch | conflicts | time | with `twin=0` |
+| :--- | ---: | ---: | ---: | :--- | ---: | ---: | :--- |
+| ordering-principle-xor/22c8 | 1560 XOR | 477 680 | 60 100 | unsat, log accepted | 11 344 | 1.9 s | no answer in 60 s; 300 000 conflicts in 9.8 s |
+| ordering-principle-xor/4f4d | 1406 XOR | 408 044 | 51 357 | unsat, log accepted | 5 653 | 1.6 s | no answer in 60 s; 300 000 conflicts in 9.7 s |
+| xor_op/bea8 | 1260 XOR | 345 528 | 43 506 | unsat, log accepted | 7 144 | 0.9 s | no answer in 60 s; 300 000 conflicts in 6.0 s |
+
+Of the time, reading and rewriting with its log steps is about half a second:
+a run of one conflict takes 1.0 s on 22c8 where it took 0.5 s. kissat 4.0.5
+answers none of the three in 60 s (#6349).
+
+**The other files.** With one conflict, each of the other 125 files prints the
+line it printed before, the search's counters included; the branches are 37
+gates, 21 domains, 8 uniform, 8 implications, 7 symmetry, 3 twins and 44
+general, where 47 were general. Six more files have pairs, under the share:
+
+| file | variables | pairs of two | read with `twin=1` |
+| :--- | ---: | ---: | :--- |
+| random-graph-xorsat/b543 | 352 | 102 | 102: 31 OR, 30 AND, 41 OR with one side negated; 2492 clauses become 1000 |
+| summle/6ef0 | 58 055 | 6 | 6 XOR |
+| modcircuits/d932 | 574 | 6 | 5 OR, each group one clause |
+| random-circuits/8499 | 3236 | 290 | none |
+| random-circuits/e7ee | 468 | 19 | none |
+| clustered-random/6d35 | 1075 | 2 | none |
+
+**random-graph-xorsat/b543 is answered with `twin=1`**: `sat` without a
+conflict in 0.1 s, the model holding every clause as given, where the general
+branch has no answer in 60 s. What the rewriting leaves there is XORs, which
+the gathering then reads and eliminates. The file keeps the general branch:
+204 of its 352 variables are in pairs, under the share of 90 per cent. A
+share lower than that, or the rewriting in every branch, is not measured yet.
+
+In random-circuits/8499 the profile counts 675 pairs over 936 variables, but
+only 290 are two variables alone: the others are three or more that are always
+together, a function of three or more, which this reading does not take.
+
+**What it does not read.** A function written in its shortest clauses is not
+one of pairs that are always together: the negation of `a | b` beside `C` is
+`-a | C` and `-b | C`, each with one of the two. The reading takes the form
+with all assignments written out, as the three files have it.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
