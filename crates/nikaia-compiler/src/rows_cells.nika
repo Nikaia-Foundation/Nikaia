@@ -333,7 +333,8 @@ impl RowHow {
 pub struct RowEnd {
 	pub place: i64,
 	/// The fields from the place to the part, by the numbers of their texts:
-	/// none for the whole value.
+	/// none for the whole value. A step that holds `::` is a variant by its full
+	/// path: what follows is there only where the value is that one.
 	pub path: Vec[i64],
 	pub perhaps: bool,
 }

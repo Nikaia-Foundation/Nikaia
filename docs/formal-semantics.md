@@ -199,12 +199,14 @@ Four operations on the state are used below.
   of `s`, or something `s` is a part of, is dead from now on.
 * **`look(s)`**: a new view of `s`, alive; where a view stands at `s`, that view.
 * **`end(L)`**: for each entry of the list `L` in its order, which is a spot
-  `s` of a place and fields: `put(s, gone)`, and `s` is added to `E`. Where
+  `s` of a place, fields and variants: `put(s, gone)`, and `s` is added to `E`. Where
   there is nothing at `s`, or `gone` stands there or on the way to it, it is
   stuck, unless the entry says *perhaps*: then nothing happens. A value that
   gave parts away and has nothing left that has to end counts as `gone` here.
   Stuck too where a part of the value at `s` is `gone` and another one still has
-  to end: then the entries are the parts that are left.
+  to end: then the entries are the parts that are left. A **variant** on the way
+  (`p.Shape::Pair.1`) is no step to a part: where the value there is another
+  variant, there is nothing at `s`.
 
 ### Every row
 
