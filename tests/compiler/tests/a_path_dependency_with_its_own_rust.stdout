@@ -5,3 +5,4 @@ Checked the package and 0 test programs
 ok: true
 built as version 0.1.0
 the crate is version 0.3.0
+a package with a root for Rust

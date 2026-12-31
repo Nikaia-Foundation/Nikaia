@@ -16,9 +16,9 @@
 // does what the row says (`docs/formal-semantics.md`, *The meaning of a row*)
 // is an obligation, D11 (3).
 //
-// Not here, because the rows do not say enough yet: the tests of a pattern (no
-// row names the enum), a value that has perhaps ended or gave a part away, a call that
-// pauses.
+// Not here yet, so a row of it is refused: the tests of a pattern, a value that
+// has perhaps ended, a call that pauses, a lambda, a character, and a type the
+// program writes, for a number would silently be of another one.
 
 /// One entry: the Rust for the rows it fits.
 pub struct RowShape {
@@ -26,9 +26,8 @@ pub struct RowShape {
 	pub form: RowForm,
 	/// The cells it needs, a word for each: `x` it is filled, `x=-` it is open,
 	/// `own=yes` it says that. `x` is the name, `fn` the callee, `t` the text,
-	/// `p` how many parts, `whole` whether a number's text has no point,
-	/// `throws` whether the function can fail; the others are written as their
-	/// column.
+	/// `p` how many parts, `throws` whether the function can fail; the others are
+	/// written as their column.
 	pub when: String,
 	/// The statements at the row. Its holes are in `row_holes`.
 	pub does: String,
@@ -95,8 +94,8 @@ fn row_shapes_values() -> Vec[RowShape] {
 	let mut all = [
 		// Without its type the smaller `i32` of Rust would be taken in silence.
 		// Another whole type needs a column for types; until then Rust refuses.
-		row_shape(make, RowForm::Number, "whole=yes", "", "$text_i64", "2.2"),
-		row_shape(make, RowForm::Number, "whole=no", "", "$text", "2.2"),
+		row_shape(make, RowForm::Number, "t", "", "$text_i64", "2.2"),
+		row_shape(make, RowForm::Decimal, "t", "", "$text", "2.2"),
 		row_shape(make, RowForm::Truth, "t", "", "$text", "2.2"),
 		row_shape(make, RowForm::Null, "", "", "None", "2.4"),
 		row_shape(make, RowForm::Text, "t own=no", "", "$quoted", "2.3"),
@@ -127,6 +126,10 @@ fn row_shapes_values() -> Vec[RowShape] {
 		// The value and the index have run: the place is reached last (D14).
 		row_shape(set, RowForm::Plain, "x=- p=2 fn=-", "$parts $0 = $1;", "()", "4"),
 	]
+	// Every place is declared before the first row, so a new one is set as any.
+	for form in [RowForm::New, RowForm::Changing, RowForm::Fixed, RowForm::Gives] {
+		all.push(row_shape(set, form, "x p=1 fn=-", "$parts $place = $0;", "()", "4"))
+	}
 	for op in ["+", "-", "*"] {
 		all.push(row_shape(
 			set,

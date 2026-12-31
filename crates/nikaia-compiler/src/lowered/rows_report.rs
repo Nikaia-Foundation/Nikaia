@@ -13,7 +13,7 @@ pub fn rows_emitted_or_said<__S0: nikaia_std::hash::Seed>(body: &RowsBody<__S0>,
                     RowsUnwritten::NoForm { row, .. } => row,
                     RowsUnwritten::NoHole { row, .. } => row,
                     RowsUnwritten::PerhapsEnds { row, .. } => row,
-                    RowsUnwritten::PartsEnd { row, .. } => row,
+                    RowsUnwritten::VariantEnds { row, .. } => row,
                     #[allow(unreachable_patterns)] _ => root,
                 },
             };

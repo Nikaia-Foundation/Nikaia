@@ -378,7 +378,11 @@ file one_variant.nika tree 16
 file order.nika tree 36
 file owner_check.nika none -
 file owner_check_tests.nika none -
+file owner_parts.nika none -
 file owner_report.nika none -
+file owners.nika none -
+file owners_steps.nika none -
+file owners_tests.nika none -
 file package_graph.nika tree 47
 file package_plan.nika tree 17
 file panics.nika tree 36
@@ -434,6 +438,7 @@ file rows_cells.nika none -
 file rows_emit.nika none -
 file rows_emit_tests.nika none -
 file rows_kept.nika none -
+file rows_names.nika none -
 file rows_print.nika none -
 file rows_report.nika none -
 file rows_run.nika none -

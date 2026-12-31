@@ -459,7 +459,13 @@ pub mod runtime {
     // A type is lowered with the methods its source has (`texts.nika`'s `len`),
     // and an arm's value nobody takes stays a statement (`reader.nika`'s tests).
     clippy::len_without_is_empty,
-    path_statements
+    path_statements,
+    // A `match error` over handed code ends in an `else` that throws it on,
+    // also where rustc sees every variant named (`bytes.nika`).
+    unreachable_patterns,
+    // A type's conversion is named as its source names it, and takes the
+    // receiver the source gives it (`Diagnostics::from_parse_error`).
+    clippy::wrong_self_convention
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");

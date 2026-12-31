@@ -51,12 +51,13 @@
 // read no body, and lowers the limits; no limit ever rises. A walk is found by
 // its line only: a new one shows as a file that reads the tree.
 //
-// `--check` also refuses a checker of the owners (`owner_check.nika`, D8) that
-// is not a part of its own: one that calls a function or names a type of a
-// source other than the table's (`rows.nika`, `rows_cells.nika`,
-// `rows_run.nika`), and a source that calls a function of the checker other
-// than `owner_check`. What it shares with the computation it could not find
-// wrong. A call is a name before a bracket; a method is found by its type.
+// `--check` also refuses a checker of the owners (`owner_check.nika` and
+// `owner_parts.nika`, D8) that is not a part of its own: one that calls a
+// function or names a type of a source other than the table's (`rows.nika`,
+// `rows_cells.nika`, `rows_run.nika`), and a source that calls a function of
+// the checker other than `owner_check`. What it shares with the computation it
+// could not find wrong. A call is a name before a bracket; a method is found by
+// its type.
 //
 // `--measure` works out E and writes its `measured` line: it lets the toolchain
 // it runs in check the compiler with `std` and every package, each with
@@ -307,8 +308,8 @@ fn steps_has_function(sources: ref Vec[Source], file: String, function: String) 
 }
 
 // The checker of the owners, and the sources of the table it reads.
-fn steps_checker() -> String {
-	return "owner_check.nika"
+fn steps_checker() -> Vec[String] {
+	return ["owner_check.nika", "owner_parts.nika"]
 }
 
 fn steps_table() -> Vec[String] {
@@ -351,12 +352,13 @@ fn steps_shared(sources: ref Vec[Source]) -> Vec[String] throws {
 	let mut where: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut mine: Vec[String] = []
 	let table = steps_table()
+	let checker = steps_checker()
 	for source in sources {
 		if table.contains(source.name) { continue }
 		for line in source.lines {
 			let name = steps_declared(line)
 			if name.is_empty() { continue }
-			if source.name != steps_checker() {
+			if !checker.contains(source.name) {
 				where.insert(name, source.name.clone())
 			} else if name != "owner_check" && !steps_capital(name) {
 				mine.push(name)
@@ -364,19 +366,23 @@ fn steps_shared(sources: ref Vec[Source]) -> Vec[String] throws {
 		}
 	}
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	for line in steps_lines_of(sources, steps_checker()) {
-		for name in steps_named(line) {
-			let source = where.get(name) ?? continue
-			out.insert(f"{steps_checker()} uses `{name}` of {source}: the checker of the owners shares nothing with what it checks")
+	for part in checker {
+		for line in steps_lines_of(sources, part) {
+			for name in steps_named(line) {
+				let source = where.get(name) ?? continue
+				out.insert(f"{part} uses `{name}` of {source}: the checker of the owners shares nothing with what it checks")
+			}
 		}
 	}
 	for source in sources {
-		if source.name == steps_checker() || source.name == "owner_check_tests.nika" { continue }
+		if checker.contains(source.name) || source.name == "owner_check_tests.nika" { continue }
+		// The computation's tests ask the checker whether it confirms what was filled.
+		if source.name == "owners_tests.nika" { continue }
 		for line in source.lines {
 			if !mine.iter().any(fn(name) { line.contains(name) }) { continue }
 			for name in steps_named(line) {
 				if !mine.contains(name) { continue }
-				out.insert(f"{source.name} uses `{name}` of {steps_checker()}: the checker of the owners shares nothing with what it checks")
+				out.insert(f"{source.name} uses `{name}` of the checker: the checker of the owners shares nothing with what it checks")
 			}
 		}
 	}

@@ -183,6 +183,17 @@ mod reader_lowered {
 pub use reader_lowered::*;
 
 #[allow(unsafe_code)]
+mod recover_with_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recover_with.rs");
+}
+#[allow(unused_imports)]
+pub use recover_with_lowered::*;
+
+#[allow(unsafe_code)]
 mod rt_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -268,7 +279,11 @@ pub mod interner_trait {
 }
 pub mod reader {
     #[allow(unused_imports)]
-    pub use super::{Holes, NoDrops, Drops, Source, Skipped, Buf, Reading, Buffer, Shelved, fold_reader, text_block};
+    pub use super::{count_lines, last_newline, Holes, NoDrops, Drops, Source, Skipped, Buf, Reading, Buffer, Shelved, fold_reader, text_block};
+}
+pub mod recover_with {
+    #[allow(unused_imports)]
+    pub use super::{Recovers, recover_with, forget_place};
 }
 pub mod rt {
     #[allow(unused_imports)]
@@ -302,6 +317,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(reader_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(recover_with_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rt_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -346,4 +362,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "687edbc92410cb4aa1b62012619bcb8b9783596b073fa3fd18ebd9a4812146ff";
+pub const LOWERED_DIGEST: &str = "8289769f7c0221f66a8d413b809b192b1149cd346534ba7eb5c1df54bfbf796f";

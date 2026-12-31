@@ -1378,10 +1378,11 @@ impl CheckState {
         let mut names: Vec<CheckCodeName> = vec![];
         let mut id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return names };
         let mut called = nikaia_std::block::Text::from(name.to_string());
+        let first = match self.facts.code_aliases.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return names };
+        let origin: String = if first.parameter { nikaia_std::block::Text::from(first.origin.to_string()) } else { String::from("") };
         loop {
             let alias = self.facts.code_aliases.get(&id);
-            if alias.is_none() && names.is_empty() { return names; }
-            if nikaia_std::index::or(self.binding_id(&called), || -1) == id { names.push(CheckCodeName { name: nikaia_std::block::Text::from(called.to_string()), id: if alias.is_none() { -1 } else { id } }); }
+            if nikaia_std::index::or(self.binding_id(&called), || -1) == id { names.push(CheckCodeName { name: nikaia_std::block::Text::from(called.to_string()), id: if alias.is_none() { -1 } else { id }, origin: nikaia_std::block::Text::from(origin.to_string()) }); }
             let next = match alias { Some(__nikaia_value) => __nikaia_value, None => return names };
             id = next.id;
             called = nikaia_std::block::Text::from(next.name.to_string());
@@ -1426,7 +1427,7 @@ impl CheckState {
                     again.push(CheckCodeRebound { name: nikaia_std::block::Text::from(deepest.name.to_string()), id: deepest.id, from, kind: 0 });
                     self.facts.code_alias_rebound.insert(at, again);
                 }
-                names = vec![CheckCodeName { name: nikaia_std::block::Text::from(deepest.name.to_string()), id: -1 }];
+                names = vec![CheckCodeName { name: nikaia_std::block::Text::from(deepest.name.to_string()), id: -1, origin: nikaia_std::block::Text::from(deepest.origin.to_string()) }];
             }
         }
         self.facts.code_alias_chains.insert(node, names);

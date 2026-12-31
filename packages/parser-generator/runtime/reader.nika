@@ -17,37 +17,13 @@ use std::mem
 
 /// How many line ends `b` holds. Every byte a stream drops passes through here
 /// once.
-fn count_lines(b: Bytes) -> i64 sync {
+pub fn count_lines(b: Bytes) -> i64 sync {
 	return b.find_all(bytes::ByteSet(['\n'])).count()
 }
 
 /// Where the last line end of `b` lies.
-fn last_newline(b: Bytes) -> i64? sync {
+pub fn last_newline(b: Bytes) -> i64? sync {
 	return b.find_all(bytes::ByteSet(['\n'])).last()
-}
-
-/// The place of a window that begins `start` bytes into `lines`, with a drop
-/// `hole` in it.
-fn place_at(lines: Lines, start: i64, hole: (i64, i64)?) -> Place sync {
-	let bytes = lines.bytes
-	if start < 0 || start > bytes.len() {
-		panic("a window begins in what was read")
-	}
-	let before = bytes[0..<start]
-	let mut from = 0
-	let mut line_start = lines.line_start
-	let last = last_newline(before)
-	if last != null {
-		from = last.saturating_add(1).min(before.len())
-		line_start = lines.dropped.saturating_add(from)
-	}
-	return Place {
-		lines: lines.lines.saturating_add(count_lines(before)),
-		line_start: line_start,
-		prefix: before.iter().skip(from).collect(),
-		hole: hole,
-		seen: (0, 0),
-	}
 }
 
 /// **Where a buffer keeps what an `until(t; keep: n)` dropped**: `NoDrops` for a
@@ -520,14 +496,14 @@ impl[H: Holes] Buf[H] {
 		let (h, d) = self.hole.get()
 		if start >= h {
 			let after = self.after_hole(h, d)
-			return place_at(
+			return Place::at(
 				lines_of(part(self.data.bytes(), h, self.filled), after),
 				start.saturating_sub(h),
 				null,
 			)
 		}
 		let hole = if h == i64::MAX { null } else { self.hole.newlines() }
-		return place_at(
+		return Place::at(
 			lines_of(self.seen(), (self.dropped, self.lines, self.line_start)),
 			start,
 			hole,
@@ -1507,7 +1483,7 @@ test "the line ends are counted at every length, density and alignment" {
 test "a place says how many lines lie before it and what its own line holds" {
 	let text = "ab\ncd\nef".bytes
 	let shown = fn(start: i64) {
-		let place = place_at(
+		let place = Place::at(
 			Lines { bytes: text, dropped: 100, lines: 7, line_start: 90 },
 			start,
 			(4, 9),

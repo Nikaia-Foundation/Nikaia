@@ -906,11 +906,12 @@ impl nikaia_std::block::DeepSize for CheckCodeAlias {
 pub struct CheckCodeName {
     pub name: String,
     pub id: i64,
+    pub origin: String,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckCodeName {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.id)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.id) + nikaia_std::__nikaia_deep_size!(self.origin)
     }
 }
 

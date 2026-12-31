@@ -848,6 +848,28 @@ fn check_core_call_from_given[H: CheckHost](
 	return given
 }
 
+/// **As `check_core_call_set_filed`, for a callee with type parameters**: its
+/// own errors are named as the call binds them (`edge`), `Mode[$E]` as
+/// `Mode[i64]` or as the `Mode[$F]` of the function around the call, and what
+/// its code fails with is in the caller's names already.
+fn check_core_call_bound_set_filed[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	contract: ref FnContract,
+	edge: String,
+	args: ref Vec[Expr],
+	node: i64,
+) sync {
+	if !contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
+		return
+	}
+	let errors = bound_errors(edge, contract.fails_with)
+	let named = contract.clone() with { fails_with: errors }
+	let given = check_core_call_from_given(state, world, host, named, args, node)
+	check_core_call_set_filed(state, world, named, given.fails_with, args, node)
+}
+
 /// **What this call fails with, for the emitter** (`handed_sets`): filed
 /// where each argument the callee's `from(p)` stands for is code whose result
 /// the emitter writes itself. A list, a field or a `let` holds its code with
@@ -1136,6 +1158,9 @@ fn check_core_call_plain_into(
 		if throws_given(error) {
 			let param = error.strip_prefix("from(")?.strip_suffix(")") ?? ""
 			check_core_call_every_caller_into(world, name, param, set)
+		} else if error.contains("$") {
+			// Over a type parameter of `name`, and no call here binds it.
+			set.insert("?")
 		} else {
 			set.insert(error.clone())
 		}
@@ -1780,10 +1805,10 @@ fn check_core_call_described[H: CheckHost](
 	}
 	// **A caller replaces `from(p)` with what it passed** (ADR-351 D4).
 	let mut given = check_core_call_from_given(state, world, host, contract, args, node)
-	check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
+	let supervised = key == SUPERVISED && !world.own.functions.contains_key(key)
 	// **A supervisor fails with its children's fatal errors too** (ADR-351
 	// D5).
-	if key == SUPERVISED && !world.own.functions.contains_key(key) {
+	if supervised {
 		given.fails_with = throws_supervised(world.own, world.library)
 		// An error nobody can name arrives only where it is fatal, and then no
 		// handler names it.
@@ -1804,10 +1829,32 @@ fn check_core_call_described[H: CheckHost](
 		check_arguments_thrown_literals(state, contract, args, bound)
 		let through_a_bound = state.facts.bound_calls.contains_key(node)
 		check_errors_bound(state, key, node, bound, through_a_bound)
-		given.fails_with = bound_errors(
-			bound_edge(key, bound, collections::BTreeSet()),
-			given.fails_with,
-		)
+		let mut own: collections::BTreeSet[String] = collections::BTreeSet()
+		for (parameter, _) in state.type_parameters {
+			own.insert(parameter.clone())
+		}
+		let edge = bound_edge(key, bound, own)
+		check_core_call_bound_set_filed(state, world, host, contract, edge, args, node)
+		let plain = bound_edge(key, bound, collections::BTreeSet())
+		if supervised {
+			given.fails_with = bound_errors(plain, given.fails_with)
+		} else {
+			// The callee's own errors are named as the call binds them, what its
+			// code fails with is in this function's parameters already.
+			let named = contract.clone() with {
+				fails_with: bound_errors(plain, contract.fails_with),
+			}
+			let mut mine: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+			for parameter in own {
+				mine.insert(parameter.clone(), error_named(parameter))
+			}
+			given.fails_with = bound_errors(
+				bound_edge(key, mine, collections::BTreeSet()),
+				check_core_call_from_given(state, world, host, named, args, node).fails_with,
+			)
+		}
+	} else {
+		check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
 	}
 	state.may_fail_here(world, host, key, given, span)
 	check_core_call_from_newly(state, world, host, contract, args, span)

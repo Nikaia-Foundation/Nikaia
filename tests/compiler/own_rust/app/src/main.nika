@@ -1,7 +1,9 @@
 use built
+use faced
 use wraps
 
 fn main() throws {
 	println(built::built_as())
 	println(wraps::wrapped())
+	println(faced::plain())
 }

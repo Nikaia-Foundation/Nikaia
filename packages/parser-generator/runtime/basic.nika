@@ -374,16 +374,29 @@ pub fn alt[O, I: ParserInput, E: RtError](
 	second: fn(mut input: I) -> O throws,
 ) -> O sync(first, second) throws {
 	let start = input.kept()
-	return first(input) catch {
+	let mut missed: E? = null
+	let taken: O? = first(input) catch {
 		match error {
-			ErrMode[E]::Backtrack(missed) => {
-				input.reset(start)
-				return second(input) catch {
-					match error {
-						ErrMode[E]::Backtrack(e) => throw ErrMode::Backtrack(missed.or(e)),
-						else => throw error,
-					}
+			ErrMode[E]::Backtrack(e) => {
+				missed = e
+				null
+			}
+			else => throw error,
+		}
+	}
+	match taken {
+		null => {}
+		value => return value,
+	}
+	input.reset(start)
+	return second(input) catch {
+		match error {
+			ErrMode[E]::Backtrack(e) => {
+				let both = match missed {
+					null => e,
+					before => before.or(e),
 				}
+				throw ErrMode::Backtrack(both)
 			}
 			else => throw error,
 		}

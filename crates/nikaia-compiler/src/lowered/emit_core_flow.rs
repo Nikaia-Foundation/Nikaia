@@ -1621,8 +1621,12 @@ impl EmitState {
     }
     pub(crate) fn caught_error(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, guarded: &Expr) -> String {
         match guarded {
-            Expr::Call { func, args, .. } => {
-                let func = nikaia_std::boxed::open(func);
+            Expr::Call { func: written, args, .. } => {
+                let written = nikaia_std::boxed::open(written);
+                let func: &Expr = match written {
+                    Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); base },
+                    _ => written,
+                };
                 if self.emit_call_of_own_code(world, walk, func) { return String::from(HELD); }
                 let key = match call_asked_name(world.words, world.aliases, &self.facts.bound_calls, func) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
                 return self.handed_error(world, &walk.keep_function, &key, node_key(func), args);
@@ -1958,8 +1962,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple140015| {
-        let (name, spelled) = __nikaia_tuple140015;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple140199| {
+        let (name, spelled) = __nikaia_tuple140199;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = spelled] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1) }
     }).collect::<Vec<_>>()
 }

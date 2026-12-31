@@ -455,9 +455,18 @@ pub(crate) fn check_function_kept_names(state: &CheckState, world: &CheckWorld<'
                     Some(left) => { leaving.push(left); },
                 }
             },
-            Expr::MethodCall { method, args, .. } => {
-                let method = *method;
-                if puts_its_argument(words.resolve(method)) { leaving.reserve(args.iter().size_hint().0); for arg in args.iter() { leaving.push(arg); } }
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                let name = words.resolve(method);
+                if puts_its_argument(name) { leaving.reserve(args.iter().size_hint().0); for arg in args.iter() { leaving.push(arg); } } else if !args.is_empty() {
+                    let on = walked_receiver(words, receiver);
+                    let kept = check_core_stmt_kept_by_method(state, world, &on, name);
+                    let mut at: i64 = 0;
+                    for arg in args.iter() {
+                        if kept.contains(&at) { leaving.push(arg); }
+                        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                    }
+                }
             },
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);

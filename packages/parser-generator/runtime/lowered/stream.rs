@@ -739,7 +739,7 @@ impl nikaia_std::block::DeepSize for Tried {
     }
 }
 
-pub(crate) async fn scan_window<S: Clone, I: ParserInput + Ctx<State = S>, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, walk: &Walk, pass: &Pass, done: i64, item: &mut impl ::core::ops::AsyncFnMut(&mut I, &Pass, i64) -> Result<bool, __NikaiaFails>) -> Result<Scanned, nikaia_std::error::Entering<__NikaiaFails>> {
+pub(crate) async fn scan_window<S: Clone, I: ParserInput + Ctx<State = S>>(input: &mut I, walk: &Walk, pass: &Pass, done: i64, item: &mut impl ::core::ops::AsyncFnMut(&mut I, &Pass, i64) -> Result<bool, std::boxed::Box<dyn std::error::Error>>) -> Result<Scanned, std::boxed::Box<dyn std::error::Error>> {
     let window = left_of(input);
     let mut n = done;
     let mut prev: Option<i64> = None;
@@ -766,7 +766,7 @@ pub(crate) async fn scan_window<S: Clone, I: ParserInput + Ctx<State = S>, __Nik
             (*cx).reach = i64::MAX;
         });
         let start = input.kept();
-        let tried = (match try_item(input, &pass, n.saturating_add(1), &mut *item).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? });
+        let tried = (match try_item(input, &pass, n.saturating_add(1), &mut *item).await { __nikaia_result => __nikaia_result? });
         if input.cx().touched && !pass.last {
             ::core::mem::drop(tried); input.reset(&start);
             set_user_state(input, state);
@@ -817,11 +817,12 @@ pub(crate) async fn scan_window<S: Clone, I: ParserInput + Ctx<State = S>, __Nik
     Ok(Scanned { halt, at: input.offset(), n, prev, reaching, reach: if walk.track && reach != i64::MAX { Some(window.saturating_sub(reach)) } else { None } })
 }
 
-pub(crate) async fn try_item<I, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, pass: &Pass, n: i64, item: impl ::core::ops::AsyncFnOnce(&mut I, &Pass, i64) -> Result<bool, __NikaiaFails>) -> Result<Tried, nikaia_std::error::Entering<__NikaiaFails>> {
+pub(crate) async fn try_item<I>(input: &mut I, pass: &Pass, n: i64, item: impl ::core::ops::AsyncFnOnce(&mut I, &Pass, i64) -> Result<bool, std::boxed::Box<dyn std::error::Error>>) -> Result<Tried, std::boxed::Box<dyn std::error::Error>> {
     let more = match item(input, &pass, n).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            if nikaia_std::error::holds_in::<Fail, _>(&error) { let (error, __nikaia_site) = nikaia_std::error::taken::<Fail, _>(error).split(); match error {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            if nikaia_std::error::holds::<Fail>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<Fail>(error).split(); match error {
                     Fail::Stop => return Ok(Tried::Failed(Fail::Stop)),
                     Fail::Backtrack(e) => return Ok(Tried::Failed(Fail::Backtrack(e))),
                     Fail::Cut(e) => return Ok(Tried::Failed(Fail::Cut(e))),
@@ -1404,13 +1405,13 @@ pub(crate) async fn scanned(source: &str, lazy: bool, lookahead: i64, last: bool
     let mut input = window(&source.as_bytes());
     let walk = Walk { mode: if diagnose { Diagnose::Eager } else { Diagnose::Replay }, lazy, lookahead, k: 1, track: true };
     let pass = Pass { diagnose, last, replay: false };
-    let got = match scan_window(&mut input, &walk, &pass, 10, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2| ab_item(__nikaia_a0, __nikaia_a1, __nikaia_a2).map_err(::core::convert::Into::into)).await.map_err(nikaia_std::error::Entering::<nikaia_std::error::Thrown<Fail>>::held) { __nikaia_result => match __nikaia_result {
+    let got = match scan_window(&mut input, &walk, &pass, 10, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2| ab_item(__nikaia_a0, __nikaia_a1, __nikaia_a2).map_err(::core::convert::Into::into)).await { __nikaia_result => match __nikaia_result {
         Ok(value) => value,
         Err(error) => {
-            let (error, __nikaia_site) = error.split();
-            match error {
-                _ => return String::from("threw"),
-            }
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            { match error {
+                    _ => return String::from("threw"),
+                } }
         },
     } };
     let halt = match got.halt {
@@ -1449,7 +1450,7 @@ pub(crate) fn __nikaia_test_21() -> Result<(), std::boxed::Box<dyn std::error::E
     let mut step = emitting::<ParseContext<i64>, i64, NoShelf>(__nikaia_held_0, &mut spare, NoShelf {  });
     let walk = Walk { mode: Diagnose::Off, lazy: true, lookahead: 4, k: 1, track: false };
     let pass = Pass { diagnose: false, last: true, replay: false };
-    let got = nikaia_std::rt::exec::settled(scan_window(&mut step, &walk, &pass, 0, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2| emitting_item(__nikaia_a0, __nikaia_a1, __nikaia_a2))).map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held)?;
+    let got = nikaia_std::rt::exec::settled(scan_window(&mut step, &walk, &pass, 0, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2| emitting_item(__nikaia_a0, __nikaia_a1, __nikaia_a2)))?;
     if !(got.n == 2) { nikaia_std::abort::assertion_failed("assert(got.n == 2)", None, &[("got.n", (&&nikaia_std::abort::Operand(&(got.n))).shown()), ]) };
     if !(got.reach.is_none()) { nikaia_std::abort::assertion_failed("assert(got.reach == null)", None, &[("got.reach", (&&nikaia_std::abort::Operand(&(got.reach))).shown()), ]) };
     if !(got.reaching.is_empty()) { nikaia_std::abort::assertion_failed("assert(got.reaching.is_empty())", None, &[]) };

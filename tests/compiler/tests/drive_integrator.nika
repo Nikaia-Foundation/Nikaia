@@ -107,7 +107,7 @@ case \"$*\" in
 	none) exit 0 ;;
 	already) touch target/repair/done-already; exit 0 ;;
 	esac
-	echo fixed >> docs/fixed; git add docs/fixed; git commit -q -m 'the repair' ;;
+	echo fixed >> docs/fixed; mkdir -p assets/badges; echo repair > assets/badges/made; git add docs/fixed assets/badges/made; git commit -q -m 'the repair' ;;
 *--filter*) for w in $(cat {work}/bin/here); do case \"$*\" in *\"--filter $w\") echo \"program \\\"$w\\\" (tests/$w.nika) ... FAILED\"; exit 1 ;; esac; done ;;
 esac
 exit 0
@@ -249,10 +249,11 @@ fn main() throws {
 	outcomes(a, "red alpha\\ngreen")
 	integrator(a, "a flaky test", "1", "1")
 	println(named(a.work, sh(a.work, "sed -n '/^The CI run/p;/4711/p' bin/brief")))
-	lane(a, "three", "docs/three")
+	// In conflict with the repair, but only in a generated file.
+	lane(a, "three", "assets/badges/made")
 	outcomes(a, "green")
 	integrator(a, "its repair in the next package", "1", "1")
-	println(f"repairs left: {sh(a.work, "ls target/package/repair | wc -l")}, fixed: {sh(a.work, "git show origin/develop:docs/fixed")}")
+	println(f"repairs left: {sh(a.work, "ls target/package/repair | wc -l")}, fixed: {sh(a.work, "git show origin/develop:docs/fixed")}, made by: {sh(a.work, "git show origin/develop:assets/badges/made")}")
 
 	let b = bench(base, "b")
 	sh(b.work, "echo alpha > bin/here")
