@@ -272,6 +272,19 @@ pub struct SvSat {
 	/// first switch); the ticks where the mode ends.
 	mode_ticks: i64,
 	mode_limit: i64,
+	/// How long the modes last. `0`: each mode of a round has the first
+	/// focused mode's propagations times the square of the round. `1`,
+	/// kissat's `update_mode_limit`: the focused mode of round `n` lasts
+	/// `mode_init * n * log10(n + 9)^4` conflicts, the stable mode after it
+	/// the search ticks that focused mode took, and the Luby sequence of the
+	/// stable restarts starts anew with each stable mode
+	/// (`kissat_init_reluctant`).
+	mode_kind: i64,
+	/// With `mode_kind` 1: the conflicts where the focused mode ends, the
+	/// ticks where the stable one does, and the ticks at the mode's start.
+	mode_conflicts: i64,
+	mode_end_ticks: i64,
+	mode_from_ticks: i64,
 	/// The conflicts where the next rephasing is due (`0` before the
 	/// first stable mode).
 	next_rephase: i64,
@@ -616,6 +629,10 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		glue_count: 0,
 		mode_ticks: 0,
 		mode_limit: 0,
+		mode_kind: 0,
+		mode_conflicts: 0,
+		mode_end_ticks: 0,
+		mode_from_ticks: 0,
 		next_rephase: 0,
 		other_activity: [],
 		other_bump: 1024,
@@ -2117,6 +2134,9 @@ impl SvSat {
 			}
 			if self.mode_due() {
 				self.switch_mode()
+				if self.mode_kind == 1 && self.stable {
+					restart = 0
+				}
 			} else if self.stable && self.stats.conflicts >= self.next_rephase {
 				self.rephase()
 			}
@@ -2197,6 +2217,12 @@ impl SvSat {
 		if self.mode_ticks == 0 {
 			return self.stats.conflicts >= self.mode_init
 		}
+		if self.mode_kind == 1 {
+			if self.stable {
+				return self.stats.ticks >= self.mode_end_ticks
+			}
+			return self.stats.conflicts >= self.mode_conflicts
+		}
 		return self.stats.propagations >= self.mode_limit
 	}
 
@@ -2223,6 +2249,19 @@ impl SvSat {
 		self.glue_slow = 0
 		let round = (self.stats.mode_switches + 1) / 2
 		self.mode_limit = ticks + self.mode_ticks * round * round
+		if self.mode_kind == 1 {
+			if self.stable {
+				self.mode_end_ticks = 2 * self.stats.ticks - self.mode_from_ticks
+			} else {
+				let log = sv_inproc_log10(round + 9)
+				let mut span = self.mode_init * round
+				for _ in 0..<4 {
+					span = span * log / 1024
+				}
+				self.mode_conflicts = self.stats.conflicts + span
+			}
+			self.mode_from_ticks = self.stats.ticks
+		}
 		if self.stable && self.next_rephase == 0 {
 			for v in 0..<self.phase.len() {
 				self.target[v] = self.phase[v]
