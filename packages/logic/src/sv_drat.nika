@@ -72,7 +72,7 @@ pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64, alg: i64) ->
 	if cnf.inputs.xors.len() > 0 {
 		return sv_cnf_unknown("an XOR line is no clause of a CNF")
 	}
-	let choice = sv_choose(cnf, sym, alg, sym < 0 || alg < 0)
+	let choice = sv_choose(cnf, sym, alg, sym < 0 || alg < 0, "")
 	if choice.miter.answer != "" {
 		return SvCnfRun {
 			answer: choice.miter.answer.clone(),
@@ -85,7 +85,7 @@ pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64, alg: i64) ->
 			steps: choice.miter.steps,
 		}
 	}
-	let mut set = sv_search_settings()
+	let mut set = sv_branches().of(choice.branch)
 	if !xor {
 		set.rows = 0
 		set.gather = 0

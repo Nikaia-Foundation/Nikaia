@@ -333,6 +333,9 @@ pub struct SvSat {
 	/// each variable's place in it or `-1`.
 	heap: Vec[u32],
 	place: Vec[i64],
+	/// Per variable, its place among those of equal activity, the lower one
+	/// decided first (`set_order`); empty where that is the lower number.
+	rank: Vec[u32],
 	phase: Vec[bool],
 	/// The target phases, the assignment of the longest conflict-free trail
 	/// since the last rephasing or the start of the stable mode, over
@@ -655,6 +658,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		bump: 65536,
 		heap: [],
 		place: [],
+		rank: [],
 		phase: [],
 		target: [],
 		best: [],
@@ -1069,13 +1073,25 @@ fn sv_activity(activity: ref Array[i64], v: u32) -> i64 {
 	return activity[v as i64]
 }
 
+/// Whether variable `v` goes before `u` where their activities are equal: by
+/// `rank`, and by number where there is none.
+fn sv_heap_first(rank: ref Array[u32], v: u32, u: u32) -> bool {
+	if rank.len() == 0 {
+		return v < u
+	}
+	let a = if (v as i64) < rank.len() { rank[v as i64] } else { v }
+	let b = if (u as i64) < rank.len() { rank[u as i64] } else { u }
+	return a < b
+}
+
 /// Moves the variable at place `start` of the decision heap up to where the
 /// one above it goes before it: the higher activity goes first, then the lower
-/// number.
+/// rank (`sv_heap_first`).
 fn sv_heap_up(
 	mut heap: Array[u32],
 	mut place: Array[i64],
 	activity: ref Array[i64],
+	rank: ref Array[u32],
 	start: i64,
 ) {
 	let mut i = start
@@ -1085,7 +1101,7 @@ fn sv_heap_up(
 		let parent = (i - 1) / 2
 		let u = heap[parent]
 		let y = sv_activity(activity, u)
-		if x < y || (x == y && v >= u) {
+		if x < y || (x == y && !sv_heap_first(rank, v, u)) {
 			break
 		}
 		heap[i] = u
@@ -1102,6 +1118,7 @@ fn sv_heap_down(
 	mut heap: Array[u32],
 	mut place: Array[i64],
 	activity: ref Array[i64],
+	rank: ref Array[u32],
 	start: i64,
 ) {
 	let mut i = start
@@ -1118,13 +1135,13 @@ fn sv_heap_down(
 		if child + 1 < n {
 			let w = heap[child + 1]
 			let z = sv_activity(activity, w)
-			if z > y || (z == y && w < u) {
+			if z > y || (z == y && sv_heap_first(rank, w, u)) {
 				child += 1
 				u = w
 				y = z
 			}
 		}
-		if y < x || (y == x && u >= v) {
+		if y < x || (y == x && !sv_heap_first(rank, u, v)) {
 			break
 		}
 		heap[i] = u
@@ -2100,6 +2117,9 @@ impl SvSat {
 			self.next_reduce = self.reduce_first
 		}
 		self.inproc_before()
+		if self.walk.first > 0 && self.walk.first_left < 0 && !self.refuted {
+			self.probsat_first()
+		}
 		while true {
 			if self.refuted {
 				return SvSatAnswer::Unsat
@@ -2792,6 +2812,20 @@ impl SvSat {
 		}
 	}
 
+	/// Orders the variables of equal activity by `rank`, the lower one first,
+	/// and the decision heap with them.
+	fn set_order(ref mut self, rank: Vec[u32]) {
+		self.rank = rank
+		let old = self.heap.clone()
+		self.heap.truncate(0)
+		for v in old {
+			self.place[v as i64] = -1
+		}
+		for v in old {
+			self.heap_insert(v)
+		}
+	}
+
 	fn heap_insert(ref mut self, v: u32) {
 		self.place[v as i64] = self.heap.len()
 		self.heap.push(v)
@@ -2817,6 +2851,7 @@ impl SvSat {
 			self.heap[0..<self.heap.len()],
 			self.place[0..<self.place.len()],
 			self.activity[0..<self.activity.len()],
+			self.rank[0..<self.rank.len()],
 			start,
 		)
 	}
@@ -2826,6 +2861,7 @@ impl SvSat {
 			self.heap[0..<self.heap.len()],
 			self.place[0..<self.place.len()],
 			self.activity[0..<self.activity.len()],
+			self.rank[0..<self.rank.len()],
 			start,
 		)
 	}

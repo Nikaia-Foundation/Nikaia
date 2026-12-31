@@ -274,6 +274,13 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
+/// The refusal of the settings `settings` for `why`, with the names that exist.
+fn sv_xor_refused(settings: String, why: String) -> String {
+	let branches = sv_branch_names().join(", ")
+	let names = sv_setting_names().join(", ")
+	return f"unknown (settings {settings}: {why}; the branches are {branches}; the settings of a branch are {names}; those of the run are budget, choose, sym, alg, branch)"
+}
+
 /// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,chrono=N,elim=N,walk=N,subsume=N,vivify=N,vivify_irr=N,sweep=N,subst=N,backbone=N,congr=N,fraig=N,choose=N,alg=N]`
 /// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
 /// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
@@ -309,81 +316,63 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `keep=N` checks and drops the proof log each time it holds `N` numbers,
 /// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
+///
+/// Each branch of `sv_choice.nika` has these settings for itself (`SvBranches`,
+/// #6345), but `budget`, `choose`, `sym` and `alg`, which are the run's:
+/// `NAME.SETTING=N` sets one for the branch `NAME` alone, `SETTING=N` for
+/// all. `branch=NAME` takes that branch whatever the clauses say
+/// (`sv_choose`). Three more settings: `attempt` and `attempt_conflicts`, whether
+/// the short attempt goes first (`1` in the branch of the gates) and its
+/// conflicts (5000); `walk_first=N`, a local walk of `N` steps before the first
+/// decision (`0`: none); `order`, which of two variables of equal activity is
+/// decided first (`0` the lower number, `1` the one a clause of the file names
+/// first, `2` the higher number). The stats line names, after the branch, its
+/// settings that differ from the general one's. A name that does not exist is
+/// refused with those that do.
 fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
-	let mut set = sv_search_settings()
+	let mut table = sv_branches()
 	let mut budget: i64 = 10000000
 	let mut choose = true
 	let mut sym: i64 = -1
 	let mut alg: i64 = -1
+	let mut forced = ""
 	// Whether a simplification of the attempt is as given.
 	let mut simplify = false
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
+			let name = item.before(at.start)
+			if name == "branch" {
+				forced = item.after(at.end)
+				if table.at(forced) < 0 {
+					return sv_xor_refused(settings, f"no branch {forced}")
+				}
+				continue
+			}
 			let value = text::parse_i64(item.after(at.end))
 				?? return f"unknown (settings {settings})"
-			let name = item.before(at.start)
-			if name == "rows" {
-				set.rows = value
+			let dot = name.find(".")
+			if dot != null {
+				let cut = dot ?? continue
+				let branch = table.at(name.before(cut.start))
+				if branch < 0 {
+					return sv_xor_refused(settings, f"no branch {name.before(cut.start)}")
+				}
+				if !table.put(branch, name.after(cut.end), value) {
+					return sv_xor_refused(settings, f"no setting {name.after(cut.end)} of a branch")
+				}
 			} else if name == "budget" {
 				budget = value
-			} else if name == "gather" {
-				set.gather = value
-			} else if name == "concat" {
-				set.concat = value
-			} else if name == "steps" {
-				set.steps = value
-			} else if name == "minimize" {
-				set.minimize = value != 0
-			} else if name == "chrono" {
-				set.chrono = value
 			} else if name == "choose" {
 				choose = value != 0
 			} else if name == "sym" {
 				sym = value
 			} else if name == "alg" {
 				alg = value
-			} else if name == "bva" {
-				set.bva = value
-			} else if name == "elim" {
-				set.elim = value
-			} else if name == "walk" {
-				set.walk = value
-			} else if name == "subsume" {
-				set.subsume = value != 0
-			} else if name == "keep" {
-				set.keep = value
-			} else if name == "cut" {
-				set.cut = value
-			} else if name == "reduce" {
-				set.reduce = value
-			} else if name == "seed" {
-				set.seed = value
-			} else if name == "mode" {
-				set.mode = value
-			} else if name == "recall" {
-				set.recall = value
-			} else if name == "vivify" {
-				set.vivify = value
-			} else if name == "vivify_irr" {
-				set.vivify_irr = value
-			} else if name == "sweep" {
-				set.simplify.sweep = value
-				simplify = true
-			} else if name == "subst" {
-				set.simplify.subst = value
-				simplify = true
-			} else if name == "backbone" {
-				set.simplify.backbone = value
-				simplify = true
-			} else if name == "congr" {
-				set.simplify.congr = value
-				simplify = true
-			} else if name == "fraig" {
-				set.simplify.fraig = value
-				simplify = true
+			} else if table.put(-1, name, value) {
+				simplify = simplify || sv_setting_merges(name)
 			} else {
-				return f"unknown (settings {settings})"
+				return sv_xor_refused(settings, f"no setting {name}")
 			}
 		}
 	}
@@ -403,8 +392,11 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		SvDimacsParsed::Failed(why) => return f"malformed ({why})",
 	}
 	source = ""
-	let choice = sv_choose(cnf, sym, alg, choose && !simplify)
-	let out = sv_dimacs_file_line(cnf, budget, set, choice, stats)
+	let mut choice = sv_choose(cnf, sym, alg, choose && !simplify, forced)
+	if choice.text != "" {
+		choice.text += table.told(choice.branch)
+	}
+	let out = sv_dimacs_file_line(cnf, budget, table.of(choice.branch), choice, stats)
 	if (out.starts_with("sat") && expect == "unsat")
 		|| (out.starts_with("unsat") && expect == "sat") {
 		return f"wrong (answered against the stated {expect}) " + out

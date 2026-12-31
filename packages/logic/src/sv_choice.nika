@@ -31,7 +31,8 @@
 //   `SV_UNIFORM_LEAST` literals, and none is in a gate.
 //
 // The first of the five that holds names the file's branch, else it is the
-// general one. The stats line says which and by what numbers of the profile.
+// general one; `branch=NAME` takes the named one instead (`sv_choose`). The
+// stats line says which and by what numbers of the profile.
 // What a branch is set to stands together: the multiplier's in `sv_alg.nika`,
 // the symmetries' below, the gates' and the general search's in `sv_branch.nika`.
 //
@@ -71,8 +72,9 @@ struct SvChoice {
 	sought: bool,
 	/// The answer of the multiplier's polynomials.
 	miter: SvMiterRun,
-	/// Whether the attempt of `sv_branch.nika` goes first.
-	attempt: bool,
+	/// The name of the branch (`sv_branch_names`), whose settings the search
+	/// takes (`SvBranches`).
+	branch: String,
 	/// The profile, the choice and the branch, for the stats line; empty where nothing was
 	/// left to choose.
 	text: String,
@@ -191,14 +193,16 @@ fn sv_choose_miter(
 	return run
 }
 
-/// The branch that `out` gives a file of the profile `p`, and the numbers that
-/// decided it. Where `gates`, that may be the attempt, which is noted. The
-/// domains and the uniform files are named and no more.
+/// The branch that `out` gives a file of the profile `p`, noted in it, and the
+/// numbers that decided it. Where `gates`, that may be the branch of the gates.
 fn sv_choose_branch(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String {
+	out.branch = "general"
 	if out.miter.answer != "" {
+		out.branch = "multiplier"
 		return f"multiplier ({p.ands} ANDs and {p.xors} XORs of two inputs in all clauses but one)"
 	}
 	if out.breaks.len() > 0 {
+		out.branch = "symmetry"
 		return f"symmetry ({p.colours} colours of {p.occurring} literals, {out.breaks.len()} breaks)"
 	}
 	let share = f"{p.in_gates} of {p.clauses} clauses in gates"
@@ -206,31 +210,60 @@ fn sv_choose_branch(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String 
 		if !gates {
 			return f"general ({share}, simplifications as set)"
 		}
-		out.attempt = true
+		out.branch = "gates"
 		return f"gates ({share}, at least {SV_GATES_SHARE} %)"
 	}
 	if p.is_of_domains() {
+		out.branch = "domains"
 		return f"domains ({p.in_groups()} of {p.clauses} clauses in at-most-one groups, at least {SV_DOMAINS_SHARE} %)"
 	}
 	if p.is_uniform() {
+		out.branch = "uniform"
 		return f"uniform (all clauses of {p.longest} literals, no gates)"
 	}
 	return f"general ({share}, under {SV_GATES_SHARE} %, {p.in_groups()} in at-most-one groups, under {SV_DOMAINS_SHARE} %, {p.lengths()})"
 }
 
+/// The breaks the setting `sym` asks for, taken into `out`; what came of it
+/// goes to `text`.
+fn sv_choose_sym(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	sym: i64,
+	mut out: SvChoice,
+	mut text: String,
+) {
+	if sym >= 0 {
+		text += "symmetry as set"
+		if sym > 0 {
+			out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
+		}
+		return
+	}
+	out.breaks = sv_choose_breaks(cnf, p, text)
+	out.sought = out.breaks.len() > 0
+}
+
 /// **What is done about `cnf` before the search.** `sym` is the work the
 /// search for symmetries may spend and `alg` the monomials the polynomials may
 /// write per gate, `0` for neither; below 0 the profile chooses, as it does
-/// about the attempt where `gates`.
-fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool) -> SvChoice {
+/// about the branch of the gates where `gates`.
+///
+/// `forced` names the branch to take whatever the profile says, or is empty
+/// (#6345). The polynomials and the search for symmetries are then left out
+/// unless set by hand: they are the engines of their own branches. The
+/// multiplier's and the symmetries' branch are taken only where their engine
+/// finds its structure; else the refusal is noted and the profile's choice
+/// stands.
+fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: String) -> SvChoice {
 	let mut out = SvChoice {
 		breaks: [],
 		sought: sym > 0,
 		miter: sv_miter_none(""),
-		attempt: false,
+		branch: "general",
 		text: "",
 	}
-	let left = sym < 0 || alg < 0 || gates
+	let left = sym < 0 || alg < 0 || gates || forced != ""
 	if !left && alg == 0 {
 		if sym > 0 {
 			out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
@@ -239,19 +272,47 @@ fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool) -> SvChoice
 	}
 	let p = sv_profile(cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES)
 	let mut text = f"; profile: {p.text()}; choice: "
-	out.miter = sv_choose_miter(cnf, p, alg, text)
-	if out.miter.answer != "" {
-		text += "symmetry off (answered)"
-	} else if sym >= 0 {
-		text += "symmetry as set"
-		if sym > 0 {
-			out.breaks = sv_sym_breaks(sv_dimacs_query(cnf), sym, 4 * cnf.vars + 16)
+	let mut refused = ""
+	if forced == "symmetry" {
+		// The symmetries first: the polynomials are asked only where none is found.
+		let mut found = ""
+		sv_choose_sym(cnf, p, sym, out, found)
+		if out.breaks.len() > 0 {
+			text += "multiplier off (branch symmetry forced), " + found
+		} else {
+			refused = "no symmetry gives a break"
+			out.miter = sv_choose_miter(cnf, p, alg, text)
+			if out.miter.answer != "" {
+				text += "symmetry off (answered)"
+			} else {
+				text += found
+			}
 		}
 	} else {
-		out.breaks = sv_choose_breaks(cnf, p, text)
-		out.sought = out.breaks.len() > 0
+		let own = forced == "" || forced == "multiplier"
+		if own || alg >= 0 {
+			out.miter = sv_choose_miter(cnf, p, alg, text)
+		} else {
+			text += f"multiplier off (branch {forced} forced), "
+		}
+		if out.miter.answer != "" {
+			text += "symmetry off (answered)"
+		} else if own || sym >= 0 {
+			sv_choose_sym(cnf, p, sym, out, text)
+		} else {
+			text += f"symmetry off (branch {forced} forced)"
+		}
+		if forced == "multiplier" && out.miter.answer == "" {
+			refused = "the polynomials do not answer"
+		}
 	}
-	let branch = sv_choose_branch(p, gates, out)
+	let mut branch = sv_choose_branch(p, gates, out)
+	if refused != "" {
+		branch += f"; branch {forced} refused: {refused}"
+	} else if forced != "" && forced != out.branch {
+		branch = f"{forced} (forced; the profile's is {branch})"
+		out.branch = forced.clone()
+	}
 	out.text = if left { text + f"; branch: {branch}" } else { "" }
 	return out
 }

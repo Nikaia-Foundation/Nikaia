@@ -13,7 +13,11 @@
 //   count against the budget, and one finding: where fraiging proved
 //   `SV_GATES_TWICE` per cent of the gates equal to others, the general search
 //   fraigs too.
-// * **Every other branch** searches with the settings of the caller.
+// * **Every branch has a record of settings of its own** (`SvBranches`, #6345):
+//   the general branch's are the defaults, the gates' say the attempt, every
+//   other starts as a copy of the general one. A setting of the command line
+//   changes all records, `NAME.SETTING=VALUE` that of one branch
+//   (`sv_rod_line.nika`); the search of a file takes the record of its branch.
 //
 // The figures at the constants are from 2026-12-30: 129 files of the SAT
 // Competition 2025, 39 of them with at least half their clauses in gates
@@ -123,6 +127,17 @@ struct SvSearch {
 	vivify: i64,
 	vivify_irr: i64,
 	simplify: SvSimplify,
+	/// Whether the attempt goes first, and the conflicts it may take.
+	attempt: i64,
+	attempt_conflicts: i64,
+	/// The steps of a local walk before the first decision (`SvProbsat.first`);
+	/// `0`: none.
+	walk_first: i64,
+	/// The order of variables of equal activity (`SvSat.rank`,
+	/// `sv_order_ranks`): `0` the file's numbering, `1` the first occurrence
+	/// in the file's clauses, `2` the file's numbering in reverse; any other
+	/// is `0`.
+	order: i64,
 }
 
 /// The settings where none is given: those of the general branch.
@@ -155,7 +170,282 @@ fn sv_search_settings() -> SvSearch {
 			most: 0,
 			fraig_most: 0,
 		},
+		attempt: 0,
+		attempt_conflicts: SV_GATES_CONFLICTS,
+		walk_first: 0,
+		order: 0,
 	}
+}
+
+/// The names of the branches, in the order `sv_choose_branch` asks for them.
+fn sv_branch_names() -> Vec[String] {
+	return ["multiplier", "symmetry", "gates", "domains", "uniform", "general"]
+}
+
+/// The names of the settings a branch has, as the command line says them.
+fn sv_setting_names() -> Vec[String] {
+	return [
+		"rows",
+		"gather",
+		"concat",
+		"steps",
+		"minimize",
+		"chrono",
+		"bva",
+		"elim",
+		"walk",
+		"subsume",
+		"keep",
+		"cut",
+		"reduce",
+		"seed",
+		"mode",
+		"recall",
+		"vivify",
+		"vivify_irr",
+		"fraig",
+		"congr",
+		"subst",
+		"backbone",
+		"sweep",
+		"attempt",
+		"attempt_conflicts",
+		"walk_first",
+		"order",
+	]
+}
+
+/// Whether `name` is one of the simplifications that merge what is equal:
+/// given for all branches, it leaves the choice of the attempt out
+/// (`sv_xor_line`).
+fn sv_setting_merges(name: String) -> bool {
+	return name == "fraig" || name == "congr" || name == "subst" || name == "backbone"
+		|| name == "sweep"
+}
+
+impl SvSearch {
+	/// The setting `name` as a number; `null` where there is none of that name.
+	fn setting(ref self, name: String) -> i64? {
+		if name == "rows" {
+			return self.rows
+		} else if name == "gather" {
+			return self.gather
+		} else if name == "concat" {
+			return self.concat
+		} else if name == "steps" {
+			return self.steps
+		} else if name == "minimize" {
+			return if self.minimize { 1 } else { 0 }
+		} else if name == "chrono" {
+			return self.chrono
+		} else if name == "bva" {
+			return self.bva
+		} else if name == "elim" {
+			return self.elim
+		} else if name == "walk" {
+			return self.walk
+		} else if name == "subsume" {
+			return if self.subsume { 1 } else { 0 }
+		} else if name == "keep" {
+			return self.keep
+		} else if name == "cut" {
+			return self.cut
+		} else if name == "reduce" {
+			return self.reduce
+		} else if name == "seed" {
+			return self.seed
+		} else if name == "mode" {
+			return self.mode
+		} else if name == "recall" {
+			return self.recall
+		} else if name == "vivify" {
+			return self.vivify
+		} else if name == "vivify_irr" {
+			return self.vivify_irr
+		} else if name == "fraig" {
+			return self.simplify.fraig
+		} else if name == "congr" {
+			return self.simplify.congr
+		} else if name == "subst" {
+			return self.simplify.subst
+		} else if name == "backbone" {
+			return self.simplify.backbone
+		} else if name == "sweep" {
+			return self.simplify.sweep
+		} else if name == "attempt" {
+			return self.attempt
+		} else if name == "attempt_conflicts" {
+			return self.attempt_conflicts
+		} else if name == "walk_first" {
+			return self.walk_first
+		} else if name == "order" {
+			return self.order
+		}
+		return null
+	}
+
+	/// Sets the setting `name` to `value`; `false` where there is none of that
+	/// name.
+	fn put(ref mut self, name: String, value: i64) -> bool {
+		if name == "rows" {
+			self.rows = value
+		} else if name == "gather" {
+			self.gather = value
+		} else if name == "concat" {
+			self.concat = value
+		} else if name == "steps" {
+			self.steps = value
+		} else if name == "minimize" {
+			self.minimize = value != 0
+		} else if name == "chrono" {
+			self.chrono = value
+		} else if name == "bva" {
+			self.bva = value
+		} else if name == "elim" {
+			self.elim = value
+		} else if name == "walk" {
+			self.walk = value
+		} else if name == "subsume" {
+			self.subsume = value != 0
+		} else if name == "keep" {
+			self.keep = value
+		} else if name == "cut" {
+			self.cut = value
+		} else if name == "reduce" {
+			self.reduce = value
+		} else if name == "seed" {
+			self.seed = value
+		} else if name == "mode" {
+			self.mode = value
+		} else if name == "recall" {
+			self.recall = value
+		} else if name == "vivify" {
+			self.vivify = value
+		} else if name == "vivify_irr" {
+			self.vivify_irr = value
+		} else if name == "fraig" {
+			self.simplify.fraig = value
+		} else if name == "congr" {
+			self.simplify.congr = value
+		} else if name == "subst" {
+			self.simplify.subst = value
+		} else if name == "backbone" {
+			self.simplify.backbone = value
+		} else if name == "sweep" {
+			self.simplify.sweep = value
+		} else if name == "attempt" {
+			self.attempt = value
+		} else if name == "attempt_conflicts" {
+			self.attempt_conflicts = value
+		} else if name == "walk_first" {
+			self.walk_first = value
+		} else if name == "order" {
+			self.order = value
+		} else {
+			return false
+		}
+		return true
+	}
+}
+
+/// **The table of the branches**: for each name of `sv_branch_names` the
+/// settings its search runs with.
+struct SvBranches {
+	names: Vec[String],
+	sets: Vec[SvSearch],
+}
+
+/// The table where nothing is given: the general branch's settings in every
+/// branch, and the attempt in that of the gates.
+fn sv_branches() -> SvBranches {
+	let mut out = SvBranches { names: sv_branch_names(), sets: [] }
+	for name in out.names {
+		let mut set = sv_search_settings()
+		if name == "gates" {
+			set.attempt = 1
+		}
+		out.sets.push(set)
+	}
+	return out
+}
+
+impl SvBranches {
+	/// The place of the branch `name`, `-1` where there is none.
+	fn at(ref self, name: String) -> i64 {
+		for i in 0..<self.names.len() {
+			if self.names[i] == name {
+				return i
+			}
+		}
+		return -1
+	}
+
+	/// The settings of the branch `name`, the general one's where there is
+	/// none of that name.
+	fn of(ref self, name: String) -> SvSearch {
+		let at = self.at(name)
+		return self.sets[if at < 0 { self.sets.len() - 1 } else { at }].clone()
+	}
+
+	/// Sets `setting` to `value` in the branch at `branch`, below 0 in every
+	/// one; `false` where there is no such setting.
+	fn put(ref mut self, branch: i64, setting: String, value: i64) -> bool {
+		for i in 0..<self.sets.len() {
+			if (branch < 0 || branch == i) && !self.sets[i].put(setting, value) {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// The settings of the branch `name` that differ from the general one's,
+	/// for the stats line; empty where none does.
+	fn told(ref self, name: String) -> String {
+		let own = self.of(name)
+		let general = self.of("general")
+		let mut parts: Vec[String] = []
+		for setting in sv_setting_names() {
+			let value = own.setting(setting) ?? continue
+			if value != (general.setting(setting) ?? value) {
+				parts.push(f"{setting}={value}")
+			}
+		}
+		if parts.len() == 0 {
+			return ""
+		}
+		return "; settings of the branch: " + parts.join(", ")
+	}
+}
+
+/// The place of each of `vars` variables among those of equal activity
+/// (`SvSat.rank`) for the setting `order`: `1` by the first occurrence in
+/// `clauses`, the variables no clause names after them by number (kissat
+/// numbers its variables so); `2` by number in reverse.
+fn sv_order_ranks(clauses: ref SvClauses, vars: i64, order: i64) -> Vec[u32] {
+	let mut rank: Vec[u32] = []
+	if order != 1 {
+		for v in 0..<vars {
+			rank.push((vars - 1 - v) as u32)
+		}
+		return rank
+	}
+	let none: u32 = 4294967295
+	rank.resize(vars, none)
+	let mut next: u32 = 0
+	for l in clauses.words {
+		let v = (l >> 1) as i64
+		if v < vars && rank[v] == none {
+			rank[v] = next
+			next += 1
+		}
+	}
+	for v in 0..<vars {
+		if rank[v] == none {
+			rank[v] = next
+			next += 1
+		}
+	}
+	return rank
 }
 
 /// The simplifications of the attempt on a file of `literals` literals.
@@ -225,6 +515,9 @@ fn sv_search_solver(
 	s.inproc.sweep.effort = simplify.sweep
 	s.inproc.most = simplify.most
 	s.inproc.fraig.most = simplify.fraig_most
+	if set.order == 1 || set.order == 2 {
+		s.set_order(sv_order_ranks(cnf.inputs.clauses, s.activity.len(), set.order))
+	}
 	if set.keep > 0 && rich {
 		// Moved into the log, not copied: the file's clauses are held once.
 		s.book.log.stream_rich(query, set.keep)
@@ -248,7 +541,9 @@ fn sv_gates_attempt(
 ) -> SvSearched? {
 	let simplify = sv_gates_simplify(cnf.inputs.clauses.words.len())
 	let mut s = sv_search_solver(cnf, set, simplify, choice, plan) ?? return null
-	let answer = s.solve(if budget < SV_GATES_CONFLICTS { budget } else { SV_GATES_CONFLICTS })
+	let answer = s.solve(if budget < set.attempt_conflicts { budget } else {
+		set.attempt_conflicts
+	})
 	spent = s.stats.conflicts
 	gates = s.inproc.fraig.gates
 	twice = s.inproc.fraig.proved
@@ -284,7 +579,7 @@ fn sv_search(
 	let mut spent: i64 = 0
 	let mut attempt = ""
 	let mut simplify = set.simplify
-	if choice.attempt {
+	if set.attempt > 0 {
 		let mut gates: i64 = 0
 		let mut twice: i64 = 0
 		let tried = sv_gates_attempt(cnf, set, choice, plan, budget, spent, gates, twice)
@@ -300,11 +595,27 @@ fn sv_search(
 		}
 	}
 	let mut s = sv_search_solver(cnf, set, simplify, choice, plan) ?? return null
+	// The walk before the first decision is the search's: the attempt has none.
+	s.walk.first = set.walk_first
 	let answer = s.solve(budget - spent)
 	return SvSearched { s: s, answer: answer, attempt: attempt }
 }
 
 impl SvSearched {
+	/// What came of the walk before the first decision, for the stats line;
+	/// empty where there was none. It answered where it left no clause false
+	/// and the search then met no conflict.
+	fn walked(ref self) -> String {
+		let w = ref self.s.walk
+		if w.first_left < 0 {
+			return ""
+		}
+		let answered = w.first_left == 0 && self.answer == SvSatAnswer::Sat
+			&& self.s.stats.conflicts == 0
+		let end = if answered { "answered" } else { "not answered" }
+		return f"; walk first: flips {w.first_flips}, false clauses left {w.first_left}, {end}"
+	}
+
 	/// The checker's verdict on the refutation, whose log was kept whole where
 	/// `keep` is 0.
 	fn verdict(ref mut self, cnf: ref SvDimacsFile, keep: i64) -> SvVerdict {

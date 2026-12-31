@@ -254,7 +254,7 @@ pub fn sv_dimacs_line_set(
 	set.walk = walk
 	set.subsume = subsume
 	set.keep = keep
-	return sv_dimacs_file_line(cnf, budget, set, sv_choose(cnf, sym, 0, false), stats)
+	return sv_dimacs_file_line(cnf, budget, set, sv_choose(cnf, sym, 0, false, ""), stats)
 }
 
 /// `sv_dimacs_line_set` on a file already read, so that its text need not be
@@ -286,7 +286,7 @@ fn sv_dimacs_file_line(
 	if !stats {
 		return out
 	}
-	return out + sv_dimacs_stats(done.s) + choice.text + done.attempt
+	return out + sv_dimacs_stats(done.s) + choice.text + done.attempt + done.walked()
 }
 
 /// The counters of `s`, on a line of their own.

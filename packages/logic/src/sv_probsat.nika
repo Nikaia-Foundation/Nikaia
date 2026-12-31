@@ -40,6 +40,12 @@ pub struct SvProbsat {
 	pub flips: i64,
 	pub steps: i64,
 	pub least: i64,
+	/// The steps of the walk before the first decision (`probsat_first`), `0`
+	/// for none; the variables it flipped and the false clauses it left, `-1`
+	/// until it ran.
+	pub first: i64,
+	pub first_flips: i64,
+	pub first_left: i64,
 	/// Per literal: whether it is true.
 	truth: Vec[bool],
 	/// The clauses' literals one after the other, and where each clause
@@ -81,6 +87,9 @@ fn sv_probsat() -> SvProbsat {
 		flips: 0,
 		steps: 0,
 		least: 0,
+		first: 0,
+		first_flips: 0,
+		first_left: -1,
 		truth: [],
 		lits: [],
 		starts: [],
@@ -324,7 +333,7 @@ impl SvSat {
 		let limit = (if since > self.walk.floor { since } else { self.walk.floor })
 			* self.walk.effort
 			/ 1000
-		self.probsat_load()
+		self.probsat_load(false)
 		if self.walk.run(limit) {
 			self.walk.improved += 1
 			for v in 0..<self.phase.len() {
@@ -334,13 +343,35 @@ impl SvSat {
 		self.walk.clear()
 	}
 
+	/// **The walk before the first decision** (#6345): `walk.first` steps from
+	/// the saved phases, at level zero. Its best assignment becomes the saved
+	/// phases where it has fewer false clauses than they. It does not answer
+	/// either: with no false clause left the search decides every variable by
+	/// these phases and finds the model without a conflict, unless an XOR or
+	/// a row the walk does not know is against it.
+	fn probsat_first(ref mut self) {
+		let before = self.walk.flips
+		self.probsat_load(true)
+		if self.walk.run(self.walk.first) {
+			self.walk.improved += 1
+			for v in 0..<self.phase.len() {
+				self.phase[v] = self.walk.best[v]
+			}
+		}
+		self.walk.first_flips = self.walk.flips - before
+		self.walk.first_left = self.walk.least
+		self.walk.clear()
+	}
+
 	/// Copies the irredundant clauses no level-zero literal satisfies, their
-	/// open literals only, and connects them under the target phases.
-	fn probsat_load(ref mut self) {
+	/// open literals only, and connects them under the target phases, or
+	/// where `saved` under the saved ones.
+	fn probsat_load(ref mut self, saved: bool) {
 		self.walk.clear()
 		self.walk.walks += 1
-		self.walk.best = self.target.clone()
-		for t in self.target {
+		self.walk.best = if saved { self.phase.clone() } else { self.target.clone() }
+		for v in 0..<self.walk.best.len() {
+			let t = self.walk.best[v]
 			self.walk.truth.push(t)
 			self.walk.truth.push(!t)
 		}
@@ -478,6 +509,6 @@ test "a walk leaves out what level zero settled" {
 	])
 	let mut s = sv_sat_of(q) ?? return
 	assert(s.lit_value(sv_sat_test_pos(0)) == 1)
-	s.probsat_load()
+	s.probsat_load(false)
 	assert(s.walk.starts.len() == 2 && s.walk.lits.len() == 2 && s.walk.broken.len() == 1)
 }
