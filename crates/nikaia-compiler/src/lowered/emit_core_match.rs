@@ -828,7 +828,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_match_over_a_sum<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, sum: &str, written: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_match_over_a_sum<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, sum: &str, written: &[MatchArm], again: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let listed = self.sum_members(sum);
         if listed.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sum] 31 + nikaia_std::block::room(__nikaia_f0), "There's no error set called `{}`.", __nikaia_f0), at: flow.refused_at() }, &"emit_core_match_over_a_sum")); }
         let members = match listed { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
@@ -865,11 +865,18 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         let mut m: i64 = 0;
         for member in members.iter() {
             let own = self.name_of_error(world, member) != 0;
-            let inside = EmitFlow { caught_named: own, ..flow };
-            let named_member: Option<String> = Some(nikaia_std::block::Text::from(member.to_string()));
-            let inside_scope = EmitScope { caught_member: named_member, ..scope.clone() };
+            let mut inside = flow;
+            let mut inside_scope = scope.clone();
+            if !again {
+                let named_member: Option<String> = Some(nikaia_std::block::Text::from(member.to_string()));
+                inside = EmitFlow { caught_named: own, ..flow };
+                inside_scope = EmitScope { caught_member: named_member, ..scope.clone() };
+            }
             let variant = sum_variant(member);
-            if own { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = self.sum_root(), __nikaia_f2 = sum, __nikaia_f3 = variant] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}{}::{}(error) => {{ let (error, __nikaia_site) = error.split(); match error {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = self.sum_root(), __nikaia_f2 = sum, __nikaia_f3 = variant] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}{}::{}(error) => match error {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); }
+            if again {
+                let held = if own { "*__nikaia_held.held()" } else { "*__nikaia_held" };
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = self.sum_root(), __nikaia_f2 = sum, __nikaia_f3 = variant, __nikaia_f4 = held] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}{}{}::{}(ref __nikaia_held) => match {} {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
+            } else if own { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = self.sum_root(), __nikaia_f2 = sum, __nikaia_f3 = variant] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}{}::{}(error) => {{ let (error, __nikaia_site) = error.split(); match error {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = self.sum_root(), __nikaia_f2 = sum, __nikaia_f3 = variant] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}{}::{}(error) => match error {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); }
             for pass in 0..2 {
                 for (arm, at) in arms.iter().zip(home.iter().copied()) {
                     let mine = if pass == 0 { at == m } else { at < 0 };
@@ -888,7 +895,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                     out.push(",\n");
                 }
             }
-            if own { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 6 + nikaia_std::block::room(__nikaia_f0), "{}}} }},\n", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 4 + nikaia_std::block::room(__nikaia_f0), "{}}},\n", __nikaia_f0)); }
+            if own && !again { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 6 + nikaia_std::block::room(__nikaia_f0), "{}}} }},\n", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 4 + nikaia_std::block::room(__nikaia_f0), "{}}},\n", __nikaia_f0)); }
             m = unsafe { nikaia_std::proven::add::<i64>(m, 1) };
         }
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = close] 1 + nikaia_std::block::room(__nikaia_f0), "{}}}", __nikaia_f0));
@@ -1129,7 +1136,8 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 self.emit_core_match_over_a_box(world, walk, out, host, &split, depth, flow, scope)?;
                 return Ok(());
             }
-            self.emit_core_match_over_a_sum(world, walk, out, host, &sum, &split, depth, flow, scope)?;
+            let again = self.facts.errors_read_again.contains(&node_key(value));
+            self.emit_core_match_over_a_sum(world, walk, out, host, &sum, &split, again, depth, flow, scope)?;
             return Ok(());
         }
         if self.splits_an_alternative(world, arms) {

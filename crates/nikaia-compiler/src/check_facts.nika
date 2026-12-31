@@ -1571,6 +1571,9 @@ pub struct CheckFacts {
 	/// #1324), by the side: lent as a view of text, where its buffer would
 	/// be given to the answer otherwise.
 	pub lent_concatenated: collections::BTreeSet[i64],
+	/// **A `match` over a caught error that is read again** (ADR-280 D17,
+	/// #6194), by its subject: it looks at the error and leaves it whole.
+	pub errors_read_again: collections::BTreeSet[i64],
 	/// **Text a list or a map keeps, put into a list or a tuple** (#5108), by
 	/// the item: the `&String` below is lent as the `&str` the list holds.
 	pub lent_text_parts: collections::BTreeSet[i64],
@@ -2662,6 +2665,7 @@ impl CheckFacts {
 			nullable_sites: collections::BTreeMap(),
 			concatenations: collections::BTreeSet(),
 			lent_concatenated: collections::BTreeSet(),
+			errors_read_again: collections::BTreeSet(),
 			lent_text_parts: collections::BTreeSet(),
 			taken_after_target: collections::BTreeSet(),
 			appended_texts: collections::BTreeSet(),

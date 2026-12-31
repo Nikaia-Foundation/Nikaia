@@ -173,12 +173,13 @@ pub struct CheckTakenSoFar {
     pub walked: i64,
     pub handed: i64,
     pub concatenations: i64,
+    pub errors: i64,
     pub handles: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckTakenSoFar {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.concatenations) + nikaia_std::__nikaia_deep_size!(self.handles)
+        nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.concatenations) + nikaia_std::__nikaia_deep_size!(self.errors) + nikaia_std::__nikaia_deep_size!(self.handles)
     }
 }
 
@@ -364,6 +365,18 @@ impl nikaia_std::block::DeepSize for CheckPendingConcat {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckPendingError {
+    pub node: i64,
+    pub taken: CheckTaken,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckPendingError {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.taken)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckKeeper {
     pub name: String,
     pub binding: i64,
@@ -458,12 +471,13 @@ pub enum CheckAgain {
     TakenOut,
     UsedUp,
     Beside(i64),
+    Matched(i64),
     Handle(i64, String),
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckAgain {
     fn heap(&self) -> usize {
-        match self { Self::HandedOver => 0, Self::TakenOut => 0, Self::UsedUp => 0, Self::Beside(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Handle(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+        match self { Self::HandedOver => 0, Self::TakenOut => 0, Self::UsedUp => 0, Self::Beside(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Matched(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Handle(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
     }
 }
 

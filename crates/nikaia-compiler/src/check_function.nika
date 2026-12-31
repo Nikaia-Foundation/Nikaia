@@ -2994,6 +2994,7 @@ fn check_function_fn[H: CheckHost](
 	// Before all that asks for a name's last read: a landed read is the list's.
 	landed_reads_decided(state, world, body)
 	state.concatenated_names_read_again()
+	state.caught_errors_read_again()
 	state.handles_read_again()
 	// Before `handed` is cleared: a place clone handed over is no copy only read.
 	state.needless_place_clones_said()

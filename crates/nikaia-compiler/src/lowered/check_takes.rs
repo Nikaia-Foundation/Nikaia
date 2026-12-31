@@ -101,7 +101,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn taken_so_far(&self) -> CheckTakenSoFar { CheckTakenSoFar { walked: self.walked.len() as i64, handed: self.handed.len() as i64, concatenations: self.flow.pending_concatenations.len() as i64, handles: self.flow.pending_handles.len() as i64 } }
+    pub(crate) fn taken_so_far(&self) -> CheckTakenSoFar { CheckTakenSoFar { walked: self.walked.len() as i64, handed: self.handed.len() as i64, concatenations: self.flow.pending_concatenations.len() as i64, errors: self.flow.pending_errors.len() as i64, handles: self.flow.pending_handles.len() as i64 } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_branch_that_leaves(&mut self, from: &CheckTakenSoFar, exits: bool, span: &Span) {
@@ -114,6 +114,12 @@ impl CheckState {
         at = from.handed;
         while at < self.handed.len() as i64 {
             if (&self.handed[nikaia_std::index::at(at)]).until.is_none() { (*unsafe { nikaia_std::proven::slot(&mut self.handed, (at) as usize) }).until = Some(span.end as i64); }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        at = from.errors;
+        while at < self.flow.pending_errors.len() as i64 {
+            let one = match self.flow.pending_errors.get_mut::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            if one.taken.until.is_none() { one.taken.until = Some(span.end as i64); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.repeats.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |around| { around.what == "loop" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
@@ -349,8 +355,8 @@ impl CheckState {
         !self.an_index_changed(from.name, from.turn, at.turn) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |event| { event.changes(from.name) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match event.under.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 < 0 && at.under.contains(&one) && !from.under.contains(&one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
     pub(crate) fn an_index_changed(&self, index: i64, from: i64, to: i64) -> bool {
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if __nikaia_apply(__nikaia_item, |__nikaia_tuple21868| {
-            let (at, event) = __nikaia_tuple21868;
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.turns.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if __nikaia_apply(__nikaia_item, |__nikaia_tuple22129| {
+            let (at, event) = __nikaia_tuple22129;
             at >= from && at < to && event.changes(index)
         }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
@@ -1074,6 +1080,10 @@ impl CheckState {
                 let node = *node;
                 self.facts.lent_concatenated.insert(node);
             },
+            CheckAgain::Matched(node) => {
+                let node = *node;
+                self.facts.errors_read_again.insert(node);
+            },
             CheckAgain::Handle(node, field) => {
                 let node = *node;
                 self.flow.pending_handles.retain(|one| { one.node != node || one.field != *field });
@@ -1213,6 +1223,26 @@ impl CheckState {
         self.flow.pending_concatenations = vec![];
         for one in pending { if self.facts.landed_reads.contains_key(&one.node) || self.read_beside(&one.taken) || self.read_again_after(&one.taken) { self.facts.lent_concatenated.insert(one.node); } }
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_caught_error_matched(&mut self, value: &Expr, ty: &Ty, span: &Span) {
+        let bound = self.frame_of("error");
+        if bound < 0 { return; }
+        let node = node_key(value);
+        let taken = self.taken(String::from("error"), ty.clone(), self.read_seq, "", span);
+        self.held_in_a_loop(bound, &taken.clone(), &CheckAgain::Matched(node));
+        self.flow.pending_errors.push(CheckPendingError { node, taken });
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn caught_errors_read_again(&mut self) {
+        let pending = self.flow.pending_errors.copy_owned();
+        self.flow.pending_errors = vec![];
+        for one in pending { if self.error_read_beside(&one.taken) || self.read_again_after(&one.taken) { self.facts.errors_read_again.insert(one.node); } }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn error_read_beside(&self, taken: &CheckTaken) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.reads_on_paths.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |read| { read.binding == taken.binding && read.seq > taken.seq && read.at >= taken.from && read.at < taken.at && !choices_apart(&taken.choices, &read.choices) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]

@@ -609,6 +609,7 @@ table dsl_refused old
 table dsl_values old
 table entry_copies old
 table entry_views old
+table errors_read_again 25
 table failing_item_receivers old
 table failing_lambdas old
 table failing_through_calls old
