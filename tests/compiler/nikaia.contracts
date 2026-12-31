@@ -103,6 +103,20 @@ touches = []
 views = ["a: borrowed"]
 signature = "(ref self, a: String) -> Vec[String]"
 
+[fn."LiteralsPot::literals_count"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, t: Vec[String]) -> i64"
+
+[fn."LiteralsPot::literals_grow"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, mut t: Vec[String])"
+
 [fn."Made::made"]
 pub = true
 sync = true
@@ -515,6 +529,93 @@ panics = true
 touches = []
 signature = "(xs: Vec[i64], n: i64) -> i64"
 
+[fn."drive_check_bench"]
+pub = true
+throws = ["?", "io::IoError"]
+locks = true
+panics = false
+provenance = "untrusted"
+signature = "() -> DriveCheckBench"
+
+[fn."drive_check_beside"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String"
+
+[fn."drive_check_green"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String"
+
+[fn."drive_check_issue"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String"
+
+[fn."drive_check_marks"]
+pub = true
+throws = ["io::IoError"]
+locks = true
+panics = true
+provenance = "untrusted"
+views = ["work: borrowed"]
+signature = "(work: String) -> String"
+
+[fn."drive_check_named"]
+pub = true
+throws = ["io::IoError"]
+mixed = ["said"]
+locks = true
+panics = true
+provenance = "untrusted"
+views = ["work: borrowed", "said: borrowed"]
+signature = "(work: String, said: String) -> String"
+
+[fn."drive_check_real"]
+pub = true
+throws = ["?", "io::IoError"]
+locks = true
+panics = false
+provenance = "untrusted"
+signature = "() -> String"
+
+[fn."drive_check_root"]
+sync = "inferred"
+throws = ["?"]
+panics = false
+touches = ["env read"]
+signature = "() -> String"
+
+[fn."drive_check_run"]
+pub = true
+throws = ["?", "io::IoError"]
+locks = true
+panics = true
+views = ["bench: borrowed", "title: borrowed", "gate: borrowed", "limit: borrowed"]
+signature = "(bench: ref DriveCheckBench, title: String, gate: String, limit: String)"
+
+[fn."drive_check_sh"]
+pub = true
+throws = ["io::IoError"]
+locks = true
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "script: borrowed"]
+signature = "(dir: String, script: String) -> String"
+
+[fn."drive_check_toolchain"]
+sync = "inferred"
+throws = ["?"]
+panics = false
+touches = ["env read"]
+signature = "() -> String"
+
 [fn."empty_store_shelf"]
 pub = true
 sync = "inferred"
@@ -721,6 +822,46 @@ panics = false
 touches = []
 views = ["a: borrowed"]
 signature = "(a: String) -> Vec[String]"
+
+[fn."literals_beside"]
+pub = true
+sync = "inferred"
+throws = ["?"]
+panics = true
+touches = []
+signature = "() -> String"
+
+[fn."literals_change"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut t: Vec[String])"
+
+[fn."literals_kept"]
+sync = "inferred"
+keeps = ["t"]
+panics = false
+touches = []
+signature = "(keep t: Vec[String]) -> Vec[String]"
+
+[fn."literals_lent"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(t: Vec[String]) -> i64"
+
+[fn."literals_pair"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut t: (String, i64))"
+
+[fn."literals_seen"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["t: borrowed"]
+signature = "(t: ref Vec[String]) -> i64"
 
 [fn."main"]
 sync = "inferred"
@@ -1309,6 +1450,12 @@ equates = true
 hashes = true
 copies = true
 
+[type."DriveCheckBench"]
+pub = true
+fields = ["pub tmp: fs::Root", "pub base: String", "pub work: String", "pub path: String", "pub cargo: String"]
+compares = true
+equates = true
+
 [type."Fieldless"]
 pub = true
 compares = true
@@ -1383,6 +1530,15 @@ compares = true
 equates = true
 hashes = true
 functions = ["list_beside_made"]
+
+[type."LiteralsPot"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+functions = ["literals_grow", "literals_count"]
 
 [type."MethodBeside"]
 pub = true
