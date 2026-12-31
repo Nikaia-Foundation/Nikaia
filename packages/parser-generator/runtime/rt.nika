@@ -1,0 +1,957 @@
+// packages/parser-generator/runtime/rt.nika
+//
+// **The steps a generated parser is made of** (#5899, step 3b of #3931): what
+// winnow-grammar's `winnow-grammar-rt/src/rt.rs` gives the parser a grammar is
+// turned into. Here are the ones that take no rule: the scans and the single
+// characters, the cut, the decimal numbers, a repetition's bounds, and how an
+// input is cut into pieces. Nothing calls it yet; the engine switches to it in
+// step 5 of #3931.
+//
+// **A step is a function of the input**, not one that hands back a function:
+// it moves the input past what it took and gives the value, or throws an
+// `ErrMode` and leaves the input where it was. In the fast pass
+// (`E::recording()` is false) the error says nothing, so none is written.
+
+use std::task
+use std::text
+
+// The miss of a step where it stands, expecting `what`.
+fn expected_here[I: ParserInput + Ctx, E: RtError](input: I, what: String) -> ErrMode[E] sync {
+	let e = E::from_parse_error(ParseError::from_input(input))
+	return ErrMode::Backtrack(e.expected(input.offset(), what))
+}
+
+/// The one-byte text at `at` of `s`, where the caller has seen an ASCII byte.
+/// It stops the program where `at` is past the end or inside a character.
+pub fn ascii_at(s: String, at: i64) -> String sync {
+	let start = s.start().forward(bytes: at) ?? panic(f"no character begins at byte {at}")
+	let end = start.forward(bytes: 1) ?? panic(f"the character at byte {at} is not ASCII")
+	return s.between(start, end)
+}
+
+/// **A literal of one ASCII byte**, `";"` or `"\n"`: one byte compared, one
+/// taken. `what` is the literal as an error names it, `` `;` `` or `newline`.
+@inline
+pub fn lit_byte[C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	byte: u8,
+	what: String,
+) -> String sync throws {
+	let rest = input.rest_bytes()
+	if byte >= 0x80 || rest.is_empty() || rest[0] != byte {
+		throw expected_here[ParseInputOf[C], E](input, what)
+	}
+	return input.take(1)
+}
+
+/// `until("lit")`: everything before the next `needle`, which stays. Without
+/// one it takes the rest; it never fails.
+pub fn scan_to_literal[C](mut input: ParseInputOf[C], needle: String) -> String sync {
+	let end = literal_end(input.rest_bytes(), needle.bytes)
+	return input.take(end)
+}
+
+/// `until(line_ending)`: the rest of the line, up to its `\n` or `\r\n`, which
+/// stays. A `\r` alone is text.
+pub fn scan_to_line_ending[C](mut input: ParseInputOf[C]) -> String sync {
+	let end = line_end(input.rest_bytes())
+	return input.take(end)
+}
+
+/// `until(";" | "\n")`, `until(";" | line_ending)`: up to the first of
+/// `needles`, at most three with the line ending counted.
+pub fn scan_to_any[C](
+	mut input: ParseInputOf[C],
+	needles: ref Array[Bytes],
+	line_ending: bool,
+) -> String sync {
+	let end = any_end(input.rest_bytes(), needles, line_ending)
+	return input.take(end)
+}
+
+/// `scan_to_any` where every needle is one ASCII byte, with the searcher the
+/// generated code keeps for them. With `line_ending` one of the bytes is
+/// `\n`, and a `\r` before it stays too.
+@inline
+pub fn scan_to_bytes[C, F: FindBytes](
+	mut input: ParseInputOf[C],
+	find: F,
+	line_ending: bool,
+) -> String sync {
+	let end = set_end(input.rest_bytes(), find, line_ending)
+	return input.take(end)
+}
+
+/// **`until(S) sep` up to `n` times in one scan**, where `sep` is one of the
+/// bytes of `S`: it takes the fields it found, up to the first other byte of
+/// `S` or the end, and says how many there were. It never fails; the generated
+/// code parses the rest of the run as written, so a run that is too short
+/// fails where it does there.
+@inline
+pub fn fields[C, F: FindBytes](mut input: ParseInputOf[C], find: F, sep: u8, n: i64) -> i64 sync {
+	let (end, found) = find.fields(input.rest_bytes(), sep, n)
+	input.advance(end)
+	return found
+}
+
+/// `digit1`, `alpha1`, `multispace0`: a run of a fixed ASCII class. `min` is
+/// `0` or `1`, and a shorter run fails.
+@inline
+pub fn class[C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	class: ref AsciiClass,
+	min: i64,
+) -> String sync throws {
+	let n = class.run(input.rest_bytes())
+	if n < min {
+		throw unmatched[ParseInputOf[C], E](input)
+	}
+	return input.take(n)
+}
+
+/// `(not(digit) any)*`: a run of everything but a fixed ASCII class, with
+/// `min` as in `class`.
+@inline
+pub fn class_not[C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	class: ref AsciiClass,
+	min: i64,
+) -> String sync throws {
+	let n = class.run_not(input.rest_bytes())
+	if n < min {
+		throw unmatched[ParseInputOf[C], E](input)
+	}
+	return input.take(n)
+}
+
+/// `raw_ident`: `class` for the ASCII stretch, `wide` for a character that is
+/// not ASCII, which is decoded only where one stands.
+pub fn class_or_wide[C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	class: ref AsciiClass,
+	wide: fn(scalar) -> bool sync,
+	min: i64,
+) -> String sync throws {
+	let n = class.run_or_wide(input.rest(), wide)
+	if n < min {
+		throw unmatched[ParseInputOf[C], E](input)
+	}
+	return input.take(n)
+}
+
+/// `digit`: one ASCII digit, as the character it is.
+@inline
+pub fn digit[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> scalar sync throws {
+	return one_of[C, E](input, DIGIT)
+}
+
+/// `hex_digit`: one of `0`-`9`, `a`-`f` and `A`-`F`, as the character it is.
+@inline
+pub fn hex_digit[C: Ctx, E: RtError](mut input: ParseInputOf[C]) -> scalar sync throws {
+	return one_of[C, E](input, HEX_DIGIT)
+}
+
+// One character of an ASCII class: the byte is tested, nothing decoded.
+@inline
+fn one_of[C: Ctx, E: RtError](
+	mut input: ParseInputOf[C],
+	class: ref AsciiClass,
+) -> scalar sync throws {
+	let rest = input.rest_bytes()
+	if rest.is_empty() || !class.contains(rest[0]) {
+		throw unmatched[ParseInputOf[C], E](input)
+	}
+	let found = rest[0] as scalar
+	input.advance(1)
+	return found
+}
+
+/// `if(cond)`: takes nothing, and fails where `cond` does not hold, expecting
+/// `what`, the message or the condition as written.
+@inline
+pub fn guard[I: ParserInput + Ctx, E: RtError](input: I, holds: bool, what: String) sync throws {
+	if !holds {
+		throw expected_here[I, E](input, what)
+	}
+}
+
+/// `fail("…")`: the message as written, of high priority but not fatal; an
+/// error that got further still wins. What it gives is to be thrown, since a
+/// rule of any result may end in it.
+pub fn fail[I: ParserInput, E: RtError](input: I, message: String) -> ErrMode[E] sync {
+	return ErrMode::Backtrack(E::fail(input.offset(), input.rest_bytes(), message))
+}
+
+/// **The start of a cut scope**: how many entries lie on the stash, for
+/// `cut_end`. A failure recorded before a cut must not compete with one after
+/// it; if the sequence succeeds it comes back, since a later failure that
+/// backtracks past the whole sequence may still be beaten by it.
+@inline
+pub fn cut_begin[I: Ctx](input: I) -> i64 sync {
+	return input.cx().cut_stash.len()
+}
+
+/// **The cut `=>` itself**: what is recorded so far is set aside. An entry is
+/// pushed even where nothing was recorded, as it always is in the fast pass:
+/// by it a stream's step that ends tells that a cut is open.
+@inline
+pub fn commit[I: Ctx](mut input: I) sync {
+	input.with_context(fn(mut cx) {
+		let recorded = cx.furthest
+		cx.furthest = null
+		cx.cut_stash.push(recorded)
+	})
+}
+
+/// **The end of a cut scope**: what `commit` set aside since `depth` competes
+/// again.
+@inline
+pub fn cut_end[I: Ctx](mut input: I, depth: i64) sync {
+	if input.cx().cut_stash.len() > depth {
+		cut_end_pop(input, depth)
+	}
+}
+
+// The entries above `depth`, back into the record, the oldest first.
+fn cut_end_pop[I: Ctx](mut input: I, depth: i64) sync {
+	input.with_context(fn(mut cx) {
+		while cx.cut_stash.len() > depth {
+			let aside = cx.cut_stash.remove(depth)
+			if aside != null {
+				cx.furthest = match cx.furthest {
+					null => aside,
+					recorded => aside.merge(recorded),
+				}
+			}
+		}
+	})
+}
+
+/// `commit`, kept by the diagnosing pass only: outside a stream the fast pass
+/// asks nobody whether a cut is open.
+@inline
+pub fn recorded_commit[I: Ctx, E: Diagnostics](mut input: I) sync {
+	if E::recording() {
+		commit(input)
+	}
+}
+
+/// `cut_begin` beside `recorded_commit`, `0` in the fast pass.
+@inline
+pub fn recorded_cut_begin[I: Ctx, E: Diagnostics](input: I) -> i64 sync {
+	return if E::recording() { cut_begin(input) } else { 0 }
+}
+
+/// `cut_end` beside `recorded_commit`.
+@inline
+pub fn recorded_cut_end[I: Ctx, E: Diagnostics](mut input: I, depth: i64) sync {
+	if E::recording() {
+		cut_end(input, depth)
+	}
+}
+
+/// **A set of bytes**, one bit each, the lowest first: what an alternative can
+/// begin with.
+pub struct ByteSet {
+	pub bits: Array[u64, 4],
+}
+
+impl ByteSet {
+	/// Whether `b` is in the set.
+	@inline
+	pub fn contains(self, b: u8) -> bool sync {
+		return (self.bits[(b >> 6) as i64] & ((1 as u64) << (b & 63))) != 0
+	}
+}
+
+/// **An integer a decimal number is read as.**
+pub trait Decimal {
+	/// `size`, negated where `negative`; `null` where the type does not hold
+	/// it.
+	fn from_decimal(negative: bool, size: u64) -> Self? sync
+}
+
+impl Decimal for i64 {
+	@inline
+	fn from_decimal(negative: bool, size: u64) -> i64? {
+		let zero: u64 = 0
+		if negative && size <= 9223372036854775808 {
+			return zero.wrapping_sub(size).bits_as_i64()
+		}
+		return if size <= 9223372036854775807 { size.bits_as_i64() } else { null }
+	}
+}
+
+impl Decimal for i32 {
+	@inline
+	fn from_decimal(negative: bool, size: u64) -> i32? {
+		let value = i64::from_decimal(negative, size) ?? return null
+		return if value >= i32::MIN as i64 && value <= i32::MAX as i64 { value as i32 } else {
+			null
+		}
+	}
+}
+
+impl Decimal for u8 {
+	@inline
+	fn from_decimal(negative: bool, size: u64) -> u8? {
+		return if !negative && size <= 255 { size as u8 } else { null }
+	}
+}
+
+impl Decimal for u32 {
+	@inline
+	fn from_decimal(negative: bool, size: u64) -> u32? {
+		return if !negative && size <= 4294967295 { size as u32 } else { null }
+	}
+}
+
+impl Decimal for u64 {
+	@inline
+	fn from_decimal(negative: bool, size: u64) -> u64? {
+		return if negative { null } else { size }
+	}
+}
+
+// The digits of a decimal integer at the start of `b`: `0` alone, or `1` to
+// `9` and the digits after it. 0 where there is none.
+@inline
+fn decimal_digits(b: Bytes) -> i64 sync {
+	if b.is_empty() {
+		return 0
+	}
+	return if b[0] == '0' { 1 } else { DIGIT.run(b) }
+}
+
+// The value of ASCII digits, `null` where 64 bits do not hold it.
+@inline
+fn decimal_size(digits: Bytes) -> u64? sync {
+	let mut size: u64 = 0
+	for d in digits {
+		let one = d.wrapping_sub('0') as u64
+		size = size.checked_mul(10)?.checked_add(one) ?? return null
+	}
+	return size
+}
+
+// `digits` digits after a sign, if `signed`, read as a `T` and taken. A value
+// that does not fit fails at the start of the number and takes nothing.
+@inline
+fn decimal_value[I: ParserInput + Ctx, T: Decimal, E: RtError](
+	mut input: I,
+	signed: bool,
+	digits: i64,
+) -> T sync throws {
+	let rest = input.rest_bytes()
+	let negative = signed && !rest.is_empty() && rest[0] == '-'
+	let from = if signed { 1 } else { 0 }
+	let end = from.saturating_add(digits)
+	if from > end || end > rest.len() {
+		throw unmatched[I, E](input)
+	}
+	let size = decimal_size(rest[from..<end])
+	if size != null {
+		let value = T::from_decimal(negative, size)
+		if value != null {
+			input.advance(end)
+			return value
+		}
+	}
+	let reason = if negative { "small" } else { "large" }
+	throw ErrMode::Backtrack(E::external(
+		input.offset(),
+		input.rest_bytes(),
+		f"number too {reason} to fit in target type",
+	))
+}
+
+/// **An unsigned decimal integer**: `0`, or `1` to `9` and the digits after
+/// it. A number too large for `T` fails and says so.
+@inline
+pub fn dec_uint[I: ParserInput + Ctx, T: Decimal, E: RtError](mut input: I) -> T sync throws {
+	let digits = decimal_digits(input.rest_bytes())
+	if digits == 0 {
+		throw unmatched[I, E](input)
+	}
+	return decimal_value[I, T, E](input, false, digits)
+}
+
+/// **A signed decimal integer**: what `dec_uint` takes, with a `+` or `-`
+/// before a digit that is not `0`; `-0` and `+05` are no number. After a sign
+/// alone the failure is where the digit is missing, and nothing is taken.
+@inline
+pub fn dec_int[I: ParserInput + Ctx, T: Decimal, E: RtError](mut input: I) -> T sync throws {
+	let rest = input.rest_bytes()
+	if rest.is_empty() || (rest[0] != '+' && rest[0] != '-') {
+		return dec_uint[I, T, E](input)
+	}
+	let after = rest[1..]
+	if !after.is_empty() && after[0] != '0' {
+		let digits = decimal_digits(after)
+		if digits > 0 {
+			return decimal_value[I, T, E](input, true, digits)
+		}
+	}
+	let start = input.kept()
+	input.advance(1)
+	let e = unmatched[I, E](input)
+	input.reset(start)
+	throw e
+}
+
+/// **An integer that a computed repetition bound may be.**
+pub trait Bound {
+	/// The value, `i64::MAX` for a greater one.
+	fn wide(self) -> i64 sync
+}
+
+impl Bound for i64 {
+	@inline
+	fn wide(self) -> i64 {
+		return self
+	}
+}
+
+impl Bound for i32 {
+	@inline
+	fn wide(self) -> i64 {
+		return self as i64
+	}
+}
+
+impl Bound for u8 {
+	@inline
+	fn wide(self) -> i64 {
+		return self as i64
+	}
+}
+
+impl Bound for u32 {
+	@inline
+	fn wide(self) -> i64 {
+		return self as i64
+	}
+}
+
+impl Bound for u64 {
+	@inline
+	fn wide(self) -> i64 {
+		return if self > 9223372036854775807 { i64::MAX } else { self.bits_as_i64() }
+	}
+}
+
+/// **Computed bounds as a repetition takes them**: `k` elements with
+/// `min <= k <= max`, a bound below zero below every `k`. `null` where no `k`
+/// is possible, `{0, n - 1}` with `n = 0`, and the repetition fails where it
+/// stands.
+@inline
+pub fn bounds[A: Bound, B: Bound](min: A, max: B?) -> (i64, i64?)? sync {
+	let lo = min.wide().max(0)
+	if max == null {
+		return (lo, null)
+	}
+	let hi = max.wide()
+	return if hi < lo { null } else { (lo, hi) }
+}
+
+/// **How the results of a claimed parse are merged**: `Kept` in input order,
+/// so the answer is the sequential parse's wherever the merge is associative;
+/// `Any` into one result per worker, in whatever order the pieces end, for a
+/// merge that also commutes.
+pub enum Order {
+	Kept,
+	Any,
+}
+
+/// **How `parse_<rule>_pieces` runs the pieces of a `par_fold` rule.**
+pub enum Parallelism {
+	/// No cut at all: the whole input, one parse.
+	Off,
+	/// This many pieces.
+	Pieces(i64),
+	/// One piece for each core the machine has.
+	Auto,
+	/// Pieces cut near every so many bytes (`0` is read as `1`), as many as the
+	/// input's length asks for, each claimed by a worker while the work runs,
+	/// and how their results are merged.
+	Claimed(i64, Order),
+}
+
+impl Parallelism {
+	/// The number of pieces this asks for; `null` for `Off`, and for
+	/// `Claimed`, whose count follows from the input's length (`pieces_of`).
+	pub fn pieces(self) -> i64? sync {
+		return match self {
+			Parallelism::Pieces(n) => n.max(1),
+			Parallelism::Auto => task::cores().max(1),
+			else => null,
+		}
+	}
+
+	/// The number of pieces an input of `len` bytes is cut into: `1` for `Off`
+	/// and for empty input.
+	pub fn pieces_of(self, len: i64) -> i64 sync {
+		return match self {
+			Parallelism::Claimed(piece, _) => {
+				let size = piece.max(1)
+				let over = if len % size == 0 { 0 } else { 1 }
+				(len / size).saturating_add(over).max(1)
+			},
+			else => self.pieces() ?? 1,
+		}
+	}
+
+	/// How the results are merged: `Kept` but where `Claimed` says otherwise.
+	pub fn order(self) -> Order sync {
+		return match self {
+			Parallelism::Claimed(_, order) => order.clone(),
+			else => Order::Kept,
+		}
+	}
+}
+
+/// **The pieces `how` cuts `input` into that are not empty**, in input order,
+/// each from where it begins to where it ends; empty input is one empty piece.
+///
+/// A piece starts just past the first `boundary` at or after where it is cut,
+/// so every frame lies in exactly one piece.
+pub fn piece_ranges(input: Bytes, boundary: Bytes, how: Parallelism) -> Vec[(i64, i64)] sync {
+	let count = how.pieces_of(input.len())
+	if count <= 1 || input.is_empty() {
+		return [(0, input.len())]
+	}
+	let cut = match how {
+		Parallelism::Claimed(piece, _) => frames_every(input, boundary, piece.max(1), count),
+		else => frames(input, boundary, count),
+	}
+	return cut.drain().filter(fn(piece) { piece.0 < piece.1 }).collect()
+}
+
+/// `error` of a piece whose items were numbered from 1, numbered as the items
+/// of the whole input: `by` items came before the piece.
+pub fn renumber(mut error: ParseError, by: i64) sync {
+	if by == 0 || error.core == null {
+		return
+	}
+	for mut rule in error.core.rule_stack {
+		let n = text::parse_i64(rule.strip_prefix("item ") ?? continue) ?? continue
+		rule = f"item {n.saturating_add(by)}"
+	}
+}
+
+// Where the error of a failed step stands, and what it says there.
+fn at_and_words(keep error: ErrMode[ParseError]) -> String sync {
+	let decided = if error.is_backtrack() { "" } else { "cut, " }
+	let e = error.into_inner()
+	let core = e.core ?? return f"{decided}undiagnosed"
+	if core.message != null {
+		return f"{decided}{core.offset}: {core.message}"
+	}
+	return f"{decided}{core.offset}: {core.expected.join(", ")}"
+}
+
+test "a one-byte literal is taken, or fails where it stands and names itself" {
+	let mut input = ParseInputOf(";;x", ParseContext(0))
+	let got = lit_byte[ParseContext[i64], ParseError](input, ';', "`;`")
+	assert(got == ";")
+	assert(input.offset() == 1)
+	input.advance(1)
+	let failed = lit_byte[ParseContext[i64], ParseError](input, ';', "`;`") catch {
+		at_and_words(error)
+	}
+	assert(failed == "2: `;`"; message: failed)
+	assert(input.offset() == 2; message: "nothing is taken")
+}
+
+test "a one-byte literal does not match at the end or inside a character" {
+	let mut input = ParseInputOf("ä", ParseContext(0))
+	assert(ascii_at("aäb", 0) == "a")
+	assert(ascii_at("aäb", 3) == "b")
+	let inside = lit_byte[ParseContext[i64], EmptyError](input, 0xC3, "x") catch { "no" }
+	assert(inside == "no")
+	input.advance(2)
+	let past = lit_byte[ParseContext[i64], EmptyError](input, ';', "`;`") catch { "no" }
+	assert(past == "no")
+}
+
+test "after a cut a one-byte literal still fails as one another alternative may make up for" {
+	let mut input = ParseInputOf("a;", ParseContext(0))
+	let depth = cut_begin(input)
+	input.advance(1)
+	commit(input)
+	let got = lit_byte[ParseContext[i64], ParseError](input, ';', "`;`")
+	assert(got == ";")
+	let failed = lit_byte[ParseContext[i64], ParseError](input, ';', "`;`") catch {
+		at_and_words(error)
+	}
+	assert(failed == "2: `;`"; message: failed)
+	cut_end(input, depth)
+	let got = input.cx().cut_stash.len()
+	assert(got == 0)
+}
+
+test "a scan takes what stands before its terminator, and the rest without one" {
+	let mut input = ParseInputOf("key: a value\r\nnext;line|äh", ParseContext(0))
+	let got = scan_to_literal(input, ": ")
+	assert(got == "key")
+	let got = scan_to_line_ending(input)
+	assert(got == ": a value")
+	let got = scan_to_literal(input, "\r\n")
+	assert(got == ""; message: "nothing before it")
+	input.advance(2)
+	let got = scan_to_any(input, [";".bytes, "|".bytes], false)
+	assert(got == "next")
+	input.advance(1)
+	let got = scan_to_bytes(input, FindBytes2('|', ';'), false)
+	assert(got == "line")
+	let got = scan_to_literal(input, "nowhere")
+	assert(got == "|äh")
+	let got = scan_to_line_ending(input)
+	assert(got == ""; message: "at the end")
+	assert(input.offset() == 27)
+}
+
+test "a scan to one of several stops before a line ending where it is one of them" {
+	let mut input = ParseInputOf("ab\r\ncd\r;", ParseContext(0))
+	let got = scan_to_any(input, [";".bytes], true)
+	assert(got == "ab")
+	input.advance(2)
+	let got = scan_to_bytes(input, FindBytes2(';', '\n'), true)
+	assert(got == "cd\r")
+}
+
+test "a run of fields is taken in one scan, as far as it goes" {
+	let mut input = ParseInputOf("a;b;c\nd;e", ParseContext(0))
+	let got = fields(input, FindBytes2(';', '\n'), ';', 9)
+	assert(got == 2)
+	assert(input.rest() == "c\nd;e")
+	let got = fields(input, FindBytes2(';', '\n'), ';', 1)
+	assert(got == 0)
+}
+
+test "a run of a class is taken, and too short a one fails" {
+	let mut input = ParseInputOf("123abc  x", ParseContext(0))
+	let got = class[ParseContext[i64], ParseError](input, DIGIT, 1)
+	assert(got == "123")
+	let got = class[ParseContext[i64], ParseError](input, DIGIT, 0)
+	assert(got == "")
+	let failed = class[ParseContext[i64], ParseError](input, DIGIT, 1) catch { at_and_words(error) }
+	assert(failed == "3: "; message: failed)
+	let got = class_not[ParseContext[i64], ParseError](input, SPACE, 1)
+	assert(got == "abc")
+	let none = class_not[ParseContext[i64], ParseError](input, SPACE, 1) catch {
+		at_and_words(error)
+	}
+	assert(none == "6: "; message: none)
+	let got = class_not[ParseContext[i64], ParseError](input, SPACE, 0)
+	assert(got == "")
+}
+
+test "a run with characters beyond ASCII asks about those alone" {
+	let letter = fn(c: scalar) { return c.is_alphabetic() }
+	let mut input = ParseInputOf("größe=1", ParseContext(0))
+	let got = class_or_wide[ParseContext[i64], ParseError](input, IDENT, letter, 1)
+	assert(got == "größe")
+	let failed = class_or_wide[ParseContext[i64], ParseError](input, IDENT, letter, 1) catch {
+		at_and_words(error)
+	}
+	assert(failed == "7: "; message: failed)
+}
+
+test "a digit and a hex digit are the character they are" {
+	let mut input = ParseInputOf("7fg", ParseContext(0))
+	let got = digit[ParseContext[i64], ParseError](input)
+	assert(got == '7')
+	let not = digit[ParseContext[i64], ParseError](input) catch { 'n' }
+	assert(not == 'n')
+	let got = hex_digit[ParseContext[i64], ParseError](input)
+	assert(got == 'f')
+	let past = hex_digit[ParseContext[i64], ParseError](input) catch { 'n' }
+	assert(past == 'n')
+	assert(input.offset() == 2)
+}
+
+test "a condition takes nothing, and fails expecting what it says" {
+	let mut input = ParseInputOf("abc", ParseContext(0))
+	input.advance(1)
+	let mut said: String = "holds"
+	guard[ParseInputOf[ParseContext[i64]], ParseError](input, true, "even") catch {
+		said = "failed"
+	}
+	assert(said == "holds")
+	guard[ParseInputOf[ParseContext[i64]], ParseError](input, false, "even") catch {
+		said = at_and_words(error)
+	}
+	assert(said == "1: even"; message: said)
+	let told = at_and_words(fail[ParseInputOf[ParseContext[i64]], ParseError](
+		input,
+		"no such name",
+	))
+	assert(told == "1: no such name"; message: told)
+}
+
+test "a cut sets the record aside, and the end of its scope brings the further one back" {
+	let mut input = ParseInputOf("abcdef", ParseContext(0))
+	input.with_context(fn(mut cx) { cx.record(ParseError::from_stream(4, "e".bytes), 0) })
+	let depth = cut_begin(input)
+	assert(depth == 0)
+	commit(input)
+	let got = input.cx().furthest
+	assert(got == null; message: "nothing competes after the cut")
+	input.with_context(fn(mut cx) { cx.record(ParseError::from_stream(2, "c".bytes), 0) })
+	commit(input)
+	input.with_context(fn(mut cx) { cx.record(ParseError::from_stream(3, "d".bytes), 0) })
+	let got = cut_begin(input)
+	assert(got == 2)
+	cut_end(input, depth)
+	let got = input.cx().cut_stash.len()
+	assert(got == 0)
+	let got = input.cx().furthest?.core?.offset ?? -1
+	assert(got == 4)
+}
+
+test "a cut in a scope leaves the cuts around it alone" {
+	let mut input = ParseInputOf("abc", ParseContext(0))
+	input.with_context(fn(mut cx) { cx.record(ParseError::from_stream(2, "c".bytes), 0) })
+	commit(input)
+	let depth = cut_begin(input)
+	commit(input)
+	cut_end(input, depth)
+	let got = cut_begin(input)
+	assert(got == 1)
+	let got = input.cx().furthest
+	assert(got == null)
+	cut_end(input, depth)
+	let got = input.cx().furthest
+	assert(got == null; message: "no cut of its own, nothing to bring back")
+	cut_end(input, 0)
+	let got = input.cx().furthest?.core?.offset ?? -1
+	assert(got == 2)
+}
+
+test "only the diagnosing pass keeps a cut nobody asks about" {
+	let mut input = ParseInputOf("abc", ParseContext(0))
+	recorded_commit[ParseInputOf[ParseContext[i64]], EmptyError](input)
+	let got = input.cx().cut_stash.len()
+	assert(got == 0)
+	recorded_commit[ParseInputOf[ParseContext[i64]], ParseError](input)
+	let got = recorded_cut_begin[ParseInputOf[ParseContext[i64]], EmptyError](input)
+	assert(got == 0)
+	let got = recorded_cut_begin[ParseInputOf[ParseContext[i64]], ParseError](input)
+	assert(got == 1)
+	recorded_cut_end[ParseInputOf[ParseContext[i64]], EmptyError](input, 0)
+	let got = input.cx().cut_stash.len()
+	assert(got == 1)
+	recorded_cut_end[ParseInputOf[ParseContext[i64]], ParseError](input, 0)
+	let got = input.cx().cut_stash.len()
+	assert(got == 0)
+}
+
+test "a set of bytes holds the bits written, up to the last byte" {
+	let set = ByteSet { bits: [1, 2, 4, 9223372036854775808] }
+	let held: Vec[i64] = (0..<256).filter(fn(b) { return set.contains(b as u8) }).collect()
+	assert(held == [0, 65, 130, 255])
+}
+
+// What a number of each type reads from `text`: the value and what is left,
+// or the error and where the input stands.
+fn read_i32(text: String) -> String sync {
+	let mut input = ParseInputOf(text, ParseContext(0))
+	let value = dec_int[ParseInputOf[ParseContext[i64]], i32, ParseError](input) catch {
+		return f"{at_and_words(error)} @{input.offset()}"
+	}
+	return f"{value} {input.rest()}"
+}
+
+fn read_i64(text: String) -> String sync {
+	let mut input = ParseInputOf(text, ParseContext(0))
+	let value = dec_int[ParseInputOf[ParseContext[i64]], i64, ParseError](input) catch {
+		return f"{at_and_words(error)} @{input.offset()}"
+	}
+	return f"{value} {input.rest()}"
+}
+
+fn read_u8(text: String) -> String sync {
+	let mut input = ParseInputOf(text, ParseContext(0))
+	let value = dec_uint[ParseInputOf[ParseContext[i64]], u8, ParseError](input) catch {
+		return f"{at_and_words(error)} @{input.offset()}"
+	}
+	return f"{value} {input.rest()}"
+}
+
+fn read_u32(text: String) -> String sync {
+	let mut input = ParseInputOf(text, ParseContext(0))
+	let value = dec_uint[ParseInputOf[ParseContext[i64]], u32, ParseError](input) catch {
+		return f"{at_and_words(error)} @{input.offset()}"
+	}
+	return f"{value} {input.rest()}"
+}
+
+fn read_u64(text: String) -> String sync {
+	let mut input = ParseInputOf(text, ParseContext(0))
+	let value = dec_uint[ParseInputOf[ParseContext[i64]], u64, ParseError](input) catch {
+		return f"{at_and_words(error)} @{input.offset()}"
+	}
+	return f"{value} {input.rest()}"
+}
+
+test "an unsigned number is 0 alone or digits that do not begin with it" {
+	for (text, wanted) in [
+		("120;", "120 ;"),
+		("007", "0 07"),
+		("4294967295", "4294967295 "),
+		("x", "0:  @0"),
+		("", "0:  @0"),
+		("-1", "0:  @0"),
+		("+1", "0:  @0"),
+	] {
+		let got = read_u32(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+	for (text, wanted) in [
+		("18446744073709551615", "18446744073709551615 "),
+	] {
+		let got = read_u64(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+}
+
+test "a signed number has its sign before a digit that is not 0" {
+	for (text, wanted) in [
+		("-12 ", "-12  "),
+		("+12", "12 "),
+		("0", "0 "),
+		("05", "0 5"),
+		("-2147483648", "-2147483648 "),
+		("-0", "1:  @0"),
+		("+05", "1:  @0"),
+		("-", "1:  @0"),
+		("-x", "1:  @0"),
+		("", "0:  @0"),
+	] {
+		let got = read_i32(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+	for (text, wanted) in [
+		("-9223372036854775808", "-9223372036854775808 "),
+		("9223372036854775807", "9223372036854775807 "),
+	] {
+		let got = read_i64(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+}
+
+test "a number its type does not hold fails at its start and takes nothing" {
+	let large = "0: number too large to fit in target type @0"
+	let small = "0: number too small to fit in target type @0"
+	for (text, wanted) in [
+		("255", "255 "),
+		("256", large),
+	] {
+		let got = read_u8(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+	for (text, wanted) in [
+		("4294967296", large),
+	] {
+		let got = read_u32(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+	for (text, wanted) in [
+		("18446744073709551616", large),
+		("99999999999999999999999", large),
+	] {
+		let got = read_u64(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+	for (text, wanted) in [
+		("2147483648", large),
+		("+2147483648", large),
+		("-2147483649", small),
+	] {
+		let got = read_i32(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+	for (text, wanted) in [
+		("9223372036854775808", large),
+		("-9223372036854775809", small),
+		("-99999999999999999999999", small),
+	] {
+		let got = read_i64(text.clone())
+		assert(got == wanted; message: f"{text}: {got}")
+	}
+}
+
+test "a number after a cut fails as before one" {
+	let mut input = ParseInputOf("a=x", ParseContext(0))
+	input.advance(2)
+	commit(input)
+	let failed = dec_uint[ParseInputOf[ParseContext[i64]], i64, ParseError](input) catch {
+		let open = error.is_backtrack()
+		assert(open)
+			-1
+	}
+	assert(failed == -1)
+	assert(input.offset() == 2)
+}
+
+// The bounds `found`, written out.
+fn told(found: (i64, i64?)?) -> String sync {
+	let (min, max) = found ?? return "none"
+	return if max == null { f"{min}.." } else { f"{min}..={max}" }
+}
+
+test "computed bounds are clamped at zero, and impossible ones are none" {
+	let open: i64? = null
+	let from_three = told(bounds(3, open))
+	assert(from_three == "3..")
+	let below_zero = told(bounds(-4, 2 as i32))
+	assert(below_zero == "0..=2")
+	let crossed = told(bounds(2 as u8, 1))
+	assert(crossed == "none")
+	let no_k = told(bounds(0, -1))
+	assert(no_k == "none")
+	let beyond = told(bounds(18446744073709551615 as u64, open))
+	assert(beyond == "9223372036854775807..")
+}
+
+test "how many pieces an input is cut into" {
+	assert(Parallelism::Off.pieces_of(100) == 1)
+	assert(Parallelism::Pieces(4).pieces_of(2) == 4)
+	assert(Parallelism::Pieces(0).pieces_of(2) == 1)
+	assert(Parallelism::Claimed(10, Order::Any).pieces_of(100) == 10)
+	assert(Parallelism::Claimed(10, Order::Any).pieces_of(101) == 11)
+	assert(Parallelism::Claimed(0, Order::Any).pieces_of(3) == 3)
+	assert(Parallelism::Claimed(10, Order::Any).pieces_of(0) == 1)
+	assert(Parallelism::Claimed(10, Order::Any).pieces() == null)
+	assert((Parallelism::Auto.pieces() ?? 0) >= 1)
+}
+
+test "every frame lies in one piece, and empty pieces are left out" {
+	let input = "aa\nbbbbbbbbbb\nc\ndd".bytes
+	assert(piece_ranges(input, "\n".bytes, Parallelism::Off) == [(0, 18)])
+	assert(piece_ranges(input, "\n".bytes, Parallelism::Pieces(3)) == [(0, 14), (14, 18)])
+	assert(
+		piece_ranges(input, "\n".bytes, Parallelism::Claimed(2, Order::Kept)) == [
+			(0, 3),
+			(3, 14),
+			(14, 16),
+			(16, 18),
+		],
+	)
+	assert(piece_ranges("".bytes, "\n".bytes, Parallelism::Pieces(3)) == [(0, 0)])
+	assert(piece_ranges(input, "nowhere".bytes, Parallelism::Pieces(3)) == [(0, 18)])
+}
+
+test "the items of a piece are numbered on from those before it" {
+	let mut error = ParseError::from_stream(4, "e".bytes)
+	error.push_rule("value")
+	error.push_rule("item 3")
+	let mut waits = ParseError::waiting()
+	renumber(waits, 5)
+	assert(waits.is_undiagnosed())
+	renumber(error, 0)
+	assert((error.core?.rule_stack ?? []) == ["value", "item 3"])
+	renumber(error, 5)
+	assert((error.core?.rule_stack ?? []) == ["value", "item 8"])
+}

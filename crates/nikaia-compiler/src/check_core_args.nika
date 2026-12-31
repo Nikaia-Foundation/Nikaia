@@ -559,7 +559,7 @@ fn check_core_args_lambda[H: CheckHost](
 					if walked != null {
 						out = walked
 					} else if !written.is_open() && !check_core_args_open_option(written) {
-						out = written
+						out = check_core_args_told(written, came_to)
 					} else if !came_to.is_unknown() {
 						// An open number the body comes to is a claim the
 						// lambda hands on (Part I 2.2): `map fn(n) { n * 2 }`
@@ -595,6 +595,24 @@ fn check_core_args_open_option(ty: ref Ty) -> bool {
 		Ty::Nullable(inner) => inner.is_unknown(),
 		else => false,
 	}
+}
+
+/// **What the body says of the variables inside a written result**: where the
+/// callee takes a `fn(i64) -> Slot[T]` and the body comes to a `Slot[N]`, the
+/// lambda is a `fn(i64) -> Slot[N]`, so the call binds `T` to `N`. The written
+/// type as it is where the body says nothing certain.
+fn check_core_args_told(written: Ty, came_to: ref Ty) -> Ty {
+	let mut open: Vec[String] = []
+	check_core_call_variables_in(written, open)
+	if open.is_empty() || !wholly_known(came_to) {
+		return written
+	}
+	let mut told: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	bind(written, came_to, told)
+	if open.iter().any(fn(name) { !told.contains_key(name) }) {
+		return written
+	}
+	return substitute(written, told)
 }
 
 /// `Vec[X]` where the written result is `Vec[?]` and the body came to a
@@ -1371,8 +1389,8 @@ fn check_core_argument_fits[H: CheckHost](
 		&& (found.is_open()
 				|| check_steps_fits(state, found, want)
 				|| check_steps_fits(state, unviewed_type(found), unviewed_type(want))) {
-					return
-				}
+		return
+	}
 	let both_code = match found {
 		Ty::Fn { .. } => match want {
 			Ty::Fn { .. } => true,

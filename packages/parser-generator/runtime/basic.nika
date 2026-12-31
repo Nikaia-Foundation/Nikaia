@@ -594,14 +594,14 @@ fn failed_at(e: ErrMode[ParseError]) -> String {
 	}
 }
 
-fn any_char_seen(keep source: String) -> String {
+fn any_char_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
 	input.advance(1)
 	let c = any_char[ParseContext[i64], ParseError](input) catch { else => return failed_at(error) }
 	return f"{c} at {input.offset()}"
 }
 
-fn none_of_seen(keep source: String) -> String {
+fn none_of_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
 	input.advance(1)
 	let c = none_of[ParseContext[i64], ParseError](input, "\\'".bytes) catch {
@@ -610,7 +610,7 @@ fn none_of_seen(keep source: String) -> String {
 	return f"{c} at {input.offset()}"
 }
 
-fn any_byte_seen(keep source: String) -> String {
+fn any_byte_seen(source: String) -> String {
 	let mut input = ParseBytesOf(source.bytes, telling())
 	input.advance(1)
 	let b = any_byte[ParseContext[i64], ParseError](input) catch { else => return failed_at(error) }
@@ -634,7 +634,7 @@ test "one character or one byte is taken" {
 	assert(no_byte == "back 1"; message: no_byte)
 }
 
-fn literal_text_seen(keep source: String) -> String {
+fn literal_text_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
 	input.advance(1)
 	literal[ParseInputOf[ParseContext[i64]], ParseError](input, "ab".bytes) catch {
@@ -643,7 +643,7 @@ fn literal_text_seen(keep source: String) -> String {
 	return f"at {input.offset()}"
 }
 
-fn literal_bytes_seen(keep source: String) -> String {
+fn literal_bytes_seen(source: String) -> String {
 	let mut input = ParseBytesOf(source.bytes, telling())
 	input.advance(1)
 	literal[ParseBytesOf[ParseContext[i64]], ParseError](input, "ab".bytes) catch {
@@ -662,7 +662,7 @@ test "a literal matches whole or not at all" {
 	}
 }
 
-fn line_ending_seen(keep source: String) -> String {
+fn line_ending_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
 	input.advance(1)
 	let found = line_ending[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
@@ -679,7 +679,7 @@ test "a line ends with a line feed or with both" {
 	}
 }
 
-fn bool_seen(keep source: String) -> String {
+fn bool_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
 	input.advance(1)
 	let found = bool_word[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
@@ -701,7 +701,7 @@ test "true and false are words" {
 	}
 }
 
-fn eof_seen(keep source: String) -> String {
+fn eof_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
 	input.advance(1)
 	eof[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
@@ -717,7 +717,7 @@ test "the end matches only at the end" {
 	assert(more == "back 1"; message: more)
 }
 
-fn float_seen(keep source: String) -> String {
+fn float_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
 	input.advance(1)
 	let found = float_64[ParseInputOf[ParseContext[i64]], ParseError](input) catch {
@@ -726,7 +726,7 @@ fn float_seen(keep source: String) -> String {
 	return f"{found} at {input.offset()}"
 }
 
-fn float_32_seen(keep source: String) -> String {
+fn float_32_seen(source: String) -> String {
 	let mut input = ParseBytesOf(source.bytes, telling())
 	input.advance(1)
 	let found = float_32[ParseBytesOf[ParseContext[i64]], ParseError](input) catch {
@@ -748,7 +748,7 @@ test "a number is read and the input stands behind it" {
 	}
 }
 
-fn quoted_text_seen(keep source: String) -> String {
+fn quoted_text_seen(source: String) -> String {
 	let mut input = ParseInputOf(source, telling())
 	input.advance(1)
 	let found = quoted_text[ParseContext[i64], ParseError](input) catch {
@@ -757,7 +757,7 @@ fn quoted_text_seen(keep source: String) -> String {
 	return f"{found} at {input.offset()}"
 }
 
-fn quoted_bytes_seen(keep source: String) -> String {
+fn quoted_bytes_seen(source: String) -> String {
 	let mut input = ParseBytesOf(source.bytes, telling())
 	input.advance(1)
 	let (from, to) = quoted_bytes[ParseContext[i64], ParseError](input) catch {
@@ -843,7 +843,7 @@ fn sure_pair(mut input: ParseInputOf[ParseContext[i64]]) -> String throws {
 /// What `rule` says of `source` after its first byte, and where the input then
 /// stands.
 fn run_on(
-	keep source: String,
+	source: String,
 	rule: fn(mut input: ParseInputOf[ParseContext[i64]]) -> String throws,
 ) -> String {
 	let mut input = ParseInputOf(source, telling())
@@ -1015,7 +1015,7 @@ test "text goes up to where a rule matches" {
 	}
 }
 
-fn bytes_until_seen(keep source: String) -> String {
+fn bytes_until_seen(source: String) -> String {
 	let mut input = ParseBytesOf(source.bytes, telling())
 	input.advance(1)
 	let found = bytes_until[u8, ParseContext[i64], ParseError](input, fn(mut i) {
@@ -1039,11 +1039,11 @@ test "bytes go up to where a rule matches" {
 	}
 }
 
-fn quoted_char_seen(keep source: String) -> String {
+fn quoted_char_seen(source: String) -> String {
 	return run_on(source, fn(mut i) { f"{quoted_char[ParseContext[i64], ParseError](i)}" })
 }
 
-fn quoted_char_bytes_seen(keep source: String) -> String {
+fn quoted_char_bytes_seen(source: String) -> String {
 	let mut input = ParseBytesOf(source.bytes, telling())
 	input.advance(1)
 	let c = quoted_char_bytes[ParseContext[i64], ParseError](input) catch {
