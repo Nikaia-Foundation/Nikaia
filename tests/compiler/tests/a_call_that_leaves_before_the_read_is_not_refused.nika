@@ -1,4 +1,4 @@
-// #4876 (ADR-269 D8): `last([])` throws at `find` and `last_or_zero([])` returns
+// #4876 (ADR-contracts-v1 D7): `last([])` throws at `find` and `last_or_zero([])` returns
 // at `?? return 0`, before the read `[]` would break. Neither call is refused.
 
 enum Missing { Three }

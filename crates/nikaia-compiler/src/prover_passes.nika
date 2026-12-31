@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/prover_passes.nika
 //
-// **The prover's passes over a program** (ADR-269 D5, D15-D20), moved from
+// **The prover's passes over a program** (ADR-contracts-v1 D4, D11, D12, D13, D14, D15, D16), moved from
 // the compiler's `prove` (ADR-294, #436 step 4): the walk
 // (`prover_walk.nika`) repeated until the preconditions, then the
 // postconditions, stop changing, and what the answer is made into - the
@@ -13,10 +13,10 @@ use logic
 /// What the passes make beside the walk's own answers.
 pub struct ProverAnswers {
 	/// By the ledger's key: what its precondition checks, over its own
-	/// parameters (ADR-269 D20): a copy made per type checks it at the top
+	/// parameters (ADR-contracts-v1 D16): a copy made per type checks it at the top
 	/// of its body.
 	pub entries: collections::BTreeMap[String, Vec[PreconditionCheck]],
-	/// By the ledger's key: what the ledger publishes (ADR-269 D18).
+	/// By the ledger's key: what the ledger publishes (ADR-contracts-v1 D14).
 	pub published: collections::BTreeMap[String, Published],
 }
 
@@ -346,7 +346,7 @@ fn ledger_term_text(arena: ref logic::TermArena, id: i64) -> String {
 /// held as preconditions. A call that binds its arguments first
 /// (`CallReach::Through`: an argument the prover doesn't read) proves
 /// nothing either; it checks when it runs, as a `Checked` call does
-/// (ADR-269 D20, ADR-380 D1, #1076). A call carried back to its caller's
+/// (ADR-contracts-v1 D16, D29, #1076). A call carried back to its caller's
 /// entry (D15) proves nothing by itself: the precondition is then the
 /// caller's, and its callers' calls count too, transitively (#1090).
 fn count_checked_calls(mut walk: ProverWalk) {
@@ -380,7 +380,7 @@ fn count_checked_calls(mut walk: ProverWalk) {
 
 /// **The functions each function's preconditions were carried to**: the
 /// callers whose entries hold a claim carried back from a call to it
-/// (ADR-269 D15).
+/// (ADR-contracts-v1 D11).
 fn carried_to(state: ref ProverState) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
 	let mut out: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (owner, pre) in state.preconditions {

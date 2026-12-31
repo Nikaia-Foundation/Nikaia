@@ -125,7 +125,7 @@ bounds in checks.nika: 2 indexes, 1 proved; 3 operations, 1 proved - proven chec
      4  xs[i]          proved
     10  xs[0]          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
     15  part * 100     proved
-    19  x * 2          checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    19  x * 2          checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-contracts-v1 D4)
 Checked checks.nika
 ```
 
@@ -292,7 +292,7 @@ An `assert` the prover cannot show stops the build with `NK1300`. Not proved is 
 the message says the claim may well hold, and why the prover could not show it. With
 `unproved-claims = "warn"` in `nikaia.toml`, or `--unproved-claims=warn` on the command line,
 the build goes ahead with a warning, and the claim is checked each time the program reaches
-it ([ADR-380](../docs/specification/adr/adr-380.md)). An `assert` about `main`'s parameters
+it ([ADR-contracts-v1](../docs/specification/adr/adr-contracts-v1.md)). An `assert` about `main`'s parameters
 is checked where the command line is read, and one about data from outside the program is
 refused in favour of a guard; [Contracts](contracts.md) shows each of these.
 

@@ -146,7 +146,7 @@ pub struct CheckPosText {
 	pub inline: bool,
 }
 
-/// One `assert` (ADR-269 D2): what its failure says, which only the compiler
+/// One `assert` (ADR-contracts-v1 D1): what its failure says, which only the compiler
 /// knows.
 pub struct FactClaim {
 	pub held: ClaimHeld?,
@@ -156,9 +156,9 @@ pub struct FactClaim {
 	/// Whether each side of its comparison is a value that copies (#4324).
 	pub left_word: bool,
 	pub right_word: bool,
-	/// **An `assume`** (ADR-376): a fact from where it stands, never a goal.
+	/// **An `assume`** (ADR-contracts-v1): a fact from where it stands, never a goal.
 	pub assumed: bool,
-	/// **A type's rule claimed before a call that may fail** (ADR-369 D2,
+	/// **A type's rule claimed before a call that may fail** (ADR-contracts-v1 D19,
 	/// #3425), as `type_rules.nika` marks it.
 	pub before_call: bool,
 }
@@ -223,7 +223,7 @@ pub struct CheckFacts {
 	/// **A non-`pub` name of a package reached** (`NK1110`), by the start of
 	/// the finding's span, with the package: let through by
 	/// `check_access_in_own_tests` where the program is one of that package's
-	/// own `tests/` (ADR-403 D1). A copy of the package's own code reaches
+	/// own `tests/` (ADR-testing-v1 D14). A copy of the package's own code reaches
 	/// them with no finding.
 	pub privates_reached: collections::BTreeMap[i64, String],
 	/// What a task binds and still holds at a pause (ADR-055 D6): seen by the tests.
@@ -2835,7 +2835,7 @@ impl CheckFacts {
 	}
 }
 
-/// How the compiler holds one `assert`, as `--asserts` says it (ADR-269 D7).
+/// How the compiler holds one `assert`, as `--asserts` says it (ADR-contracts-v1 D6).
 fn check_claim_held(held: ref ClaimHeld?) -> String {
 	let given = held ?? return "refused: a claim about data from outside the program"
 	return match given {
@@ -2859,7 +2859,7 @@ fn check_claim_held(held: ref ClaimHeld?) -> String {
 	}
 }
 
-/// How a claim the build refuses as not proved (`NK1300`, ADR-380 D1) is
+/// How a claim the build refuses as not proved (`NK1300`, ADR-contracts-v1 D29) is
 /// listed; nothing where it is not refused so.
 fn check_claim_refused(held: ref ClaimHeld?) -> String? {
 	let given = held ?? return null
@@ -2878,21 +2878,21 @@ fn check_claim_refused(held: ref ClaimHeld?) -> String? {
 	}
 }
 
-/// **`--asserts`** (ADR-269 D7): every `assert` of one file, by line, how
+/// **`--asserts`** (ADR-contracts-v1 D6): every `assert` of one file, by line, how
 /// the compiler holds it, and how many of each. What is not proved comes
 /// first, in red - refused, checked at run time, checked by a test -, then
 /// what is checked where outside data arrives (`main`'s preconditions), in
 /// light blue, and what the build proved last, in green: proved claims, and
 /// preconditions proved at every call. Within a group the claims are in the
 /// order of their lines; `colour` asks for the colours. `published` gives
-/// `main`'s preconditions carried back from a callee (ADR-269 D15, ADR-cli-v1
+/// `main`'s preconditions carried back from a callee (ADR-contracts-v1 D11, ADR-cli-v1
 /// D3), which no `assert` of `main` states: each is a row of its own.
 /// `derived` gives the preconditions the build derived from a private
 /// function's callers (ADR-prover-found-facts-v1 D14), as `bounds_report_derived` writes them:
 /// each a row marked `derived`, in green after the rest, counted apart from
 /// the asserts.
 ///
-/// **A type's rules come last** (ADR-369 D5): each written rule with each
+/// **A type's rules come last** (ADR-contracts-v1 D22): each written rule with each
 /// point it is checked at, what the point is and how it is held (its
 /// claims counted with the rest, listed only under the rule), then each rule
 /// the walk looked for where none is written, from `rules` (`rules_report`):
@@ -2936,12 +2936,12 @@ pub fn check_claims_report(
 			}
 			at = start
 		}
-		// **Every `assume` is listed** (ADR-376 D3): vouched for, not proved.
+		// **Every `assume` is listed** (ADR-contracts-v1 D27): vouched for, not proved.
 		if claim.assumed {
 			assumed.push(f"  {path}:{line}  {claim.written}  assumed: a fact the program vouches for in `unsafe`, checked only where the build removes no checks")
 			continue
 		}
-		// **Where the build refuses what it did not prove** (ADR-380 D1),
+		// **Where the build refuses what it did not prove** (ADR-contracts-v1 D29),
 		// such a claim is refused, not checked at run time.
 		let how = match refuses {
 			true => check_claim_refused(claim.held) ?? check_claim_held(claim.held),
@@ -3011,7 +3011,7 @@ pub fn check_claims_report(
 	if derived.len() > 0 {
 		vouched = f"{vouched}; derived from the callers {derived.len()}"
 	}
-	// **A type's rules** (ADR-369 D5), counted apart: their written points
+	// **A type's rules** (ADR-contracts-v1 D22), counted apart: their written points
 	// are among the asserts already.
 	let found = rules.iter().filter(fn(r) { r.starts_with("found\t") }).count()
 	if written.len() + rules.len() > 0 {
@@ -3057,7 +3057,7 @@ pub fn check_claims_report(
 	return out
 }
 
-/// **The rule a claim checks** (ADR-369 D2): `the rule of `T`` and its
+/// **The rule a claim checks** (ADR-contracts-v1 D19): `the rule of `T`` and its
 /// message, as `type_rules.nika` wrote it into the claim's `message:`;
 /// nothing for any other claim.
 fn check_claim_rule(written: String) -> String? {
@@ -3067,7 +3067,7 @@ fn check_claim_rule(written: String) -> String? {
 	return f"the rule of `{message}"
 }
 
-/// **What a rule's point is** (ADR-369 D2), read off the source where its
+/// **What a rule's point is** (ADR-contracts-v1 D19), read off the source where its
 /// claim stands: the end of a method that changes the value, a `return` or
 /// a `throw` of one, a construction, a write to a field, or a call that may
 /// fail out of a method that changes it (`before_call`).

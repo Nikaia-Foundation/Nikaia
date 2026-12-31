@@ -3,7 +3,7 @@
 // cell, which a million cells deep overflows the stack. The body is `main`'s,
 // or that of a task started in it. A function `main` calls ends before its
 // task does, so what it binds keeps its walk; the thread's bytes in use
-// (ADR-400 D2) say that nothing is held after it.
+// (ADR-testing-v1 D12) say that nothing is held after it.
 use std::mem
 
 struct Cell { value: i64, next: Cell? }

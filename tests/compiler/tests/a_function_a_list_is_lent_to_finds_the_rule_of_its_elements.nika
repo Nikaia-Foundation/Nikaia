@@ -1,7 +1,7 @@
 // Known defect: The bounds prover does not know a list's elements where only a function the list is lent to indexes with them (#5681)
 // A type whose own methods never index one list with the elements of another:
 // only a function its lists are lent to does, and the rule the elements keep is
-// still found (ADR-prover-found-facts-v1 D1, D2; ADR-369 D4). One type for
+// still found (ADR-prover-found-facts-v1 D1, D2; ADR-contracts-v1 D21). One type for
 // each shape, with its own field names, so that none finds the rule of another.
 struct Watch { clause: u32, blocker: u32 }
 

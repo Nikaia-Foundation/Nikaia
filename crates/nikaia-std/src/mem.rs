@@ -1,4 +1,4 @@
-//! `std::mem` - the calling thread's memory, counted (ADR-400).
+//! `std::mem` - the calling thread's memory, counted (ADR-testing-v1).
 //!
 //! Both functions read a per-thread counter of the program's allocator,
 //! `task-block`'s `Counting` (ADR-327 D9, D10), which counts every request
@@ -7,14 +7,14 @@
 //! `task-block`'s (ADR-218), and these two lines only read them.
 
 /// **How many times the calling thread has requested memory** since it
-/// started (ADR-400 D1). Equal before and after an operation means the
+/// started (ADR-testing-v1 D11). Equal before and after an operation means the
 /// operation requested nothing.
 #[inline]
 pub fn allocations() -> i64 {
     task_block::allocations()
 }
 
-/// **The calling thread's bytes in use** (ADR-400 D2): what it allocated
+/// **The calling thread's bytes in use** (ADR-testing-v1 D12): what it allocated
 /// less what it freed. A free counts on the freeing thread, so it may be
 /// negative.
 #[inline]

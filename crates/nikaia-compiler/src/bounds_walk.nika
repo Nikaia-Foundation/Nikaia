@@ -46,7 +46,7 @@ pub struct BoundsContext {
 	/// (ADR-prover-stated-facts-v1 D3).
 	pub ensured: collections::BTreeMap[String, Ensured],
 	/// What a callee's ledger entry requires, by the name a call writes:
-	/// every condition read back, or no entry (ADR-269 D5, #776).
+	/// every condition read back, or no entry (ADR-contracts-v1 D4, #776).
 	pub required: collections::BTreeMap[String, Ensured],
 	/// What each element of a sequence a ledger entry hands back holds, by
 	/// the entry's key (ADR-375 D5).
@@ -288,7 +288,7 @@ pub struct BoundsProven {
 	/// proved it (ADR-prover-checks-v2 D13).
 	pub appends_open: collections::BTreeSet[i64],
 	/// **The method calls whose callee's precondition holds where they
-	/// stand** (ADR-269 D5, D20, #776), by the receiver's node, with the
+	/// stand** (ADR-contracts-v1 D4, D16, #776), by the receiver's node, with the
 	/// callee's ledger key: each reaches the entry that does not check it.
 	pub calls: collections::BTreeMap[i64, String],
 	/// **The invariants that carried a check through a loop** (ADR-prover-loops-v1 D4,
@@ -607,7 +607,7 @@ struct BoundsWalk {
 	/// a value of such a type is what a goal may be stated against
 	/// (`bounding_relative`).
 	typed: collections::BTreeMap[String, String],
-	/// **The rules between list fields this body uses** (ADR-369 D4,
+	/// **The rules between list fields this body uses** (ADR-contracts-v1 D21,
 	/// `bounds_rules.nika`), and the values they hold of, by their type.
 	rules: Vec[BoundsRule],
 	rule_roots: collections::BTreeMap[String, String],
@@ -686,7 +686,7 @@ struct BoundsWalk {
 	/// **The fields of a span rule set to three locals** (`rules_span_moves`).
 	span_moves: collections::BTreeMap[String, (String, i64, String)],
 	/// **The rules over elements this body may break between two statements**
-	/// (ADR-369 D4, #4802): the value and the rule's index
+	/// (ADR-contracts-v1 D21, #4802): the value and the rule's index
 	/// (`rules_loose_find`). What each says stands among the facts, not in
 	/// `rule_facts`.
 	loose: Vec[(String, i64)],
@@ -1471,7 +1471,7 @@ fn fields_round(
 /// **The parameters a body is walked with** (#1828): the positional ones,
 /// then the settings after the `;` (ADR-option-default-v1), which the body reads as
 /// parameters as well. Without them a setting is a name the walk does not
-/// know, so no goal reads it and an `assert` on it at the top (ADR-269 D5)
+/// know, so no goal reads it and an `assert` on it at the top (ADR-contracts-v1 D4)
 /// bounds nothing. Appended last, the positional ones keep their places.
 fn walked_params(args: ref Vec[FnArg], config: ref Vec[ConfigParam]) -> Vec[FnArg] {
 	let mut out = args.clone()
@@ -1838,7 +1838,7 @@ fn bounding_pass_walked(
 	for name in walk.return_assumed.clone() {
 		bounding_at_least_zero(walk, facts, name)
 	}
-	// **The rules between list fields** (ADR-369 D4), of `self` and of each
+	// **The rules between list fields** (ADR-contracts-v1 D21), of `self` and of each
 	// parameter of a type that has them.
 	rules_span_moves(walk, body, words)
 	rules_loose_find(walk, body, words)
@@ -8339,7 +8339,7 @@ fn bounding_lin(
 			}
 			return plain
 		},
-		// **A call checked against a type's rule first** (ADR-369 D3): the
+		// **A call checked against a type's rule first** (ADR-contracts-v1 D20): the
 		// block the rule's `assert`s are put in has the call's value (#776).
 		Expr::Block(block, _) => {
 			let last = block.stmts.len() - 1
@@ -8790,8 +8790,8 @@ fn bounding_on_self(receiver: ref Expr, words: ref winnow_grammar::InternerConte
 	return (path_of(receiver, words) ?? "") == "self"
 }
 
-/// **A method call's precondition, proved where the call stands** (ADR-269
-/// D5, #776): each condition the callee's ledger entry requires, with the
+/// **A method call's precondition, proved where the call stands** (ADR-contracts-v1
+/// D4, #776): each condition the callee's ledger entry requires, with the
 /// call's arguments for its parameters and their lengths, from what holds
 /// before the call. Only where the receiver and every argument are read
 /// without running anything; a call proved is recorded by its receiver.
@@ -11704,7 +11704,7 @@ fn bounding_inside(
 			else => return rules_element_inside(walk, len, index, facts, words, ask),
 		}
 	}
-	// **A position read out of a list of positions** (ADR-369 D4): what
+	// **A position read out of a list of positions** (ADR-contracts-v1 D21): what
 	// holds of its every element.
 	if rules_element_inside(walk, len, index, facts, words, ask) {
 		return true
@@ -16923,7 +16923,7 @@ fn bounding_let(
 		let fact = bounding_each_guarded(walk, each)
 		bounding_push(walk, facts, fact)
 	}
-	// **What a rule between list fields says of the value** (ADR-369 D4):
+	// **What a rule between list fields says of the value** (ADR-contracts-v1 D21):
 	// a method's result inside a list, an element of a list of positions.
 	rules_result_facts(walk, facts, name, value, context, words)
 	// **What the callee is found to return** (ADR-prover-found-facts-v1 D4).
@@ -19637,7 +19637,7 @@ fn bounding_expr_walked(
 		),
 		Expr::Unsafe(block, _) => {
 			bounding_inner_block(walk, block, facts, context, program, words, ask)
-			// **An `assume` holds past the `unsafe` around it** (ADR-376 D1).
+			// **An `assume` holds past the `unsafe` around it** (ADR-contracts-v1 D25).
 			for cond in prover_assumed_in_unsafe(block, words) {
 				bounding_assume(walk, facts, cond, context, program, words)
 			}
@@ -19915,9 +19915,9 @@ fn bounding_expr_walked(
 			for c in config {
 				bounding_expr(walk, c.value, facts, context, program, words, ask)
 			}
-			// **What an `assert` claims holds after it** (ADR-269 D4): the
+			// **What an `assert` claims holds after it** (ADR-contracts-v1 D3): the
 			// program stops where it does not. An `assume` is vouched for
-			// (ADR-376 D1).
+			// (ADR-contracts-v1 D25).
 			// **A vector's load lies inside where its cut does** (ADR-377 D3):
 			// `0 <= at` and `at + n <= len`, `n` the most a `Lanes` reads.
 			// A store (D14) lies inside where its cut does too.
@@ -19945,8 +19945,8 @@ fn bounding_expr_walked(
 					}
 			}
 			let claimed = bounding_variable(func, words) ?? ""
-			// **A type's rule claimed before a call is no fact here** (ADR-369
-			// D2, #5254): the prover drops the claim where the method is not
+			// **A type's rule claimed before a call is no fact here** (ADR-contracts-v1
+			// D19, #5254): the prover drops the claim where the method is not
 			// left, and the rule may be broken there.
 			if args.len() == 1
 				&& (claimed == "assert" || claimed == "assume")
@@ -24245,7 +24245,7 @@ fn bounding_measured(
 	// **Each class of alike lengths once, from its least field** (#4482):
 	// stated for every pair, 40 list fields of one length gave 780 facts,
 	// past the cap of `most_held()`, and evicted what the walk knew before
-	// (a builder's literal, and with it a found rule, ADR-369 D4); nor was
+	// (a builder's literal, and with it a found rule, ADR-contracts-v1 D21); nor was
 	// the pair a goal named among the facts nearest it. Equality is
 	// transitive: `a == root` of each field says what every pair did.
 	let mut parent: collections::BTreeMap[String, String] = collections::BTreeMap()

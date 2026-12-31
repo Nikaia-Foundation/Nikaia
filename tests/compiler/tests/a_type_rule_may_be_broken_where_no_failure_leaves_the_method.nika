@@ -1,6 +1,6 @@
 // tests/compiler/tests/a_type_rule_may_be_broken_where_no_failure_leaves_the_method.nika
 //
-// **A type's rule may be broken for a while** (ADR-369 D2) where nothing
+// **A type's rule may be broken for a while** (ADR-contracts-v1 D19) where nothing
 // leaves the method: a call or a loop whose failure a `catch` takes, a loop
 // whose step cannot fail, and a walked value whose making alone can fail
 // (#5254).

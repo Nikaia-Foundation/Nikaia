@@ -1,5 +1,5 @@
 /// A list field's bound holds only where no code can break it, a `test`
-/// block included (ADR-prover-loops-v1 D18, ADR-369 D2): every
+/// block included (ADR-prover-loops-v1 D18, ADR-contracts-v1 D19): every
 /// write of `ds` keeps each digit below ten, but the test below writes `ds`
 /// itself, so `first_name`'s read of `table` at a digit keeps its check. A
 /// build leaves the test out and still proves with it.

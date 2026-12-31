@@ -1,4 +1,4 @@
-// ADR-369 D3 (#4618): the rule a type states is a fact of a value read as a
+// ADR-contracts-v1 D20 (#4618): the rule a type states is a fact of a value read as a
 // field of another, for a parameter, for `self` and two fields down: the
 // reads of `ks` are proved. A body that changes `cols` before the read keeps
 // its check: `a_write_from_outside_a_types_methods_keeps_its_rule`.

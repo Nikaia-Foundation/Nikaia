@@ -27,8 +27,9 @@ the sources at the consumer;
 [ADR-270](adr-270.md) D4, D5, D24 — the solver's search need not be
 deterministic, an answer carries a certificate, the logic layer is a package
 any package may depend on;
-[ADR-269](adr-269.md) — a test is a `test` block, and what the prover does
-with one; D18 reads the outcome recorded for each;
+[ADR-testing-v1](adr-testing-v1.md) D1, D18 — a test is a `test` block, and one with
+parameters is proved for all values, refuted or sampled; D18 here reads the
+outcome recorded for each;
 [ADR-324](adr-324.md) — a package has no build script;
 [ADR-338](adr-338.md) — the official packages and their names;
 [ADR-393](adr-393.md) — a package published as a Rust library
@@ -518,8 +519,9 @@ builds (D3), never from what the entry says:
   panic.
 
 **Examples lower it.** A package describes a function by examples, and an
-example is a `test` block ([ADR-269](adr-269.md)). For each one the
-build records its outcome and the `pub` functions it calls. An example with
+example is a `test` block ([ADR-testing-v1](adr-testing-v1.md) D1). For each one the
+build records its outcome and the `pub` functions it calls
+([ADR-testing-v1](adr-testing-v1.md) D18). An example with
 parameters that the prover proved holds for every value of them; it lowers
 the value most. One that was sampled, or that has no parameters and ran its
 one case, lowers it less. The value falls with the share of `pub` functions

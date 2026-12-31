@@ -1,4 +1,4 @@
-// What the language means, as tests of its own (ADR-269): one package, a
+// What the language means, as tests of its own (ADR-testing-v1): one package, a
 // directory per topic, built once by `nikaia test` and each test run in a
 // process of its own. `crates/nikaia/tests/it/language.rs` runs it as part of
 // the suite.

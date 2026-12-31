@@ -1,5 +1,5 @@
 /// A loop counter a parameter starts, clamped (`let mut p = from.max(0)`),
-/// takes its bound from the callers (ADR-269 D5, D15, #3188): every call of
+/// takes its bound from the callers (ADR-contracts-v1 D4, D11, #3188): every call of
 /// `sum_window` passes `0 <= from <= data.len()`, so the derived
 /// precondition `from <= data.len()` holds at its entry, `p <= end` at the
 /// loop head, and `p + 4` needs no check. `pub_window`, the same body

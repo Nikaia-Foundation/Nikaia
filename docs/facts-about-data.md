@@ -22,7 +22,7 @@ only if every node's index is). Claim (b) needs the second only.
 | Probe | Result |
 | :--- | :--- |
 | `fn first(v: ref Vec[i64]) { assert(is_sorted(v)); … }`, `is_sorted` a pure `bool` loop | allowed, **refused** `NK1300` *not a comparison of whole numbers*; not a precondition; in a project at `unproved-claims = "warn"` walked at run time, stops on `[3, 1, 2]`; `nikaia run --unproved-claims warn FILE` still refuses (defect, #797 step 0) |
-| `struct Tree { nodes, root, assert(0 <= root && root < nodes.len()) }`, read `t.nodes[t.root]` | **proved** (ADR-369 rule, published in the ledger) |
+| `struct Tree { nodes, root, assert(0 <= root && root < nodes.len()) }`, read `t.nodes[t.root]` | **proved** (ADR-contracts-v1 rule, published in the ledger) |
 | the same, `let l = t.nodes[t.root].left; t.nodes[l]` | **checked**: no fact about what the elements hold |
 | `Tree { nodes: [Node {…}], root: 0 }` | rule **refused** (*`tree` is not a whole number*); with `let ns = [...]` first it is proved (defect, #797 step 0) |
 | binary search `while lo < hi { mid = lo + (hi - lo) / 2; v[mid] … }` | all four checks kept (#432): needs `0 <= lo <= hi <= len`, not sortedness |
@@ -33,7 +33,7 @@ written. The logic has no quantifier (ADR-270: *asked when a claim does*;
 ADR-prover-loops-v1: *not decided*). On 2026-10-20 (#770) the owner chose not to pursue
 **loop invariants and ghost variables written by the program**; a rule about a
 type's data is a different thing, but close to it. The ledger
-(`nikaia.contracts`, Part I 6.7, ADR-269 D18) carries borrows, `requires` and
+(`nikaia.contracts`, Part I 6.7, ADR-contracts-v1 D14) carries borrows, `requires` and
 `ensures` of whole-number claims; nothing about elements.
 
 ## The ladder
@@ -43,7 +43,7 @@ type's data is a different thing, but close to it. The ledger
 | 0 | the two defects above | small | yes, #797 |
 | 1 | a pure `bool` call is a **named property**: proved by name, carried to callers, in the ledger, checked once where not proved; removes only its own check | small: one name kind in `claim_term`, keyed like `xs.len()` | yes, ADR-381, #797 |
 | 2 | `std`: `Vec::is_sorted()`, `sort()` ensures it, `binary_search` | small; `binary_search` requiring sortedness refuses unproved callers | #798 Q2 |
-| 3 | an element bound the prover **finds**, never written: ADR-prover-found-facts-v1 D1 for fields (a found type invariant, ADR-369) and parameters (a found precondition), ends up to another list's length that never shrinks | medium: no quantifier in the language; one value instantiated per read | yes, ADR-prover-found-facts-v1 D2 (owner, 2026-11-08: only found; the written `xs.all(\|x\| ...)` is not built) |
+| 3 | an element bound the prover **finds**, never written: ADR-prover-found-facts-v1 D1 for fields (a found type invariant, ADR-contracts-v1) and parameters (a found precondition), ends up to another list's length that never shrinks | medium: no quantifier in the language; one value instantiated per read | yes, ADR-prover-found-facts-v1 D2 (owner, 2026-11-08: only found; the written `xs.all(\|x\| ...)` is not built) |
 | 4 | an order between elements (`sorted` as neighbours, then any `i < j`) | needs induction; Dafny-level | not now |
 
 Step 3 is what serves claim (b): the checker's and emitter's tables hold

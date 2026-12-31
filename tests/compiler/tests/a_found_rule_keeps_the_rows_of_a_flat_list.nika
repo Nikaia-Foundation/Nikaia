@@ -1,4 +1,4 @@
-// The rows of a flat list (ADR-369 D4, #4803): `start[k]` and `size[k]` say
+// The rows of a flat list (ADR-contracts-v1 D21, #4803): `start[k]` and `size[k]` say
 // where a row lies in `lits`, and the prover finds that it lies inside, so
 // reading it needs no check. Each type fills or changes its rows another way.
 

@@ -791,7 +791,7 @@ impl Layout {
     }
 
     /// **The file as one outside every project**, whatever is above it: a
-    /// test program (ADR-269 D22, #972) is a program of its own, built by
+    /// test program (ADR-testing-v1 D5, #972) is a program of its own, built by
     /// `nikaia test` in a project of its own, so the project around it keeps
     /// no record of it and lends it no committed ledger.
     pub fn alone(input: &Path) -> Layout {

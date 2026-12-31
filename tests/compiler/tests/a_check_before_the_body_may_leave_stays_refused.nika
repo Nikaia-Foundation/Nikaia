@@ -1,4 +1,4 @@
-// #4876 (ADR-269 D8): a check that stands before every point where the body may
+// #4876 (ADR-contracts-v1 D7): a check that stands before every point where the body may
 // leave is reached at each call, so arguments that break it are refused with
 // NK1207. A failure caught in the body leaves nothing, a case of an enum cannot
 // fail, and an `if` that returns is told by the path.

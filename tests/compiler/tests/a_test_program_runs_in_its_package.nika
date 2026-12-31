@@ -1,6 +1,6 @@
 // A test program runs with its package's directory as its working directory,
 // as a `test` block does, so it reads the package's data under `tests/` by a
-// relative name; what it writes goes under `fs::scratch()` (ADR-269 D22,
+// relative name; what it writes goes under `fs::scratch()` (ADR-testing-v1 D5,
 // Part III 14.1, #1398).
 use std::fs
 

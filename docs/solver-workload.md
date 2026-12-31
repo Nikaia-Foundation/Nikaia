@@ -5,7 +5,7 @@
 [ADR-270](specification/adr/adr-270.md) D9; this file is the method and the
 full tables behind them.
 **Related:** [ADR-270](specification/adr/adr-270.md) (the solver's layers and
-its determinism rule), [ADR-269](specification/adr/adr-269.md) D9-D10 (what
+its determinism rule), [ADR-contracts-v1](specification/adr/adr-contracts-v1.md) D8-D9 (what
 the prover asks)
 **What ran:** `benches/solver-workload/` (the stress families, the analysis,
 the fragment count and the run of z3 and cvc5), an instrumented copy of
@@ -201,7 +201,7 @@ replaced by `as usize`, and only `index::at` replaced, `get` and `set` kept.
    nothing; `at` costs the big-integer kernel a factor of 3.3 and the others
    most of their gap. A loop variable of `0..<n`, and a sum of such, is not
    negative - and where it is not obvious, the prover can show it
-   ([ADR-269](specification/adr/adr-269.md)): an index known to be
+   ([ADR-contracts-v1](specification/adr/adr-contracts-v1.md)): an index known to be
    non-negative needs only the bounds check `Vec` already makes.
 2. **What is left** (+56 % on big integers, +17 % on watch lists) is the
    index type: `i64` loop counters cast to `usize` at every access, where the
@@ -281,7 +281,7 @@ hand-written one:
   rows 955.5 M (−1.1 % against the Rust half without), bignum 1 087.6 M
   (−0.0 %), and **watch 10.44 M, +0.7 %** - which §8.2 traces to one
   addition, `start + at`, not to `2 * v + 1` as first written. The same proof that drops an index check can
-  drop an overflow check ([ADR-269](specification/adr/adr-269.md) §6's
+  drop an overflow check ([ADR-contracts-v1](specification/adr/adr-contracts-v1.md) §6's
   implicit checks); that is [ADR-prover-checks-v2](specification/adr/adr-prover-checks-v2.md)'s
   next step.
 * **What `basic` buys here: nothing measurable.** Its one shape is the loop
@@ -503,7 +503,7 @@ element (`l / 2`, `l >> 1`, `c + 1`), so the end is D15's linear term.
 | sv_elim 316 | `place[c]`, `c` in `h.row.cols` | d cover | `place` grown to a computed maximum of the columns |
 | sv_elim 349, 383 | `rows_of`, `product_over[place[c]]` | d cover | `place` starts at `-1` and every slot read was set before |
 | sv_elim 102 | `uses[c]`, `c >= uses.len()` breaks | d range | `c = cols[i] as i64` of a `u32`: its lower end 0 is the type's range (D9), suspected not taken |
-| sv_simplex 2273, 2295; sv_trim 240 | `atom_at[a]`, `a += 1`; `need[h]` | d field | a counter below another field (`old_atoms`, `made`), a relation of fields (ADR-369), not an element rule |
+| sv_simplex 2273, 2295; sv_trim 240 | `atom_at[a]`, `a += 1`; `need[h]` | d field | a counter below another field (`old_atoms`, `made`), a relation of fields (ADR-contracts-v1), not an element rule |
 | prover_arena 634; sv_pre 98 (2); sv_proof 609 (2), 675; sv_simplex 127, 453; sv_strategy 271; sv_walk 234, 421 | `p + base`, `l ± 1`, `k / d`, `k / scale`, `boolean += len`, `before + scratch[c]`, `weight[f] += 1` | d op | an operation on an element, not an index: overflow or division, under a parity fact (`l % 2`) for `l ± 1` |
 
 The issue's sv_sat 967 and 971 (`heap[i]` in `heap_up`) are proved today; 960

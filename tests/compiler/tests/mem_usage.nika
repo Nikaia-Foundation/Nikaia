@@ -1,4 +1,4 @@
-// ADR-400 D2: `mem::usage()` is the calling thread's bytes in use: it grows
+// ADR-testing-v1 D12: `mem::usage()` is the calling thread's bytes in use: it grows
 // by what a list of 1000 integers holds and falls back once the list is
 // dropped. Read before printing, since printing may allocate.
 use std::mem

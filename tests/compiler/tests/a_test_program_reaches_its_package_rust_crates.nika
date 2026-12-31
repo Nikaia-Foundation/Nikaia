@@ -1,6 +1,6 @@
 // #2955: a test program `tests/NAME.nika` reaches every crate its package's
 // `[dependencies]` names, a Rust crate too, as the package's own code does
-// (ADR-269 D22). `use keeper` drew NK1341 *`keeper` is declared in the
+// (ADR-testing-v1 D5). `use keeper` drew NK1341 *`keeper` is declared in the
 // project's `nikaia.toml`, but this file can't reach it*: the test program was
 // checked with no foreign crates (`program_test_open`,
 // `modules_collect_program_test`) and built under a manifest without them

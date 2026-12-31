@@ -1,4 +1,4 @@
-// #972, ADR-269 D22: `nikaia check tests/NAME.nika` inside a project checks
+// #972, ADR-testing-v1 D5: `nikaia check tests/NAME.nika` inside a project checks
 // that test program as `nikaia test` builds it, a program of its own that may
 // `use` the package, and so reports its own refusal, never the one of
 // another test program beside it.

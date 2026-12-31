@@ -1,8 +1,8 @@
 // tests/compiler/tests/a_type_rule_holds_before_each_step_of_a_for_and_each_io_call_that_can_fail.nika
 //
 // **A failing step of a `for` leaves the method as a call that fails does**
-// (ADR-loop-failure-v2 D1), so the type's rule is claimed before it (ADR-369
-// D2, #5254): at the loop, at the end of each turn and before a `continue`.
+// (ADR-loop-failure-v2 D1), so the type's rule is claimed before it (ADR-contracts-v1
+// D19, #5254): at the loop, at the end of each turn and before a `continue`.
 // So it is before a `std` call that fails with `io::IoError`.
 
 use std::io

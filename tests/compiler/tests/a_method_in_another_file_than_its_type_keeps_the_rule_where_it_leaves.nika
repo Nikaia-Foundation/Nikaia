@@ -1,5 +1,5 @@
 // A `mut self` method in another file of the package than its type (#4685,
-// ADR-369 D2): the type's rule is claimed where the method leaves, not at
+// ADR-contracts-v1 D19): the type's rule is claimed where the method leaves, not at
 // each write inside it, so moving both ends of a range is fine and a method
 // that leaves the rule broken is refused. A `let mut` of a struct of another
 // file is followed through its fields, a list's length with it (#4686), and so

@@ -511,7 +511,7 @@ pub fn record_invariants(used: &BTreeMap<i64, String>) {
 }
 
 /// The rules the book holds of the file's types (`proofs_rules_here`,
-/// ADR-369 D4 as amended on 2026-12-16).
+/// ADR-contracts-v1 D21 as amended on 2026-12-16).
 pub fn rules_here() -> BTreeMap<String, String> {
     THREAD.with(|t| answers::proofs_rules_here(&t.borrow()))
 }

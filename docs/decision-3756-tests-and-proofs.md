@@ -46,14 +46,14 @@ test, three index checks of the library are proved that are not proved
 without it: `rb_has[at]` and `rb_val[at]` in `propagate_atom`, `row_at[r]` in
 `gcd_unchanged`. The book is not the cause: without a book the base is the
 same. The cause is not shown. The likely one is that the search for the
-rules between `SvSimplex`'s list fields (ADR-369 D4) is bounded: at most 256
+rules between `SvSimplex`'s list fields (ADR-contracts-v1 D21) is bounded: at most 256
 facts at once (`most_held()`), with the candidates checked in batches
 (`rules_batch()`). The test changes what is searched. So the walks are not
 monotone in what the program contains.
 
 **`nikaia build` and `nikaia check` prove the program without its tests.**
 They remove every `test` block before anything is checked
-(`crates/nikaia/src/modules.rs`, `Program::of`, ADR-269 D1). The branches for
+(`crates/nikaia/src/modules.rs`, `Program::of`, ADR-testing-v1 D1). The branches for
 `Item::Test` in `bounds_frame.nika` (`fields_item`) and `bounds_derived.nika`
 (`derived_item_names`) are never reached there. That proof is valid for the
 program without tests and for nothing else.
@@ -87,7 +87,7 @@ the test at that line with `index out of bounds`.
 | Closed-world fact | Drawn from | Broken by a test that … | Probe |
 |---|---|---|---|
 | A list field's bounds (ADR-prover-found-facts-v1 D2, `fields_seen`) | every write of the field | writes the field (`d.ds = [12]` where every writer puts `x % 10`) | `table[self.ds[0]]` |
-| A found rule between a type's private list fields (ADR-369 D4, `rules_candidates`) | every construction and every writing function | builds or writes the fields (`p.a = [1, 2, 3]` against `length a b`) | `self.b[i]` |
+| A found rule between a type's private list fields (ADR-contracts-v1 D21, `rules_candidates`) | every construction and every writing function | builds or writes the fields (`p.a = [1, 2, 3]` against `length a b`) | `self.b[i]` |
 | A private function's derived precondition (D11, with the compared reads of ADR-prover-array-terms-v1 D7 and the append counts of ADR-prover-checks-v2 D13; `derived_of`) | every call of the function | calls it with less (`name_of` with a digit 12) | `table[k]` |
 
 A write here is anything the scans count as one: an assignment, an element
@@ -98,9 +98,9 @@ Everything else a walk reads comes from the callee alone, so a test, which no
 one calls, cannot change it: what a function returns (D4), its result
 summary (ADR-359 D14), what it may write (frames, D12), expression
 functions, the lists a function keeps the length of (#782), `comptime`
-values, ledgers. A **written** rule (ADR-369 D1) is not on the list: D2
+values, ledgers. A **written** rule (ADR-contracts-v1 D18) is not on the list: D2
 establishes it after every write, a test's included, where it is proved or
-checked. The prover of ADR-269 reads only written rules and callee facts.
+checked. The prover of ADR-contracts-v1 reads only written rules and callee facts.
 
 **Privacy is the package's** (Part I: "private to its package unless it
 says otherwise"), so a test in another file breaks the same facts. A probe
@@ -183,7 +183,7 @@ The package's own build writes the traces that `lower-std` and
 compiling them. Every fact a test could break is dropped up front: a field a
 test writes gets no bounds and no rule, and a private function a test calls
 derives nothing. The `Item::Test` branches of §2 already do the first and
-the third; the rules (ADR-369 D4) would need the same. Then one proof is
+the third; the rules (ADR-contracts-v1 D21) would need the same. Then one proof is
 valid with and without the tests, and D17's second proof is gone.
 
 * For: simple, and mostly built: `bounds_beside` already does this for the
@@ -241,7 +241,7 @@ range the program never uses, and hide a real fault there (owner,
   test is one more caller that must meet the precondition. Nothing is
   derived from the set of callers, so a test cannot weaken another
   function's proof. Nikaia's derived facts are closed-world (D2, D11,
-  ADR-369 D4), which these tools avoid.
+  ADR-contracts-v1 D21), which these tools avoid.
 * **rustc's incremental query system and Salsa** recompute only the queries
   whose recorded inputs changed (red-green marking). Option 3's full form is
   that idea applied to the bounds walks. It is as sound as its records of

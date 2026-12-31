@@ -1,13 +1,13 @@
 // crates/nikaia-compiler/src/check_claims.nika
 //
 // **The refusals of claims the checker kept** (ADR-294, #125, C-7 rest,
-// C7-r1): an `assert` or a precondition not proved (`NK1300`, ADR-380 D1) and
-// an `assume` in `std` (`NK1295`, ADR-376 D3). Free functions over the claims
+// C7-r1): an `assert` or a precondition not proved (`NK1300`, ADR-contracts-v1 D29) and
+// an `assume` in `std` (`NK1295`, ADR-contracts-v1 D27). Free functions over the claims
 // and the findings so far; the Rust adapter adds what they return.
 
 use std::collections
 
-/// **A claim the compiler did not prove is refused** (`NK1300`, ADR-380 D1):
+/// **A claim the compiler did not prove is refused** (`NK1300`, ADR-contracts-v1 D29):
 /// an `assert` it checks when the program runs, and a precondition some call
 /// does not prove. Not proved is not false, and the message says so. The
 /// build's `unproved-claims = "warn"` lowers each to a warning and keeps its
@@ -88,7 +88,7 @@ pub fn check_function_shape_walks_in_std(facts: ref CheckFacts) -> Vec[CheckFind
 	return facts.public_shape_walks.clone()
 }
 
-/// **`std` assumes nothing** (ADR-376 D3): every `assume` of a file of
+/// **`std` assumes nothing** (ADR-contracts-v1 D27): every `assume` of a file of
 /// `std`'s Nikaia is refused (`NK1295`). The checker keeps each `assume` as a
 /// claim; only the caller that checks `std` knows the file is `std`'s.
 pub fn check_claims_assumes_in_std(claims: ref collections::BTreeMap[(i64, i64), FactClaim]) -> Vec[CheckFinding] {

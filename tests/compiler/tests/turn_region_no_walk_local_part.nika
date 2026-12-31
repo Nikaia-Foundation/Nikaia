@@ -3,7 +3,7 @@
 // constructor's own calls are, so the tree is still given back whole by the
 // turn's end. A name that may hold a part from outside the turn, that is used
 // twice, moved in a branch, or that a `return` or a failing call may leave
-// behind keeps its place and its drop. The thread's bytes in use (ADR-400 D2)
+// behind keeps its place and its drop. The thread's bytes in use (ADR-testing-v1 D12)
 // are the same after each loop as before it.
 use std::mem
 

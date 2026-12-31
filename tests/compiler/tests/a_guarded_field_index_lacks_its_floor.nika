@@ -1,4 +1,4 @@
-// #3313 (ADR-369 D4): `self.c[self.at]` under `while self.at < self.c.len()`
+// #3313 (ADR-contracts-v1 D21): `self.c[self.at]` under `while self.at < self.c.len()`
 // is held below the length by the guard; what the walk lacks is `0 <=
 // self.at`, since `jump` writes an element of a list no fact bounds. The
 // report names that floor, not a rule between the two fields; an index of

@@ -1,6 +1,6 @@
 /// A `std` function's `requires` over a list argument's length is proved by
-/// a guard before the call, as a user function's precondition is (ADR-269
-/// D5, ADR-platform-layer-v1 D1, #3010): `h` is a `mut` parameter the call
+/// a guard before the call, as a user function's precondition is (ADR-contracts-v1
+/// D4, ADR-platform-layer-v1 D1, #3010): `h` is a `mut` parameter the call
 /// may change, so its length is followed from the entry (ADR-prover-walk-v1
 /// D1), known after the guard and forgotten after the call. A copy made
 /// with `clone` is as long as what it copies. The refused form, without the

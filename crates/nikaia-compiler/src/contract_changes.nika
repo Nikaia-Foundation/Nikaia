@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/contract_changes.nika
 //
-// **A contract that changed in the breaking direction** (ADR-269 D19,
+// **A contract that changed in the breaking direction** (ADR-contracts-v1 D15,
 // `NK1208`), moved from the compiler's `prove` (ADR-294, #436 step 2): a
 // `pub` function of this package that asks more of its callers, or promises
 // them less, than the committed ledger says.
@@ -66,7 +66,7 @@ pub fn changed_contracts(
 			out.push_str(f"warning[NK1208]: `{key}` promises less than the committed ledger says.\n   = note: it ensured {conditions_said(old.ensures)}, and now ensures {conditions_said(new.ensures)}.\n   = note: a caller's proof that relied on what it ensured may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
 		}
 	}
-	// **A `pub` type's written rule** (ADR-369 D2, ADR-269 D19): one the
+	// **A `pub` type's written rule** (ADR-contracts-v1 D15, D19): one the
 	// old does not imply asks more of a consumer that builds a value of the
 	// type or writes a field of one; one that does not imply the old
 	// promises less to a consumer whose proof read it.

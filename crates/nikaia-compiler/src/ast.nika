@@ -95,7 +95,7 @@ impl Spanned[T] {
 /// Ein Nikaia-Programm ist eine Liste von Top-Level Items.
 pub struct Program {
 	pub items: Vec[Spanned[Item]],
-	/// **The `test` blocks a build leaves out** (ADR-269 D1): neither checked
+	/// **The `test` blocks a build leaves out** (ADR-testing-v1 D1): neither checked
 	/// nor emitted, read only by the walks, which give up each fact a test
 	/// could break (ADR-prover-loops-v1 D18), so a build proves what
 	/// `lower-std` and `nikaia test` prove.
@@ -170,8 +170,8 @@ pub enum Item {
 		/// ([ADR-284](../../../docs/specification/adr/adr-284.md) D14,
 		/// ADR-324 D6).
 		is_extern: bool,
-		/// **The type's rules** ([ADR-369](../../../docs/specification/adr/adr-369.md)
-		/// D1): each `assert(claim; message: …)` written after the fields, as
+		/// **The type's rules** ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)
+		/// D18): each `assert(claim; message: …)` written after the fields, as
 		/// the call it is written as.
 		rules: Vec[Spanned[Expr]],
 	},
@@ -271,7 +271,7 @@ pub enum Item {
 	},
 
 	/// `test "a blank line is counted" { … }`
-	/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1, Part III
+	/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1, Part III
 	/// 14.1): a test of the package it stands in. The name is kept as written,
 	/// escapes and all, as a string literal's text is. `modules` removes it
 	/// from every build but `nikaia test`'s, which turns it into a function.

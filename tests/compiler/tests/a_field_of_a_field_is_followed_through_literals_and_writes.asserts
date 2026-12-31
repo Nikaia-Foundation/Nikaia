@@ -22,4 +22,4 @@ asserts in tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika
     tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:35  where a value of it is built  proved
     tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:40  where a value of it is built  proved
     tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:55  where a value of it is built  proved
-  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika  not looked for  `Span2`: no rule over `hi` - a body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-369 D4), so nothing is found of it
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika  not looked for  `Span2`: no rule over `hi` - a body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-contracts-v1 D21), so nothing is found of it

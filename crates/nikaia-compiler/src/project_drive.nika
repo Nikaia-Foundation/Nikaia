@@ -233,7 +233,7 @@ impl Error for ProjectDriveRefusal {
 	}
 }
 
-/// **Whether this build is a test program's** (ADR-269 D22, ADR-403 D1):
+/// **Whether this build is a test program's** (ADR-testing-v1 D5, D14):
 /// the entry, `members[0]`, is one of the test programs of a package it
 /// depends on, as `nikaia test` builds it from its copy and names the test's
 /// file in `env::current_main` (`project_tests_tests_of`).

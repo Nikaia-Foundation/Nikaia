@@ -1,4 +1,4 @@
-// #3254 (ADR-269 D20): a function with a precondition is emitted once, with
+// #3254 (ADR-contracts-v1 D16): a function with a precondition is emitted once, with
 // no `__unchecked` twin and no checked entry, and every call calls that body.
 // The program's calls prove the precondition: a free function, a method on
 // another receiver and on `self`, a call in a lambda behind a guard, a copy

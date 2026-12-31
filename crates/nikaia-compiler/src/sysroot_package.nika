@@ -395,7 +395,7 @@ pub fn sysroot_package_assemble(
 	// **How `Ord`'s `compare` answers** (ADR-traits-order-v1 D1), as the
 	// prelude has it: a package file's `-> Ordering` names it bare.
 	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Ordering;\n")
-	// **How a false `assert` prints its operands** (ADR-269 D2): the lowering
+	// **How a false `assert` prints its operands** (ADR-contracts-v1 D1): the lowering
 	// writes `.shown()` on each, and a dependency's index (`lowered/<name>/`,
 	// #2020) has no `lib.rs` module around it that brings the traits.
 	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};\n")
@@ -451,7 +451,7 @@ comptime SYSROOT_PACKAGE_HANDED: ref Array[ref String] = [
 /// is `(name, its lowered files)`, the files as `sysroot_package_assemble`
 /// gives them. `null` for a package with no files, which has no index to
 /// add the modules to: the Rust host calls this, so the failure is in the
-/// result, not a precondition (#3254, ADR-269 D20).
+/// result, not a precondition (#3254, ADR-contracts-v1 D16).
 ///
 /// **A dependency lowered elsewhere** (`elsewhere`, each `(name, crate)`,
 /// ADR-toolchain-package-reach-v1 D1, D3) has no files here: the index names
@@ -496,7 +496,7 @@ pub fn sysroot_package_with_dependencies(
 /// `nikaia_run_tests` runs those whose name holds one of `filters` (all, with
 /// none), one line each and a summary, as `nikaia test --std` prints them; it
 /// answers whether every one passed. Its `more` are the lists of std's other
-/// packages, which this one does not depend on (`runtime`, ADR-403 D3), run
+/// packages, which this one does not depend on (`runtime`, ADR-testing-v1 D16), run
 /// with its own. `package` is as
 /// `sysroot_package_assemble` gives it, each dependency as
 /// `sysroot_package_with_dependencies` takes it. A package without tests, and
@@ -527,7 +527,7 @@ fn sysroot_package_tests(
 	text.push_str(f"pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, {run})> {{\n    let mut all: std::vec::Vec<(std::string::String, {run})> = std::vec::Vec::new();\n")
 	text.push_str(calls)
 	text.push_str("    all\n}\n")
-	text.push_str("\n/// **Runs the `test` blocks whose name holds one of `filters`** (#2082), all of\n/// them with none, and prints one line each and a summary; `list` prints\n/// only the names; `more` are std's other packages' lists (ADR-403 D3), run\n/// with this one. Whether every test run passed and one was run at all.\n")
+	text.push_str("\n/// **Runs the `test` blocks whose name holds one of `filters`** (#2082), all of\n/// them with none, and prints one line each and a summary; `list` prints\n/// only the names; `more` are std's other packages' lists (ADR-testing-v1 D16), run\n/// with this one. Whether every test run passed and one was run at all.\n")
 	text.push_str(f"pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::vec::Vec<(std::string::String, {run})>) -> bool {{\n")
 	text.push_str("    let wanted: std::vec::Vec<_> = nikaia_tests().into_iter().chain(more).filter(|(name, _)| filters.is_empty() || filters.iter().any(|f| name.contains(f.as_str()))).collect();\n")
 	text.push_str("    if list {\n        for (name, _) in &wanted {\n            println!(\"{name}\");\n        }\n        return !wanted.is_empty();\n    }\n")

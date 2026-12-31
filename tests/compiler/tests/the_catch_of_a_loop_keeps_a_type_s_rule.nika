@@ -1,5 +1,5 @@
 // **The rule of a type is asked in the `catch` at a loop's end too**
-// (ADR-369 D4, ADR-loop-failure-v2 D8): a value built there and a `return`
+// (ADR-contracts-v1 D21, ADR-loop-failure-v2 D8): a value built there and a `return`
 // out of a method that changed `self`. Neither was asked, and `read` read
 // past the list.
 enum Hiccup {

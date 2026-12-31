@@ -1309,11 +1309,11 @@ pub async fn write(
 }
 
 /// Where `nikaia test` puts a test's own directory, for [`scratch`]
-/// ([ADR-247](../../../docs/specification/adr/adr-247.md) D5).
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D10).
 pub const TEST_DIR_VAR: &str = "NIKAIA_TEST_DIR";
 
 /// **A fresh, empty directory, as a [`Root`]**
-/// ([ADR-247](../../../docs/specification/adr/adr-247.md) D5): what a test
+/// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D10): what a test
 /// hands a function that writes, so that what it writes is checked to stay
 /// inside a place of the test's own (ADR-108 D3).
 ///

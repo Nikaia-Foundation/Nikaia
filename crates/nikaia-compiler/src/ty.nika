@@ -2318,10 +2318,10 @@ pub struct FnContract {
 	/// **What a caller has to establish**: the function's preconditions, each
 	/// an `assert` of its body carried back to the entry, in the language's
 	/// syntax over the parameters
-	/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D18).
+	/// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D14).
 	pub requires: Vec[String],
 	/// **What a caller may rely on afterwards**: its postconditions, over the
-	/// parameters and `result` (ADR-269 D17, D18).
+	/// parameters and `result` (ADR-contracts-v1 D13, D14).
 	pub ensures: Vec[String],
 	/// **What holds of each element of the sequence it hands back**
 	/// ([ADR-375](../../../docs/specification/adr/adr-375.md) D5): as
@@ -2341,7 +2341,7 @@ pub struct FnContract {
 	/// ADR-331 D6, `attributes = [...]`), as a field's are.
 	pub attributes: Vec[String],
 	/// For each entry of `requires` and then of `ensures`, the `assert` it was
-	/// computed from, as written (ADR-269 D18).
+	/// computed from, as written (ADR-contracts-v1 D14).
 	pub from: Vec[String],
 	/// **Whether a described Rust crate's description holds it** (ADR-327
 	/// D8, #1541): a `Vec` or `String` it owns crosses as it is, so the
@@ -2465,11 +2465,11 @@ pub struct TypeContract {
 	pub mark: String,
 	/// The type's own attributes' values, as a field's are (ADR-331 D6, D8).
 	pub attributes: Vec[String],
-	/// **The type's written rules** ([ADR-369](../../../docs/specification/adr/adr-369.md)
-	/// D1, D2), each `assert(claim; message: …)` as written, for a `pub`
-	/// struct: part of its contract (ADR-269 D18), which a consumer checks
+	/// **The type's written rules** ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)
+	/// D18, D19), each `assert(claim; message: …)` as written, for a `pub`
+	/// struct: part of its contract (ADR-contracts-v1 D14), which a consumer checks
 	/// where it builds a value of the type or writes a `pub` field of one.
-	/// A found rule is never here (ADR-369 D4).
+	/// A found rule is never here (ADR-contracts-v1 D21).
 	pub rules: Vec[String],
 	/// **The arithmetic a library type has** (Part III 13.5 `operators`,
 	/// #2122): `"*"` with any operand, `"* u32"` with a `u32` after it, `"u32

@@ -1,10 +1,10 @@
 // A `let mut` of a call's result of a struct of the program is read
-// through its fields (ADR-prover-walk-v1 D3, D15; ADR-369 D3, #3651): the
+// through its fields (ADR-prover-walk-v1 D3, D15; ADR-contracts-v1 D20, #3651): the
 // type's rule, given after the `let` and after each call that changes the
 // value, is a fact over `grown.mask` and `grown.items`, so `self.mask =
 // grown.mask` keeps `self`'s rule - after a call, after a loop that changes
-// `grown` only through the type's own methods (ADR-369 D7), and for a
-// generic struct (ADR-369 D6). A write of `grown.mask` in a method of `G`
+// `grown` only through the type's own methods (ADR-contracts-v1 D24), and for a
+// generic struct (ADR-contracts-v1 D23). A write of `grown.mask` in a method of `G`
 // or `H` is a write of their own field, never of `T`'s, so `T`'s `mask`
 // is still looked for (#3684).
 struct T {

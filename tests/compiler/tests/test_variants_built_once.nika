@@ -1,5 +1,5 @@
 // #1759: once, after `nikaia test` had rebuilt both builds of a package
-// (its `test` blocks and its program, ADR-269 D12), the next run rebuilt one
+// (its `test` blocks and its program, ADR-testing-v1 D3), the next run rebuilt one
 // of them again. The probe that shows it: an input of the first build (the
 // package's `.nika`, or a `std` source of a shared checkout) touched while
 // the second one builds; Cargo dates freshness by mtime, so the first build

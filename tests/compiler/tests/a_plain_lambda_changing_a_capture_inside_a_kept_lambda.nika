@@ -1,5 +1,5 @@
 // A plain lambda that changes what it captures, handed to a pausing function
-// or method inside a kept lambda, runs in both settings (ADR-269 D22, #2937):
+// or method inside a kept lambda, runs in both settings (ADR-testing-v1 D5, #2937):
 // where tasks run on threads, its closure reaches each changed capture through
 // a pointer that names no lifetime, and clones what it only reads.
 struct R { k: i64 }

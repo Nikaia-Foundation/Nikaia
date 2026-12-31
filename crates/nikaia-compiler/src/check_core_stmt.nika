@@ -1191,7 +1191,7 @@ fn check_core_stmt_counted(
 
 /// An element taken from a list, `xs[i]`, a field of one, or a `??`'s value
 /// (`xs.first() ?? return 0`): a value of a type of fields read through them
-/// as a call's result is (ADR-369 D3, #3063).
+/// as a call's result is (ADR-contracts-v1 D20, #3063).
 fn check_core_stmt_an_element(value: ref Expr) -> bool sync {
 	return match value {
 		Expr::Index { .. } => true,

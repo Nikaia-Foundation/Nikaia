@@ -1,4 +1,4 @@
-// ADR-269 D17 (#776), ADR-never-v1 D10: a function whose body ends in a
+// ADR-contracts-v1 D13 (#776), ADR-never-v1 D10: a function whose body ends in a
 // `while true` no `break` leaves never reaches its end, so the end does not
 // strike its postcondition: `assert(i >= 0)` before its only `return` is what
 // `first_at_least` ensures, and `assert(at >= 0)` at the call is proved by it.

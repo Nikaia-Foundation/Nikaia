@@ -1,4 +1,4 @@
-// #3273 (ADR-380 D2, ADR-269 D20): at `unproved-claims = "warn"` a
+// #3273 (ADR-contracts-v1 D16, D30): at `unproved-claims = "warn"` a
 // precondition over an argument that is itself a call is checked when the
 // program runs, over the parameter the argument is bound to; the check
 // never names the prover's own `result@N` in the Rust it builds. `abc`

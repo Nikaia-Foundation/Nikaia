@@ -1,5 +1,5 @@
 // An element taken from a list by index, or by `first`, `last` or `get` whose
-// `??` leaves, holds its type's rules where it is read (ADR-369 D3, #3063).
+// `??` leaves, holds its type's rules where it is read (ADR-contracts-v1 D20, #3063).
 
 struct Slot {
 	len: i64,

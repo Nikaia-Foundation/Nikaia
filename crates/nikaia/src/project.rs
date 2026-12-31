@@ -244,11 +244,11 @@ impl Settings {
     /// program means depends on it, so a single build may say it, as it may
     /// say `--target`.
     /// **The command line's `--refuted-claims` over the manifest's**
-    /// ([ADR-269](../../docs/specification/adr/adr-269.md) D8): a single build
+    /// ([ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D7): a single build
     /// may let through a claim a newer prover refutes, as it may name another
     /// target.
     /// **The command line's `--unproved-claims` over the manifest's**
-    /// ([ADR-380](../../docs/specification/adr/adr-380.md) D2), the same way.
+    /// ([ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D30), the same way.
     pub fn refutations(&mut self, refuted: Option<&str>, unproved: Option<&str>) -> Result<()> {
         (self.words.refuted_claims, self.words.unproved_claims) =
             project_settings::project_settings_refutations(&self.words, refuted, unproved)
@@ -831,7 +831,7 @@ pub fn packages_of_file(input: &Path, tests: bool) -> Result<Vec<modules::Depend
     // Not announced: `Manifest::find` already read this manifest for the
     // settings, and a note said twice is noise.
     match is_program_test(input, &layout) {
-        // **A test program depends on the package** (ADR-269 D22, #972),
+        // **A test program depends on the package** (ADR-testing-v1 D5, #972),
         // under the manifest `nikaia test` builds it with.
         true => packages_of_view(
             &project_tests::project_tests_program_manifest(&layout.root, manifest.file()),
@@ -894,7 +894,7 @@ impl project_check::ProjectCheckProjectHost for CheckProject<'_> {
 }
 
 /// **Whether `input` is a test program** of the project `layout` found,
-/// `tests/NAME.nika` (ADR-269 D22, #972): a program of its own, not a file
+/// `tests/NAME.nika` (ADR-testing-v1 D5, #972): a program of its own, not a file
 /// of a package `tests/` (`project_tests_is_program`).
 fn is_program_test(input: &Path, layout: &Layout) -> bool {
     layout.in_project && project_tests::project_tests_is_program(input, &layout.root)
@@ -1261,7 +1261,7 @@ pub fn lower_explaining(
 /// read) is one on `input`, with no code, at its first byte. `alone` reads
 /// `input` as a file of no project, whatever directory it names: an editor's
 /// document with no `file://` path (#1365). `tests` reads the program as
-/// `nikaia test` builds it, so its `test` blocks are checked too (ADR-269 D1;
+/// `nikaia test` builds it, so its `test` blocks are checked too (ADR-testing-v1 D1;
 /// `nikaia fix`, #1974).
 pub fn diagnose(
     input: &Path,
@@ -1443,7 +1443,7 @@ fn with_lower_host<R>(
     // It also names the unit relative to its root: an absolute path is D7's
     // first failure direction, a key that moves with the checkout.
     let layout = crate::manifest::layout_of(input);
-    // **A test program is read as `nikaia test` builds it** (ADR-269 D22,
+    // **A test program is read as `nikaia test` builds it** (ADR-testing-v1 D5,
     // #972): alone, with the package as its dependency, in no project.
     let program_test = !alone && is_program_test(input, &layout);
     let layout = match program_test || alone {
@@ -1538,7 +1538,7 @@ struct LowerHost<'a> {
     packages: &'a [modules::Dependency],
     unit: String,
     layout: &'a Layout,
-    /// Whether the input is a test program (ADR-269 D22, #972).
+    /// Whether the input is a test program (ADR-testing-v1 D5, #972).
     program_test: bool,
     /// The files an editor has open, read as it holds them (#1347): empty
     /// for every build but `nikaia lsp`'s.
@@ -1738,8 +1738,8 @@ impl PendingRecord {
 /// dependencies' promises and whether the facts are the emitter's.
 struct Checking {
     modules: BTreeSet<String>,
-    /// The packages whose own `tests/` the input is a program of (ADR-403
-    /// D1): their non-`pub` names are reachable from it.
+    /// The packages whose own `tests/` the input is a program of (ADR-testing-v1
+    /// D14): their non-`pub` names are reachable from it.
     tested: BTreeSet<String>,
     newly: check::Newly,
     promised: Ledger,
@@ -3120,7 +3120,7 @@ pub struct Around<'a> {
     /// about a function it cannot see the body of. Each file owns the interner
     /// its symbols resolve in, so the AST travels rather than the items.
     pub beside: &'a [&'a crate::parser::Parsed],
-    /// **The packages whose own `tests/` this program is in** (ADR-403 D1):
+    /// **The packages whose own `tests/` this program is in** (ADR-testing-v1 D14):
     /// a name of theirs that is not `pub` is reachable from it.
     pub tested: &'a BTreeSet<String>,
     /// **What the program's own units read alike, made once for all of
@@ -3225,7 +3225,7 @@ struct CheckHost<'a> {
     newly: &'a check::Newly,
     reads: &'a assets::Reads,
     foreign: &'a Foreign,
-    /// The packages whose own `tests/` the unit is a program of (ADR-403 D1).
+    /// The packages whose own `tests/` the unit is a program of (ADR-testing-v1 D14).
     tested: &'a BTreeSet<String>,
     /// The package's facts made once for its own units (#2685, #3110).
     package_facts: Option<&'a check::PackageFacts<'a>>,
@@ -3510,7 +3510,7 @@ pub struct Explain {
     /// [ADR-304](../../docs/specification/adr/adr-304.md) D9's report: what a
     /// `T::fields` loop was unrolled to, for the types actually used.
     pub comptime: bool,
-    /// [ADR-269](../../docs/specification/adr/adr-269.md) D7's report: every
+    /// [ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D6's report: every
     /// `assert`, and whether it was proved, refuted or left to run time.
     pub asserts: bool,
     /// #389's report: every index and operation whose check the optimizations
@@ -4009,7 +4009,7 @@ pub struct Project {
     /// copy in the cache, and a message the language below raised about it is
     /// said against the file the author wrote, not the copy's path.
     pub written: Option<PathBuf>,
-    /// **Which of `nikaia test`'s builds this is** (ADR-269 D12): the test
+    /// **Which of `nikaia test`'s builds this is** (ADR-testing-v1 D3): the test
     /// build and the program, each at each setting asked for. They differ in
     /// what is lowered and in the switches, so in one place each would make
     /// the others stale and Cargo would build all of them again every run;
@@ -4524,7 +4524,7 @@ impl Project {
                     // against an empty set and the translation of somebody
                     // else's error would be a refusal of a program that is
                     // fine. **The program the build lowered**, test build
-                    // included (ADR-269 D1): a test build's entry has its
+                    // included (ADR-testing-v1 D1): a test build's entry has its
                     // dispatcher, and a map rebuilt from the other program
                     // places a warning in the wrong file.
                     let mut program = match self.settings.words.tests {
@@ -4660,7 +4660,7 @@ pub fn output_tests(root: &Path) -> Result<Vec<OutputTest>> {
 }
 
 /// **A directory of a test's own, removed when it goes**
-/// ([ADR-247](../../docs/specification/adr/adr-247.md) D1), or **kept for
+/// ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D6), or **kept for
 /// the next run** where it holds the lock of a place in the user cache
 /// ([`Sandbox::kept`]).
 struct Sandbox(PathBuf, Option<std::fs::File>);
@@ -4780,7 +4780,7 @@ impl Drop for Sandbox {
 
 /// Run a built program with its arguments and its standard input, in `dir`,
 /// with `own` as the directory `fs::scratch` makes its directories in
-/// ([ADR-247](../../docs/specification/adr/adr-247.md) D5), and `main` as the
+/// ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D10), and `main` as the
 /// file it stands in as (`env::current_main`, ADR-program-path-1 D3).
 fn outcome_of(
     binary: &Path,
@@ -4823,11 +4823,11 @@ pub struct Suite<'a> {
     /// The program, beside each setting, where there are output tests.
     pub programs: &'a [(String, PathBuf)],
     pub root: &'a Path,
-    /// The test programs, `tests/NAME.nika` (ADR-269 D22).
+    /// The test programs, `tests/NAME.nika` (ADR-testing-v1 D5).
     pub programs_of_their_own: &'a [ProgramTest],
     /// The `user-pool` settings each runs at: `1`, `default` (ADR-threads-v3 D2).
     pub settings: &'a [String],
-    /// `--bless` ([ADR-247](../../docs/specification/adr/adr-247.md) D3).
+    /// `--bless` ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D8).
     pub bless: bool,
     /// `--bless-stderr`: a missing `NAME.stderr` is made too.
     pub bless_stderr: bool,
@@ -4850,8 +4850,8 @@ impl Suite<'_> {
 }
 
 /// **Run each test in a process and a directory of its own, and say how each
-/// went** ([ADR-269](../../docs/specification/adr/adr-269.md) D1, D12, D13;
-/// [ADR-247](../../docs/specification/adr/adr-247.md)): the loop over the
+/// went** ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D1, D3, D4;
+/// [ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md)): the loop over the
 /// tests and settings is `project_tests_run` (`tools/project_tests.nika`),
 /// the runs stay here behind [`TestsHost`]. A failing test does not stop the
 /// others; the failures are reported by `project_tests_report_failures`.
@@ -5764,7 +5764,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             changed.words =
                 project_settings::project_settings_of_a_dependency(&changed.words, &member.name);
             // **A package's own test program reaches its private names**
-            // ([ADR-403](../../docs/specification/adr/adr-403.md) D4): the
+            // ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D17): the
             // package is lowered for it with every item `pub`, under a key of
             // its own, and linked by that program alone.
             changed.build.every_item_public =
@@ -6034,7 +6034,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .into_iter()
             .map(|(name, value)| (name, value.to_string_lossy().to_text()))
             .collect();
-        // **The package whose own test program this is** (ADR-403 D1, D4):
+        // **The package whose own test program this is** (ADR-testing-v1 D14, D17):
         // the wrapper lowers it with every item `pub`, as `lower_member` does,
         // and lets the program reach its private names.
         let entry = self.project.entry();
@@ -6538,7 +6538,7 @@ fn wrapper_lower(
         {
             dependency = !program;
             // **Every item `pub`** where the program built is one of the
-            // package's own tests (ADR-403 D4) or holds a copy of its code,
+            // package's own tests (ADR-testing-v1 D17) or holds a copy of its code,
             // as `lower_member` decides it.
             settings.build.every_item_public = !program
                 && (project_tests::project_tests_tests_of(root, source)

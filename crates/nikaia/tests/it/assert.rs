@@ -1,8 +1,8 @@
-//! **`assert`, a claim** ([ADR-269](../../../docs/specification/adr/adr-269.md)
-//! D2, D3): a prelude function the compiler knows, whose condition changes
+//! **`assert`, a claim** ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md)
+//! D1, D2): a prelude function the compiler knows, whose condition changes
 //! nothing. Outside a test it is proved while the program is built where it
 //! can be, and checked when it runs where it cannot
-//! ([ADR-269](../../../docs/specification/adr/adr-269.md) D4); a program runs
+//! ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D3); a program runs
 //! here at both settings of `user-pool`.
 
 use crate::common;
@@ -63,7 +63,7 @@ fn run_with(purpose: &str, source: &str, parallel: &str, flags: &[&str]) -> Outp
 
 /// Runs at both settings and hands back what the program printed to each
 /// stream, having checked it is the same at both. Built at
-/// `unproved-claims = "warn"` (ADR-380 D2), where a claim not proved is
+/// `unproved-claims = "warn"` (ADR-contracts-v1 D30), where a claim not proved is
 /// checked when the program runs, which is what these tests watch.
 fn outcome(purpose: &str, source: &str) -> (bool, String, String) {
     let found: Vec<_> = findings(source)
@@ -74,7 +74,7 @@ fn outcome(purpose: &str, source: &str) -> (bool, String, String) {
     outcome_with(purpose, source, &["--unproved-claims", "warn"])
 }
 
-/// **A program with a claim the compiler shows false** (ADR-269 D8): refused
+/// **A program with a claim the compiler shows false** (ADR-contracts-v1 D7): refused
 /// as it is, and built with `--refuted-claims warn`, the bypass, so that the
 /// check where the claim is reached can be seen to fail.
 fn outcome_refuted(purpose: &str, source: &str) -> (bool, String, String) {
@@ -124,7 +124,7 @@ fn refused(source: &str, code: &str) -> Vec<String> {
 }
 
 /// **Claims the prover holds change nothing**
-/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D4): the program
+/// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D3): the program
 /// runs to its end, at both settings, and no check was written for any of
 /// them.
 #[test]
@@ -148,10 +148,10 @@ fn claims_the_compiler_proves_let_the_program_run() {
     assert_eq!(stdout, "all held 0\n");
 }
 
-/// **A false claim the prover cannot hold stops the program** (ADR-269 D4,
-/// D2): at both settings, naming its line, its message, the claim as written
+/// **A false claim the prover cannot hold stops the program** (ADR-contracts-v1
+/// D1, D3): at both settings, naming its line, its message, the claim as written
 /// and its operand's value. After a loop the claim is not carried back to the
-/// entry (ADR-269 D16), so it is checked where it stands.
+/// entry (ADR-contracts-v1 D12), so it is checked where it stands.
 #[test]
 fn a_false_claim_stops_the_program_when_it_runs() {
     let (ok, stdout, stderr) = outcome(
@@ -181,7 +181,7 @@ fn a_false_claim_stops_the_program_when_it_runs() {
 }
 
 /// **A claim carried back to the entry fails at the call that breaks it**
-/// (ADR-269 D15, D20, D21), with the `assert`'s message, the condition at the
+/// (ADR-contracts-v1 D11, D16, D17), with the `assert`'s message, the condition at the
 /// entry, the `assert` it came from and the parameter's value. The compiler
 /// shows the call false, so the program is refused (D8) and built here with
 /// the bypass.
@@ -212,7 +212,7 @@ fn a_computed_precondition_fails_at_the_call() {
 }
 
 /// **A call that does not prove a precondition checks it, and its failure
-/// names the call** (ADR-269 D5): the caller broke the contract. `report`
+/// names the call** (ADR-contracts-v1 D4): the caller broke the contract. `report`
 /// cannot show `total > 0` either, so the claim is carried back to its entry
 /// (D15) and the call that fails is `main`'s, which passed the `0` - shown
 /// false while it is built (D8), so built here with the bypass.
@@ -326,7 +326,7 @@ fn a_program_may_declare_its_own_assert() {
     assert_eq!(stdout, "mine: false\n");
 }
 
-/// **`--asserts` names every claim and how it is held** (ADR-269 D7): proved,
+/// **`--asserts` names every claim and how it is held** (ADR-contracts-v1 D6): proved,
 /// a precondition and the calls that check it (D5), or checked at run time
 /// with the reason - and how many of each. `twice > 2` reads `half(4)`, which
 /// the build runs for it (ADR-359 D11): 2.
@@ -520,8 +520,8 @@ fn the_owners_program_with_a_parameter_is_proved_through_the_bodies() {
     assert!(!report.contains('\u{1b}'), "no colour: {report:?}");
 }
 
-/// **`main`'s precondition carried back from a callee has a row** (ADR-269
-/// D15, ADR-cli-v1 D3): without `assert(a > 0)`, `positive`'s claim becomes
+/// **`main`'s precondition carried back from a callee has a row** (ADR-contracts-v1
+/// D11, ADR-cli-v1 D3): without `assert(a > 0)`, `positive`'s claim becomes
 /// `10 + a > 0` at `main`'s entry, checked where the words arrive.
 #[test]
 fn a_precondition_of_main_carried_back_from_a_callee_is_listed() {

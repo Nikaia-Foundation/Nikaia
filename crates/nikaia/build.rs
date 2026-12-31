@@ -109,7 +109,7 @@ fn runtime_dependencies() {
 /// SHA256 over everything that decides what the compiler emits but the
 /// lowered set (`crate::compiler_identity` adds its `LOWERED_DIGEST`): its own
 /// sources and the orchestrator's, the prover's logic layer - whether a claim is proved decides
-/// whether its check is emitted (ADR-269 D4, ADR-270) - the hand Rust and
+/// whether its check is emitted (ADR-contracts-v1 D3, ADR-270) - the hand Rust and
 /// `.contracts` beside the compiler's half written in Nikaia, and the `std`
 /// ledger `contracts::STD` bakes in with `include_str!`. Only what the binary
 /// holds: the compiler's `.nika` are not in it, their lowered `.rs` are, and

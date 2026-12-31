@@ -1,4 +1,4 @@
-// ADR-369 D4 (#2777): another file of the package that hands a field of
+// ADR-contracts-v1 D21 (#2777): another file of the package that hands a field of
 // the same name on through a local an `if` binds (`let had = if up {
 // self.upper[v].clone() } else { self.lower[v].clone() }`), both branches
 // of one other type, or a method of a type it knows (`let seen =

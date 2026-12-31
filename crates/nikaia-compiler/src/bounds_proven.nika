@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "107.1"
+pub comptime WALK_VERSION: ref String = "107.2"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -127,7 +127,7 @@ pub fn bounds_walk_record_read(book_written: bool) -> bool {
 /// operators (by the byte their operator starts at), the values asked
 /// `nonnegative` proved `>= 0` (ADR-285 D32), the negations that stay inside
 /// their type (ADR-prover-stated-facts-v1 D5), the method calls whose callee's precondition holds
-/// (ADR-269 D20) with the callee's ledger key, and the derived preconditions
+/// (ADR-contracts-v1 D16) with the callee's ledger key, and the derived preconditions
 /// for `--bounds` (ADR-prover-found-facts-v1 D14).
 pub struct BoundsAllProven {
 	pub indices: collections::BTreeSet[i64],
@@ -152,8 +152,8 @@ pub struct BoundsAllProven {
 	pub refused: Vec[String],
 	/// What `--bounds-trace` shows (#1495), each goal's rows once.
 	pub trace: Vec[String],
-	/// **The rules the walk looked for**, found or not, with why (ADR-369
-	/// D5, `rules_report`), where `--asserts` asked for them; empty else.
+	/// **The rules the walk looked for**, found or not, with why (ADR-contracts-v1
+	/// D22, `rules_report`), where `--asserts` asked for them; empty else.
 	pub rules: Vec[String],
 	/// **What each index proved only by opening `pub` fields rests on**
 	/// (ADR-prover-found-facts-v1 D3 as amended on 2026-12-17, #4009): of
@@ -262,7 +262,7 @@ pub fn bounds_proven(
 	passes: fn(mut CheckProving) sync,
 	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> (collections::BTreeSet[i64], collections::BTreeMap[i64, u64]) sync,
 ) -> BoundsAllProven {
-	// **A trial where a type has no rules in the book** (ADR-369 D4 as
+	// **A trial where a type has no rules in the book** (ADR-contracts-v1 D21 as
 	// amended on 2026-12-16): a search from every candidate asks what a
 	// search from the rules it keeps never asks again, so it is taken back
 	// and the walk is done once more from those rules, which then asks what
@@ -418,7 +418,7 @@ fn bp_proven_run(
 		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
 	}
 	// **The opened walk's rules, kept in the book under a phase of its
-	// own** (ADR-369 D4, ADR-prover-found-facts-v1 D3 as amended on
+	// own** (ADR-contracts-v1 D21, ADR-prover-found-facts-v1 D3 as amended on
 	// 2026-12-20, #4221), apart from the first walk's.
 	if opened {
 		context.around.rule_phase = "opened-found"
@@ -626,7 +626,7 @@ fn bp_proven_run(
 	out.gates = derived_gates(context.around.derived)
 	out.across = derived_across(context.around)
 	out.refused = derived_refused(context.around)
-	// **Each type's rules, found or not, and why** (ADR-369 D5): only where
+	// **Each type's rules, found or not, and why** (ADR-contracts-v1 D22): only where
 	// `--asserts` asks, since it walks each type's methods once more.
 	if rules_asked {
 		out.rules = rules_report(context, program, words, ask, passes)
@@ -1102,7 +1102,7 @@ pub fn bounds_found(
 }
 
 /// **The rules the book holds, and what a trial's searches kept beside
-/// them** (ADR-369 D4 as amended on 2026-12-16): `seen` as
+/// them** (ADR-contracts-v1 D21 as amended on 2026-12-16): `seen` as
 /// `rules_seen_parts` writes it, by place and rules in pairs.
 fn bp_seeds_with(
 	seeds: ref collections::BTreeMap[String, String],
@@ -1120,7 +1120,7 @@ fn bp_seeds_with(
 }
 
 /// `keep`'s `how` that writes the rules each type's searches kept
-/// (ADR-369 D4 as amended on 2026-12-16), that marks what the book has
+/// (ADR-contracts-v1 D21 as amended on 2026-12-16), that marks what the book has
 /// marked before a trial, and that takes the trial back to it.
 comptime BP_RULES_KEEP: i64 = 9
 comptime BP_RULES_MARK: i64 = 10

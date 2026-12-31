@@ -1,5 +1,5 @@
 // Known defect: A package's own test cannot call an entry of its private grammar that takes types: NK1110 (#5161)
-// ADR-403 D1, D2: a program in a package's own `tests/` reaches what the
+// ADR-testing-v1 D14, D15: a program in a package's own `tests/` reaches what the
 // package keeps private, also where the call makes a copy for its types: an
 // entry that takes types of a private grammar, a private function that hands
 // its type to one, a private function that walks a type's shape, and one with

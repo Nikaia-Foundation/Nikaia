@@ -1,6 +1,6 @@
 // `update` moves the value, it does not copy it, and `access` reads a large
 // value in place (`lock.rs`, `Local`; ADR-281 D1, D2): neither requests
-// memory, which `mem::allocations()` counts (ADR-400 D1). The list has room
+// memory, which `mem::allocations()` counts (ADR-testing-v1 D11). The list has room
 // to spare, so the append does not grow it: what is asked is whether `update`
 // copies, not whether a list grows. The controls copy: `get` hands out a copy
 // of the list, and an append to a list without room grows its buffer. Each

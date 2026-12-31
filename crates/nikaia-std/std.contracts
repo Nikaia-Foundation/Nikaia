@@ -550,7 +550,7 @@ throws = ["io::IoError"]
 provenance = "untrusted"
 signature = "(path: ref fs::Path, root: ref fs::Root) -> Vec[fs::Path]"
 
-# **A test's own directory, as a root** (ADR-247 D5). `sync`: making one
+# **A test's own directory, as a root** (ADR-testing-v1 D10). `sync`: making one
 # directory is one system call, the same size of blocking as `cli::args`'s read.
 # A fresh, empty directory, as an `fs::Root::Dir`.
 #
@@ -607,7 +607,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root, data: ?; append: bool = fa
 # A false claim stops the program, as `panic` does, and says the claim as it
 # was written and the value of each operand of its comparison. The condition
 # may not pause, fail, touch anything or change a value, so that the compiler
-# can later prove it and leave the check out (ADR-269).
+# can later prove it and leave the check out (ADR-contracts-v1).
 [fn."assert"]
 pub = true
 panics = false
@@ -619,7 +619,7 @@ signature = "(cond: bool; message: ref String = \"\")"
 # program rather than proved: written only inside `unsafe`, a fact from where
 # it stands. Checked as an `assert` is in a build that removes no checks, and
 # not checked at all in one that does, where a false claim is undefined
-# behaviour (ADR-376).
+# behaviour (ADR-contracts-v1).
 [fn."assume"]
 pub = true
 panics = true
@@ -2022,7 +2022,7 @@ signature = "(self) -> String"
 # checked where the call runs under `unproved-claims = "warn"` (Part I 2.2).
 # An integer is no `scalar` by `as`, but for a `u8`, which always is one.
 #
-# **Written here and not inferred** (ADR-269 D5): the function is Rust's
+# **Written here and not inferred** (ADR-contracts-v1 D4): the function is Rust's
 # (`num::scalar_from`), since the one Nikaia way from an integer to a `scalar`
 # is this function, and its body states the same three conditions.
 [fn."scalar::from"]
@@ -3058,11 +3058,11 @@ provenance = "untrusted"
 touches = ["args read"]
 signature = "() -> Vec[Bytes]"
 
-# ## The calling thread's memory (ADR-400)
+# ## The calling thread's memory (ADR-testing-v1)
 #
 # **`mem::allocations()` is how many times the calling thread has requested
 # memory since it started; `mem::usage()` is the bytes it holds now, what it
-# allocated less what it freed** (ADR-400 D1, D2). A free counts on the thread
+# allocated less what it freed** (ADR-testing-v1 D11, D12). A free counts on the thread
 # that frees, so `usage` may be negative. Both read a per-thread counter of the
 # program's allocator; neither hands out an address (D3). No `touches` line: an
 # absent one means *touches everything* (Part III 13.5), so a read keeps its
@@ -6319,7 +6319,7 @@ sync = true
 touches = []
 signature = "(self: ref String, suffix: ?) -> bool"
 
-# **Found by the first test to claim something about a page** (ADR-247): an
+# **Found by the first test to claim something about a page** (ADR-testing-v1): an
 # `assert` may only call what the ledger says changes nothing, and without this
 # entry `page.contains("…")` was a method nothing describes.
 # Whether this appears anywhere in the text.

@@ -6,7 +6,7 @@
 // programs of one setting are lowered by one wrapper process, each as a module
 // of one crate, and built by one `rustc`; a dispatcher `main` runs the program
 // its first argument names. Each test still runs in a process of its own
-// (ADR-269 D1, D22); only the build is shared.
+// (ADR-testing-v1 D1, D5); only the build is shared.
 //
 // **The batch only speeds a test up, it never decides one**: a program the
 // batch leaves out (it does not lower alone, it has a `.bounds` or `.asserts`

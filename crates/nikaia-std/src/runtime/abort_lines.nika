@@ -10,7 +10,7 @@
 /// and the hook then lets Rust's own message speak.
 pub fn lookup[T](table: ref Vec[T], generated: int, line: fn(ref T) -> int sync) -> int? sync {
 	// The emitter writes a table sorted by its generated lines; `std`
-	// assumes nothing (ADR-376, NK1295), so the order is looked at, and a
+	// assumes nothing (ADR-contracts-v1, NK1295), so the order is looked at, and a
 	// table out of order answers nothing rather than a wrong line.
 	if !table.is_sorted_by_key(line) {
 		return null

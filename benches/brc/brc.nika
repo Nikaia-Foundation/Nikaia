@@ -459,7 +459,7 @@ fn table_builds(repo: String) -> Vec[Build] {
 	let mut b = nika("fast-v3", fast)
 	b.cpu = "x86-64-v3"
 	out.push(b)
-	// `fast.nika` with `unsafe { assume(…) }` (ADR-376): its assumes
+	// `fast.nika` with `unsafe { assume(…) }` (ADR-contracts-v1): its assumes
 	// believed.
 	out.push(nika("fast-unsafe", unsafe_src))
 	b = nika("fast-unsafe-v3", unsafe_src)

@@ -18,7 +18,7 @@ use nikaia::{diagnostics, interpreter, parser, refuse};
 use nikaia_compiler::cli_commands::{self, CliCommandsRefusal};
 use nikaia_compiler::project_tests;
 
-/// **The compiler counts its heap like every program** (ADR-400 D1, #2338):
+/// **The compiler counts its heap like every program** (ADR-testing-v1 D11, #2338):
 /// the line `emit_program.nika`'s `EMIT_PROGRAM_COUNTING_HEAP` writes into an
 /// emitted program, so `mem::allocations()` counts in the test blocks
 /// `nikaia test --std` runs in this process. Host Rust: the binary's root.
@@ -84,7 +84,7 @@ pub struct Cli {
     pub cpu: Option<String>,
 
     /// What a claim the compiler shows false with values is
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D8): `error`,
+    /// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D7): `error`,
     /// the default, refuses the program; `warn` builds it and checks the
     /// claim where it is reached.
     ///
@@ -94,7 +94,7 @@ pub struct Cli {
     pub refuted_claims: Option<String>,
 
     /// What a claim the compiler did not prove is
-    /// ([ADR-380](../../../docs/specification/adr/adr-380.md) D2): `error`,
+    /// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D30): `error`,
     /// the default, refuses the program (`NK1300`); `warn` builds it and
     /// checks the claim where it is reached.
     ///
@@ -222,7 +222,7 @@ pub struct Cli {
     /// Print every `assert`, and for each what became of it: proved while the
     /// program was built, a precondition its callers prove, checked by a test
     /// when it runs, or refused
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D7).
+    /// ([ADR-contracts-v1](../../../docs/specification/adr/adr-contracts-v1.md) D6).
     ///
     /// The report is here so that a reader can see what the prover did with
     /// each claim, and ask why one was not proved.
@@ -578,7 +578,7 @@ pub enum Command {
         args: Vec<String>,
     },
     /// Run the project's `test` blocks, each in a process of its own
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1, D12).
+    /// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D1, D3).
     ///
     /// The program is built once with its tests compiled in; each test then
     /// runs by itself, and a failing one does not stop the others.
@@ -593,7 +593,7 @@ pub enum Command {
         both_settings: bool,
         /// Write each output test's expectations from what the program did:
         /// `NAME.stdout`, and the files its `NAME.out/` names
-        /// ([ADR-247](../../../docs/specification/adr/adr-247.md) D3). Only a
+        /// ([ADR-testing-v1](../../../docs/specification/adr/adr-testing-v1.md) D8). Only a
         /// run that ended successfully, and at `--both-settings` only one whose
         /// two runs agree. Review the change in version control.
         #[arg(long)]
@@ -1067,7 +1067,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         } => {
             let filters: std::vec::Vec<std::string::String> =
                 filters.iter().map(|f| std::format!("{f}")).collect();
-            // Every std package's list (ADR-403 D3): `runtime` and
+            // Every std package's list (ADR-testing-v1 D16): `runtime` and
             // `parser_runtime` (#3931) are no dependency of the compiler's
             // package, so their lists are handed in, as this crate's own.
             let runtime = nikaia_std::runtime::nikaia_tests()
@@ -1262,8 +1262,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
     }
 }
 
-/// `nikaia test` ([ADR-269](../../docs/specification/adr/adr-269.md) D1, D12,
-/// D8): the test build and the program, each built once, then
+/// `nikaia test` ([ADR-testing-v1](../../docs/specification/adr/adr-testing-v1.md) D1, D3, [ADR-contracts-v1](../../docs/specification/adr/adr-contracts-v1.md) D7): the test build and the program, each built once, then
 /// every test run against them. The steps are `cli_commands_test`
 /// (`tools/cli_commands.nika`); the project and the tests read from it stay
 /// here, behind `TestHost`.

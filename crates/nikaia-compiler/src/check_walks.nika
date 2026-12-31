@@ -3,7 +3,7 @@
 // **What the checker asks of a block or an expression it walks again**, moved
 // from the compiler's checker (ADR-294, #125, #558, C-5f): the tasks of an
 // `async` group that meet on something (`NK2104`), the names a guard reads inside
-// a boxed part (ADR-246 D5), what a claim reaches (ADR-269 D3). Each walks with
+// a boxed part (ADR-246 D5), what a claim reaches (ADR-contracts-v1 D2). Each walks with
 // `check_visit.nika` and asks the host for the holes of a literal.
 
 use std::collections
@@ -2034,7 +2034,7 @@ impl CheckState {
 		self.facts.guards_inside_boxes.insert(id_of(body) as i64, copied)
 	}
 
-	/// **What an expression does that a read does not** (ADR-269 D3), each
+	/// **What an expression does that a read does not** (ADR-contracts-v1 D2), each
 	/// in a sentence: the methods its walk reached (`frame`, pushed before
 	/// it was walked) that are not pure, and its free calls and forms. Empty
 	/// for a pure one: an `assert` condition (`NK1194`), and the steps of a
@@ -2109,7 +2109,7 @@ impl CheckState {
 	}
 
 	/// **The free calls and the forms in a claim that are not a read**
-	/// (ADR-269 D3). Methods are the frame's; this is what the tree says.
+	/// (ADR-contracts-v1 D2). Methods are the frame's; this is what the tree says.
 	fn a_claim_reaches[H: CheckHost](
 		ref self,
 		world: ref CheckWorld,

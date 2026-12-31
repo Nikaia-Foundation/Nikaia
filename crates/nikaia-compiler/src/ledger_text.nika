@@ -457,7 +457,7 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.consumers.len() > 0 {
 		out.push_str(f"consumers = [{quoted_all(contract.consumers)}]\n")
 	}
-	// **The function's contract from its `assert`s** (ADR-269 D18): what a
+	// **The function's contract from its `assert`s** (ADR-contracts-v1 D14): what a
 	// caller establishes, what it may rely on, and the `assert` each came
 	// from.
 	out.push_str(claims_text("requires", contract.requires))
@@ -519,7 +519,7 @@ fn type_text(contract: ref TypeContract) -> String {
 			out.push_str(f"field_attributes = [{quoted_all(attributes)}]\n")
 		}
 	}
-	// **Its written rules** (ADR-369 D1, ADR-269 D18), as written: a private
+	// **Its written rules** (ADR-contracts-v1 D14, D18), as written: a private
 	// type's are the package's own.
 	if contract.public && contract.rules.len() > 0 {
 		let mut escaped: Vec[String] = []

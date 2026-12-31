@@ -6,7 +6,7 @@
 **Consolidates:** everything said about the boundary between a package's Nikaia code and Rust code, in one record:
 the record of October 3, 2026 on describing a Rust crate entire, as D1-D22 with the same numbers (archived; the archive's README maps it);
 [ADR-393](adr-393.md) D7, the splice of hand-written Rust into a rust-library, as D23 (moved; ADR-393 keeps a pointer);
-[ADR-403](adr-403.md) D3's amendment of November 18, 2026 (#2147: a std package's lowered code calls `pub(crate)` Rust beside it), made the general rule in D24-D28.
+[ADR-testing-v1](adr-testing-v1.md) D16's rule for std's own packages (#2147: a std package's lowered code calls `pub(crate)` Rust beside it), made the general rule in D24-D28.
 Corrected on the way: the paths of the moved compiler package (#1600) and of the sysroot test; nothing else of the archived text is changed
 **Answers:** what a Nikaia program knows about a Rust crate it calls
 ([#100](https://github.com/Nikaia-Foundation/Nikaia/issues/100));
@@ -18,7 +18,8 @@ owner's reason) ([#195](https://github.com/Nikaia-Foundation/Nikaia/issues/195),
 written in Nikaia reaches the Rust program that calls it; *the boundary
 translation for a hand-edited hash*, [ADR-100](adr-100.md) D6
 ([#194](https://github.com/Nikaia-Foundation/Nikaia/issues/194));
-and [ADR-403](adr-403.md) §4's open *way for Rust code's private items to be
+and the question the record of November 18, 2026 on what a package's tests see
+(now [ADR-testing-v1](adr-testing-v1.md) D14-D17) left open, a *way for Rust code's private items to be
 reached from Nikaia*: how a package's Nikaia code, its `test` blocks among it,
 calls the Rust of the same package (owner, 2026-11-19: a plain call, no
 annotation, described like any crate)
@@ -40,7 +41,7 @@ annotation, described like any crate)
 [ADR-243](adr-243.md) (`std::process`, the subprocess D14 asks for);
 [ADR-294](adr-294.md) (the road on which the compiler itself moves to Nikaia);
 [ADR-393](adr-393.md) D1 and D6 (the rust-library artifact D23 splices into);
-[ADR-403](adr-403.md) D1-D4 (what a package's own tests see; nothing is published for a test);
+[ADR-testing-v1](adr-testing-v1.md) D14-D17 (what a package's own tests see; nothing is published for a test);
 Part III 13.5 (the ledger), 15.2 (the type mapping) and C.1, C.4
 
 ## 1. Question
@@ -72,7 +73,8 @@ The answer has seven parts:
 Part 7 was asked when the std crate's Rust tests moved into Nikaia ("The std
 crate's Rust unit tests move into Nikaia, so nikaia-std has no cfg(test)
 build", #2082): a test of `rt::config::Config::parse` is a few lines in a
-`test` block, but the function is Rust, and ADR-403 left open how Nikaia
+`test` block, but the function is Rust, and the record on what a package's tests see
+(now ADR-testing-v1 D14-D17) had left open how Nikaia
 reaches a package's Rust that the package does not publish.
 
 ## 2. How others do it
@@ -130,7 +132,7 @@ why the description is reviewed ([ADR-020](adr-020.md) D5).
 | An annotation at the call that marks it as a call into Rust (`@rust config::parse(text)`) | it says only *this is Rust*, which the path already says; what the analyses need (`throws`, `sync`, `keeps`) would still have to come from somewhere, and a mark at every call is a second place to say it | D24 |
 | An attribute on the Rust item (`#[nikaia]`, as PyO3 does) | a proc macro and a dependency for every crate, and the claim sits in Rust, where the reviewer of the Nikaia call does not look | D24 |
 | The package's entries for its own Rust in its generated `nikaia.contracts` | Part III 13.5 regenerates that file on every build and resolves a merge conflict by regenerating it; a reviewed entry would be lost or would make the file half generated | D25 |
-| Make the Rust item `pub` so the Nikaia code may call it | it publishes the item to every dependent for the sake of the package's own code, which ADR-403 D4 refuses for a test (#2142) | D26 |
+| Make the Rust item `pub` so the Nikaia code may call it | it publishes the item to every dependent for the sake of the package's own code, which ADR-testing-v1 D17 refuses for a test (#2142) | D26 |
 | Move each Rust function into Nikaia before a test may call it | right where the code can move (CLAUDE.md, *Written in Nikaia only*), but a test should not wait on a move, and some Rust stays Rust (a system call, the runtime) | D24 |
 **The number that decided something:** on one crate the hand-written scanner
 reported **four** items that do not exist, and the grammar reports none on the
@@ -417,8 +419,8 @@ table, the lowered items stay at the crate root (D1). `native` defaults to
 
 ### D24 — A package's Nikaia code calls the package's own Rust with a plain call, and the path starts at the crate root.
 
-*Added November 19, 2026 (owner's decision, answering ADR-403 §4's first
-item).*
+*Added November 19, 2026 (owner's decision, answering the question named under
+**Answers**).*
 
 A function, method or `test` block of a package that has Rust of its own (a
 rust-library with D23's `root`, or std) calls an item of that Rust as it calls
@@ -431,7 +433,7 @@ widened for the call; the describer (D27) names it and the call stays refused
 until the Rust says `pub(crate)`.
 
 That is the same reach a `test` block already has over the package's Nikaia
-names (ADR-269, [ADR-403](adr-403.md) D3), carried to the half of the package
+names ([ADR-testing-v1](adr-testing-v1.md) D1, D16), carried to the half of the package
 written in Rust. A Rust program may not reach more than this either: what is
 `pub(crate)` in the crate is visible to every module of the crate, which the
 lowered package is (D23).
@@ -460,7 +462,7 @@ D5 already puts one.
 An entry of `contracts/crate.contracts` carries `pub = false`, as std's own
 entries for its `pub(crate)` Rust already do. A dependent sees none of them: no
 contract enters the dependent's view, no name is published, and the Rust item
-may change without a version raise, as [ADR-403](adr-403.md) D2 says of a
+may change without a version raise, as [ADR-testing-v1](adr-testing-v1.md) D15 says of a
 private name a test reaches. `pub = true` in this file is refused: what the
 package publishes is its Nikaia API and, for a rust-library, what D23's `root`
 re-exports, both already described by the ledger. The refusal is `NK2508`,
@@ -491,8 +493,8 @@ the code. Nothing is resolved by order or by preference.
 
 std's description is `std.contracts`, written by hand as a whole rather than
 generated, so the entries for its own Rust stay in it, `pub = false`, as
-`env::pairs` and the others are (the supervisor's amendment to ADR-403 D3,
-#2147, which found that std's lowered packages call `pub(crate)` Rust beside
+`env::pairs` and the others are (ADR-testing-v1 D16,
+#2147: std's lowered packages call `pub(crate)` Rust beside
 them). D24-D27 give that use its rule: what std did for its runtime is the
 general way, and std's file is the one place where D25's file and the ledger
 are one.
@@ -540,8 +542,9 @@ are one.
   items, so a `test` block reaches them as the package's code does. std's
   `text.rs` and `text.nika` are one module by construction (the lowered code
   is included in the Rust one), so D28 is not checked in std.
-* **ADR-403 §4's first item is closed**; its second (one std package reaching
-  another's private names) stays open there.
+* **How Rust's private items are reached from Nikaia is decided**; a test of
+  one std package reaching another's private names stays open in
+  ADR-testing-v1 §6.
 
 ## 6. What this does not decide
 

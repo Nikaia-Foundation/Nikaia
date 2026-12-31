@@ -1,4 +1,4 @@
-// ADR-369 D4 (#3488): another file of the package that writes a field of
+// ADR-contracts-v1 D21 (#3488): another file of the package that writes a field of
 // the same name through a parameter of a generic struct (`mut s: Wrap[T]`)
 // writes that struct's field, not every type's: `Sat`'s `floor head` is
 // still found, and `propagate`'s read `self.trail[self.head]` is proved.
