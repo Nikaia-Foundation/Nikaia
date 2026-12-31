@@ -465,7 +465,10 @@ pub mod runtime {
     unreachable_patterns,
     // A type's conversion is named as its source names it, and takes the
     // receiver the source gives it (`Diagnostics::from_parse_error`).
-    clippy::wrong_self_convention
+    clippy::wrong_self_convention,
+    // A `let mut` a loop sets first is written with a value, as every `let` is
+    // (`walks.nika`'s `run`); the compiler crate's list allows it too.
+    unused_assignments
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");

@@ -441,9 +441,9 @@ pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::err
     for (source, recovers, sure, want) in cases.iter() {
         let sure = *sure;let recovers = *recovers;
         let seen = valued::<EmptyError>(source, &recovers, sure).await;
-        if !(seen == *want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source} {sure}: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = sure, __nikaia_f2 = seen] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} {}: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        if !(seen == *want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source} {sure}: {seen}\")", Some(&(format!("{} {}: {}", nikaia_std::text::escape_control(&format!("{}", source)), nikaia_std::text::escape_control(&format!("{}", sure)), nikaia_std::text::escape_control(&format!("{}", seen))))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
         let seen = valued::<ParseError>(source, &recovers, sure).await;
-        if !(seen == *want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source} {sure} told: {seen}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source, __nikaia_f1 = sure, __nikaia_f2 = seen] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} {} told: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        if !(seen == *want) { nikaia_std::abort::assertion_failed("assert(seen == want; message: f\"{source} {sure} told: {seen}\")", Some(&(format!("{} {} told: {}", nikaia_std::text::escape_control(&format!("{}", source)), nikaia_std::text::escape_control(&format!("{}", sure)), nikaia_std::text::escape_control(&format!("{}", seen))))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
     }
     Ok(())
 }
@@ -466,11 +466,11 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let none = (i64::MAX, 0);
     let before = "one\ntwo\nthree ".as_bytes();
     let seen = placed(&before, &"ab\ncd\nef".as_bytes(), none, None, &vec![1, 3, 7, 4]);
-    if !(seen == "10:8 three ab, 11:1 cd, 12:2 ef, 11:2 cd") { nikaia_std::abort::assertion_failed("assert(seen == \"10:8 three ab, 11:1 cd, 12:2 ef, 11:2 cd\"; message: seen)", Some(&(seen)), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
+    if !(seen == "10:8 three ab, 11:1 cd, 12:2 ef, 11:2 cd") { nikaia_std::abort::assertion_failed("assert(seen == \"10:8 three ab, 11:1 cd, 12:2 ef, 11:2 cd\"; message: seen)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen)))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
     let seen = placed(&before, &"ab\ncdef".as_bytes(), (5, 20), Some((0, i64::MAX)), &vec![4, 6]);
-    if !(seen == "11:2 cdef, 11:24 ef") { nikaia_std::abort::assertion_failed("assert(seen == \"11:2 cdef, 11:24 ef\"; message: seen)", Some(&(seen)), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
+    if !(seen == "11:2 cdef, 11:24 ef") { nikaia_std::abort::assertion_failed("assert(seen == \"11:2 cdef, 11:24 ef\"; message: seen)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen)))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
     let seen = placed(&before, &"ab\ncdef".as_bytes(), (5, 20), Some((3, 130)), &vec![6]);
-    if !(seen == "14:11 ef") { nikaia_std::abort::assertion_failed("assert(seen == \"14:11 ef\"; message: seen)", Some(&(seen)), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
+    if !(seen == "14:11 ef") { nikaia_std::abort::assertion_failed("assert(seen == \"14:11 ef\"; message: seen)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen)))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
     Ok(())
 }
 
@@ -518,7 +518,7 @@ pub(crate) async fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::err
             nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(shown.as_ref().map(|__nikaia_it| __nikaia_it.line), || -1), __nikaia_f1 = nikaia_std::index::or(shown.as_ref().map(|__nikaia_it| __nikaia_it.column), || -1)] 41, "{}:{}", __nikaia_f0, __nikaia_f1)
         }).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? });
         if said != "" {
-            match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at + 2, __nikaia_f1 = at + 2] 41, "{}:{}", __nikaia_f0, __nikaia_f1)), ) { (__nikaia_right, ) => if !(said == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(said == f\"{at + 2}:{at + 2}\"; message: f\"{at}: {said}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = said] 22 + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ("f\"{at + 2}:{at + 2}\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+            match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at + 2, __nikaia_f1 = at + 2] 41, "{}:{}", __nikaia_f0, __nikaia_f1)), ) { (__nikaia_right, ) => if !(said == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(said == f\"{at + 2}:{at + 2}\"; message: f\"{at}: {said}\")", Some(&(format!("{}: {}", nikaia_std::text::escape_control(&format!("{}", at)), nikaia_std::text::escape_control(&format!("{}", said))))), &[("said", (&&nikaia_std::abort::Operand(&(said))).shown()), ("f\"{at + 2}:{at + 2}\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
             failed.push_in(said, nikaia_std::block::place::Block);
         }
     }

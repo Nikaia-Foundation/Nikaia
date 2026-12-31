@@ -230,9 +230,9 @@ impl Error for Fail {
 /// **An item parsed by the pass that says what failed.** Its decided failure
 /// counts from where the item begins, not from the start of the window, which
 /// may hold several. A backtrack is recorded in the window and counts from there.
-pub fn diagnosed_item[O, C, E: RtError](
-	mut input: ParseBytesOf[C],
-	item: fn(mut input: ParseBytesOf[C]) -> O throws,
+pub fn diagnosed_item[O, I: ParserInput, E: RtError](
+	mut input: I,
+	item: fn(mut input: I) -> O throws,
 ) -> O sync(item) throws {
 	let at = input.offset()
 	return item(input) catch {
@@ -240,6 +240,15 @@ pub fn diagnosed_item[O, C, E: RtError](
 			ErrMode[E]::Cut(e) => throw ErrMode::Cut(e.counted_from(at)),
 			else => throw error,
 		}
+	}
+}
+
+/// The error of an action between two steps, which no longer says whether
+/// another way was open: there is none.
+pub fn action_error(keep e: ErrMode[ParseError]) -> ParseError sync {
+	return match e {
+		ErrMode::Backtrack(e) => e,
+		ErrMode::Cut(e) => e,
 	}
 }
 
@@ -701,6 +710,11 @@ impl[X, S] Trail[X, S] {
 		self.pending.retain(fn(step) { step.reach.saturating_add(k) >= pos })
 	}
 
+	/// The steps held back, which are not any more.
+	fn drained(mut self) -> Vec[Pending[X, S]] sync {
+		return self.pending.drain().collect()
+	}
+
 	/// The items a fold that ended at `pos` after `n` of them is explained with.
 	fn ended(mut self, pos: i64, n: i64) -> Ended sync {
 		self.prune(pos)
@@ -814,7 +828,7 @@ fn scan_window[S: Clone, I: ParserInput + Ctx[State = S]](
 	pass: Pass,
 	done: i64,
 	item: fn(mut input: I, pass: Pass, n: i64) -> bool throws,
-) -> Scanned sync(item) throws {
+) -> Scanned sync(item) {
 	let window = left_of(input)
 	let mut n = done
 	let mut prev: i64? = null
@@ -909,22 +923,28 @@ fn scan_window[S: Clone, I: ParserInput + Ctx[State = S]](
 	}
 }
 
-/// Runs `item` once. What it throws that is not a `Fail` is thrown on.
-fn try_item[I](
+/// Runs `item` once. What it throws that is not a `Fail` ends the parse, with its
+/// message.
+fn try_item[I: ParserInput](
 	mut input: I,
 	pass: Pass,
 	n: i64,
 	item: fn(mut input: I, pass: Pass, n: i64) -> bool throws,
-) -> Tried sync(item) throws {
+) -> Tried sync(item) {
 	let more = item(input, pass, n) catch {
 		match error {
 			Fail::Stop => return Tried::Failed(Fail::Stop),
 			Fail::Backtrack(e) => return Tried::Failed(Fail::Backtrack(e)),
 			Fail::Cut(e) => return Tried::Failed(Fail::Cut(e)),
-			else => throw error,
+			else => return Tried::Failed(Fail::Cut(told_error(input.offset(), f"{error}"))),
 		}
 	}
 	return if more { Tried::Taken } else { Tried::Over }
+}
+
+/// How a step failed that threw something other than a `Fail`.
+fn told_error(offset: i64, message: String) -> ParseError? sync {
+	return ParseError::external(offset, "".bytes, message)
 }
 
 /// Puts back the user state a try began with, where it was copied.
@@ -1193,7 +1213,7 @@ fn item_seen(cut: bool) -> String {
 	input.advance(1)
 	diagnosed_item[
 		i64,
-		ParseContext[i64],
+		ParseBytesOf[ParseContext[i64]],
 		ParseError,
 	](input, fn(mut input) { fails(input, cut) }) catch {
 		match error {
@@ -1527,9 +1547,7 @@ fn scanned(source: String, lazy: bool, lookahead: i64, last: bool, diagnose: boo
 		track: true,
 	}
 	let pass = Pass { diagnose: diagnose, last: last, replay: false }
-	let got = scan_window(input, walk, pass, 10, ab_item) catch {
-		else => return "threw"
-	}
+	let got = scan_window(input, walk, pass, 10, ab_item)
 	let halt = match got.halt {
 		Halt::Refill => "refill",
 		Halt::TooFar => "too far",

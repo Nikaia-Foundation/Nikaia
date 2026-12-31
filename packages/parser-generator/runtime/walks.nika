@@ -1,0 +1,2510 @@
+use std::net
+/// **What the generated parser says about its grammar and the state it keeps.**
+pub struct Shape {
+	/// How far a rule may look past its own end.
+	pub k: i64,
+	/// Whether a rule may record a failure past its own end.
+	pub track: bool,
+	/// Whether an action asks for the place of what it reads.
+	pub places: bool,
+	/// Whether the grammar declares no user state: then a step that is tried
+	/// again needs no copy of it, and the window grows by what the step asks for.
+	pub stateless: bool,
+}
+
+/// **The reader of an input that is all in memory**: it has no more.
+pub struct NoReader {}
+
+impl Source for NoReader {
+	fn read(mut self, mut _into: Array[u8]) -> i64 throws {
+		return 0
+	}
+
+	fn waits() -> bool sync {
+		return false
+	}
+}
+
+/// **The reader of a stream that leaves every read to its caller.** Where such
+/// a stream needs bytes it stops: its `pending` says so, the caller waits for
+/// them with its `refill`, and calls the same method again.
+pub struct Deferred {}
+
+impl Source for Deferred {
+	/// Never the end: a step that asks from inside whether one is there is
+	/// parsed again after the read.
+	fn read(mut self, mut _into: Array[u8]) -> i64 throws {
+		throw ReadFailed { why: "a stream that leaves its reads to the caller read" }
+	}
+
+	fn waits() -> bool sync {
+		return true
+	}
+}
+
+/// **What a stream over `Deferred` is filled from**: its read may wait.
+pub trait AsyncSource {
+	/// Reads into `into`, as much as is there, and says how much; 0 is the end.
+	fn read(mut self, mut into: Vec[u8]) -> i64 throws
+}
+
+impl AsyncSource for net::Stream {
+	fn read(mut self, mut into: Vec[u8]) -> i64 throws {
+		return self.read(into)
+	}
+}
+
+/// **The reader, and what a step of an `_each` parse finds out with it**:
+/// whether the window it reads is the rest of the stream. The stream does not
+/// know before a read gives nothing, so the step has it made while what it
+/// parsed still views the window. What is read lies here, beside the buffer,
+/// until the step is done.
+pub struct Probe[R] {
+	reader: R,
+	ahead: Vec[u8],
+	/// How much of `ahead` the read filled.
+	got: i64,
+	/// How much it may fill.
+	room: i64,
+	asked: bool,
+	eof: bool,
+	/// Whether the window ends where what was read ends: a text may end in a
+	/// character that is cut.
+	whole: bool,
+}
+
+impl[R: Source] Probe[R] {
+	fn new(keep reader: R) -> Probe[R] sync {
+		return Probe {
+			reader: reader,
+			ahead: [],
+			got: 0,
+			room: 0,
+			asked: false,
+			eof: false,
+			whole: false,
+		}
+	}
+
+	/// Readies it for one try of a step.
+	fn begin(mut self, room: i64, eof: bool, whole: bool) sync {
+		self.got = 0
+		self.room = room
+		self.asked = false
+		self.eof = eof
+		self.whole = whole
+	}
+
+	/// **Whether nothing comes behind the window.** Reads at most once. Where the
+	/// read fails the answer is no, and the stream's next read meets the error.
+	pub fn at_end(mut self) -> bool sync {
+		if !self.asked && !self.eof {
+			self.asked = true
+			let room = self.room
+			if room > self.ahead.len() {
+				self.ahead.resize(room, 0)
+			}
+			if room >= 0 && room <= self.ahead.len() {
+				match read_into(self.reader, self.ahead, 0, room) {
+					Got::Read(n) => {
+						self.got = n
+						self.eof = n == 0
+					}
+					Got::Failed(_) => {}
+				}
+			}
+		}
+		return self.eof && self.got == 0 && self.whole
+	}
+}
+
+/// **Whether a step of an `_each` parse is taken where it matched**, so that
+/// what it emitted may be handed on: not where it runs again for an error, and
+/// where it hung on the end of its window only if the input ends there.
+pub fn taken[I: ParserInput + Ctx, R: Source](
+	input: I,
+	pass: Pass,
+	mut probe: Probe[R],
+) -> bool sync {
+	return !pass.replay && (pass.last || !input.cx().touched || probe.at_end())
+}
+
+/// **What an input that is all in memory is read from**: a text or bytes.
+pub trait InMemory {
+	/// The input of no parse.
+	fn nothing() -> Self sync
+	fn all(self) -> Bytes from self sync
+	/// The stretch as text; `null` where the input is none.
+	fn text(self, start: i64, end: i64) -> String? from self sync
+}
+
+/// A text that is all in memory.
+pub struct WholeText {
+	text: String,
+}
+
+impl WholeText {
+	pub fn new(text: String) -> WholeText from text sync {
+		return WholeText { text: text }
+	}
+}
+
+impl InMemory for WholeText {
+	fn nothing() -> Self {
+		return WholeText("")
+	}
+
+	@inline(always)
+	fn all(self) -> Bytes from self {
+		return self.text.bytes
+	}
+
+	@inline(always)
+	fn text(self, start: i64, end: i64) -> String? from self {
+		let first = self.text.start().forward(bytes: start) ?? return null
+		let last = first.forward(bytes: end.saturating_sub(start)) ?? return null
+		return self.text.between(first, last)
+	}
+}
+
+/// Bytes that are all in memory.
+pub struct WholeBytes {
+	bytes: Bytes,
+}
+
+impl WholeBytes {
+	pub fn new(bytes: Bytes) -> WholeBytes from bytes sync {
+		return WholeBytes { bytes: bytes }
+	}
+}
+
+impl InMemory for WholeBytes {
+	fn nothing() -> Self {
+		return WholeBytes("".bytes)
+	}
+
+	@inline(always)
+	fn all(self) -> Bytes from self {
+		return self.bytes
+	}
+
+	@inline(always)
+	fn text(self, _start: i64, _end: i64) -> String? from self {
+		return null
+	}
+}
+
+/// **An input that is all in memory**, read where it is: nothing is copied and
+/// nothing dropped, and every step has the rest of the input. The texts an
+/// action makes stay beside it until the parse is over: no window goes before.
+pub struct Whole[I] {
+	input: I,
+	texts: Texts,
+}
+
+impl[I: InMemory] Whole[I] {
+	pub fn new(keep input: I) -> Whole[I] sync {
+		return Whole { input: input, texts: Texts() }
+	}
+}
+
+impl[I: InMemory] Buffer for Whole[I] {
+	type Shelf = Texts
+
+	fn of(_reading: Reading, _positions: Positions) -> Self {
+		return Whole(I::nothing())
+	}
+
+	@inline(always)
+	fn end(self) -> i64 {
+		return self.input.all().len()
+	}
+
+	@inline(always)
+	fn ended(self) -> bool {
+		return true
+	}
+
+	@inline(always)
+	fn window(self, start: i64, end: i64) -> Bytes from self {
+		return stretch(self.input.all(), start, end)
+	}
+
+	fn check(mut self, _start: i64, end: i64) -> i64 {
+		return end
+	}
+
+	@inline(always)
+	fn text(self, start: i64, end: i64) -> String? from self {
+		return self.input.text(start, end)
+	}
+
+	@inline(always)
+	fn is_now(self, _start: i64) -> bool {
+		return true
+	}
+
+	@inline(always)
+	fn shelf(self, _start: i64) -> Texts from self {
+		return self.texts
+	}
+
+	@inline(always)
+	fn droppable(mut self, _k: i64, _limit: i64) -> i64 {
+		return 0
+	}
+
+	@inline(always)
+	fn reclaim(mut self, _keep_from: i64, _block: i64, _lines: fn() -> bool sync) -> i64 {
+		return 0
+	}
+
+	fn read_from[R: Source](
+		mut self,
+		mut _reader: R,
+		_n: i64,
+		_keep_from: i64,
+		_pos: i64,
+		_visible: i64,
+	) -> i64 throws {
+		return 0
+	}
+
+	fn reserve(mut self, _n: i64, _keep_from: i64, _pos: i64, _visible: i64) throws {
+	}
+
+	fn append(mut self, _ahead: Bytes, _asked: i64) {
+	}
+
+	fn excerpt(self, offset: i64) -> Excerpt? {
+		return lines_of(self.input.all(), (0, 0, 0)).excerpt(offset)
+	}
+
+	fn place(self, start: i64) -> Place {
+		return Place::at(lines_of(self.input.all(), (0, 0, 0)), start, null)
+	}
+
+	fn skips() -> bool sync {
+		return false
+	}
+
+	@inline(always)
+	fn hole(self) -> (i64, i64) sync {
+		return (i64::MAX, 0)
+	}
+
+	fn skip_through[R: Source](
+		mut self,
+		mut _reader: R,
+		_from_at: i64,
+		_spec: Skip,
+		_block: i64,
+		_text: bool,
+	) -> Skipped throws {
+		return Skipped::End
+	}
+}
+
+/// What a step gave: its value, or how it failed.
+enum Gave[T] {
+	Taken(T),
+	Failed(Fail),
+}
+
+/// **What came of one try of a step.**
+struct Went[T] {
+	gave: Gave[T],
+	/// How far it read, in its window.
+	at: i64,
+	/// Whether it depended on the end of its window.
+	touched: bool,
+}
+
+/// **The parse of a stream**, without what a step reads its window as: the
+/// buffer, where the parse stands in it, and what an error further on may still
+/// have to be explained with. `X` is a step that can be run again.
+struct Core[C, S, R, B, X] {
+	/// What the bytes come from.
+	probe: Probe[R],
+	buf: B,
+	/// The context; taken out only while a step runs.
+	ctx: C?,
+	shape: Shape,
+	mode: Diagnose,
+	/// Whether places and errors name lines.
+	lines: bool,
+	/// Whether the input is read as text.
+	text: bool,
+	block: i64,
+	max_frame: i64,
+	/// The most a step may see past where it begins.
+	lookahead: i64,
+	read_on: bool,
+	/// Where the next step begins, in the buffer.
+	pos: i64,
+	/// The end of what a step may see: for a text, no character is cut there.
+	visible: i64,
+	/// Where the stretch begins that is known to be text up to `visible`;
+	/// `i64::MAX` where there is none.
+	checked: i64,
+	/// The bytes of the input before the buffer.
+	base: i64,
+	/// Whether the reader has no more.
+	eof: bool,
+	noted: Noted,
+	trail: Trail[X, S],
+	/// Whether a step asked for the parse to end.
+	stopped: bool,
+	/// The items a loop has taken, where it goes on after a read.
+	taken: i64,
+	/// The bytes a stream over `Deferred` stopped for.
+	wants: i64?,
+	/// An error that waits for the rest of what it found.
+	failed: ParseError?,
+	/// Whether the read for that error failed: it goes out with what is there.
+	broken: bool,
+}
+
+impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer, X] Core[C, S, R, B, X] {
+	fn new(
+		keep reader: R,
+		keep buf: B,
+		keep ctx: C,
+		reading: Reading,
+		shape: Shape,
+		text: bool,
+	) -> Core[C, S, R, B, X] sync {
+		let mode = ctx.cx().diagnose
+		let lines = ctx.cx().positions.counts_lines()
+		let k = shape.k
+		let places = shape.places
+		let end = buf.end()
+		let ended = buf.ended()
+		let mut core = Core {
+			probe: Probe(reader),
+			buf: buf,
+			ctx: ctx,
+			shape: Shape {
+				k: k,
+				track: shape.track,
+				places: shape.places,
+				stateless: shape.stateless,
+			},
+			mode: mode,
+			lines: lines,
+			text: text,
+			block: reading.block.max(1),
+			max_frame: reading.max_frame,
+			lookahead: reading.max_frame.saturating_add(k),
+			read_on: reading.read_on,
+			pos: 0,
+			visible: end,
+			checked: if ended { 0 } else { i64::MAX },
+			base: 0,
+			eof: ended,
+			noted: Noted(),
+			trail: Trail(k),
+			stopped: false,
+			taken: 0,
+			wants: null,
+			failed: null,
+			broken: false,
+		}
+		core.with_cx fn(mut cx) {
+			cx.begin_parse()
+			if places {
+				set_place(cx, null)
+			}
+		}
+		return core
+	}
+
+	/// Changes the context, which is here between two steps.
+	fn with_cx[T](mut self, body: fn(mut cx: ParseContext[S]) -> T sync) -> T sync {
+		return self.ctx?.with_context(body) ?? panic("the context is out in a step")
+	}
+
+	/// The stream's position of the buffer's byte `at`.
+	fn spos(self, at: i64) -> i64 sync {
+		let (hole, dropped) = self.buf.hole()
+		let there = self.base.saturating_add(at)
+		return if at >= hole { there.saturating_add(dropped) } else { there }
+	}
+
+	/// The buffer's position of the stream's byte `offset`.
+	fn bpos(self, offset: i64) -> i64 sync {
+		let (hole, dropped) = self.buf.hole()
+		let at = offset.saturating_sub(self.base)
+		return if at >= hole { at.saturating_sub(dropped).max(hole) } else { at }
+	}
+
+	/// Where a window that begins at `start` lies in the stream.
+	fn origin_at(self, start: i64) -> Origin sync {
+		let mut origin = Origin(self.spos(start))
+		let (hole, dropped) = self.buf.hole()
+		if hole != i64::MAX && start < hole {
+			origin.hole = (hole.saturating_sub(start), dropped)
+		}
+		return origin
+	}
+
+	/// Whether the window ends where the input ends.
+	fn at_last(self) -> bool sync {
+		return self.eof && self.visible == self.buf.end()
+	}
+
+	/// Whether the window grows by what a step asks for.
+	fn lazy(self) -> bool sync {
+		return self.shape.stateless || self.mode == Diagnose::Replay
+	}
+
+	/// Where the bytes begin that must stay in the buffer.
+	fn needed(mut self) -> i64 sync {
+		let first = self.trail.needed(self.pos)
+		return self.buf.droppable(first, self.max_frame.min(LINE_KEPT))
+	}
+
+	/// Drops what no step and no error needs any more. Gives where the rest
+	/// begins that is needed.
+	fn reclaim(mut self) -> i64 sync {
+		let needed = self.needed()
+		let (hole, dropped) = self.buf.hole()
+		let lines = self.lines
+		let shift = self.buf.reclaim(needed, self.block, fn() { lines })
+		if shift > 0 {
+			self.base = self.base.saturating_add(shift)
+			if shift >= hole {
+				self.base = self.base.saturating_add(dropped)
+			}
+			self.visible = self.visible.saturating_sub(shift)
+			self.pos = self.pos.saturating_sub(shift)
+			self.checked = i64::MAX
+			self.trail.shift_back(shift)
+		}
+		return needed.saturating_sub(shift)
+	}
+
+	/// Reads once, `want` bytes or a block.
+	fn read_once(mut self, want: i64) sync throws {
+		if R::waits() {
+			throw self.waiting(want)
+		}
+		let needed = self.reclaim()
+		let end = self.spos(self.buf.end())
+		let n = self.buf.read_from(
+			self.probe.reader,
+			want.max(self.block),
+			needed,
+			self.pos,
+			self.visible,
+		) catch { else => throw read_error(end, f"read failed: {error}") }
+		if n == 0 {
+			self.eof = true
+		}
+		self.checked = i64::MAX
+		self.validate()
+	}
+
+	/// Moves the window's end over what was read, up to a character that is cut
+	/// there.
+	fn validate(mut self) sync throws {
+		let end = self.buf.end()
+		if !self.text {
+			self.visible = end
+			return
+		}
+		if self.visible >= end {
+			return
+		}
+		let (good, bad) = text_ahead(self.buf.window(self.visible, end), self.eof)
+		self.visible = self.visible.saturating_add(good)
+		match bad {
+			null => {}
+			byte => {
+				let at = self.spos(self.visible)
+				throw ParseError::invalid_utf8(at, "".bytes, byte)
+			},
+		}
+	}
+
+	/// Reads until the window has the lookahead, or something to begin with.
+	fn fill(mut self) sync throws {
+		if self.lazy() {
+			if self.visible == self.pos && !self.eof {
+				self.read_once(0)
+			}
+			return
+		}
+		while self.visible.saturating_sub(self.pos) < self.lookahead && !self.eof {
+			self.read_once(self.lookahead.saturating_sub(self.visible.saturating_sub(self.pos)))
+		}
+	}
+
+	/// Stops for a read of `want` bytes, which the caller makes.
+	fn waiting(mut self, want: i64) -> ParseError sync {
+		self.wants = want
+		return ParseError::waiting()
+	}
+
+	/// Reads until the window ends further on than `before`, and then on after
+	/// a step that asked for more than its window: as much again, so that a long
+	/// step is not parsed once for each read.
+	fn grow(mut self, before: i64, more: i64) sync throws {
+		while self.spos(self.visible) == before && !self.eof {
+			self.read_once(more)
+		}
+		if R::waits() || !self.read_on || more <= self.block {
+			return
+		}
+		let most = self.spos(self.pos).saturating_add(self.lookahead)
+		let target = before.saturating_add(more).min(most)
+		while self.spos(self.visible) < target && !self.eof {
+			self.read_once(target.saturating_sub(self.spos(self.visible)))
+		}
+	}
+
+	/// The error where a step had all of its lookahead and wants more.
+	fn too_far(self) -> ParseError sync {
+		return read_error(
+			self.spos(self.pos),
+			f"the parse looked more than {self.max_frame} bytes ahead of where this step began; the input read so far does not decide it (raise `Reading::max_frame`)",
+		)
+	}
+
+	/// Makes sure that a step may read the window from `start` on as text.
+	fn ready(mut self, start: i64) sync {
+		if !self.text || start >= self.checked {
+			return
+		}
+		let first = start.min(self.trail.needed(self.pos))
+		let _ = self.buf.check(first, self.visible)
+		self.checked = first
+	}
+
+	/// What the recoveries come to now.
+	fn saved(mut self) -> Recoveries sync {
+		return self.with_cx(fn(mut cx) { Recoveries::of(cx) })
+	}
+
+	/// Undoes what a try left in the context.
+	fn roll_back(mut self, keep state: S?, saved: Recoveries) sync {
+		self.set_state(state)
+		self.with_cx(fn(mut cx) { saved.roll_back(cx) })
+	}
+
+	fn state(mut self) -> S sync {
+		return self.with_cx(fn(mut cx) { cx.user_state.clone() })
+	}
+
+	fn set_state(mut self, keep state: S?) sync {
+		match state {
+			null => {}
+			state => self.with_cx fn(mut cx) {
+				cx.user_state = state
+			},
+		}
+	}
+
+	/// **Runs a step once**, from `start`. A first try hands over what earlier
+	/// steps held back before a cut's records go with it; one that is parsed
+	/// `again` is part of handing over.
+	fn attempt[T](
+		mut self,
+		start: i64,
+		rules: Vec[String],
+		pass: Pass,
+		item: i64?,
+		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[T],
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+	) -> Went[T] sync(step, rerun) {
+		let origin = self.origin_at(start)
+		let recovered = self.begin(start, origin, rules, pass)
+		let went = self.told(step(self, start, pass, item ?? 0), item, rules)
+		if self.cut_left() {
+			self.flush_before_cut(rerun)
+		}
+		self.end(origin, recovered)
+		return self.placed(went, origin)
+	}
+
+	/// Runs a step again for what it records.
+	fn again[T](
+		mut self,
+		start: i64,
+		rules: Vec[String],
+		pass: Pass,
+		item: i64?,
+		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[T],
+	) -> Went[T] sync(step) {
+		let origin = self.origin_at(start)
+		let recovered = self.begin(start, origin, rules, pass)
+		let went = self.told(step(self, start, pass, item ?? 0), item, rules)
+		self.end(origin, recovered)
+		return self.placed(went, origin)
+	}
+
+	/// Readies the probe for a try of a step.
+	fn begin_probe(mut self) sync {
+		let window = self.visible.saturating_sub(self.pos)
+		let most = self.block.min(self.lookahead.saturating_sub(window)).max(1)
+		let room = room_wanted(most, 0, self.spos(self.visible))
+		self.probe.begin(room, self.eof, self.visible == self.buf.end())
+	}
+
+	/// Takes over what the probe found: the bytes it read, or the end.
+	fn end_probe(mut self) sync {
+		let got = self.probe.got
+		if got > 0 && got <= self.probe.ahead.len() {
+			self.buf.append(self.probe.ahead[0..<got], self.probe.room)
+			self.checked = i64::MAX
+		}
+		self.eof = self.probe.eof
+	}
+
+	/// Readies the window and the context for a step.
+	fn begin(mut self, start: i64, origin: Origin, rules: Vec[String], pass: Pass) -> i64 sync {
+		self.ready(start)
+		let places = self.shape.places
+		let place = if places { self.buf.place(start) } else { null }
+		let skips = B::skips()
+		return self.with_cx(fn(mut cx) {
+			if skips {
+				origin.begin_drops(cx)
+			}
+			if places {
+				set_place(cx, place)
+			}
+			origin.begin(cx, rules, pass)
+		})
+	}
+
+	/// Whether a step set records aside while others are held back.
+	fn cut_left(mut self) -> bool sync {
+		if self.trail.pending.is_empty() {
+			return false
+		}
+		return self.with_cx(fn(mut cx) { !cx.cut_stash.is_empty() })
+	}
+
+	/// A step's failure, with its rules and what the context knows.
+	fn told[T](mut self, keep went: Went[T], item: i64?, rules: Vec[String]) -> Went[T] sync {
+		let at = went.at
+		let touched = went.touched
+		return match went.gave {
+			Gave::Taken(value) => Went { gave: Gave::Taken(value), at: at, touched: touched },
+			Gave::Failed(fail) => {
+				self.stopped = match fail {
+					Fail::Stop => true,
+					else => false,
+				}
+				let failed = self.with_cx(fn(mut cx) { failed_step(fail, item, rules, cx) })
+				Went { gave: Gave::Failed(failed), at: at, touched: touched }
+			}
+		}
+	}
+
+	/// Takes over what a step recorded, in the stream's positions.
+	fn end(mut self, origin: Origin, recovered: i64) sync {
+		self.ctx?.with_context(fn(mut cx) {
+			self.noted.end_attempt(cx, origin, recovered)
+			true
+		})
+	}
+
+	/// A step's failure in the stream's positions, with what got further.
+	fn placed[T](self, keep went: Went[T], origin: Origin) -> Went[T] sync {
+		let at = went.at
+		let touched = went.touched
+		return match went.gave {
+			Gave::Taken(value) => Went { gave: Gave::Taken(value), at: at, touched: touched },
+			Gave::Failed(fail) => {
+				Went { gave: Gave::Failed(self.noted.failure(fail, origin)), at: at, touched: touched }
+			}
+		}
+	}
+
+	/// **Runs one step** and moves on behind it. A step that asked for more than
+	/// its window is undone and runs again on a longer one; one that failed on
+	/// the fast pass runs again for its error.
+	fn run[T](
+		mut self,
+		rules: Vec[String],
+		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[T],
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+		held: fn() -> X,
+		each: bool,
+	) -> T sync(step, rerun, held) throws {
+		self.fill()
+		let eager = self.mode == Diagnose::Eager
+		let copied = !self.shape.stateless && self.mode == Diagnose::Replay
+		let mut told: Went[T] = Went { gave: Gave::Failed(Fail::Stop), at: 0, touched: false }
+		let mut state: S? = null
+		let mut last = false
+		let mut depth = 0
+		while true {
+			let window = self.visible.saturating_sub(self.pos)
+			last = self.at_last()
+			state = if copied { self.state() } else { null }
+			let saved = self.saved()
+			depth = self.noted.cut_depth()
+			if self.shape.track {
+				self.with_cx fn(mut cx) {
+					cx.reach = i64::MAX
+				}
+			}
+			let pass = Pass { diagnose: eager, last: last, replay: false }
+			told = self.attempt(self.pos, rules, pass, null, step, rerun)
+			self.halt_if_stopped()
+			if told.touched && !last {
+				if window >= self.lookahead {
+					throw self.too_far()
+				}
+				let more = window.max(self.block)
+				let before = self.spos(self.visible)
+				if each {
+					// What the step had read, or the end it found.
+					self.validate()
+				}
+				if R::waits() && self.spos(self.visible) == before && !self.eof {
+					self.cut_end(depth, rerun)
+					self.roll_back(state, saved)
+					throw self.waiting(more)
+				}
+				self.grow(before, more)
+				if self.spos(self.visible) != before || self.visible != self.buf.end() {
+					self.cut_end(depth, rerun)
+					self.roll_back(state, saved)
+					continue
+				}
+				last = true
+			}
+			break
+		}
+		let at = told.at
+		match told.gave {
+			Gave::Taken(value) => {
+				if !eager && self.mode != Diagnose::Off {
+					if self.noted.cut_depth() == depth {
+						self.defer_chunk(rules, held(), state, at)
+					} else {
+						self.record_chunk(rules, step, rerun, state, last)
+					}
+				}
+				self.pos = self.pos.saturating_add(at)
+				return value
+			}
+			Gave::Failed(fail) => {
+				if eager {
+					throw fail.error() ?? ParseError::undiagnosed()
+				}
+				if self.mode == Diagnose::Off {
+					throw ParseError::undiagnosed()
+				}
+			}
+		}
+		self.set_state(state)
+		self.flush(rerun)
+		let pass = Pass { diagnose: true, last: last, replay: false }
+		let went = self.attempt(self.pos, rules, pass, null, step, rerun)
+		self.halt_if_stopped()
+		let at = went.at
+		match went.gave {
+			Gave::Taken(value) => {
+				self.pos = self.pos.saturating_add(at)
+				return value
+			}
+			Gave::Failed(fail) => throw fail.error() ?? ParseError::undiagnosed(),
+		}
+	}
+
+	/// Ends the parse where the step that ran asked for it: nothing after it is
+	/// parsed.
+	fn halt_if_stopped(self) sync throws {
+		if self.stopped {
+			throw ParseError::undiagnosed()
+		}
+	}
+
+	/// Holds a taken step back until an error asks what it tried, where that may
+	/// reach the error.
+	fn defer_chunk(mut self, rules: Vec[String], keep run: X, keep state: S?, taken: i64) sync {
+		let left = self.with_cx(fn(mut cx) { cx.reach })
+		let end = self.pos.saturating_add(taken)
+		let reach = chunk_reach(self.shape.track, left, self.visible, end, self.shape.k) ?? return
+		let now = state ?? self.state()
+		self.trail.pending.push(Pending {
+			run: run,
+			rules: rules.clone(),
+			state: now,
+			what: Replay::Chunk(self.pos),
+			reach: reach,
+		})
+	}
+
+	/// The same for a fold that ended: its last items, and the one that was none.
+	fn defer_ended(mut self, rules: Vec[String], keep run: X, n: i64, reach: i64?) sync {
+		let ended = self.trail.ended(self.pos, n)
+		let now = self.state()
+		self.trail.pending.push(Pending {
+			run: run,
+			rules: rules.clone(),
+			state: now,
+			what: Replay::Fold(ended),
+			reach: (reach ?? self.pos).max(self.pos),
+		})
+	}
+
+	/// Runs a taken step again for what it records.
+	fn record_chunk[T](
+		mut self,
+		rules: Vec[String],
+		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[T],
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+		keep state: S?,
+		last: bool,
+	) sync(step, rerun) {
+		let saved = self.saved()
+		let kept = self.state()
+		self.set_state(state)
+		let furthest = self.noted.furthest?.clone()
+		let depth = self.noted.cut_depth()
+		let pass = Pass { diagnose: true, last: last, replay: true }
+		let went = self.attempt(self.pos, rules, pass, null, step, rerun)
+		if went.touched && !last {
+			self.forget(furthest, depth)
+		}
+		self.roll_back(kept, saved)
+	}
+
+	/// Undoes what a try told that was not to be run on this window.
+	fn forget(mut self, keep furthest: ParseError?, depth: i64) sync {
+		self.noted.furthest = furthest
+		self.noted.cut_stash.truncate(depth)
+	}
+
+	/// **Runs the steps held back** for what they record, the oldest first.
+	fn flush(
+		mut self,
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+	) sync(rerun) {
+		if self.trail.pending.is_empty() {
+			return
+		}
+		self.trail.prune(self.pos)
+		let pending = self.trail.drained()
+		let saved = self.saved()
+		let kept = self.state()
+		let last = self.at_last()
+		let pass = Pass { diagnose: true, last: last, replay: true }
+		for held in pending {
+			self.set_state(held.state.clone())
+			match held.what {
+				Replay::Chunk(start) => {
+					let furthest = self.noted.furthest?.clone()
+					let depth = self.noted.cut_depth()
+					let went = self.again(start, held.rules, pass, null, fn(mut core, start, pass, n) {
+						rerun(core, held.run, start, pass, n)
+					})
+					if went.touched && !last {
+						self.forget(furthest, depth)
+					}
+				}
+				Replay::Fold(ended) => {
+					for (start, n) in items_in(ended) {
+						let _ = self.again(start, held.rules, pass, n, fn(mut core, start, pass, n) {
+							rerun(core, held.run, start, pass, n)
+						})
+					}
+				}
+			}
+			self.roll_back(null, saved)
+		}
+		self.set_state(kept)
+	}
+
+	/// `flush` where the step that just ran left records in the context: they
+	/// stay there, and come after.
+	fn flush_before_cut(
+		mut self,
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+	) sync(rerun) {
+		let left = self.with_cx(fn(mut cx) { Left::lifted(cx) })
+		self.flush(rerun)
+		self.with_cx fn(mut cx) { left.put_back(cx) }
+	}
+
+	/// How many cuts are open.
+	fn cut_depth(self) -> i64 sync {
+		return self.noted.cut_depth()
+	}
+
+	/// Closes the cuts opened since `depth`.
+	fn cut_end(
+		mut self,
+		depth: i64,
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+	) sync(rerun) {
+		if self.noted.cut_depth() <= depth {
+			return
+		}
+		self.flush(rerun)
+		self.noted.cut_end(depth)
+	}
+
+	/// **Takes items** as long as there are any, and gives how many. `act` runs
+	/// them over one window, or a single one. Called again after a read, it goes
+	/// on where it stopped.
+	fn items(
+		mut self,
+		rules: Vec[String],
+		act: fn(mut core: Core[C, S, R, B, X], act: Act, pass: Pass, n: i64) -> Did,
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+		held: fn() -> X,
+	) -> i64 sync(act, rerun, held) throws {
+		let n = self.items_on(rules, act, rerun, held)
+		self.taken = 0
+		return n
+	}
+
+	/// `items`, counting on from `taken`.
+	fn items_on(
+		mut self,
+		rules: Vec[String],
+		act: fn(mut core: Core[C, S, R, B, X], act: Act, pass: Pass, n: i64) -> Did,
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+		held: fn() -> X,
+	) -> i64 sync(act, rerun, held) throws {
+		let mut n = self.taken
+		let walk = Walk {
+			mode: self.mode,
+			lazy: self.lazy(),
+			lookahead: self.lookahead,
+			k: self.shape.k,
+			track: self.shape.track,
+		}
+		while true {
+			self.fill()
+			let last = self.at_last()
+			let pass = Pass { diagnose: self.mode == Diagnose::Eager, last: last, replay: false }
+			let origin = self.origin_at(self.pos)
+			let recovered = self.begin_items(origin, rules, pass)
+			let scanned = act(self, Act::Scan(walk), pass, n).scanned()
+			if self.cut_left() {
+				self.flush_before_cut(rerun)
+			}
+			self.end(origin, recovered)
+			self.took(scanned)
+			n = scanned.n
+			self.taken = n
+			match scanned.halt {
+				Halt::Refill => self.refill(),
+				Halt::TooFar => throw self.too_far(),
+				Halt::Halted => return n,
+				Halt::Ended => {
+					if !pass.diagnose && self.mode != Diagnose::Off {
+						self.defer_ended(rules, held(), n, scanned.reach)
+					}
+					return n
+				}
+				Halt::Failed(fail) => {
+					if pass.diagnose {
+						throw self.item_failed(fail.error(), n.saturating_add(1), rules)
+					}
+					if self.mode == Diagnose::Off {
+						throw ParseError::undiagnosed()
+					}
+					self.flush(rerun)
+					let kept = self.state()
+					self.replay_prev(rules, fn(mut core, start, pass, n) {
+						act(core, Act::Step(start), pass, n).went()
+					}, n, last)
+					self.set_state(kept)
+					let again = Pass { diagnose: true, last: last, replay: false }
+					let went = self.attempt(self.pos, rules, again, n.saturating_add(1), fn(mut core, start, pass, n) {
+						act(core, Act::Step(start), pass, n).went()
+					}, rerun)
+					match went.gave {
+						Gave::Taken(_) => {}
+						Gave::Failed(Fail::Stop) => return n,
+						Gave::Failed(fail) => throw fail.error() ?? ParseError::undiagnosed(),
+					}
+				}
+			}
+		}
+	}
+
+	/// `begin` for a window of items: a place is found only where an item asks.
+	fn begin_items(mut self, origin: Origin, rules: Vec[String], pass: Pass) -> i64 sync {
+		self.ready(self.pos)
+		let places = self.shape.places
+		let mut place: Place? = null
+		if places {
+			let wanted = self.with_cx(fn(mut cx) { cx.drops?.place_wanted ?? false })
+			if wanted || !self.lazy() || pass.last || pass.diagnose {
+				place = self.buf.place(self.pos)
+			}
+		}
+		let skips = B::skips()
+		let (hole, _) = self.buf.hole()
+		let can_skip = !R::waits() && !pass.last && hole == i64::MAX
+		return self.with_cx(fn(mut cx) {
+			if skips {
+				origin.begin_drops(cx)
+				allow_skip(cx, can_skip)
+			}
+			if places {
+				set_place(cx, place)
+			}
+			origin.begin(cx, rules, pass)
+		})
+	}
+
+	/// Moves on behind the items taken.
+	fn took(mut self, scanned: Scanned) sync {
+		let pos = self.pos
+		match scanned.prev {
+			null => {}
+			prev => self.trail.prev = pos.saturating_add(prev),
+		}
+		for one in scanned.reaching {
+			self.trail.reaching.push(Reaching {
+				start: pos.saturating_add(one.start),
+				reach: pos.saturating_add(one.reach),
+				n: one.n,
+			})
+		}
+		self.pos = pos.saturating_add(scanned.at)
+		self.trail.prune(self.pos)
+	}
+
+	/// Gets an item what it asked for: a place, bytes to be skipped, or more
+	/// input.
+	fn refill(mut self) sync throws {
+		if self.shape.places && self.with_cx(fn(mut cx) { cx.drops?.place_wanted ?? false }) {
+			return
+		}
+		if B::skips() {
+			let skip = self.with_cx(fn(mut cx) { take_skip(cx) })
+			match skip {
+				null => {}
+				skip => {
+					self.skip(skip)
+					return
+				}
+			}
+		}
+		self.grow(self.spos(self.visible), self.visible.saturating_sub(self.pos).max(self.block))
+	}
+
+	/// Reads on to where `skip` ends, without keeping what is before it.
+	fn skip(mut self, skip: Skip) sync throws {
+		let skipped = self.buf.skip_through(self.probe.reader, self.visible, skip, self.block, self.text) catch {
+			else => {
+				let end = self.spos(self.buf.end())
+				throw read_error(end, f"read failed: {error}")
+			},
+		}
+		self.checked = i64::MAX
+		match skipped {
+			Skipped::Found => {}
+			Skipped::End => self.eof = true,
+			Skipped::Invalid(at, byte) => throw ParseError::invalid_utf8(at, "".bytes, byte),
+		}
+		self.validate()
+	}
+
+	/// Whether the stream stopped for a read.
+	fn pending(self) -> bool sync {
+		return self.wants != null
+	}
+
+	/// Makes the read a stream over `Deferred` stopped for: until a step can see
+	/// more, or the input ends. An error that waited for the rest of what it
+	/// found comes from here.
+	fn refill_from[A: AsyncSource](mut self, mut source: A) throws {
+		while true {
+			let want = self.wants ?? 0
+			self.wants = null
+			let before = self.spos(self.visible)
+			let mut target = before.saturating_add(1)
+			if self.read_on && want > self.block {
+				let most = self.spos(self.pos).saturating_add(self.lookahead)
+				target = before.saturating_add(want).min(most)
+			}
+			while self.spos(self.visible) < target && !self.eof {
+				let left = target.saturating_sub(self.spos(self.visible))
+				self.read_waiting(source, want.min(left)) catch {
+					let failed = self.failed_before() ?? throw error
+					// It goes out with what is there.
+					self.broken = true
+					throw self.finished(failed)
+				}
+			}
+			let failed = self.failed_before() ?? return
+			let e = self.finished(failed)
+			if !self.pending() {
+				throw e
+			}
+		}
+	}
+
+	/// The error that waited for this read, which is then no longer held.
+	fn failed_before(mut self) -> ParseError? sync {
+		let mut held: ParseError? = null
+		self.failed = match self.failed {
+			null => null,
+			e => {
+				held = e
+				null
+			},
+		}
+		return held
+	}
+
+	/// One read that may wait, of `want` bytes or a block.
+	fn read_waiting[A: AsyncSource](mut self, mut source: A, want: i64) throws {
+		let _ = self.reclaim()
+		let end = self.spos(self.buf.end())
+		let room = room_wanted(want.max(self.block), 0, end).max(1)
+		if room != self.probe.ahead.len() {
+			self.probe.ahead.resize(room, 0)
+		}
+		let got = source.read(self.probe.ahead) catch {
+			else => throw read_error(end, f"read failed: {error}")
+		}
+		if got < 0 || got > self.probe.ahead.len() {
+			panic("a reader says how much of the room it filled")
+		}
+		if got == 0 {
+			self.eof = true
+		}
+		self.buf.append(self.probe.ahead[0..<got], room)
+		self.checked = i64::MAX
+		self.validate()
+	}
+
+	/// The error of an item that failed on a diagnosing pass.
+	fn item_failed(self, keep e: ParseError?, n: i64, rules: Vec[String]) -> ParseError sync {
+		let failed = e ?? return ParseError::undiagnosed()
+		let there = self.origin_at(self.pos).moved(in_rules(failed.item(n), rules))
+		return match self.noted.furthest {
+			null => there,
+			furthest => furthest.clone().merge(there),
+		}
+	}
+
+	/// Runs the items before a failed one again, for what they tried that
+	/// reaches it.
+	fn replay_prev(
+		mut self,
+		rules: Vec[String],
+		step: fn(mut core: Core[C, S, R, B, X], start: i64, pass: Pass, n: i64) -> Went[bool],
+		n: i64,
+		last: bool,
+	) sync(step) {
+		let prev = self.trail.prev ?? return
+		let saved = self.saved()
+		self.trail.prune(self.pos)
+		let mut earlier = self.trail.before(prev)
+		earlier.push((prev, n))
+		let pass = Pass { diagnose: true, last: last, replay: true }
+		for (start, at) in earlier {
+			let _ = self.again(start, rules, pass, at, step)
+		}
+		self.roll_back(null, saved)
+	}
+
+	/// The error where a loop took too few items.
+	fn short(
+		mut self,
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+	) -> ParseError sync(rerun) {
+		if self.mode == Diagnose::Off {
+			return ParseError::undiagnosed()
+		}
+		self.flush(rerun)
+		let e = self.noted.furthest?.clone() ?? self.unread()
+		return self.finished(e)
+	}
+
+	/// That nothing fits what is next.
+	fn unread(self) -> ParseError sync {
+		let rest = self.buf.window(self.pos, self.visible)
+		return ParseError::from_stream(self.spos(self.pos), rest)
+	}
+
+	/// Whether the input ends here. Fails where it does not.
+	fn end_of_input(
+		mut self,
+		rerun: fn(mut core: Core[C, S, R, B, X], again: X, start: i64, pass: Pass, n: i64) -> Went[bool],
+	) sync(rerun) throws {
+		while self.visible == self.pos && !self.eof {
+			self.read_once(0)
+		}
+		if self.visible == self.pos && self.buf.end() == self.pos {
+			return
+		}
+		if self.mode == Diagnose::Off {
+			throw ParseError::undiagnosed()
+		}
+		self.flush(rerun)
+		let e = self.unread().add_expected("end of input")
+		throw match self.noted.furthest {
+			null => e,
+			furthest => furthest.clone().merge(e),
+		}
+	}
+
+	/// `e` with what is found at its position and the line around it, which may
+	/// have to be read first.
+	fn finished(mut self, keep e: ParseError) -> ParseError sync {
+		if e.is_undiagnosed() || e.core?.invalid_utf8 != null {
+			return e
+		}
+		let offset = e.core?.offset ?? 0
+		if offset < self.base {
+			return e
+		}
+		while self.visible < self.bpos(offset).saturating_add(64) && !self.eof {
+			if R::waits() {
+				if self.broken {
+					break
+				}
+				self.failed = e
+				return self.waiting(0)
+			}
+			self.read_once(0) catch { else => break }
+		}
+		let mut core = e.into_core()
+		let at = self.bpos(offset)
+		if at <= self.visible {
+			core.found = next_word(self.buf.window(at, self.visible))
+		}
+		core.excerpt = match self.buf.excerpt(offset) {
+			null => null,
+			lines => if self.lines { lines } else { lines with { line: 0 } },
+		}
+		return ParseError { core: core }
+	}
+
+	/// One try of `item` over the window from `start`, read as text.
+	fn attempt_text[T](
+		mut self,
+		start: i64,
+		pass: Pass,
+		n: i64,
+		item: fn(mut input: ParseInputOf[C], pass: Pass, n: i64, shelf: B.Shelf) -> T throws,
+	) -> Went[T] sync(item) {
+		// A buffer read before is not the rest of the stream.
+		let now = Pass {
+			diagnose: pass.diagnose,
+			last: pass.last && self.buf.is_now(start),
+			replay: pass.replay,
+		}
+		let shelf = self.buf.shelf(start)
+		let mut went: Went[T] = Went { gave: Gave::Failed(Fail::Stop), at: 0, touched: false }
+		self.ctx = match self.ctx {
+			null => null,
+			ctx => {
+				let mut input = ParseInputOf(self.buf.text(start, self.visible) ?? "", ctx)
+				let gave = gave_text(input, now, n, fn(mut input, pass, n) { item(input, pass, n, shelf) })
+				went = Went { gave: gave, at: input.offset(), touched: input.cx().touched }
+				input.state
+			},
+		}
+		return went
+	}
+
+	/// One try of a step of an `_each` parse, which may ask whether the input ends
+	/// with its window.
+	fn attempt_text_each[T](
+		mut self,
+		start: i64,
+		pass: Pass,
+		item: fn(mut input: ParseInputOf[C], pass: Pass, shelf: B.Shelf, mut probe: Probe[R]) -> T throws,
+	) -> Went[T] sync(item) {
+		self.begin_probe()
+		let now = Pass {
+			diagnose: pass.diagnose,
+			last: pass.last && self.buf.is_now(start),
+			replay: pass.replay,
+		}
+		let shelf = self.buf.shelf(start)
+		let mut went: Went[T] = Went { gave: Gave::Failed(Fail::Stop), at: 0, touched: false }
+		self.ctx = match self.ctx {
+			null => null,
+			ctx => {
+				let mut input = ParseInputOf(self.buf.text(start, self.visible) ?? "", ctx)
+				let gave = gave_text(input, now, 0, fn(mut input, pass, _n) {
+					item(input, pass, shelf, self.probe)
+				})
+				went = Went { gave: gave, at: input.offset(), touched: input.cx().touched }
+				input.state
+			},
+		}
+		self.end_probe()
+		return went
+	}
+
+	/// The items of the window, read as text.
+	fn scan_text(
+		mut self,
+		walk: Walk,
+		pass: Pass,
+		done: i64,
+		item: fn(mut input: ParseInputOf[C], pass: Pass, n: i64, shelf: B.Shelf) -> bool throws,
+	) -> Scanned sync(item) {
+		let shelf = self.buf.shelf(self.pos)
+		let mut scanned = Scanned {
+			halt: Halt::Ended,
+			at: 0,
+			n: done,
+			prev: null,
+			reaching: [],
+			reach: null,
+		}
+		self.ctx = match self.ctx {
+			null => null,
+			ctx => {
+				let mut input = ParseInputOf(self.buf.text(self.pos, self.visible) ?? "", ctx)
+				scanned = scan_window(input, walk, pass, done, fn(mut input, pass, n) { item(input, pass, n, shelf) })
+				input.state
+			},
+		}
+		return scanned
+	}
+
+	/// One try of `item` over the window from `start`, read as bytes.
+	fn attempt_bytes[T](
+		mut self,
+		start: i64,
+		pass: Pass,
+		n: i64,
+		item: fn(mut input: ParseBytesOf[C], pass: Pass, n: i64, shelf: B.Shelf) -> T throws,
+	) -> Went[T] sync(item) {
+		// A buffer read before is not the rest of the stream.
+		let now = Pass {
+			diagnose: pass.diagnose,
+			last: pass.last && self.buf.is_now(start),
+			replay: pass.replay,
+		}
+		let shelf = self.buf.shelf(start)
+		let mut went: Went[T] = Went { gave: Gave::Failed(Fail::Stop), at: 0, touched: false }
+		self.ctx = match self.ctx {
+			null => null,
+			ctx => {
+				let mut input = ParseBytesOf(self.buf.window(start, self.visible), ctx)
+				let gave = gave_bytes(input, now, n, fn(mut input, pass, n) { item(input, pass, n, shelf) })
+				went = Went { gave: gave, at: input.offset(), touched: input.cx().touched }
+				input.state
+			},
+		}
+		return went
+	}
+
+	/// One try of a step of an `_each` parse, which may ask whether the input ends
+	/// with its window.
+	fn attempt_bytes_each[T](
+		mut self,
+		start: i64,
+		pass: Pass,
+		item: fn(mut input: ParseBytesOf[C], pass: Pass, shelf: B.Shelf, mut probe: Probe[R]) -> T throws,
+	) -> Went[T] sync(item) {
+		self.begin_probe()
+		let now = Pass {
+			diagnose: pass.diagnose,
+			last: pass.last && self.buf.is_now(start),
+			replay: pass.replay,
+		}
+		let shelf = self.buf.shelf(start)
+		let mut went: Went[T] = Went { gave: Gave::Failed(Fail::Stop), at: 0, touched: false }
+		self.ctx = match self.ctx {
+			null => null,
+			ctx => {
+				let mut input = ParseBytesOf(self.buf.window(start, self.visible), ctx)
+				let gave = gave_bytes(input, now, 0, fn(mut input, pass, _n) {
+					item(input, pass, shelf, self.probe)
+				})
+				went = Went { gave: gave, at: input.offset(), touched: input.cx().touched }
+				input.state
+			},
+		}
+		self.end_probe()
+		return went
+	}
+
+	/// The items of the window, read as bytes.
+	fn scan_bytes(
+		mut self,
+		walk: Walk,
+		pass: Pass,
+		done: i64,
+		item: fn(mut input: ParseBytesOf[C], pass: Pass, n: i64, shelf: B.Shelf) -> bool throws,
+	) -> Scanned sync(item) {
+		let shelf = self.buf.shelf(self.pos)
+		let mut scanned = Scanned {
+			halt: Halt::Ended,
+			at: 0,
+			n: done,
+			prev: null,
+			reaching: [],
+			reach: null,
+		}
+		self.ctx = match self.ctx {
+			null => null,
+			ctx => {
+				let mut input = ParseBytesOf(self.buf.window(self.pos, self.visible), ctx)
+				scanned = scan_window(input, walk, pass, done, fn(mut input, pass, n) { item(input, pass, n, shelf) })
+				input.state
+			},
+		}
+		return scanned
+	}
+}
+
+/// What a loop has its items do: run over the window as far as they get, or
+/// one of them once, from a position.
+enum Act {
+	Scan(Walk),
+	Step(i64),
+}
+
+/// What came of it.
+enum Did {
+	Scanned(Scanned),
+	Went(Went[bool]),
+}
+
+impl Did {
+	fn scanned(keep self) -> Scanned sync {
+		return match self {
+			Did::Scanned(scanned) => scanned,
+			Did::Went(_) => panic("one item was run where the window was asked for"),
+		}
+	}
+
+	fn went(keep self) -> Went[bool] sync {
+		return match self {
+			Did::Went(went) => went,
+			Did::Scanned(_) => panic("the window was run where one item was asked for"),
+		}
+	}
+}
+
+/// What a step left in the context while others are handed over.
+struct Left {
+	furthest: ParseError?,
+	cut_stash: Vec[ParseError?],
+}
+
+impl Left {
+	fn lifted[S](mut cx: ParseContext[S]) -> Left sync {
+		let mut left = Left { furthest: null, cut_stash: [] }
+		cx.furthest = match cx.furthest {
+			null => null,
+			e => {
+				left.furthest = e
+				null
+			}
+		}
+		for e in cx.cut_stash.drain() {
+			left.cut_stash.push(e)
+		}
+		return left
+	}
+
+	fn put_back[S](keep self, mut cx: ParseContext[S]) sync {
+		cx.furthest = self.furthest
+		cx.cut_stash = self.cut_stash
+	}
+}
+
+/// The items of a fold that are run again: where each begins, and its number.
+fn items_in(ended: Ended) -> Vec[(i64, i64)] sync {
+	let mut items: Vec[(i64, i64)] = []
+	ended.each(fn(start, n) { items.push((start, n)) })
+	return items
+}
+
+/// Whether an item may ask for bytes to be skipped.
+fn allow_skip[S](mut cx: ParseContext[S], can_skip: bool) sync {
+	cx.drops = match cx.drops {
+		null => null,
+		drops => drops with { can_skip: can_skip, skip: null },
+	}
+}
+
+/// What an item asked to be skipped.
+fn take_skip[S](mut cx: ParseContext[S]) -> Skip? sync {
+	let mut skip: Skip? = null
+	cx.drops = match cx.drops {
+		null => null,
+		drops => {
+			let mut left = drops
+			left.skip = match left.skip {
+				null => null,
+				asked => {
+					skip = asked
+					null
+				}
+			}
+			left
+		}
+	}
+	return skip
+}
+
+/// How much of `run` is text, and the byte behind it that is none. A character
+/// cut at the end of `run` is neither, unless the input ends there.
+fn text_ahead(run: Bytes, eof: bool) -> (i64, u8?) sync {
+	let good = bad_byte(run) ?? return (run.len(), null)
+	if good < 0 || good >= run.len() {
+		return (run.len(), null)
+	}
+	if !eof && cut_short(run[good..]) {
+		return (good, null)
+	}
+	return (good, run[good])
+}
+
+/// Gives the context the place of the window, where actions ask for places.
+fn set_place[S](mut cx: ParseContext[S], keep place: Place?) sync {
+	cx.drops = match cx.drops {
+		null => StepDrops() with { places: true, place: place },
+		drops => drops with { place: place, place_wanted: false },
+	}
+}
+
+/// What a step over text gave, its failure as a value.
+fn gave_text[C, T](
+	mut input: ParseInputOf[C],
+	pass: Pass,
+	n: i64,
+	item: fn(mut input: ParseInputOf[C], pass: Pass, n: i64) -> T throws,
+) -> Gave[T] sync(item) {
+	let value = item(input, pass, n) catch {
+		match error {
+			Fail::Stop => return Gave::Failed(Fail::Stop),
+			Fail::Backtrack(e) => return Gave::Failed(Fail::Backtrack(e)),
+			Fail::Cut(e) => return Gave::Failed(Fail::Cut(e)),
+			else => return Gave::Failed(Fail::Cut(told_error(input.offset(), f"{error}"))),
+		}
+	}
+	return Gave::Taken(value)
+}
+
+/// What a step over bytes gave, its failure as a value.
+fn gave_bytes[C, T](
+	mut input: ParseBytesOf[C],
+	pass: Pass,
+	n: i64,
+	item: fn(mut input: ParseBytesOf[C], pass: Pass, n: i64) -> T throws,
+) -> Gave[T] sync(item) {
+	let value = item(input, pass, n) catch {
+		match error {
+			Fail::Stop => return Gave::Failed(Fail::Stop),
+			Fail::Backtrack(e) => return Gave::Failed(Fail::Backtrack(e)),
+			Fail::Cut(e) => return Gave::Failed(Fail::Cut(e)),
+			else => return Gave::Failed(Fail::Cut(told_error(input.offset(), f"{error}"))),
+		}
+	}
+	return Gave::Taken(value)
+}
+
+/// **A step over text that can be run again**, for what it records: its
+/// value is dropped. It gets the number of its item, which counts from one.
+pub struct TextStep[C] {
+	pub run: fn(mut input: ParseInputOf[C], pass: Pass, n: i64) throws,
+}
+
+/// Runs a step that was held back over the window from `start`.
+fn rerun_text[C: Ctx[State = S], S: Clone, R: Source, B: Buffer](
+	mut core: Core[C, S, R, B, TextStep[C]],
+	again: TextStep[C],
+	start: i64,
+	pass: Pass,
+	n: i64,
+) -> Went[bool] sync {
+	return core.attempt_text(start, pass, n, fn(mut input, pass, n, _shelf) {
+		again.run(input, pass, n)
+		true
+	})
+}
+
+/// **A parse over a reader whose steps read text.** Its steps are run one
+/// after the other: `chunk` for what stands once, `items` for a loop.
+pub struct TextStream[C, S, R, B] {
+	core: Core[C, S, R, B, TextStep[C]],
+}
+
+impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] TextStream[C, S, R, B] {
+	pub fn new(
+		keep reader: R,
+		keep context: C,
+		reading: Reading,
+		shape: Shape,
+	) -> TextStream[C, S, R, B] sync {
+		let buf = B::of(reading, context.cx().positions)
+		return TextStream { core: Core(reader, buf, context, reading, shape, true) }
+	}
+
+	/// **The parse of an input that is all in memory**, `buf` a `Whole(WholeText(text))` and
+	/// `reader` a `NoReader`: no window is cut, so no step is tried twice for it.
+	/// For a context that diagnoses not at all or at once.
+	pub fn over(
+		keep reader: R,
+		keep buf: B,
+		keep context: C,
+		shape: Shape,
+	) -> TextStream[C, S, R, B] sync {
+		return TextStream { core: Core(reader, buf, context, all_of_it(), shape, true) }
+	}
+
+	/// The context, between two steps.
+	pub fn context[T](
+		mut self,
+		body: fn(mut cx: ParseContext[S]) -> T sync,
+	) -> T sync {
+		return self.core.with_cx(body)
+	}
+
+	/// **Runs one step**, again with more of the input where it hung on the end
+	/// of its window. `rules` are the rules it stands in, `again` makes the step
+	/// that is kept for a later error.
+	pub fn chunk[T](
+		mut self,
+		rules: Vec[String],
+		step: fn(mut input: ParseInputOf[C], pass: Pass) -> T throws,
+		again: fn() -> TextStep[C],
+	) -> T sync(step, again) throws {
+		return self.core.run(
+			rules,
+			fn(mut core, start, pass, n) {
+				core.attempt_text(start, pass, n, fn(mut input, pass, _n, _shelf) { step(input, pass) })
+			},
+			rerun_text,
+			again,
+			false,
+		) catch {
+			throw self.core.finished(error)
+		}
+	}
+
+	/// **`chunk` for a step that hands on what it emitted**, where `taken` says so
+	/// of its input, its pass and its probe. It gives `null` where the step ended
+	/// the parse with `Fail::Stop`.
+	pub fn chunk_each[T](
+		mut self,
+		rules: Vec[String],
+		step: fn(mut input: ParseInputOf[C], pass: Pass, shelf: B.Shelf, mut probe: Probe[R]) -> T throws,
+		again: fn() -> TextStep[C],
+	) -> T? sync(step, again) throws {
+		return self.core.run(
+			rules,
+			fn(mut core, start, pass, _n) { core.attempt_text_each(start, pass, step) },
+			rerun_text,
+			again,
+			true,
+		) catch {
+			if self.core.stopped {
+				return null
+			}
+			throw self.core.finished(error)
+		}
+	}
+
+	/// **Runs `item` until it says there is no more**, and gives how many were
+	/// taken.
+	pub fn items(
+		mut self,
+		rules: Vec[String],
+		item: fn(mut input: ParseInputOf[C], pass: Pass, n: i64) -> bool throws,
+		again: fn() -> TextStep[C],
+	) -> i64 sync(item, again) throws {
+		return self.items_each(rules, fn(mut input, pass, n, _shelf) { item(input, pass, n) }, again)
+	}
+
+	/// **Runs `item` until it says there is no more**, and gives how many were
+	/// taken. `item` also gets the shelf for the text it makes: what it emits
+	/// may view the window and the shelf, and is handed on before it returns,
+	/// where `commit_item` holds: any other item runs again on a longer window.
+	/// To end the parse it throws `Fail::Stop`.
+	pub fn items_each(
+		mut self,
+		rules: Vec[String],
+		item: fn(mut input: ParseInputOf[C], pass: Pass, n: i64, shelf: B.Shelf) -> bool throws,
+		again: fn() -> TextStep[C],
+	) -> i64 sync(item, again) throws {
+		return self.core.items(
+			rules,
+			fn(mut core, act, pass, n) {
+				match act {
+					Act::Scan(walk) => Did::Scanned(core.scan_text(walk, pass, n, item)),
+					Act::Step(start) => Did::Went(core.attempt_text(start, pass, n, item)),
+				}
+			},
+			rerun_text,
+			again,
+		) catch {
+			throw self.core.finished(error)
+		}
+	}
+
+	/// Whether the call that just failed only stopped for a read: only a stream
+	/// over `Deferred` does. After `refill` the same call is made again.
+	pub fn pending(self) -> bool sync {
+		return self.core.pending()
+	}
+
+	/// Makes the read the stream stopped for, from `source`.
+	pub fn refill[A: AsyncSource](mut self, mut source: A) throws {
+		self.core.refill_from(source)
+	}
+
+	/// The error where a loop took too few items.
+	pub fn short(mut self) -> ParseError sync {
+		return self.core.short(rerun_text)
+	}
+
+	/// The end: `step` skips what the entry point skips after its rule, and
+	/// then nothing may be left.
+	pub fn finish(
+		mut self,
+		step: fn(mut input: ParseInputOf[C], pass: Pass) throws,
+		again: fn() -> TextStep[C],
+	) sync(step, again) throws {
+		self.chunk([], fn(mut input, pass) {
+			step(input, pass)
+			true
+		}, again)
+		self.end_of_input()
+	}
+
+	/// Fails where the input does not end here.
+	pub fn end_of_input(mut self) sync throws {
+		self.core.end_of_input(rerun_text) catch {
+			throw self.core.finished(error)
+		}
+	}
+
+	/// How many errors the cuts still open have set aside.
+	pub fn cut_depth(self) -> i64 sync {
+		return self.core.cut_depth()
+	}
+
+	/// Ends a cut that was opened at `depth`.
+	pub fn cut_end(mut self, depth: i64) sync {
+		self.core.cut_end(depth, rerun_text)
+	}
+}
+
+/// **A step over bytes that can be run again**, for what it records: its
+/// value is dropped. It gets the number of its item, which counts from one.
+pub struct ByteStep[C] {
+	pub run: fn(mut input: ParseBytesOf[C], pass: Pass, n: i64) throws,
+}
+
+/// Runs a step that was held back over the window from `start`.
+fn rerun_bytes[C: Ctx[State = S], S: Clone, R: Source, B: Buffer](
+	mut core: Core[C, S, R, B, ByteStep[C]],
+	again: ByteStep[C],
+	start: i64,
+	pass: Pass,
+	n: i64,
+) -> Went[bool] sync {
+	return core.attempt_bytes(start, pass, n, fn(mut input, pass, n, _shelf) {
+		again.run(input, pass, n)
+		true
+	})
+}
+
+/// **A parse over a reader whose steps read bytes.** Its steps are run one
+/// after the other: `chunk` for what stands once, `items` for a loop.
+pub struct ByteStream[C, S, R, B] {
+	core: Core[C, S, R, B, ByteStep[C]],
+}
+
+impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] ByteStream[C, S, R, B] {
+	pub fn new(
+		keep reader: R,
+		keep context: C,
+		reading: Reading,
+		shape: Shape,
+	) -> ByteStream[C, S, R, B] sync {
+		let buf = B::of(reading, context.cx().positions)
+		return ByteStream { core: Core(reader, buf, context, reading, shape, false) }
+	}
+
+	/// **The parse of an input that is all in memory**, `buf` a `Whole(WholeBytes(bytes))` and
+	/// `reader` a `NoReader`: no window is cut, so no step is tried twice for it.
+	/// For a context that diagnoses not at all or at once.
+	pub fn over(
+		keep reader: R,
+		keep buf: B,
+		keep context: C,
+		shape: Shape,
+	) -> ByteStream[C, S, R, B] sync {
+		return ByteStream { core: Core(reader, buf, context, all_of_it(), shape, false) }
+	}
+
+	/// The context, between two steps.
+	pub fn context[T](
+		mut self,
+		body: fn(mut cx: ParseContext[S]) -> T sync,
+	) -> T sync {
+		return self.core.with_cx(body)
+	}
+
+	/// **Runs one step**, again with more of the input where it hung on the end
+	/// of its window. `rules` are the rules it stands in, `again` makes the step
+	/// that is kept for a later error.
+	pub fn chunk[T](
+		mut self,
+		rules: Vec[String],
+		step: fn(mut input: ParseBytesOf[C], pass: Pass) -> T throws,
+		again: fn() -> ByteStep[C],
+	) -> T sync(step, again) throws {
+		return self.core.run(
+			rules,
+			fn(mut core, start, pass, n) {
+				core.attempt_bytes(start, pass, n, fn(mut input, pass, _n, _shelf) { step(input, pass) })
+			},
+			rerun_bytes,
+			again,
+			false,
+		) catch {
+			throw self.core.finished(error)
+		}
+	}
+
+	/// **`chunk` for a step that hands on what it emitted**, where `taken` says so
+	/// of its input, its pass and its probe. It gives `null` where the step ended
+	/// the parse with `Fail::Stop`.
+	pub fn chunk_each[T](
+		mut self,
+		rules: Vec[String],
+		step: fn(mut input: ParseBytesOf[C], pass: Pass, shelf: B.Shelf, mut probe: Probe[R]) -> T throws,
+		again: fn() -> ByteStep[C],
+	) -> T? sync(step, again) throws {
+		return self.core.run(
+			rules,
+			fn(mut core, start, pass, _n) { core.attempt_bytes_each(start, pass, step) },
+			rerun_bytes,
+			again,
+			true,
+		) catch {
+			if self.core.stopped {
+				return null
+			}
+			throw self.core.finished(error)
+		}
+	}
+
+	/// **Runs `item` until it says there is no more**, and gives how many were
+	/// taken.
+	pub fn items(
+		mut self,
+		rules: Vec[String],
+		item: fn(mut input: ParseBytesOf[C], pass: Pass, n: i64) -> bool throws,
+		again: fn() -> ByteStep[C],
+	) -> i64 sync(item, again) throws {
+		return self.items_each(rules, fn(mut input, pass, n, _shelf) { item(input, pass, n) }, again)
+	}
+
+	/// **Runs `item` until it says there is no more**, and gives how many were
+	/// taken. `item` also gets the shelf for the text it makes: what it emits
+	/// may view the window and the shelf, and is handed on before it returns,
+	/// where `commit_item` holds: any other item runs again on a longer window.
+	/// To end the parse it throws `Fail::Stop`.
+	pub fn items_each(
+		mut self,
+		rules: Vec[String],
+		item: fn(mut input: ParseBytesOf[C], pass: Pass, n: i64, shelf: B.Shelf) -> bool throws,
+		again: fn() -> ByteStep[C],
+	) -> i64 sync(item, again) throws {
+		return self.core.items(
+			rules,
+			fn(mut core, act, pass, n) {
+				match act {
+					Act::Scan(walk) => Did::Scanned(core.scan_bytes(walk, pass, n, item)),
+					Act::Step(start) => Did::Went(core.attempt_bytes(start, pass, n, item)),
+				}
+			},
+			rerun_bytes,
+			again,
+		) catch {
+			throw self.core.finished(error)
+		}
+	}
+
+	/// Whether the call that just failed only stopped for a read: only a stream
+	/// over `Deferred` does. After `refill` the same call is made again.
+	pub fn pending(self) -> bool sync {
+		return self.core.pending()
+	}
+
+	/// Makes the read the stream stopped for, from `source`.
+	pub fn refill[A: AsyncSource](mut self, mut source: A) throws {
+		self.core.refill_from(source)
+	}
+
+	/// The error where a loop took too few items.
+	pub fn short(mut self) -> ParseError sync {
+		return self.core.short(rerun_bytes)
+	}
+
+	/// The end: `step` skips what the entry point skips after its rule, and
+	/// then nothing may be left.
+	pub fn finish(
+		mut self,
+		step: fn(mut input: ParseBytesOf[C], pass: Pass) throws,
+		again: fn() -> ByteStep[C],
+	) sync(step, again) throws {
+		self.chunk([], fn(mut input, pass) {
+			step(input, pass)
+			true
+		}, again)
+		self.end_of_input()
+	}
+
+	/// Fails where the input does not end here.
+	pub fn end_of_input(mut self) sync throws {
+		self.core.end_of_input(rerun_bytes) catch {
+			throw self.core.finished(error)
+		}
+	}
+
+	/// How many errors the cuts still open have set aside.
+	pub fn cut_depth(self) -> i64 sync {
+		return self.core.cut_depth()
+	}
+
+	/// Ends a cut that was opened at `depth`.
+	pub fn cut_end(mut self, depth: i64) sync {
+		self.core.cut_end(depth, rerun_bytes)
+	}
+}
+
+/// How an input that is all in memory is read: a step may look as far as it
+/// likes, and nothing is read in blocks.
+fn all_of_it() -> Reading sync {
+	return Reading(block: 1, max_frame: i64::MAX / 4)
+}
+
+/// `bytes` as text, or the error at the first byte that is none.
+pub fn whole_text(bytes: Bytes) -> String from bytes sync throws {
+	return bytes.text() catch {
+		let (good, bad) = text_ahead(bytes, true)
+		throw ParseError::invalid_utf8(good, "".bytes, bad ?? 0)
+	}
+}
+
+fn a_word[I: ParserInput + Ctx](mut input: I, word: Bytes) -> i64 sync throws {
+	if !input.rest_bytes().starts_with(word) {
+		throw ErrMode::Backtrack(ParseError::from_input(input).add_expected(word.text_lossy()))
+	}
+	input.advance(word.len())
+	return input.offset()
+}
+
+/// `word` as a step reads it, which looks as far as the word is long.
+fn word_step[I: ParserInput + Ctx](mut input: I, word: Bytes) -> bool sync throws {
+	edge_reach(input, word.len(), fn(mut input) { a_word(input, word) }) catch {
+		match error {
+			ErrMode[ParseError]::Backtrack(e) => throw Fail::Backtrack(e),
+			ErrMode[ParseError]::Cut(e) => throw Fail::Cut(e),
+		}
+	}
+	return true
+}
+
+/// An item `word`: `;` ends the list, `!` fails for good, and `.` is the last one
+/// the caller wants.
+fn list_item[I: ParserInput + Ctx[State = i64]](
+	mut input: I,
+	pass: Pass,
+	word: Bytes,
+) -> bool sync throws {
+	let next = input.rest_bytes()
+	if next.starts_with(";".bytes) {
+		return false
+	}
+	if next.starts_with("!".bytes) {
+		let at = input.offset()
+		throw Fail::Cut(ParseError::from_input(input).add_expected("x").counted_from(at))
+	}
+	let stops = next.starts_with(".".bytes)
+	if stops {
+		input.advance(1)
+	} else {
+		word_step(input, word)
+	}
+	input.with_context fn(mut cx) {
+		cx.user_state = cx.user_state.saturating_add(1)
+		true
+	}
+	if stops {
+		throw Fail::Stop
+	}
+	return commit_item(input, pass) || !pass.last
+}
+
+/// How a parse is run: what it must not matter for.
+struct Run {
+	mode: Diagnose,
+	most: i64,
+	block: i64,
+	max_frame: i64,
+	places: bool,
+	stateless: bool,
+}
+
+/// `error` with its place, what it wants and what is there.
+fn error_shown(e: ParseError) -> String {
+	let core = e.core?.clone() ?? return "undiagnosed"
+	let place = match core.excerpt {
+		null => "-",
+		lines => f"{lines.line}:{lines.column}",
+	}
+	let message = core.message ?? "-"
+	let found = core.found ?? "-"
+	let utf8 = match core.invalid_utf8 {
+		null => "",
+		byte => f" utf8 {byte}",
+	}
+	return f"{core.offset} at {place} [{core.expected.join(" ")}] also [{core.also.join(" ")}] {message} found {found} in [{core.rule_stack.join(" ")}]{utf8}"
+}
+
+fn list_of(source: Bytes, fails: i64, run: Run) -> (Given, ParseContext[i64], Reading, Shape) sync {
+	let mut reader = given(source, run.most)
+	reader.fails = fails
+	let mut context = ParseContext(0)
+	context.diagnose = run.mode
+	let shape = Shape { k: 3, track: true, places: run.places, stateless: run.stateless }
+	return (reader, context, Reading(block: run.block, max_frame: run.max_frame), shape)
+}
+
+/// A list of `ab`, then `;`, over bytes: how many there were, or what failed.
+fn bytes_list(source: Bytes, fails: i64, run: Run) -> String {
+	let (reader, context, reading, shape) = list_of(source, fails, run)
+	let mut s: ByteStream[ParseContext[i64], i64, Given, Buf[NoDrops]] = ByteStream(reader, context, reading, shape)
+	return list_from(s)
+}
+
+/// The same over an input that is all in memory.
+fn whole_list(source: Bytes, run: Run) -> String {
+	let (_, context, _, shape) = list_of(source, 0, run)
+	let mut s: ByteStream[ParseContext[i64], i64, NoReader, Whole[WholeBytes]] = ByteStream::over(NoReader {}, Whole(WholeBytes(source)), context, shape)
+	return list_from(s)
+}
+
+/// The list `s` is over.
+fn list_from[R: Source, B: Buffer](mut s: ByteStream[ParseContext[i64], i64, R, B]) -> String {
+	let n = s.items(["list"], fn(mut input, pass, _n) { list_item(input, pass, "ab".bytes) }, fn() {
+		ByteStep { run: fn(mut input, pass, _n) { list_item(input, pass, "ab".bytes) } }
+	}) catch {
+		match error {
+			ParseError => return error_shown(error),
+			else => return f"not a parse error: {error}",
+		}
+	}
+	s.finish(fn(mut input, _pass) { word_step(input, ";".bytes) }, fn() {
+		ByteStep { run: fn(mut input, _pass, _n) { word_step(input, ";".bytes) } }
+	}) catch {
+		match error {
+			ParseError => return error_shown(error),
+			else => return f"not a parse error: {error}",
+		}
+	}
+	let counted = s.context(fn(mut cx) { cx.user_state })
+	return f"{n} items, {counted} in the state"
+}
+
+/// The same with `aé`, over text.
+fn text_list(source: Bytes, fails: i64, run: Run) -> String {
+	let (reader, context, reading, shape) = list_of(source, fails, run)
+	let mut s: TextStream[ParseContext[i64], i64, Given, Buf[NoDrops]] = TextStream(reader, context, reading, shape)
+	let n = s.items(["list"], fn(mut input, pass, _n) { list_item(input, pass, "aé".bytes) }, fn() {
+		TextStep { run: fn(mut input, pass, _n) { list_item(input, pass, "aé".bytes) } }
+	}) catch {
+		match error {
+			ParseError => return error_shown(error),
+			else => return f"not a parse error: {error}",
+		}
+	}
+	s.finish(fn(mut input, _pass) { word_step(input, ";".bytes) }, fn() {
+		TextStep { run: fn(mut input, _pass, _n) { word_step(input, ";".bytes) } }
+	}) catch {
+		match error {
+			ParseError => return error_shown(error),
+			else => return f"not a parse error: {error}",
+		}
+	}
+	let counted = s.context(fn(mut cx) { cx.user_state })
+	return f"{n} items, {counted} in the state"
+}
+
+/// Every way to run a parse whose steps are diagnosed as `modes` say.
+fn runs(modes: Vec[Diagnose], max_frame: i64) -> Vec[Run] {
+	let mut all: Vec[Run] = []
+	for mode in modes {
+		for most in [1, 3, 64] {
+			for block in [1, 8] {
+				for (places, stateless) in [(false, false), (true, false), (false, true), (true, true)] {
+					all.push(Run {
+						mode: mode,
+						most: most,
+						block: block,
+						max_frame: max_frame,
+						places: places,
+						stateless: stateless,
+					})
+				}
+			}
+		}
+	}
+	return all
+}
+
+/// What differs from `want` among the runs of `parse`.
+fn differing(want: String, runs: Vec[Run], parse: fn(run: Run) -> String) -> String {
+	for run in runs {
+		let got = parse(run)
+		if got != want {
+			return f"{got}, not {want} ({run.most} a read, blocks of {run.block}, places {run.places}, stateless {run.stateless}, mode {mode_name(run.mode)})"
+		}
+	}
+	return ""
+}
+
+fn mode_name(mode: Diagnose) -> String sync {
+	return match mode {
+		Diagnose::Off => "off",
+		Diagnose::Eager => "eager",
+		Diagnose::Replay => "replay",
+		Diagnose::ReplayInPlace => "in place",
+	}
+}
+
+fn diagnosing_modes() -> Vec[Diagnose] sync {
+	return [Diagnose::Eager, Diagnose::Replay, Diagnose::ReplayInPlace]
+}
+
+test "a list is read whole however the reads cut it" {
+	let mut modes = diagnosing_modes()
+	modes.push(Diagnose::Off)
+	let bytes = [
+		("abababab;", "4 items, 4 in the state"),
+		("ab.;", "2 items, 2 in the state"),
+		(";", "0 items, 0 in the state"),
+	]
+	for (source, want) in bytes {
+		let wrong = differing(want, runs(modes, 100), fn(run) { bytes_list(source.bytes, i64::MAX, run) })
+		assert(wrong == ""; message: wrong)
+	}
+	let wrong = differing("2 items, 2 in the state", runs(modes, 100), fn(run) {
+		text_list("aéaé;".bytes, i64::MAX, run)
+	})
+	assert(wrong == ""; message: wrong)
+}
+
+test "an error says the same however the reads cut the input" {
+	let cases = [
+		("abab\nxy", "4 at 1:5 [;] also [ab] - found newline in [item 3 list]"),
+		("ababax;", "4 at 1:5 [;] also [ab] - found ax in [item 3 list]"),
+		("abab", "4 at 1:5 [;] also [ab] - found - in [item 3 list]"),
+		("abab!;", "4 at 1:5 [x] also [] - found ! in [item 3 list]"),
+		("ab;x y", "3 at 1:4 [end of input] also [] - found x in []"),
+	]
+	for (source, want) in cases {
+		let wrong = differing(want, runs(diagnosing_modes(), 100), fn(run) {
+			bytes_list(source.bytes, i64::MAX, run)
+		})
+		assert(wrong == ""; message: wrong)
+		let quiet = "0 at - [] also [] parse failed; diagnostics are off found - in []"
+		let off = differing(quiet, runs([Diagnose::Off], 100), fn(run) {
+			bytes_list(source.bytes, i64::MAX, run)
+		})
+		assert(off == ""; message: off)
+	}
+}
+
+test "text that is none is said where it stands" {
+	let cases = [
+		("".bytes, "0 at 1:1 [;] also [aé] - found - in [item 1 list]"),
+		// Behind items that are whole.
+		(
+			Bytes([0x61, 0xc3, 0xa9, 0x61, 0xc3, 0xa9, 0xff, 0x61, 0x3b]),
+			"6 at - [] also [] - found - in [] utf8 255",
+		),
+		// Inside an item, and at the end of the input.
+		(
+			Bytes([0x61, 0xc3, 0xa9, 0x61, 0xc3, 0x78, 0x3b]),
+			"4 at - [] also [] - found - in [] utf8 195",
+		),
+		(
+			Bytes([0x61, 0xc3, 0xa9, 0x61, 0xc3]),
+			"4 at - [] also [] - found - in [] utf8 195",
+		),
+	]
+	for (source, want) in cases {
+		let wrong = differing(want, runs(diagnosing_modes(), 100), fn(run) {
+			text_list(source, i64::MAX, run)
+		})
+		assert(wrong == ""; message: wrong)
+	}
+}
+
+/// Where a reader that fails after its third read is said to: behind what was read,
+/// or behind what a replay had looked at when the read failed.
+fn failed_where(run: Run) -> String {
+	let replayed = run.mode == Diagnose::Replay && run.block == 1 && run.most > 1
+	if replayed {
+		return "4 at 1:5"
+	}
+	return if run.most == 64 { "7 at 1:8" } else { "3 at 1:4" }
+}
+
+test "a reader that fails and a step that looks too far end the parse" {
+	for run in runs(diagnosing_modes(), 100) {
+		if run.stateless {
+			continue
+		}
+		let want = failed_where(run)
+		let got = bytes_list("ababab;".bytes, 3, run)
+		assert(got == f"{want} [] also [] read failed: gone found - in []"; message: got)
+	}
+	for run in runs(diagnosing_modes(), 0) {
+		if run.stateless {
+			continue
+		}
+		// A replay of the held step reads on by itself, a byte at a time.
+		let replayed = run.mode == Diagnose::Replay && run.block == 1 && run.most > 1
+		let far = replayed || run.most == 64 && run.block == 8
+		let place = if far { "6 at 1:7" } else { "0 at 1:1" }
+		let found = if far { "ab" } else { "abababab" }
+		let message = "the parse looked more than 0 bytes ahead of where this step began; the input read so far does not decide it (raise `Reading::max_frame`)"
+		let got = bytes_list("abababab;".bytes, i64::MAX, run)
+		assert(got == f"{place} [] also [] {message} found {found} in []"; message: got)
+	}
+}
+
+test "an input that is all in memory is read like one that is not" {
+	let cases = [
+		("abababab;", "4 items, 4 in the state"),
+		("ab.;", "2 items, 2 in the state"),
+		("ababax;", "4 at 1:5 [;] also [ab] - found ax in [item 3 list]"),
+		("abab", "4 at 1:5 [;] also [ab] - found - in [item 3 list]"),
+		("ab;x y", "3 at 1:4 [end of input] also [] - found x in []"),
+	]
+	for (source, want) in cases {
+		let wrong = differing(want, runs([Diagnose::Eager], 100), fn(run) { whole_list(source.bytes, run) })
+		assert(wrong == ""; message: wrong)
+	}
+}
+
+test "bytes in memory that are no text say where" {
+	let good = whole_text("aé".bytes)
+	assert(good == "aé")
+	let bad = Bytes([0x61, 0xc3, 0x78])
+	let _got = whole_text(bad).start() catch {
+		assert(error_shown(error) == "1 at - [] also [] - found - in [] utf8 195"; message: error_shown(error))
+		return
+	}
+	panic("it is no text")
+}
+
+/// `ab`s, each handed on where it is taken: the first by itself, the others as
+/// items. A `.` in place of one ends the parse.
+fn each_list(source: Bytes, run: Run) -> String {
+	let (reader, context, reading, shape) = list_of(source, i64::MAX, run)
+	let mut s: ByteStream[ParseContext[i64], i64, Given, Buf[NoDrops]] = ByteStream(reader, context, reading, shape)
+	let mut seen: Vec[String] = []
+	let first = s.chunk_each(["head"], fn(mut input, pass, _shelf, mut probe) {
+		if input.rest_bytes().starts_with(".".bytes) {
+			throw Fail::Stop
+		}
+		word_step(input, "ab".bytes)
+		if taken(input, pass, probe) {
+			seen.push(f"head")
+		}
+		true
+	}, fn() { ByteStep { run: fn(mut input, _pass, _n) { word_step(input, "ab".bytes) } } }) catch {
+		return f"{seen.join(" ")} then {error_shown(error)}"
+	}
+	if first == null {
+		return f"{seen.join(" ")} stopped"
+	}
+	let n = s.items_each(["list"], fn(mut input, pass, n, _shelf) {
+		let more = list_item(input, pass, "ab".bytes)
+		if more && commit_item(input, pass) {
+			seen.push(f"{n}")
+		}
+		more
+	}, fn() { ByteStep { run: fn(mut input, pass, _n) { list_item(input, pass, "ab".bytes) } } }) catch {
+		return f"{seen.join(" ")} then {error_shown(error)}"
+	}
+	return f"{seen.join(" ")}, {n} items"
+}
+
+test "what a step emits is handed on once however the reads cut it" {
+	let mut modes = diagnosing_modes()
+	modes.push(Diagnose::Off)
+	let cases = [
+		("abababab;", "head 1 2 3, 3 items"),
+		("ab;", "head, 0 items"),
+		(".", " stopped"),
+	]
+	for (source, want) in cases {
+		let wrong = differing(want, runs(modes, 100), fn(run) { each_list(source.bytes, run) })
+		assert(wrong == ""; message: wrong)
+	}
+	// The word reaches the end of the input: only a read says that it is one.
+	let ends = differing("head, 0 items", runs(diagnosing_modes(), 100), fn(run) {
+		each_list("ab".bytes, run)
+	})
+	assert(ends == ""; message: ends)
+	let none = differing(" then 0 at 1:1 [ab] also [] - found ax in [head]", runs(diagnosing_modes(), 100), fn(run) {
+		each_list("ax".bytes, run)
+	})
+	assert(none == ""; message: none)
+}
+
+/// A reader whose reads the caller waits for.
+struct Later {
+	given: Given,
+}
+
+impl AsyncSource for Later {
+	fn read(mut self, mut into: Vec[u8]) -> i64 throws {
+		return self.given.read(into)
+	}
+}
+
+/// `bytes_list` where the caller makes each read.
+fn waited_list(source: Bytes, fails: i64, run: Run) -> String {
+	let (given, context, reading, shape) = list_of(source, fails, run)
+	let mut later = Later { given: given }
+	let mut s: ByteStream[ParseContext[i64], i64, Deferred, Buf[NoDrops]] = ByteStream(Deferred {}, context, reading, shape)
+	let mut n = -1
+	while n < 0 {
+		n = s.items(["list"], fn(mut input, pass, _n) { list_item(input, pass, "ab".bytes) }, fn() {
+			ByteStep { run: fn(mut input, pass, _n) { list_item(input, pass, "ab".bytes) } }
+		}) catch {
+			if !s.pending() {
+				return error_shown(error)
+			}
+			s.refill(later) catch {
+				ParseError => return error_shown(error),
+				else => return f"not a parse error: {error}",
+			}
+			-1
+		}
+	}
+	let mut done = false
+	while !done {
+		done = s.chunk([], fn(mut input, _pass) { word_step(input, ";".bytes) }, fn() {
+			ByteStep { run: fn(mut input, _pass, _n) { word_step(input, ";".bytes) } }
+		}) catch {
+			if !s.pending() {
+				return error_shown(error)
+			}
+			s.refill(later) catch {
+				ParseError => return error_shown(error),
+				else => return f"not a parse error: {error}",
+			}
+			false
+		}
+	}
+	done = false
+	while !done {
+		done = true
+		s.end_of_input() catch {
+			if !s.pending() {
+				return error_shown(error)
+			}
+			s.refill(later) catch {
+				ParseError => return error_shown(error),
+				else => return f"not a parse error: {error}",
+			}
+			done = false
+		}
+	}
+	let counted = s.context(fn(mut cx) { cx.user_state })
+	return f"{n} items, {counted} in the state"
+}
+
+test "a stream whose reads the caller waits for parses the same" {
+	let cases = [
+		("abababab;", "4 items, 4 in the state"),
+		("ab.;", "2 items, 2 in the state"),
+		("abab\nxy", "4 at 1:5 [;] also [ab] - found newline in [item 3 list]"),
+		("ababax;", "4 at 1:5 [;] also [ab] - found ax in [item 3 list]"),
+		("abab", "4 at 1:5 [;] also [ab] - found - in [item 3 list]"),
+		("abab!;", "4 at 1:5 [x] also [] - found ! in [item 3 list]"),
+		("ab;x y", "3 at 1:4 [end of input] also [] - found x in []"),
+	]
+	for (source, want) in cases {
+		let wrong = differing(want, runs(diagnosing_modes(), 100), fn(run) {
+			waited_list(source.bytes, i64::MAX, run)
+		})
+		assert(wrong == ""; message: wrong)
+	}
+	let whole = Run { mode: Diagnose::Replay, most: 64, block: 8, max_frame: 100, places: false, stateless: false }
+	let got = waited_list("ababab;".bytes, 0, whole)
+	assert(got == "0 at - [] also [] read failed: gone found - in []"; message: got)
+}
+
+/// `ab`s, a cut, `xy`s, then `;` inside the cut or, where it has `ended`,
+/// behind it.
+fn cut_list(source: Bytes, ended: bool, run: Run) -> String {
+	let (reader, context, reading, shape) = list_of(source, i64::MAX, run)
+	let mut s: ByteStream[ParseContext[i64], i64, Given, Buf[NoDrops]] = ByteStream(reader, context, reading, shape)
+	let depth = s.cut_depth()
+	let firsts = s.items(["list"], fn(mut input, pass, _n) { list_item(input, pass, "ab".bytes) }, fn() {
+		ByteStep { run: fn(mut input, pass, _n) { list_item(input, pass, "ab".bytes) } }
+	}) catch {
+		return error_shown(error)
+	}
+	s.chunk([], fn(mut input, _pass) {
+		commit(input)
+		true
+	}, fn() { ByteStep { run: fn(mut input, _pass, _n) { commit(input) } } }) catch {
+		return error_shown(error)
+	}
+	let lasts = s.items(["tail"], fn(mut input, pass, _n) { list_item(input, pass, "xy".bytes) }, fn() {
+		ByteStep { run: fn(mut input, pass, _n) { list_item(input, pass, "xy".bytes) } }
+	}) catch {
+		return error_shown(error)
+	}
+	if s.cut_depth() <= depth {
+		return "no cut is open"
+	}
+	if ended {
+		s.cut_end(depth)
+		if s.cut_depth() != depth {
+			return "the cut is still open"
+		}
+	}
+	s.finish(fn(mut input, _pass) { word_step(input, ";".bytes) }, fn() {
+		ByteStep { run: fn(mut input, _pass, _n) { word_step(input, ";".bytes) } }
+	}) catch {
+		return error_shown(error)
+	}
+	return f"{firsts} and {lasts}"
+}
+
+test "a cut holds over the steps behind it until it ends" {
+	let cases = [
+		("abab?;", false, "4 at 1:5 [;] also [xy] - found ? in [item 1 tail]"),
+		("abab?;", true, "4 at 1:5 [;] also [ab xy] - found ? in [item 1 tail]"),
+		("ababxy;", false, "2 and 1"),
+		("ababxy;", true, "2 and 1"),
+	]
+	for (source, ended, want) in cases {
+		let wrong = differing(want, runs(diagnosing_modes(), 100), fn(run) {
+			cut_list(source.bytes, ended, run)
+		})
+		assert(wrong == ""; message: wrong)
+	}
+}

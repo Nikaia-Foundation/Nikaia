@@ -569,7 +569,7 @@ pub(crate) fn pieces_of(input: &str, boundary: &str, n: i64) -> Vec<String> {
     let all = input.as_bytes();
     let mut out: Vec<String> = vec![];
     for (from, to) in frames(&all, &boundary.as_bytes(), n) {
-        if from < 0 || from > to || to > all.len() as i64 { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = to, __nikaia_f2 = all.len() as i64] 85, "{}..<{} is no piece of {} bytes", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
+        if from < 0 || from > to || to > all.len() as i64 { panic(format!("{}..<{} is no piece of {} bytes", nikaia_std::text::escape_control(&format!("{}", from)), nikaia_std::text::escape_control(&format!("{}", to)), nikaia_std::text::escape_control(&format!("{}", all.len() as i64)))); }
         out.push(unsafe { nikaia_std::proven::cut(&all, (from) as usize, (to) as usize) }.text_lossy());
     }
     out
@@ -614,7 +614,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
         for line_ending in [false, true] {
             let found = any_end(&hay.as_bytes(), &vec![nikaia_std::bytes::Bytes::from("ab".as_bytes()), nikaia_std::bytes::Bytes::from("b".as_bytes())], line_ending);
             let defined = any_by_loop(&hay.as_bytes(), &vec![nikaia_std::bytes::Bytes::from("ab".as_bytes()), nikaia_std::bytes::Bytes::from("b".as_bytes())], line_ending);
-            if !(found == defined) { nikaia_std::abort::assertion_failed("assert(found == defined; message: f\"{hay}: {found}, not {defined}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hay, __nikaia_f1 = found, __nikaia_f2 = defined] 48 + nikaia_std::block::room(__nikaia_f0), "{}: {}, not {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))), &[("found", (&&nikaia_std::abort::Operand(&(found))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
+            if !(found == defined) { nikaia_std::abort::assertion_failed("assert(found == defined; message: f\"{hay}: {found}, not {defined}\")", Some(&(format!("{}: {}, not {}", hay, nikaia_std::text::escape_control(&format!("{}", found)), nikaia_std::text::escape_control(&format!("{}", defined))))), &[("found", (&&nikaia_std::abort::Operand(&(found))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
         }
     }
     Ok(())
@@ -709,11 +709,11 @@ pub(crate) fn lit_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = lit_seen(&"-,b".as_bytes());
-    if !(seen_0 == ", at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \", at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == ", at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \", at 2\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = lit_seen(&"-b".as_bytes());
-    if !(seen_1 == "back 1 expected `,`; found unexpected token `b` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 expected `,`; found unexpected token `b` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "back 1 expected `,`; found unexpected token `b` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 expected `,`; found unexpected token `b` at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = lit_seen(&"-".as_bytes());
-    if !(seen_2 == "back 1 unexpected end of input, expected `,` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input, expected `,` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "back 1 unexpected end of input, expected `,` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input, expected `,` at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     Ok(())
 }
 
@@ -725,11 +725,11 @@ pub(crate) fn literal_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = literal_seen(&"-a--b".as_bytes());
-    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = literal_seen(&"-a-".as_bytes());
-    if !(seen_1 == "a- at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a- at 3\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "a- at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a- at 3\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = literal_seen(&"-".as_bytes());
-    if !(seen_2 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \" at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \" at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     Ok(())
 }
 
@@ -741,11 +741,11 @@ pub(crate) fn line_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = line_seen(&"-a\r\nb".as_bytes());
-    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = line_seen(&"-ab".as_bytes());
-    if !(seen_1 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"ab at 3\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"ab at 3\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = line_seen(&"-".as_bytes());
-    if !(seen_2 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \" at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \" at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     Ok(())
 }
 
@@ -757,13 +757,13 @@ pub(crate) fn any_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = any_seen(&"-a;b".as_bytes());
-    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = any_seen(&"-a\nb;".as_bytes());
-    if !(seen_1 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a at 2\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a at 2\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = any_seen(&"-ab".as_bytes());
-    if !(seen_2 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"ab at 3\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"ab at 3\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = any_seen(&"-".as_bytes());
-    if !(seen_3 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \" at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \" at 1\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     Ok(())
 }
 
@@ -775,15 +775,15 @@ pub(crate) fn set_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = set_seen(&"-a;b".as_bytes());
-    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"a at 2\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = set_seen(&"-a\nb;".as_bytes());
-    if !(seen_1 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a at 2\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"a at 2\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = set_seen(&"-ab".as_bytes());
-    if !(seen_2 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"ab at 3\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"ab at 3\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = set_seen(&"-".as_bytes());
-    if !(seen_3 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \" at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == " at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \" at 1\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     let seen_4 = set_seen(&"-a\r\nb".as_bytes());
-    if !(seen_4 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_4 == \"a at 2\"; message: seen_4)", Some(&(seen_4)), &[("seen_4", (&&nikaia_std::abort::Operand(&(seen_4))).shown()), ]) };
+    if !(seen_4 == "a at 2") { nikaia_std::abort::assertion_failed("assert(seen_4 == \"a at 2\"; message: seen_4)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_4)))), &[("seen_4", (&&nikaia_std::abort::Operand(&(seen_4))).shown()), ]) };
     Ok(())
 }
 
@@ -795,11 +795,11 @@ pub(crate) fn fields_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = fields_seen(&"-a;b;c\n".as_bytes());
-    if !(seen_0 == "2 at 5") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"2 at 5\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "2 at 5") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"2 at 5\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = fields_seen(&"-a;b".as_bytes());
-    if !(seen_1 == "1 at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"1 at 3\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "1 at 3") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"1 at 3\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = fields_seen(&"-".as_bytes());
-    if !(seen_2 == "0 at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"0 at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "0 at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"0 at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     Ok(())
 }
 
@@ -819,13 +819,13 @@ pub(crate) fn class_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = class_seen(&"-12a".as_bytes());
-    if !(seen_0 == "12 at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"12 at 3\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "12 at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"12 at 3\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = class_seen(&"-1".as_bytes());
-    if !(seen_1 == "1 at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"1 at 2\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "1 at 2") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"1 at 2\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = class_seen(&"-a".as_bytes());
-    if !(seen_2 == "back 1 unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected token `a` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "back 1 unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected token `a` at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = class_seen(&"-".as_bytes());
-    if !(seen_3 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"back 1 unexpected end of input at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"back 1 unexpected end of input at 1\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     Ok(())
 }
 
@@ -845,11 +845,11 @@ pub(crate) fn not_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = not_seen(&"-ab1".as_bytes());
-    if !(seen_0 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"ab at 3\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "ab at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"ab at 3\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = not_seen(&"-1".as_bytes());
-    if !(seen_1 == "back 1 unexpected token `1` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `1` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "back 1 unexpected token `1` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `1` at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = not_seen(&"-".as_bytes());
-    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     Ok(())
 }
 
@@ -869,11 +869,11 @@ pub(crate) fn one_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_19() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = one_seen(&"-7a".as_bytes());
-    if !(seen_0 == "7 at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"7 at 2\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "7 at 2") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"7 at 2\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = one_seen(&"-a".as_bytes());
-    if !(seen_1 == "back 1 unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `a` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "back 1 unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `a` at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = one_seen(&"-".as_bytes());
-    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     Ok(())
 }
 
@@ -893,15 +893,15 @@ pub(crate) fn wide_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = wide_seen(&"-aäb;".as_bytes());
-    if !(seen_0 == "aäb at 5") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aäb at 5\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "aäb at 5") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aäb at 5\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = wide_seen(&"-;".as_bytes());
-    if !(seen_1 == "back 1 unexpected token `;` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `;` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "back 1 unexpected token `;` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `;` at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = wide_seen(&"-".as_bytes());
-    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = wide_seen(&Bytes(vec![45, 97, 255]));
-    if !(seen_3 == "cut 2 invalid UTF-8 at byte 2: 0xff at 2") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"cut 2 invalid UTF-8 at byte 2: 0xff at 2\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == "cut 2 invalid UTF-8 at byte 2: 0xff at 2") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"cut 2 invalid UTF-8 at byte 2: 0xff at 2\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     let seen_4 = wide_seen(&Bytes(vec![45, 97, 195]));
-    if !(seen_4 == "cut 2 invalid UTF-8 at byte 2: 0xc3 at 2") { nikaia_std::abort::assertion_failed("assert(seen_4 == \"cut 2 invalid UTF-8 at byte 2: 0xc3 at 2\"; message: seen_4)", Some(&(seen_4)), &[("seen_4", (&&nikaia_std::abort::Operand(&(seen_4))).shown()), ]) };
+    if !(seen_4 == "cut 2 invalid UTF-8 at byte 2: 0xc3 at 2") { nikaia_std::abort::assertion_failed("assert(seen_4 == \"cut 2 invalid UTF-8 at byte 2: 0xc3 at 2\"; message: seen_4)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_4)))), &[("seen_4", (&&nikaia_std::abort::Operand(&(seen_4))).shown()), ]) };
     Ok(())
 }
 
@@ -921,13 +921,13 @@ pub(crate) fn char_seen(text: &[u8]) -> String {
 
 pub(crate) fn __nikaia_test_21() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = char_seen(&"-äb".as_bytes());
-    if !(seen_0 == "ä at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"ä at 3\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "ä at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"ä at 3\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = char_seen(&"-'".as_bytes());
-    if !(seen_1 == "back 1 unexpected token `'` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `'` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "back 1 unexpected token `'` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"back 1 unexpected token `'` at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = char_seen(&"-".as_bytes());
-    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "back 1 unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"back 1 unexpected end of input at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = char_seen(&Bytes(vec![45, 255]));
-    if !(seen_3 == "cut 1 invalid UTF-8 at byte 1: 0xff at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"cut 1 invalid UTF-8 at byte 1: 0xff at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == "cut 1 invalid UTF-8 at byte 1: 0xff at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"cut 1 invalid UTF-8 at byte 1: 0xff at 1\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     Ok(())
 }
 
@@ -988,13 +988,13 @@ pub(crate) async fn text_seen(text: &[u8]) -> String {
 
 pub(crate) async fn __nikaia_test_22() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = text_seen(&"-\"aä\"b".as_bytes()).await;
-    if !(seen_0 == "aä at 6") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 6\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "aä at 6") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 6\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = text_seen(&"-a".as_bytes()).await;
-    if !(seen_1 == "expected `\"`; found unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"expected `\\\"`; found unexpected token `a` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "expected `\"`; found unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"expected `\\\"`; found unexpected token `a` at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = text_seen(&"-".as_bytes()).await;
-    if !(seen_2 == "unexpected end of input, expected `\"` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input, expected `\\\"` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "unexpected end of input, expected `\"` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input, expected `\\\"` at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = text_seen(&Bytes(vec![45, 34, 97, 255, 34])).await;
-    if !(seen_3 == "invalid UTF-8 at byte 3: 0xff at 3") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 3: 0xff at 3\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == "invalid UTF-8 at byte 3: 0xff at 3") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 3: 0xff at 3\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     Ok(())
 }
 
@@ -1014,13 +1014,13 @@ pub(crate) async fn dec_seen(text: &[u8]) -> String {
 
 pub(crate) async fn __nikaia_test_23() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = dec_seen(&"-12a".as_bytes()).await;
-    if !(seen_0 == "12 at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"12 at 3\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "12 at 3") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"12 at 3\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = dec_seen(&"-999".as_bytes()).await;
-    if !(seen_1 == "number too large to fit in target type at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"number too large to fit in target type at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "number too large to fit in target type at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"number too large to fit in target type at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = dec_seen(&"-a".as_bytes()).await;
-    if !(seen_2 == "unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected token `a` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected token `a` at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = dec_seen(&"-".as_bytes()).await;
-    if !(seen_3 == "unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"unexpected end of input at 1\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == "unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"unexpected end of input at 1\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     Ok(())
 }
 
@@ -1105,23 +1105,23 @@ pub(crate) async fn dec_told(input: &mut ParseBytesOf<'_, ParseContext<i64>>, p:
 
 pub(crate) async fn __nikaia_test_24() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = dec_noted(&"-12abc".as_bytes(), -1, async |__nikaia_a0| noted_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_0 == "12 at 3; 3 expected `!`; found unexpected token `abc`") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"12 at 3; 3 expected `!`; found unexpected token `abc`\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "12 at 3; 3 expected `!`; found unexpected token `abc`") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"12 at 3; 3 expected `!`; found unexpected token `abc`\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = dec_noted(&"-12abc".as_bytes(), 0, async |__nikaia_a0| noted_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_1 == "12 at 3; 3 expected `!`; found unexpected token `abc`") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"12 at 3; 3 expected `!`; found unexpected token `abc`\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "12 at 3; 3 expected `!`; found unexpected token `abc`") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"12 at 3; 3 expected `!`; found unexpected token `abc`\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = dec_noted(&"-12abc".as_bytes(), 5, async |__nikaia_a0| noted_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_2 == "12 at 3; 5 expected `?`; found unexpected token `c`") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"12 at 3; 5 expected `?`; found unexpected token `c`\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "12 at 3; 5 expected `?`; found unexpected token `c`") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"12 at 3; 5 expected `?`; found unexpected token `c`\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = dec_noted(&"-999bc".as_bytes(), -1, async |__nikaia_a0| noted_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_3 == "back 1 number too large to fit in target type at 1; nothing") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"back 1 number too large to fit in target type at 1; nothing\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == "back 1 number too large to fit in target type at 1; nothing") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"back 1 number too large to fit in target type at 1; nothing\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     let seen_4 = dec_noted(&"-999bc".as_bytes(), 0, async |__nikaia_a0| cut_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_4 == "back 1 number too large to fit in target type at 1; 0 expected `?`; found unexpected token `-`") { nikaia_std::abort::assertion_failed("assert(seen_4 == \"back 1 number too large to fit in target type at 1; 0 expected `?`; found unexpected token `-`\"; message: seen_4)", Some(&(seen_4)), &[("seen_4", (&&nikaia_std::abort::Operand(&(seen_4))).shown()), ]) };
+    if !(seen_4 == "back 1 number too large to fit in target type at 1; 0 expected `?`; found unexpected token `-`") { nikaia_std::abort::assertion_failed("assert(seen_4 == \"back 1 number too large to fit in target type at 1; 0 expected `?`; found unexpected token `-`\"; message: seen_4)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_4)))), &[("seen_4", (&&nikaia_std::abort::Operand(&(seen_4))).shown()), ]) };
     let seen_5 = dec_noted(&"-999bc".as_bytes(), 5, async |__nikaia_a0| noted_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_5 == "back 1 number too large to fit in target type at 1; 5 expected `?`; found unexpected token `c`") { nikaia_std::abort::assertion_failed("assert(seen_5 == \"back 1 number too large to fit in target type at 1; 5 expected `?`; found unexpected token `c`\"; message: seen_5)", Some(&(seen_5)), &[("seen_5", (&&nikaia_std::abort::Operand(&(seen_5))).shown()), ]) };
+    if !(seen_5 == "back 1 number too large to fit in target type at 1; 5 expected `?`; found unexpected token `c`") { nikaia_std::abort::assertion_failed("assert(seen_5 == \"back 1 number too large to fit in target type at 1; 5 expected `?`; found unexpected token `c`\"; message: seen_5)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_5)))), &[("seen_5", (&&nikaia_std::abort::Operand(&(seen_5))).shown()), ]) };
     let seen_6 = dec_noted(&"-abcde".as_bytes(), 0, async |__nikaia_a0| noted_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_6 == "back 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`") { nikaia_std::abort::assertion_failed("assert(seen_6 == \"back 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`\"; message: seen_6)", Some(&(seen_6)), &[("seen_6", (&&nikaia_std::abort::Operand(&(seen_6))).shown()), ]) };
+    if !(seen_6 == "back 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`") { nikaia_std::abort::assertion_failed("assert(seen_6 == \"back 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`\"; message: seen_6)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_6)))), &[("seen_6", (&&nikaia_std::abort::Operand(&(seen_6))).shown()), ]) };
     let seen_7 = dec_noted(&"-abcde".as_bytes(), 5, async |__nikaia_a0| noted_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_7 == "back 1 unexpected token `abcde` at 1; 5 expected `?`; found unexpected token `e`") { nikaia_std::abort::assertion_failed("assert(seen_7 == \"back 1 unexpected token `abcde` at 1; 5 expected `?`; found unexpected token `e`\"; message: seen_7)", Some(&(seen_7)), &[("seen_7", (&&nikaia_std::abort::Operand(&(seen_7))).shown()), ]) };
+    if !(seen_7 == "back 1 unexpected token `abcde` at 1; 5 expected `?`; found unexpected token `e`") { nikaia_std::abort::assertion_failed("assert(seen_7 == \"back 1 unexpected token `abcde` at 1; 5 expected `?`; found unexpected token `e`\"; message: seen_7)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_7)))), &[("seen_7", (&&nikaia_std::abort::Operand(&(seen_7))).shown()), ]) };
     let seen_8 = dec_noted(&"-abcde".as_bytes(), 5, async |__nikaia_a0| cut_digits(__nikaia_a0).map_err(::core::convert::Into::into)).await;
-    if !(seen_8 == "cut 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`") { nikaia_std::abort::assertion_failed("assert(seen_8 == \"cut 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`\"; message: seen_8)", Some(&(seen_8)), &[("seen_8", (&&nikaia_std::abort::Operand(&(seen_8))).shown()), ]) };
+    if !(seen_8 == "cut 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`") { nikaia_std::abort::assertion_failed("assert(seen_8 == \"cut 1 unexpected token `abcde` at 1; 1 expected `!`; found unexpected token `abcde`\"; message: seen_8)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_8)))), &[("seen_8", (&&nikaia_std::abort::Operand(&(seen_8))).shown()), ]) };
     Ok(())
 }
 
@@ -1141,13 +1141,13 @@ pub(crate) async fn intern_seen(text: &[u8]) -> String {
 
 pub(crate) async fn __nikaia_test_25() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = intern_seen(&"-\"aä\"b".as_bytes()).await;
-    if !(seen_0 == "aä at 6") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 6\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "aä at 6") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 6\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = intern_seen(&"-a".as_bytes()).await;
-    if !(seen_1 == "expected `\"`; found unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"expected `\\\"`; found unexpected token `a` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "expected `\"`; found unexpected token `a` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"expected `\\\"`; found unexpected token `a` at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = intern_seen(&"-".as_bytes()).await;
-    if !(seen_2 == "unexpected end of input, expected `\"` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input, expected `\\\"` at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "unexpected end of input, expected `\"` at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input, expected `\\\"` at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = intern_seen(&Bytes(vec![45, 34, 97, 255, 34])).await;
-    if !(seen_3 == "invalid UTF-8 at byte 3: 0xff at 3") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 3: 0xff at 3\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == "invalid UTF-8 at byte 3: 0xff at 3") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 3: 0xff at 3\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     Ok(())
 }
 
@@ -1193,13 +1193,13 @@ pub(crate) async fn declared_seen(text: &[u8]) -> String {
 
 pub(crate) async fn __nikaia_test_26() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let seen_0 = declared_seen(&"-aä b".as_bytes()).await;
-    if !(seen_0 == "aä at 4, asked 1") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 4, asked 1\"; message: seen_0)", Some(&(seen_0)), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
+    if !(seen_0 == "aä at 4, asked 1") { nikaia_std::abort::assertion_failed("assert(seen_0 == \"aä at 4, asked 1\"; message: seen_0)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_0)))), &[("seen_0", (&&nikaia_std::abort::Operand(&(seen_0))).shown()), ]) };
     let seen_1 = declared_seen(&"- ".as_bytes()).await;
-    if !(seen_1 == "unexpected token ` ` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"unexpected token ` ` at 1\"; message: seen_1)", Some(&(seen_1)), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
+    if !(seen_1 == "unexpected token ` ` at 1") { nikaia_std::abort::assertion_failed("assert(seen_1 == \"unexpected token ` ` at 1\"; message: seen_1)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_1)))), &[("seen_1", (&&nikaia_std::abort::Operand(&(seen_1))).shown()), ]) };
     let seen_2 = declared_seen(&"-".as_bytes()).await;
-    if !(seen_2 == "unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input at 1\"; message: seen_2)", Some(&(seen_2)), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
+    if !(seen_2 == "unexpected end of input at 1") { nikaia_std::abort::assertion_failed("assert(seen_2 == \"unexpected end of input at 1\"; message: seen_2)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_2)))), &[("seen_2", (&&nikaia_std::abort::Operand(&(seen_2))).shown()), ]) };
     let seen_3 = declared_seen(&Bytes(vec![45, 97, 255])).await;
-    if !(seen_3 == "invalid UTF-8 at byte 2: 0xff at 2") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 2: 0xff at 2\"; message: seen_3)", Some(&(seen_3)), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
+    if !(seen_3 == "invalid UTF-8 at byte 2: 0xff at 2") { nikaia_std::abort::assertion_failed("assert(seen_3 == \"invalid UTF-8 at byte 2: 0xff at 2\"; message: seen_3)", Some(&(nikaia_std::text::escape_control(&format!("{}", seen_3)))), &[("seen_3", (&&nikaia_std::abort::Operand(&(seen_3))).shown()), ]) };
     Ok(())
 }
 

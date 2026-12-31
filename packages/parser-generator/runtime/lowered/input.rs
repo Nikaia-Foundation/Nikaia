@@ -118,7 +118,7 @@ impl<'a, C> ParseInputOf<'a, C> {
     // this was written - see `contracts::sync`.
     pub fn take(&mut self, n: i64) -> &'a str {
         let start = self.text.at();
-        let end = match nikaia_std::text::forward_bytes(&self.text.text(), start, n) { Some(__nikaia_value) => __nikaia_value, None => panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 74, "cannot take {} bytes: past the end or inside a character", __nikaia_f0)) };
+        let end = match nikaia_std::text::forward_bytes(&self.text.text(), start, n) { Some(__nikaia_value) => __nikaia_value, None => panic(format!("cannot take {} bytes: past the end or inside a character", nikaia_std::text::escape_control(&format!("{}", n)))) };
         self.text.go(end);
         self.text.text().between(start, end)
     }
@@ -132,7 +132,7 @@ impl<'a, C> ParserInput for ParseInputOf<'a, C> {
     fn rest_bytes(&self) -> &[u8] { self.text.rest().as_bytes() }
     fn whole_bytes(&self) -> &[u8] { self.text.text().as_bytes() }
     fn advance(&mut self, n: i64) {
-        let to = match nikaia_std::text::forward_bytes(&self.text.text(), self.text.at(), n) { Some(__nikaia_value) => __nikaia_value, None => panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 80, "cannot move on by {} bytes: past the end or inside a character", __nikaia_f0)) };
+        let to = match nikaia_std::text::forward_bytes(&self.text.text(), self.text.at(), n) { Some(__nikaia_value) => __nikaia_value, None => panic(format!("cannot move on by {} bytes: past the end or inside a character", nikaia_std::text::escape_control(&format!("{}", n)))) };
         self.text.go(to);
     }
 }
@@ -159,7 +159,7 @@ impl<'a, C> ParseBytesOf<'a, C> {
     pub fn take(&mut self, n: i64) -> &'a [u8] {
         let start = self.at;
         let end = self.source.len() as i64;
-        if n < 0 || start < 0 || start > end || n > unsafe { nikaia_std::proven::sub::<i64>(end, start) } { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 52, "cannot take {} bytes: past the end", __nikaia_f0)); }
+        if n < 0 || start < 0 || start > end || n > unsafe { nikaia_std::proven::sub::<i64>(end, start) } { panic(format!("cannot take {} bytes: past the end", nikaia_std::text::escape_control(&format!("{}", n)))); }
         let to = unsafe { nikaia_std::proven::add::<i64>(start, n) };
         self.at = to;
         &unsafe { nikaia_std::proven::cut(&self.source, (start) as usize, (to) as usize) }
@@ -172,13 +172,13 @@ impl<'a, C> ParserInput for ParseBytesOf<'a, C> {
     fn reset(&mut self, to: &i64) { let to = *to; self.at = to; }
     fn offset(&self) -> i64 { self.at }
     fn rest_bytes(&self) -> &[u8] {
-        if self.at < 0 || self.at > self.source.len() as i64 { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.at] 51, "no input at byte {}: past the end", __nikaia_f0)); }
+        if self.at < 0 || self.at > self.source.len() as i64 { panic(format!("no input at byte {}: past the end", nikaia_std::text::escape_control(&format!("{}", self.at)))); }
         &unsafe { nikaia_std::proven::cut(&self.source, (self.at) as usize, (self.source.len() as i64) as usize) }
     }
     fn whole_bytes(&self) -> &[u8] { &self.source }
     fn advance(&mut self, n: i64) {
         let end = self.source.len() as i64;
-        if n < 0 || self.at < 0 || self.at > end || n > unsafe { nikaia_std::proven::sub::<i64>(end, self.at) } { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 58, "cannot move on by {} bytes: past the end", __nikaia_f0)); }
+        if n < 0 || self.at < 0 || self.at > end || n > unsafe { nikaia_std::proven::sub::<i64>(end, self.at) } { panic(format!("cannot move on by {} bytes: past the end", nikaia_std::text::escape_control(&format!("{}", n)))); }
         self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, n) };
     }
 }
