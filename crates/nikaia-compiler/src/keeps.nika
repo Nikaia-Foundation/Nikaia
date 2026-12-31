@@ -7212,9 +7212,19 @@ fn keeps_uses_walked(
 				if contract.fields.is_empty() {
 					continue
 				}
+				// **A field of the type's own parameter has the type written
+				// for it** (`state: C` of an `Input[S]` is an `S`): the
+				// ledger holds it as a variable, which would read as a copy.
+				let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+				let named = type_params(contract)
+				if named.len() == arg.ty.generics.len() {
+					for (one, given) in named.iter().zip(arg.ty.generics.iter()) {
+						bound.insert(one.clone(), written_ty(view.words, view.aliases, given))
+					}
+				}
 				let mut of: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 				for field in contract.fields {
-					of.insert(field.name.clone(), field.ty.clone())
+					of.insert(field.name.clone(), substitute(field.ty, bound))
 				}
 				fields.insert(view.text(arg.name), of)
 			}

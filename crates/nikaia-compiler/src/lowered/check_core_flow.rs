@@ -2021,7 +2021,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         if !generic.is_empty() { state.facts.caught_arms.insert(id_of(&arm.body) as i64, generic.copy_owned()); }
         let mut arm_typed = typed.clone();
         if !several.is_empty() { arm_typed = check_core_flow_member(world, &several, &arm.pattern); } else if open_set {
-            arm_typed = nikaia_std::index::or(pattern_own_type(world.words, world.here.aliases, &arm.pattern), || arm_typed.into());
+            arm_typed = nikaia_std::index::or(pattern_own_type(world.words, world.here.aliases, &arm.pattern), || nikaia_std::index::or(pattern_named_type(&state, world, &arm.pattern), || arm_typed.into()).into());
             state.a_pattern_with_other_arguments(world, &arm.pattern, &caught_on, span);
         }
         if subject == "error" {

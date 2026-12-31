@@ -47,6 +47,20 @@ pub(crate) fn pattern_own_type(words: &winnow_grammar::InternerContext, aliases:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn pattern_named_type(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Option<Ty> {
+    let mut one: String = String::from("");
+    for alternative in pattern_alternatives(pattern) {
+        let path = match match_path(&alternative) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let mut name = nikaia_std::block::Text::from(pattern_words(world.words, &path, path.len() as i64).join("::"));
+        if !pattern_names_a_type(state, world, &name) { name = nikaia_std::block::Text::from(pattern_words(world.words, &path, unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) }).join("::")); }
+        if name == "" || !pattern_names_a_type(state, world, &name) || !state.parameters_of(world, &name).is_empty() || one != "" && one != name { return None; }
+        one = name;
+    }
+    if one == "" { None } else { Some(Ty::Named { name: one, args: vec![], view: false }) }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn pattern_words(words: &winnow_grammar::InternerContext, path: &[winnow_grammar::Symbol], count: i64) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(count); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_1); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let __nikaia_item = __nikaia_apply(__nikaia_item, move |symbol| { nikaia_std::block::Text::from(words.resolve(*symbol).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

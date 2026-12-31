@@ -5644,7 +5644,8 @@ fn rsrc_fields(
 // **The fields of a struct another package declares** (Part III 13.5 `mixed`,
 // ADR-text-representation-v2 D22): a parameter taken by value, given whole to
 // a field its ledger lists as `mixed`, moves in as the field's own text, as
-// into a mixed field of the unit's own.
+// into a mixed field of the unit's own. So does one given whole to a field that
+// holds no view, in a struct of the package's other files (#5897's rule).
 fn rsrc_ledger_fields(
 	unit: ref Unit,
 	asked: ref Asked,
@@ -5666,12 +5667,27 @@ fn rsrc_ledger_fields(
 		} else {
 			more = rsrc_maybe(unit, asked, here, known, own_buffer, field.value, flow)
 		}
-		if entry.mixed.contains(named) && (field.value == null || rsrc_bare_variable(field.value)) {
+		let whole = field.value == null || rsrc_bare_variable(field.value)
+		if whole && (entry.mixed.contains(named) || rsrc_field_owns(entry, named)) {
 			more = rsrc_moved_in(more, rsrc_bare_name(asked, field.value, named))
 		}
 		rsrc_join(out, rsrc_under(named, more))
 	}
 	return out
+}
+
+// Whether the ledger lists the field with a type that is no view and says
+// nothing of a view in it: what is moved in whole is the struct's own.
+fn rsrc_field_owns(entry: ref TypeContract, named: String) -> bool {
+	if entry.tethered.contains(named) {
+		return false
+	}
+	for field in entry.fields {
+		if field.name == named {
+			return !field.ty.is_a_view()
+		}
+	}
+	return false
 }
 
 // **The fields of a copy of a declared variable** are its struct's (#1515):
@@ -7204,6 +7220,9 @@ fn rsrc_callee(
 		if positional.len() > 0 && rsrc_result_is_receivers(asked.own, asked.library, signature) {
 			return rsrc_unwhole_all(positional[0])
 		}
+		if asked.own.functions.contains_key(key) && rsrc_result_is_open(asked, signature) {
+			return rsrc_none()
+		}
 		return everything.clone()
 	}
 	let mut out = rsrc_none()
@@ -7280,6 +7299,39 @@ fn rsrc_result_is_receivers(
 		}
 	}
 	return generics > 0
+}
+
+// **Whether only type parameters no argument mentions could hold a view in what
+// a function hands back** (#5900): `Sink::from_spare[E](mut spare: Spare) ->
+// Sink[E]`. Its body never sees an `E`, so none of `spare` is in the result. Of
+// a function with a body alone: a declaration may build its `T` out of the text
+// it is given. One with a bound gives the body ways to make an `E`, so it is not
+// open.
+fn rsrc_result_is_open(asked: ref Asked, signature: ref Signature) -> bool {
+	let result = signature.result?.clone() ?? return false
+	for (_, traits) in signature.bounds {
+		if traits.len() > 0 {
+			return false
+		}
+	}
+	// An `impl`'s own are in no list of the signature's.
+	let mut named: Vec[String] = []
+	check_core_call_variables_in(result, named)
+	if named.is_empty() {
+		return false
+	}
+	let mut given: Vec[String] = []
+	for (_, ty) in signature.params {
+		check_core_call_variables_in(ty, given)
+	}
+	let mut open: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for name in named {
+		if given.contains(name) {
+			return false
+		}
+		open.insert(name, Ty::Named { name: "i64", args: [], view: false })
+	}
+	return !rsrc_ty_holds_view(asked, substitute(result, open))
 }
 
 fn rsrc_ty_names(ty: ref Ty, mut out: Vec[String]) {

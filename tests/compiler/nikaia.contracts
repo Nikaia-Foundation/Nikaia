@@ -327,6 +327,23 @@ touches = []
 views = ["word: borrowed"]
 signature = "(ref self, word: String) -> bool"
 
+[fn."WrappedSink::from_room"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "[E](mut room: WrappedRoom) -> WrappedSink[E]"
+
+[fn."WrappedStep::new"]
+pub = true
+sync = true
+returns = "source: from source"
+keeps = ["state"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "[C](source: Bytes, keep state: C) -> WrappedStep[C]"
+
 [fn."beside_alternative"]
 pub = true
 sync = true
@@ -1170,6 +1187,15 @@ touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> Vec[String]"
 
+[fn."wrapped_beside"]
+pub = true
+sync = true
+returns = "cx: from step"
+keeps = ["shelf", "step"]
+panics = false
+touches = []
+signature = "[C, E, H](keep step: WrappedStep[C], mut room: WrappedRoom, keep shelf: H) -> WrappedStep[WrappedState[C, E, H]]"
+
 [trait."CopyStore"]
 params = ["T"]
 
@@ -1614,3 +1640,32 @@ fields = ["pub name: String", "pub label: String"]
 compares = true
 equates = true
 hashes = true
+
+[type."WrappedRoom"]
+pub = true
+fields = ["pub free: Vec[i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."WrappedSink"]
+pub = true
+fields = ["pub first: $E?", "pub more: Vec[$E]"]
+compares = true
+equates = true
+hashes = true
+
+[type."WrappedState"]
+pub = true
+fields = ["pub cx: $C", "pub sink: WrappedSink[$E]", "pub shelf: $H"]
+compares = true
+equates = true
+hashes = true
+
+[type."WrappedStep"]
+pub = true
+fields = ["pub source: ref Bytes", "pub at: i64", "pub state: $C"]
+compares = true
+equates = true
+hashes = true
+tethered = ["source"]
