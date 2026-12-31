@@ -37,6 +37,12 @@
 // polynomials are not asked about rewritten clauses, since their proof counts
 // the file's clauses by number.
 //
+// **Groups resolved** (#6355): where the file's branch has the setting
+// `resolve` (every one has), the groups of the classes that are not read are
+// resolved to the shorter clauses they say (`sv_twin.nika`), and the profile
+// is taken again as after a rewriting: `after resolving`, or `after twins
+// and resolving` where both changed clauses.
+//
 // Three more branches are names so far, read from the profile and searched as
 // the general one (owner, 2026-12-31: the analysis of a file comes first, and
 // the solver specialises from it):
@@ -105,6 +111,9 @@ struct SvChoice {
 	/// they leave (`sv_twin.nika`); not tried where no profile was taken or
 	/// it lists no pair.
 	twins: SvTwinPlan,
+	/// The variables of the file in classes read as one function, whether or
+	/// not they are rewritten.
+	read: i64,
 	/// Whether the profile was taken, so that the rewriting was decided here,
 	/// and whether it runs: the breaks and the branch are then those of the
 	/// clauses `twins` leaves.
@@ -261,9 +270,9 @@ fn sv_choose_branch(p: ref SvProfile, gates: bool, after: bool, mut out: SvChoic
 		out.branch = "symmetry"
 		return f"symmetry ({p.colours} colours of {p.occurring} literals, {out.breaks.len()} breaks)"
 	}
-	if !after && out.twins.is_share(p.vars) {
+	if !after && out.read > 0 && 100 * out.read >= SV_TWINS_SHARE * p.vars {
 		out.branch = "twins"
-		return f"twins ({out.twins.read_vars()} of {p.vars} variables in pairs and groups read as one function, at least {SV_TWINS_SHARE} %)"
+		return f"twins ({out.read} of {p.vars} variables in pairs and groups read as one function, at least {SV_TWINS_SHARE} %)"
 	}
 	let share = f"{p.in_gates} of {p.clauses} clauses in gates"
 	if p.is_of_gates() {
@@ -330,7 +339,8 @@ fn sv_choose_poly(
 
 /// The engines and the branch for `cnf` of the profile `p`, into `out`; what
 /// came of them goes to `text`. `after` is empty, or the name of the file's
-/// own branch where `cnf` is what the rewriting of `out.twins` left of it.
+/// own branch where `cnf` is what `out.twins` left of it, by `how`: the
+/// rewriting, the resolving or both.
 fn sv_choose_engines(
 	cnf: ref SvDimacsFile,
 	p: ref SvProfile,
@@ -339,6 +349,7 @@ fn sv_choose_engines(
 	gates: bool,
 	forced: String,
 	after: String,
+	how: String,
 	mut out: SvChoice,
 	mut text: String,
 ) {
@@ -378,7 +389,7 @@ fn sv_choose_engines(
 	}
 	let mut branch = sv_choose_branch(p, gates, after != "", out)
 	if after != "" {
-		branch += f" after twins (the file's was {after})"
+		branch += f" after {how} (the file's was {after})"
 	}
 	if refused != "" {
 		branch += f"; branch {forced} refused: {refused}"
@@ -401,9 +412,10 @@ fn sv_choose_engines(
 /// finds its structure; else the refusal is noted and the profile's choice
 /// stands.
 ///
-/// `table` says for which branches the read pairs are rewritten (`twin`):
-/// the file's own, or the forced one, decides, and the engines and the
-/// branch are then asked of the rewritten clauses (#6354).
+/// `table` says for which branches the read pairs are rewritten (`twin`)
+/// and the groups of the others resolved (`resolve`, #6355): the file's own,
+/// or the forced one, decides, and the engines and the branch are then asked
+/// of the clauses that leaves (#6354).
 fn sv_choose(
 	cnf: ref SvDimacsFile,
 	sym: i64,
@@ -418,6 +430,7 @@ fn sv_choose(
 		miter: sv_miter_none(""),
 		branch: "general",
 		twins: sv_twin_none(),
+		read: 0,
 		asked: false,
 		rewritten: false,
 		text: "",
@@ -434,27 +447,50 @@ fn sv_choose(
 	out.asked = true
 	// The pairs are read before the choice: a file of them is its own branch,
 	// asked before the gates.
-	if p.twins.list.len() > 0 && cnf.inputs.xors.len() == 0 {
-		out.twins = sv_twin_plan(cnf.inputs.clauses, cnf.vars, p.twins.list)
+	let listed = p.twins.list.len() > 0 && cnf.inputs.xors.len() == 0
+	let none: Vec[u32] = []
+	let mut run = if listed {
+		sv_twin_start(cnf.inputs.clauses, cnf.vars, p.twins.list, true)
+	} else {
+		sv_twin_start(cnf.inputs.clauses, cnf.vars, none, true)
 	}
+	out.read = run.plan.read_vars()
 	// The file's own branch, by its profile alone.
 	let _ = sv_choose_branch(p, gates, false, out)
 	let was = out.branch.clone()
 	let own = if forced != "" { forced.clone() } else { was.clone() }
 	out.branch = "general"
 	let miter = alg != 0 && p.is_miter()
-	if out.twins.defs.len() > 0 && !miter && table.of(own).twin > 0 {
+	// The reading above goes on to the resolving where the branch has both
+	// settings; without `twin` the groups are resolved of the file's clauses
+	// as they are, and with neither there is no plan.
+	let twin = table.of(own).twin > 0
+	let resolve = table.of(own).resolve > 0
+	if listed && twin {
+		if resolve {
+			run.resolve(cnf.inputs.clauses)
+		}
+		out.twins = sv_twin_finish(run)
+	} else if listed && resolve {
+		out.twins = sv_twin_plan(cnf.inputs.clauses, cnf.vars, p.twins.list, false, true)
+	}
+	if out.twins.changed() && !miter {
 		out.rewritten = true
 		let after = SvDimacsFile {
 			vars: cnf.vars + out.twins.defs.len(),
 			inputs: SvInputs { clauses: out.twins.left_clauses(), xors: [] },
 		}
+		let how = if out.twins.merged == 0 { "twins" } else if out.twins.defs.len() == 0 {
+			"resolving"
+		} else {
+			"twins and resolving"
+		}
 		let q = sv_profile(after.inputs.clauses, after.vars, SV_CHOICE_EDGES)
-		text += f"; after twins: {q.text()}; choice: "
-		sv_choose_engines(after, q, sym, alg, gates, forced, was, out, text)
+		text += f"; after {how}: {q.text()}; choice: "
+		sv_choose_engines(after, q, sym, alg, gates, forced, was, how, out, text)
 	} else {
 		text += "; choice: "
-		sv_choose_engines(cnf, p, sym, alg, gates, forced, "", out, text)
+		sv_choose_engines(cnf, p, sym, alg, gates, forced, "", "", out, text)
 	}
 	out.text = if left { text } else { "" }
 	return out

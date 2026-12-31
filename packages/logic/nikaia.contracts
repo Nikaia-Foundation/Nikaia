@@ -3394,6 +3394,21 @@ panics = false
 touches = []
 signature = "(ref mut self)"
 
+[fn."SvSat::resolve_apply"]
+sync = "inferred"
+panics = true
+places = true
+reaches = ["stack"]
+views = ["plan: borrowed", "inputs: borrowed"]
+signature = "(ref mut self, plan: ref SvTwinPlan, mut entry: Vec[u32], inputs: ref SvInputs)"
+
+[fn."SvSat::resolve_cube"]
+sync = "inferred"
+panics = true
+places = true
+reaches = ["stack"]
+signature = "(ref mut self, mut w: SvResolveLog, m: u32, v: u32) -> u32"
+
 [fn."SvSat::reused_level"]
 sync = "inferred"
 panics = true
@@ -3716,6 +3731,7 @@ signature = "(ref self) -> i64"
 sync = "inferred"
 panics = true
 places = true
+reaches = ["stack"]
 views = ["plan: borrowed"]
 signature = "(ref mut self, plan: ref SvTwinPlan, mut entry: Vec[u32], mut left: Vec[Vec[u32]], mut left_entry: Vec[u32])"
 
@@ -6044,11 +6060,11 @@ panics = false
 touches = []
 signature = "(ref mut self, l: i64)"
 
-[fn."SvTwinPlan::is_share"]
+[fn."SvTwinPlan::changed"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
-signature = "(ref self, vars: i64) -> bool"
+signature = "(ref self) -> bool"
 
 [fn."SvTwinPlan::left"]
 sync = "inferred"
@@ -6068,6 +6084,12 @@ panics = false
 touches = []
 signature = "(ref self) -> i64"
 
+[fn."SvTwinPlan::read_text"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> String"
+
 [fn."SvTwinPlan::read_vars"]
 sync = "inferred"
 panics = true
@@ -6076,7 +6098,7 @@ signature = "(ref self) -> i64"
 
 [fn."SvTwinPlan::text"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 signature = "(ref self) -> String"
 
@@ -6085,6 +6107,31 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, i: i64)"
+
+[fn."SvTwinRun::copy"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(ref mut self, clauses: ref SvClauses)"
+
+[fn."SvTwinRun::copy_rest"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, i: i64, lead: i64) -> u64"
+
+[fn."SvTwinRun::end_made"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, sum: u64)"
+
+[fn."SvTwinRun::may_resolve"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, i: i64) -> bool"
 
 [fn."SvTwinRun::may_say_one"]
 sync = "inferred"
@@ -6103,13 +6150,34 @@ sync = "inferred"
 panics = true
 places = true
 touches = []
-signature = "(ref mut self, i: i64) -> u32"
+signature = "(ref mut self, i: i64, function: bool) -> u32"
 
 [fn."SvTwinRun::replace_groups"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, i: i64, falses: u32, vars: i64)"
+
+[fn."SvTwinRun::resolve"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(ref mut self, clauses: ref SvClauses)"
+
+[fn."SvTwinRun::resolve_groups"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, i: i64)"
+
+[fn."SvTwinRun::same_rest"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, i: i64, lead: i64, c: i64) -> bool"
 
 [fn."SvTwins::text"]
 sync = "inferred"
@@ -9061,8 +9129,8 @@ sync = "inferred"
 keeps = ["cnf"]
 panics = true
 places = true
-views = ["cnf: borrowed", "p: borrowed", "forced: borrowed", "after: borrowed", "out: tethered"]
-signature = "(keep cnf: ref SvDimacsFile, p: ref SvProfile, sym: i64, alg: i64, gates: bool, forced: String, after: String, mut out: SvChoice, mut text: String)"
+views = ["cnf: borrowed", "p: borrowed", "forced: borrowed", "after: borrowed", "how: borrowed", "out: tethered"]
+signature = "(keep cnf: ref SvDimacsFile, p: ref SvProfile, sym: i64, alg: i64, gates: bool, forced: String, after: String, how: String, mut out: SvChoice, mut text: String)"
 
 [fn."sv_choose_miter"]
 sync = "inferred"
@@ -12323,6 +12391,14 @@ touches = []
 views = ["lits: borrowed", "vars: borrowed"]
 signature = "(lits: ref Array[u32], p: u32, current: u32, vars: ref Array[SvVar], mut seen: Array[bool], mut out: Vec[u32], mut zero: Vec[i64], mut met: Vec[u32]) -> i64"
 
+[fn."sv_resolve_test_plan"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["source: borrowed"]
+signature = "(source: String) -> SvTwinPlan"
+
 [fn."sv_rounded"]
 sync = "inferred"
 panics = true
@@ -12830,6 +12906,7 @@ signature = "(l: u32) -> i64"
 sync = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["query: borrowed", "twins: borrowed"]
 signature = "(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64, breaks: Vec[SvBreak], plan: SvBvaPlan, twins: ref SvTwinPlan) -> SvSat?"
 
@@ -12838,6 +12915,7 @@ pub = true
 sync = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["query: borrowed"]
 signature = "(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64, plan: SvBvaPlan) -> SvSat?"
 
@@ -12846,6 +12924,7 @@ pub = true
 sync = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["query: borrowed"]
 signature = "(query: ref SvQuery, max_rows: i64) -> SvSat?"
 
@@ -12853,14 +12932,16 @@ signature = "(query: ref SvQuery, max_rows: i64) -> SvSat?"
 sync = "inferred"
 panics = true
 places = true
-views = ["inputs: borrowed"]
-signature = "(inputs: ref SvInputs, atoms: i64, max_rows: i64, gather: i64, concat: i64, keep: i64) -> SvSat?"
+reaches = ["stack"]
+views = ["inputs: borrowed", "twins: borrowed"]
+signature = "(inputs: ref SvInputs, atoms: i64, max_rows: i64, gather: i64, concat: i64, keep: i64, twins: ref SvTwinPlan) -> SvSat?"
 
 [fn."sv_sat_xor_sym"]
 pub = true
 sync = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["query: borrowed"]
 signature = "(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64) -> SvSat?"
 
@@ -12869,6 +12950,7 @@ pub = true
 sync = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["query: borrowed"]
 signature = "(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64) -> SvSat?"
 
@@ -12877,6 +12959,7 @@ pub = true
 sync = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["query: borrowed"]
 signature = "(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat?"
 
@@ -12918,6 +13001,7 @@ signature = "() -> SvSearch"
 sync = "inferred"
 panics = true
 places = true
+reaches = ["stack"]
 views = ["cnf: borrowed", "set: borrowed", "simplify: borrowed", "choice: borrowed", "twins: borrowed"]
 signature = "(cnf: ref SvDimacsFile, set: ref SvSearch, simplify: ref SvSimplify, choice: ref SvChoice, plan: SvBvaPlan, twins: ref SvTwinPlan) -> SvSat?"
 
@@ -14062,6 +14146,19 @@ reaches = ["stack"]
 views = ["arena: borrowed", "facts: borrowed", "log: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[SvStep]) -> bool"
 
+[fn."sv_twin_cubes"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(width: i64) -> Vec[u32]"
+
+[fn."sv_twin_finish"]
+sync = true
+keeps = ["run"]
+panics = false
+touches = []
+signature = "(keep run: SvTwinRun) -> SvTwinPlan"
+
 [fn."sv_twin_function"]
 sync = "inferred"
 panics = true
@@ -14082,7 +14179,15 @@ panics = true
 places = true
 touches = []
 views = ["clauses: borrowed", "classes: borrowed"]
-signature = "(clauses: ref SvClauses, vars: i64, classes: ref Vec[u32]) -> SvTwinPlan"
+signature = "(clauses: ref SvClauses, vars: i64, classes: ref Vec[u32], twin: bool, resolve: bool) -> SvTwinPlan"
+
+[fn."sv_twin_start"]
+sync = true
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed", "classes: borrowed"]
+signature = "(clauses: ref SvClauses, vars: i64, classes: ref Vec[u32], twin: bool) -> SvTwinRun"
 
 [fn."sv_twin_test_plan"]
 sync = "inferred"
@@ -15280,7 +15385,7 @@ equates = true
 hashes = true
 
 [type."SvChoice"]
-fields = ["breaks: Vec[SvBreak]", "sought: bool", "miter: SvMiterRun", "branch: String", "twins: SvTwinPlan", "asked: bool", "rewritten: bool", "text: String"]
+fields = ["breaks: Vec[SvBreak]", "sought: bool", "miter: SvMiterRun", "branch: String", "twins: SvTwinPlan", "read: i64", "asked: bool", "rewritten: bool", "text: String"]
 compares = true
 equates = true
 hashes = true
@@ -16012,6 +16117,12 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvResolveLog"]
+fields = ["lits: Vec[u32]", "vars: Vec[u32]", "source: Vec[u32]", "stack: Vec[u32]", "hints: Vec[u32]", "held: Vec[u32]"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvRich"]
 pub = true
 fields = ["query: SvQuery", "checker: SvChecker"]
@@ -16090,7 +16201,7 @@ equates = true
 hashes = true
 
 [type."SvSearch"]
-fields = ["rows: i64", "gather: i64", "concat: i64", "steps: i64", "minimize: bool", "chrono: i64", "bva: i64", "elim: i64", "walk: i64", "subsume: bool", "keep: i64", "cut: i64", "reduce: i64", "seed: i64", "mode: i64", "recall: i64", "vivify: i64", "vivify_irr: i64", "simplify: SvSimplify", "attempt: i64", "attempt_conflicts: i64", "walk_first: i64", "order: i64", "twin: i64"]
+fields = ["rows: i64", "gather: i64", "concat: i64", "steps: i64", "minimize: bool", "chrono: i64", "bva: i64", "elim: i64", "walk: i64", "subsume: bool", "keep: i64", "cut: i64", "reduce: i64", "seed: i64", "mode: i64", "recall: i64", "vivify: i64", "vivify_irr: i64", "simplify: SvSimplify", "attempt: i64", "attempt_conflicts: i64", "walk_first: i64", "order: i64", "twin: i64", "resolve: i64"]
 compares = true
 equates = true
 hashes = true
@@ -16347,13 +16458,13 @@ hashes = true
 
 [type."SvTwinPlan"]
 pub = true
-fields = ["tried: bool", "pairs: i64", "wider: i64", "defs: Vec[SvTwinDef]", "clauses: SvClauses", "alive: Vec[bool]", "groups: Vec[u32]", "given: i64", "cut: bool"]
+fields = ["tried: bool", "twin: bool", "resolve: bool", "pairs: i64", "wider: i64", "defs: Vec[SvTwinDef]", "clauses: SvClauses", "alive: Vec[bool]", "groups: Vec[u32]", "given: i64", "cut: bool", "classes: Vec[u32]", "resolved: Vec[u32]", "merged: i64", "fewer: i64", "refuted: bool", "resolve_cut: bool"]
 compares = true
 equates = true
 hashes = true
 
 [type."SvTwinRun"]
-fields = ["plan: SvTwinPlan", "list: Vec[u32]", "starts: Vec[i64]", "class_of: Vec[u32]", "place_of: Vec[u32]", "occurs: Vec[Vec[u32]]", "counts: Vec[u32]", "open: Vec[u32]", "places: Vec[u32]", "form: Vec[u32]", "bad: Vec[bool]", "stamp: Vec[u32]", "stamps: u32", "found: Vec[u32]", "work: i64"]
+fields = ["plan: SvTwinPlan", "list: Vec[u32]", "starts: Vec[i64]", "class_of: Vec[u32]", "place_of: Vec[u32]", "occurs: Vec[Vec[u64]]", "counts: Vec[u32]", "salt: Vec[u64]", "sums: Vec[u64]", "part: Vec[u64]", "touched: Vec[u32]", "table: Vec[u32]", "group_hash: Vec[u64]", "group_slot: Vec[u32]", "group_first: Vec[u32]", "group_last: Vec[u32]", "next: Vec[u32]", "open: Vec[u32]", "places: Vec[u32]", "form: Vec[u32]", "bad: Vec[bool]", "stamp: Vec[u32]", "stamps: u32", "found: Vec[u32]", "forms: Vec[u32]", "work: i64", "budget: i64", "copied: bool"]
 compares = true
 equates = true
 hashes = true

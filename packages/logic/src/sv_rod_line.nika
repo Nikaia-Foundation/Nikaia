@@ -331,7 +331,11 @@ fn sv_xor_refused(settings: String, why: String) -> String {
 /// replaced by one variable each before the search (`sv_twin.nika`, #6349: `1`
 /// in every branch, #6354; not beside XOR lines), the profile then taken
 /// again of the rewritten clauses and the branch chosen from it, the
-/// stats line naming the pairs read and the clauses before and after.
+/// stats line naming the pairs read and the clauses before and after;
+/// `resolve`, whether the groups of clauses that hold every form of such
+/// variables, or both forms of one, are resolved to the shorter clauses they
+/// say (`sv_twin.nika`, #6355: `1` in every branch), the profile taken again
+/// as after `twin`, the stats line naming the groups and the clauses fewer.
 /// The stats line names, after the branch, its
 /// settings that differ from the general one's. A name that does not exist is
 /// refused with those that do.

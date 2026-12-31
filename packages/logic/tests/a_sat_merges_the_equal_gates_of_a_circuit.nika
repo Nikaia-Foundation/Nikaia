@@ -106,7 +106,9 @@ fn counted(line: String, name: String) -> i64 {
 
 fn show(label: String, source: String) throws {
 	for fraig in [0, 1000] {
-		let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0,elim=0,fraig={fraig}", true)
+		// `resolve=0`: the four clauses of `must` are every form of its two
+		// variables, which the resolving would make the unit they hide (#6355).
+		let line = logic::sv_line_stats(source, f"xor:choose=0,rows=0,elim=0,resolve=0,fraig={fraig}", true)
 		println(f"{label}, fraig={fraig}: {line.lines().next() ?? ""}")
 		if fraig == 0 {
 			println(f"  searched: {counted(line, "conflicts") > 0}, circuits {counted(line, "circuits")}")

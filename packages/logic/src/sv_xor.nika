@@ -493,7 +493,7 @@ fn sv_sat_xor_broken(
 	for clause in query.clauses {
 		let id = s.book.log.input(c)
 		clause_entry.push(id)
-		if fresh == 0 && paired == 0 {
+		if fresh == 0 && !twins.changed() {
 			s.add_input(clause, id)
 		}
 		c += 1
@@ -502,7 +502,7 @@ fn sv_sat_xor_broken(
 	let mut xors: Vec[SvXor] = []
 	let mut entries: Vec[u32] = []
 	let mut inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: query.xors.clone() }
-	if paired > 0 {
+	if twins.changed() {
 		let mut left: Vec[Vec[u32]] = []
 		let mut left_entry: Vec[u32] = []
 		s.twin_apply(twins, clause_entry, left, left_entry)
@@ -557,7 +557,9 @@ fn sv_sat_xor_broken(
 /// `sv_sat_xor_tuned` over the clauses and XORs of a file, `atoms` atoms,
 /// the log checked as it is written, each time it holds `keep` numbers
 /// (`SvStream`, #4432): the answer `Unsat`
-/// is `stream_verdict`'s to confirm.
+/// is `stream_verdict`'s to confirm. Where `twins` resolved groups (#6355;
+/// a plan with a definition is not for this log), their clauses are logged
+/// after the inputs and the search gets the clauses that leaves.
 fn sv_sat_xor_stream(
 	inputs: ref SvInputs,
 	atoms: i64,
@@ -565,6 +567,7 @@ fn sv_sat_xor_stream(
 	gather: i64,
 	concat: i64,
 	keep: i64,
+	twins: ref SvTwinPlan,
 ) -> SvSat? {
 	let vars = atoms.checked_u32() ?? return null
 	let mut log = sv_log(sv_stream_query([], [])) ?? return null
@@ -585,14 +588,35 @@ fn sv_sat_xor_stream(
 		}
 		let id = s.book.log.input(c as u32)
 		clause_entry.push(id)
-		s.add_input(inputs.clauses.clause(c), id)
+		if !twins.changed() || twins.alive[c] {
+			s.add_input(inputs.clauses.clause(c), id)
+		}
 	}
-	s.rewatch()
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []
 	let mut entries: Vec[u32] = []
-	s.xor_inputs(inputs, clause_entry, gather, xors, entries)
-	s.xor_start(xors, entries, inputs.clauses, concat)
+	if twins.changed() {
+		s.resolve_apply(twins, clause_entry, inputs)
+		s.book.log.stream_inputs_read(inputs)
+		let mut left_entry: Vec[u32] = []
+		for c in 0..<twins.alive.len() {
+			if !twins.alive[c] {
+				continue
+			}
+			left_entry.push(clause_entry[c])
+			if c >= n {
+				s.add_input(twins.clauses.clause(c), clause_entry[c])
+			}
+		}
+		s.rewatch()
+		let left = SvInputs { clauses: twins.left_clauses(), xors: [] }
+		s.xor_inputs(left, left_entry, gather, xors, entries)
+		s.xor_start(xors, entries, left.clauses, concat)
+	} else {
+		s.rewatch()
+		s.xor_inputs(inputs, clause_entry, gather, xors, entries)
+		s.xor_start(xors, entries, inputs.clauses, concat)
+	}
 	if s.gauss.later.len() > 0 {
 		s.gauss.later_xors = xors
 	}

@@ -1,50 +1,50 @@
 ordering principle, xor, budget=100000: unsat
-  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after
+  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after; resolved: 0 groups, 0 clauses fewer
 ordering principle, xor, budget=100000,keep=0: unsat
-  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after
+  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after; resolved: 0 groups, 0 clauses fewer
 pigeonhole, xor, budget=100000: unsat
-  branch: symmetry (2 colours of 40 literals, 7 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 240 clauses before, 45 after
+  branch: symmetry (2 colours of 40 literals, 7 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 240 clauses before, 45 after; resolved: 0 groups, 0 clauses fewer
 an order, xor, budget=100000: sat
-  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 560 clauses before, 80 after
+  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 560 clauses before, 80 after; resolved: 0 groups, 0 clauses fewer
 pigeons with a hole each, xor, budget=100000: sat
-  branch: symmetry (2 colours of 32 literals, 6 breaks) after twins (the file's was twins); twins: 16 of 16 pairs read (16 XOR, 0 OR, 0 AND, 0 OR with one negated), 160 clauses before, 28 after
+  branch: symmetry (2 colours of 32 literals, 6 breaks) after twins (the file's was twins); twins: 16 of 16 pairs read (16 XOR, 0 OR, 0 AND, 0 OR with one negated), 160 clauses before, 28 after; resolved: 0 groups, 0 clauses fewer
 ordering principle, or, budget=100000: unsat
-  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 645 clauses before, 85 after
+  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 645 clauses before, 85 after; resolved: 0 groups, 0 clauses fewer
 ordering principle, or, budget=100000,keep=0: unsat
-  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 645 clauses before, 85 after
+  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 645 clauses before, 85 after; resolved: 0 groups, 0 clauses fewer
 pigeonhole, or, budget=100000: unsat
-  branch: symmetry (2 colours of 40 literals, 7 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 365 clauses before, 45 after
+  branch: symmetry (2 colours of 40 literals, 7 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 365 clauses before, 45 after; resolved: 0 groups, 0 clauses fewer
 an order, or, budget=100000: sat
-  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 640 clauses before, 80 after
+  branch: symmetry (2 colours of 40 literals, 4 breaks) after twins (the file's was twins); twins: 20 of 20 pairs read (0 XOR, 20 OR, 0 AND, 0 OR with one negated), 640 clauses before, 80 after; resolved: 0 groups, 0 clauses fewer
 pigeons with a hole each, or, budget=100000: sat
-  branch: symmetry (2 colours of 32 literals, 6 breaks) after twins (the file's was twins); twins: 16 of 16 pairs read (0 XOR, 16 OR, 0 AND, 0 OR with one negated), 220 clauses before, 28 after
+  branch: symmetry (2 colours of 32 literals, 6 breaks) after twins (the file's was twins); twins: 16 of 16 pairs read (0 XOR, 16 OR, 0 AND, 0 OR with one negated), 220 clauses before, 28 after; resolved: 0 groups, 0 clauses fewer
 ordering principle, xor, budget=100000,twin=0: unsat
-  branch: twins (40 of 40 variables in pairs and groups read as one function, at least 90 %)
+  branch: twins (40 of 40 variables in pairs and groups read as one function, at least 90 %); resolved: 0 groups, 0 clauses fewer
 ordering principle, xor, budget=100000,branch=general,general.twin=1: unsat
-  branch: general (0 of 85 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 2 to 4 literals) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after
+  branch: general (0 of 85 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 2 to 4 literals) after twins (the file's was twins); twins: 20 of 20 pairs read (20 XOR, 0 OR, 0 AND, 0 OR with one negated), 640 clauses before, 85 after; resolved: 0 groups, 0 clauses fewer
 pigeonhole, no function, budget=100000: sat
-  branch: general (0 of 76 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 4 to 6 literals); twins: 0 of 12 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 76 clauses before, 76 after
+  branch: general (0 of 76 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 4 to 6 literals); twins: 0 of 12 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 76 clauses before, 76 after; resolved: 0 groups, 0 clauses fewer
 pigeonhole, no function, budget=100000,twin=1: sat
-  branch: general (0 of 76 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 4 to 6 literals); twins: 0 of 12 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 76 clauses before, 76 after
+  branch: general (0 of 76 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 4 to 6 literals); twins: 0 of 12 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 76 clauses before, 76 after; resolved: 0 groups, 0 clauses fewer
 ordering principle, half in pairs, budget=100000: unsat
-  branch: symmetry (2 colours of 40 literals, 2 breaks) after twins (the file's was general); twins: 8 of 8 pairs read (8 XOR, 0 OR, 0 AND, 0 OR with one negated), 216 clauses before, 85 after
+  branch: symmetry (2 colours of 40 literals, 2 breaks) after twins (the file's was general); twins: 8 of 8 pairs read (8 XOR, 0 OR, 0 AND, 0 OR with one negated), 216 clauses before, 85 after; resolved: 0 groups, 0 clauses fewer
 ordering principle, half in pairs, budget=100000,keep=0: unsat
-  branch: symmetry (2 colours of 40 literals, 2 breaks) after twins (the file's was general); twins: 8 of 8 pairs read (8 XOR, 0 OR, 0 AND, 0 OR with one negated), 216 clauses before, 85 after
+  branch: symmetry (2 colours of 40 literals, 2 breaks) after twins (the file's was general); twins: 8 of 8 pairs read (8 XOR, 0 OR, 0 AND, 0 OR with one negated), 216 clauses before, 85 after; resolved: 0 groups, 0 clauses fewer
 ordering principle, half in pairs, budget=100000,twin=0: unsat
-  branch: general (32 of 216 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 2 to 6 literals)
+  branch: general (32 of 216 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 2 to 6 literals); resolved: 0 groups, 0 clauses fewer
 an order, half in pairs, budget=100000: sat
-  branch: symmetry (2 colours of 40 literals, 3 breaks) after twins (the file's was general); twins: 8 of 8 pairs read (8 XOR, 0 OR, 0 AND, 0 OR with one negated), 200 clauses before, 80 after
+  branch: symmetry (2 colours of 40 literals, 3 breaks) after twins (the file's was general); twins: 8 of 8 pairs read (8 XOR, 0 OR, 0 AND, 0 OR with one negated), 200 clauses before, 80 after; resolved: 0 groups, 0 clauses fewer
 pigeonhole, majority of three, budget=100000: unsat
-  branch: symmetry (2 colours of 24 literals, 4 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 12 of 12 groups of three or four read, 544 clauses before, 22 after
+  branch: symmetry (2 colours of 24 literals, 4 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 12 of 12 groups of three or four read, 544 clauses before, 22 after; resolved: 0 groups, 0 clauses fewer
 pigeonhole, majority of three, budget=100000,keep=0: unsat
-  branch: symmetry (2 colours of 24 literals, 4 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 12 of 12 groups of three or four read, 544 clauses before, 22 after
+  branch: symmetry (2 colours of 24 literals, 4 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 12 of 12 groups of three or four read, 544 clauses before, 22 after; resolved: 0 groups, 0 clauses fewer
 pigeons with a hole each, majority of three, budget=100000: sat
-  branch: symmetry (2 colours of 18 literals, 2 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 9 of 9 groups of three or four read, 336 clauses before, 12 after
+  branch: symmetry (2 colours of 18 literals, 2 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 9 of 9 groups of three or four read, 336 clauses before, 12 after; resolved: 0 groups, 0 clauses fewer
 pigeonhole, parity of four, budget=100000: unsat
-  branch: symmetry (2 colours of 12 literals, 3 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 6 of 6 groups of three or four read, 576 clauses before, 9 after
+  branch: symmetry (2 colours of 12 literals, 3 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 6 of 6 groups of three or four read, 576 clauses before, 9 after; resolved: 0 groups, 0 clauses fewer
 pigeonhole, parity of four, budget=100000,keep=0: unsat
-  branch: symmetry (2 colours of 12 literals, 3 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 6 of 6 groups of three or four read, 576 clauses before, 9 after
+  branch: symmetry (2 colours of 12 literals, 3 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 6 of 6 groups of three or four read, 576 clauses before, 9 after; resolved: 0 groups, 0 clauses fewer
 pigeons with a hole each, parity of four, budget=100000: sat
-  branch: symmetry (1 colours of 8 literals, 1 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 4 of 4 groups of three or four read, 256 clauses before, 4 after
+  branch: symmetry (1 colours of 8 literals, 1 breaks) after twins (the file's was twins); twins: 0 of 0 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 4 of 4 groups of three or four read, 256 clauses before, 4 after; resolved: 0 groups, 0 clauses fewer
 an XOR the file names, budget=100000: sat
-  branch: gates (8 of 10 clauses in gates, at least 50 %); settings of the branch: attempt=1; twins: 0 of 2 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 10 clauses before, 10 after; attempt answered after 0 conflicts
+  branch: gates (8 of 9 clauses in gates, at least 50 %) after resolving (the file's was gates); settings of the branch: attempt=1; twins: 0 of 2 pairs read (0 XOR, 0 OR, 0 AND, 0 OR with one negated), 10 clauses before, 10 after; resolved: 1 groups, 1 clauses fewer; attempt answered after 0 conflicts

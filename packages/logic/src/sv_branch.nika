@@ -161,6 +161,11 @@ struct SvSearch {
 	/// by one variable each before the search (`sv_twin.nika`): `1` in every
 	/// branch (#6354).
 	twin: i64,
+	/// Whether the groups of clauses that hold every form of variables that
+	/// are always together, or both forms of one of them, are resolved to
+	/// the shorter clauses they say before the search (`sv_twin.nika`,
+	/// #6355): `1` in every branch.
+	resolve: i64,
 }
 
 /// The settings where none is given: those of the general branch.
@@ -198,6 +203,7 @@ fn sv_search_settings() -> SvSearch {
 		walk_first: 0,
 		order: 0,
 		twin: 1,
+		resolve: 1,
 	}
 }
 
@@ -237,6 +243,7 @@ fn sv_setting_names() -> Vec[String] {
 		"walk_first",
 		"order",
 		"twin",
+		"resolve",
 	]
 }
 
@@ -307,6 +314,8 @@ impl SvSearch {
 			return self.order
 		} else if name == "twin" {
 			return self.twin
+		} else if name == "resolve" {
+			return self.resolve
 		}
 		return null
 	}
@@ -370,6 +379,8 @@ impl SvSearch {
 			self.order = value
 		} else if name == "twin" {
 			self.twin = value
+		} else if name == "resolve" {
+			self.resolve = value
 		} else {
 			return false
 		}
@@ -522,6 +533,7 @@ fn sv_search_solver(
 ) -> SvSat? {
 	// A symmetry break and a definition are steps for the whole checker,
 	// which wants the query beside its log, as `sv_check` does at the end.
+	// Groups resolved are learned clauses and deletions, which need neither.
 	let rich = choice.sought || plan.defs.len() > 0 || twins.defs.len() > 0
 	let whole = rich || set.keep == 0
 	let mut query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
@@ -529,7 +541,7 @@ fn sv_search_solver(
 		sv_sat_xor_broken(query, set.rows, set.gather, set.concat, choice.breaks, plan, twins)
 			?? return null
 	} else {
-		sv_sat_xor_stream(cnf.inputs, cnf.vars, set.rows, set.gather, set.concat, set.keep)
+		sv_sat_xor_stream(cnf.inputs, cnf.vars, set.rows, set.gather, set.concat, set.keep, twins)
 			?? return null
 	}
 	s.book.log.limit = set.steps
@@ -612,13 +624,14 @@ fn sv_gates_attempt(
 /// **Searches `cnf`** within `budget` conflicts as the branch of `choice` says,
 /// where the polynomials did not answer; `null` where the numbers do not fit.
 ///
-/// The pairs read as a function of two are replaced first (`sv_twin.nika`)
-/// where `choice` says so: its profile was taken, and its breaks are those
-/// of the rewritten clauses. Where no profile was taken, the settings' `twin`
-/// decides and the plan is made here, but not beside symmetry breaks or XOR
-/// lines: those name the file's variables, which a model then sets by the
-/// pairs' atoms alone. What came of the reading is told where it was given
-/// a pair.
+/// The pairs read as a function of two are replaced first, and the groups
+/// of the others resolved (`sv_twin.nika`), where `choice` says so: its
+/// profile was taken, and its breaks are those of the rewritten clauses.
+/// Where no profile was taken, the settings' `twin` and `resolve` decide and
+/// the plan is made here, but not beside symmetry breaks or XOR lines: those
+/// name the file's variables, which a model then sets by the pairs' atoms
+/// alone, and a break is checked against the clauses alive. What came of
+/// the reading is told where it was given a pair.
 fn sv_search(
 	cnf: ref SvDimacsFile,
 	set: ref SvSearch,
@@ -629,15 +642,17 @@ fn sv_search(
 		return sv_search_twins(cnf, set, choice, budget, choice.twins, choice.twins.text())
 	}
 	if choice.asked {
-		// Pairs were listed and none read, or the file's branch has no `twin`.
-		let told = if choice.twins.tried && set.twin > 0 { choice.twins.text() } else { "" }
+		// Classes were listed and nothing came of them, or the file's branch
+		// has neither `twin` nor `resolve`: then the plan is one not tried.
+		let told = if choice.twins.tried { choice.twins.text() } else { "" }
 		return sv_search_twins(cnf, set, choice, budget, sv_twin_none(), told)
 	}
-	if set.twin <= 0 || choice.breaks.len() > 0 || cnf.inputs.xors.len() > 0 {
+	let off = set.twin <= 0 && set.resolve <= 0
+	if off || choice.breaks.len() > 0 || cnf.inputs.xors.len() > 0 {
 		return sv_search_twins(cnf, set, choice, budget, sv_twin_none(), "")
 	}
 	let pairs = sv_twins(cnf.inputs.clauses, cnf.vars)
-	let own = sv_twin_plan(cnf.inputs.clauses, cnf.vars, pairs.list)
+	let own = sv_twin_plan(cnf.inputs.clauses, cnf.vars, pairs.list, set.twin > 0, set.resolve > 0)
 	let told = if own.pairs + own.wider > 0 { own.text() } else { "" }
 	return sv_search_twins(cnf, set, choice, budget, own, told)
 }
@@ -654,7 +669,7 @@ fn sv_search_twins(
 ) -> SvSearched? {
 	let mut plan = sv_bva_none()
 	if set.bva > 0 && cnf.vars < SV_BVA_ATOMS {
-		plan = if twins.defs.len() > 0 {
+		plan = if twins.changed() {
 			sv_bva(twins.left(), cnf.vars + twins.defs.len(), set.bva)
 		} else {
 			sv_bva(sv_dimacs_query(cnf).clauses, cnf.vars, set.bva)
