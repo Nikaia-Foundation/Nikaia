@@ -15,7 +15,8 @@ fn toolchain() -> String throws {
 
 fn told(tmp: String, args: Vec[String]) throws {
 	let out = process::command(toolchain(), args).dir(tmp).run()
-	print(f"{out.stdout}{out.stderr}".replace(tmp, "TMP"))
+	// `lower` names the machine it runs on, and the suite runs on both.
+	print(f"{out.stdout}{out.stderr}".replace(tmp, "TMP").replace("target: aarch64-linux", "target: x86_64-linux"))
 	println(f"exit {out.code}")
 }
 
