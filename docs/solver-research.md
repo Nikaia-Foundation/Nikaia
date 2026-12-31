@@ -2649,6 +2649,125 @@ one of pairs that are always together: the negation of `a | b` beside `C` is
 `-a | C` and `-b | C`, each with one of the two. The reading takes the form
 with all assignments written out, as the three files have it.
 
+### 7.28 The rewriting in every branch, the profile again, and three or four together (#6354)
+
+Three things section 7.27 left open are built.
+
+**The rewriting wherever pairs are read.** The setting `twin` is 1 in every
+branch. A file's own branch, the one its profile names before any engine is
+asked, decides only whether the rewriting runs (`twin=0`, or `NAME.twin=0`
+for the files of one branch, switches it off). `twins` stays the name of the
+files with at least 90 per cent of their variables in read pairs.
+
+**The profile again.** Where the rewriting changed clauses, the profile is
+taken a second time, of the clauses it leaves, and the branch is chosen from
+that one; the stats line gives both profiles and
+`branch: X after twins (the file's was Y)`. The search for symmetries reads
+the rewritten clauses, and its breaks are logged after the rewriting's steps:
+a `Substitute` step is checked against the clauses alive, which are then the
+rewritten ones, so the reason of 7.27 for switching it off is gone. Two
+things are as before: a file whose gates are a multiplier's miter is not
+rewritten, and the polynomials are not asked about rewritten clauses, because
+their proof names the file's clauses by number; XOR lines in a file still
+switch the rewriting off.
+
+**Three and four together.** `sv_twins` hands out the classes of two to four
+variables that are always together, and a class is read as one function of
+all its variables where every group of clauses says that function or its
+negation. The definition is the truth table, a clause per assignment, and a
+group's clause follows by `Learn` steps that take the variables out from the
+last one. No file of the sample has such a class (below); the package's test
+has a pigeonhole with every variable the majority of three and one with the
+parity of four.
+
+**A function the file names already is left.** Where one group's rest is a
+single literal of the file and another's is its negation, that variable is
+the class's function: a gate whose inputs are in no other clause. Rewriting
+it would make an XOR of three, which the gathering reads, into an equivalence
+of two, which it does not. Seen in the package's test of a ring of 40
+parities: with its two such pairs rewritten, 76 of the 80 XORs were gathered
+and the refutation took 1014 conflicts where it takes none. The 6 XOR pairs
+of summle/6ef0 are of this kind and are left.
+
+**The count.** Run of 2026-12-31, the rod at the commit of this section,
+`budget=1`, `ulimit -t 60`, two at once, all 128 files of `target/satcomp`.
+Classes are handed out in 9 files and read in 5:
+
+| file | classes handed out | read | clauses before | after |
+| :--- | :--- | :--- | ---: | ---: |
+| ordering-principle-xor/22c8 | 1560 pairs | 1560 XOR | 477 680 | 60 100 |
+| ordering-principle-xor/4f4d | 1406 pairs | 1406 XOR | 408 044 | 51 357 |
+| xor_op/bea8 | 1260 pairs | 1260 XOR | 345 528 | 43 506 |
+| random-graph-xorsat/b543 | 102 pairs | 31 OR, 30 AND, 41 OR with one side negated | 2 492 | 1 000 |
+| modcircuits/d932 | 6 pairs | 5 OR, each group one clause | 118 394 | 118 394 |
+| summle/6ef0 | 6 pairs | none: the file names each XOR | 198 976 | 198 976 |
+| random-circuits/8499 | 290 pairs, 113 of three or four | none | 192 064 | 192 064 |
+| random-circuits/e7ee | 19 pairs, 27 of three or four | none | 1 040 416 | 1 040 416 |
+| clustered-random/6d35 | 2 pairs | none | 7 545 | 7 545 |
+
+The branch differs from before in four files: the three of 7.27 are `general
+after twins` where they were `twins` (their rewritten clauses, an ordering
+principle, have 2 to 3 literals, no gates and no groups, and each literal a
+colour of its own), and random-graph-xorsat/b543 is `gates after twins` where
+it was `general`. The branches are 38 gates, 21 domains, 8 uniform, 8
+implications, 7 symmetry and 46 general, where they were 37, 21, 8, 8, 7, 3
+twins and 44 general. Each of the 119 files in which nothing is handed out,
+and each of the 4 in which nothing is read, prints the search's counters it
+printed before.
+
+The files in which at least a tenth of the clauses are rewritten, with the
+full budget; times are user plus system:
+
+| file | with the rewriting | conflicts | time | with `twin=0` |
+| :--- | :--- | ---: | ---: | :--- |
+| ordering-principle-xor/22c8 | unsat, log accepted | 11 344 | 1.2 s | no answer in 60 s; 300 000 conflicts in 8.1 s |
+| ordering-principle-xor/4f4d | unsat, log accepted | 5 653 | 0.8 s | no answer in 60 s; 300 000 conflicts in 9.1 s |
+| xor_op/bea8 | unsat, log accepted | 7 144 | 0.8 s | no answer in 60 s; 300 000 conflicts in 7.0 s |
+| random-graph-xorsat/b543 | sat, the model holds the file's clauses | 0 | 0.2 s | no answer in 60 s; 300 000 conflicts in 7.8 s |
+
+In b543 the rewritten clauses are 250 XORs of three variables in 1000
+clauses; the second profile names them, the branch is that of the gates, and
+its attempt answers after the gathering and elimination without a conflict.
+In modcircuits/d932, 19 of the 118 394 clauses hold a read pair and each
+group is one clause, so the rewriting only renames `a | b`; the file has no
+answer in 60 s either way (300 000 conflicts in 14.7 s with it, 13.0 s
+without).
+
+**random-circuits/8499.** Nothing is read, and the result is the same either
+way: `sat` after 237 151 conflicts, 14.3 s with the reading and 12.7 s with
+`twin=0`, the same search. Its 192 000 clauses of 8 literals have 290 classes
+of two variables, 101 of three, 12 of four and 1 of five, but the groups of
+one class do not say one function. Of the groups of the pairs, 14 816 hold
+all four forms, 4 865 three of the four, 30 two and 1 one; of the classes of
+three, 1 625 groups hold all eight forms, 1 598 seven and 9 six. A group with
+all its forms says its rest alone: its clauses resolve to one clause without
+the class's variables. A group with all forms but one names one assignment
+of the class beside its rest. So a class there is a value of several, not
+one function, and what a transformation before the search would catch is
+another one: the complete groups resolved to their rests (about 55 900
+clauses fewer in 8499; in random-circuits/e7ee, with 1 040 384 clauses of 14
+literals, 107 155 complete groups of pairs, 38 403 of three and 6 272 of
+four, about 684 000 clauses fewer), which needs no fresh variable and whose
+log is the `Learn` chain of this section without the definition. Not built
+here.
+
+**What the reading costs.** Counted with callgrind on the three largest files
+of the sample, each a run of 10 000 conflicts (`budget=10000`):
+
+| file | instructions | `sv_twins` (the profile's, #6347) | `sv_twin_plan` |
+| :--- | ---: | ---: | ---: |
+| random-circuits/e7ee | 24 655 730 708 | 342 421 000 (1.39 %) | 421 390 447 (1.71 %) |
+| at-least-two-sol/cdf5 | 50 544 381 178 | 223 463 021 (0.44 %) | not called: no class |
+| independent-set/41f5 | 148 404 276 295 | 256 256 304 (0.17 %) | not called: no class |
+
+In e7ee, `sv_twin_plan` first cost 1 239 309 493 instructions (4.87 %): it
+visited each literal twice and compared the clauses of each class. It now
+visits each literal once, counts each class's clauses by form, and leaves a
+class whose forms have three different counts without comparing its clauses:
+where every group says one function or its negation, the forms that make it
+false are in as many clauses as there are groups of the one kind, the others
+in as many as of the other. The two together are 3.10 % of that run.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
