@@ -190,34 +190,12 @@ fn row_no_form(body: ref RowsBody, n: i64) -> RowsUnwritten throws {
 	if cells.is_empty() { cells.push("none is filled") }
 	let row = body.rows.row(n)
 	let form = rows_form(body, n)
-	let of = if form == RowForm::Plain { "" } else { f" of the form `{row_form_word(form)}`" }
+	let of = if form == RowForm::Plain { "" } else { f" of the form `{form.word()}`" }
 	return RowsUnwritten::NoForm {
 		row: n,
 		kind: row.kind.word(),
 		form: of,
 		cells: cells.join(", "),
-	}
-}
-
-/// A form by its word.
-fn row_form_word(form: RowForm) -> String {
-	return match form {
-		RowForm::Plain => "plain"
-		RowForm::Number => "number"
-		RowForm::Text => "text"
-		RowForm::Truth => "truth"
-		RowForm::Null => "null"
-		RowForm::Caught => "caught"
-		RowForm::Field => "field"
-		RowForm::Index => "index"
-		RowForm::Part => "part"
-		RowForm::Pattern => "pattern"
-		RowForm::Failure => "failure"
-		RowForm::Either => "either"
-		RowForm::Break => "break"
-		RowForm::Continue => "continue"
-		RowForm::Return => "return"
-		RowForm::Throw => "throw"
 	}
 }
 

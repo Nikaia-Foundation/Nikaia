@@ -63,14 +63,12 @@ test "rows emit: a function that adds two numbers, wholly from the table" {
 		block p=1
 		--
 	"
-	assert(emit_line(
-		body,
-		"i64",
-		"",
-	)
+	let plain = emit_line(body, "i64", "")
+	assert(plain
 			== "fn made(mut a_0: i64, mut b_1: i64) -> i64 { { let r0 = a_0; let r1 = b_1; let r2 = r0 + r1; return r2; } }")
 	// One that can fail gives its value as `Ok`.
-	assert(emit_line(body, "i64", "String").ends_with("return Ok(r2); } }"))
+	let failing = emit_line(body, "i64", "String")
+	assert(failing.ends_with("return Ok(r2); } }"))
 }
 
 test "rows emit: each statement knows the place of its row" {
