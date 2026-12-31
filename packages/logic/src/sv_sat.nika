@@ -1181,8 +1181,9 @@ impl SvSat {
 	}
 
 	/// What is left of the query, for the counters: the variables fixed at
-	/// level zero, eliminated and open, the binary clauses, and the longer
-	/// clauses given and learned.
+	/// level zero, eliminated and open, the binary clauses, the longer
+	/// clauses given and learned, and the parts without a shared variable as
+	/// the last round that fixed or eliminated variables left them.
 	fn left_text(ref self) -> String {
 		let mut fixed = 0
 		let mut gone = 0
@@ -1213,7 +1214,7 @@ impl SvSat {
 			c += size + 3
 		}
 		let left = self.var_count() - fixed - gone
-		return f"; left: variables fixed {fixed}, eliminated {gone}, open {left}, binary clauses {two / 2}, longer clauses {given}, learned clauses kept {learned}; search ticks {self.stats.ticks}; learned again after deletion {self.stats.relearned}, their glue {self.stats.relearned_glue}, their literals {self.stats.relearned_lits}"
+		return f"; left: variables fixed {fixed}, eliminated {gone}, open {left}, binary clauses {two / 2}, longer clauses {given}, learned clauses kept {learned}, {self.inproc.parts.text()}; search ticks {self.stats.ticks}; learned again after deletion {self.stats.relearned}, their glue {self.stats.relearned_glue}, their literals {self.stats.relearned_lits}"
 	}
 
 	/// Whether literal `l` is true in the assignment (the model, after

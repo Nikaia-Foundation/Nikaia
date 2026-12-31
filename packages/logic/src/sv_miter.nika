@@ -101,7 +101,7 @@ fn sv_miter_not(why: String) -> SvMiter {
 fn sv_miter_gates(clauses: ref SvClauses, vars: i64) -> (Vec[SvMiterGate], u32) {
 	let mut gates: Vec[SvMiterGate] = []
 	let mut reader = sv_gate_reader(clauses, vars, true)
-	reader.read_ands(clauses)
+	reader.read_ands(clauses, [])
 	for p in reader.pairs {
 		// `-o` as the AND of `-a` and `-b` is `o = a | b`.
 		let turn = p.out & 1

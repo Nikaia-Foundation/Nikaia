@@ -6,25 +6,35 @@
 // such groups, `uniform` where all clauses have one length of at least three
 // and none is in a gate. Both are names so far: the search is the general one.
 // The symmetries are switched off here (`sym=0`), since they come first.
+//
+// #6347: the profile names the parts without a shared variable, and the stats
+// name them again after a round of inprocessing; it says what the XORs, the
+// gates and the groups own, the cycles and chains of the implications, and
+// the variables that are always together. A clause that covers a group is no
+// AND's, so the three nodes' colours at the end are no gates. Three more
+// rules: `domains` where the variables are under groups of exactly one and
+// the other clauses binary, `uniform` for two adjacent lengths, and
+// `implications`.
 use logic
 
 // The clauses of `p` pigeons in `h` holes: each pigeon in a hole, no two in
-// one; where `full`, each hole taken too.
-fn pigeons(p: i64, h: i64, full: bool) -> Vec[String] {
+// one; where `full`, each hole taken too. The variables are those after
+// `from`.
+fn pigeons(p: i64, h: i64, full: bool, from: i64) -> Vec[String] {
 	let mut clauses: Vec[String] = []
 	for i in 0..<p {
 		let mut line = ""
 		for j in 0..<h {
-			line = line + f"{i * h + j + 1} "
+			line = line + f"{from + i * h + j + 1} "
 		}
 		clauses.push(line + "0")
 	}
 	for j in 0..<h {
 		let mut line = ""
 		for a in 0..<p {
-			line = line + f"{a * h + j + 1} "
+			line = line + f"{from + a * h + j + 1} "
 			for b in (a + 1)..<p {
-				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+				clauses.push(f"-{from + a * h + j + 1} -{from + b * h + j + 1} 0")
 			}
 		}
 		if full {
@@ -52,19 +62,56 @@ fn colours(n: i64) -> Vec[String] {
 	return clauses
 }
 
-// `m` clauses of three of `n` variables, by a fixed random sequence.
-fn random(n: i64, m: i64) -> Vec[String] {
+// `m` clauses of `len` of `n` variables, by a fixed random sequence.
+fn random(n: i64, m: i64, len: i64) -> Vec[String] {
 	let mut clauses: Vec[String] = []
 	let mut x: i64 = 12345
 	for _ in 0..<m {
 		let mut line = ""
-		for k in 0..<3 {
+		for k in 0..<len {
 			x = (x * 1103515245 + 12345) % 2147483648
-			let v = k * (n / 3) + (x / 65536) % (n / 3) + 1
+			let v = k * (n / len) + (x / 65536) % (n / len) + 1
 			line = line + (if (x / 1024) % 2 == 1 { "-" } else { "" }) + f"{v} "
 		}
 		clauses.push(line + "0")
 	}
+	return clauses
+}
+
+// `n` nodes in three colours, exactly one each, each node joined to the next
+// and to the third after it: for an even `n` no three nodes are joined each to
+// each, so no group explains the exclusions between the nodes.
+fn joined(n: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	for v in 0..<n {
+		let at = 3 * v
+		clauses.push(f"{at + 1} {at + 2} {at + 3} 0")
+		clauses.push(f"-{at + 1} -{at + 2} 0")
+		clauses.push(f"-{at + 1} -{at + 3} 0")
+		clauses.push(f"-{at + 2} -{at + 3} 0")
+		for step in [1, 3] {
+			let other = 3 * ((v + step) % n)
+			for c in 1..<4 {
+				clauses.push(f"-{at + c} -{other + c} 0")
+			}
+		}
+	}
+	return clauses
+}
+
+// A chain of implications from 1 to `n`, a ring of three after it, and a
+// clause of three every fifth step.
+fn implied(n: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	for v in 1..<n {
+		clauses.push(f"-{v} {v + 1} 0")
+		if v % 5 == 0 {
+			clauses.push(f"{v} -{v + 1} {n + 1 + v % 3} 0")
+		}
+	}
+	clauses.push(f"-{n + 1} {n + 2} 0")
+	clauses.push(f"-{n + 2} {n + 3} 0")
+	clauses.push(f"-{n + 3} {n + 1} 0")
 	return clauses
 }
 
@@ -86,20 +133,27 @@ fn show(name: String, source: String) throws {
 		at => line.after(at.start),
 	}
 	println(f"  {branch.split(";").next() ?? ""}")
+	let left = match line.find("learned clauses kept ") {
+		null => "",
+		at => line.after(at.end),
+	}
+	if left != "" {
+		println(f"  after a round: learned clauses kept {left.split(";").next() ?? ""}")
+	}
 }
 
 fn main() throws {
-	show("pigeonhole 7 into 6", file(42, pigeons(7, 6, false)))
-	show("6 pigeons, 6 holes, each hole taken", file(36, pigeons(6, 6, true)))
+	show("pigeonhole 7 into 6", file(42, pigeons(7, 6, false, 0)))
+	show("6 pigeons, 6 holes, each hole taken", file(36, pigeons(6, 6, true, 0)))
 	show("a ring of 9 nodes in three colours", file(27, colours(9)))
-	show("random clauses of three", file(150, random(150, 700)))
+	show("random clauses of three", file(150, random(150, 700, 3)))
 
 	// One clause of two among them: no longer of one length.
-	let mut mixed = random(150, 700)
+	let mut mixed = random(150, 700, 3)
 	mixed.push("1 -2 0")
 	show("random clauses, one of two", file(150, mixed))
 	// Groups under half the clauses: three nodes' colours beside the random ones.
-	let mut beside = random(150, 700)
+	let mut beside = random(150, 700, 3)
 	for v in 0..<3 {
 		let at = 150 + 3 * v
 		beside.push(f"{at + 1} {at + 2} {at + 3} 0")
@@ -108,4 +162,22 @@ fn main() throws {
 		beside.push(f"-{at + 2} -{at + 3} 0")
 	}
 	show("random clauses beside three nodes' colours", file(159, beside))
+
+	// #6347. Two pigeonholes that share no variable: two parts, before the
+	// search and after its rounds.
+	let mut twice = pigeons(7, 6, false, 0)
+	for clause in pigeons(6, 5, false, 42) {
+		twice.push(clause)
+	}
+	show("two pigeonholes without a shared variable", file(72, twice))
+	// Domains whose other clauses exclude values of different domains: under
+	// half the clauses in groups, every variable under one.
+	show("12 nodes in three colours, no three joined each to each", file(36, joined(12)))
+	// Clauses of three and of four.
+	let mut adjacent = random(150, 500, 3)
+	for clause in random(148, 150, 4) {
+		adjacent.push(clause)
+	}
+	show("random clauses of three and of four", file(150, adjacent))
+	show("a chain of 30 implications and a ring of three", file(33, implied(30)))
 }

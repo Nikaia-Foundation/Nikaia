@@ -36,9 +36,28 @@ comptime SV_GATES_SHARE: i64 = 50
 /// one.
 comptime SV_DOMAINS_SHARE: i64 = 50
 
+/// A file of finite domains by its variables (#6347): those under a group
+/// that a clause covers, per cent of all, and the binary clauses, per cent of
+/// the clauses that cover none. For domains whose other clauses exclude values
+/// of different domains, which no group explains: the six such files of the
+/// 128 (`random-csp`, `rbsat`, `subgraph-isomorphism`, `argumentation/00d5`,
+/// `unknown-cases`) have 99 or 100 % of the variables and 96 to 99 % of the
+/// clauses; the next file has 66 % of the variables (`at-least-two-sol/4ba2`).
+/// Not measured in files answered: a name so far.
+comptime SV_DOMAINS_VARS: i64 = 90
+comptime SV_DOMAINS_TWOS: i64 = 90
+
 /// The fewest literals of the clauses of a uniform file: clauses of two alone
-/// are no search.
+/// are no search. A file is uniform too where its clauses have this many or
+/// more and two adjacent lengths (#6347).
 comptime SV_UNIFORM_LEAST: i64 = 3
+
+/// A file of implications (#6347): the binary clauses, per cent of all, from
+/// which on it is one, and the binary clauses in an at-most-one group, per
+/// cent of the binary ones, under which. The branch is a name so far: it is
+/// searched as the general one.
+comptime SV_IMPLICATIONS_SHARE: i64 = 50
+comptime SV_IMPLICATIONS_GROUPED: i64 = 10
 
 /// The conflicts of the attempt. Measured at this limit alone: the four files
 /// take 0 to 2024.
@@ -179,7 +198,7 @@ fn sv_search_settings() -> SvSearch {
 
 /// The names of the branches, in the order `sv_choose_branch` asks for them.
 fn sv_branch_names() -> Vec[String] {
-	return ["multiplier", "symmetry", "gates", "domains", "uniform", "general"]
+	return ["multiplier", "symmetry", "gates", "domains", "uniform", "implications", "general"]
 }
 
 /// The names of the settings a branch has, as the command line says them.

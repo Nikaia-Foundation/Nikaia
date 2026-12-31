@@ -157,6 +157,11 @@ pub struct SvInproc {
 	pub gates: i64,
 	pub removed: i64,
 	pub resolvents: i64,
+	/// The parts without a shared variable of what was left after the last
+	/// round that fixed or eliminated variables (`SvSat.parts_left`, #6347),
+	/// and the variables fixed and eliminated then; `-1` before the first.
+	parts: SvComponents,
+	parts_at: i64,
 }
 
 /// What `sv_elim_live` found of one list: how many clauses stay, how many it
@@ -389,6 +394,8 @@ fn sv_inproc() -> SvInproc {
 		gates: 0,
 		removed: 0,
 		resolvents: 0,
+		parts: sv_components_none(),
+		parts_at: -1,
 	}
 }
 
@@ -494,6 +501,13 @@ impl SvSat {
 		if changed != self.inproc.changed {
 			self.inproc.changed = changed
 			self.inproc.ticked = self.stats.ticks
+		}
+		// Counting only: the parts of what is left, where the round fixed or
+		// eliminated a variable.
+		let settled = self.trail.len() + self.inproc.eliminated
+		if settled != self.inproc.parts_at {
+			self.inproc.parts_at = settled
+			self.inproc.parts = self.parts_left()
 		}
 	}
 
