@@ -78,7 +78,7 @@ fn owner_case(text: String) -> OwnerCase throws {
 					let row = text::parse_i64(value) ?? 0
 					body.cells.ends_on.fill(
 						n,
-						[RowEnd { place: owner_own(row), perhaps: false }],
+						[RowEnd { place: owner_own(row), path: [], perhaps: false }],
 						0,
 					)
 				}
@@ -220,7 +220,7 @@ fn owner_match(kind: String, second: String) -> String {
 		branch x=r p=3
 		set x=out p=1
 		use x=out how=mo
-		leave/return p=1 out=p
+		leave/return p=1 out=p?
 		block p=3
 		--
 	"
@@ -243,7 +243,7 @@ fn owner_alternative(name: String, sets: String) -> String {
 test "owner check: a name that three alternatives set" {
 	for kind in ["A", "B", "C"] {
 		let got = owner_runs(owner_match(kind, "set/pattern x=v p=1"))
-		assert(got == "hi; ended p")
+		assert(got == "hi")
 	}
 	let got = owner_runs(owner_match("D", "set/pattern x=v p=1"))
 	assert(got == "none; ended p")
@@ -323,12 +323,12 @@ test "owner check: fields, and where they end" {
 		use/field t=1 p=1 how=lo looks=a
 		call fn=say p=1
 		make/number t=1
-		leave/return p=1 out=a,b
+		leave/return p=1 out=a.1,b
 		block p=4
 		--
 	"
 	let ran = owner_runs(body)
-	assert(ran == "1; said y; ended a b")
+	assert(ran == "1; said y; ended a.1 b")
 	let others = owner_refuses(body, [
 		(2, "make t=Pair p=2 own=no", "row 2: its cell `owned` says less than the row does"),
 		(5, "use/field t=0 p=1 how=mo", "row 6: its cell `owned` is open"),
@@ -374,7 +374,7 @@ test "owner check: what a change changes" {
 		--
 	"
 	let ran = owner_runs(body)
-	assert(ran == "Vec(b); said a; ended l")
+	assert(ran == "Vec(b); said a; ended l.0")
 	let others = owner_refuses(body, [
 		(3, "set x=m fn=+ p=1", "row 3: `m` is not set on any way here"),
 		(11, "use/index p=2 how=mo own=yes", "row 11: its cell `how` says less than the row does"),
@@ -910,12 +910,12 @@ test "owner check: a part that is set again" {
 		use/field t=1 p=1 how=mo own=yes
 		set x=b p=1
 		make/number t=0
-		leave/return p=1 out=b,a
+		leave/return p=1 out=b,a.0
 		block p=4
 		--
 	"
 	let ran = owner_runs(body)
-	assert(ran == "0; ended a b a")
+	assert(ran == "0; ended a.0 b a.0")
 	let others = owner_refuses(body, [
 		(5, "use/field t=0 p=1 how=re", "row 5: its cell `how` says less than the row does"),
 		(5, "use/field t=0 p=1", "row 5: its cell `how` is open"),

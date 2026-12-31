@@ -180,7 +180,7 @@ obligation of its own (D11, 1).
 | `s = p.f[i]…` | a spot: a place, then steps to a part of it, by a field's name or an index. A value nobody named has the place of its row |
 | `V` | the views: for each its spot, and whether it is alive |
 | `T` | the tasks that started and nobody waited for |
-| `W`, `E` | what the calls wrote; which places ended, in order |
+| `W`, `E` | what the calls wrote; which spots ended, in order |
 | `S = (P, V, T, W, E)` | the state |
 | `S ⊢ n ⇓ w, S'` | row `n` with everything it is made from, run in `S`, goes the way `w` and leaves `S'` |
 
@@ -198,9 +198,13 @@ Four operations on the state are used below.
 * **`put(s, v)`**: `v` stands at `s`, and every view whose spot is `s`, a part
   of `s`, or something `s` is a part of, is dead from now on.
 * **`look(s)`**: a new view of `s`, alive; where a view stands at `s`, that view.
-* **`end(L)`**: for each place of the list `L` in its order: `put(p, gone)` and
-  `p` is added to `E`. Stuck where `P(p)` is not there or `gone`, unless the
-  entry says *perhaps*: then nothing happens.
+* **`end(L)`**: for each entry of the list `L` in its order, which is a spot
+  `s` of a place and fields: `put(s, gone)`, and `s` is added to `E`. Where
+  there is nothing at `s`, or `gone` stands there or on the way to it, it is
+  stuck, unless the entry says *perhaps*: then nothing happens. A value that
+  gave parts away and has nothing left that has to end counts as `gone` here.
+  Stuck too where a part of the value at `s` is `gone` and another one still has
+  to end: then the entries are the parts that are left.
 
 ### Every row
 

@@ -325,10 +325,14 @@ impl RowHow {
 	}
 }
 
-/// A value that ends at a row. `perhaps`: it moved on some of the ways that
-/// lead there, and ends on the others.
+/// A value that ends at a row, or a part that is left of one that gave another
+/// part away. `perhaps`: it moved on some of the ways that lead there, and ends
+/// on the others.
 pub struct RowEnd {
 	pub place: i64,
+	/// The fields from the place to the part, by the numbers of their texts:
+	/// none for the whole value.
+	pub path: Vec[i64],
 	pub perhaps: bool,
 }
 

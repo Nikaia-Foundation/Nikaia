@@ -841,7 +841,6 @@ impl<'a, __S0: nikaia_std::hash::Seed> OwnerWalk<'a, 'a, __S0> {
     pub(crate) fn end(&mut self, n: i64, ends: Option<&(Vec<RowEnd>, i64)>) -> Result<(), nikaia_std::error::Thrown<OwnerRefused>> {
         let (ends, _) = match ends { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         for end in ends.iter() {
-            let end = *end;
             let place = end.place;
             let value = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.now.values.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&value| { value.place == place }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
             let there = nikaia_std::index::or(value.as_ref().map(|__nikaia_it| &__nikaia_it.there), || OwnerThere::Gone);
