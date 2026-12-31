@@ -234,6 +234,7 @@ pub fn rows_type_text(texts: ref RowsTexts, types: ref RowsTypes, n: i64) -> Str
 			}
 			let name = texts.text(name)
 			if name == "()" { return f"({parts.iter().join(", ")})" }
+			if name == "?" { return f"{parts.iter().join(", ")}?" }
 			if name == "fn" {
 				let result = parts.pop() ?? "()"
 				return f"fn({parts.iter().join(", ")}) -> {result}"
