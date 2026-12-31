@@ -16,3 +16,11 @@ pub trait Interner {
 	/// The symbol for `bytes`.
 	fn lookup_bytes(mut self, bytes: Bytes) -> Symbol? sync
 }
+
+/// **Where a user's state keeps the interner a grammar declares**: it interns
+/// there itself, since a place in the state to write to is no value that is
+/// handed back.
+pub trait InternerOf {
+	/// The symbol the declared interner gives `text`.
+	fn intern_own(mut self, text: String) -> Symbol sync
+}

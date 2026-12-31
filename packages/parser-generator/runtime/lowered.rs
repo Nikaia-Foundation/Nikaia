@@ -229,11 +229,11 @@ pub mod interner {
 }
 pub mod interner_trait {
     #[allow(unused_imports)]
-    pub use super::{Interner};
+    pub use super::{Interner, InternerOf};
 }
 pub mod rt {
     #[allow(unused_imports)]
-    pub use super::{ascii_at, lit_byte, scan_to_literal, scan_to_line_ending, scan_to_any, scan_to_bytes, fields, class, class_not, class_or_wide, digit, hex_digit, guard, fail, cut_begin, commit, cut_end, recorded_commit, recorded_cut_begin, recorded_cut_end, ByteSet, Decimal, dec_uint, dec_int, Bound, bounds, Order, Parallelism, piece_ranges, renumber};
+    pub use super::{ascii_at, lit_byte, scan_to_literal, scan_to_line_ending, scan_to_any, scan_to_bytes, fields, class, class_not, class_or_wide, digit, hex_digit, guard, fail, cut_begin, commit, cut_end, recorded_commit, recorded_cut_begin, recorded_cut_end, ByteSet, Decimal, dec_uint, dec_int, Bound, bounds, Order, Parallelism, piece_ranges, renumber, until_max, until_keep, bytes_until_keep, lookahead, alternative, first_byte, cut, cut_scope, recorded_cut_scope, opt_recording, labelled, expected, dec, dec_run, intern, intern_in};
 }
 pub mod span {
     #[allow(unused_imports)]
@@ -296,4 +296,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "eeda928b3e1ba096a7ab4338f7d54a619a6c4d06730b081c85b8a83e4e5362e3";
+pub const LOWERED_DIGEST: &str = "752262f5191c70d0a808e5c57370ebd68c4eb4afe0f874fd50eb2d488f5e5830";
