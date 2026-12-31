@@ -199,7 +199,9 @@ rows. Each kind of cell is one column, indexed by the row's number.
 * **A call that can fail is also a way out.** A value can end on that way and
   live on, or have moved, on the other, so *ends here* has two lists: for the
   way that goes on, and for the way out. A `wait` has the second list too, for
-  a task that is given up.
+  a task that is given up. Where a row reads a value that is there later, its
+  task can fail there: then the second list is that of the row that reads, not of
+  the row that waits, which can be received at different rows.
 * **A value moved on some ways only** is *perhaps moved* where the ways meet.
   From there on it cannot be used. *Ends here* names it at the end of its
   block with the word *perhaps*, and it ends there on the ways that still own

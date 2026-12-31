@@ -44,6 +44,9 @@ pub enum RowValue {
 	Task(i64),
 	/// What the task with this number gives, before it was waited for.
 	Later(i64),
+	/// What was to come from a task that failed: there is no value, and who
+	/// reads it fails.
+	Lost(i64),
 	/// A lambda: its block, and what it took from around when it was made.
 	Code { block: i64, holds: Vec[RowHeld] },
 	/// A function of the program as a value, by its name.
@@ -116,6 +119,13 @@ struct RowTask {
 	holds: Vec[RowHeld],
 	/// The value, once that row ran.
 	gave: RowValue?,
+	/// What it failed with, where its value is lost, and the task that receives
+	/// that error, if it is not received yet.
+	error: RowValue?,
+	heir: i64?,
+	/// It could not go on, because a task it waits for failed and another one
+	/// received the error.
+	cut: bool,
 }
 
 /// A value a task has while it may change it, and the view it changes it by.
@@ -303,7 +313,7 @@ impl RowsRun {
 	fn run(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
 		if self.steps >= 100000 { throw RowsStuck::TooLong }
 		self.steps += 1
-		match self.settle(body, n, rows_waits(body, n).before) {
+		match self.settle(body, n, rows_waits(body, n).before, true) {
 			null => {}
 			way => return way
 		}
@@ -378,7 +388,7 @@ impl RowsRun {
 			}
 			parts.push(RowPart { name: name, value: value })
 		}
-		match self.settle(body, n, rows_waits(body, n).last) {
+		match self.settle(body, n, rows_waits(body, n).last, true) {
 			null => {}
 			way => return way
 		}
@@ -567,7 +577,7 @@ impl RowsRun {
 			RowWay::On(value) => value
 			way => return way
 		}
-		match self.settle(body, n, rows_waits(body, n).last) {
+		match self.settle(body, n, rows_waits(body, n).last, true) {
 			null => {}
 			way => return way
 		}
@@ -667,7 +677,7 @@ impl RowsRun {
 		for (_, part) in named {
 			given.push(part.clone())
 		}
-		match self.settle(body, n, rows_waits(body, n).last) {
+		match self.settle(body, n, rows_waits(body, n).last, true) {
 			null => {}
 			way => return RowsGiven::Out(way)
 		}
@@ -976,9 +986,10 @@ impl RowsRun {
 			null => {}
 			line => self.said.push(line.clone())
 		}
-		if called.stops != null { return RowWay::Stop((called.stops ?? "").clone()) }
-		if called.fails { return self.out(body, n, RowWay::Throw(called.value.clone())) }
-		return RowWay::On(called.value.clone())
+		return match rows_way_of(called) {
+			RowWay::Throw(error) => self.out(body, n, RowWay::Throw(error))
+			way => way
+		}
 	}
 
 	/// What a callee changed is at its places, and what it looked into stayed as
@@ -1171,7 +1182,7 @@ impl RowsRun {
 		}
 		let form = rows_form(body, n)
 		if form == RowForm::Throw { return self.out(body, n, RowWay::Throw(value)) }
-		match self.settle(body, n, rows_waits(body, n).last) {
+		match self.settle(body, n, rows_waits(body, n).last, true) {
 			null => {}
 			way => return way
 		}
@@ -1212,6 +1223,9 @@ impl RowsRun {
 			rest: null,
 			holds: [],
 			gave: null,
+			error: null,
+			heir: null,
+			cut: false,
 		})
 		let t = self.tasks.len() - 1
 		self.take(n, t)
@@ -1298,11 +1312,17 @@ impl RowsRun {
 	fn work(mut self, body: ref RowsBody, n: i64, t: i64) throws {
 		self.put_back(n, t)
 		let task = self.task(n, t)
+		let before = self.now
+		self.now = t
 		let mut ran: RowCalled? = null
 		for part in task.given {
 			while ran == null {
 				let first = self.unwaited(n, part.value) ?? break
-				match self.receive(body, n, first) {
+				let way = match self.task(n, first).gave {
+					null => self.receive(body, n, first)
+					else => self.missed(n, first)
+				}
+				match way {
 					RowWay::On(_) => {}
 					RowWay::Throw(error) => ran = rows_called(error) with { fails: true }
 					RowWay::Stop(why) => ran = rows_called(RowValue::Nothing) with { stops: why }
@@ -1315,16 +1335,23 @@ impl RowsRun {
 			// It is the start that calls, wherever the task runs.
 			ran = self.callee(body, task.row, task.callee.clone(), given)
 		}
+		self.now = before
 		let now = self.task(n, t)
-		self.put_task(t, now with { ran: ran })
+		let cut = now.cut && (ran?.fails ?? false)
+		self.put_task(t, now with { ran: ran, cut: cut })
 		self.take(n, t)
 	}
 
 	/// The first task a value still waits for.
 	fn unwaited(self, n: i64, value: ref RowValue) -> i64? throws {
 		match value {
+			RowValue::Lost(t) => return t
 			RowValue::Later(t) => {
-				return if self.task(n, t).gave == null { t } else { null }
+				return match self.task(n, t).gave {
+					null => t
+					RowValue::Lost(_) => t
+					else => null
+				}
 			}
 			RowValue::View(view) => {
 				let there = self.held(n, self.view(n, view)) ?? return null
@@ -1379,18 +1406,104 @@ impl RowsRun {
 	}
 
 	/// The tasks of `list` that nobody waited for yet, in the order they were
-	/// started. The way one of them takes instead is the way of row `n`.
-	fn settle(mut self, body: ref RowsBody, n: i64, list: ref Vec[i64]) -> RowWay? throws {
+	/// started. The way one of them takes instead is the way of row `n`. Where
+	/// the row `reads` what they give, a value that is lost is a failure too; the
+	/// end of a block only waits. Row `n` fails as a call does, with its own way
+	/// out: the row that waited knows only what belongs to the task.
+	fn settle(
+		mut self,
+		body: ref RowsBody,
+		n: i64,
+		list: ref Vec[i64],
+		reads: bool,
+	) -> RowWay? throws {
 		if list.is_empty() { return null }
 		for t in 0..<self.tasks.len() {
 			let task = self.task(n, t)
-			if task.received || !list.contains(task.row) { continue }
+			if !list.contains(task.row) { continue }
+			if task.received {
+				if reads && self.is_lost(t) { return self.out(body, n, self.missed(n, t)) }
+				continue
+			}
 			match self.receive(body, n, t) {
 				RowWay::On(_) => {}
+				RowWay::Throw(error) => {
+					if reads || !self.task(n, t).cut {
+						return self.out(body, n, RowWay::Throw(error))
+					}
+				}
 				way => return way
 			}
 		}
 		return null
+	}
+
+	/// Whether the value of task `t` is lost, and no later task of its row stands
+	/// for it.
+	fn is_lost(self, t: i64) -> bool {
+		let task = self.tasks.get(t) ?? return false
+		let last = self.tasks.iter().enumerate().filter(fn(entry) {
+			entry.1.row == task.row
+		}).last()
+		return task.error != null && (last?.0 ?? t) == t
+	}
+
+	/// Somebody reads the value of task `t`, which is lost. The task that is to
+	/// receive the error gets it, once; every other one gets an error that
+	/// names it.
+	fn missed(mut self, n: i64, t: i64) -> RowWay throws {
+		let task = self.task(n, t)
+		let error = task.error ?? throw RowsStuck::Unwaited { row: n }
+		let here: i64? = self.now
+		if task.heir == here {
+			self.put_task(t, self.task(n, t) with { heir: null })
+			return RowWay::Throw(error)
+		}
+		if self.now >= 0 {
+			let reader = self.task(n, self.now)
+			self.put_task(self.now, reader with { cut: true })
+		}
+		return RowWay::Throw(RowValue::Made { name: "task::Abandoned", parts: [
+			RowPart { name: "0", value: error },
+		] })
+	}
+
+	/// The first task that waits for the value of task `t`, in the order they were
+	/// started, which is the order they are written in; else who runs now.
+	fn first_reader(self, n: i64, t: i64) -> i64 throws {
+		for other in 0..<self.tasks.len() {
+			if other == self.now { return other }
+			let task = self.task(n, other)
+			if task.received || task.ran != null { continue }
+			for part in task.given {
+				if self.waits_for(n, part.value, t) { return other }
+			}
+		}
+		return self.now
+	}
+
+	/// Whether the value of task `t` is in `value`, or in what it looks into.
+	fn waits_for(self, n: i64, value: ref RowValue, t: i64) -> bool throws {
+		match value {
+			RowValue::Later(other) => return other == t
+			RowValue::View(view) => {
+				let there = self.held(n, self.view(n, view)) ?? return false
+				return self.waits_for(n, there, t)
+			}
+			RowValue::Made { parts, .. } => {
+				for part in parts {
+					if self.waits_for(n, part.value, t) { return true }
+				}
+				return false
+			}
+			RowValue::Code { holds, .. } => {
+				for held in holds {
+					if self.waits_for(n, held.value, t) { return true }
+				}
+				return false
+			}
+			else => return false
+		}
 	}
 
 	/// Task `t` is waited for at row `n`. A value that was still to come is
@@ -1401,24 +1514,42 @@ impl RowsRun {
 		if rest < 0 {
 			// Nobody took what a task gives that is a value.
 			let called = self.finish(body, n, t)
-			return self.called(body, n, [], called)
+			match called.said {
+				null => {}
+				line => self.said.push(line.clone())
+			}
+			return rows_way_of(called)
 		}
-		let before = self.now
-		self.now = t
-		let way = self.laid(body, n, task.holds, rest, true)
-		self.now = before
+		if task.begun && task.ran == null { self.work(body, n, t) }
+		let way = if self.task(n, t).cut {
+			// It never came to its end: its fallback does not run either.
+			rows_way_of(self.finish(body, n, t))
+		} else {
+			let before = self.now
+			self.now = t
+			let way = self.laid(body, n, task.holds, rest, true)
+			self.now = before
+			way
+		}
 		// Where it did not come, nothing is left of it that could end.
 		let gave = match way {
 			RowWay::On(value) => value.clone()
+			RowWay::Throw(_) => RowValue::Lost(t)
 			else => RowValue::Nothing
 		}
+		let error = match way {
+			RowWay::Throw(error) => error.clone()
+			else => null
+		}
+		let heir = self.first_reader(n, t)
 		let task = self.task(n, t)
 		if !task.received { throw RowsStuck::NeverWaited { row: task.row } }
-		self.put_task(t, task with { gave: gave })
+		self.put_task(t, task with { gave: gave, error: error, heir: heir })
 		let places = self.places.clone()
 		for (place, held) in places { self.places.insert(place, self.known(held.clone())) }
 		return match way {
 			RowWay::On(_) => RowWay::On(RowValue::Nothing)
+			RowWay::Throw(_) => self.missed(n, t)
 			else => way
 		}
 	}
@@ -1510,7 +1641,7 @@ impl RowsRun {
 		}
 		let task = self.task(n, t)
 		self.put_task(t, task with { row: n, rest: rest, holds: held })
-		match self.settle(body, n, rows_waits(body, n).last) {
+		match self.settle(body, n, rows_waits(body, n).last, true) {
 			null => {}
 			way => return way
 		}
@@ -1587,7 +1718,7 @@ impl RowsRun {
 				way => return way
 			}
 		}
-		match self.settle(body, n, rows_waits(body, n).last) {
+		match self.settle(body, n, rows_waits(body, n).last, false) {
 			null => {}
 			way => return way
 		}
@@ -1741,8 +1872,10 @@ impl RowsRun {
 			}
 			RowValue::Later(_) => match self.known(value.clone()) {
 				RowValue::Later(_) => throw RowsStuck::Unwaited { row: n }
+				RowValue::Lost(_) => throw RowsStuck::Unwaited { row: n }
 				gave => return self.seen(n, gave)
 			}
+			RowValue::Lost(_) => throw RowsStuck::Unwaited { row: n }
 			else => return value
 		}
 	}
@@ -1790,6 +1923,7 @@ fn rows_is_there(value: ref RowValue?) -> bool {
 	return match value {
 		null => false
 		RowValue::Gone => false
+		RowValue::Lost(_) => false
 		else => true
 	}
 }
@@ -1807,6 +1941,7 @@ fn rows_part(n: i64, value: ref RowValue, step: ref RowStep) -> RowValue? throws
 	let parts = match value {
 		RowValue::Made { parts, .. } => parts
 		RowValue::Later(_) => throw RowsStuck::Unwaited { row: n }
+		RowValue::Lost(_) => throw RowsStuck::Unwaited { row: n }
 		else => throw RowsStuck::NoSuchPart { row: n }
 	}
 	match step {
@@ -1839,6 +1974,13 @@ fn rows_has_own(value: ref RowValue) -> bool {
 		RowValue::Code { holds, .. } => holds.iter().any(fn(held) { rows_has_own(held.value) })
 		else => false
 	}
+}
+
+/// Where a run goes on after what a callee did.
+fn rows_way_of(called: ref RowCalled) -> RowWay {
+	if called.stops != null { return RowWay::Stop((called.stops ?? "").clone()) }
+	if called.fails { return RowWay::Throw(called.value.clone()) }
+	return RowWay::On(called.value.clone())
 }
 
 /// What a callee did that gave `value` and nothing else.
@@ -2048,11 +2190,12 @@ fn rows_call(callee: String, args: Vec[RowValue]) -> RowCalled throws {
 			else => throw RowsStuck::NotFit { row: 0, wants: "a list or a range" }
 		}
 		else => {
-			// `is_Full`: whether the value is that variant.
-			let variant = callee.strip_prefix("is_")
-				?? throw RowsStuck::NotFit { row: 0, wants: f"a callee `{callee}`" }
+			// `Shape::Pair`, a variant by its full path: whether the value is it.
+			if !callee.contains("::") {
+				throw RowsStuck::NotFit { row: 0, wants: f"a callee `{callee}`" }
+			}
 			called.value = match a {
-				RowValue::Made { name, .. } => RowValue::Truth(name == variant)
+				RowValue::Made { name, .. } => RowValue::Truth(name == callee)
 				else => RowValue::Truth(false)
 			}
 		}
@@ -2144,6 +2287,7 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 		RowValue::View(view) => f"view {view}"
 		RowValue::Task(task) => f"task {task}"
 		RowValue::Later(task) => f"what task {task} gives"
+		RowValue::Lost(task) => f"what task {task} did not give"
 		RowValue::Code { .. } => "a lambda"
 		RowValue::Declared(name) => name.clone()
 	}
@@ -3370,24 +3514,24 @@ test "match: a name, a variant without parts and `_`" {
 		"Expr::Variable x=x how=co",
 	)
 	assert(got == "5")
-	let none = "MatchPattern::Path/0 x=1st how=re\nMatchPattern::Path/2 fn=is_Pair p=1"
-	let pair = "Expr::LitInt t=1\nExpr::LitInt t=2\nExpr::StructLit/1 t=Pair p=2"
+	let none = "MatchPattern::Path/0 x=1st how=re\nMatchPattern::Path/2 fn=Shape::Pair p=1"
+	let pair = "Expr::LitInt t=1\nExpr::LitInt t=2\nExpr::StructLit/1 t=Shape::Pair p=2"
 	let got = rows_fits(pair, none)
 	assert(got)
 	let got = rows_fits("Expr::LitInt t=5", none)
 	assert(!got)
 	let got = rows_fits(pair, "MatchPattern::Otherwise")
 	assert(got)
-	// `Pair { b: 2, a: x } => x`
+	// `Shape::Pair { b: 2, a: x } => x`
 	let named = "
 		Expr::LitInt t=7
 		Expr::StructLit/0 t=a p=1
 		Expr::LitInt t=2
 		Expr::StructLit/0 t=b p=1
-		Expr::StructLit/1 t=Pair p=2"
+		Expr::StructLit/1 t=Shape::Pair p=2"
 	let got = rows_of_arm(named, "
 		MatchPattern::Named/0 x=1st how=re
-		MatchPattern::Named/1 fn=is_Pair p=1
+		MatchPattern::Named/1 fn=Shape::Pair p=1
 		MatchPattern::Named/0 x=1st
 		MatchPattern::Named/2 t=b how=co p=1
 		MatchPattern::Named/3 x=2nd p=1
@@ -3465,7 +3609,7 @@ test "match: a list by its length, its ends and its rest" {
 fn rows_around(name: String, asks: String, under: String, inner: String) -> String {
 	return f"
 		MatchPattern::Tuple/0 x={asks} how=re
-		MatchPattern::Tuple/1 fn=is_{name} p=1
+		MatchPattern::Tuple/1 fn={name} p=1
 		MatchPattern::Tuple/0 x={asks}
 		MatchPattern::Tuple/2 t=0 how=lo p=1
 		MatchPattern::Tuple/3 x={under} p=1
@@ -3477,7 +3621,7 @@ fn rows_around(name: String, asks: String, under: String, inner: String) -> Stri
 fn rows_names_v(name: String, asks: String) -> String {
 	return f"
 		MatchPattern::Tuple/0 x={asks} how=re
-		MatchPattern::Tuple/1 fn=is_{name} p=1
+		MatchPattern::Tuple/1 fn={name} p=1
 		MatchPattern::Tuple/0 x={asks}
 		MatchPattern::Tuple/2 t=0 how=mo p=1
 		MatchPattern::Path/1 x=v p=1
@@ -3485,9 +3629,9 @@ fn rows_names_v(name: String, asks: String) -> String {
 }
 
 /// `let p = outer(inner("hi"));
-/// match p { Full(A(v) | B(v)) | Half(C(v)) if match v { "hi" => says, … } => v, … }`.
+/// match p { Side::Full(Leaf::A(v) | Leaf::B(v)) | Side::Half(Leaf::C(v)) if match v { "hi" => says, … } => v, … }`.
 fn rows_of_nested(outer: String, inner: String, says: String) -> String throws {
-	let first = f"{rows_names_v("A", "2nd")}\n{rows_names_v("B", "2nd")}\nMatchPattern::Or p=2"
+	let first = f"{rows_names_v("Leaf::A", "2nd")}\n{rows_names_v("Leaf::B", "2nd")}\nMatchPattern::Or p=2"
 	return rows_tried(f"
 		Expr::LitStr t=hi
 		Expr::StructLit/1 t={inner} p=1
@@ -3495,8 +3639,8 @@ fn rows_of_nested(outer: String, inner: String, says: String) -> String throws {
 		Stmt::Let x=p p=1
 		Expr::Variable x=p how=lo
 		Expr::Match/0 x=1st p=1
-		{rows_around("Full", "1st", "2nd", first)}
-		{rows_around("Half", "1st", "3rd", rows_names_v("C", "3rd"))}
+		{rows_around("Side::Full", "1st", "2nd", first)}
+		{rows_around("Side::Half", "1st", "3rd", rows_names_v("Leaf::C", "3rd"))}
 		MatchPattern::Or p=2
 		Expr::Variable x=v how=lo
 		Expr::Match/0 x=4th p=1
@@ -3526,16 +3670,16 @@ fn rows_of_nested(outer: String, inner: String, says: String) -> String throws {
 }
 
 test "match: a name with several origins moves when its arm is taken" {
-	for (outer, inner) in [("Full", "A"), ("Full", "B"), ("Half", "C")] {
+	for (outer, inner) in [("Side::Full", "Leaf::A"), ("Side::Full", "Leaf::B"), ("Side::Half", "Leaf::C")] {
 		let got = rows_of_nested(outer, inner, "true")
 		assert(got == "hi")
 		// The guard, a `match` itself, says no: nothing moved.
 		let got = rows_of_nested(outer, inner, "false")
 		assert(got == "none; ended p")
 	}
-	let got = rows_of_nested("Full", "C", "true")
+	let got = rows_of_nested("Side::Full", "Leaf::C", "true")
 	assert(got == "none; ended p")
-	let got = rows_of_nested("Half", "A", "true")
+	let got = rows_of_nested("Side::Half", "Leaf::A", "true")
 	assert(got == "none; ended p")
 }
 
@@ -3584,6 +3728,22 @@ test "while: its lines while the condition holds, with `continue` and `break`" {
 /// `for x in source { say(x); lines }`, where `answer` are the rows of the next
 /// element.
 fn rows_of_for(source: String, answer: String, lines: String, ends: String) -> String {
+	return rows_of_turns(source, answer, f"
+		Expr::Variable x=x how=re
+		call fn=say p=1
+		Stmt::Expr/1 p=1
+		{lines}", 3, ends)
+}
+
+/// The same with a block of its own: `for x in source { lines }`, where `count`
+/// is one more than the lines.
+fn rows_of_turns(
+	source: String,
+	answer: String,
+	lines: String,
+	count: i64,
+	ends: String,
+) -> String {
 	return f"
 		{source}
 		Stmt::For/0 fn=iter p=1
@@ -3595,11 +3755,8 @@ fn rows_of_for(source: String, answer: String, lines: String, ends: String) -> S
 		Stmt::For/2 x=2nd
 		Stmt::For/5 t=0 how=co p=1
 		Stmt::For/1 x=x p=1
-		Expr::Variable x=x how=re
-		call fn=say p=1
-		Stmt::Expr/1 p=1
 		{lines}
-		Stmt::For/7 p=3
+		Stmt::For/7 p={count}
 		Stmt::For/8
 		Stmt::For/7 p=1
 		Stmt::For/9 p=3
@@ -4140,11 +4297,11 @@ test "async: a failure arrives where the value is waited for, and so does its `c
 		Expr::LitStr t=hi
 		Stmt::Let x=s p=1
 		{rows_of_task(failing, "none")}
-		Expr::Async/5 out=s
+		Expr::Async/5
 		Expr::Async/6 id=one p=2
 		Stmt::Let x=a p=1
 		Expr::Variable x=a how=re
-		Stmt::Expr x=r before=one p=1
+		Stmt::Expr x=r before=one out=s p=1
 		block x=r p=3 on=s")
 	assert(got == "fails with 5; ended s")
 	// `let a = async fail(5) catch { error + 1 }; a`
@@ -4169,6 +4326,98 @@ test "async: a failure arrives where the value is waited for, and so does its `c
 		Stmt::Expr x=r before=one p=1
 		block x=r p=2")
 	assert(got == "6")
+}
+
+test "async: one task receives the error of a value that two wait for" {
+	let failing = "
+		Expr::LitInt t=5
+		call fn=fail p=1"
+	// `async a + n catch { … }`, whose fallback is the lines `caught`.
+	let next = fn(id: String, number: i64, caught: String) {
+		let task = rows_of_task(f"
+			Expr::Variable x=a how=re
+			Expr::LitInt t={number}
+			BinaryOp::Add t=+ fn=+ before=one p=2", "takes")
+		f"
+		{task}
+		Expr::Async/5
+		Expr::TryCatch/0 x=c{id} p=1
+		Expr::TryCatch/1 p=1
+		Expr::TryCatch/3
+		Expr::TryCatch/4 x=error{id} p=1
+		{caught}
+		Expr::TryCatch/0 x=c{id} p=1
+		Expr::TryCatch/2 p=2
+		Expr::TryCatch/5 x=c{id} p=2
+		Expr::Async/6 id={id} p=2"
+	}
+	// `let a = async fail(5); let b = async a + 1 catch { error };
+	// let c = async a + 2 catch { say(8); 9 }; lines`
+	let body = fn(lines: String, count: i64, ends: String) {
+		let first = next("two", 1, "Expr::Variable x=errortwo how=re")
+		let second = next("three", 2, "Expr::LitInt t=9")
+		f"
+		block id=none p=0
+		--
+		use x=a how=co
+		block id=takes p=1
+		--
+		{rows_of_later("one", failing, "none")}
+		Stmt::Let x=a p=1
+		{first}
+		Stmt::Let x=b p=1
+		{second}
+		Stmt::Let x=c p=1
+		{lines}
+		block x=r {ends} p={count}
+		--"
+	}
+	let read = fn(name: String, id: String) {
+		f"
+		Expr::Variable x={name} how=re
+		Stmt::Expr x=r before={id} drop=two,three p=1"
+	}
+	// The first one in written order receives it, and nobody asks for the other.
+	let got = rows_tried(body(read("b", "two"), 4, "last=one,two,three"))
+	assert(got == "5")
+	// The other one did not go on, nor did its fallback run.
+	let got = rows_tried(body(f"{read("b", "two")}\n{read("c", "three")}", 5, ""))
+	assert(got == "fails with task::Abandoned(5)")
+	// Whoever is asked first, the first in written order receives the error.
+	let got = rows_tried(body(f"{read("c", "three")}\n{read("b", "two")}", 5, ""))
+	assert(got == "fails with task::Abandoned(5)")
+	// What a task received is not there for the lines behind it.
+	let got = rows_tried(body(f"{read("b", "two")}\n{read("a", "one")}", 5, ""))
+	assert(got == "fails with task::Abandoned(5)")
+}
+
+test "async: a loop starts a task in each turn, and the group around it waits for all" {
+	// `async { for x in 4..=6 { async say(x) } }; 7`
+	let say = rows_of_later("one", "
+		Expr::Variable x=x how=co
+		call fn=say p=1", "takes")
+	let lines = f"{say}\nStmt::Expr/1 p=1"
+	let range = "Expr::LitInt t=4\nExpr::LitInt t=6\nExpr::Range t=..= p=2"
+	let next = "Stmt::For/2 x=1st how=ch\nStmt::For/3 fn=next p=1"
+	let body = fn(last: String) {
+		f"
+		block id=none p=0
+		--
+		use x=x how=co
+		block id=takes p=1
+		--
+		{rows_of_turns(range, next, lines, 2, "on=1st")}
+		Expr::AsyncGroup/1 {last} p=1
+		Stmt::Expr/1 p=1
+		Expr::LitInt t=7
+		Stmt::Expr x=r p=1
+		block x=r p=2
+		--"
+	}
+	let got = rows_tried(body("last=one"))
+	assert(got == "7; said 4 5 6; ended 1st")
+	let got = rows_tried(body("")) catch { error.message() }
+	assert(got.starts_with("nobody waits for the task of row"))
 }
 
 test "async: a group waits for its tasks at its end" {

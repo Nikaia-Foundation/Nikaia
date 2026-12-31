@@ -213,13 +213,21 @@ Four operations on the state are used below.
   `on` stands from now on wherever `later t` stood, and nothing where it goes another
   way. Where it is one with a handle, its result is there as for a `wait`, and its
   value is dropped. A `later t` that is used before is **stuck**.
+* **`lost(t, e)`**: what stands where `later t` stood once `t` failed with `e`.
+  Nothing is left of it that could end. The **first reader** in written order, the
+  first task started that waits for `t`, or else the row itself, gets `e`, once.
+  Every other read of it throws `task::Abandoned`, which carries `e`
+  (ADR-async-v7 D8, D41, D43). A task that fails with that is cancelled: the row
+  that waits for it does not run, so its fallback does not either, and the end of a
+  block that waits for it goes on.
 
 ### Every row
 
 1. The cell *waits* has three lists of rows that start tasks. `receive` runs for
    each task of the first list that nobody waited for yet, in the order they were
    started. Where one goes another way than `on`, the row goes that way and does not
-   run. The second list is for the tasks that are waited for after the parts of the
+   run; where that way is `throw`, the way out of this row is taken, as line
+   4 of a `call` says. The second list is for the tasks that are waited for after the parts of the
    row have run and before the row itself does what its kind says; the third for a
    way out (`call`, 4, and `leave`).
 2. Where the cell *read as* or *built* points to a block, that block runs in
@@ -300,7 +308,8 @@ plain `set` of one part. A `set` of the form *setting* is an option of a task or
 group: it is `on` its value, and no row takes it for an argument.
 
 **call.** The parts run in turn, then those of the block in the cell *filled in*.
-Then the callee gets what they gave. What a callee does is its ledger line's
+Then the callee gets what they gave. The full path of a variant as the callee asks
+whether the one argument is that variant. What any other callee does is its ledger line's
 matter; here it hands back the values of the places it may change, and a value,
 an error or a stop. Then, at this row:
 
