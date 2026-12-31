@@ -4004,8 +4004,11 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// **What a handler keeps is not the function's** (#725): the walk of
 	// `throws.nika` asks the same of the tree.
 	let swallowed_outer: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
-	if swallowed_outer == null && !throws_handler_passes_on(handler, world.words) {
-		state.flow.swallowed = fatal_named(handler, world.words)
+	if !throws_handler_passes_on(handler, world.words) {
+		// A fatal error either handler names goes no further.
+		let mut named = fatal_named(handler, world.words)
+		named.extend(swallowed_outer?.clone() ?? collections::BTreeSet())
+		state.flow.swallowed = named
 	}
 	let lambda_outer = check_core_flow_lambda_caught(state, true)
 	// **A guard of its own, and the enclosing one set aside** (ADR-308).

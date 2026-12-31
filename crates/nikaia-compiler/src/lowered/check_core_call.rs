@@ -652,6 +652,19 @@ pub(crate) fn check_core_call_plain_into(world: &CheckWorld<'_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_hands_lambdas(state: &mut CheckState, callee: Option<&FnContract>, args: &[Expr]) {
+    let signature: &Signature = match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let params = signature.params.iter().filter(|one| { one.0 != "self" });
+    for ((_, ty), arg) in params.zip(args.iter()) {
+        match arg {
+            Expr::Closure { .. } if check_core_stmt_holds_code(&ty) => { state.facts.handed_lambdas.insert(id_of(arg) as i64); },
+            _ => { },
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_feed_params<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, contract: &FnContract, args: &[Expr], frame: &CheckStoredCode, node: i64, as_a_method: bool) {
     let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1633,7 +1646,10 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         None => None,
     }, || 0) > 0 { check_core_known_arguments(state, world, host, &key, (callee).as_ref(), func, args, span); }
     let feeds = declared_here && check_core_call_takes_code((callee).as_ref()) || key == "supervisor::child" && have && !declared_here;
-    if feeds { state.stored_frames.push(CheckStoredCode::empty()); }
+    if feeds {
+        state.stored_frames.push(CheckStoredCode::empty());
+        if declared_here { check_core_call_hands_lambdas(state, (callee).as_ref(), args); }
+    }
     let mut typed: Vec<(i64, Ty)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for slot in check_core_slots(world, name) {
         if slot < args.len() as i64 {

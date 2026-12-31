@@ -299,8 +299,14 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     if result.is_none() { check_core_stmt_tail_catches_unused(state, body); }
                     let outer_std = state.flow.at_a_std_lambda;
                     state.flow.at_a_std_lambda = !declared_here && callee.is_some();
+                    let swallowed: Option<collections::BTreeSet<String>> = match state.flow.swallowed.as_ref() {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    };
+                    if swallowed.is_none() && state.facts.handed_lambdas.contains(&id) { state.flow.swallowed = Some(collections::BTreeSet::new()); }
                     let (came_to, paused) = ({ let __nikaia_arg8 = &CheckPromises { may_pause: pauses, may_fail: fails, met_at_call: fails && !state.flow.through_lambdas.contains(&id), once: runs && check_core_args_once(callee, at) }; check_core_lambda(state, world, host, id, params, mutable, body, given, __nikaia_arg8, span) });
                     state.flow.at_a_std_lambda = outer_std;
+                    state.flow.swallowed = swallowed;
                     if runs { check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from); } else {
                         let outer: Option<String> = state.an_outer_binding_changed(bound_from, floor);
                         if outer.is_some() { state.a_kept_lambda_changes_a_capture(nikaia_std::index::or(outer.as_deref(), || ""), &check_span_at(world, arg, span)); }

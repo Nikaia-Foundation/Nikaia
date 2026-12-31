@@ -272,6 +272,10 @@ pub struct CheckFacts {
 	/// **The places of what a call hands its callee's code parameters**, by
 	/// its node: the lines `edge_handing` adds to the call's edge.
 	pub handed_code: collections::BTreeMap[i64, String],
+	/// **The lambdas written as the argument at a parameter of code** of a
+	/// function or method of this package (ADR-351 D4, #6333), by node: what
+	/// they fail with is their place's, and the callee says what goes on.
+	pub handed_lambdas: collections::BTreeSet[i64],
 	/// **What a call that is handed code fails with** (ADR-error-sets-1 D1),
 	/// by its node, where the emitter may give it to the callee as a type: each
 	/// piece of code is a closure, a named function or a parameter of the
@@ -2301,6 +2305,7 @@ impl CheckFacts {
 			thrown_types: collections::BTreeMap(),
 			call_edges: collections::BTreeMap(),
 			handed_code: collections::BTreeMap(),
+			handed_lambdas: collections::BTreeSet(),
 			handed_sets: collections::BTreeMap(),
 			caught_arms: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),

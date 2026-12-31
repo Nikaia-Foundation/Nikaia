@@ -850,6 +850,8 @@ fn check_core_places_code_into[H: CheckHost](
 						errors: [],
 						fatal: [],
 						result: state.facts.thrown_types[id_of(expr) as i64]?.clone(),
+						ordinary: false,
+						handed: false,
 					}
 				},
 			)

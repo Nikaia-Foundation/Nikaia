@@ -49,6 +49,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
             match expr {
                 compiler::Expr::Async(task, _, _, _, _) => { let task = nikaia_std::boxed::open(task); crashed(parsed, task, &tasks, &ledger, library) },
                 compiler::Expr::MethodCall { args, .. } if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { facts.budgeted_lambdas.contains(&(compiler::id_of(arg) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) => over_budget(parsed, args, &tasks, &ledger, library),
+                compiler::Expr::Closure { .. } => compiler::Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: None, ordinary: false, handed: facts.handed_lambdas.contains(&(compiler::id_of(expr) as i64)) },
                 _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types, &facts.call_edges),
             }
         }, &ledger, library, build_state::raw_sinks_are_warn(), &mut graph);
@@ -63,8 +64,8 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
-    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple8058| {
-        let (key, _) = __nikaia_tuple8058; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple8433| {
+        let (key, _) = __nikaia_tuple8433; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -77,7 +78,7 @@ pub(crate) fn crashed(parsed: &Parsed, task: &compiler::Expr, facts: &compiler::
     let mut errors: Vec<String> = vec![];
     if can { errors.push(String::from("task::Crashed")); }
     if places { errors.push(String::from("task::OverBudget")); }
-    compiler::Contribution { call: None, given: vec![], errors, fatal: vec![], result: None }
+    compiler::Contribution { call: None, given: vec![], errors, fatal: vec![], result: None, ordinary: false, handed: false }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -86,7 +87,7 @@ pub(crate) fn over_budget(parsed: &Parsed, args: &[compiler::Expr], facts: &comp
     let places = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |lambda| { compiler::places_of_task(lambda, &parsed.program.items, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, facts, own, library) }) { __nikaia_found = true; break; } } __nikaia_found } } });
     let mut errors: Vec<String> = vec![];
     if places { errors.push(String::from("task::OverBudget")); }
-    compiler::Contribution { call: None, given: vec![], errors, fatal: vec![], result: None }
+    compiler::Contribution { call: None, given: vec![], errors, fatal: vec![], result: None, ordinary: false, handed: false }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -96,7 +97,7 @@ pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compile
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
-    let reach = match compiler::callee_of(&parsed.interner, expr, own, library, &parsed.program.items) { Some(__nikaia_value) => __nikaia_value, None => return compiler::Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: typed } };
+    let reach = match compiler::callee_of(&parsed.interner, expr, own, library, &parsed.program.items) { Some(__nikaia_value) => __nikaia_value, None => return compiler::Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], ordinary: is_ordinary((typed).as_deref(), fatal), result: typed, handed: false } };
     #[allow(unused_mut)] let mut given: Vec<String> = vec![];
     let callee = match reach {
         compiler::Callee::Own(ref name) => *nikaia_std::index::get(&own.functions, name),
@@ -136,7 +137,14 @@ pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compile
         _ => { },
     }
     let fatal_errors = errors.iter().filter(move |&e| { fatal.contains(nikaia_std::index::as_text(&(compiler::without_arguments(e)))) }).cloned().collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
-    compiler::Contribution { call, given, errors, fatal: fatal_errors, result }
+    compiler::Contribution { call, given, errors, fatal: fatal_errors, ordinary: is_ordinary((result).as_deref(), fatal), result, handed: false }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn is_ordinary(raised: Option<&str>, fatal: &collections::BTreeSet<String>) -> bool {
+    let raised = match raised { Some(__nikaia_value) => __nikaia_value, None => return false };
+    raised != UNNAMED_ERROR && !fatal.contains(nikaia_std::index::as_text(&(compiler::without_arguments(raised))))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -166,8 +174,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple13706| {
-                let (p, _) = __nikaia_tuple13706;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple14574| {
+                let (p, _) = __nikaia_tuple14574;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -230,8 +238,8 @@ pub(crate) fn sharing_moves(facts: Option<&compiler::CheckFacts>) -> compiler::S
 }
 
 pub fn sharing_outside_of(units: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: &[&compiler::CheckFacts]) -> collections::BTreeSet<String> {
-    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple17562| {
-        let (parsed, known) = __nikaia_tuple17562;
+    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple18430| {
+        let (parsed, known) = __nikaia_tuple18430;
         let asked = compiler::Asked { names: &parsed.interner, own, library };
         compiler::sharing_slots(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, compiler::sharing_moves_of(known))
     }).collect::<Vec<_>>();

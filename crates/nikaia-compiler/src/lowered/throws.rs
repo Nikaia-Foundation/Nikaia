@@ -815,11 +815,12 @@ pub struct Thrown {
     pub(crate) raw_sinks_warn: bool,
     pub(crate) aliases: collections::BTreeMap<String, String>,
     pub(crate) task_caught: bool,
+    pub(crate) handed: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Thrown {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.direct) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.passes_on) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.fatal_calls) + nikaia_std::__nikaia_deep_size!(self.raw_sinks_warn) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.task_caught)
+        nikaia_std::__nikaia_deep_size!(self.direct) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.passes_on) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.fatal_calls) + nikaia_std::__nikaia_deep_size!(self.raw_sinks_warn) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.task_caught) + nikaia_std::__nikaia_deep_size!(self.handed)
     }
 }
 
@@ -830,18 +831,20 @@ pub struct Contribution {
     pub errors: Vec<String>,
     pub fatal: Vec<String>,
     pub result: Option<String>,
+    pub ordinary: bool,
+    pub handed: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Contribution {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.errors) + nikaia_std::__nikaia_deep_size!(self.fatal) + nikaia_std::__nikaia_deep_size!(self.result)
+        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.errors) + nikaia_std::__nikaia_deep_size!(self.fatal) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.ordinary) + nikaia_std::__nikaia_deep_size!(self.handed)
     }
 }
 
 pub(crate) fn thrown_by(body: &Block, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution) -> Thrown { thrown_by_at(body, names, aliases, &mut *holes_of, &mut *contribution_of, false) }
 
 pub(crate) fn thrown_by_at(body: &Block, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution, raw_sinks_warn: bool) -> Thrown {
-    let mut out = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn, aliases: aliases.copy_owned(), task_caught: false };
+    let mut out = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn, aliases: aliases.copy_owned(), task_caught: false, handed: false };
     thrown_in_block(body, names, &mut *holes_of, &mut *contribution_of, false, &mut out);
     out
 }
@@ -883,7 +886,7 @@ pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerCon
     for received in received_reads(block, names) { waited_for.push_in(received, nikaia_std::block::place::Block); }
     for shared in waited_for.iter() {
         let shared = *shared;
-        let mut waited = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: out.raw_sinks_warn, aliases: out.aliases.copy_owned(), task_caught: false };
+        let mut waited = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: out.raw_sinks_warn, aliases: out.aliases.copy_owned(), task_caught: false, handed: false };
         match &(&block.stmts[nikaia_std::index::at(shared)]).node {
             Stmt::Let { value, .. } => { thrown_in(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, false, &mut waited); },
             _ => { },
@@ -1073,7 +1076,12 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
         Expr::Block(block, _) => { thrown_in_block(block, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::AsyncGroup(block, _, _, _, _) => { thrown_in_block(block, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Unsafe(block, _) => { thrown_in_block(block, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
-        Expr::Closure { body, .. } => { thrown_in_block(body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
+        Expr::Closure { body, .. } => {
+            let outer = out.handed;
+            out.handed = outer || contribution_of(expr).handed;
+            thrown_in_block(body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            out.handed = outer;
+        },
         Expr::Spawn { .. } => { },
         Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Tuple(parts, _) => { for part in parts.iter() { thrown_in_blocks(part, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
@@ -1200,16 +1208,35 @@ pub(crate) fn a_contribution(expr: &Expr, names: &winnow_grammar::InternerContex
         Expr::Throw(thrown, _) => {
             let thrown = nikaia_std::boxed::open(thrown);
             let given = contribution_of(thrown);
-            out.direct.insert(nikaia_std::index::or(given.result, || nikaia_std::index::or(error_type(names, &out.aliases, thrown), || "?".into()).into()));
+            if !out.handed || !given.ordinary { out.direct.insert(nikaia_std::index::or(given.result, || nikaia_std::index::or(error_type(names, &out.aliases, thrown), || "?".into()).into())); }
         },
         _ => {
             let given = contribution_of(expr);
+            if out.handed {
+                a_handed_contribution(&given, out);
+                return;
+            }
             let call = nikaia_std::index::or(given.call, || "".into());
             if !call.is_empty() { out.calls.insert(call); }
             out.calls.extend(given.given.iter().cloned());
             out.direct.extend(given.errors.iter().cloned());
         },
     }
+}
+
+pub(crate) fn a_handed_contribution(given: &Contribution, out: &mut Thrown) {
+    for error in given.errors.iter() {
+        let bare = without_arguments(error);
+        let a_task_s = bare == "task::Crashed" || bare == "task::OverBudget";
+        let goes_on = nikaia_std::list::contains(&given.fatal, &error) && !out.named.contains(nikaia_std::index::as_text(&bare));
+        if a_task_s || goes_on { out.direct.insert(nikaia_std::block::Text::from(error.to_string())); }
+    }
+    out.calls.extend(given.given.iter().cloned());
+    let call = nikaia_std::index::or(match given.call.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    if !call.is_empty() { out.fatal_calls.entry(String::from(call)).or_insert_with(|| { out.named.copy_owned() }); }
 }
 
 pub(crate) fn the_caught_error(expr: &Expr, names: &winnow_grammar::InternerContext) -> bool {
@@ -1223,7 +1250,7 @@ pub(crate) fn the_caught_error(expr: &Expr, names: &winnow_grammar::InternerCont
 }
 
 pub(crate) fn passes_on(handler: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution) -> bool {
-    let mut seen = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: false, aliases: collections::BTreeMap::new(), task_caught: false };
+    let mut seen = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: false, aliases: collections::BTreeMap::new(), task_caught: false, handed: false };
     thrown_in_block(handler, names, &mut &mut *holes_of, &mut &mut *contribution_of, false, &mut seen);
     seen.passes_on
 }

@@ -534,7 +534,7 @@ pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, worl
                 Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: match *nikaia_std::index::get(&state.facts.thrown_types, &(id_of(expr) as i64)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                } }
+                }, ordinary: false, handed: false }
             });
             stored.thrown.extend(thrown.direct.iter().cloned());
         },

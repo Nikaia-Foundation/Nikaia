@@ -1966,24 +1966,24 @@ impl<O> nikaia_std::block::DeepSize for Fast<O> {
     }
 }
 
-pub(crate) async fn fast_pass<O, I: ParserInput, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, fast: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<Fast<O>, nikaia_std::error::Entering<__NikaiaFails>> {
-    Ok(nikaia_std::index::or((match accepted(input, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { Fast::Took((match fast(i).await.map_err(nikaia_std::error::boxed) { __nikaia_result => __nikaia_result? })) }; Ok(__nikaia_done) }).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held).map_err(nikaia_std::error::passed::<std::boxed::Box<dyn std::error::Error>, __NikaiaFails>) { __nikaia_result => __nikaia_result? }), || Fast::Left))
+pub(crate) async fn fast_pass<O, I: ParserInput>(input: &mut I, fast: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<Fast<O>, std::boxed::Box<dyn std::error::Error>> {
+    Ok(nikaia_std::index::or((match accepted(input, async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { Fast::Took((match fast(i).await { __nikaia_result => __nikaia_result? })) }; Ok(__nikaia_done) }).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }), || Fast::Left))
 }
 
-pub(crate) async fn ordered_pass<O, I: ParserInput + Ctx, __NikaiaFails: nikaia_std::error::Held>(input: &mut I, fast: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, __NikaiaFails>) -> Result<Fast<O>, nikaia_std::error::Entering<__NikaiaFails>> where I::State: Clone {
+pub(crate) async fn ordered_pass<O, I: ParserInput + Ctx>(input: &mut I, fast: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<Fast<O>, std::boxed::Box<dyn std::error::Error>> where I::State: Clone {
     input.with_context(|cx| { (*cx).begin_parse() });
     match input.cx().diagnose {
         Diagnose::Eager => return Ok(Fast::Left),
         Diagnose::Off => {
-            match (match fast_pass(input, fast).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? }) {
+            match (match fast_pass(input, fast).await { __nikaia_result => __nikaia_result? }) {
                 Fast::Took(found) => return Ok(Fast::Took(found)),
-                Fast::Left => return Err(nikaia_std::error::throwing(ParseError::undiagnosed(), &"ordered_pass").into()),
+                Fast::Left => return Err(nikaia_std::error::raise(ParseError::undiagnosed(), &"ordered_pass")),
             }
         },
-        Diagnose::ReplayInPlace => return Ok((match fast_pass(input, fast).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? })),
+        Diagnose::ReplayInPlace => return Ok((match fast_pass(input, fast).await { __nikaia_result => __nikaia_result? })),
         Diagnose::Replay => {
             let before = input.cx().user_state.clone();
-            match (match fast_pass(input, fast).await.map_err(nikaia_std::error::Entering::<__NikaiaFails>::held) { __nikaia_result => __nikaia_result? }) {
+            match (match fast_pass(input, fast).await { __nikaia_result => __nikaia_result? }) {
                 Fast::Took(found) => return Ok(Fast::Took(found)),
                 Fast::Left => {
                     input.with_context(|cx| { (*cx).user_state = before; });
@@ -1995,7 +1995,7 @@ pub(crate) async fn ordered_pass<O, I: ParserInput + Ctx, __NikaiaFails: nikaia_
 }
 
 pub async fn entry<O, I: ParserInput + Ctx>(input: &mut I, fast: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>, diagnose: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> where I::State: Clone {
-    Ok(match (match ordered_pass(input, fast).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }) {
+    Ok(match (match ordered_pass(input, fast).await { __nikaia_result => __nikaia_result? }) {
         Fast::Took(found) => found,
         Fast::Left => (match diagnose_from_here(input, diagnose).await { __nikaia_result => __nikaia_result? }),
     })
@@ -2003,7 +2003,7 @@ pub async fn entry<O, I: ParserInput + Ctx>(input: &mut I, fast: impl ::core::op
 
 pub async fn entry_framed<O, I: ParserInput + Ctx>(input: &mut I, fast: impl ::core::ops::AsyncFnOnce(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>, diagnose: &mut impl ::core::ops::AsyncFnMut(&mut I) -> Result<O, std::boxed::Box<dyn std::error::Error>>) -> Result<O, std::boxed::Box<dyn std::error::Error>> where I::State: Clone {
     let origin = input.offset();
-    match (match ordered_pass(input, fast).await.map_err(nikaia_std::error::Entering::<std::boxed::Box<dyn std::error::Error>>::held) { __nikaia_result => __nikaia_result? }) {
+    match (match ordered_pass(input, fast).await { __nikaia_result => __nikaia_result? }) {
         Fast::Took(found) => { return Ok(found); },
         Fast::Left => { },
     }
