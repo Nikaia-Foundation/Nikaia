@@ -134,7 +134,7 @@ exit 0
 	)
 	sh(
 		work,
-		"git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\n__pycache__/\\nscripts/drive.nika\\nscripts/release.nika\\n' > .git/info/exclude; echo base > crates/nikaia/src/check/a.rs; echo base > docs/notes; echo expected > tests/specification/EXPECTED.txt; for t in alpha beta; do echo 'fn main() {}' > tests/compiler/tests/$t.nika; done; git add -A; git commit -q -m base; git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop develop:refs/heads/stage; git fetch -q; git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates; git checkout -q --detach",
+		"git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\n__pycache__/\\nscripts/drive.nika\\nscripts/release.nika\\n' > .git/info/exclude; echo base > crates/nikaia/src/check/a.rs; echo base > docs/notes; printf 'a.nika NK1 2\\nb.nika NK1 1\\n' > docs/warnings.baseline; echo expected > tests/specification/EXPECTED.txt; for t in alpha beta; do echo 'fn main() {}' > tests/compiler/tests/$t.nika; done; git add -A; git commit -q -m base; git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop develop:refs/heads/stage; git fetch -q; git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates; git checkout -q --detach",
 	)
 	return Bench {
 		work: work.clone(),
@@ -145,11 +145,12 @@ exit 0
 
 // The lane NAME, a commit on develop that writes FILE, marked by its driver
 // almost five hours ago, so that it does not wait for others, and a minute
-// after the lane before it: the oldest mark goes first.
+// after the lane before it: the oldest mark goes first. `bin/census` is the
+// warnings census it leaves.
 fn lane(bench: ref Bench, name: String, file: String) throws {
 	sh(
 		bench.work,
-		f"git checkout -q --detach origin/develop; mkdir -p $(dirname {file}); echo '// {name}' >> {file}; git add -A; git commit -q -m '{name}'; sha=$(git rev-parse HEAD)
+		f"git checkout -q --detach origin/develop; mkdir -p $(dirname {file}); echo '// {name}' >> {file}; [ ! -e bin/census ] || mv bin/census docs/warnings.baseline; git add -A; git commit -q -m '{name}'; sha=$(git rev-parse HEAD)
 printf 'Result: done\\nPushed: local %s\\nDeviation: none\\nChangelog: {name} changed\\n' $sha > bin/r
 reports=$(export GIT_INDEX_FILE=$PWD/bin/index-{name}; git update-index --add --cacheinfo 100644,$(git hash-object -w bin/r),{name}.report.md; git commit-tree -m reports $(git write-tree))
 echo x >> bin/marks
@@ -241,6 +242,8 @@ fn main() throws {
 
 	let a = bench(base, "a")
 	integrator(a, "no lane ready", "1", "1")
+	// Of the warnings census only the line that rose is looked at.
+	sh(a.work, "printf 'a.nika NK1 1\\nb.nika NK1 2\\n' > bin/census")
 	lane(a, "one", ".github/w")
 	outcomes(a, "green")
 	integrator(a, "a workflow changed", "1", "1")

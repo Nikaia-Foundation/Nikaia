@@ -7,7 +7,8 @@ PACKAGE DAY <Merge checked/one into develop>: the whole check
 PACKAGE <Merge checked/one into develop> green, the whole check
 PACKAGE-PUSHED DAY <Merge checked/one into develop>: queue/DAY, checked/DAY and checked-at/DAY
 PACKAGE-LOOK DAY: .github/w changed
-WAKE LOOK read=- do=look at it and change it where it is not meant, then start the integrator again: DAY: .github/w changed
+PACKAGE-LOOK DAY: docs/warnings.baseline rose: b.nika NK1 2
+WAKE LOOK read=- do=look at it and change it where it is not meant, then start the integrator again: DAY: .github/w changed; docs/warnings.baseline rose: b.nika NK1 2
 exit 1, ci/integrator: nothing, develop: base, stage: base
 == looked at
 PACKAGE DAY <0.0.8: one>: the short check
