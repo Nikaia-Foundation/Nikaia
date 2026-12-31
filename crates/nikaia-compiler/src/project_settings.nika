@@ -384,6 +384,12 @@ pub fn choices_key(
 	// D7).
 	let levels = words.races.join(",")
 	let races = if levels.is_empty() { "" } else { f"/races:{levels}" }
+	// What the build allows at a raw sink decides which findings the
+	// lowering keeps and which paths it checks where they are opened
+	// (ADR-raw-sinks-1 D4, D7): a build must not take the lowering of one
+	// that allowed more.
+	let allowed = words.allow.join(",")
+	let allow = if allowed.is_empty() { "" } else { f"/allow:{allowed}" }
 	let removed_bounds = match bounds {
 		BoundsChecks::Kept => "",
 		else => f"/proven-bounds-checks:{bounds.name()}",
@@ -421,7 +427,7 @@ pub fn choices_key(
 	// A program that keeps a view of its tasks is lowered with the places
 	// before its pauses (ADR-tasks-view-v1 D1); `no` keeps the key it had.
 	let view = if words.task_view == "yes" { "/task-view" } else { "" }
-	return f"{words.target}/{words.reentrancy_check}{view}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}{kani}"
+	return f"{words.target}/{words.reentrancy_check}{view}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{allow}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}{kani}"
 }
 
 /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
@@ -492,6 +498,9 @@ comptime PROJECT_SETTINGS_ENVIRONMENT_VAR: ref String = "NIKAIA_ENVIRONMENT"
 comptime PROJECT_SETTINGS_LINK_VAR: ref String = "NIKAIA_LINK"
 /// The program's `[trust]` (ADR-trust-v1 D3), its entries joined by `\u{1f}`.
 comptime PROJECT_SETTINGS_TRUST_VAR: ref String = "NIKAIA_TRUST"
+/// What the build allows (ADR-raw-sinks-1 D4, D5): the application's `[allow]`
+/// words and the `--allow` ones, joined by `\u{1f}`.
+comptime PROJECT_SETTINGS_ALLOW_VAR: ref String = "NIKAIA_ALLOW"
 /// The program's `[races]` (ADR-races-v1 D7), its entries joined by `\u{1f}`.
 comptime PROJECT_SETTINGS_RACES_VAR: ref String = "NIKAIA_RACES"
 /// `[build] artifact` and `symbol-prefix` (ADR-284 D4, D13).
@@ -671,6 +680,10 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 	if !levels.is_empty() {
 		words.races = levels.split("\u{1f}").map(fn(f) { f.clone() }).collect()
 	}
+	let allowed = host.env_var(PROJECT_SETTINGS_ALLOW_VAR) ?? ""
+	if !allowed.is_empty() {
+		words.allow = allowed.split("\u{1f}").map(fn(f) { f.clone() }).collect()
+	}
 	return words
 }
 
@@ -711,11 +724,24 @@ pub fn project_settings_unproved_checks(words: ref ProjectWords, flag: String?) 
 /// program or by the wrapper. **Without its `test` blocks** (#534): `nikaia
 /// test` runs the tests of the package it is asked for, and those of a
 /// package under it are no contract of that package's; lowered with them, its
-/// committed ledger, proofs and lock took them in.
-pub fn project_settings_of_a_dependency(words: ref ProjectWords) -> ProjectWords {
+/// committed ledger, proofs and lock took them in. **What the application
+/// allows the package holds for the package's own code** (ADR-raw-sinks-1
+/// D5): the lowering reads that code as its program's, so each word
+/// `PACKAGE:key` of the application stands there as `key` too.
+pub fn project_settings_of_a_dependency(words: ref ProjectWords, package: String) -> ProjectWords {
 	let mut changed = words.clone()
 	changed.unproved_checks = "allow"
 	changed.tests = false
+	if package.is_empty() {
+		return changed
+	}
+	let theirs = f"{package}:"
+	for word in words.allow {
+		let key = word.strip_prefix(theirs) ?? continue
+		if !changed.allow.iter().any(fn(given) { given == key }) {
+			changed.allow.push(key.clone())
+		}
+	}
 	return changed
 }
 
@@ -862,6 +888,9 @@ pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)]
 	if !words.races.is_empty() {
 		env.push((PROJECT_SETTINGS_RACES_VAR.clone(), words.races.join("\u{1f}")))
 	}
+	// Written where it is empty too: a wrapper that found none would read the
+	// words of a build around this one.
+	env.push((PROJECT_SETTINGS_ALLOW_VAR.clone(), words.allow.join("\u{1f}")))
 	if words.tests {
 		env.push((PROJECT_SETTINGS_TESTS_VAR.clone(), "1"))
 	}

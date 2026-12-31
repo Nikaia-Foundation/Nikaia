@@ -5761,7 +5761,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             changed.build.counts_heap = false;
             // **A dependency is built at `allow`** (Part III,
             // `unproved-checks`): the level is the package built's.
-            changed.words = project_settings::project_settings_of_a_dependency(&changed.words);
+            changed.words =
+                project_settings::project_settings_of_a_dependency(&changed.words, &member.name);
             // **A package's own test program reaches its private names**
             // ([ADR-403](../../docs/specification/adr/adr-403.md) D4): the
             // package is lowered for it with every item `pub`, under a key of
@@ -6524,11 +6525,6 @@ fn wrapper_lower(
     }
     settings.build.counts_heap = program && root.is_none();
     let manifest = Manifest::find(source)?;
-    // **The application's `[allow]`** (ADR-raw-sinks-1 D4, D5), which the
-    // environment does not carry: `Settings::resolve` reads it the same way.
-    // Without it a path from outside the manifest admits would still be
-    // opened as under `Dir(".")` here (ADR-raw-sinks-1 D7).
-    settings.words.allow = manifest.file().allow.clone();
     let mut dependency = false;
     // **A dependency is built at `allow`** (Part III, `unproved-checks`):
     // the drive names the entry's dependencies in `DEPENDENCIES_VAR`.
@@ -6547,7 +6543,10 @@ fn wrapper_lower(
             settings.build.every_item_public = !program
                 && (project_tests::project_tests_tests_of(root, source)
                     || modules::offers_typed_rules(root));
-            settings.words = project_settings::project_settings_of_a_dependency(&settings.words);
+            settings.words = project_settings::project_settings_of_a_dependency(
+                &settings.words,
+                manifest.package_name().unwrap_or(""),
+            );
         }
     }
     // **The packages, found the same way the project build finds
