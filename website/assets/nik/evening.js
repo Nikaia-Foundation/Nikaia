@@ -24,6 +24,12 @@ class Lamp extends Object.getPrototypeOf(THREE.DirectionalLight) {
   }
 }
 
+// From eight in the evening of the last day of the year until one in the
+// afternoon of the first, by the reader's own clock, there are fireworks
+// behind the window; `?fireworks` shows them on any day.
+const SHOW = new URLSearchParams(location.search).has("fireworks");
+const newYear = (now = new Date()) => SHOW || (now.getMonth() === 11 && now.getDate() === 31 && now.getHours() >= 20) || (now.getMonth() === 0 && now.getDate() === 1 && now.getHours() < 13);
+
 // Opens the evening in its section of the page: `room` is the evening itself,
 // `hands` lets the reader turn it and tap the three.
 export async function open(section) {
@@ -302,6 +308,7 @@ export async function room(canvas, still = false) {
     puff *= exp(-dt * 1.6);
     const flick = 1 + 0.10 * sin(clock * 9.1) * sin(clock * 5.3) + 0.07 * sin(clock * 14.7 + 2 * sin(clock * 3.1)) + 0.08 * sin(clock * 2.3) + puff;
     shared.glow.value = flick; fire.intensity = 24 * flick; place.heat.value = flick;
+    place.rockets.visible = newYear();
 
     who.nik.before();
     mixer.update(dt);

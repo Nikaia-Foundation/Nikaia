@@ -22,7 +22,7 @@ export async function plates(THREE, shared, balls) {
   };
   const depth = fetch(url("depth.bin.gz")).then((a) => new Response(a.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
   const [list, bytes, lut, sheet] = await Promise.all([fetch(url("plates.json")).then((a) => a.json()), depth, picture("lut.png", false), picture("flame.webp", false)]);
-  const group = new THREE.Group(), deep = new Uint16Array(bytes), heat = { value: 1 }, table = { value: lut };
+  const group = new THREE.Group(), deep = new Uint16Array(bytes), heat = { value: 1 }, table = { value: lut }, sky = { value: null }, frame = { value: new THREE.Vector4() };
   let start = 0;
   const made = list.map(async (p, order) => {
     const from = start; start += p.w * p.h;
@@ -30,6 +30,7 @@ export async function plates(THREE, shared, balls) {
     const uniforms = { ...shared, heat, lut: table, balls: { value: balls }, rect: { value: new THREE.Vector4(...p.tan) } };
     p.groups.forEach((g, i) => (uniforms[g + "Map"] = { value: files[i] }));
     if (p.alpha) uniforms.alphaMap = { value: files.at(-1) };
+    if (p.name === "outside") { sky.value = files[0]; frame.value.copy(uniforms.rect.value); }
     const g = new THREE.BufferGeometry(), at = new Float32Array(p.w * p.h * 3), index = [], [x0, x1, y0, y1] = p.tan;
     for (let j = 0, i = 0; j < p.h; j++) for (let k = 0; k < p.w; k++, i++) {
       // The outermost points lie on the picture's edge.
@@ -82,7 +83,49 @@ export async function plates(THREE, shared, balls) {
     fragmentShader: "varying float vA; void main(){float r=length(gl_PointCoord-.5)*2.,a=smoothstep(1.,.2,r)*vA; gl_FragColor=vec4(vec3(.80,.86,.97)*a,a);}",
   }));
   flakes.frustumCulled = false; flakes.renderOrder = -20 + outside * 2 + 1;
-  group.add(flakes);
+
+  // Fireworks far behind the wood, for the turn of the year. A rocket is one
+  // row of `spark`: where it rises to, its colour and when it goes off all
+  // follow from the time, so nothing is kept from one picture to the next.
+  // The trees stand in front of it: where the picture of outside is dark,
+  // nothing shines through.
+  const ROCKETS = 7, SPARKS = 110, TAIL = 6, spark = new Float32Array(ROCKETS * (SPARKS * TAIL + 1) * 4);
+  for (let n = 0, i = 0; n < ROCKETS; n++) for (let k = -1; k < SPARKS; k++) for (let t = 0; t < (k < 0 ? 1 : TAIL); t++, i += 4) spark.set([n, k < 0 ? -1 : t / TAIL, k < 0 ? 0 : (k + 0.5) / SPARKS, Math.random()], i);
+  const burst = new THREE.BufferGeometry();
+  burst.setAttribute("position", new THREE.BufferAttribute(new Float32Array(spark.length / 4 * 3), 3));
+  burst.setAttribute("spark", new THREE.BufferAttribute(spark, 4));
+  const rockets = new THREE.Points(burst, new THREE.ShaderMaterial({
+    uniforms: { ...shared, sky, rect: frame }, ...glow,
+    vertexShader: `attribute vec4 spark; uniform float time,tall; uniform vec4 rect; varying vec3 vC; varying vec2 vB,vS; varying float vSoft; ${NOISE}
+      void main(){float n=spark.x,T=4.6+2.8*hash(vec2(n,1.)),f=time/T+hash(vec2(n,2.))*7.+n*.2,id=floor(f),lag=max(spark.y,0.),t=fract(f)*T-lag*.2,u=t-1.1;
+        // Where it goes off, in the sky above the trees, and where it rose from.
+        vec2 c=vec2(mix(-.055,.14,hash(vec2(id,n+3.))),mix(.15,.18,hash(vec2(id,n+5.)))), q=vec2(c.x+(hash(vec2(id,n+7.))-.5)*.04,.02);
+        float R=.02+.013*hash(vec2(id,n+9.)), hue=hash(vec2(id,n+11.))*6.2832, two=step(.5,hash(vec2(id,n+13.)))*step(.5,spark.w), a=0., s=.0017;
+        vec3 col=.5+.5*cos(hue+two*2.4+vec3(0.,2.1,4.2)); col=mix(col,vec3(1.,.86,.6),step(.8,hash(vec2(id,n+15.))));
+        vSoft=0.;
+        if(spark.y<0.){
+          // The sky lights up around it.
+          q=c; a=.13*exp(-max(u,0.)*1.8)*step(0.,u); s=R*3.4; vSoft=1.;
+        } else if(u<0.){
+          // Rising: a few sparks in a row.
+          float e=clamp(t/1.1,0.,1.); q=mix(q,c,1.-(1.-e)*(1.-e)); q.x+=.0012*sin(t*23.+n);
+          a=step(spark.z,.035)*step(0.,t)*(1.-lag)*.9; col=vec3(1.,.72,.4);
+        } else {
+          // A ball of sparks that slows in the air, sinks and goes out.
+          float turn=spark.z*6.2832*34.+id, far=(1.-exp(-u*2.6))*(.72+.28*hash(vec2(spark.z*91.,id)));
+          q=c+vec2(cos(turn),sin(turn))*pow(spark.w,.4)*R*far-vec2(0.,.0028*u*u);
+          float life=1.9+.9*hash(vec2(spark.z*57.,n)), blink=.65+.35*sin(time*31.+spark.z*400.);
+          a=1.9*exp(-u*.8)*smoothstep(life,life-.6,u)*(1.-lag*.85)*mix(1.,blink,smoothstep(.5,1.2,u)); col=mix(col+.35,col,smoothstep(0.,.3,u)); a*=.45+.55*smoothstep(0.,.25,u); s*=1.+.9*(1.-lag);
+        }
+        vC=col*a; vS=s/(rect.yw-rect.xz)*vec2(1.,-1.); vB=(q-rect.xz)/(rect.yw-rect.xz);
+        vec3 w=vec3(${FROM})+vec3(q.x,q.y-${LEAN},-1.-q.y*${LEAN})*18.;
+        gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); gl_PointSize=a>.003?max(s*18.*tall*projectionMatrix[1][1]/gl_Position.w,1.6):0.;}`,
+    fragmentShader: `varying vec3 vC; varying vec2 vB,vS; varying float vSoft; uniform sampler2D sky;
+      void main(){vec2 o=gl_PointCoord-.5; float r=length(o)*2., open=smoothstep(.15,.2,texture2D(sky,vB+o*vS).r), k=mix(smoothstep(1.,.15,r),exp(-r*r*4.)*smoothstep(1.,.7,r),vSoft);
+        gl_FragColor=vec4(vC*k*open,0.);}`,
+  }));
+  rockets.frustumCulled = false; rockets.renderOrder = flakes.renderOrder; rockets.visible = false;
+  group.add(rockets, flakes);
 
   // The flames: glowing gas, worked out beforehand, one picture flowing into the next.
   const flames = new THREE.Mesh(new THREE.PlaneGeometry(1.27, 1.29), new THREE.ShaderMaterial({
@@ -97,5 +140,5 @@ export async function plates(THREE, shared, balls) {
   }));
   flames.position.set(-2.165, 0.595, -1.64); flames.renderOrder = -20 + list.length * 2; flames.frustumCulled = false;
   group.add(flames);
-  return { group, heat };
+  return { group, heat, rockets };
 }
