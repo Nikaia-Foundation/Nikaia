@@ -44,6 +44,8 @@ use nikaia_std::raw;
 #[allow(unused_imports)]
 use nikaia_std::simd;
 #[allow(unused_imports)]
+use nikaia_std::task;
+#[allow(unused_imports)]
 use nikaia_std::text;
 
 #[allow(unsafe_code)]
@@ -168,6 +170,17 @@ mod interner_trait_lowered {
 pub use interner_trait_lowered::*;
 
 #[allow(unsafe_code)]
+mod rt_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rt.rs");
+}
+#[allow(unused_imports)]
+pub use rt_lowered::*;
+
+#[allow(unsafe_code)]
 mod span_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -218,6 +231,10 @@ pub mod interner_trait {
     #[allow(unused_imports)]
     pub use super::{Interner};
 }
+pub mod rt {
+    #[allow(unused_imports)]
+    pub use super::{ascii_at, lit_byte, scan_to_literal, scan_to_line_ending, scan_to_any, scan_to_bytes, fields, class, class_not, class_or_wide, digit, hex_digit, guard, fail, cut_begin, commit, cut_end, recorded_commit, recorded_cut_begin, recorded_cut_end, ByteSet, Decimal, dec_uint, dec_int, Bound, bounds, Order, Parallelism, piece_ranges, renumber};
+}
 pub mod span {
     #[allow(unused_imports)]
     pub use super::{line_column, span_text, span_line_columns, span_caret, caret, caret_line, caret_line_after};
@@ -237,6 +254,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(input_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rt_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
@@ -278,4 +296,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "89ee0b68ed21faf34fc925403da8c3e965967cc5c8470ad7e14a165f2ffc29de";
+pub const LOWERED_DIGEST: &str = "eeda928b3e1ba096a7ab4338f7d54a619a6c4d06730b081c85b8a83e4e5362e3";

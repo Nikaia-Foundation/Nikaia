@@ -193,6 +193,22 @@ pub fn frames(input: &[u8], boundary: &[u8], pieces: i64) -> Vec<(i64, i64)> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn frames_every(input: &[u8], boundary: &[u8], size: i64, pieces: i64) -> Vec<(i64, i64)> {
+    let mut found: Vec<(i64, i64)> = vec![];
+    let mut from: i64 = 0;
+    let mut nominal: i64 = 0;
+    for _ in 1..pieces {
+        nominal = moved(nominal, size, input.len() as i64);
+        let start = piece_start(&input, &boundary, nominal);
+        found.push((from, start));
+        from = start;
+    }
+    found.push((from, input.len() as i64));
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn cut_short(rest: &[u8]) -> bool {
     if rest.is_empty() { return false; }
     let first = *unsafe { nikaia_std::proven::read(&rest, (0) as usize) };
