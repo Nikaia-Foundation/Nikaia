@@ -1,0 +1,291 @@
+// crates/nikaia-compiler/src/emit_match_texts.nika
+//
+// **A text literal inside a pattern** (ADR-patterns-v1 D10, D25, D46): Rust
+// compares a literal with a `&str` alone, and a part of a variant, a struct or
+// a list may be a text of its own. So the pattern binds the part to a name,
+// `__nikaia_text7`, and the arm asks the text beside it, before the guard it
+// wrote. The checker says which literals stand so
+// (`check::Checked::nested_texts`). An `|` around such a literal is written as
+// an arm per alternative, for each would bind a name of its own.
+
+impl EmitState {
+	/// The literal a part is written as a name for, by its node: the part
+	/// itself, or the first of an `|` of text literals alone; `-1` for another
+	/// part.
+	fn nested_text(ref self, pattern: ref MatchPattern) -> i64 sync {
+		return match pattern {
+			MatchPattern::Literal(value) => {
+				let key = node_key(value)
+				if self.facts.nested_texts.contains_key(key) { key } else { -1 }
+			},
+			MatchPattern::Or(alternatives) => {
+				if alternatives.iter().all(fn(one) { emit_match_a_text(one) }) {
+					let first = alternatives.first() ?? return -1
+					self.nested_text(first)
+				} else {
+					-1
+				}
+			},
+			else => -1,
+		}
+	}
+
+	/// The name of the part the literal `key` is asked of, as the pattern binds
+	/// it: by `ref` where the arm's pattern stands over the place itself, which
+	/// keeps its text. `lent_key` is `-1` where the value was taken out.
+	fn emit_match_text_name(ref self, key: i64, lent_key: i64) -> String sync {
+		let of_a_place = self.facts.nested_texts.get(key) ?? false
+		let kept = if lent_key >= 0 && of_a_place { "ref " } else { "" }
+		return f"{kept}__nikaia_text{key}"
+	}
+
+	/// Whether a pattern asks a text literal of a part of it.
+	fn asks_a_text(ref self, pattern: ref MatchPattern) -> bool sync {
+		if self.nested_text(pattern) >= 0 {
+			return true
+		}
+		return match pattern {
+			MatchPattern::Tuple { parts, .. } => parts.iter().any(fn(part) {
+				self.asks_a_text(part)
+			}),
+			MatchPattern::Named { fields, .. } => fields.iter().any(fn(field) {
+				self.asks_a_text(field.pat)
+			}),
+			MatchPattern::List(parts) => parts.iter().any(fn(part) { self.asks_a_text(part) }),
+			MatchPattern::Or(parts) => parts.iter().any(fn(part) { self.asks_a_text(part) }),
+			else => false,
+		}
+	}
+
+	/// Whether an arm asks something beside its pattern: a boxed part's shape,
+	/// or a text.
+	fn asks_beside(ref self, world: ref EmitWorld, pattern: ref MatchPattern) -> bool sync {
+		return self.asks_a_text(pattern) || self.looks_inside_a_box(world, pattern)
+	}
+
+	/// The parts of a pattern a text is asked of, in order. A boxed part is left
+	/// out: its texts are asked with its shape.
+	fn asked_texts(
+		ref self,
+		world: ref EmitWorld,
+		pattern: ref MatchPattern,
+		mut out: Vec[MatchPattern],
+	) sync {
+		if self.nested_text(pattern) >= 0 {
+			out.push(pattern.clone())
+			return
+		}
+		match pattern {
+			MatchPattern::Tuple { path, parts, .. } => {
+				for (at, part) in parts.iter().enumerate() {
+					if !self.boxed_part(world, path, at) {
+						self.asked_texts(world, part, out)
+					}
+				}
+			},
+			MatchPattern::Named { path, fields, .. } => {
+				for field in fields {
+					if !self.boxed_field(world, path, field.name) {
+						self.asked_texts(world, field.pat, out)
+					}
+				}
+			},
+			MatchPattern::List(parts) => {
+				for part in parts {
+					self.asked_texts(world, part, out)
+				}
+			},
+			MatchPattern::Or(parts) => {
+				for part in parts {
+					self.asked_texts(world, part, out)
+				}
+			},
+			else => {},
+		}
+	}
+
+	/// The question an arm asks of the texts in its pattern,
+	/// `matches!(&__nikaia_text7[..], "x")`, joined by `&&`; `""` for none.
+	fn emit_match_texts_asked[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		pattern: ref MatchPattern,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> String sync throws {
+		let mut parts: Vec[MatchPattern] = []
+		self.asked_texts(world, pattern, parts)
+		let mut out = EmitOut::empty()
+		for (at, part) in parts.iter().enumerate() {
+			if at > 0 {
+				out.push(" && ")
+			}
+			let name = self.emit_match_text_name(self.nested_text(part), -1)
+			out.push(f"matches!(&{name}[..], ")
+			self.emit_match_text_written(world, walk, out, host, part, depth, flow, scope)
+			out.push(")")
+		}
+		return out.buf.clone()
+	}
+
+	/// The texts asked inside the boxed part number `wanted`, as a guard of the
+	/// pattern its shape is asked with.
+	fn emit_match_nest_texts[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		pattern: ref MatchPattern,
+		wanted: i64,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let (_, found) = self.nest_at(world, pattern, wanted, 0)
+		let nest = found ?? return
+		let texts = self.emit_match_texts_asked(world, walk, host, nest, depth + 1, flow, scope)
+		if !texts.is_empty() {
+			out.push(f" if {texts}")
+		}
+	}
+
+	/// The guard of an arm over an error, with the texts its pattern asks.
+	fn emit_sum_guard[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		arm: ref MatchArm,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let texts = self.emit_match_texts_asked(world, walk, host, arm.pattern, depth, flow, scope)
+		if !texts.is_empty() {
+			out.push(f" if {texts}")
+		}
+		let guard = arm.guard ?? return
+		out.push(if texts.is_empty() { " if " } else { " && (" })
+		self.emit_expr(world, walk, out, host, guard, depth, flow, scope)
+		if !texts.is_empty() {
+			out.push(")")
+		}
+	}
+
+	/// A text literal, or an `|` of them, as it is written.
+	fn emit_match_text_written[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		part: ref MatchPattern,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match part {
+			MatchPattern::Literal(value) => {
+				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			},
+			MatchPattern::Or(alternatives) => {
+				for (at, one) in alternatives.iter().enumerate() {
+					if at > 0 {
+						out.push(" | ")
+					}
+					self.emit_match_text_written(world, walk, out, host, one, depth, flow, scope)
+				}
+			},
+			else => {},
+		}
+	}
+
+	/// **The patterns an arm's pattern stands for, with no `|` left around a
+	/// text asked beside it**: `A(B::X("a") | B::Y)` is `A(B::X("a"))` and
+	/// `A(B::Y)`, in the order they are tried.
+	fn emit_match_spread(ref self, pattern: ref MatchPattern) -> Vec[MatchPattern] sync {
+		if self.nested_text(pattern) >= 0 || !self.asks_a_text(pattern) {
+			return [pattern.clone()]
+		}
+		return match pattern {
+			MatchPattern::Or(alternatives) => {
+				let mut out: Vec[MatchPattern] = []
+				for one in alternatives {
+					out.extend(self.emit_match_spread(one))
+				}
+				out
+			},
+			MatchPattern::Tuple { path, args, parts } => self.emit_match_spread_parts(parts)
+				.iter()
+				.map(fn(chosen) {
+					MatchPattern::Tuple {
+						path: path.clone(),
+						args: args?.clone(),
+						parts: chosen.clone(),
+					}
+				})
+				.collect(),
+			MatchPattern::List(parts) => self.emit_match_spread_parts(parts)
+				.iter()
+				.map(fn(chosen) { MatchPattern::List(chosen.clone()) })
+				.collect(),
+			MatchPattern::Named { path, args, fields, rest } => {
+				let parts: Vec[MatchPattern] = fields.iter().map(fn(field) {
+					field.pat.clone()
+				}).collect()
+				self.emit_match_spread_parts(parts)
+					.iter()
+					.map(fn(chosen) {
+						MatchPattern::Named {
+							path: path.clone(),
+							args: args?.clone(),
+							fields: fields.iter().zip(chosen.iter()).map(fn((field, pat)) {
+								PatternField { name: field.name, pat: pat.clone() }
+							}).collect(),
+							rest: rest,
+						}
+					})
+					.collect()
+			},
+			else => [pattern.clone()],
+		}
+	}
+
+	/// Each way to choose one pattern for every part, the first part's choice
+	/// changing last.
+	fn emit_match_spread_parts(
+		ref self,
+		parts: ref Vec[MatchPattern],
+	) -> Vec[Vec[MatchPattern]] sync {
+		let mut ways: Vec[Vec[MatchPattern]] = [[]]
+		for part in parts {
+			let choices = self.emit_match_spread(part)
+			let mut longer: Vec[Vec[MatchPattern]] = []
+			for way in ways {
+				for choice in choices {
+					let mut next = way.clone()
+					next.push(choice.clone())
+					longer.push(next)
+				}
+			}
+			ways = longer
+		}
+		return ways
+	}
+}
+
+/// Whether a part is a text literal.
+fn emit_match_a_text(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::Literal(value) => match value {
+			Expr::LitStr { .. } => true,
+			else => false,
+		},
+		else => false,
+	}
+}

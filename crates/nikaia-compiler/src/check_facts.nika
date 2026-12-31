@@ -1138,6 +1138,11 @@ pub struct CheckFacts {
 	/// literal at its position** (#890), by the part: `true` where it is a
 	/// `String?` (written `.as_deref()`), `false` for a `String` (`&*`).
 	pub text_parts: collections::BTreeMap[i64, bool],
+	/// **A text literal inside an arm's pattern** (ADR-patterns-v1 D10, D25,
+	/// D46), by the literal: the part it is asked of may be a text of its own,
+	/// so the arm asks it beside the pattern. `true` where the pattern stands
+	/// over a place that keeps its parts.
+	pub nested_texts: collections::BTreeMap[i64, bool],
 	/// **A `match` on a name an enclosing arm bound**, by the subject: that
 	/// arm's body. Where the arm lent the name, it is a reference below, and
 	/// the `match` is over what it points to.
@@ -2543,6 +2548,7 @@ impl CheckFacts {
 			text_scrutinees: collections::BTreeSet(),
 			viewed_text_scrutinees: collections::BTreeSet(),
 			text_parts: collections::BTreeMap(),
+			nested_texts: collections::BTreeMap(),
 			arm_subjects: collections::BTreeMap(),
 			guards_inside_boxes: collections::BTreeMap(),
 			guards_reading_boxes: collections::BTreeMap(),

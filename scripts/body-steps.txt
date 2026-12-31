@@ -312,6 +312,7 @@ file emit_items.nika tree 45
 file emit_keeps.nika tree 45
 file emit_kinds.nika none -
 file emit_locals.nika tree 45
+file emit_match_texts.nika tree 45
 file emit_misc.nika tree 45
 file emit_needs.nika none -
 file emit_noticed.nika tree 45

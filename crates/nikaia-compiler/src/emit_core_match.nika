@@ -514,16 +514,15 @@ impl EmitState {
 				}
 				out.push("]")
 			},
-			MatchPattern::Literal(value) => self.emit_expr(
-				world,
-				walk,
-				out,
-				host,
-				value,
-				depth,
-				flow,
-				scope,
-			),
+			MatchPattern::Literal(value) => {
+				// A text asked beside the pattern (`emit_match_texts.nika`).
+				let asked = self.nested_text(pattern)
+				if asked >= 0 {
+					out.push(self.emit_match_text_name(asked, lent_key))
+				} else {
+					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				}
+			},
 			MatchPattern::Path(p, ..) => {
 				// **A type named whole** (`Bad =>`, `regex::Error =>` over a
 				// `match error`) matches every value of the type it is over,
@@ -642,6 +641,11 @@ impl EmitState {
 				out.push(" }")
 			},
 			MatchPattern::Or(alternatives) => {
+				let asked = self.nested_text(pattern)
+				if asked >= 0 {
+					out.push(self.emit_match_text_name(asked, lent_key))
+					return n
+				}
 				let mut i = 0
 				for alternative in alternatives {
 					if i > 0 {
@@ -1045,29 +1049,32 @@ impl EmitState {
 	}
 
 	/// Whether an arm's pattern is an `|` at its top that looks into a boxed
-	/// part, which is written as an arm per alternative (ADR-246 D5 item 4).
+	/// part, which is written as an arm per alternative (ADR-246 D5 item 4), or
+	/// has one around a text asked beside it (`emit_match_spread`).
 	fn splits_an_alternative(ref self, world: ref EmitWorld, arms: ref Vec[MatchArm]) -> bool {
 		for arm in arms {
 			if emit_match_alternatives(arm.pattern) && self.looks_inside_a_box(world, arm.pattern) {
+				return true
+			}
+			if self.emit_match_spread(arm.pattern).len() > 1 {
 				return true
 			}
 		}
 		return false
 	}
 
-	/// Whether the boxed part number `wanted` of a pattern (numbered as
-	/// `emit_core_nest_written` numbers them from `before`) is an `|` at its
-	/// top, which a `let … else` writes in parentheses (#3246). What comes back
+	/// The boxed part number `wanted` of a pattern (numbered as
+	/// `emit_core_nest_written` numbers them from `before`). What comes back
 	/// first is the number of boxed parts in this pattern, as there.
-	fn nest_alternatives(
+	fn nest_at(
 		ref self,
 		world: ref EmitWorld,
 		pattern: ref MatchPattern,
 		wanted: i64,
 		before: i64,
-	) -> (i64, bool) {
+	) -> (i64, MatchPattern?) {
 		let mut n = before
-		let mut found = false
+		let mut found: MatchPattern? = null
 		match pattern {
 			MatchPattern::Tuple { path, parts, .. } => {
 				let mut i = 0
@@ -1076,14 +1083,16 @@ impl EmitState {
 					i += 1
 					if nests {
 						if n == wanted {
-							found = emit_match_alternatives(part)
+							found = part.clone()
 						}
 						n += 1
 						continue
 					}
-					let (after, inner) = self.nest_alternatives(world, part, wanted, n)
+					let (after, inner) = self.nest_at(world, part, wanted, n)
 					n = after
-					found = found || inner
+					if inner != null {
+						found = inner
+					}
 				}
 			},
 			MatchPattern::Named { path, fields, .. } => {
@@ -1093,26 +1102,45 @@ impl EmitState {
 					}
 					if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
 						if n == wanted {
-							found = emit_match_alternatives(field.pat)
+							found = field.pat.clone()
 						}
 						n += 1
 						continue
 					}
-					let (after, inner) = self.nest_alternatives(world, field.pat, wanted, n)
+					let (after, inner) = self.nest_at(world, field.pat, wanted, n)
 					n = after
-					found = found || inner
+					if inner != null {
+						found = inner
+					}
 				}
 			},
 			MatchPattern::Or(alternatives) => {
 				for alternative in alternatives {
-					let (after, inner) = self.nest_alternatives(world, alternative, wanted, n)
+					let (after, inner) = self.nest_at(world, alternative, wanted, n)
 					n = after
-					found = found || inner
+					if inner != null {
+						found = inner
+					}
 				}
 			},
 			else => {},
 		}
 		return (n, found)
+	}
+
+	/// Whether that part is an `|` at its top, which a `let … else` writes in
+	/// parentheses (#3246).
+	fn nest_alternatives(
+		ref self,
+		world: ref EmitWorld,
+		pattern: ref MatchPattern,
+		wanted: i64,
+	) -> bool {
+		let (_, nest) = self.nest_at(world, pattern, wanted, 0)
+		return match nest {
+			null => false,
+			part => emit_match_alternatives(part),
+		}
 	}
 
 	/// **A kind test, written once** (ADR-type-kinds-v1 D11): an `if` chain,
@@ -1385,10 +1413,16 @@ impl EmitState {
 			// **An `|` there is written in parentheses** (#3246): a `let` takes one
 			// only so.
 			let mut bound = written.buf.clone()
-			if self.nest_alternatives(world, pattern, at, 0).1 {
+			if self.nest_alternatives(world, pattern, at) {
 				bound = f"({bound})"
 			}
-			taken_apart.push_str(f"let __nikaia_box{at} = nikaia_std::boxed::open(__nikaia_box{at}); {allow}let {bound} = __nikaia_box{at} else {{ unreachable!(\"the guard matched it\") }}; ")
+			// A text asked in there is a name here, and the pattern may fit always.
+			let fits = if written.buf.contains("__nikaia_text") {
+				"#[allow(irrefutable_let_patterns)] "
+			} else {
+				""
+			}
+			taken_apart.push_str(f"let __nikaia_box{at} = nikaia_std::boxed::open(__nikaia_box{at}); {allow}{fits}let {bound} = __nikaia_box{at} else {{ unreachable!(\"the guard matched it\") }}; ")
 		}
 		let mut opened: Vec[String] = []
 		for name in self.boxed_bindings(world, pattern) {
@@ -1766,20 +1800,16 @@ impl EmitState {
 						inside,
 						inside_scope,
 					)
-					if arm.guard != null {
-						out.push(" if ")
-						let guard = arm.guard ?? return
-						self.emit_expr(
-							world,
-							walk,
-							out,
-							host,
-							guard,
-							depth + 2,
-							inside,
-							inside_scope,
-						)
-					}
+					self.emit_sum_guard(
+						world,
+						walk,
+						out,
+						host,
+						arm,
+						depth + 2,
+						inside,
+						inside_scope,
+					)
 					out.push(" => ")
 					self.emit_core_arm_body_led(
 						world,
@@ -2099,11 +2129,7 @@ impl EmitState {
 						inside,
 						arm_scope,
 					)
-					if arm.guard != null {
-						out.push(" if ")
-						let guard = arm.guard ?? return
-						self.emit_expr(world, walk, out, host, guard, depth + 2, inside, arm_scope)
-					}
+					self.emit_sum_guard(world, walk, out, host, arm, depth + 2, inside, arm_scope)
 					out.push(" => ")
 					self.emit_core_arm_body_led(
 						world,
@@ -2149,7 +2175,16 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		if nests == 0 && arm.guard == null {
+		let texts = self.emit_match_texts_asked(
+			world,
+			walk,
+			host,
+			arm.pattern,
+			depth + 1,
+			flow,
+			scope,
+		)
+		if nests == 0 && texts.is_empty() && arm.guard == null {
 			return
 		}
 		let key = node_key(arm.body)
@@ -2161,8 +2196,12 @@ impl EmitState {
 			&& nests > 0
 			&& self.facts.guards_inside_boxes.contains_key(key)
 		out.push(" if ")
+		out.push(texts)
+		if inside && !texts.is_empty() {
+			out.push(" && ")
+		}
 		for at in 0..<nests {
-			if at > 0 && !inside {
+			if (at > 0 || !texts.is_empty()) && !inside {
 				out.push(" && ")
 			}
 			out.push(if inside { "match " } else { "matches!(" })
@@ -2181,6 +2220,7 @@ impl EmitState {
 				flow,
 				scope,
 			)
+			self.emit_match_nest_texts(world, walk, out, host, arm.pattern, at, depth, flow, scope)
 			out.push(if inside { " => " } else { ")" })
 		}
 		if arm.guard == null {
@@ -2206,7 +2246,7 @@ impl EmitState {
 		}
 		// In parentheses only beside the conditions above, where an `||` in it
 		// would otherwise bind wider.
-		let beside = nests > 0 && !inside
+		let beside = (nests > 0 || !texts.is_empty()) && !inside
 		if beside {
 			out.push(" && (")
 		}
@@ -2316,24 +2356,23 @@ impl EmitState {
 		if self.splits_an_alternative(world, arms) {
 			let mut split: Vec[MatchArm] = []
 			for arm in arms {
-				let mut alone = true
-				match arm.pattern {
-					MatchPattern::Or(alternatives) => {
-						if self.looks_inside_a_box(world, arm.pattern) {
-							alone = false
-							for alternative in alternatives {
-								split.push(MatchArm {
-									pattern: alternative.clone(),
-									guard: arm.guard?.clone(),
-									body: arm.body.clone(),
-								})
+				for pattern in self.emit_match_spread(arm.pattern) {
+					let mut alternatives: Vec[MatchPattern] = [pattern.clone()]
+					match pattern {
+						MatchPattern::Or(each) => {
+							if self.looks_inside_a_box(world, pattern) {
+								alternatives = each.clone()
 							}
-						}
-					},
-					else => {},
-				}
-				if alone {
-					split.push(arm.clone())
+						},
+						else => {},
+					}
+					for alternative in alternatives {
+						split.push(MatchArm {
+							pattern: alternative.clone(),
+							guard: arm.guard?.clone(),
+							body: arm.body.clone(),
+						})
+					}
 				}
 			}
 			self.emit_core_match(world, walk, out, host, value, split, depth, flow, scope)
@@ -2347,13 +2386,13 @@ impl EmitState {
 		// it writes.
 		let nullish = shapes_has_a_null_arm(arms)
 		if answer != null && !nullish {
-			let mut inside_a_box = false
+			let mut beside = false
 			for arm in arms {
-				if self.looks_inside_a_box(world, arm.pattern) {
-					inside_a_box = true
+				if self.asks_beside(world, arm.pattern) {
+					beside = true
 				}
 			}
-			if !inside_a_box {
+			if !beside {
 				if !(answer ?? true) {
 					out.push("!")
 				}
