@@ -1,0 +1,13 @@
+/length: 200, text/plain, 2 headers: hello, length
+/chunks: 200, chunked, 15 bytes: hello, chunks!!
+/missing: 404, no such page: nothing here
+the server read: GET /length?unit=bytes HTTP/1.1
+the server read: host: localhost:PORT
+the server read: connection: close
+the server read: accept: text/plain
+the server read: GET /chunks HTTP/1.1
+the server read: host: localhost:PORT
+the server read: connection: close
+the server read: GET /missing HTTP/1.1
+the server read: host: localhost:PORT
+the server read: connection: close
