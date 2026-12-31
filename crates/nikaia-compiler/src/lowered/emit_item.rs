@@ -937,6 +937,11 @@ impl EmitState {
                 let element = nikaia_std::index::or(nikaia_std::index::or(written.strip_prefix("&Vec<"), || "").strip_suffix('>'), || "");
                 written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 3 + nikaia_std::block::room(__nikaia_f0), "&[{}]", __nikaia_f0);
             }
+            let changed_run = arg.mutable && !foreign && emit_text(world, arg.ty.name) == "Array" && arg.ty.generics.len() == 1 && arg.ty.count.is_none() && !arg.ty.is_nullable;
+            if changed_run && written.starts_with("Array<") && written.ends_with('>') {
+                let element = nikaia_std::index::or(nikaia_std::index::or(written.strip_prefix("Array<"), || "").strip_suffix('>'), || "");
+                written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0);
+            }
             params.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&emit_text(world, arg.name)), __nikaia_f1 = reference, __nikaia_f2 = written] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
         } } } }
         params.reserve_in(method.config.iter().size_hint().0, nikaia_std::block::place::Block); for option in method.config.iter() { params.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&emit_text(world, option.name)), __nikaia_f1 = self.emit_item_ty(world, walk, host, &option.ty, &EmitLifetimes::Elided)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
@@ -1309,8 +1314,8 @@ impl EmitRustTexts {
 #[inline(always)]
 pub(crate) fn emit_rust_texts(contract: &FnContract, option: &str) -> Option<EmitRustTexts> {
     if !contract.rust_signature.contains("String") { return None; }
-    let __keep_86234 = nikaia_std::tether::Keep::new();
-    let read = match nikaia_std::grammar::parse(&**(&__keep_86234).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
+    let __keep_86730 = nikaia_std::tether::Keep::new();
+    let read = match nikaia_std::grammar::parse(&**(&__keep_86730).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };
