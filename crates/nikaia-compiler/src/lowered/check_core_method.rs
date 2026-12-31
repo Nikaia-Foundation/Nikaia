@@ -555,6 +555,16 @@ pub(crate) fn check_core_method_on_unmarked_text<'r>(state: &CheckState, world: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_of_a_bound<'r>(state: &CheckState, world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, on: &Ty, name: &str) -> Option<CheckResolved<'r>> {
+    let bound = match state.a_parameter_as_its_bound(world, on, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match bound {
+        Ty::Named { name: ref owner, .. } => resolve_method(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)),
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, name: &str, span: &Span) {
     if check_core_method_a_field_of(&state, world, on, name) { return; }
     let through: Option<String> = check_core_places_through_a_pointer(&state, world, receiver);
@@ -563,7 +573,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     let mut count = 0;
     let mut all = true;
     let typed: Option<CheckResolved<'_>> = match on {
-        Ty::Named { name: owner, .. } => nikaia_std::index::or_maybe(resolve_method(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)), || check_core_method_on_unmarked_text(&state, world, on, receiver, name)),
+        Ty::Named { name: owner, .. } => nikaia_std::index::or_maybe(resolve_method(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)), || nikaia_std::index::or_maybe(check_core_method_of_a_bound(&state, world, on, name), || check_core_method_on_unmarked_text(&state, world, on, receiver, name))),
         _ => None,
     };
     if typed.is_some() {

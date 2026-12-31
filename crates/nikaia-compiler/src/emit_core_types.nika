@@ -538,7 +538,16 @@ impl EmitState {
 					// it**, for as long as the call: `for<'call>`, and the
 					// future lives `'call`.
 					let mut called: Vec[String] = []
-					for part in ty.generics {
+					for (part, written) in ty.generics.iter().zip(elided.iter()) {
+						// **What a `mut` parameter views outlives the call**:
+						// `&'call mut Input<'call>` would hold the caller's
+						// own views to the call, as nothing behind a `&mut`
+						// may be read shorter (#5900). So only the loan
+						// itself is the call's.
+						if part.is_mut && written.starts_with("&mut ") {
+							called.push(f"&'call mut {written.strip_prefix("&mut ") ?? written}")
+							continue
+						}
 						called.push(a_list_read_as_a_slice(self.emit_code_part(
 							world,
 							walk,

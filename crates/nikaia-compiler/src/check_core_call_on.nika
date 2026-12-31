@@ -4970,8 +4970,11 @@ fn check_core_a_safe_call[H: CheckHost](
 	// the receiver's own type's alone where it has one by that name (#1976:
 	// `root?.join(p)` on an `fs::Path?` was not lent for `TaskHandle`'s
 	// `join(within)`, and moved the field out of a borrow).
-	let own_type = check_core_safe_call_type_keys(world, inner, name)
-	let holder = if own_type { inner.clone() } else { check_core_safe_call_shared_of(inner) }
+	// A type parameter's method is its bound's (`self.held?.up(1)` on a `C?`
+	// with `[C: Counted]`), whatever other type has one by that name.
+	let answers: Ty = state.a_parameter_as_its_bound(world, inner, name) ?? inner.clone()
+	let own_type = check_core_safe_call_type_keys(world, answers, name)
+	let holder = if own_type { answers.clone() } else { check_core_safe_call_shared_of(inner) }
 	let one_type = own_type || check_core_safe_call_type_keys(world, holder, name)
 	let mut candidates = 0
 	let mut all_read = true
@@ -5016,7 +5019,7 @@ fn check_core_a_safe_call[H: CheckHost](
 	if is_index && own_type && !all_read {
 		check_core_safe_call_mut_entry(state, world, receiver, span)
 	} else if !is_index && !is_seq && own_type && !all_read {
-		check_core_safe_call_in_place(state, world, inner, receiver, name, span)
+		check_core_safe_call_in_place(state, world, answers, receiver, name, span)
 	}
 	// **And a copy of a view is text of its own** (ADR-collections-v4 D34).
 	if inner.is_a_view() && name == "clone" && given.len() == 0 {

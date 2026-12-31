@@ -63,6 +63,24 @@ impl CheckState {
 		return null
 	}
 
+	/// The bound that declares the method `member` of `on`, where `on` is a
+	/// type parameter in scope; `null` for any other type.
+	fn a_parameter_as_its_bound(
+		ref self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		member: String,
+	) -> Ty? sync {
+		return match on {
+			Ty::Named { name, args, .. } => if args.is_empty() {
+				self.bound_that_answers(world, name, member)
+			} else {
+				null
+			},
+			else => null,
+		}
+	}
+
 	/// **What a bound's arguments put in place of its trait's parameters**
 	/// (ADR-generic-traits-v1 D7): `{T: String}` for `[S: Store[String]]` and
 	/// `trait Store[T]`, `{T: T}` (the caller's) for `[S: Store[T], T]`. Empty
