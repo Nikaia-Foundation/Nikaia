@@ -366,7 +366,7 @@ impl Place {
 
 	/// The line of the byte at `at` of `window`, which begins at `origin` in
 	/// the stream; `hole` is the drop inside the window (`StepDrops.hole`).
-	fn excerpt(mut self, keep window: Bytes, origin: i64, hole: (i64, i64), at: i64) -> Excerpt? sync {
+	fn excerpt(mut self, window: Bytes, origin: i64, hole: (i64, i64), at: i64) -> Excerpt? sync {
 		let (from, gone) = hole
 		if at >= from {
 			return self.past_hole(window, origin, from, gone, at)
@@ -380,8 +380,9 @@ impl Place {
 			let end = window.find(10; from: at) ?? window.len()
 			let mut bytes = self.prefix.clone()
 			bytes.extend(window[0..<end].iter())
+			let line = Bytes(bytes)
 			return Lines {
-				bytes: Bytes(bytes),
+				bytes: line[0..],
 				dropped: origin - self.prefix.len(),
 				lines: self.lines + lines,
 				line_start: self.line_start,
@@ -397,7 +398,7 @@ impl Place {
 
 	/// `excerpt` past the drop: a line that began in it or before it is shown
 	/// from the drop on.
-	fn past_hole(self, keep window: Bytes, origin: i64, from: i64, gone: i64, at: i64) -> Excerpt? sync {
+	fn past_hole(self, window: Bytes, origin: i64, from: i64, gone: i64, at: i64) -> Excerpt? sync {
 		let before = window[0..<from]
 		let (hole_lines, after) = self.hole ?? (0, i64::MAX)
 		let dropped = origin + from + gone
@@ -571,12 +572,14 @@ test "a body that failed is what the closure makes of it, in both passes" {
 	}
 }
 
-/// The lines of the bytes at `offsets` of a window that begins in the middle of
-/// the stream's third line, with `hole` in it.
-fn placed(window: Bytes, hole: (i64, i64), of_lines: (i64, i64)?, offsets: Vec[i64]) -> String {
-	let before = "one\ntwo\nthree ".bytes
-	let lines = Lines { bytes: before, dropped: 100, lines: 7, line_start: 90 }
-	let mut place = Place::at(lines, before.len(), of_lines)
+/// The lines of the bytes at `offsets` of a window that begins behind `before`,
+/// in the middle of the stream's third line, with `hole` in it.
+fn placed(before: Bytes, window: Bytes, hole: (i64, i64), of_lines: (i64, i64)?, offsets: Vec[i64]) -> String {
+	let mut place = Place::at(
+		Lines { bytes: before, dropped: 100, lines: 7, line_start: 90 },
+		before.len(),
+		of_lines,
+	)
 	let mut said: Vec[String] = []
 	for at in offsets {
 		let shown = place.excerpt(window, 114, hole, at)
@@ -590,11 +593,12 @@ fn placed(window: Bytes, hole: (i64, i64), of_lines: (i64, i64)?, offsets: Vec[i
 
 test "a line of a stream's window is shown with what came before the window" {
 	let none = (i64::MAX, 0)
-	let seen = placed("ab\ncd\nef".bytes, none, null, [1, 3, 7, 4])
+	let before = "one\ntwo\nthree ".bytes
+	let seen = placed(before, "ab\ncd\nef".bytes, none, null, [1, 3, 7, 4])
 	assert(seen == "10:8 three ab, 11:1 cd, 12:2 ef, 11:2 cd"; message: seen)
-	let seen = placed("ab\ncdef".bytes, (5, 20), (0, i64::MAX), [4, 6])
+	let seen = placed(before, "ab\ncdef".bytes, (5, 20), (0, i64::MAX), [4, 6])
 	assert(seen == "11:2 cdef, 11:24 ef"; message: seen)
-	let seen = placed("ab\ncdef".bytes, (5, 20), (3, 130), [6])
+	let seen = placed(before, "ab\ncdef".bytes, (5, 20), (3, 130), [6])
 	assert(seen == "14:11 ef"; message: seen)
 }
 

@@ -273,58 +273,53 @@ pub(crate) fn join(earlier: Option<ParseError>, later: Option<ParseError>) -> Op
     Some(first.merge(second))
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn line_ends(bytes: &[u8]) -> i64 { bytes.iter().copied().filter(|&b| { b == 10 }).count() as i64 }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn last_line(bytes: &[u8]) -> Option<i64> {
-    let back = match bytes.iter().copied().rev().position(|b| { b == 10 }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(bytes.len() as i64 - back)
-}
-
 impl Place {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn at(lines: &Lines, start: i64, hole: Option<(i64, i64)>) -> Place {
-        let before = &lines.bytes.cut(nikaia_std::index::at(0..start));
-        let from = last_line(before);
-        Place { lines: lines.lines + line_ends(before), line_start: match from {
-            None => lines.line_start,
-            Some(i) => lines.dropped + i,
-        }, prefix: nikaia_std::index::get(&before, nikaia_std::index::part_from(nikaia_std::index::or(from, || 0)..)).iter().copied().collect::<Vec<_>>(), hole, seen: (0, 0) }
+    pub fn at(lines: &Lines<'_>, start: i64, hole: Option<(i64, i64)>) -> Place {
+        let bytes = lines.bytes;
+        if start < 0 || start > bytes.len() as i64 { panic("a window begins in what was read"); }
+        let before = &unsafe { nikaia_std::proven::cut(&bytes, (0) as usize, (start) as usize) };
+        let mut from: i64 = 0;
+        let mut line_start = lines.line_start;
+        let last = last_newline(before);
+        if last.is_some() {
+            from = last.unwrap().saturating_add(1).min(before.len() as i64);
+            line_start = lines.dropped.saturating_add(from);
+        }
+        Place { lines: lines.lines.saturating_add(count_lines(before)), line_start, prefix: before.iter().copied().skip(nikaia_std::count::of(from)).collect::<Vec<_>>(), hole, seen: (0, 0) }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn excerpt(&mut self, window: &Bytes, origin: i64, hole: (i64, i64), at: i64) -> Option<Excerpt> {
+    pub(crate) fn excerpt(&mut self, window: &[u8], origin: i64, hole: (i64, i64), at: i64) -> Option<Excerpt> {
         let (from, gone) = hole;
-        if at >= from { return self.past_hole(&*nikaia_std::bytes::kept(&window), origin, from, gone, at); }
+        if at >= from { return self.past_hole(&window, origin, from, gone, at); }
         let (known, counted) = if at >= self.seen.0 { self.seen } else { (0, 0) };
-        let line = known + nikaia_std::index::or(last_line(&nikaia_std::index::get(&window, nikaia_std::index::part(known..at))), || 0);
-        let lines = counted + line_ends(&nikaia_std::index::get(&window, nikaia_std::index::part(known..line)));
+        let line = known + nikaia_std::index::or(last_newline(&nikaia_std::index::get(&window, nikaia_std::index::part(known..at))), || -1) + 1;
+        let lines = counted + count_lines(&nikaia_std::index::get(&window, nikaia_std::index::part(known..line)));
         self.seen = (line, lines);
         if line == 0 && !self.prefix.is_empty() {
             let end = nikaia_std::index::or(window.find(10, at), || (window.len() as i64).into());
             let mut bytes = self.prefix.copy_owned();
             bytes.extend(unsafe { nikaia_std::proven::cut(&window, (0) as usize, (end) as usize) }.iter().copied());
-            return (Lines { bytes: Bytes(bytes), dropped: origin - self.prefix.len() as i64, lines: self.lines + lines, line_start: self.line_start }).excerpt(origin + at);
+            let line = Bytes(bytes);
+            return (Lines { bytes: &unsafe { nikaia_std::proven::cut(&line, (0) as usize, (line.len() as i64) as usize) }, dropped: origin - self.prefix.len() as i64, lines: self.lines + lines, line_start: self.line_start }).excerpt(origin + at);
         }
-        (Lines { bytes: window.cut(nikaia_std::index::at(line..)), dropped: origin + line, lines: self.lines + lines, line_start: if line == 0 { self.line_start } else { origin + line } }).excerpt(origin + at)
+        (Lines { bytes: &nikaia_std::index::get(&window, nikaia_std::index::part_from(line..)), dropped: origin + line, lines: self.lines + lines, line_start: if line == 0 { self.line_start } else { origin + line } }).excerpt(origin + at)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn past_hole(&self, window: &Bytes, origin: i64, from: i64, gone: i64, at: i64) -> Option<Excerpt> {
-        let before = &window.cut(nikaia_std::index::at(0..from));
+    pub(crate) fn past_hole(&self, window: &[u8], origin: i64, from: i64, gone: i64, at: i64) -> Option<Excerpt> {
+        let before = &nikaia_std::index::get(&window, nikaia_std::index::part(0..from));
         let (hole_lines, after) = nikaia_std::index::or(self.hole, || (0, i64::MAX.into()));
         let dropped = origin + from + gone;
         let line_start = if after != i64::MAX { after } else {
-            match last_line(before) {
+            match last_newline(before) {
                 None => self.line_start,
-                Some(i) => origin + i,
+                Some(i) => origin + i + 1,
             }
         };
-        (Lines { bytes: window.cut(nikaia_std::index::at(from..)), dropped, lines: self.lines + line_ends(before) + hole_lines, line_start }).excerpt(dropped + (at - from))
+        (Lines { bytes: &nikaia_std::index::get(&window, nikaia_std::index::part_from(from..)), dropped, lines: self.lines + count_lines(before) + hole_lines, line_start }).excerpt(dropped + (at - from))
     }
 }
 
@@ -367,7 +362,7 @@ pub(crate) fn located<I: ParserInput + Ctx>(input: &mut I, e: ParseError) -> Par
     }), || StepDrops::new().into());
     let hole = drops.hole;
     let mut place = nikaia_std::index::or(drops.place, || Place::new().into());
-    core.excerpt = place.excerpt(&*nikaia_std::bytes::kept(input.whole_bytes()), input.cx().origin, hole, at);
+    core.excerpt = place.excerpt(input.whole_bytes(), input.cx().origin, hole, at);
     if core.excerpt.is_some() && !input.cx().positions.counts_lines() { core.excerpt.as_mut().unwrap().line = 0; }
     drops.place = Some(place);
     input.with_context(|cx| { (*cx).drops = Some(drops); });
@@ -440,14 +435,12 @@ pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::err
     Ok(())
 }
 
-pub(crate) fn placed(window: &[u8], hole: (i64, i64), of_lines: Option<(i64, i64)>, offsets: &[i64]) -> String {
-    let before = "one\ntwo\nthree ".as_bytes();
-    let lines = Lines { bytes: nikaia_std::bytes::Bytes::from(before), dropped: 100, lines: 7, line_start: 90 };
-    let mut place = Place::at(&lines, before.len() as i64, of_lines);
+pub(crate) fn placed(before: &[u8], window: &[u8], hole: (i64, i64), of_lines: Option<(i64, i64)>, offsets: &[i64]) -> String {
+    let mut place = Place::at(&Lines { bytes: &before, dropped: 100, lines: 7, line_start: 90 }, before.len() as i64, of_lines);
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     said.reserve_in(offsets.iter().size_hint().0, nikaia_std::block::place::Block); for at in offsets.iter() {
         let at = *at;
-        let shown = place.excerpt(&*nikaia_std::bytes::kept(&window), 114, hole, at);
+        let shown = place.excerpt(&window, 114, hole, at);
         said.push_in(match shown {
             None => nikaia_std::block::Text::from("none".to_string()),
             Some(ref e) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e.line, __nikaia_f1 = e.column, __nikaia_f2 = e.text] 42 + nikaia_std::block::room(__nikaia_f2), "{}:{} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2),
@@ -458,11 +451,12 @@ pub(crate) fn placed(window: &[u8], hole: (i64, i64), of_lines: Option<(i64, i64
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let none = (i64::MAX, 0);
-    let seen = placed(&"ab\ncd\nef".as_bytes(), none, None, &vec![1, 3, 7, 4]);
+    let before = "one\ntwo\nthree ".as_bytes();
+    let seen = placed(&before, &"ab\ncd\nef".as_bytes(), none, None, &vec![1, 3, 7, 4]);
     if !(seen == "10:8 three ab, 11:1 cd, 12:2 ef, 11:2 cd") { nikaia_std::abort::assertion_failed("assert(seen == \"10:8 three ab, 11:1 cd, 12:2 ef, 11:2 cd\"; message: seen)", Some(&(seen)), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
-    let seen = placed(&"ab\ncdef".as_bytes(), (5, 20), Some((0, i64::MAX)), &vec![4, 6]);
+    let seen = placed(&before, &"ab\ncdef".as_bytes(), (5, 20), Some((0, i64::MAX)), &vec![4, 6]);
     if !(seen == "11:2 cdef, 11:24 ef") { nikaia_std::abort::assertion_failed("assert(seen == \"11:2 cdef, 11:24 ef\"; message: seen)", Some(&(seen)), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
-    let seen = placed(&"ab\ncdef".as_bytes(), (5, 20), Some((3, 130)), &vec![6]);
+    let seen = placed(&before, &"ab\ncdef".as_bytes(), (5, 20), Some((3, 130)), &vec![6]);
     if !(seen == "14:11 ef") { nikaia_std::abort::assertion_failed("assert(seen == \"14:11 ef\"; message: seen)", Some(&(seen)), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ]) };
     Ok(())
 }
@@ -497,7 +491,7 @@ pub(crate) async fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::err
     input.advance(2);
     let mut failed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for at in 0..50 {
-        while input.rest().starts_with(' ') { input.advance(1); }
+        while input.rest().starts_with(' ') || input.rest().starts_with("\n") { input.advance(1); }
         let said = (match recover_with::<String, ParseInputOf<'_, ParseContext<i64>>, EmptyError, _>(&mut input, &Recovers::Backtracks, false, "list", async |i| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = {
             (*i).with_context(|cx| { (*cx).user_state += 1; });
             (match item::<EmptyError>(i, false).await { __nikaia_result => __nikaia_result? });

@@ -172,6 +172,17 @@ mod interner_trait_lowered {
 pub use interner_trait_lowered::*;
 
 #[allow(unsafe_code)]
+mod reader_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/reader.rs");
+}
+#[allow(unused_imports)]
+pub use reader_lowered::*;
+
+#[allow(unsafe_code)]
 mod recover_with_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -215,6 +226,17 @@ mod stream_lowered {
 #[allow(unused_imports)]
 pub use stream_lowered::*;
 
+#[allow(unsafe_code)]
+mod texts_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/texts.rs");
+}
+#[allow(unused_imports)]
+pub use texts_lowered::*;
+
 pub mod ascii {
     #[allow(unused_imports)]
     pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
@@ -255,6 +277,10 @@ pub mod interner_trait {
     #[allow(unused_imports)]
     pub use super::{Interner, InternerOf};
 }
+pub mod reader {
+    #[allow(unused_imports)]
+    pub use super::{count_lines, last_newline, Holes, NoDrops, Drops, Source, Skipped, Buf, Reading, Buffer, Shelved, fold_reader, text_block};
+}
 pub mod recover_with {
     #[allow(unused_imports)]
     pub use super::{Recovers, recover_with, forget_place};
@@ -271,6 +297,10 @@ pub mod stream {
     #[allow(unused_imports)]
     pub use super::{edge, edge_reach, edge_exact, edge_reach_exact, edge_quoted, touch, span_at, span_past, Pass, Fail, diagnosed_item, commit_item, slice_passes, see};
 }
+pub mod texts {
+    #[allow(unused_imports)]
+    pub use super::{Texts};
+}
 
 /// **The `test` blocks of this package and of its dependencies** (#2082), by
 /// name, as `nikaia test --std` runs them.
@@ -286,10 +316,12 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(input_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(reader_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(recover_with_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rt_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(texts_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
 
@@ -330,4 +362,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6ace4e45050ef7d45da5ae54101d319375d7591c043fb5c0e47f4fb6818a71df";
+pub const LOWERED_DIGEST: &str = "251592a1183f991ec399856258bf6f1a98b91b4b9dfc5436877dbda0e666acb2";

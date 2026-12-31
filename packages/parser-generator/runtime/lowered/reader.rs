@@ -3,27 +3,11 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn count_lines(b: &[u8]) -> i64 { b.find_all(nikaia_std::bytes::Few([b'\x0a']), 0, nikaia_std::bytes::Scan::ByBlock).count() as i64 }
+pub fn count_lines(b: &[u8]) -> i64 { b.find_all(nikaia_std::bytes::Few([b'\x0a']), 0, nikaia_std::bytes::Scan::ByBlock).count() as i64 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn last_newline(b: &[u8]) -> Option<i64> { b.find_all(nikaia_std::bytes::Few([b'\x0a']), 0, nikaia_std::bytes::Scan::ByBlock).last() }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn place_at(lines: &Lines<'_>, start: i64, hole: Option<(i64, i64)>) -> Place {
-    let bytes = lines.bytes;
-    if start < 0 || start > bytes.len() as i64 { panic("a window begins in what was read"); }
-    let before = &unsafe { nikaia_std::proven::cut(&bytes, (0) as usize, (start) as usize) };
-    let mut from: i64 = 0;
-    let mut line_start = lines.line_start;
-    let last = last_newline(before);
-    if last.is_some() {
-        from = last.unwrap().saturating_add(1).min(before.len() as i64);
-        line_start = lines.dropped.saturating_add(from);
-    }
-    Place { lines: lines.lines.saturating_add(count_lines(before)), line_start, prefix: before.iter().copied().skip(nikaia_std::count::of(from)).collect::<Vec<_>>(), hole, seen: (0, 0) }
-}
+pub fn last_newline(b: &[u8]) -> Option<i64> { b.find_all(nikaia_std::bytes::Few([b'\x0a']), 0, nikaia_std::bytes::Scan::ByBlock).last() }
 
 pub trait Holes {
     fn none() -> Self;
@@ -378,10 +362,10 @@ impl<H: Holes> Buf<H> {
         let (h, d) = self.hole.get();
         if start >= h {
             let after = self.after_hole(h, d);
-            return place_at(&lines_of(part(self.data.bytes(), h, self.filled), after), start.saturating_sub(h), None);
+            return Place::at(&lines_of(part(self.data.bytes(), h, self.filled), after), start.saturating_sub(h), None);
         }
         let hole = if h == i64::MAX { None } else { Some(self.hole.newlines()) };
-        place_at(&lines_of(self.seen(), (self.dropped, self.lines, self.line_start)), start, hole)
+        Place::at(&lines_of(self.seen(), (self.dropped, self.lines, self.line_start)), start, hole)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1071,7 +1055,7 @@ pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::E
 pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let text = "ab\ncd\nef".as_bytes();
     #[allow(unused_mut)] let mut shown = |start: i64| {
-        let place = place_at(&Lines { bytes: &text, dropped: 100, lines: 7, line_start: 90 }, start, Some((4, 9)));
+        let place = Place::at(&Lines { bytes: &text, dropped: 100, lines: 7, line_start: 90 }, start, Some((4, 9)));
         nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place.lines, __nikaia_f1 = place.line_start, __nikaia_f2 = Bytes(place.prefix).text_lossy()] 42 + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
     };
     let cases = nikaia_std::block::List::from_array_in([(shown(0), "7 90 "), (shown(2), "7 90 ab"), (shown(3), "8 103 "), (shown(5), "8 103 cd"), (shown(8), "9 106 ef")], nikaia_std::block::place::Block);
