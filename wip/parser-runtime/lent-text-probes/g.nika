@@ -1,0 +1,19 @@
+struct Got {
+	text: ref String,
+}
+
+fn run2[T](text: String, step: fn(text: String) -> T sync throws) -> T sync throws {
+	return step(text)
+}
+
+fn got(t: String) -> Got from t sync {
+	return Got { text: t }
+}
+
+fn words(text: String) -> Got from text sync throws {
+	return run2(text, fn(t) { got(t) })
+}
+
+fn main() throws {
+	println(words(" abc ").text)
+}

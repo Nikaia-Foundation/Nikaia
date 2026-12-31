@@ -1,0 +1,22 @@
+struct Box[C] {
+	c: C,
+	k: i64,
+}
+
+impl[C] Box[C] {
+	fn run[T](self, text: String, step: fn(text: String) -> T sync throws) -> T sync throws {
+		return step(text)
+	}
+}
+
+fn run2[T](text: String, step: fn(text: String) -> T sync throws) -> T sync throws {
+	return step(text)
+}
+
+fn words(text: String) -> String from text sync throws {
+	return run2(text, fn(t) { t.trim() })
+}
+
+fn main() throws {
+	println(words(" abc "))
+}

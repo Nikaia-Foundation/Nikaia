@@ -1,0 +1,72 @@
+struct Held {
+	text: String,
+	n: i64,
+}
+
+struct Shape {
+	k: i64,
+}
+
+struct Box[C, B] {
+	c: C,
+	b: B,
+	k: i64,
+}
+
+trait Holder {
+	fn text(self) -> String from self sync
+	fn at(mut self) -> i64 sync
+}
+
+impl Held {
+	fn new(text: String) -> Held from text sync {
+		return Held { text: text, n: 0 }
+	}
+}
+
+impl Holder for Held {
+	fn text(self) -> String from self sync {
+		return self.text
+	}
+
+	fn at(mut self) -> i64 sync {
+		self.n += 1
+		return self.n
+	}
+}
+
+impl[C, B: Holder] Box[C, B] {
+	fn new(keep c: C, keep b: B, shape: Shape) -> Box[C, B] sync {
+		return Box { c: c, b: b, k: shape.k }
+	}
+
+	fn over(keep c: C, keep b: B, shape: Shape) -> Box[C, B] sync {
+		return Box(c, b, shape)
+	}
+
+	fn step(mut self) -> i64 sync throws {
+		return self.b.at() + self.k
+	}
+
+	fn run[T](mut self, step: fn(text: String, n: i64) -> T sync throws) -> T sync throws {
+		let n = self.b.at()
+		return step(self.b.text(), n)
+	}
+}
+
+fn entry[C](text: String, keep c: C, shape: Shape) -> i64 sync throws {
+	let mut s = Box::over(c, Held(text), shape)
+	let first = s.step()
+	return first + s.run(fn(t, n) { t.bytes.len() + n })
+}
+
+fn words[C](text: String, keep c: C, shape: Shape) -> String from text sync throws {
+	let mut s = Box::over(c, Held(text), shape)
+	s.step()
+	return s.run(fn(t, n) { t.trim() })
+}
+
+fn main() throws {
+	println(entry(" abc ", 7, Shape { k: 3 }))
+	println(words(" abc ", 7, Shape { k: 3 }))
+}

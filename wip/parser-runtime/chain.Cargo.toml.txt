@@ -1,0 +1,8 @@
+[package]
+name = "mh"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+nikaia-std = { path = "../nikaia-std" }
+winnow-grammar-rt = { git = "https://github.com/keywan-ghadami/winnow-grammar", rev = "7529c64" }
+winnow = { version = "1.0.4", features=["simd"] }

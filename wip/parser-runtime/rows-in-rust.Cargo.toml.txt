@@ -1,0 +1,9 @@
+[package]
+name = "rh"
+version = "0.1.0"
+edition = "2021"
+[workspace]
+[dependencies]
+winnow-grammar-rt = { git = "https://github.com/keywan-ghadami/winnow-grammar", rev = "7529c64" }
+winnow = { version = "1.0.4", features=["simd"] }
+winnow-grammar = { git = "https://github.com/keywan-ghadami/winnow-grammar", rev = "7529c64" }
