@@ -40,6 +40,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 		"src/workflows.nika",
 		"src/pages.nika",
 		"src/search.nika",
+		"src/facts.nika",
 	] {
 		fs::write(f"tools/registry/{name}", tmp, fs::read_to_string(name, tool))
 	}

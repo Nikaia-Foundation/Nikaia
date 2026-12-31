@@ -37,6 +37,10 @@
 //   `pages` writes to `index/packages.toml`. `search WORD` alone fetches that
 //   list from the registry, `https://packages.nikaia-lang.org/index/packages.toml`,
 //   and `search WORD --from URL` from another address.
+// * `facts PACKAGE` builds the package in the directory PACKAGE and prints the
+//   facts a version's value is worked out from (`facts.nika`, D18): what its
+//   `pub` functions reach, how many of them can panic, the raw sinks its
+//   build allows and how many of its checks are not proved.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which
@@ -121,6 +125,11 @@ fn main() throws {
 		&& (args[3] == "--index" || args[3] == "--list" || args[3] == "--from") {
 		let list = searched(args[3], args[4].clone()) catch { refuse(f"{error}") }
 		found_in(args[2], list)
+		return
+	}
+	if command == "facts" && args.len() == 3 {
+		let lines = facts(args[2]) catch { refuse(f"{error}") }
+		print(lines)
 		return
 	}
 	usage()
@@ -228,6 +237,6 @@ fn publish_words(args: ref Vec[String]) -> (String, String, bool) throws {
 }
 
 fn usage() -> never throws {
-	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE] [--static] | workflows --index CHECKOUT | pages --index CHECKOUT --out DIR | search WORD [--index CHECKOUT | --list FILE | --from URL]")
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE] [--static] | workflows --index CHECKOUT | pages --index CHECKOUT --out DIR | search WORD [--index CHECKOUT | --list FILE | --from URL] | facts PACKAGE")
 	process::exit(2)
 }

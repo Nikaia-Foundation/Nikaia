@@ -21,6 +21,14 @@ panics = false
 touches = []
 signature = "(ref self, other: Semver) -> Ordering"
 
+[fn."allowed"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["trust: borrowed"]
+signature = "(trust: ref Vec[String]) -> Vec[String]"
+
 [fn."allowed_signers"]
 throws = ["Refused"]
 panics = false
@@ -72,6 +80,14 @@ locks = true
 panics = true
 views = ["args: borrowed"]
 signature = "(args: ref Vec[String]) -> (Asked, String)"
+
+[fn."checks_line"]
+sync = "inferred"
+throws = ["Refused"]
+panics = true
+touches = []
+views = ["bounds: borrowed"]
+signature = "(bounds: ref Vec[String]) -> String"
 
 [fn."clean_and_pushed"]
 throws = ["Refused", "io::IoError"]
@@ -130,6 +146,16 @@ reaches = ["stack"]
 provenance = "untrusted"
 views = ["manifest: borrowed", "place: borrowed", "index: borrowed"]
 signature = "(manifest: ref Manifest, keep place: ref Place, index: String) -> IndexFile"
+
+[fn."facts"]
+throws = ["?", "Refused", "io::IoError"]
+locks = true
+panics = true
+places = true
+reaches = ["stack"]
+provenance = "untrusted"
+views = ["dir: borrowed"]
+signature = "(dir: String) -> String"
 
 [fn."file_at"]
 throws = ["Refused", "io::IoError"]
@@ -1122,6 +1148,13 @@ touches = []
 views = ["name: borrowed", "key: borrowed", "example: borrowed"]
 signature = "(name: String, key: String, example: String) -> Refused"
 
+[fn."named"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["names: borrowed"]
+signature = "(names: ref Vec[String]) -> String"
+
 [fn."new_enough"]
 throws = ["?", "Refused", "io::IoError"]
 keeps = ["needed"]
@@ -1302,6 +1335,16 @@ panics = false
 touches = []
 signature = "() -> String"
 
+[fn."reaches_lines"]
+throws = ["Refused"]
+panics = true
+places = true
+reaches = ["stack"]
+touches = ["file('nikaia.contracts') read"]
+provenance = "untrusted"
+views = ["dir: borrowed"]
+signature = "(dir: String) -> String"
+
 [fn."read_at"]
 sync = "inferred"
 throws = ["Refused"]
@@ -1310,6 +1353,14 @@ reaches = ["stack"]
 touches = []
 views = ["place: borrowed", "text: borrowed"]
 signature = "(place: String, text: String) -> IndexFile"
+
+[fn."read_manifest"]
+throws = ["Refused"]
+reaches = ["stack"]
+touches = ["file('nikaia.toml') read"]
+provenance = "untrusted"
+views = ["dir: borrowed"]
+signature = "(dir: String) -> Manifest"
 
 [fn."refuse"]
 sync = "inferred"
@@ -1325,6 +1376,14 @@ panics = false
 provenance = "untrusted"
 views = ["dir: borrowed", "repository: borrowed"]
 signature = "(dir: String, repository: String) -> String"
+
+[fn."report"]
+throws = ["?", "Refused", "io::IoError"]
+locks = true
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "here: borrowed", "option: borrowed"]
+signature = "(dir: String, here: String, option: String) -> Vec[String]"
 
 [fn."repository_link"]
 sync = "inferred"
@@ -1604,6 +1663,13 @@ touches = []
 views = ["digits: borrowed"]
 signature = "(digits: String) -> String"
 
+[fn."toml::wire_name"]
+sync = "inferred"
+keeps = ["f"]
+panics = false
+touches = []
+signature = "(keep f: meta::Field) -> String?"
+
 [fn."toml::write"]
 pub = true
 sync = true
@@ -1615,6 +1681,7 @@ signature = "[T: Struct](value: T) -> String"
 
 [fn."toml::write_entry"]
 sync = true
+mixed = ["name"]
 panics = false
 places = true
 reaches = ["stack"]
@@ -1624,6 +1691,7 @@ signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
 
 [fn."toml::write_field"]
 sync = true
+mixed = ["name"]
 panics = false
 places = true
 reaches = ["stack"]
@@ -1673,6 +1741,13 @@ reaches = ["stack"]
 touches = []
 signature = "(input: ?) -> Reviewers"
 
+[fn."toml__Toml::read_known__Contracts"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
+touches = []
+signature = "(input: ?) -> Contracts"
+
 [fn."toml__Toml::read_known__Manifest"]
 sync = true
 throws = ["ParseError"]
@@ -1720,6 +1795,14 @@ touches = []
 views = ["text: borrowed"]
 signature = "(text: ref String) -> Reviewers"
 
+[fn."toml__read_known__Contracts"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: ref String) -> Contracts"
+
 [fn."toml__read_known__Manifest"]
 sync = true
 throws = ["ParseError"]
@@ -1727,6 +1810,13 @@ reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: ref String) -> Manifest"
+
+[fn."toml__wire_name"]
+sync = "inferred"
+keeps = ["f"]
+panics = false
+touches = []
+signature = "(keep f: meta::Field) -> String?"
 
 [fn."toml__write"]
 sync = true
@@ -1738,6 +1828,7 @@ signature = "[T: Struct](value: T) -> String"
 
 [fn."toml__write_entry"]
 sync = true
+mixed = ["name"]
 panics = false
 places = true
 reaches = ["stack"]
@@ -1747,6 +1838,7 @@ signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
 
 [fn."toml__write_field"]
 sync = true
+mixed = ["name"]
 panics = false
 places = true
 reaches = ["stack"]
@@ -1767,6 +1859,20 @@ sync = true
 panics = false
 touches = []
 signature = "[K](: K, key: K) -> String"
+
+[fn."touched"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["touch: borrowed"]
+signature = "(touch: String) -> String"
+
+[fn."unread"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["line: borrowed"]
+signature = "(line: String) -> Refused"
 
 [fn."usage"]
 sync = "inferred"
@@ -1996,6 +2102,20 @@ hashes = true
 
 [type."Asked"]
 fields = ["index: String", "base: String", "package: String", "author: String", "keys: String", "since: String?", "static: bool", "reviews: String?", "head: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."Contract"]
+fields = ["public: bool?", "panics: bool?", "touches: Vec[String]?"]
+field_attributes = ["public: toml::Name { value: \"pub\" }"]
+compares = true
+equates = true
+hashes = true
+
+[type."Contracts"]
+fields = ["functions: collections::BTreeMap[String, Contract]?"]
+field_attributes = ["functions: toml::Name { value: \"fn\" }"]
 compares = true
 equates = true
 hashes = true
@@ -2235,6 +2355,14 @@ fields = ["pub key: String"]
 compares = true
 equates = true
 hashes = true
+
+[type."toml::Name"]
+pub = true
+fields = ["pub value: String"]
+compares = true
+equates = true
+hashes = true
+attribute = "field"
 
 [type."toml::NotTables"]
 pub = true

@@ -5,10 +5,10 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
+toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
 
 [units."src/main.nika"]
-source = "65a327c29df30052dd31f507d3600636110ef82e6c99f112282f250e8a16b225"
+source = "36c53858037197712fc6aa02b66c3fcb84cbde71725673ffcbd233ec687c38aa"
 
 [[dependencies]]
 name = "ahash"

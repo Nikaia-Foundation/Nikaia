@@ -1,0 +1,205 @@
+// tools/registry/src/facts.nika
+//
+// **The facts a version's value is worked out from** (ADR-registry-1 D18,
+// #6338): what the package's `pub` functions reach, how many of them can
+// panic, which raw sinks its build allows, and how many of its checks are not
+// proved.
+//
+// Every fact is the compiler's: the package is built with `--locked`, and the
+// ledger `nikaia.contracts` and the reports `--bounds` and `--trust` say the
+// rest. Nothing is read from an entry of the index, and no value is worked
+// out here: how much each fact counts is not decided (§6 of the record).
+
+use std::collections
+use std::fs
+use std::process
+use std::text
+use toml
+
+/// What the facts read of the ledger `nikaia.contracts` (Part III 13.5): its
+/// functions.
+struct Contracts {
+	@toml::Name("fn") functions: collections::BTreeMap[String, Contract]?,
+}
+
+/// A function's entry. A missing `touches` means it reaches everything, and a
+/// missing `panics` that nobody could tell, which reads as `true`.
+struct Contract {
+	@toml::Name("pub") public: bool?,
+	panics: bool?,
+	touches: Vec[String]?,
+}
+
+/// **`facts PACKAGE`**: the facts of the package in `dir`, one in each line.
+fn facts(dir: String) -> String throws {
+	let here = (fs::canonical(dir, fs::Root::Anywhere) catch {
+		throw Refused { why: f"{dir}: {error}" }
+	}).display()
+	let manifest = read_manifest(dir)
+	let mut out = f"package: {manifest.package.name} {manifest.package.version}\n"
+	// The build comes first: the ledger read after it is the one of these
+	// sources, or the build fails.
+	let bounds = report(dir, here, "--bounds")
+	out.push_str(reaches_lines(dir))
+	out.push_str(f"allow: {named(allowed(report(dir, here, "--trust")))}\n")
+	out.push_str(checks_line(bounds))
+	return out
+}
+
+/// The manifest as `publish` reads it, whatever name the package has.
+fn read_manifest(dir: String) -> Manifest throws {
+	let text = fs::read_to_string("nikaia.toml", fs::Root::Dir(dir.clone())) catch {
+		throw Refused { why: f"{dir}/nikaia.toml: {error}" }
+	}
+	return toml::read_known[Manifest](text) catch {
+		throw Refused { why: f"{dir}/nikaia.toml: {error}" }
+	}
+}
+
+/// **The package built as `check` builds it**, with one of the compiler's
+/// reports: the lines of the report that are about the package's own files.
+/// A report names each file in a line `--- PATH` where it covers more than
+/// one, and a dependency's files are among them.
+fn report(dir: String, here: String, option: String) -> Vec[String] throws {
+	let ran = process::command(running(), ["build", "--locked", option.clone()])
+		.dir(dir.clone())
+		.env("NO_COLOR", "1")
+		.run()
+	if !ran.ok {
+		for line in f"{ran.stdout}{ran.stderr}".lines() {
+			eprintln(line)
+		}
+		throw Refused { why: f"`nikaia build --locked {option}` fails in {dir}" }
+	}
+	let mut lines: Vec[String] = []
+	let mut own = true
+	for line in ran.stdout.lines() {
+		let file = line.strip_prefix("--- ") ?? ""
+		if !file.is_empty() {
+			own = file.starts_with(f"{here}/")
+			continue
+		}
+		let other = line.strip_prefix("bounds in ") ?? ""
+		if !other.is_empty() {
+			own = other.starts_with(f"{here}/")
+		}
+		if own {
+			lines.push(line.clone())
+		}
+	}
+	return lines
+}
+
+/// **What the `pub` functions reach** (the ledger's `touches`), and how many
+/// of them there are, can panic, and reach everything since no `touches`
+/// describes them. A resource is named by its kind and the access, without
+/// the parameter that holds it: `file read` for `file(path) read`.
+fn reaches_lines(dir: String) -> String throws {
+	let text = fs::read_to_string("nikaia.contracts", fs::Root::Dir(dir.clone())) catch {
+		throw Refused { why: f"{dir}/nikaia.contracts: {error}" }
+	}
+	let ledger = toml::read_known[Contracts](text) catch {
+		throw Refused { why: f"{dir}/nikaia.contracts: {error}" }
+	}
+	let mut reached: Vec[String] = []
+	let mut public = 0
+	let mut panic = 0
+	let mut everything = 0
+	for (_, each) in ledger.functions ?? collections::BTreeMap() {
+		if !(each.public ?? false) {
+			continue
+		}
+		public += 1
+		if each.panics ?? true {
+			panic += 1
+		}
+		let touches = each.touches ?? {
+			everything += 1
+			continue
+		}
+		for touch in touches {
+			let kind = touched(touch)
+			if !reached.contains(kind) {
+				reached.push(kind)
+			}
+		}
+	}
+	reached.sort()
+	if everything > 0 {
+		reached.insert(0, "everything")
+	}
+	let what = if reached.is_empty() { "nothing" } else { reached.join(", ") }
+	return f"reaches: {what}\nfunctions: {public} pub, {panic} can panic, {everything} reach everything\n"
+}
+
+/// A touch without the parameter or the literal that names its resource.
+fn touched(touch: String) -> String {
+	let (resource, access) = touch.rsplit_once(" ") ?? return touch.clone()
+	let kind = resource.split("(").next() ?? resource
+	return f"{kind} {access}"
+}
+
+/// **The raw sinks the build allows** (ADR-raw-sinks-1 D4, D5), as the
+/// `--trust` report names them from the manifest's `[allow]`: a key, a path
+/// key with its source (`untrusted-paths-read=args`), a dependency's key with
+/// the package before it (`http:untrusted-paths-read`). The keys are the
+/// whole package's, so each file's part of the report names the same.
+fn allowed(trust: ref Vec[String]) -> Vec[String] throws {
+	let mut keys: Vec[String] = []
+	let mut inside = false
+	let mut seen = false
+	for line in trust {
+		if line.starts_with("raw sinks allowed data from outside unproved") {
+			inside = true
+			seen = true
+			continue
+		}
+		if !line.starts_with("    ") {
+			inside = false
+			continue
+		}
+		let key = line.trim()
+		if inside && !key.starts_with("none - ") && !keys.contains(key) {
+			keys.push(key.clone())
+		}
+	}
+	if !seen {
+		throw Refused { why: "`nikaia build --trust` names no raw sinks, allowed or not" }
+	}
+	keys.sort()
+	return keys
+}
+
+/// **How many checks are not proved**: the indexes into a list and the
+/// operations on whole numbers that the `--bounds` report counts for each
+/// file of the package, less the ones it proved.
+fn checks_line(bounds: ref Vec[String]) -> String throws {
+	let mut checks = 0
+	let mut proved = 0
+	for line in bounds {
+		let head = line.strip_prefix("bounds in ") ?? continue
+		let (counted, _) = head.rsplit_once(" - proven checks: ") ?? throw unread(line)
+		let (_, counts) = counted.rsplit_once(": ") ?? throw unread(line)
+		let (indexes, operations) = counts.split_once("; ") ?? throw unread(line)
+		for part in [indexes, operations] {
+			let words: Vec[String] = part.split(" ").collect()
+			if words.len() != 4 || (words.last() ?? "") != "proved" {
+				throw unread(line)
+			}
+			checks += text::parse_i64(words.first() ?? "") ?? throw unread(line)
+			proved += text::parse_i64(words.get(2) ?? "") ?? throw unread(line)
+		}
+	}
+	return f"checks: {checks - proved} not proved of {checks}\n"
+}
+
+fn unread(line: String) -> Refused {
+	return Refused {
+		why: f"`nikaia build --bounds` counts in a way this tool does not read: {line}"
+	}
+}
+
+/// Names in one line, or that there are none.
+fn named(names: ref Vec[String]) -> String {
+	return if names.is_empty() { "none" } else { names.join(", ") }
+}

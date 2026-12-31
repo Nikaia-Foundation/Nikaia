@@ -1,0 +1,20 @@
+facts sums:
+package: sums 0.1.0
+reaches: nothing
+functions: 2 pub, 1 can panic, 0 reach everything
+allow: none
+checks: 2 not proved of 2
+exit 0
+facts notes:
+package: notes 0.1.0
+reaches: everything, clock read, file read
+functions: 3 pub, 0 can panic, 1 reach everything
+allow: untrusted-paths-read
+checks: 0 not proved of 0
+exit 0
+facts sums:
+`nikaia build --locked --bounds` fails in sums
+exit 1
+facts none:
+none: no such file or directory: none
+exit 1

@@ -1,0 +1,136 @@
+// #6338: `tools/registry -- facts PACKAGE` builds a package and prints the
+// facts a version's value is worked out from (ADR-registry-1 D18): what its
+// `pub` functions reach, as the ledger's `touches` says, how many of them
+// there are and can panic, the raw sinks its `[allow]` lets through and how
+// many of its checks are not proved. A package that only computes reaches
+// nothing; one that reads a file its caller names needs an `[allow]` key, and
+// that function's entry has no `touches`, which means it reaches everything
+// (Part III 13.5). The facts are of the sources that were built: a source
+// changed after its ledger was written is refused, as `--locked` refuses it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the packages it uses.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tool/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in [
+		"src/main.nika",
+		"src/index.nika",
+		"src/publish.nika",
+		"src/check.nika",
+		"src/workflows.nika",
+		"src/pages.nika",
+		"src/search.nika",
+		"src/facts.nika",
+	] {
+		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// A library made in the scratch directory and built, so that it has its
+/// ledgers.
+fn package(
+	nikaia: String,
+	dir: String,
+	tmp: ref fs::Root,
+	name: String,
+	tables: String,
+	source: String,
+) throws {
+	fs::create_dir(f"{name}/src", tmp; recursive: true)
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n{tables}",
+	)
+	fs::write(f"{name}/src/main.nika", tmp, source)
+	let built = process::command(nikaia, ["build"]).dir(f"{dir}/{name}").run()
+	if !built.ok {
+		eprintln(built.stderr)
+		process::exit(2)
+	}
+}
+
+/// The facts of a package, and of what the tool says on standard error its
+/// own last line: the compiler's refusal stands above it.
+fn facts(nikaia: String, dir: String, name: String) throws {
+	println(f"facts {name}:")
+	let out = process::command(
+		nikaia,
+		["run", "--", "facts", f"{dir}/{name}"],
+	).dir(f"{dir}/tool").run()
+	print(out.stdout)
+	if !out.ok {
+		println((out.stderr.trim().lines().last() ?? "").replace(f"{dir}/", ""))
+	}
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	copy_tool(repo, tmp)
+	package(nikaia, dir, tmp, "sums", "", SUMS)
+	package(nikaia, dir, tmp, "notes", "\n[allow]\nuntrusted-paths-read = true\n", NOTES)
+	facts(nikaia, dir, "sums")
+	facts(nikaia, dir, "notes")
+	fs::write("sums/src/main.nika", tmp, SUMS + "\npub fn one() -> i64 {\n\treturn 1\n}\n")
+	facts(nikaia, dir, "sums")
+	facts(nikaia, dir, "none")
+}
+
+comptime SUMS: ref String = "/// The sum of a list, which stays at the largest number.
+pub fn total(xs: ref Vec[i64]) -> i64 {
+	let mut sum = 0
+	for x in xs {
+		sum = sum.saturating_add(x)
+	}
+	return sum
+}
+
+/// The third of a list: an index nothing proves, so it can panic.
+pub fn third(xs: ref Vec[i64]) -> i64 {
+	return xs[2]
+}
+
+fn hidden(xs: ref Vec[i64]) -> i64 {
+	return xs[0]
+}
+"
+
+comptime NOTES: ref String = "use std::fs
+use std::time
+
+/// A note's text: its caller names the file.
+pub fn note(name: String) -> String throws {
+	return fs::read_to_string(name, fs::Root::Anywhere)
+}
+
+/// The time since 1970.
+pub fn now() -> time::Duration {
+	return time::since_epoch()
+}
+
+/// The first note, a file the package names itself.
+pub fn first() -> String throws {
+	return fs::read_to_string(\"notes/first.txt\", fs::Root::Dir(\".\"))
+}
+"
