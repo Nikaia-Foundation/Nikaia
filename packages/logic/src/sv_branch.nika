@@ -158,8 +158,8 @@ struct SvSearch {
 	/// is `0`.
 	order: i64,
 	/// Whether the pairs of variables read as a function of two are replaced
-	/// by one variable each before the search (`sv_twin.nika`): `1` in the
-	/// branch `twins`.
+	/// by one variable each before the search (`sv_twin.nika`): `1` in every
+	/// branch (#6354).
 	twin: i64,
 }
 
@@ -197,7 +197,7 @@ fn sv_search_settings() -> SvSearch {
 		attempt_conflicts: SV_GATES_CONFLICTS,
 		walk_first: 0,
 		order: 0,
-		twin: 0,
+		twin: 1,
 	}
 }
 
@@ -385,8 +385,7 @@ struct SvBranches {
 }
 
 /// The table where nothing is given: the general branch's settings in every
-/// branch, the attempt in that of the gates and the rewriting of pairs in
-/// that of the twins.
+/// branch, and the attempt in that of the gates.
 fn sv_branches() -> SvBranches {
 	let mut out = SvBranches { names: sv_branch_names(), sets: [] }
 	for name in out.names {
@@ -394,10 +393,16 @@ fn sv_branches() -> SvBranches {
 		if name == "gates" {
 			set.attempt = 1
 		}
-		if name == "twins" {
-			set.twin = 1
-		}
 		out.sets.push(set)
+	}
+	return out
+}
+
+/// The table with the settings `set` in every branch.
+fn sv_branches_all(set: ref SvSearch) -> SvBranches {
+	let mut out = SvBranches { names: sv_branch_names(), sets: [] }
+	for _ in out.names {
+		out.sets.push(set.clone())
 	}
 	return out
 }
@@ -607,33 +612,34 @@ fn sv_gates_attempt(
 /// **Searches `cnf`** within `budget` conflicts as the branch of `choice` says,
 /// where the polynomials did not answer; `null` where the numbers do not fit.
 ///
-/// Where the settings say `twin`, the pairs read as a function of two are
-/// replaced first (`sv_twin.nika`), by the plan `choice` holds or, where no
-/// profile was taken, one made here. Not beside symmetry breaks or XOR
+/// The pairs read as a function of two are replaced first (`sv_twin.nika`)
+/// where `choice` says so: its profile was taken, and its breaks are those
+/// of the rewritten clauses. Where no profile was taken, the settings' `twin`
+/// decides and the plan is made here, but not beside symmetry breaks or XOR
 /// lines: those name the file's variables, which a model then sets by the
-/// pairs' atoms alone.
+/// pairs' atoms alone. What came of the reading is told where it was given
+/// a pair.
 fn sv_search(
 	cnf: ref SvDimacsFile,
 	set: ref SvSearch,
 	choice: ref SvChoice,
 	budget: i64,
 ) -> SvSearched? {
-	if set.twin <= 0 {
-		return sv_search_twins(cnf, set, choice, budget, sv_twin_none(), "")
+	if choice.rewritten {
+		return sv_search_twins(cnf, set, choice, budget, choice.twins, choice.twins.text())
 	}
-	let why = if choice.breaks.len() > 0 { "symmetry breaks" } else if cnf.inputs.xors.len() > 0 {
-		"XOR lines"
-	} else { "" }
-	if why != "" {
-		let told = f"; twins: off ({why} name the file's variables)"
+	if choice.asked {
+		// Pairs were listed and none read, or the file's branch has no `twin`.
+		let told = if choice.twins.tried && set.twin > 0 { choice.twins.text() } else { "" }
 		return sv_search_twins(cnf, set, choice, budget, sv_twin_none(), told)
 	}
-	if choice.twins.tried {
-		return sv_search_twins(cnf, set, choice, budget, choice.twins, choice.twins.text())
+	if set.twin <= 0 || choice.breaks.len() > 0 || cnf.inputs.xors.len() > 0 {
+		return sv_search_twins(cnf, set, choice, budget, sv_twin_none(), "")
 	}
 	let pairs = sv_twins(cnf.inputs.clauses, cnf.vars)
 	let own = sv_twin_plan(cnf.inputs.clauses, cnf.vars, pairs.list)
-	return sv_search_twins(cnf, set, choice, budget, own, own.text())
+	let told = if own.pairs + own.wider > 0 { own.text() } else { "" }
+	return sv_search_twins(cnf, set, choice, budget, own, told)
 }
 
 /// `sv_search` with the pairs of `twins` replaced, and `told` what came of

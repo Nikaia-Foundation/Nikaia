@@ -3736,7 +3736,7 @@ signature = "(ref mut self)"
 sync = "inferred"
 panics = true
 touches = []
-signature = "(ref mut self, table: u32)"
+signature = "(ref mut self, table: u32, forms: i64)"
 
 [fn."SvSat::undo_mixed"]
 sync = "inferred"
@@ -6056,9 +6056,21 @@ panics = true
 touches = []
 signature = "(ref self) -> Vec[Vec[u32]]"
 
+[fn."SvTwinPlan::left_clauses"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> SvClauses"
+
 [fn."SvTwinPlan::left_count"]
 sync = "inferred"
 panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."SvTwinPlan::read_vars"]
+sync = "inferred"
+panics = true
 touches = []
 signature = "(ref self) -> i64"
 
@@ -6068,18 +6080,24 @@ panics = false
 touches = []
 signature = "(ref self) -> String"
 
+[fn."SvTwinRun::place"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, i: i64, v: u32) -> i64"
+
 [fn."SvTwinRun::read"]
 sync = "inferred"
 panics = true
 places = true
 touches = []
-signature = "(ref mut self, i: i64, a: u32, b: u32) -> u32"
+signature = "(ref mut self, i: i64) -> u32"
 
 [fn."SvTwinRun::replace_groups"]
 sync = "inferred"
 panics = true
 touches = []
-signature = "(ref mut self, a: u32, b: u32, falses: u32, vars: i64)"
+signature = "(ref mut self, i: i64, falses: u32, vars: i64)"
 
 [fn."SvTwins::text"]
 sync = "inferred"
@@ -8608,6 +8626,13 @@ panics = false
 touches = []
 signature = "() -> SvBranches"
 
+[fn."sv_branches_all"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["set: borrowed"]
+signature = "(set: ref SvSearch) -> SvBranches"
+
 [fn."sv_bv_divide_cost"]
 sync = "inferred"
 panics = true
@@ -9001,15 +9026,15 @@ returns = "from cnf"
 keeps = ["cnf"]
 panics = true
 places = true
-views = ["cnf: borrowed", "forced: borrowed", "<result>: tethered"]
-signature = "(keep cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: String) -> SvChoice"
+views = ["cnf: borrowed", "forced: borrowed", "table: borrowed", "<result>: tethered"]
+signature = "(keep cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: String, table: ref SvBranches) -> SvChoice"
 
 [fn."sv_choose_branch"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["p: borrowed", "out: borrowed"]
-signature = "(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String"
+signature = "(p: ref SvProfile, gates: bool, after: bool, mut out: SvChoice) -> String"
 
 [fn."sv_choose_breaks"]
 sync = "inferred"
@@ -9017,7 +9042,15 @@ panics = true
 places = true
 touches = []
 views = ["cnf: borrowed", "p: borrowed"]
-signature = "(cnf: ref SvDimacsFile, p: ref SvProfile, twins: bool, mut text: String) -> Vec[SvBreak]"
+signature = "(cnf: ref SvDimacsFile, p: ref SvProfile, mut text: String) -> Vec[SvBreak]"
+
+[fn."sv_choose_engines"]
+sync = "inferred"
+keeps = ["cnf"]
+panics = true
+places = true
+views = ["cnf: borrowed", "p: borrowed", "forced: borrowed", "after: borrowed", "out: tethered"]
+signature = "(keep cnf: ref SvDimacsFile, p: ref SvProfile, sym: i64, alg: i64, gates: bool, forced: String, after: String, mut out: SvChoice, mut text: String)"
 
 [fn."sv_choose_miter"]
 sync = "inferred"
@@ -9027,13 +9060,22 @@ places = true
 views = ["cnf: borrowed", "p: borrowed", "<result>: tethered"]
 signature = "(cnf: ref SvDimacsFile, p: ref SvProfile, alg: i64, mut text: String) -> SvMiterRun"
 
+[fn."sv_choose_poly"]
+sync = "inferred"
+returns = "from cnf"
+keeps = ["cnf"]
+panics = true
+places = true
+views = ["cnf: borrowed", "p: borrowed", "after: borrowed", "<result>: tethered"]
+signature = "(keep cnf: ref SvDimacsFile, p: ref SvProfile, alg: i64, after: String, mut text: String) -> SvMiterRun"
+
 [fn."sv_choose_sym"]
 sync = "inferred"
 panics = true
 places = true
 touches = []
-views = ["cnf: borrowed", "p: borrowed", "forced: borrowed", "out: borrowed"]
-signature = "(cnf: ref SvDimacsFile, p: ref SvProfile, sym: i64, forced: String, mut out: SvChoice, mut text: String)"
+views = ["cnf: borrowed", "p: borrowed", "out: borrowed"]
+signature = "(cnf: ref SvDimacsFile, p: ref SvProfile, sym: i64, mut out: SvChoice, mut text: String)"
 
 [fn."sv_circuit"]
 pub = true
@@ -14010,10 +14052,9 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec
 
 [fn."sv_twin_function"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
-inferred = ["!(mask == 9 || mask == 6) || result == 9", "!(!(mask == 9 || mask == 6) && (mask == 1 || mask == 14)) || result == 1", "!(!(mask == 9 || mask == 6) && !(mask == 1 || mask == 14) && (mask == 7 || mask == 8)) || result == 7", "!(!(mask == 9 || mask == 6) && !(mask == 1 || mask == 14) && !(mask == 7 || mask == 8) && (mask == 2 || mask == 13)) || result == 2", "!(!(mask == 9 || mask == 6) && !(mask == 1 || mask == 14) && !(mask == 7 || mask == 8) && !(mask == 2 || mask == 13) && (mask == 4 || mask == 11)) || result == 4", "!(!(mask == 9 || mask == 6) && !(mask == 1 || mask == 14) && !(mask == 7 || mask == 8) && !(mask == 2 || mask == 13) && !(mask == 4 || mask == 11)) || result == 0"]
-signature = "(mask: u32) -> u32"
+signature = "(mask: u32, width: i64) -> u32"
 
 [fn."sv_twin_none"]
 pub = true
@@ -14028,8 +14069,8 @@ sync = true
 panics = true
 places = true
 touches = []
-views = ["clauses: borrowed", "pairs: borrowed"]
-signature = "(clauses: ref SvClauses, vars: i64, pairs: ref Vec[u32]) -> SvTwinPlan"
+views = ["clauses: borrowed", "classes: borrowed"]
+signature = "(clauses: ref SvClauses, vars: i64, classes: ref Vec[u32]) -> SvTwinPlan"
 
 [fn."sv_twin_test_plan"]
 sync = "inferred"
@@ -15227,7 +15268,7 @@ equates = true
 hashes = true
 
 [type."SvChoice"]
-fields = ["breaks: Vec[SvBreak]", "sought: bool", "miter: SvMiterRun", "branch: String", "twins: SvTwinPlan", "text: String"]
+fields = ["breaks: Vec[SvBreak]", "sought: bool", "miter: SvMiterRun", "branch: String", "twins: SvTwinPlan", "asked: bool", "rewritten: bool", "text: String"]
 compares = true
 equates = true
 hashes = true
@@ -16287,21 +16328,20 @@ hashes = true
 
 [type."SvTwinDef"]
 pub = true
-fields = ["a: u32", "b: u32", "atom: u32", "falses: u32"]
+fields = ["vars: Vec[u32]", "atom: u32", "falses: u32"]
 compares = true
 equates = true
 hashes = true
-copies = true
 
 [type."SvTwinPlan"]
 pub = true
-fields = ["tried: bool", "pairs: i64", "defs: Vec[SvTwinDef]", "clauses: SvClauses", "alive: Vec[bool]", "groups: Vec[u32]", "given: i64", "cut: bool"]
+fields = ["tried: bool", "pairs: i64", "wider: i64", "defs: Vec[SvTwinDef]", "clauses: SvClauses", "alive: Vec[bool]", "groups: Vec[u32]", "given: i64", "cut: bool"]
 compares = true
 equates = true
 hashes = true
 
 [type."SvTwinRun"]
-fields = ["plan: SvTwinPlan", "pair_of: Vec[u32]", "firsts: Vec[u32]", "occurs: Vec[Vec[u32]]", "stamp: Vec[u32]", "stamps: u32", "found: Vec[u32]", "work: i64"]
+fields = ["plan: SvTwinPlan", "list: Vec[u32]", "starts: Vec[i64]", "class_of: Vec[u32]", "occurs: Vec[Vec[u32]]", "stamp: Vec[u32]", "stamps: u32", "found: Vec[u32]", "work: i64"]
 compares = true
 equates = true
 hashes = true

@@ -2,7 +2,12 @@
 // function of two new ones holds, per clause of the formula, one clause for
 // each way its pairs can make it false. The two variables of a pair are then
 // always together, `sv_twin.nika` reads the function their clauses say, and
-// the branch `twins` replaces each pair by one variable before the search.
+// each pair is replaced by one variable before the search, in a file of any
+// branch (#6354); `twins` names the files nearly all of whose variables are
+// in read pairs. The profile is then taken again, of the rewritten clauses,
+// and the branch chosen from it: the pigeonhole below is one of symmetry
+// again, its breaks found in the rewritten clauses and logged after them.
+// Three or four variables always together are read as one function too.
 // The proof log defines that variable and derives each clause over it, so a
 // refutation is checked against the file as given: `unsat` is printed only
 // where the checker accepts the log, replayed beside the search and, with
@@ -67,18 +72,57 @@ fn pigeons(pigeons: i64, holes: i64) -> Vec[Vec[i64]] {
 // `lit` of `v`, where `v` is the function `kind` of the two: each a clause
 // false under one assignment that makes the literal false. `mixed` writes a
 // positive literal as an OR and a negative one as the negation of an XOR,
-// which is no function.
+// which is no function; `half` leaves each second variable as it is, the
+// first of its two numbers.
 fn forms(lit: i64, kind: String) -> Vec[Vec[i64]] {
 	let v = if lit > 0 { lit } else { -lit }
+	if kind == "majority" || kind == "parity" {
+		return wide_forms(lit, kind)
+	}
 	let a = 2 * v - 1
 	let b = 2 * v
+	if kind == "half" && v % 2 == 0 {
+		return if lit > 0 { [[a]] } else { [[-a]] }
+	}
+	if kind == "half" {
+		return if lit > 0 { [[a, b], [-a, -b]] } else { [[a, -b], [-a, b]] }
+	}
 	if kind == "xor" || (kind == "mixed" && lit < 0) {
 		return if lit > 0 { [[a, b], [-a, -b]] } else { [[a, -b], [-a, b]] }
 	}
 	return if lit > 0 { [[a, b]] } else { [[-a, b], [a, -b], [-a, -b]] }
 }
 
-// `base` with every variable replaced by the function `kind` of two.
+// The variables that stand for one in a file of `kind`.
+fn width(kind: String) -> i64 {
+	return if kind == "majority" { 3 } else if kind == "parity" { 4 } else { 2 }
+}
+
+// As `forms`, for the majority of three variables or the parity of four: a
+// clause for each assignment of them under which the literal is false.
+fn wide_forms(lit: i64, kind: String) -> Vec[Vec[i64]] {
+	let v = if lit > 0 { lit } else { -lit }
+	let n = width(kind)
+	let mut out: Vec[Vec[i64]] = []
+	for p in 0..<(1 << n) {
+		let mut ones = 0
+		let mut clause: Vec[i64] = []
+		for j in 0..<n {
+			let set = (p >> j) & 1
+			ones += set
+			let x = n * (v - 1) + j + 1
+			clause.push(if set == 1 { -x } else { x })
+		}
+		let value = if kind == "majority" { ones >= 2 } else { ones % 2 == 1 }
+		if value != (lit > 0) {
+			out.push(clause)
+		}
+	}
+	return out
+}
+
+// `base` with every variable replaced by the function `kind` of two, three
+// or four.
 fn replaced(base: Vec[Vec[i64]], vars: i64, kind: String) -> String {
 	let mut lines: Vec[String] = []
 	for clause in base {
@@ -102,7 +146,7 @@ fn replaced(base: Vec[Vec[i64]], vars: i64, kind: String) -> String {
 			lines.push(words.join(" ") + " 0")
 		}
 	}
-	return f"p cnf {2 * vars} {lines.len()}\n" + lines.join("\n") + "\n"
+	return f"p cnf {width(kind) * vars} {lines.len()}\n" + lines.join("\n") + "\n"
 }
 
 // The answer, and the stats line from the branch on.
@@ -134,4 +178,24 @@ fn main() throws {
 	let none = replaced(pigeons(4, 3), 12, "mixed")
 	show("pigeonhole, no function", none, "budget=100000")
 	show("pigeonhole, no function", none, "budget=100000,twin=1")
+	// Half the variables in pairs: those are replaced, in a file of another
+	// branch than `twins`, and the others stay.
+	let half = replaced(ordering(5, true), 25, "half")
+	show("ordering principle, half in pairs", half, "budget=100000")
+	show("ordering principle, half in pairs", half, "budget=100000,keep=0")
+	show("ordering principle, half in pairs", half, "budget=100000,twin=0")
+	show("an order, half in pairs", replaced(ordering(5, false), 25, "half"), "budget=100000")
+	// Every variable the majority of three, or the parity of four.
+	let most = replaced(pigeons(4, 3), 12, "majority")
+	show("pigeonhole, majority of three", most, "budget=100000")
+	show("pigeonhole, majority of three", most, "budget=100000,keep=0")
+	show("pigeons with a hole each, majority of three", replaced(pigeons(3, 3), 9, "majority"), "budget=100000")
+	let four = replaced(pigeons(3, 2), 6, "parity")
+	show("pigeonhole, parity of four", four, "budget=100000")
+	show("pigeonhole, parity of four", four, "budget=100000,keep=0")
+	show("pigeons with a hole each, parity of four", replaced(pigeons(2, 2), 4, "parity"), "budget=100000")
+	// An XOR of three the file names: 1 xor 2 is 3 or its negation, and
+	// stays the XOR the gathering reads.
+	let named = "p cnf 5 10\n1 2 3 0\n-1 -2 3 0\n1 -2 -3 0\n-1 2 -3 0\n3 4 5 0\n-3 -4 5 0\n3 -4 -5 0\n-3 4 -5 0\n4 5 0\n-4 5 0\n"
+	show("an XOR the file names", named, "budget=100000")
 }

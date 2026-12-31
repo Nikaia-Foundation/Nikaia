@@ -329,8 +329,9 @@ fn sv_xor_refused(settings: String, why: String) -> String {
 /// first, `2` the higher number); `twin`, whether the pairs of variables that
 /// are always together and whose clauses say one function of the two are
 /// replaced by one variable each before the search (`sv_twin.nika`, #6349: `1`
-/// in the branch of the twins; not beside symmetry breaks or XOR lines), the
-/// stats line then naming the pairs read and the clauses before and after.
+/// in every branch, #6354; not beside XOR lines), the profile then taken
+/// again of the rewritten clauses and the branch chosen from it, the
+/// stats line naming the pairs read and the clauses before and after.
 /// The stats line names, after the branch, its
 /// settings that differ from the general one's. A name that does not exist is
 /// refused with those that do.
@@ -397,7 +398,7 @@ fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 		SvDimacsParsed::Failed(why) => return f"malformed ({why})",
 	}
 	source = ""
-	let mut choice = sv_choose(cnf, sym, alg, choose && !simplify, forced)
+	let mut choice = sv_choose(cnf, sym, alg, choose && !simplify, forced, table)
 	if choice.text != "" {
 		choice.text += table.told(choice.branch)
 	}

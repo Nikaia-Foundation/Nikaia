@@ -382,9 +382,10 @@ impl SvChains {
 struct SvTwins {
 	pairs: i64,
 	vars: i64,
-	/// The pairs that are two variables alone, the lower one then the higher
-	/// one, for `sv_twin_plan`: three or more always together are counted in
-	/// `pairs` and not listed.
+	/// The classes of two to `SV_TWIN_WIDTH` variables always together, for
+	/// `sv_twin_plan`: each its size, then its variables from the lowest, the
+	/// classes in the order of their lowest variable. More than that always
+	/// together are counted in `pairs` and not listed.
 	list: Vec[u32],
 }
 
@@ -423,8 +424,9 @@ fn sv_twins(clauses: ref SvClauses, vars: i64) -> SvTwins {
 	}
 	keys.sort()
 	let mut out = SvTwins { pairs: 0, vars: 0, list: [] }
-	// The pairs alone, the lower variable above the higher one.
-	let mut alone: Vec[u64] = []
+	// The classes listed: the lowest variable above the place of the class
+	// in `keys`, and its size.
+	let mut alone: Vec[(u64, i64)] = []
 	let mut run: i64 = 1
 	let end = keys.len() + 1
 	for i in 1..<end {
@@ -440,17 +442,20 @@ fn sv_twins(clauses: ref SvClauses, vars: i64) -> SvTwins {
 			out.pairs += run * (run - 1) / 2
 			out.vars += run
 		}
-		if run == 2 {
-			let (_, lower) = keys[i - 2]
-			let (_, higher) = keys[i - 1]
-			alone.push((lower % 4294967296) * 4294967296 + higher % 4294967296)
+		if run >= 2 && run <= SV_TWIN_WIDTH {
+			// The keys of one class are in the order of their variables.
+			let (_, lowest) = keys[i - run]
+			alone.push(((lowest % 4294967296) * 4294967296 + (i - run) as u64, run))
 		}
 		run = 1
 	}
 	alone.sort()
-	for pair in alone {
-		out.list.push((pair / 4294967296) as u32)
-		out.list.push((pair % 4294967296) as u32)
+	for (place, size) in alone {
+		let first = (place % 4294967296) as i64
+		out.list.push(size as u32)
+		for (_, key) in keys[first..<first + size] {
+			out.list.push((key % 4294967296) as u32)
+		}
 	}
 	return out
 }
@@ -590,6 +595,6 @@ test "variables in the same clauses are twins, whatever their signs" {
 	}
 	let t = sv_twins(cnf.inputs.clauses, cnf.vars)
 	assert(t.pairs == 4 && t.vars == 5)
-	// The pair alone is listed, from 0; the three together are not.
-	assert(t.list.len() == 2 && t.list[0] == 0 && t.list[1] == 1)
+	// The pair is listed with its size, from 0, then the three together.
+	assert(t.list == [2, 0, 1, 3, 2, 3, 4])
 }

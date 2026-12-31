@@ -22,10 +22,20 @@
 //
 // * **Twins** (`sv_twin.nika`, #6349) where at least `SV_TWINS_SHARE` per
 //   cent of the variables lie in pairs that are always together and whose
-//   clauses say one function of the two: each pair is replaced by one
-//   variable before the search. Asked before the gates, and no symmetry is
-//   looked for in such a file: a break would name the variables the
-//   rewriting takes out of the clauses.
+//   clauses say one function of the two. Asked before the gates.
+//
+// **The rewriting and the profile again** (#6354): where pairs are read and
+// the file's branch has the setting `twin` (every one has, where none is
+// given), each read pair is replaced by one variable before the search, in a
+// file of any branch. The profile is then taken again, of the clauses the
+// rewriting leaves, and the branch is chosen from that: the symmetries are
+// looked for in those clauses, whose breaks are logged after the rewriting,
+// and the search runs with the settings of the branch found there. The
+// file's branch, the one its own profile names before any engine is asked,
+// decides only whether the rewriting runs. Two things are left as they were:
+// a file whose gates are a multiplier's miter is not rewritten, and the
+// polynomials are not asked about rewritten clauses, since their proof counts
+// the file's clauses by number.
 //
 // Three more branches are names so far, read from the profile and searched as
 // the general one (owner, 2026-12-31: the analysis of a file comes first, and
@@ -95,6 +105,11 @@ struct SvChoice {
 	/// they leave (`sv_twin.nika`); not tried where no profile was taken or
 	/// it lists no pair.
 	twins: SvTwinPlan,
+	/// Whether the profile was taken, so that the rewriting was decided here,
+	/// and whether it runs: the breaks and the branch are then those of the
+	/// clauses `twins` leaves.
+	asked: bool,
+	rewritten: bool,
 	/// The profile, the choice and the branch, for the stats line; empty where nothing was
 	/// left to choose.
 	text: String,
@@ -181,17 +196,10 @@ impl SvProfile {
 
 /// The search for symmetries the profile `p` asks for; what came of it goes
 /// to `text`.
-fn sv_choose_breaks(
-	cnf: ref SvDimacsFile,
-	p: ref SvProfile,
-	twins: bool,
-	mut text: String,
-) -> Vec[SvBreak] {
-	// A file of twins is rewritten, and breaks would name the variables that
-	// leaves in no clause.
-	let why = if cnf.inputs.xors.len() > 0 { "the file has XOR lines" } else if twins {
-		"the variables are pairs read as functions"
-	} else { p.why_no_symmetry() }
+fn sv_choose_breaks(cnf: ref SvDimacsFile, p: ref SvProfile, mut text: String) -> Vec[SvBreak] {
+	let why = if cnf.inputs.xors.len() > 0 { "the file has XOR lines" } else {
+		p.why_no_symmetry()
+	}
 	if why != "" {
 		text += f"symmetry off ({why})"
 		return []
@@ -241,7 +249,9 @@ fn sv_choose_miter(
 
 /// The branch that `out` gives a file of the profile `p`, noted in it, and the
 /// numbers that decided it. Where `gates`, that may be the branch of the gates.
-fn sv_choose_branch(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String {
+/// Where `after`, `p` is the profile of rewritten clauses, which the pairs
+/// of `out` no longer describe.
+fn sv_choose_branch(p: ref SvProfile, gates: bool, after: bool, mut out: SvChoice) -> String {
 	out.branch = "general"
 	if out.miter.answer != "" {
 		out.branch = "multiplier"
@@ -251,9 +261,9 @@ fn sv_choose_branch(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String 
 		out.branch = "symmetry"
 		return f"symmetry ({p.colours} colours of {p.occurring} literals, {out.breaks.len()} breaks)"
 	}
-	if out.twins.is_share(p.vars) {
+	if !after && out.twins.is_share(p.vars) {
 		out.branch = "twins"
-		return f"twins ({2 * out.twins.defs.len()} of {p.vars} variables in pairs read as a function of two, at least {SV_TWINS_SHARE} %)"
+		return f"twins ({out.twins.read_vars()} of {p.vars} variables in pairs and groups read as one function, at least {SV_TWINS_SHARE} %)"
 	}
 	let share = f"{p.in_gates} of {p.clauses} clauses in gates"
 	if p.is_of_gates() {
@@ -288,7 +298,6 @@ fn sv_choose_sym(
 	cnf: ref SvDimacsFile,
 	p: ref SvProfile,
 	sym: i64,
-	forced: String,
 	mut out: SvChoice,
 	mut text: String,
 ) {
@@ -299,9 +308,85 @@ fn sv_choose_sym(
 		}
 		return
 	}
-	let twins = out.twins.is_share(p.vars) && forced != "symmetry"
-	out.breaks = sv_choose_breaks(cnf, p, twins, text)
+	out.breaks = sv_choose_breaks(cnf, p, text)
 	out.sought = out.breaks.len() > 0
+}
+
+/// The polynomials' answer where `after` is empty, else why they are not
+/// asked: `cnf` is then what a rewriting left of the file.
+fn sv_choose_poly(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	alg: i64,
+	after: String,
+	mut text: String,
+) -> SvMiterRun {
+	if after != "" && alg != 0 {
+		text += "multiplier off (not asked of rewritten clauses), "
+		return sv_miter_none("")
+	}
+	return sv_choose_miter(cnf, p, alg, text)
+}
+
+/// The engines and the branch for `cnf` of the profile `p`, into `out`; what
+/// came of them goes to `text`. `after` is empty, or the name of the file's
+/// own branch where `cnf` is what the rewriting of `out.twins` left of it.
+fn sv_choose_engines(
+	cnf: ref SvDimacsFile,
+	p: ref SvProfile,
+	sym: i64,
+	alg: i64,
+	gates: bool,
+	forced: String,
+	after: String,
+	mut out: SvChoice,
+	mut text: String,
+) {
+	let mut refused = ""
+	if forced == "symmetry" {
+		// The symmetries first: the polynomials are asked only where none is found.
+		let mut found = ""
+		sv_choose_sym(cnf, p, sym, out, found)
+		if out.breaks.len() > 0 {
+			text += "multiplier off (branch symmetry forced), " + found
+		} else {
+			refused = "no symmetry gives a break"
+			out.miter = sv_choose_poly(cnf, p, alg, after, text)
+			if out.miter.answer != "" {
+				text += "symmetry off (answered)"
+			} else {
+				text += found
+			}
+		}
+	} else {
+		let own = forced == "" || forced == "multiplier"
+		if own || alg >= 0 {
+			out.miter = sv_choose_poly(cnf, p, alg, after, text)
+		} else {
+			text += f"multiplier off (branch {forced} forced), "
+		}
+		if out.miter.answer != "" {
+			text += "symmetry off (answered)"
+		} else if own || sym >= 0 {
+			sv_choose_sym(cnf, p, sym, out, text)
+		} else {
+			text += f"symmetry off (branch {forced} forced)"
+		}
+		if forced == "multiplier" && out.miter.answer == "" {
+			refused = "the polynomials do not answer"
+		}
+	}
+	let mut branch = sv_choose_branch(p, gates, after != "", out)
+	if after != "" {
+		branch += f" after twins (the file's was {after})"
+	}
+	if refused != "" {
+		branch += f"; branch {forced} refused: {refused}"
+	} else if forced != "" && forced != out.branch {
+		branch = f"{forced} (forced; the profile's is {branch})"
+		out.branch = forced.clone()
+	}
+	text += f"; branch: {branch}"
 }
 
 /// **What is done about `cnf` before the search.** `sym` is the work the
@@ -315,13 +400,26 @@ fn sv_choose_sym(
 /// multiplier's and the symmetries' branch are taken only where their engine
 /// finds its structure; else the refusal is noted and the profile's choice
 /// stands.
-fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: String) -> SvChoice {
+///
+/// `table` says for which branches the read pairs are rewritten (`twin`):
+/// the file's own, or the forced one, decides, and the engines and the
+/// branch are then asked of the rewritten clauses (#6354).
+fn sv_choose(
+	cnf: ref SvDimacsFile,
+	sym: i64,
+	alg: i64,
+	gates: bool,
+	forced: String,
+	table: ref SvBranches,
+) -> SvChoice {
 	let mut out = SvChoice {
 		breaks: [],
 		sought: sym > 0,
 		miter: sv_miter_none(""),
 		branch: "general",
 		twins: sv_twin_none(),
+		asked: false,
+		rewritten: false,
 		text: "",
 	}
 	let left = sym < 0 || alg < 0 || gates || forced != ""
@@ -332,53 +430,32 @@ fn sv_choose(cnf: ref SvDimacsFile, sym: i64, alg: i64, gates: bool, forced: Str
 		return out
 	}
 	let p = sv_profile(cnf.inputs.clauses, cnf.vars, SV_CHOICE_EDGES)
-	let mut text = f"; profile: {p.text()}; choice: "
+	let mut text = f"; profile: {p.text()}"
+	out.asked = true
 	// The pairs are read before the choice: a file of them is its own branch,
-	// asked before the gates, and no symmetry is looked for in it.
+	// asked before the gates.
 	if p.twins.list.len() > 0 && cnf.inputs.xors.len() == 0 {
 		out.twins = sv_twin_plan(cnf.inputs.clauses, cnf.vars, p.twins.list)
 	}
-	let mut refused = ""
-	if forced == "symmetry" {
-		// The symmetries first: the polynomials are asked only where none is found.
-		let mut found = ""
-		sv_choose_sym(cnf, p, sym, forced, out, found)
-		if out.breaks.len() > 0 {
-			text += "multiplier off (branch symmetry forced), " + found
-		} else {
-			refused = "no symmetry gives a break"
-			out.miter = sv_choose_miter(cnf, p, alg, text)
-			if out.miter.answer != "" {
-				text += "symmetry off (answered)"
-			} else {
-				text += found
-			}
+	// The file's own branch, by its profile alone.
+	let _ = sv_choose_branch(p, gates, false, out)
+	let was = out.branch.clone()
+	let own = if forced != "" { forced.clone() } else { was.clone() }
+	out.branch = "general"
+	let miter = alg != 0 && p.is_miter()
+	if out.twins.defs.len() > 0 && !miter && table.of(own).twin > 0 {
+		out.rewritten = true
+		let after = SvDimacsFile {
+			vars: cnf.vars + out.twins.defs.len(),
+			inputs: SvInputs { clauses: out.twins.left_clauses(), xors: [] },
 		}
+		let q = sv_profile(after.inputs.clauses, after.vars, SV_CHOICE_EDGES)
+		text += f"; after twins: {q.text()}; choice: "
+		sv_choose_engines(after, q, sym, alg, gates, forced, was, out, text)
 	} else {
-		let own = forced == "" || forced == "multiplier"
-		if own || alg >= 0 {
-			out.miter = sv_choose_miter(cnf, p, alg, text)
-		} else {
-			text += f"multiplier off (branch {forced} forced), "
-		}
-		if out.miter.answer != "" {
-			text += "symmetry off (answered)"
-		} else if own || sym >= 0 {
-			sv_choose_sym(cnf, p, sym, forced, out, text)
-		} else {
-			text += f"symmetry off (branch {forced} forced)"
-		}
-		if forced == "multiplier" && out.miter.answer == "" {
-			refused = "the polynomials do not answer"
-		}
+		text += "; choice: "
+		sv_choose_engines(cnf, p, sym, alg, gates, forced, "", out, text)
 	}
-	let mut branch = sv_choose_branch(p, gates, out)
-	if refused != "" {
-		branch += f"; branch {forced} refused: {refused}"
-	} else if forced != "" && forced != out.branch {
-		branch = f"{forced} (forced; the profile's is {branch})"
-		out.branch = forced.clone()
-	}
-	out.text = if left { text + f"; branch: {branch}" } else { "" }
+	out.text = if left { text } else { "" }
 	return out
 }

@@ -471,7 +471,9 @@ pub fn sv_sat_xor_bva(
 /// pairs of `twins` (`sv_twin_plan` over the query's clauses; #6349)
 /// replaced by their atoms first: the XORs are then gathered from the
 /// clauses that leaves, and `plan` is `sv_bva` over them
-/// (`SvTwinPlan.left`), its fresh atoms after the pairs'.
+/// (`SvTwinPlan.left`), its fresh atoms after the pairs'. Beside a
+/// rewriting, `breaks` are those of the clauses it leaves (#6354) and are
+/// logged after it: a witness is checked against the clauses alive.
 fn sv_sat_xor_broken(
 	query: ref SvQuery,
 	max_rows: i64,
@@ -496,11 +498,6 @@ fn sv_sat_xor_broken(
 		}
 		c += 1
 	}
-	for b in breaks {
-		let id = s.book.log.substitute(b.lits.clone(), b.witness.clone())
-		s.add_input(b.lits, id)
-		s.stats.breaks += 1
-	}
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []
 	let mut entries: Vec[u32] = []
@@ -516,6 +513,11 @@ fn sv_sat_xor_broken(
 				s.add_input(left[k], clause_entry[k])
 			}
 		}
+	}
+	for b in breaks {
+		let id = s.book.log.substitute(b.lits.clone(), b.witness.clone())
+		s.add_input(b.lits, id)
+		s.stats.breaks += 1
 	}
 	s.xor_inputs(inputs, clause_entry, gather, xors, entries)
 	if fresh > 0 {

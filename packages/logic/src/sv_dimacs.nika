@@ -254,7 +254,7 @@ pub fn sv_dimacs_line_set(
 	set.walk = walk
 	set.subsume = subsume
 	set.keep = keep
-	return sv_dimacs_file_line(cnf, budget, set, sv_choose(cnf, sym, 0, false, ""), stats)
+	return sv_dimacs_file_line(cnf, budget, set, sv_choose(cnf, sym, 0, false, "", sv_branches_all(set)), stats)
 }
 
 /// `sv_dimacs_line_set` on a file already read, so that its text need not be
