@@ -288,7 +288,12 @@ not get a version through before the owners have heard of it.
 commit of the index with the registry's own key, held only by that workflow.
 A client accepts an index commit only with that signature; it checks one key,
 not one per author. The authors' signatures stay in the index, for whoever
-wants to check them too.
+wants to check them too. The registry's public key, as one line of an
+`allowed_signers` file (2026-12-31):
+
+```
+registry@packages.nikaia-lang.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZHz6Ttoki6ugx2QoxjWjJV1emMFkRXP1IqA1F7mMcl
+```
 
 **The index may carry more than one signature of the registry** (owner,
 2026-12-31). It starts with one: Git's SSH signature of each merge, made with

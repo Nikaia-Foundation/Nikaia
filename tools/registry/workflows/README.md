@@ -71,7 +71,9 @@ newest commit was checked.
 
 The workflow signs every merge with the registry's own SSH key. Its public key:
 
-<!-- FILL IN: the registry's public key, as one line of an `allowed_signers` file -->
+```
+registry@packages.nikaia-lang.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZHz6Ttoki6ugx2QoxjWjJV1emMFkRXP1IqA1F7mMcl
+```
 
 With that line in a file `signers`, this checks the newest merge:
 
