@@ -13,7 +13,9 @@ too large for one run, build as much as fits and say what is left.
 * Run the issue's probe (`target/fast/nikaia run scripts/probe.nika -- SNIPPET`). If the
   defect is gone, or something the issue depends on is still open, stop and
   say so. A dependency counts as met once its `Fixes #N` commit is on `HEAD`.
-* The issues you need are in your prompt; you have no access to GitHub.
+* The issues you need are in your prompt. One that is missing you read with
+  `gh api repos/Nikaia-Foundation/Nikaia/issues/N --jq .body`; you have no
+  other access to GitHub.
 * A cause the issue only suspects is a guess. Settle it with a check first.
 * Find code with `target/fast/nikaia run scripts/where.nika -- NAME` (or
   `-- --outline FILE`), a language form with
