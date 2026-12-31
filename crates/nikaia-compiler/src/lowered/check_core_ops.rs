@@ -1687,13 +1687,14 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || Ty::Unknown);
+                if a_whole_view(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) { ty = ty.as_a_view(); }
                 if state.facts.lambda_params_by_use.contains_key(&id) {
                     let mut by_use: Vec<Ty> = nikaia_std::index::or(match state.facts.lambda_params_by_use.get(&id) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into());
                     if at < by_use.len() as i64 {
-                        { let __nikaia_stored = ty.clone(); unsafe { nikaia_std::proven::write(&mut by_use, (at) as usize, __nikaia_stored) }; }
+                        { let __nikaia_stored = if lent_mut(unsafe { nikaia_std::proven::read(&by_use, (at) as usize) }).is_none() { ty.clone() } else { Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(ty.clone()), slice: false, mutable: true } }; unsafe { nikaia_std::proven::write(&mut by_use, (at) as usize, __nikaia_stored) }; }
                         state.facts.lambda_params_by_use.insert(id, by_use);
                     }
                 }
