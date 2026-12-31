@@ -29,8 +29,8 @@ struct OwnerCase {
 /// A line `given a` makes `a` a parameter that is a view, and `given a own` one
 /// with a value of its own. A line `type Pair a:Text b:Text` declares a type
 /// with its fields; `own` there says that it has something that ends, `cleans`
-/// that it cleans up after itself, and `is_Some/0:Text` is a variant with a
-/// field, named as its test. A line `typed p:Pair` says the type of a place.
+/// that it cleans up after itself, and `Some/0:Text` is a variant with a
+/// field. Its name is also its test. A line `typed p:Pair` says the type of a place.
 fn owner_case(text: String) -> OwnerCase sync throws {
 	let mut kept: Vec[String] = []
 	let mut root = -1
@@ -116,8 +116,8 @@ fn owner_case(text: String) -> OwnerCase sync throws {
 		}
 	}
 	let mut lines: collections::BTreeMap[i64, OwnerLine] = collections::BTreeMap()
-	let tests = ["is_A", "is_B", "is_C", "is_Full", "is_Some", "is_Two", "is_Opt::Two",
-		"is_Opt::Full", "is_Opt::Some", "is_Some::A", "is_Some::B", "is_Some::C"]
+	let tests = ["A", "B", "C", "Full", "Some", "Two", "Opt::Two",
+		"Opt::Full", "Opt::Some", "Some::A", "Some::B", "Some::C"]
 	for name in ["+", "==", "<", "is", "say", "len", "fail"].iter().chain(tests.iter()) {
 		lines.insert(body.texts.number(name), OwnerLine { changes: [], borrows: [], keeps: [] })
 	}
@@ -162,7 +162,7 @@ fn owner_types(mut texts: ref RowsTexts, declared: ref Vec[Vec[String]]) -> Owne
 					} else {
 						one.variants.push(OwnerVariant {
 							callee: texts.number(variant),
-							name: texts.number(variant.trim_start_matches("is_")),
+							name: texts.number(variant),
 							fields: found,
 						})
 					}
@@ -309,7 +309,7 @@ fn owner_others(line: String) -> Vec[String] {
 				}
 			}
 			"own" => others = ["", "own=yes", "own=no"]
-			"on" | "out" | "looks" | "set" | "read" => {
+			"on" | "out" | "looks" | "set" | "read" | "drop" => {
 				let items: Vec[String] = value.split(",").map(fn(item) { item.clone() }).collect()
 				for gone in items {
 					let left: Vec[String] = items.iter().filter(fn(item) { item != gone }).cloned().collect()
@@ -368,8 +368,8 @@ fn owner_match(kind: String, second: String) -> String {
 		block p=3
 		--
 		type Text own
-		type Some own is_Some::A/0:Text is_Some::B/0:Text is_Some::C/0:Text is_Some::D/0:Text
-		type Opt own is_Opt::Full/0:Some is_Opt::None/
+		type Some own Some::A/0:Text Some::B/0:Text Some::C/0:Text Some::D/0:Text
+		type Opt own Opt::Full/0:Some Opt::None/
 		typed p:Opt
 	"
 }
@@ -377,10 +377,10 @@ fn owner_match(kind: String, second: String) -> String {
 fn owner_alternative(name: String, sets: String) -> String {
 	return f"
 		use x=p how=lo looks=p
-		call fn=is_Opt::Full p=1 own=no
+		call fn=Opt::Full p=1 own=no
 		use x=p how=lo looks=p
 		use/field t=0 p=1 how=lo looks=p
-		call fn=is_Some::{name} p=1 own=no
+		call fn=Some::{name} p=1 own=no
 		use x=p
 		use/field t=0 p=1
 		use/field t=0 p=1 how=mo own=yes
@@ -825,7 +825,7 @@ test "owner check: a pattern with a guard" {
 		make t=Opt::Some p=1
 		set x=p p=1
 		use x=p how=lo looks=p
-		call fn=is_Opt::Some p=1 own=no
+		call fn=Opt::Some p=1 own=no
 		use x=p
 		use/field t=0 p=1 how=mo own=yes
 		set/pattern x=v p=1
@@ -846,7 +846,7 @@ test "owner check: a pattern with a guard" {
 		block p=3
 		--
 		type Text own
-		type Opt own is_Opt::Some/0:Text is_Opt::None/
+		type Opt own Opt::Some/0:Text Opt::None/
 		typed p:Opt
 	"
 	let ran = owner_runs(body)
@@ -1196,7 +1196,7 @@ test "owner check: a task given up on the way out" {
 		start fn=say p=1 looks=a
 		set x=t p=1
 		make/text t=no
-		call fn=fail p=1 fails=yes out=t,a own=no
+		call fn=fail p=1 fails=yes drop=3 out=t,a own=no
 		use x=t how=mo looks=a
 		wait p=1
 		use x=a how=mo
@@ -1205,16 +1205,20 @@ test "owner check: a task given up on the way out" {
 		--
 	"
 	let ran = owner_runs(body)
-	assert(ran == "fails with no; ended t a")
+	assert(ran == "fails with no; said hi; ended t a")
 	let altered = owner_altered(body, "", [])
 	assert(altered == "")
 	let others = owner_refuses(body, [
-		(6, "call fn=fail p=1 fails=yes out=a,t own=no", "row 6: a task that nobody waited for borrows `a`"),
-		(6, "call fn=fail p=1 fails=yes out=a own=no", "row 6: a task that nobody waited for borrows `a`"),
-		(6, "call fn=fail p=1 fails=yes own=no", "row 6: the value of `a` is left and never ends"),
-		(6, "call fn=fail p=1 fails=yes out=t own=no", "row 6: the value of `a` is left and never ends"),
-		(6, "call fn=fail p=1 fails=yes out=t,a own=no on=t", "row 6: a task that nobody waited for borrows `a`"),
-		(6, "call fn=fail p=1 fails=yes out=t,t,a own=no", "row 6: `t` ends here, and has nothing to end on every way"),
+		(6, "call fn=fail p=1 fails=yes out=t,a own=no", "row 6: a task that nobody waited for borrows `a`"),
+		(6, "call fn=fail p=1 fails=yes drop=2 out=t,a own=no", "row 6: its cell `waits` says less than the row does"),
+		(6, "call fn=fail p=1 fails=yes last=3 out=t,a own=no", "row 6: its cell `waits` says less than the row does"),
+		(8, "wait p=1 drop=3", "row 8: its cell `waits` says less than the row does"),
+		(6, "call fn=fail p=1 fails=yes drop=3 out=a,t own=no", "row 6: the view in `t` looks into what row 6 changed"),
+		(6, "call fn=fail p=1 fails=yes drop=3 out=a own=no", "row 6: the value of `t` is left and never ends"),
+		(6, "call fn=fail p=1 fails=yes drop=3 own=no", "row 6: the value of `a` is left and never ends"),
+		(6, "call fn=fail p=1 fails=yes drop=3 out=t own=no", "row 6: the value of `a` is left and never ends"),
+		(6, "call fn=fail p=1 fails=yes drop=3 out=t,a own=no on=t", "row 6: a task that nobody waited for borrows `a`"),
+		(6, "call fn=fail p=1 fails=yes drop=3 out=t,t,a own=no", "row 6: `t` ends here, and has nothing to end on every way"),
 	])
 	assert(others == "")
 }
@@ -1306,7 +1310,7 @@ test "owner check: the parts an arm leaves of a variant" {
 		make t=Opt::Two p=2
 		set x=p p=1
 		use x=p how=lo looks=p
-		call fn=is_Opt::Two p=1 own=no
+		call fn=Opt::Two p=1 own=no
 		use x=p
 		use/field t=0 p=1 how=mo own=yes
 		set/pattern x=v p=1
@@ -1324,7 +1328,7 @@ test "owner check: the parts an arm leaves of a variant" {
 		block p=3
 		--
 		type Text own
-		type Opt own is_Opt::Two/0:Text,1:Text is_Opt::Pair/0:Text,1:Text is_Opt::None/
+		type Opt own Opt::Two/0:Text,1:Text Opt::Pair/0:Text,1:Text Opt::None/
 		typed p:Opt
 	"
 	let ran = owner_runs(body)

@@ -173,7 +173,7 @@ impl EmitState {
         params.reserve(contract.fails_with.iter().size_hint().0); for member in contract.fails_with.iter() {
             if !throws_given(member) {
                 let entered = self.name_of_error(world, member) != 2 || member == "io::IoError" || member == "io::LineTooLong" || member == "process::Exit" || member == "task::TimedOut";
-                if !entered || member == "?" || member.contains('$') || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return vec![]; }
+                if !entered || member == "?" || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return vec![]; }
                 continue;
             }
             let inner: String = nikaia_std::block::Text::from(nikaia_std::index::or(member.strip_prefix("from("), || "").to_string());
@@ -197,6 +197,14 @@ impl EmitState {
         params
     }
     pub(crate) fn passes_in(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, name: &str) -> bool { function != "" && nikaia_std::list::contains(&self.passing_params(world, function), &name) }
+    pub(crate) fn code_parameter_read(&self, node: &Expr, name: String) -> String {
+        let names = match self.facts.code_alias_chains.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return name };
+        let origin: String = nikaia_std::index::or(match names.first().map(|__nikaia_it| __nikaia_it.origin.as_str()) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || "".into());
+        if origin == "" { name } else { origin }
+    }
     pub(crate) fn handed_error(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, key: &str, node: i64, args: &[Expr]) -> String {
         if self.passing_params(world, key).is_empty() { return String::from(""); }
         let set: Vec<String> = match match self.facts.handed_sets.get(&node) {
@@ -220,9 +228,10 @@ impl EmitState {
                 }, || place.into());
                 if !self.passes_in(world, function, &param) { return String::from(BOXED); }
                 handed_on += 1;
-            } else if member == "?" || member.contains('$') || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return String::from(BOXED); } else if !nikaia_std::list::contains(&of_function, &member) { joined = false; }
+            } else if member == "?" || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return String::from(BOXED); } else if !nikaia_std::list::contains(&of_function, &member) { joined = false; }
         } ::core::mem::drop(of_function);
         if handed_on > 0 { return if joined { String::from(HELD) } else { String::from(BOXED) }; }
+        if set.len() > 1 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match set.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |member| { member.contains('$') }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return String::from(BOXED); }
         for arg in args.iter() {
             match arg {
                 Expr::Variable(named, _) => {

@@ -1,0 +1,1520 @@
+// packages/parser-generator/runtime/reader.nika
+//
+// **What a parse over a reader reads into** (#6292, step 3e of #3931):
+// winnow-grammar's `winnow-grammar-rt/src/rt/reader.rs`.
+//
+// A reader is read in blocks into one buffer that is used again: what no step
+// needs any more goes from its front, and the lines in it are counted, so that
+// an error can say where it is when its input is gone.
+//
+// An `until(t; keep: n)` drops the rest of a long field as it arrives. What went
+// is the buffer's hole: from one index on, the bytes lie so many further on in
+// the stream. No hole is `(i64::MAX, 0)`; a line end that is not there is at
+// `i64::MAX`.
+use std::bytes
+use std::io
+use std::mem
+
+/// How many line ends `b` holds. Every byte a stream drops passes through here
+/// once.
+pub fn count_lines(b: Bytes) -> i64 sync {
+	return b.find_all(bytes::ByteSet(['\n'])).count()
+}
+
+/// Where the last line end of `b` lies.
+pub fn last_newline(b: Bytes) -> i64? sync {
+	return b.find_all(bytes::ByteSet(['\n'])).last()
+}
+
+/// **Where a buffer keeps what an `until(t; keep: n)` dropped**: `NoDrops` for a
+/// grammar that drops nothing, which costs nothing, and `Drops` for one that
+/// may. The generated code picks it.
+pub trait Holes {
+	/// Without a hole.
+	fn none() -> Self sync
+	/// Whether the buffer drops.
+	fn skips() -> bool sync
+	/// The hole: its index and its length.
+	fn get(self) -> (i64, i64) sync
+	/// Sets the hole.
+	fn set(mut self, hole: (i64, i64)) sync
+	/// The line ends the hole holds, and the stream's offset after the last of
+	/// them: an `until` that ends at another byte drops lines too.
+	fn newlines(self) -> (i64, i64) sync
+	/// Sets what `newlines` says.
+	fn set_newlines(mut self, newlines: (i64, i64)) sync
+}
+
+/// The holes of a grammar that drops nothing.
+pub struct NoDrops {}
+
+impl Holes for NoDrops {
+	@inline(always)
+	fn none() -> Self {
+		return NoDrops {}
+	}
+
+	@inline(always)
+	fn skips() -> bool sync {
+		return false
+	}
+
+	@inline(always)
+	fn get(self) -> (i64, i64) {
+		return (i64::MAX, 0)
+	}
+
+	@inline(always)
+	fn set(mut self, _hole: (i64, i64)) {}
+
+	@inline(always)
+	fn newlines(self) -> (i64, i64) {
+		return (0, i64::MAX)
+	}
+
+	@inline(always)
+	fn set_newlines(mut self, _newlines: (i64, i64)) {}
+}
+
+/// The holes of a grammar with an `until(t; keep: n)`.
+pub struct Drops {
+	hole: (i64, i64),
+	newlines: (i64, i64),
+}
+
+impl Holes for Drops {
+	@inline(always)
+	fn none() -> Self {
+		return Drops { hole: (i64::MAX, 0), newlines: (0, i64::MAX) }
+	}
+
+	@inline(always)
+	fn skips() -> bool sync {
+		return true
+	}
+
+	@inline(always)
+	fn get(self) -> (i64, i64) {
+		return self.hole
+	}
+
+	@inline(always)
+	fn set(mut self, hole: (i64, i64)) {
+		self.hole = hole
+	}
+
+	@inline(always)
+	fn newlines(self) -> (i64, i64) {
+		return self.newlines
+	}
+
+	@inline(always)
+	fn set_newlines(mut self, newlines: (i64, i64)) {
+		self.newlines = newlines
+	}
+}
+
+/// The bytes of `data` from `start` to `end`. The positions of a buffer lie in
+/// it; one that does not is a mistake of the stream.
+@inline
+fn part(data: Array[u8], start: i64, end: i64) -> Array[u8] from data sync {
+	if start < 0 || start > end || end > data.len() {
+		panic("a position lies in what the buffer holds")
+	}
+	return data[start..<end]
+}
+
+/// `b`, which begins at `at.0` of the stream, after `at.1` lines, on a line that
+/// began at `at.2`.
+fn lines_of(b: Bytes, at: (i64, i64, i64)) -> Lines from b sync {
+	return Lines { bytes: b, dropped: at.0, lines: at.1, line_start: at.2 }
+}
+
+/// The byte at `at`; `null` past the end.
+@inline
+fn byte_at(b: Bytes, at: i64) -> u8? sync {
+	if at < 0 || at >= b.len() {
+		return null
+	}
+	return b[at]
+}
+
+/// Where the first byte of `b` lies that is not UTF-8; `null` where it is text.
+fn bad_byte(b: Bytes) -> i64? sync {
+	let _ = b.text() catch {
+		io::IoError::NotText(bad) => return bad.offset,
+		else => return 0,
+	}
+	return null
+}
+
+/// **What a parse reads from.**
+pub trait Source {
+	/// Reads into `into`, as much as is there, and says how much; 0 is the end.
+	fn read(mut self, mut into: Array[u8]) -> i64 sync throws
+}
+
+impl Source for io::Stream {
+	@inline
+	fn read(mut self, mut into: Array[u8]) -> i64 throws {
+		return self.read(into)
+	}
+}
+
+/// **The most of a line a stream keeps for an error's excerpt** before the first
+/// byte it still needs. A line that began further back is dropped up to there
+/// like any other byte, and its excerpt starts where the bytes still kept do:
+/// keeping all of it moved and held it at every read for the few bytes an
+/// excerpt shows.
+comptime LINE_KEPT: i64 = 256
+
+/// The room a read is handed at first: none below a page.
+comptime FIRST_ROOM: i64 = 4096
+
+/// How many times what has been read the room grows to. Sixteen, not two: a
+/// reader that fills each room reaches a block of 1 MiB in three reads, not in
+/// nine, and a parse of `m` bytes still zeroes at most `16 m` past the first
+/// room.
+comptime ROOM_GROWTH: i64 = 16
+
+/// **How much room to zero for a read of `n` bytes** into a buffer that holds
+/// `filled` bytes, after `read` bytes of the stream: all of `n` once the input
+/// has turned out as long as that, else up to a buffer of `ROOM_GROWTH` times
+/// what has been read. The bound is on the buffer, so it grows to 4 KiB, 64 KiB
+/// and 1 MiB. A reader is handed zeroed bytes only; grown like this, a short
+/// input does not zero a whole block.
+@inline
+fn room_wanted(n: i64, filled: i64, read: i64) -> i64 sync {
+	return n.min(read.saturating_mul(ROOM_GROWTH).max(FIRST_ROOM).saturating_sub(filled))
+}
+
+/// What a read gave.
+enum Got {
+	/// So many bytes; 0 is the end.
+	Read(i64),
+	/// Nothing: it failed, and why.
+	Failed(String),
+}
+
+/// A read that failed, and why.
+struct ReadFailed {
+	why: String,
+}
+
+impl Error for ReadFailed {
+	fn message(self) -> String sync {
+		return self.why.clone()
+	}
+}
+
+/// One read into `data[from_at..<end]`, whose failure is a value: `data` is taken
+/// out of its buffer while it is read into, and goes back whatever comes.
+fn read_into[R: Source](mut reader: R, mut data: Vec[u8], from_at: i64, end: i64) -> Got sync {
+	if from_at < 0 || from_at > end || end > data.len() {
+		panic("what has been read lies in the buffer")
+	}
+	let got = reader.read(data[from_at..<end]) catch {
+		return Got::Failed(f"{error}")
+	}
+	return Got::Read(got)
+}
+
+/// Where a buffer's `drop_through` stopped.
+pub enum Skipped {
+	/// At the terminator, which is kept.
+	Found,
+	/// At the end of the input.
+	End,
+	/// At a byte that is not UTF-8, at that offset of the stream.
+	Invalid(i64, u8),
+}
+
+/// **A buffer that is used again in place**: what the stream no longer needs
+/// goes from the front, and what it reads is appended.
+pub struct Buf[H: Holes] {
+	/// What has been read, and zeroed room past it; a text grammar has the bytes
+	/// its next step may see checked as UTF-8 here.
+	data: mem::Checked,
+	/// How much of `data` has been read.
+	filled: i64,
+	/// What `data` has been given room for.
+	allotted: i64,
+	/// The stream's offset of the first byte.
+	dropped: i64,
+	/// The line ends before the first byte.
+	lines: i64,
+	/// Where the line the first byte is on began, in the stream.
+	line_start: i64,
+	/// Whether the last read returned less than it was asked.
+	short: bool,
+	/// How far `may_go` has searched for line ends.
+	scanned: i64,
+	/// The last line end before `scanned`.
+	newline: i64?,
+	/// What an `until(t; keep: n)` dropped.
+	hole: H,
+	/// What a step is handed beside its window: nothing.
+	none: NoShelf,
+}
+
+impl[H: Holes] Buf[H] {
+	/// An empty one.
+	pub fn new() -> Buf[H] sync {
+		return Buf {
+			data: mem::Checked([]),
+			filled: 0,
+			allotted: 0,
+			dropped: 0,
+			lines: 0,
+			line_start: 0,
+			short: false,
+			scanned: 0,
+			newline: null,
+			hole: H::none(),
+			none: NoShelf {},
+		}
+	}
+
+	/// What has been read and is still kept.
+	fn seen(self) -> Array[u8] from self sync {
+		return part(self.data.bytes(), 0, self.filled)
+	}
+
+	/// One read of up to `n` bytes, appended; 0 is the end.
+	///
+	/// After a read that returned less than it was asked, the next one does not
+	/// grow the buffer while it has room: it is most likely the one that finds
+	/// the end.
+	fn read_more[R: Source](mut self, mut reader: R, n: i64) -> i64 sync throws {
+		let asked = n.max(1)
+		let free = self.data.bytes().len().saturating_sub(self.filled)
+		if free < asked && !(self.short && free > 0) {
+			self.grow(asked)
+		}
+		let filled = self.filled
+		let end = filled.saturating_add(asked).min(self.data.bytes().len())
+		if filled < 0 || filled > end || end > self.data.bytes().len() {
+			panic("what has been read lies in the buffer")
+		}
+		// Taken out for the read, and put back before anything else is done.
+		let mut data = self.data.take_bytes()
+		let read = read_into(reader, data, filled, end)
+		self.data = mem::Checked(data)
+		let got = match read {
+			Got::Read(n) => n,
+			Got::Failed(why) => throw ReadFailed { why: why },
+		}
+		let room = end - filled
+		if got < 0 || got > room {
+			panic("a reader says how much of the room it filled")
+		}
+		self.short = got < room
+		self.filled = filled.saturating_add(got)
+		return got
+	}
+
+	/// Room for a read past what has been read, where there is none.
+	fn make_room(mut self, n: i64) sync {
+		if self.data.bytes().len() == self.filled {
+			self.grow(n.max(1))
+		}
+	}
+
+	/// Zeroed room past what has been read for a read of `n` bytes, as much of
+	/// it as `room_wanted` gives where there is less: at least double what there
+	/// was, so that the moves of a growing buffer stay within what it holds. What
+	/// the whole read may come to is allocated with the first of these, so that
+	/// the room grows in place.
+	// Out of line, so that `read_more` stays small enough for the stream's read.
+	@inline(never)
+	fn grow(mut self, n: i64) sync {
+		let want = room_wanted(n, self.filled, self.dropped.saturating_add(self.filled))
+		let len = self.data.bytes().len()
+		if len.saturating_sub(self.filled) >= want {
+			return
+		}
+		let need = self.filled.saturating_add(want).max(len.saturating_mul(2))
+		let mut data = self.data.take_bytes()
+		if need > self.allotted {
+			// Allocated, not zeroed.
+			let whole = self.filled.saturating_add(n).max(need)
+			let more = whole.saturating_sub(len)
+			if more > 0 {
+				data.reserve(more)
+			}
+			self.allotted = whole
+		}
+		data.resize(need, 0)
+		self.data = mem::Checked(data)
+	}
+
+	/// `ahead` was read past what has been read, by a read that was asked for
+	/// `asked` bytes: it is appended.
+	fn take_in(mut self, ahead: Bytes, asked: i64) sync {
+		let got = ahead.len()
+		if got > asked {
+			panic("a reader says how much of the room it filled")
+		}
+		let filled = self.filled
+		let end = filled.saturating_add(got)
+		let mut data = self.data.take_bytes()
+		if end > data.len() {
+			data.resize(end, 0)
+			self.allotted = self.allotted.max(end)
+		}
+		if filled < 0 || filled > data.len() || got > data.len() - filled {
+			panic("what has been read lies in the buffer")
+		}
+		data[filled..<filled + got] = ahead
+		self.data = mem::Checked(data)
+		self.short = got < asked
+		self.filled = end
+	}
+
+	/// How much of the first `k` bytes may go while the line the `k`-th is on
+	/// stays, for an error's excerpt: all of them, unless that line began within
+	/// `limit` bytes before. A longer line is cut, so the bound on memory holds
+	/// for one long line too.
+	fn may_go(mut self, k: i64, limit: i64) -> i64 sync {
+		let mut newline = self.newline?.clone()
+		if k >= self.scanned {
+			let last = last_newline(part(self.data.bytes(), self.scanned, k))
+			if last != null {
+				newline = self.scanned.saturating_add(last)
+			}
+			self.newline = newline
+			self.scanned = k
+		} else if newline == null || newline >= k {
+			newline = last_newline(part(self.data.bytes(), 0, k))
+		}
+		if newline != null {
+			let next = newline.saturating_add(1)
+			return if k.saturating_sub(next) <= limit { next } else { k }
+		}
+		if self.line_start == self.dropped && k <= limit {
+			return 0
+		}
+		return k
+	}
+
+	/// Drops the first `k` bytes, and counts the lines in them if `lines`. A
+	/// hole they reach goes with them, and the lines it holds.
+	fn drop_front(mut self, k: i64, lines: bool) sync {
+		let gone = part(self.data.bytes(), 0, k)
+		if lines {
+			self.lines = self.lines.saturating_add(count_lines(gone))
+		}
+		let (h, d) = self.hole.get()
+		let (hole_lines, after_hole_line) = self.hole.newlines()
+		let last = last_newline(gone)
+		if last != null && last >= h {
+			self.line_start = self.dropped
+				.saturating_add(last)
+				.saturating_add(1)
+				.saturating_add(d)
+		} else if k >= h && after_hole_line != i64::MAX {
+			self.line_start = after_hole_line
+		} else if last != null {
+			self.line_start = self.dropped.saturating_add(last).saturating_add(1)
+		}
+		self.dropped = self.dropped.saturating_add(k)
+		if k >= h {
+			if lines {
+				self.lines = self.lines.saturating_add(hole_lines)
+			}
+			self.dropped = self.dropped.saturating_add(d)
+			self.hole.set((i64::MAX, 0))
+			self.hole.set_newlines((0, i64::MAX))
+		} else if h != i64::MAX {
+			self.hole.set((h.saturating_sub(k), d))
+		}
+		self.scanned = self.scanned.saturating_sub(k).max(0)
+		let newline = self.newline
+		if newline != null {
+			self.newline = if newline >= k { newline.saturating_sub(k) } else { null }
+		}
+		self.close_up(0, k)
+	}
+
+	/// Moves what lies from `from` on down to `to`.
+	fn close_up(mut self, to: i64, from: i64) sync {
+		let filled = self.filled
+		if to == from {
+			return
+		}
+		let mut data = self.data.take_bytes()
+		if to < 0 || to > from || from > filled || filled > data.len() {
+			panic("a position lies in what the buffer holds")
+		}
+		data[to..<to + (filled - from)] = data[from..<filled]
+		self.data = mem::Checked(data)
+		self.filled = to.saturating_add(filled.saturating_sub(from))
+	}
+
+	/// The line the stream's `offset` is on, if the buffer still holds it. On a
+	/// line with a hole the column counts bytes, and the line is shown cut.
+	fn line_at(self, offset: i64) -> Excerpt? sync {
+		let at = offset.saturating_sub(self.dropped)
+		if at < 0 {
+			return null
+		}
+		let (h, d) = self.hole.get()
+		if at < h {
+			return lines_of(
+				self.seen(),
+				(self.dropped, self.lines, self.line_start),
+			).excerpt(offset)
+		}
+		let after = self.after_hole(h, d)
+		return lines_of(part(self.data.bytes(), h, self.filled), after).excerpt(offset.max(after.0))
+	}
+
+	/// What `lines_of` says of the bytes past the hole `(h, d)`: the lines before
+	/// it and in it are counted, and the line that began in the hole or before it
+	/// is shown from the hole on, as a line whose start is gone.
+	fn after_hole(self, h: i64, d: i64) -> (i64, i64, i64) sync {
+		let before = part(self.data.bytes(), 0, h)
+		let (hole_lines, after_hole_line) = self.hole.newlines()
+		let mut line_start = self.line_start
+		if after_hole_line != i64::MAX {
+			line_start = after_hole_line
+		} else {
+			let last = last_newline(before)
+			if last != null {
+				line_start = self.dropped.saturating_add(last).saturating_add(1)
+			}
+		}
+		return (
+			self.dropped.saturating_add(h).saturating_add(d),
+			self.lines.saturating_add(count_lines(before)).saturating_add(hole_lines),
+			line_start,
+		)
+	}
+
+	/// Where the byte at `start` lies among the lines of the stream.
+	fn place_from(self, start: i64) -> Place sync {
+		let (h, d) = self.hole.get()
+		if start >= h {
+			let after = self.after_hole(h, d)
+			return Place::at(
+				lines_of(part(self.data.bytes(), h, self.filled), after),
+				start.saturating_sub(h),
+				null,
+			)
+		}
+		let hole = if h == i64::MAX { null } else { self.hole.newlines() }
+		return Place::at(
+			lines_of(self.seen(), (self.dropped, self.lines, self.line_start)),
+			start,
+			hole,
+		)
+	}
+
+	/// How much of what lies from `from` on goes, and whether it ends at one of
+	/// `spec`'s bytes, which stays, with the carriage return before it.
+	fn cut_of(self, from: i64, spec: Skip) -> (i64, bool) sync {
+		let region = part(self.data.bytes(), from, self.filled)
+		let at = spec.find(region)
+		let cut = at ?? region.len()
+		if spec.cr && cut > 0 && cut <= region.len() && region[cut - 1] == '\r' {
+			return (cut - 1, at != null)
+		}
+		return (cut, at != null)
+	}
+
+	/// **Drops what arrives up to the terminator** of an `until(t; keep: n)`: what
+	/// lies from `from` on is dropped, and what is read after it, until the first
+	/// of `spec`'s bytes, which stays at `from`, with a carriage return before it
+	/// for `line_ending`. Memory stays at what was read plus a block, however far
+	/// the terminator is. For text the bytes dropped are checked as UTF-8, as
+	/// they would have been read. What went is the buffer's hole; there is none
+	/// before.
+	fn drop_through[R: Source](
+		mut self,
+		mut reader: R,
+		from: i64,
+		spec: Skip,
+		block: i64,
+		text: bool,
+	) -> Skipped sync throws {
+		if self.hole.get().0 != i64::MAX {
+			panic("a buffer has one hole at most")
+		}
+		// The stream's offset of what lies at `from`.
+		let base = self.dropped.saturating_add(from)
+		let mut gone = 0
+		// The lines dropped: a line end need not be among the terminators, and
+		// the lines after it are counted on.
+		let mut newlines: (i64, i64) = (0, i64::MAX)
+		let mut out = Skipped::End
+		while true {
+			let (whole, found) = self.cut_of(from, spec)
+			let mut cut = whole
+			let region = part(self.data.bytes(), from, self.filled)
+			if text {
+				let bad = bad_byte(part(region, 0, cut))
+				if bad != null {
+					// A character cut short is whole only at the end of what has
+					// come; before a terminator it is not UTF-8.
+					if cut < region.len() || !cut_short(part(region, bad, cut)) {
+						out = Skipped::Invalid(
+							base.saturating_add(gone).saturating_add(bad),
+							byte_at(region, bad) ?? 0,
+						)
+						break
+					}
+					cut = bad
+				}
+			}
+			let going = part(region, 0, cut)
+			let last = last_newline(going)
+			if last != null {
+				newlines = (
+					newlines.0.saturating_add(count_lines(going)),
+					base.saturating_add(gone).saturating_add(last).saturating_add(1),
+				)
+			}
+			self.close_up(from, from.saturating_add(cut))
+			gone = gone.saturating_add(cut)
+			if found {
+				out = Skipped::Found
+				break
+			}
+			let got = self.read_more(reader, block) catch {
+				if gone > 0 {
+					self.hole.set((from, gone))
+					self.hole.set_newlines(newlines)
+				}
+				throw error
+			}
+			if got == 0 {
+				let left = byte_at(self.seen(), from)
+				// The rest of a character that never came.
+				if text && left != null && left != '\r' {
+					out = Skipped::Invalid(base.saturating_add(gone), left)
+				}
+				break
+			}
+		}
+		if gone > 0 {
+			self.hole.set((from, gone))
+			self.hole.set_newlines(newlines)
+		}
+		self.scanned = self.scanned.min(from)
+		let newline = self.newline
+		if newline != null && newline >= from {
+			self.newline = null
+		}
+		return out
+	}
+}
+
+/// How `parse_<rule>_reader` reads: the size of a read, and the bound on what
+/// may follow the last boundary.
+///
+/// The buffer holds at most `max_frame + block` bytes. An input in which more
+/// than `max_frame` bytes follow the last boundary is an error at the offset
+/// where they begin, not a buffer that grows with the input.
+pub struct Reading {
+	/// Bytes asked of the reader per step; `0` is read as `1`. The first reads
+	/// of a stream are asked less where the buffer has no zeroed room for a
+	/// block yet: sixteen times what has been read so far, and 4 KiB at first,
+	/// so that a short input does not zero a block of room.
+	pub block: i64,
+	/// The longest stretch without a boundary that is waited out.
+	pub max_frame: i64,
+	/// For `parse_<rule>_reader_each_held` only: how many buffers the items
+	/// `each` keeps may hold that the stream has done reading. While they hold
+	/// that many and the stream needs another buffer, the parse waits until an
+	/// item is dropped on another thread; where items kept on the parsing thread
+	/// hold every buffer that could come back, it fails instead of waiting for
+	/// good. At least 1. Every other entry reads into one buffer and ignores it.
+	///
+	/// Exactly: it fails only where the kept items view more than `buffers`
+	/// buffers besides the one being read into. Each buffer takes in at least
+	/// half a block of input no other buffer holds, so a caller that keeps on the
+	/// parsing thread only items that began within `(buffers - 1) * block / 2`
+	/// bytes before the item just shown never fails.
+	pub buffers: i64,
+	/// Whether a step that spans more than a `block` reads on, until as much
+	/// again as it spans has come, the lookahead is full or the input ends,
+	/// before it is parsed again. On by default: a step is parsed again from its
+	/// start, and a long item read in short reads (a pipe hands over 64 KiB a
+	/// read) would otherwise be parsed once per read, its time growing with the
+	/// square of its length.
+	///
+	/// Turn it off (`with_read_on(false)`) for a source that sends an item longer
+	/// than a block and then waits for an answer, a request and its reply over
+	/// one connection: the stream would wait for bytes that only come after the
+	/// reply, and hand over the item only when the input ends. A step of at most
+	/// a block is parsed again after every read either way.
+	pub read_on: bool,
+}
+
+impl Reading {
+	/// Blocks of `block` bytes, 1 MiB where nothing is said, frames of up to
+	/// `max_frame`, 16 MiB, four buffers, and a long step that reads on.
+	pub fn new(block: i64 = 1048576, max_frame: i64 = 16777216) -> Reading sync {
+		return Reading { block: block, max_frame: max_frame, buffers: 4, read_on: true }
+	}
+
+	/// The same with `buffers` buffers.
+	pub fn with_buffers(self, buffers: i64) -> Reading sync {
+		return Reading {
+			block: self.block,
+			max_frame: self.max_frame,
+			buffers: buffers,
+			read_on: self.read_on,
+		}
+	}
+
+	/// The same with `read_on` as given.
+	pub fn with_read_on(self, read_on: bool) -> Reading sync {
+		return Reading {
+			block: self.block,
+			max_frame: self.max_frame,
+			buffers: self.buffers,
+			read_on: read_on,
+		}
+	}
+}
+
+/// **What a stream reads into**: one buffer used again in place (`Buf`, every
+/// entry but one), or a pool of buffers that the items of a held parse may keep;
+/// `Shelved` is `Buf` with a store for the text actions shelve. Positions are
+/// the stream's, less the offset of the first byte still kept; a buffer that
+/// drops bytes from the front says by how much (`reclaim`), and the stream moves
+/// its positions back by as much.
+pub trait Buffer {
+	/// What a step is handed of the buffer its window is in, for the hold of its
+	/// items and the text its actions shelve: nothing where no item is kept and
+	/// nothing shelved.
+	type Shelf
+	/// An empty one, for a stream read as `reading` says, whose errors say
+	/// `positions`.
+	fn of(reading: Reading, positions: Positions) -> Self sync
+	/// The end of what has been read.
+	fn end(self) -> i64 sync
+	/// Bytes `start..<end`, `end` at most the buffer's `end`. A start in a buffer
+	/// read before, still kept, gives that buffer's bytes up to where a step
+	/// could see when the stream left it: all a step that began there saw.
+	fn window(self, start: i64, end: i64) -> Array[u8] from self sync
+	/// Checks `start..<end` as UTF-8 in the buffer read into now, for `text`, and
+	/// says where the text that begins at `start` ends. Reading and dropping
+	/// forget what was checked; steps that begin further on in what was checked
+	/// need no check of their own.
+	fn check(mut self, start: i64, end: i64) -> i64 sync
+	/// `window` as text, where it was checked and holds whole characters.
+	fn text(self, start: i64, end: i64) -> String? from self sync
+	/// Whether the bytes at `start` are in the buffer read into now.
+	fn is_now(self, start: i64) -> bool sync
+	/// The shelf of the buffer the bytes at `start` are in.
+	fn shelf(self, start: i64) -> Self.Shelf from self sync
+	/// How much of the first `k` bytes may go while the line the `k`-th is on
+	/// stays, for an error's excerpt.
+	fn droppable(mut self, k: i64, limit: i64) -> i64 sync
+	/// Drops what lies before `keep_from` where that costs no more than it saves,
+	/// a move within the buffer only of a block or more, and says how much went.
+	/// `lines` says whether the lines in what goes are counted; it is asked only
+	/// when something goes.
+	fn reclaim(mut self, keep_from: i64, block: i64, once lines: fn() -> bool sync) -> i64 sync
+	/// One read of up to `n` bytes, appended; 0 is the end. The next step starts
+	/// at `pos`, a step can see up to `visible`, and the stream still needs what
+	/// lies from `keep_from` on.
+	fn read_from[R: Source](
+		mut self,
+		mut reader: R,
+		n: i64,
+		keep_from: i64,
+		pos: i64,
+		visible: i64,
+	) -> i64 sync throws
+	/// Room for a read past what has been read where there is none, as
+	/// `read_from` would make it, and fails where it would.
+	fn reserve(mut self, n: i64, keep_from: i64, pos: i64, visible: i64) sync throws
+	/// `ahead` was read while a step viewed the buffer, by a read that was asked
+	/// for `asked` bytes: it is appended.
+	fn append(mut self, ahead: Bytes, asked: i64) sync
+	/// The line the stream position `offset` is on, if it is still kept.
+	fn excerpt(self, offset: i64) -> Excerpt? sync
+	/// Where the byte at `start` lies among the lines of the stream, for the
+	/// errors a step whose window begins there makes itself (`recover_with`).
+	fn place(self, start: i64) -> Place sync
+	/// Whether `skip_through` drops: a buffer whose kept items may view what it
+	/// holds does not.
+	fn skips() -> bool sync
+	/// The bytes an `until(t; keep: n)` dropped: from that index, so many;
+	/// `i64::MAX` and 0 where there are none.
+	fn hole(self) -> (i64, i64) sync
+	/// Drops what arrives up to the terminator, where `skips`.
+	fn skip_through[R: Source](
+		mut self,
+		mut reader: R,
+		from_at: i64,
+		spec: Skip,
+		block: i64,
+		text: bool,
+	) -> Skipped sync throws
+}
+
+impl[H: Holes] Buffer for Buf[H] {
+	type Shelf = NoShelf
+
+	// Whether lines are counted is asked where bytes go (`reclaim`), not kept
+	// here: a stream that drops nothing pays nothing for the choice.
+	@inline(always)
+	fn of(_reading: Reading, _positions: Positions) -> Self {
+		return Buf()
+	}
+
+	@inline(always)
+	fn end(self) -> i64 {
+		return self.filled
+	}
+
+	@inline(always)
+	fn window(self, start: i64, end: i64) -> Array[u8] from self {
+		return part(self.data.bytes(), start, end)
+	}
+
+	fn check(mut self, start: i64, end: i64) -> i64 {
+		return self.data.check(start, end)
+	}
+
+	@inline(always)
+	fn text(self, start: i64, end: i64) -> String? from self {
+		return self.data.text(start, end)
+	}
+
+	@inline(always)
+	fn is_now(self, _start: i64) -> bool {
+		return true
+	}
+
+	@inline(always)
+	fn shelf(self, _start: i64) -> NoShelf from self {
+		return self.none
+	}
+
+	@inline(always)
+	fn droppable(mut self, k: i64, limit: i64) -> i64 {
+		return self.may_go(k, limit)
+	}
+
+	@inline(always)
+	fn reclaim(mut self, keep_from: i64, block: i64, lines: fn() -> bool sync) -> i64 {
+		if keep_from < block {
+			return 0
+		}
+		self.drop_front(keep_from, lines())
+		return keep_from
+	}
+
+	@inline(always)
+	fn read_from[R: Source](
+		mut self,
+		mut reader: R,
+		n: i64,
+		_keep_from: i64,
+		_pos: i64,
+		_visible: i64,
+	) -> i64 throws {
+		return self.read_more(reader, n)
+	}
+
+	fn reserve(mut self, n: i64, _keep_from: i64, _pos: i64, _visible: i64) throws {
+		self.make_room(n)
+	}
+
+	fn append(mut self, ahead: Bytes, asked: i64) {
+		self.take_in(ahead, asked)
+	}
+
+	fn excerpt(self, offset: i64) -> Excerpt? {
+		return self.line_at(offset)
+	}
+
+	fn place(self, start: i64) -> Place {
+		return self.place_from(start)
+	}
+
+	fn skips() -> bool sync {
+		return H::skips()
+	}
+
+	@inline(always)
+	fn hole(self) -> (i64, i64) sync {
+		return self.hole.get()
+	}
+
+	fn skip_through[R: Source](
+		mut self,
+		mut reader: R,
+		from_at: i64,
+		spec: Skip,
+		block: i64,
+		text: bool,
+	) -> Skipped throws {
+		return self.drop_through(reader, from_at, spec, block, text)
+	}
+}
+
+/// **`Buf` with a store for the text an action makes** (ADR 30 of winnow-grammar):
+/// the buffer of `parse_<rule>_reader_each` and of the `_each` entries in memory,
+/// in a grammar whose actions `shelve`; the others keep `Buf`, whose steps get
+/// nothing beside the window. A step gets the store as its shelf, for as long as
+/// the window; what was put there goes at the next read (`reclaim`), where the
+/// stream drops what it no longer needs: items live one turn here, and nothing the
+/// stream keeps across a read views a window. An input all in memory reads once,
+/// so its texts live as long as the parse.
+pub struct Shelved[H: Holes] {
+	buf: Buf[H],
+	texts: Texts,
+}
+
+impl[H: Holes] Buffer for Shelved[H] {
+	type Shelf = Texts
+
+	fn of(_reading: Reading, _positions: Positions) -> Self {
+		return Shelved { buf: Buf(), texts: Texts() }
+	}
+
+	@inline(always)
+	fn end(self) -> i64 {
+		return self.buf.filled
+	}
+
+	@inline(always)
+	fn window(self, start: i64, end: i64) -> Array[u8] from self {
+		return part(self.buf.data.bytes(), start, end)
+	}
+
+	fn check(mut self, start: i64, end: i64) -> i64 {
+		return self.buf.data.check(start, end)
+	}
+
+	@inline(always)
+	fn text(self, start: i64, end: i64) -> String? from self {
+		return self.buf.data.text(start, end)
+	}
+
+	@inline(always)
+	fn is_now(self, _start: i64) -> bool {
+		return true
+	}
+
+	@inline(always)
+	fn shelf(self, _start: i64) -> Texts from self {
+		return self.texts
+	}
+
+	@inline(always)
+	fn droppable(mut self, k: i64, limit: i64) -> i64 {
+		return self.buf.may_go(k, limit)
+	}
+
+	@inline(always)
+	fn reclaim(mut self, keep_from: i64, block: i64, lines: fn() -> bool sync) -> i64 {
+		self.texts.clear()
+		return self.buf.reclaim(keep_from, block, lines)
+	}
+
+	@inline(always)
+	fn read_from[R: Source](
+		mut self,
+		mut reader: R,
+		n: i64,
+		_keep_from: i64,
+		_pos: i64,
+		_visible: i64,
+	) -> i64 throws {
+		return self.buf.read_more(reader, n)
+	}
+
+	fn reserve(mut self, n: i64, _keep_from: i64, _pos: i64, _visible: i64) throws {
+		self.buf.make_room(n)
+	}
+
+	fn append(mut self, ahead: Bytes, asked: i64) {
+		self.buf.take_in(ahead, asked)
+	}
+
+	fn excerpt(self, offset: i64) -> Excerpt? {
+		return self.buf.line_at(offset)
+	}
+
+	fn place(self, start: i64) -> Place {
+		return self.buf.place_from(start)
+	}
+
+	fn skips() -> bool sync {
+		return H::skips()
+	}
+
+	@inline(always)
+	fn hole(self) -> (i64, i64) sync {
+		return self.buf.hole.get()
+	}
+
+	fn skip_through[R: Source](
+		mut self,
+		mut reader: R,
+		from_at: i64,
+		spec: Skip,
+		block: i64,
+		text: bool,
+	) -> Skipped throws {
+		self.texts.clear()
+		return self.buf.drop_through(reader, from_at, spec, block, text)
+	}
+}
+
+/// The driver behind `parse_<rule>_reader`: reads `reader` in blocks, hands each
+/// run of whole frames, the bytes up to just past the last `boundary`, to
+/// `parse`, and folds the results with `merge`, in input order.
+///
+/// `parse` gets the bytes alone and answers with its value and the number of
+/// items it accepted; an error it returns is moved from the block's offsets and
+/// item numbers to the stream's. At the end the rest is parsed whether or not it
+/// ends in a boundary, as the last piece of an input is; a rest left empty is
+/// not parsed, unless the whole input was empty.
+///
+/// The errors say `positions`: with `Offsets` no line is counted in what is
+/// dropped, and an error's line is 0.
+pub fn fold_reader[R: Source, T](
+	mut reader: R,
+	boundary: String,
+	reading: Reading,
+	positions: Positions,
+	parse: fn(bytes: Bytes) -> (T, i64) throws,
+	merge: fn(keep before: T, keep next: T) -> T,
+) -> T sync(parse, merge) throws {
+	let block = reading.block.max(1)
+	let mark = boundary.bytes
+	let lines = positions.counts_lines()
+	let mut buf: Buf[NoDrops] = Buf()
+	// Where what is not parsed yet begins in the buffer; before it, at most the
+	// start of its line, kept for an error's excerpt.
+	let mut start = 0
+	// No boundary starts before this past `start`: what was searched.
+	let mut searched = 0
+	let mut acc: T? = null
+	// Items accepted in the blocks before, to number an error's from.
+	let mut items = 0
+	let mut eof = false
+	while true {
+		let target = buf.filled.saturating_add(block)
+		while buf.filled < target && !eof {
+			let at = buf.dropped.saturating_add(buf.filled)
+			let got = buf.read_more(reader, target.saturating_sub(buf.filled)) catch {
+				throw read_error(at, f"read failed: {error}")
+			}
+			eof = got == 0
+		}
+		let origin = buf.dropped.saturating_add(start)
+		let rest = buf.filled.saturating_sub(start)
+		let mut cut = rest
+		if !eof {
+			let last = last_start(
+				part(buf.data.bytes(), start.saturating_add(searched), buf.filled),
+				mark,
+			)
+			if last == null {
+				if rest > reading.max_frame {
+					throw no_boundary(origin, reading.max_frame)
+				}
+				// A boundary may begin in the last bytes and end in the next
+				// block.
+				searched = rest.saturating_sub(mark.len().saturating_sub(1).max(0)).max(0)
+				continue
+			}
+			cut = searched.saturating_add(last).saturating_add(mark.len())
+		}
+		if rest.saturating_sub(cut) > reading.max_frame {
+			throw no_boundary(origin.saturating_add(cut), reading.max_frame)
+		}
+		if cut > 0 || eof && acc == null {
+			let (value, n) = parse(part(buf.data.bytes(), start, start.saturating_add(cut))) catch {
+				match error {
+					ParseError => throw at_stream(error, buf, origin, items, lines),
+					else => throw error,
+				}
+			}
+			items = items.saturating_add(n)
+			acc = match acc {
+				null => value,
+				before => merge(before, value),
+			}
+		}
+		if eof {
+			return acc ?? panic("the last step parses when nothing was parsed before")
+		}
+		start = start.saturating_add(cut)
+		searched = 0
+		let gone = buf.may_go(start, reading.max_frame.min(LINE_KEPT))
+		buf.drop_front(gone, lines)
+		start = start.saturating_sub(gone)
+	}
+}
+
+/// A block's error `e` as the stream's: the block began at `origin`, after
+/// `items` items. Uncounted, the line's number is not known: 0.
+fn at_stream(
+	keep e: ParseError,
+	buf: Buf[NoDrops],
+	origin: i64,
+	items: i64,
+	lines: bool,
+) -> ParseError sync {
+	let known = !e.is_undiagnosed()
+	let mut moved = e
+	if known && moved.core != null {
+		let offset = moved.core.offset.saturating_add(origin)
+		let mut shown = buf.line_at(offset)
+		if shown != null && !lines {
+			shown.line = 0
+		}
+		moved.core.offset = offset
+		moved.core.excerpt = shown
+	}
+	renumber(moved, items)
+	return moved
+}
+
+/// Where `needle` begins last in `hay`.
+fn last_start(hay: Bytes, needle: Bytes) -> i64? sync {
+	if needle.is_empty() {
+		return hay.len()
+	}
+	let first = needle[0]
+	let mut end = hay.len()
+	while end >= 0 && end <= hay.len() {
+		let i = hay[0..<end].find_all(bytes::ByteSet([first])).last() ?? return null
+		if i < 0 || i > hay.len() {
+			return null
+		}
+		if hay[i..].starts_with(needle) {
+			return i
+		}
+		end = i
+	}
+	return null
+}
+
+/// A block of a text grammar, checked as UTF-8 where the bytes arrive. A bad
+/// byte is the error at its offset in the block.
+pub fn text_block(block: Bytes) -> String from block sync throws {
+	return block.text() catch {
+		io::IoError::NotText(bad) => {
+			let at = bad.offset
+			if at < 0 || at > block.len() {
+				panic("a bad byte is one of the block's")
+			}
+			throw ParseError::invalid_utf8(at, block[at..], byte_at(block, at) ?? 0)
+		},
+		else => throw error,
+	}
+}
+
+/// An error at the stream's `offset` that says `message`.
+fn read_error(offset: i64, message: String) -> ParseError sync {
+	return ParseError::external(offset, "".bytes, message)
+}
+
+fn no_boundary(offset: i64, max_frame: i64) -> ParseError sync {
+	return read_error(offset, f"more than {max_frame} bytes without a frame boundary")
+}
+
+/// A reader over bytes in memory, for the tests: at most `most` a read, and one
+/// that fails once `fails` bytes are read.
+struct Given {
+	bytes: Vec[u8],
+	at: i64,
+	most: i64,
+	fails: i64,
+}
+
+impl Source for Given {
+	fn read(mut self, mut into: Array[u8]) -> i64 throws {
+		if self.at >= self.fails {
+			throw io::IoError::Other("gone")
+		}
+		let n = into.len().min(self.most).min(self.bytes.len().saturating_sub(self.at))
+		let at = self.at
+		if n < 0 || n > into.len() || at < 0 || at > self.bytes.len() || n > self.bytes.len() - at {
+			panic("a test's reader stays in its bytes")
+		}
+		into[0..<n] = self.bytes[at..<at + n]
+		self.at = at.saturating_add(n)
+		return n
+	}
+}
+
+fn given(bytes: Bytes, most: i64) -> Given sync {
+	return Given { bytes: bytes.iter().collect(), at: 0, most: most, fails: i64::MAX }
+}
+
+fn shown_bytes(b: Bytes) -> String sync {
+	return b.text_lossy()
+}
+
+/// What `drop_through` says and leaves: where it stopped, the hole and its lines,
+/// and what the buffer holds.
+fn dropped_of(input: Bytes, from: i64, spec: Skip, text: bool) -> String {
+	let mut reader = given(input, 3)
+	let mut buf: Buf[Drops] = Buf()
+	while buf.filled < from {
+		buf.read_more(reader, from.saturating_sub(buf.filled)) catch {
+			else => return "a read failed",
+		}
+	}
+	let out = buf.drop_through(reader, from, spec, 4, text) catch {
+		else => return "a skip failed",
+	}
+	let what = match out {
+		Skipped::Found => "found",
+		Skipped::End => "end",
+		Skipped::Invalid(at, byte) => f"byte {byte} at {at}",
+	}
+	let (h, d) = buf.hole.get()
+	let hole = if h == i64::MAX { "none" } else { f"{h}+{d}" }
+	let (n, _) = buf.hole.newlines()
+	let kept = part(buf.data.bytes(), 0, buf.filled.min(from.saturating_add(1)))
+	return f"{what}, hole {hole} with {n} lines, {shown_bytes(kept)}"
+}
+
+test "what an until drops is the buffer's hole" {
+	let semi = fn() { Skip([';'], false) }
+	let cases = [
+		(
+			dropped_of("ab-long field;x".bytes, 3, semi(), true),
+			"found, hole 3+10 with 0 lines, ab-;",
+		),
+		(dropped_of("ab-a\nb\nc;x".bytes, 3, semi(), false), "found, hole 3+5 with 2 lines, ab-;"),
+		(dropped_of("ab-;x".bytes, 3, semi(), true), "found, hole none with 0 lines, ab-;"),
+		(dropped_of("ab-long field".bytes, 3, semi(), true), "end, hole 3+10 with 0 lines, ab-"),
+		// The carriage return before a line end stays with it, another goes.
+		(
+			dropped_of("ab-long\r\nx".bytes, 3, Skip(['\n'], true), true),
+			"found, hole 3+4 with 0 lines, ab-\r",
+		),
+		(
+			dropped_of("ab-lo\rng\nx".bytes, 3, Skip(['\n'], true), true),
+			"found, hole 3+5 with 0 lines, ab-\n",
+		),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "what an until drops is text, wherever the reads cut it" {
+	let semi = fn() { Skip([';'], false) }
+	let cut = Bytes([0x61, 0x62, 0x2d, 0x78, 0x78, 0xc3, 0xa4, 0x78, 0x3b])
+	let bad = Bytes([0x61, 0x62, 0x2d, 0x78, 0x78, 0xff, 0x78, 0x3b])
+	let short = Bytes([0x61, 0x62, 0x2d, 0x78, 0x78, 0xc3, 0x3b])
+	let ended = Bytes([0x61, 0x62, 0x2d, 0x78, 0x78, 0xc3])
+	let whole = dropped_of(cut, 3, semi(), true)
+	let refused = dropped_of(bad, 3, semi(), true)
+	let taken = dropped_of(bad, 3, semi(), false)
+	let halved = dropped_of(short, 3, semi(), true)
+	let at_end = dropped_of(ended, 3, semi(), true)
+	assert(whole == "found, hole 3+5 with 0 lines, ab-;")
+	assert(refused.starts_with("byte 255 at 5, "); message: refused)
+	assert(taken == "found, hole 3+4 with 0 lines, ab-;")
+	assert(halved.starts_with("byte 195 at 5, "); message: halved)
+	assert(at_end.starts_with("byte 195 at 5, "); message: at_end)
+}
+
+test "a reader that fails while an until drops leaves the hole so far" {
+	let mut reader = given("ab-long field;".bytes, 3)
+	reader.fails = 9
+	let mut buf: Buf[Drops] = Buf()
+	buf.read_more(reader, 3)
+	let mut failed = false
+	let _ = buf.drop_through(reader, 3, Skip([';'], false), 4, true) catch {
+		else => {
+			failed = true
+			Skipped::End
+		},
+	}
+	assert(failed)
+	assert(buf.hole.get() == (3, 6))
+	assert(buf.filled == 3)
+}
+
+test "an error past a hole says the line and the column of the stream" {
+	let mut reader = given("ab\nlong field; next\nend".bytes, 8)
+	let mut buf: Buf[Drops] = Buf()
+	buf.read_more(reader, 8)
+	let _ = buf.drop_through(reader, 5, Skip([';'], false), 8, true)
+	assert(buf.hole.get() == (5, 8))
+	buf.read_more(reader, 80)
+	let shown = buf.line_at(20)
+	let before = buf.place_from(3)
+	let past = buf.place_from(12)
+	assert((shown?.line ?? 0) == 3)
+	assert((shown?.column ?? 0) == 1)
+	assert(before.lines == 1)
+	assert(before.line_start == 3)
+	assert(past.lines == 2)
+	assert(past.line_start == 20)
+	buf.drop_front(12, true)
+	assert(buf.dropped == 20)
+	assert(buf.lines == 2)
+	assert(buf.line_start == 20)
+	assert(buf.hole.get() == (i64::MAX, 0))
+}
+
+test "a line stays while it is short, and a long one is cut" {
+	let mut reader = given("ab\ncdefgh".bytes, 64)
+	let mut buf: Buf[NoDrops] = Buf()
+	buf.read_more(reader, 64)
+	let near = buf.may_go(6, 256)
+	let far = buf.may_go(6, 2)
+	let first = buf.may_go(2, 256)
+	assert(near == 3)
+	assert(far == 6)
+	assert(first == 0)
+}
+
+/// Up to where a buffer that has read `n` bytes is text, and that text.
+fn checked_of(input: Bytes, n: i64) -> String {
+	let mut reader = given(input, n)
+	let mut buf: Buf[NoDrops] = Buf()
+	buf.read_more(reader, n) catch {
+		else => return "a read failed",
+	}
+	let filled = buf.filled
+	let end = buf.check(0, filled)
+	return f"{end} of {filled}: {buf.text(0, end) ?? "none"}"
+}
+
+test "a text ends before a character a read cut, and before a byte that is none" {
+	// `é` is two bytes.
+	let cases = [
+		(checked_of("aé;b".bytes, 2), "1 of 2: a"),
+		(checked_of("aé;b".bytes, 3), "3 of 3: aé"),
+		(checked_of(Bytes([97, 59, 0xff, 98]), 4), "2 of 4: a;"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "what was read ahead is appended" {
+	let mut buf: Buf[NoDrops] = Buf()
+	buf.take_in("abc".bytes, 8)
+	assert(buf.short)
+	buf.take_in("defgh".bytes, 5)
+	let held = shown_bytes(buf.seen())
+	assert(!buf.short)
+	assert(held == "abcdefgh")
+}
+
+test "a shelved text stays while more is put beside the window" {
+	let mut buf: Shelved[NoDrops] = Shelved::of(Reading(block: 8, max_frame: 64), Positions::Lines)
+	let mut reader = given("abcdefgh".bytes, 64)
+	let got = buf.read_from(reader, 8, 0, 0, 0)
+	assert(got == 8)
+	let window = buf.window(0, 8)
+	let first = buf.shelf(0).put(f"first")
+	let mut rest: Vec[ref String] = []
+	for i in 0..<1000 {
+		rest.push(buf.shelf(0).put(f"text {i}"))
+	}
+	assert(first == "first")
+	for (i, text) in rest.iter().enumerate() {
+		assert(text == f"text {i}")
+	}
+	let still = shown_bytes(window)
+	assert(still == "abcdefgh")
+	assert(buf.texts.len() == 1001)
+}
+
+test "the texts go at the next read" {
+	let mut buf: Shelved[NoDrops] = Shelved::of(Reading(block: 4, max_frame: 64), Positions::Lines)
+	let mut reader = given("abcdefghijkl".bytes, 64)
+	buf.read_from(reader, 4, 0, 0, 0)
+	for i in 0..<1000 {
+		buf.shelf(0).put(f"t{i}")
+	}
+	// Nothing dropped, the texts all the same.
+	let none = buf.reclaim(0, 4, fn() { true })
+	assert(none == 0)
+	assert(buf.texts.len() == 0)
+	buf.read_from(reader, 4, 0, 4, 4)
+	let after = buf.shelf(4).put(f"after")
+	assert(after == "after")
+	// A block dropped, with the texts.
+	let gone = buf.reclaim(4, 4, fn() { true })
+	assert(gone == 4)
+	assert(buf.texts.len() == 0)
+	let left = shown_bytes(buf.window(0, 4))
+	assert(left == "efgh")
+}
+
+/// What `fold_reader` makes of `reader` with a parse that takes a block whole,
+/// counts its lines as items and refuses a `!`.
+fn blocks_folded(mut reader: Given, reading: Reading, positions: Positions) -> String {
+	return fold_reader(
+		reader,
+		"\n",
+		reading,
+		positions,
+		fn(block) {
+			let bad = block.find('!')
+			if bad != null {
+				let mut e = ParseError::external(bad, block, "no")
+				e.push_rule("item 1")
+				throw e
+			}
+			(f"[{block.text_lossy()}]", count_lines(block))
+		},
+		fn(a, b) { f"{a}{b}" },
+	) catch {
+		match error {
+			ParseError => failed_as(error),
+			else => "another failure",
+		}
+	}
+}
+
+/// Where a fold failed, with what, in which item and on which line.
+fn failed_as(e: ParseError) -> String {
+	let core = e.core ?? return "undiagnosed"
+	let line = core.excerpt?.line ?? -1
+	return f"{core.offset} {core.message ?? "none"} {core.rule_stack.join(",")} line {line}"
+}
+
+test "whole frames are parsed as they arrive, and folded in input order" {
+	let small = Reading(block: 4, max_frame: 64)
+	let all = "ab\ncdef\ngh"
+	let cases = [
+		(blocks_folded(given(all.bytes, 4), small, Positions::Lines), "[ab\n][cdef\n][gh]"),
+		(blocks_folded(given(all.bytes, 4), Reading(), Positions::Lines), "[ab\ncdef\ngh]"),
+		(blocks_folded(given("".bytes, 4), small, Positions::Lines), "[]"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "a fold's errors say where they are in the stream" {
+	let small = Reading(block: 4, max_frame: 64)
+	let bad = "ab\ncdef\ngh!\nx".bytes
+	let mut gone = given("ab\ncdef\ngh".bytes, 4)
+	gone.fails = 8
+	let cases = [
+		(blocks_folded(given(bad, 4), small, Positions::Lines), "10 no item 3 line 3"),
+		(blocks_folded(given(bad, 4), small, Positions::Offsets), "10 no item 3 line 0"),
+		(
+			blocks_folded(
+				given("ab\ncdefghijklmn\ngh".bytes, 4),
+				Reading(block: 4, max_frame: 6),
+				Positions::Lines,
+			),
+			"3 more than 6 bytes without a frame boundary  line -1",
+		),
+		(blocks_folded(gone, small, Positions::Lines), "8 read failed: gone  line -1"),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+test "a block of text says where it is none" {
+	let text = "gr\u{fc}n"
+	let whole = text_block(text.bytes)
+	assert(whole == text)
+	let at = failed_block(Bytes([0x61, 0x62, 0xff, 0x63]))
+	assert(at == "2 255")
+}
+
+fn invalid_as(e: ParseError) -> String {
+	let core = e.core ?? return "undiagnosed"
+	return f"{core.offset} {core.invalid_utf8 ?? 0}"
+}
+
+fn failed_block(block: Bytes) -> String {
+	let _ = text_block(block) catch {
+		match error {
+			ParseError => return invalid_as(error),
+			else => return "another failure",
+		}
+	}
+	return "text"
+}
+
+test "the line ends are counted at every length, density and alignment" {
+	let mut lengths: Vec[i64] = []
+	for len in 0..<600 {
+		lengths.push(len)
+	}
+	for len in 954..<1094 {
+		lengths.push(len)
+	}
+	let mut wrong: Vec[String] = []
+	for every in [1, 2, 3, 15, 31, 32, 33, 64, 255, 256, 5000] {
+		let mut line: Vec[u8] = []
+		for i in 1..=1127 {
+			line.push(if i % every == 0 { '\n' } else { 'a' })
+		}
+		for at in 0..<33 {
+			for len in lengths {
+				let b = line[at..<at + len]
+				let mut n = 0
+				let mut last: i64? = null
+				for (i, byte) in b.iter().enumerate() {
+					if byte == '\n' {
+						n += 1
+						last = i
+					}
+				}
+				if count_lines(b) != n || last_newline(b) != last {
+					wrong.push(f"{len} bytes from {at}, a line end every {every}")
+				}
+			}
+		}
+	}
+	assert(wrong.is_empty(); message: wrong.join("\n"))
+}
+
+test "a place says how many lines lie before it and what its own line holds" {
+	let text = "ab\ncd\nef".bytes
+	let shown = fn(start: i64) {
+		let place = Place::at(
+			Lines { bytes: text, dropped: 100, lines: 7, line_start: 90 },
+			start,
+			(4, 9),
+		)
+		f"{place.lines} {place.line_start} {Bytes(place.prefix).text_lossy()}"
+	}
+	let cases = [
+		(shown(0), "7 90 "),
+		(shown(2), "7 90 ab"),
+		(shown(3), "8 103 "),
+		(shown(5), "8 103 cd"),
+		(shown(8), "9 106 ef"),
+	]
+	for (got, want) in cases {
+		assert(got == want)
+	}
+}
+
+test "drops keep their hole, and a buffer without drops has none" {
+	let mut drops = Drops::none()
+	assert(Drops::skips())
+	assert(drops.get() == (i64::MAX, 0))
+	assert(drops.newlines() == (0, i64::MAX))
+	drops.set((3, 40))
+	drops.set_newlines((2, 17))
+	assert(drops.get() == (3, 40))
+	assert(drops.newlines() == (2, 17))
+	let mut none = NoDrops::none()
+	assert(!NoDrops::skips())
+	none.set((3, 40))
+	none.set_newlines((2, 17))
+	assert(none.get() == (i64::MAX, 0))
+	assert(none.newlines() == (0, i64::MAX))
+}

@@ -89,11 +89,17 @@ pub(crate) fn owners_runs(text: &str) -> String {
     };
     let early = match rows_told_of(&case.body, case.root, true, false) {
         Ok(value) => value,
-        Err(error) => { return error.message(); },
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            return nikaia_std::block::Text::from(error.to_string());
+        },
     };
     let late = match rows_told_of(&case.body, case.root, true, true) {
         Ok(value) => value,
-        Err(error) => { return error.message(); },
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            return nikaia_std::block::Text::from(error.to_string());
+        },
     };
     if early == late { early } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = early, __nikaia_f1 = late] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "early: {}, late: {}", __nikaia_f0, __nikaia_f1) }
 }
@@ -114,6 +120,8 @@ pub(crate) fn owners_cells(text: &str) -> Result<String, std::boxed::Box<dyn std
         if on.is_some() { words.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owners_ends(&case.body, &on.as_ref().unwrap().0)?] 3 + nikaia_std::block::room(__nikaia_f0), "on={}", __nikaia_f0), nikaia_std::block::place::Turn); }
         let out = case.body.cells.ends_out.at(n);
         if out.is_some() { words.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owners_ends(&case.body, &out.as_ref().unwrap().0)?] 4 + nikaia_std::block::room(__nikaia_f0), "out={}", __nikaia_f0), nikaia_std::block::place::Turn); }
+        let waits = case.body.cells.waits.at(n);
+        if waits.is_some() { words.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match waits.as_ref().unwrap().0.out.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |row| { nikaia_std::block::Text::from(row.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(","))] 5 + nikaia_std::block::room(__nikaia_f0), "drop={}", __nikaia_f0), nikaia_std::block::place::Turn); }
         let turn = case.body.cells.at_turn.at(n);
         if turn.is_some() {
             words.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owners_names(&case.body, &turn.as_ref().unwrap().0.set)?] 4 + nikaia_std::block::room(__nikaia_f0), "set={}", __nikaia_f0), nikaia_std::block::place::Turn);
@@ -449,7 +457,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
 		make t=Opt::Some p=1
 		set x=p p=1
 		use x=p
-		call fn=is_Opt::Some p=1
+		call fn=Opt::Some p=1
 		use x=p
 		use/field t=0 p=1
 		set/pattern x=v p=1
@@ -470,7 +478,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
 		block p=3
 		--
 		type Text own
-		type Opt own is_Opt::Some/0:Text is_Opt::None/
+		type Opt own Opt::Some/0:Text Opt::None/
 		typed p:Opt
 	");
     if !(guarded == "none; ended p.0") { nikaia_std::abort::assertion_failed("assert(guarded == \"none; ended p.0\")", None, &[("guarded", (&&nikaia_std::abort::Operand(&(guarded))).shown()), ]) };
@@ -582,7 +590,7 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
 		--
 	");
     let task = owners_runs(&unwaited);
-    if !(task == "1; ended t a") { nikaia_std::abort::assertion_failed("assert(task == \"1; ended t a\")", None, &[("task", (&&nikaia_std::abort::Operand(&(task))).shown()), ]) };
+    if !(task == "row 6: the task in `t` ends here, and nobody waited for it") { nikaia_std::abort::assertion_failed("assert(task == \"row 6: the task in `t` ends here, and nobody waited for it\")", None, &[("task", (&&nikaia_std::abort::Operand(&(task))).shown()), ]) };
     Ok(())
 }
 

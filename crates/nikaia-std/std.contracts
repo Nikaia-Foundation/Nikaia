@@ -3160,6 +3160,90 @@ sync = true
 # No `touches` line (ADR-touch-kinds-v2 D6): the thread's state is the run's own, as `thread::id`.
 signature = "()"
 
+# Texts that stay where they were put while more are (ADR-platform-layer-v1 D1-D3,
+# ADR-tether-v1): `tether`'s keep, a primitive of the parser runtime's `Texts`,
+# which decides what is kept. `put` appends and moves nothing, so it takes a plain
+# `self`; its view is of the store, and `clear` waits for it. No program names it.
+[type."mem::Texts"]
+pub = false
+crosses = true
+
+[fn."mem::Texts::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "() -> mem::Texts"
+
+[fn."mem::Texts::put"]
+pub = false
+panics = false
+sync = true
+touches = []
+keeps = ["text"]
+returns = "from self"
+signature = "(self: ref mem::Texts, text: String) -> ref(self) String"
+
+[fn."mem::Texts::len"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref mem::Texts) -> i64"
+
+[fn."mem::Texts::clear"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Texts)"
+
+# Bytes of which one stretch was checked as UTF-8, and text cut out of it without
+# checking it again (ADR-platform-layer-v1 D1-D3): `checked-text`'s run, a
+# primitive of the parser runtime's stream. `check` says how far the text goes;
+# changing the bytes takes them out and forgets what was checked.
+[type."mem::Checked"]
+pub = false
+crosses = true
+
+[fn."mem::Checked::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+keeps = ["bytes"]
+signature = "(bytes: Vec[u8]) -> mem::Checked"
+
+[fn."mem::Checked::bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+returns = "from self"
+signature = "(self: ref mem::Checked) -> ref(self) Array[u8]"
+
+[fn."mem::Checked::check"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Checked, start: i64, end: i64) -> i64"
+
+[fn."mem::Checked::text"]
+pub = false
+panics = false
+sync = true
+touches = []
+returns = "from self"
+signature = "(self: ref mem::Checked, start: i64, end: i64) -> ref(self) String?"
+
+[fn."mem::Checked::take_bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(mut self: ref mem::Checked) -> Vec[u8]"
+
 # ## The name of the calling thread (ADR-401)
 #
 # **`thread::id()` names the thread that calls it with a `thread::Id`**: two

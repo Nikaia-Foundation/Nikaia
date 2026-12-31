@@ -51,8 +51,9 @@ pub fn compares_by_itself(name: String) -> bool {
 // What `.clone()` does not reach: a task's handle and a lock (#1245), and
 // the handles of a socket, a file, a child process, a channel's end and a
 // byte stream, which the library below never copies (#2238, #3457); the room of
-// an emptied list, whose memory has one owner (#6263).
-comptime COMPARE_UNCOPIED: Array[ref String, 14] = [
+// an emptied list, whose memory has one owner (#6263), and the texts and the bytes
+// the parser runtime holds (#6292).
+comptime COMPARE_UNCOPIED: Array[ref String, 16] = [
 	"TaskHandle",
 	"task::ChildHandle",
 	"Locked",
@@ -67,6 +68,8 @@ comptime COMPARE_UNCOPIED: Array[ref String, 14] = [
 	"channel::Answer",
 	"io::Stream",
 	"mem::Room",
+	"mem::Texts",
+	"mem::Checked",
 ]
 
 comptime COMPARE_UNORDERED: Array[ref String, 7] = [

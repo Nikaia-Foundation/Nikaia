@@ -91,6 +91,7 @@ pub trait ParserInput {
     fn reset(&mut self, to: &Self::Kept);
     fn offset(&self) -> i64;
     fn rest_bytes<'r>(&'r self) -> &'r [u8];
+    fn whole_bytes<'r>(&'r self) -> &'r [u8];
     fn advance(&mut self, n: i64);
 }
 
@@ -129,6 +130,7 @@ impl<'a, C> ParserInput for ParseInputOf<'a, C> {
     fn reset(&mut self, to: &text::Pos) { let to = *to; self.text.go(to); }
     fn offset(&self) -> i64 { self.text.at().bytes() }
     fn rest_bytes(&self) -> &[u8] { self.text.rest().as_bytes() }
+    fn whole_bytes(&self) -> &[u8] { self.text.text().as_bytes() }
     fn advance(&mut self, n: i64) {
         let to = match nikaia_std::text::forward_bytes(&self.text.text(), self.text.at(), n) { Some(__nikaia_value) => __nikaia_value, None => panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 80, "cannot move on by {} bytes: past the end or inside a character", __nikaia_f0)) };
         self.text.go(to);
@@ -173,6 +175,7 @@ impl<'a, C> ParserInput for ParseBytesOf<'a, C> {
         if self.at < 0 || self.at > self.source.len() as i64 { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.at] 51, "no input at byte {}: past the end", __nikaia_f0)); }
         &unsafe { nikaia_std::proven::cut(&self.source, (self.at) as usize, (self.source.len() as i64) as usize) }
     }
+    fn whole_bytes(&self) -> &[u8] { &self.source }
     fn advance(&mut self, n: i64) {
         let end = self.source.len() as i64;
         if n < 0 || self.at < 0 || self.at > end || n > unsafe { nikaia_std::proven::sub::<i64>(end, self.at) } { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 58, "cannot move on by {} bytes: past the end", __nikaia_f0)); }
@@ -349,7 +352,7 @@ pub(crate) fn refuses_either(fast: bool, cut: bool) -> Result<i64, __NikaiaThrow
 }
 
 pub(crate) fn seen_of(fast: bool, cut: bool) -> String {
-    match '__nikaia_caught_494: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(nikaia_std::block::Text::from(match refuses_either(fast, cut) { Ok(value) => value, Err(error) => break '__nikaia_caught_494 Err(error.into()) }.to_string())) } {
+    match '__nikaia_caught_500: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(nikaia_std::block::Text::from(match refuses_either(fast, cut) { Ok(value) => value, Err(error) => break '__nikaia_caught_500 Err(error.into()) }.to_string())) } {
         Ok(value) => value,
         Err(error) => {
             let error: std::boxed::Box<dyn std::error::Error> = error.into();

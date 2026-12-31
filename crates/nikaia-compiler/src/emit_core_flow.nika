@@ -3251,7 +3251,12 @@ impl EmitState {
 		guarded: ref Expr,
 	) -> String {
 		match guarded {
-			Expr::Call { func, args, .. } => {
+			Expr::Call { func: written, args, .. } => {
+				// `f[T](…)` is the call of `f`, and its set is filed there.
+				let func: ref Expr = match written {
+					Expr::Index { base, .. } => base,
+					else => written,
+				}
 				if self.emit_call_of_own_code(world, walk, func) {
 					return HELD
 				}

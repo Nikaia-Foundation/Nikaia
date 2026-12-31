@@ -948,6 +948,14 @@ panics = false
 touches = []
 signature = "[T](_n: i64) -> Vec[T]"
 
+[fn."numbered_cut"]
+pub = true
+sync = true
+returns = "from b"
+panics = false
+touches = []
+signature = "(b: Bytes, at: (i64, i64)) -> NumberedCut"
+
 [fn."over_at"]
 pub = true
 sync = "inferred"
@@ -1605,6 +1613,15 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."NumberedCut"]
+pub = true
+fields = ["pub bytes: ref Bytes", "pub dropped: i64", "pub lines: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+tethered = ["bytes"]
 
 [type."OptionBeside"]
 pub = true

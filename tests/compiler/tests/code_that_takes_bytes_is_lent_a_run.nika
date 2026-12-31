@@ -1,0 +1,41 @@
+// A run of bytes handed to code that takes `Bytes` is lent to it, as to a
+// function's own parameter (Part I 5.4, ADR-views-v5 D8, D11, D15): a list, a
+// part of one, and the run a function hands out.
+struct Held { data: Vec[u8] }
+
+fn part(data: Array[u8], start: i64, end: i64) -> Array[u8] from data {
+	if start < 0 || end > data.len() || start > end {
+		return data[0..<0]
+	}
+	return data[start..<end]
+}
+
+fn whole(held: Held, f: fn(bytes: Bytes) -> i64) -> i64 {
+	return f(held.data)
+}
+
+fn first_two(held: Held, f: fn(bytes: Bytes) -> i64) -> i64 {
+	if held.data.len() < 2 {
+		return 0
+	}
+	return f(held.data[0..<2])
+}
+
+fn a_part(held: Held, f: fn(bytes: Bytes) -> i64) -> i64 {
+	return f(part(held.data, 1, 3))
+}
+
+fn sum(bytes: Bytes) -> i64 {
+	let mut all = 0
+	for b in bytes.iter() {
+		all += b as i64
+	}
+	return all
+}
+
+fn main() throws {
+	let held = Held { data: [1, 2, 3, 40] }
+	println(f"{whole(held, fn(b) { sum(b) })} {first_two(held, fn(b) { sum(b) })}")
+	println(f"{a_part(held, fn(b) { sum(b) })}")
+	println(f"{held.data.len()}")
+}

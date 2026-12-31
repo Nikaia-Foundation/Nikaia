@@ -701,6 +701,11 @@ pub(crate) fn check_core_argument_fits<H: CheckHost>(state: &mut CheckState, wor
         _ => false,
     };
     if both_code { return; }
+    let bare = unviewed_type(want);
+    if want.is_a_view() && (hands_a_run(&found, &bare) || hands_a_run_view(&found, &bare) || hands_bytes(&found, &bare)) {
+        if !found.is_a_view() { state.facts.lent_args.insert(id_of(arg) as i64); }
+        return;
+    } ::core::mem::drop(bare);
     let how = check_widened_slot(state, world, host, &found, want, Some(arg), span);
     if how.is_some() {
         let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1437,8 +1442,22 @@ pub(crate) fn check_core_list_repeat<H: CheckHost>(state: &mut CheckState, world
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn check_core_args_swallowed(filed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>, key: &str, fresh: bool, named: Option<&collections::BTreeSet<String>>) {
+    let before = filed.remove(nikaia_std::index::as_text(&key));
+    let here = match named { Some(__nikaia_value) => __nikaia_value, None => return };
+    if fresh { filed.insert(nikaia_std::block::Text::from(key.to_string()), here.copy_owned()); } else if before.is_some() {
+        let mut kept = match before { Some(__nikaia_value) => __nikaia_value, None => return };
+        kept.retain(|error| { here.contains(nikaia_std::index::as_text(&error)) });
+        filed.insert(nikaia_std::block::Text::from(key.to_string()), kept);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_a_field_called(state: &mut CheckState, current: &str, key: &str) {
     let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
+    let fresh = !calls.fields_called.contains(nikaia_std::index::as_text(&key));
+    check_core_args_swallowed(&mut calls.fields_swallowed, key, fresh, (state.flow.swallowed).as_ref());
     calls.fields_called.insert(nikaia_std::block::Text::from(key.to_string()));
     state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
 }

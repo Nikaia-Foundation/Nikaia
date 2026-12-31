@@ -1288,10 +1288,15 @@ impl EmitState {
     }
     #[inline(always)]
     pub(crate) fn held_boxed_code(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, arg: &Expr) -> String {
-        let name: String = match arg {
+        let written: String = match arg {
             Expr::Variable(symbol, _) => { let symbol = *symbol; emit_text(world, symbol) },
             _ => return String::from(""),
         };
+        let name = self.code_parameter_read(arg, nikaia_std::block::Text::from(written.to_string()));
+        let read: String = nikaia_std::index::or(match self.facts.code_alias_reads.get(&node_key(arg)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || written.into());
         if !self.passes_in(world, &walk.keep_function, &name) { return String::from(""); }
         let (given, _) = nikaia_std::index::or(match walk.handed_args.get(&node_key(arg)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1309,7 +1314,7 @@ impl EmitState {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     for n in 0..params.len() as i64 { names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 30, "__nikaia_a{}", __nikaia_f0), nikaia_std::block::place::Block); }
                     let joined = nikaia_std::block::Text::from(names.join(", "));
-                    let local = emit_local_name(&self.facts.comptime_names, &name);
+                    let local = emit_local_name(&self.facts.comptime_names, &read);
                     let head = if is_sync { "" } else { "async " };
                     let pause = if is_sync { "" } else { ".await" };
                     return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = joined, __nikaia_f2 = local, __nikaia_f3 = joined, __nikaia_f4 = pause] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}|{}| {}({}){}.map_err(nikaia_std::error::boxed)", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);

@@ -34,6 +34,8 @@ struct OwnerCall {
 	gives: Vec[OwnerSpot],
 	/// What the places it changes may look into afterwards.
 	keeps: Vec[OwnerSpot],
+	/// Of a task: the rows that may have started it.
+	rows: Vec[i64],
 }
 
 /// Whether a value is still where it was put.
@@ -121,6 +123,10 @@ pub enum OwnerWhy {
 	Perhaps(i64),
 	Stale { place: i64, by: i64 },
 	Task(i64),
+	/// A task ends, and nobody waited for it.
+	Unwaited(i64),
+	/// A form this does not go over yet.
+	Uncharted,
 	EndsTwice(i64),
 	NeverEnds(i64),
 	SetTwice(i64),
@@ -147,6 +153,8 @@ impl OwnerWhy {
 			OwnerWhy::Perhaps(place) => f"{owner_at(place)} has no value on some of the ways here"
 			OwnerWhy::Stale { place, by } => f"the view in {owner_at(place)} looks into what row {by} changed"
 			OwnerWhy::Task(place) => f"a task that nobody waited for borrows {owner_at(place)}"
+			OwnerWhy::Unwaited(place) => f"the task in {owner_at(place)} ends here, and nobody waited for it"
+			OwnerWhy::Uncharted => "who owns what in its form is not worked out yet"
 			OwnerWhy::EndsTwice(place) => f"{owner_at(place)} ends here, and has nothing to end on every way"
 			OwnerWhy::NeverEnds(place) => f"the value of {owner_at(place)} is left and never ends"
 			OwnerWhy::SetTwice(place) => f"the pattern sets {owner_at(place)} twice"
@@ -185,9 +193,10 @@ impl Error for OwnerRefused {
 /// **Confirms the cells of the body `root`**, or says what does not hold.
 /// `given` are the parameters' places, which are set, and whether each has a
 /// value of its own, which then ends or moves here; into a view a result may
-/// look. (Who ends an own one, the caller or the body, no document says yet:
-/// this takes it that the body does. And a value that is only perhaps a view,
-/// `OwnerSays::Unsaid`, is gone once the rows have a column for types.)
+/// look. An own one ends in the body that received it, not at the caller: only
+/// the body knows on which of its ways the value moved on and what is left of
+/// it. (A value that is only perhaps a view, `OwnerSays::Unsaid`, is gone once
+/// the rows have a column for types.)
 /// `lines` are the callees' lines, by the number of the callee; one
 /// without a line may keep and hand back everything it got. `types` say what is
 /// left of a value that gave a part away, and nothing else is asked of them.
@@ -258,6 +267,7 @@ impl OwnerWalk {
 			if value != null { self.fly(n, value) }
 			return
 		}
+		self.waits(n)
 		let value = match self.body.rows.row(n).kind {
 			RowKind::Make => self.make(n)
 			RowKind::Use => self.use_place(n)
@@ -288,7 +298,7 @@ impl OwnerWalk {
 			}
 			self.fly(n, owner_confirmed(self.body, n, found))
 		}
-		self.end(n, self.body.cells.ends_on.at(n), false)
+		self.end(n, self.body.cells.ends_on.at(n))
 	}
 
 	/// Row `n` is not run as a row of its own, so nothing would end on it or
@@ -308,6 +318,51 @@ impl OwnerWalk {
 		if self.body.cells.ends_out.at(n) != null {
 			throw owner_no(n, OwnerWhy::NotFit(RowCell::EndsOut))
 		}
+		match self.body.cells.waits.at(n) {
+			null => {}
+			else => throw owner_no(n, OwnerWhy::NotFit(RowCell::Waits))
+		}
+	}
+
+	/// The cell *waits* of row `n` may name tasks for the way out alone. A task
+	/// that is waited for before the row goes on may fail there, and that way is
+	/// not gone over yet, nor are the forms that need it.
+	fn waits(self, n: i64) throws {
+		match owner_form(self.body, n) {
+			RowForm::Setting | RowForm::Ready | RowForm::Group | RowForm::Later | RowForm::Handle
+				| RowForm::Free => throw owner_no(n, OwnerWhy::Uncharted)
+			else => {}
+		}
+		let (waits, _) = self.body.cells.waits.at(n) ?? return
+		let mut fits = waits.before.is_empty() && waits.last.is_empty() && !waits.out.is_empty()
+		for row in waits.out {
+			if row < 0 || row >= self.body.rows.len() || self.body.rows.row(row).kind != RowKind::Start {
+				fits = false
+			}
+		}
+		if !fits { throw owner_no(n, OwnerWhy::NotFit(RowCell::Waits)) }
+	}
+
+	/// The way out of row `n`: the tasks its cell *waits* names are waited for,
+	/// so what they borrowed is back, and then the values of its list end.
+	fn goes_out(mut self, n: i64) throws {
+		match self.body.cells.waits.at(n) {
+			null => {}
+			(waits, _) => {
+				let mut done: Vec[OwnerCall] = []
+				for mut value in self.now.values {
+					let task = value.task?.clone() ?? continue
+					if !task.rows.iter().all(fn(row) { waits.out.contains(row) }) { continue }
+					value.task = null
+					if value.there != OwnerThere::Gone { done.push(task) }
+				}
+				for task in done {
+					for spot in task.changes { self.touches(n, spot) }
+					self.gets(task.changes, owner_value(OwnerSays::No, task.keeps))
+				}
+			}
+		}
+		self.end(n, self.body.cells.ends_out.at(n))
 	}
 
 	/// The value of row `part`, which row `n` uses now.
@@ -767,7 +822,7 @@ impl OwnerWalk {
 			?? throw owner_no(n, OwnerWhy::Open(RowCell::Fails))
 		if fails {
 			let on = self.now.clone()
-			self.end(n, self.body.cells.ends_out.at(n), true)
+			self.goes_out(n)
 			self.thrown(n)
 			self.now = on
 		} else {
@@ -1019,7 +1074,12 @@ impl OwnerWalk {
 			self.row(part)
 		}
 		if !self.now.here { return null }
-		self.end(n, self.body.cells.ends_out.at(n), true)
+		// A task that is waited for before a `return` may still fail there, so
+		// only a `throw`, which fails anyway, may name one.
+		if owner_form(self.body, n) != RowForm::Throw && self.body.cells.waits.at(n) != null {
+			throw owner_no(n, OwnerWhy::NotFit(RowCell::Waits))
+		}
+		self.goes_out(n)
 		for part in owner_parts(self.body, n) {
 			self.leaves(n, part)
 		}
@@ -1083,7 +1143,13 @@ impl OwnerWalk {
 			self.touches(n, spot)
 		}
 		let mut value = owner_value(OwnerSays::Yes, owner_union(call.looks, call.changes))
-		value.task = call
+		value.task = OwnerCall {
+			looks: call.looks,
+			changes: call.changes,
+			gives: call.gives,
+			keeps: call.keeps,
+			rows: [n],
+		}
 		return value
 	}
 
@@ -1105,9 +1171,9 @@ impl OwnerWalk {
 		return self.gives(n)
 	}
 
-	/// Ends the values a cell lists, in its order. On a way out a task may stand
-	/// there: it is given up, and what it borrowed is free for the rest.
-	fn end(mut self, n: i64, ends: (Vec[RowEnd], i64)?, out: bool) throws {
+	/// Ends the values a cell lists, in its order. A task among them was waited
+	/// for: it is never given up, on a way out either.
+	fn end(mut self, n: i64, ends: (Vec[RowEnd], i64)?) throws {
 		let (ends, _) = ends ?? return
 		for end in ends {
 			let place = end.place
@@ -1124,7 +1190,7 @@ impl OwnerWalk {
 			}
 			if !found && !end.perhaps { throw owner_no(n, OwnerWhy::EndsTwice(place)) }
 			if value != null {
-				if !out { owner_waited(n, value) }
+				owner_waited(n, value)
 				// Its end may still read what it looks into.
 				if value.own == OwnerSays::Yes && value.stale != null {
 					throw owner_no(n, OwnerWhy::Stale { place: place, by: value.stale ?? n })
@@ -1285,11 +1351,17 @@ fn owner_union[T: Clone + Eq](a: ref Vec[T], b: ref Vec[T]) -> Vec[T] {
 fn owner_both(a: ref OwnerCall?, b: ref OwnerCall?) -> OwnerCall? {
 	let a = a ?? return b?.clone()
 	let b = b ?? return a.clone()
+	let mut rows = a.rows.clone()
+	for row in b.rows {
+		if !rows.contains(row) { rows.push(row) }
+	}
+	rows.sort()
 	return OwnerCall {
 		looks: owner_union(a.looks, b.looks),
 		changes: owner_union(a.changes, b.changes),
 		gives: owner_union(a.gives, b.gives),
 		keeps: owner_union(a.keeps, b.keeps),
+		rows: rows,
 	}
 }
 
@@ -1355,11 +1427,13 @@ fn owner_moves(types: ref OwnerTypes, n: i64, there: ref OwnerValue, spot: ref O
 	}
 }
 
-/// On the way that goes on, a task that borrows ends by its `wait` alone.
+/// A task ends by its `wait`, or by the cell *waits* of a way out. One that
+/// borrows nothing is no exception: nobody would hear that it failed.
 fn owner_waited(n: i64, value: ref OwnerValue) throws {
 	let task = value.task ?? return
 	if value.there == OwnerThere::Gone { return }
-	let borrowed = task.changes.first() ?? task.looks.first() ?? return
+	let borrowed = task.changes.first() ?? task.looks.first()
+		?? throw owner_no(n, OwnerWhy::Unwaited(value.place))
 	throw owner_no(n, OwnerWhy::Task(borrowed.place))
 }
 
@@ -1432,7 +1506,7 @@ fn owner_into(mut whole: ref OwnerValue, value: ref OwnerValue, row: i64) throws
 
 /// What a callee with this line does with what it is given.
 fn owner_called(line: ref OwnerLine?, given: ref Vec[OwnerValue]) -> OwnerCall {
-	let mut call = OwnerCall { looks: [], changes: [], gives: [], keeps: [] }
+	let mut call = OwnerCall { looks: [], changes: [], gives: [], keeps: [], rows: [] }
 	for (at, value) in given.iter().enumerate() {
 		call.changes = owner_union(call.changes, value.changes)
 		if value.changes.is_empty() { call.looks = owner_union(call.looks, value.looks) }

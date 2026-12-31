@@ -382,6 +382,7 @@ pub fn touches_infer(
 			// Unchecked memory touches everything (ADR-pointers-v1 D8).
 			unseen: calls.unresolved || calls.unchecked_pointer,
 			fields: collections::BTreeSet(),
+			fields_swallowed: collections::BTreeMap(),
 			swallowed: collections::BTreeMap(),
 			bound: collections::BTreeMap(),
 		}

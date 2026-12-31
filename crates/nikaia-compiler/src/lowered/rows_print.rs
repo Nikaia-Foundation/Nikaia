@@ -33,7 +33,7 @@ impl nikaia_std::block::DeepSize for RowCellShown {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rows_columns() -> Vec<RowCell> { vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn, RowCell::Built, RowCell::Fails, RowCell::Pauses, RowCell::How, RowCell::Owned, RowCell::Looks, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn] }
+pub(crate) fn rows_columns() -> Vec<RowCell> { vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn, RowCell::Built, RowCell::Fails, RowCell::Pauses, RowCell::Waits, RowCell::How, RowCell::Owned, RowCell::Looks, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn] }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -111,6 +111,10 @@ pub(crate) fn rows_cell_text<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
         RowCell::Built => rows_block_text(match cells.built.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) }),
         RowCell::Fails => rows_yes_text(match cells.fails.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) }),
         RowCell::Pauses => rows_yes_text(match cells.pauses.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) }),
+        RowCell::Waits => {
+            let (waits, rule) = match cells.waits.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
+            (rows_waits_text(&waits), rule)
+        },
         RowCell::How => {
             let (how, rule) = match cells.how.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
             (how.word(), rule)
@@ -148,6 +152,20 @@ pub(crate) fn rows_yes_text(filled: (bool, i64)) -> (String, i64) { (if filled.0
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn rows_places_text(places: &[i64]) -> String { if places.is_empty() { String::from("nothing") } else { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match places.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |place| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 26, "place {}", __nikaia_f0) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn rows_tasks_text(tasks: &[i64]) -> String { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match tasks.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |task| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = task] 24, "row {}", __nikaia_f0) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn rows_waits_text(waits: &RowsWaits) -> String {
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    if !waits.before.is_empty() { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rows_tasks_text(&waits.before)] 8 + nikaia_std::block::room(__nikaia_f0), "before: {}", __nikaia_f0), nikaia_std::block::place::Block); }
+    if !waits.last.is_empty() { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rows_tasks_text(&waits.last)] 6 + nikaia_std::block::room(__nikaia_f0), "last: {}", __nikaia_f0), nikaia_std::block::place::Block); }
+    if !waits.out.is_empty() { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rows_tasks_text(&waits.out)] 5 + nikaia_std::block::room(__nikaia_f0), "out: {}", __nikaia_f0), nikaia_std::block::place::Block); }
+    if said.is_empty() { String::from("for nothing") } else { nikaia_std::block::Text::from(said.join("; ")) }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

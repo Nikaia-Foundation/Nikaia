@@ -746,7 +746,8 @@ fn check_function_shrunk_leaves(
 
 /// **The names a body keeps** (ADR-views-v5 D23, #1994): a name returned
 /// (by `return` or as the body's last value, #3958), stored into a place
-/// that is not a local, or put into a container (`push`, `insert`, ...).
+/// that is not a local, or put into a container (`push`, `insert`, ...) or
+/// handed to a parameter a function or a method keeps.
 /// A `mut` parameter and `mut self` given a value whole are such a place, the
 /// caller's (#5357).
 /// Syntactic, because it is asked at the `let`, before the uses have been
@@ -786,10 +787,23 @@ fn check_function_kept_names(
 					left => leaving.push(left),
 				}
 			},
-			Expr::MethodCall { method, args, .. } => {
-				if puts_its_argument(words.resolve(method)) {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = words.resolve(method)
+				if puts_its_argument(name) {
 					for arg in args {
 						leaving.push(arg)
+					}
+				} else if !args.is_empty() {
+					// Handed to a parameter the method keeps (D23), the receiver
+					// asked by its type where it is bound, else by the name (#3810).
+					let on = walked_receiver(words, receiver)
+					let kept = check_core_stmt_kept_by_method(state, world, on, name)
+					let mut at = 0
+					for arg in args {
+						if kept.contains(at) {
+							leaving.push(arg)
+						}
+						at += 1
 					}
 				}
 			},

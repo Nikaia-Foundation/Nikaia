@@ -368,7 +368,6 @@ impl EmitState {
 					|| member == "task::TimedOut"
 				if !entered
 					|| member == "?"
-					|| member.contains("$")
 					|| self.name_of_error(world, member) == 0
 					|| self.borrows_named(world, member) {
 					return []
@@ -409,6 +408,14 @@ impl EmitState {
 		return function != "" && self.passing_params(world, function).contains(name)
 	}
 
+	/// The parameter whose code `node` reads by `name`: its own where that is a
+	/// second name of one (`let g = f`, #5290), else `name`.
+	fn code_parameter_read(ref self, node: ref Expr, name: String) -> String {
+		let names = self.facts.code_alias_chains.get(node_key(node)) ?? return name
+		let origin: String = names.first()?.origin?.clone() ?? ""
+		return if origin == "" { name } else { origin }
+	}
+
 	/// **What the code handed to a call of `key` fails with** (#6300): the
 	/// type written into its closures and settled at the call. The hidden
 	/// parameter of the function around it where the call hands on only that
@@ -445,7 +452,6 @@ impl EmitState {
 				}
 				handed_on += 1
 			} else if member == "?"
-				|| member.contains("$")
 				|| self.name_of_error(world, member) == 0
 				|| self.borrows_named(world, member) {
 				return BOXED
@@ -458,6 +464,12 @@ impl EmitState {
 		// the function passes it on; one it catches has none.
 		if handed_on > 0 {
 			return if joined { HELD } else { BOXED }
+		}
+		// **One error over a parameter of the function around the call**
+		// (`Mode[$E]`) is its envelope; beside another it is in a sum with
+		// parameters, which no `Held` is written for.
+		if set.len() > 1 && set.iter().any(fn(member) { member.contains("$") }) {
+			return BOXED
 		}
 		for arg in args {
 			match arg {

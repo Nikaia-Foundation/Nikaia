@@ -30,6 +30,8 @@ pub enum RowCell {
 	Built,
 	Fails,
 	Pauses,
+	/// The tasks that are waited for at a row.
+	Waits,
 	/// Whether a value is read, copied, moved, looked into or changed.
 	How,
 	/// Whether a value is one of its own, or a view: true where it has something
@@ -90,6 +92,7 @@ impl RowCell {
 			RowCell::Built => "built",
 			RowCell::Fails => "fails",
 			RowCell::Pauses => "pauses",
+			RowCell::Waits => "waits",
 			RowCell::How => "how",
 			RowCell::Owned => "owned",
 			RowCell::Looks => "looks into",
@@ -130,6 +133,7 @@ pub fn rows_passes() -> Vec[RowsPass] sync {
 			fills: [
 				RowCell::Fails,
 				RowCell::Pauses,
+				RowCell::Waits,
 				RowCell::FunctionFails,
 				RowCell::FunctionPauses,
 			],
@@ -163,6 +167,7 @@ pub fn rows_passes() -> Vec[RowsPass] sync {
 				RowCell::Built,
 				RowCell::Fails,
 				RowCell::Pauses,
+				RowCell::Waits,
 			],
 		},
 	]
@@ -339,6 +344,18 @@ pub struct RowEnd {
 	pub perhaps: bool,
 }
 
+/// **The tasks that are waited for at a row** (ADR-async-v7 D6, D9), each by the
+/// row that stands for it: the block of form `later`, or the `start` of a task
+/// that is a value. One that was waited for already is passed over.
+pub struct RowsWaits {
+	/// Before anything of the row runs.
+	pub before: Vec[i64],
+	/// After its parts, before the row itself.
+	pub last: Vec[i64],
+	/// On the way out, where it fails or throws.
+	pub out: Vec[i64],
+}
+
 /// What holds at the start of a loop's turn (D7), places by their numbers.
 pub struct RowTurn {
 	pub set: Vec[i64],
@@ -361,6 +378,7 @@ pub struct RowsCells {
 	pub built: RowsColumn[i64],
 	pub fails: RowsColumn[bool],
 	pub pauses: RowsColumn[bool],
+	pub waits: RowsColumn[RowsWaits],
 	pub how: RowsColumn[RowHow],
 	pub owned: RowsColumn[bool],
 	pub looks: RowsColumn[Vec[i64]],
@@ -382,6 +400,7 @@ impl RowsCells {
 			built: RowsColumn(RowCell::Built),
 			fails: RowsColumn(RowCell::Fails),
 			pauses: RowsColumn(RowCell::Pauses),
+			waits: RowsColumn(RowCell::Waits),
 			how: RowsColumn(RowCell::How),
 			owned: RowsColumn(RowCell::Owned),
 			looks: RowsColumn(RowCell::Looks),
@@ -403,6 +422,7 @@ impl RowsCells {
 		self.built.turn(entry)
 		self.fails.turn(entry)
 		self.pauses.turn(entry)
+		self.waits.turn(entry)
 		self.how.turn(entry)
 		self.owned.turn(entry)
 		self.looks.turn(entry)

@@ -10755,6 +10755,13 @@ pub(crate) fn hb_item(item: &mut Item, words: &winnow_grammar::InternerContext, 
                 }
             }
         },
+        Item::Trait { methods, .. } => {
+            for method in methods.iter_mut() {
+                if (*method).node.ret_from.is_empty() || (*method).node.ret_type.is_none() { continue; }
+                let ty = match (*method).node.ret_type.as_mut() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if sf_a_run(ty, words) { hb_set(&mut *ty); }
+            }
+        },
         _ => { },
     }
 }

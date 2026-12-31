@@ -3,7 +3,7 @@ use std::fs
 use std::process
 
 // The bench of the tests of `scripts/drive.nika --check`
-// (`tests/drive_check_mark.nika`, `tests/drive_check_mark_kept.nika`): a lane's
+// (`tests/drive_check_mark*.nika`): a lane's
 // repository with an origin, and stubs for `cargo`, `gh` and the compiler;
 // `bin/gate` is what the short checks do.
 

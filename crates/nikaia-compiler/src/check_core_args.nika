@@ -1401,6 +1401,16 @@ fn check_core_argument_fits[H: CheckHost](
 	if both_code {
 		return
 	}
+	// **A run of bytes handed to code that is lent `Bytes`** is lent, as a
+	// function's own parameter is (Part I 5.4, ADR-views-v5 D11, D15).
+	let bare = unviewed_type(want)
+	if want.is_a_view()
+		&& (hands_a_run(found, bare) || hands_a_run_view(found, bare) || hands_bytes(found, bare)) {
+			if !found.is_a_view() {
+				state.facts.lent_args.insert(id_of(arg) as i64)
+			}
+			return
+		}
 	let how = check_widened_slot(state, world, host, found, want, arg, span)
 	if how != null {
 		let wrap = how ?? return
@@ -2611,13 +2621,37 @@ fn check_core_list_repeat[H: CheckHost](
 	return Ty::Named { name: "Vec", args: [element], view: false }
 }
 
-/// Record that the function being walked calls the field `key`.
+/// **What a `catch` keeps of the calls of `key`** (#725): filed while every call
+/// of it so far was inside one, with the fatal types all their handlers name
+/// (`named`, nothing outside a `catch`); one call outside makes it a call like
+/// any other for good.
+pub fn check_core_args_swallowed(
+	mut filed: collections::BTreeMap[String, collections::BTreeSet[String]],
+	key: String,
+	fresh: bool,
+	named: ref collections::BTreeSet[String]?,
+) sync {
+	let before = filed.remove(key)
+	let here = named ?? return
+	if fresh {
+		filed.insert(key.clone(), here.clone())
+	} else if before != null {
+		let mut kept = before ?? return
+		kept.retain(fn(error) { here.contains(error) })
+		filed.insert(key.clone(), kept)
+	}
+}
+
+/// Record that the function being walked calls the field `key`: a call a
+/// `catch` keeps adds nothing but its fatal errors.
 fn check_core_args_a_field_called(
 	mut state: CheckState,
 	current: String,
 	key: String,
 ) sync {
 	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	let fresh = !calls.fields_called.contains(key)
+	check_core_args_swallowed(calls.fields_swallowed, key, fresh, state.flow.swallowed)
 	calls.fields_called.insert(key.clone())
 	state.methods.insert(current.clone(), calls)
 }

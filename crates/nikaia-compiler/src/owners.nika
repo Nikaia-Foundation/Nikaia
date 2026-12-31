@@ -374,7 +374,13 @@ fn owners_relaxed(mut flow: ref OwnersFlow, facts: ref OwnersFacts, body: ref Ro
 		}
 		for place in facts.ending(flow, at) {
 			if !facts.before(at).have.has(facts.whole(flow, place)) { continue }
-			if flow.kind(place).task && step.ends == OwnersEnds::Home {
+			// A task ends by its `wait`; on a way out the pass before this one may
+			// have listed it in the cell *waits*.
+			let listed = match step.ends {
+				OwnersEnds::Out(_) => body.cells.waits.at(step.row)?.0?.out ?? []
+				else => []
+			}
+			if flow.kind(place).tasks.iter().any(fn(row) { !listed.contains(row) }) {
 				throw OwnersRefused::NotWaited { row: step.row, place: place }
 			}
 			others.push(place)

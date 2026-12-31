@@ -83,25 +83,7 @@ fn check_core_call_on_reached(mut state: CheckState, key: String?) sync {
 		// filed as swallowed while every call of it so far was; one call
 		// outside such a `catch` makes it a call like any other for good.
 		let fresh = !calls.resolved.contains(written)
-		let named: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
-		if named == null {
-			calls.swallowed.remove(written)
-		} else if fresh || calls.swallowed.contains_key(written) {
-			let here: collections::BTreeSet[String] = named ?? collections::BTreeSet()
-			let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
-			if fresh {
-				kept = here.clone()
-			} else {
-				let before: collections::BTreeSet[String] = calls.swallowed[written]?.clone()
-					?? collections::BTreeSet()
-				for error in before {
-					if here.contains(error) {
-						kept.insert(error.clone())
-					}
-				}
-			}
-			calls.swallowed.insert(written.clone(), kept)
-		}
+		check_core_args_swallowed(calls.swallowed, written, fresh, state.flow.swallowed)
 		calls.resolved.insert(written.clone())
 		if inside_a_task {
 			calls.in_a_task.resolved.insert(written)
@@ -3254,7 +3236,9 @@ fn check_core_call_on_described[H: CheckHost](
 		// as at a function's call.
 		if contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
 			let given = check_core_call_from_given(state, world, host, contract, args, node)
-			check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
+			// What the call binds is not known yet, and an error over a type
+			// parameter of the callee has no name before.
+			check_core_call_bound_set_filed(state, world, host, contract, "", args, node)
 			state.may_fail_here(world, host, key, given, span)
 			check_core_call_from_newly(state, world, host, contract, args, span)
 		} else {
