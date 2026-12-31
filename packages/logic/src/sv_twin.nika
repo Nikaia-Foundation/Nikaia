@@ -18,8 +18,8 @@
 //   read where every group has the same forms or the opposite ones, and the
 //   function they say needs both variables: XOR, OR, AND, or an OR with one
 //   of the two negated, each with its negation. Any other pair is left as it
-//   is: one a clause holds without its partner, one in a clause that names a
-//   variable twice, one whose groups say different functions.
+//   is: one a clause holds without its partner or names twice, one whose
+//   rest names a variable twice, one whose groups say different functions.
 // * **Rewriting**: a read pair gets a fresh variable `y` defined as its
 //   function, and each group is replaced by its one clause, `y | C` or
 //   `-y | C`. The pairs are taken one after another over the clauses the
@@ -58,6 +58,14 @@
 // the last one: two clauses that differ in the sign of one variable alone
 // give the clause without it, until two variables are left as above. A model
 // takes the first assignment of the class with the atom's value.
+//
+// **What it costs where nothing is read** (#6354): one visit of each
+// literal of the file, which finds per class its clauses and counts them by
+// form. Where every group says one function or its negation, the forms that
+// make it false are in as many clauses as it has groups of the one kind, and
+// the others in as many as of the other: a class whose forms have three
+// different counts is left without its clauses being compared, and the
+// file's clauses are copied only once a class is.
 //
 // The work is the clauses of each class times their length, each time it is
 // read: bounded by `SV_TWIN_WORK` visits per literal of the file, past which
@@ -162,10 +170,21 @@ struct SvTwinRun {
 	/// variables start there; its size is the number before them.
 	list: Vec[u32],
 	starts: Vec[i64],
-	/// Per variable of the file the class it is in, or `SV_TRUE`.
+	/// Per variable of the file the class it is in, or `SV_TRUE`, and its
+	/// place among the class's variables.
 	class_of: Vec[u32],
-	/// Per class the clauses that hold it.
+	place_of: Vec[u32],
+	/// Per class the clauses that hold it, and per class and form the
+	/// clauses of the file that have it.
 	occurs: Vec[Vec[u32]],
+	counts: Vec[u32],
+	/// Per class the clause the visit of the file is gathering, from 1, the
+	/// places it has seen there and the form so far; and whether a clause
+	/// holds some of the class without the others, or one of them twice.
+	open: Vec[u32],
+	places: Vec[u32],
+	form: Vec[u32],
+	bad: Vec[bool],
 	/// Per literal the group that marked it last.
 	stamp: Vec[u32],
 	stamps: u32,
@@ -184,23 +203,28 @@ pub fn sv_twin_plan(clauses: ref SvClauses, vars: i64, classes: ref Vec[u32]) ->
 		list: classes.clone(),
 		starts: [],
 		class_of: [],
+		place_of: [],
 		occurs: [],
+		counts: [],
+		open: [],
+		places: [],
+		form: [],
+		bad: [],
 		stamp: [],
 		stamps: 0,
 		found: [],
 		work: 0,
 	}
 	run.class_of.resize(vars, SV_TRUE)
-	// Whether a clause holds a class's lowest variable without another, or
-	// names a variable twice; and how often the other variables occur.
-	let mut bad: Vec[bool] = []
-	let mut others: Vec[i64] = []
+	run.place_of.resize(vars, 0)
 	let mut at = 0
 	while at < classes.len() {
 		let size = classes[at] as i64
 		let i = run.starts.len() as u32
-		for v in classes[at + 1..<at + 1 + size] {
-			run.class_of[v as i64] = i
+		for j in 0..<size {
+			let v = classes[at + 1 + j] as i64
+			run.class_of[v] = i
+			run.place_of[v] = j as u32
 		}
 		if size == 2 {
 			run.plan.pairs += 1
@@ -209,8 +233,10 @@ pub fn sv_twin_plan(clauses: ref SvClauses, vars: i64, classes: ref Vec[u32]) ->
 		}
 		run.starts.push(at + 1)
 		run.occurs.push([])
-		bad.push(false)
-		others.push(0)
+		run.open.push(0)
+		run.places.push(0)
+		run.form.push(0)
+		run.bad.push(false)
 		at += 1 + size
 	}
 	let n = run.starts.len()
@@ -219,59 +245,52 @@ pub fn sv_twin_plan(clauses: ref SvClauses, vars: i64, classes: ref Vec[u32]) ->
 	if n == 0 {
 		return run.plan
 	}
-	run.plan.clauses = clauses.clone()
-	run.plan.alive.resize(clauses.len(), true)
+	run.counts.resize(16 * n, 0)
 	run.stamp.resize(2 * (vars + n), 0)
-	let mut seen: Vec[u32] = []
-	seen.resize(vars, 0)
+	let one: u32 = 1
 	let mut from: i64 = 0
 	for c in 0..<clauses.len() {
 		let to = clauses.ends[c] as i64
 		let mark = c as u32 + 1
-		let mut twice = false
 		for l in clauses.words[from..<to] {
 			let v = (l >> 1) as i64
-			twice = twice || seen[v] == mark
-			seen[v] = mark
-		}
-		for l in clauses.words[from..<to] {
-			let p = run.class_of[(l >> 1) as i64]
+			let p = run.class_of[v]
 			if p == SV_TRUE {
 				continue
 			}
 			let i = p as i64
-			let first = run.starts[i]
-			if twice {
-				bad[i] = true
-			} else if (l >> 1) != classes[first] {
-				others[i] += 1
-			} else {
-				let mut all = true
-				for v in classes[first + 1..<first + classes[first - 1] as i64] {
-					all = all && seen[v as i64] == mark
-				}
-				if all {
-					run.occurs[i].push(c as u32)
-				} else {
-					bad[i] = true
-				}
+			if run.open[i] != mark {
+				run.close(i)
+				run.open[i] = mark
+				run.places[i] = 0
+				run.form[i] = 0
 			}
+			let place = run.place_of[v]
+			if ((run.places[i] >> place) & 1) == 1 {
+				run.bad[i] = true
+			}
+			run.places[i] = run.places[i] | (one << place)
+			run.form[i] = run.form[i] | ((l & 1) << place)
 		}
 		from = to
 	}
-	// Before a replacement adds its clauses to a later class's.
 	for i in 0..<n {
-		let size = classes[run.starts[i] - 1] as i64
-		bad[i] = bad[i] || others[i] != (size - 1) * run.occurs[i].len()
+		run.close(i)
 	}
 	let budget = SV_TWIN_WORK * clauses.words.len()
+	let mut copied = false
 	for i in 0..<n {
-		if bad[i] {
+		if run.bad[i] || !run.may_say_one(i) {
 			continue
 		}
 		if run.work > budget {
 			run.plan.cut = true
 			break
+		}
+		if !copied {
+			run.plan.clauses = clauses.clone()
+			run.plan.alive.resize(clauses.len(), true)
+			copied = true
 		}
 		let falses = run.read(i)
 		if falses != 0 {
@@ -293,12 +312,44 @@ impl SvTwinRun {
 		if (v as i64) >= self.class_of.len() || self.class_of[v as i64] != i as u32 {
 			return -1
 		}
-		let first = self.starts[i]
-		let mut j = 0
-		while self.list[first + j] != v {
-			j += 1
+		return self.place_of[v as i64] as i64
+	}
+
+	/// Ends the clause the visit of the file gathered for the class at `i`:
+	/// one of its clauses where it holds each variable, counted by its form.
+	fn close(ref mut self, i: i64) {
+		if self.open[i] == 0 {
+			return
 		}
-		return j
+		let one: u32 = 1
+		let size = self.list[self.starts[i] - 1]
+		if self.places[i] == (one << size) - 1 {
+			self.occurs[i].push(self.open[i] - 1)
+			self.counts[16 * i + self.form[i] as i64] += 1
+		} else {
+			self.bad[i] = true
+		}
+		self.open[i] = 0
+	}
+
+	/// Whether the forms of the class at `i` are in the file's clauses as
+	/// often as one function and its negation would have them: all as often
+	/// as the first, or the others all as often as each other.
+	fn may_say_one(ref self, i: i64) -> bool {
+		let forms = 1 << self.list[self.starts[i] - 1] as i64
+		let first = self.counts[16 * i]
+		let mut other = first
+		for p in 1..<forms {
+			let count = self.counts[16 * i + p]
+			if count == first {
+				continue
+			}
+			if other != first && count != other {
+				return false
+			}
+			other = count
+		}
+		return true
 	}
 
 	/// Reads the class at `i`: its function (`sv_twin_function`), its groups
@@ -344,6 +395,10 @@ impl SvTwinRun {
 			let mut last: u32 = 0
 			for l in self.plan.clauses.words[self.plan.clauses.from(lead)..<self.plan.clauses.from(lead + 1)] {
 				if self.place(i, l >> 1) < 0 {
+					if self.stamp[l as i64] == self.stamps || self.stamp[(l ^ 1) as i64] == self.stamps {
+						// A variable twice in the rest: left as it is.
+						return 0
+					}
 					self.stamp[l as i64] = self.stamps
 					rest += 1
 					last = l
@@ -366,17 +421,22 @@ impl SvTwinRun {
 					break
 				}
 				let c = (key / 16) as i64
-				// Each literal of the rest is one of the first clause's, and
-				// they are as many: no clause here names a variable twice.
+				// Each literal of the rest is one of the first clause's, once,
+				// and they are as many: a literal is marked anew by each
+				// clause, so that a second time in one it is not the mark of
+				// the clause before.
 				let mut left = rest
+				let before = self.stamps
+				self.stamps += 1
 				for l in self.plan.clauses.words[self.plan.clauses.from(c)..<self.plan.clauses.from(c + 1)] {
 					if self.place(i, l >> 1) >= 0 {
 						continue
 					}
-					if self.stamp[l as i64] != self.stamps {
-						// Two rests of one hash: left as it is.
+					if self.stamp[l as i64] != before {
+						// Two rests of one hash, or a literal twice: left as it is.
 						return 0
 					}
+					self.stamp[l as i64] = self.stamps
 					left -= 1
 				}
 				if left != 0 {
@@ -753,9 +813,12 @@ test "a pair whose groups say different functions, or one variable's, is left" {
 		"p cnf 6 6\n1 2 5 0\n-1 -2 5 0\n1 2 6 0\n3 4 5 0\n3 -4 5 0\n5 6 0\n",
 	)
 	assert(plan.pairs == 2 && plan.defs.len() == 0 && plan.left_count() == 6)
-	// A variable named twice in a clause of the pair.
-	let twice = sv_twin_test_plan("p cnf 4 2\n1 2 3 0\n-1 -2 4 -4 0\n")
+	// A variable named twice in the rest of a clause of the pair, and one of
+	// the pair named twice.
+	let twice = sv_twin_test_plan("p cnf 4 3\n1 2 4 -4 0\n-1 -2 4 -4 0\n3 4 0\n")
 	assert(twice.pairs == 1 && twice.defs.len() == 0)
+	let both = sv_twin_test_plan("p cnf 3 4\n1 2 3 0\n-1 -2 3 0\n1 2 -2 -3 0\n3 0\n")
+	assert(both.pairs == 1 && both.defs.len() == 0)
 }
 
 test "three always together are read as a majority, four as a parity" {

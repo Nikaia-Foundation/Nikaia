@@ -6080,9 +6080,21 @@ panics = false
 touches = []
 signature = "(ref self) -> String"
 
-[fn."SvTwinRun::place"]
+[fn."SvTwinRun::close"]
 sync = "inferred"
 panics = true
+touches = []
+signature = "(ref mut self, i: i64)"
+
+[fn."SvTwinRun::may_say_one"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, i: i64) -> bool"
+
+[fn."SvTwinRun::place"]
+sync = "inferred"
+panics = false
 touches = []
 signature = "(ref self, i: i64, v: u32) -> i64"
 
@@ -16341,7 +16353,7 @@ equates = true
 hashes = true
 
 [type."SvTwinRun"]
-fields = ["plan: SvTwinPlan", "list: Vec[u32]", "starts: Vec[i64]", "class_of: Vec[u32]", "occurs: Vec[Vec[u32]]", "stamp: Vec[u32]", "stamps: u32", "found: Vec[u32]", "work: i64"]
+fields = ["plan: SvTwinPlan", "list: Vec[u32]", "starts: Vec[i64]", "class_of: Vec[u32]", "place_of: Vec[u32]", "occurs: Vec[Vec[u32]]", "counts: Vec[u32]", "open: Vec[u32]", "places: Vec[u32]", "form: Vec[u32]", "bad: Vec[bool]", "stamp: Vec[u32]", "stamps: u32", "found: Vec[u32]", "work: i64"]
 compares = true
 equates = true
 hashes = true
