@@ -1862,6 +1862,18 @@ impl EmitState {
 				let element = (written.strip_prefix("&Vec<") ?? "").strip_suffix(">") ?? ""
 				written = f"&[{element}]"
 			}
+			// **So is a run it may change** (ADR-views-v5 D11): `mut into:
+			// Array[u8]`, of any length, is `&mut [u8]`.
+			let changed_run = arg.mutable
+				&& !foreign
+				&& emit_text(world, arg.ty.name) == "Array"
+				&& arg.ty.generics.len() == 1
+				&& arg.ty.count == null
+				&& !arg.ty.is_nullable
+			if changed_run && written.starts_with("Array<") && written.ends_with(">") {
+				let element = (written.strip_prefix("Array<") ?? "").strip_suffix(">") ?? ""
+				written = f"[{element}]"
+			}
 			params.push(f"{escaped_name(emit_text(world, arg.name))}: {reference}{written}")
 		}
 		// Kap 5.1: an option is an ordinary parameter here too.

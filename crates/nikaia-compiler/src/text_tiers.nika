@@ -16470,6 +16470,20 @@ fn hb_item(
 				}
 			}
 		},
+		// **A trait's method that hands out a run is declared with the view**
+		// (ADR-views-v5 D8, D11): `-> Array[u8] from self` has no length to own
+		// with and needs none, as a function's and the impl's.
+		Item::Trait { methods, .. } => {
+			for mut method in methods {
+				if method.node.ret_from.is_empty() || method.node.ret_type == null {
+					continue
+				}
+				let mut ty = method.node.ret_type ?? continue
+				if sf_a_run(ty, words) {
+					hb_set(ty)
+				}
+			}
+		},
 		else => {},
 	}
 }

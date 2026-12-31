@@ -338,31 +338,27 @@ fn join(keep earlier: ParseError?, keep later: ParseError?) -> ParseError? sync 
 	return first.merge(second)
 }
 
-// How many line ends there are.
-fn line_ends(bytes: Bytes) -> i64 sync {
-	return bytes.iter().filter(fn(b) { b == 10 }).count()
-}
-
-// Where the last line of `bytes` begins; `null` where they hold no line end.
-fn last_line(bytes: Bytes) -> i64? sync {
-	let back = bytes.iter().rev().position(fn(b) { b == 10 }) ?? return null
-	return bytes.len() - back
-}
-
 impl Place {
 	/// The place `start` bytes into what `lines` has; `hole` is what a drop
 	/// behind it holds of lines, if there is one: how many line ends, and where
 	/// the line after them begins (`i64::MAX` where it holds none).
 	pub fn at(lines: Lines, start: i64, hole: (i64, i64)?) -> Place sync {
-		let before = lines.bytes[0..<start]
-		let from = last_line(before)
+		let bytes = lines.bytes
+		if start < 0 || start > bytes.len() {
+			panic("a window begins in what was read")
+		}
+		let before = bytes[0..<start]
+		let mut from = 0
+		let mut line_start = lines.line_start
+		let last = last_newline(before)
+		if last != null {
+			from = last.saturating_add(1).min(before.len())
+			line_start = lines.dropped.saturating_add(from)
+		}
 		return Place {
-			lines: lines.lines + line_ends(before),
-			line_start: match from {
-				null => lines.line_start,
-				i => lines.dropped + i,
-			},
-			prefix: before[(from ?? 0)..].iter().collect(),
+			lines: lines.lines.saturating_add(count_lines(before)),
+			line_start: line_start,
+			prefix: before.iter().skip(from).collect(),
 			hole: hole,
 			seen: (0, 0),
 		}
@@ -377,8 +373,8 @@ impl Place {
 		}
 		// The lines counted for the last error are not counted again.
 		let (known, counted) = if at >= self.seen.0 { self.seen } else { (0, 0) }
-		let line = known + (last_line(window[known..<at]) ?? 0)
-		let lines = counted + line_ends(window[known..<line])
+		let line = known + (last_newline(window[known..<at]) ?? -1) + 1
+		let lines = counted + count_lines(window[known..<line])
 		self.seen = (line, lines)
 		if line == 0 && !self.prefix.is_empty() {
 			let end = window.find(10; from: at) ?? window.len()
@@ -408,15 +404,15 @@ impl Place {
 		let line_start = if after != i64::MAX {
 			after
 		} else {
-			match last_line(before) {
+			match last_newline(before) {
 				null => self.line_start,
-				i => origin + i,
+				i => origin + i + 1,
 			}
 		}
 		return Lines {
 			bytes: window[from..],
 			dropped: dropped,
-			lines: self.lines + line_ends(before) + hole_lines,
+			lines: self.lines + count_lines(before) + hole_lines,
 			line_start: line_start,
 		}.excerpt(dropped + (at - from))
 	}
@@ -633,7 +629,7 @@ test "the lines are counted over many failures, and only a failed body runs twic
 	input.advance(2)
 	let mut failed: Vec[String] = []
 	for at in 0..<50 {
-		while input.rest().starts_with(" ") {
+		while input.rest().starts_with(" ") || input.rest().starts_with("\n") {
 			input.advance(1)
 		}
 		let said = recover_with[String, ParseInputOf[ParseContext[i64]], EmptyError](

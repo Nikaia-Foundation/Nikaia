@@ -8,9 +8,10 @@
 //!
 //! [`Room`] and the thread's mark are primitives of `std`'s own Nikaia
 //! (ADR-platform-layer-v1 D2, #6263), the parser runtime's `Spare` and
-//! `KeptSpare`; no program names them.
+//! `KeptSpare`; so are [`Texts`], under its `Texts` (ADR-tether-v1), and
+//! [`Checked`], under its stream's buffer. No program names them.
 
-use crate::block::names::Vec as List;
+use crate::block::names::{String as Text, Vec as List};
 
 /// **How many times the calling thread has requested memory** since it
 /// started (ADR-400 D1). Equal before and after an operation means the
@@ -68,6 +69,94 @@ impl Room {
     #[inline]
     pub fn swap_with_thread(&mut self) {
         self.0.swap_with_thread();
+    }
+}
+
+/// **Texts that stay where they were put while more are**: `tether`'s keep for
+/// `std`'s texts (ADR-platform-layer-v1, ADR-tether-v1), the primitive under the
+/// parser runtime's `Texts`.
+#[derive(Default)]
+pub struct Texts(::tether::Keep);
+
+impl Texts {
+    /// An empty one.
+    #[inline]
+    pub fn new() -> Texts {
+        Texts(::tether::Keep::new())
+    }
+
+    /// Puts `text` in, and hands out a view of it for as long as the store is
+    /// lent.
+    #[inline]
+    pub fn put(&self, text: Text) -> &str {
+        self.0.put_viewed(text)
+    }
+
+    /// How many are held.
+    #[inline]
+    #[allow(clippy::len_without_is_empty)]
+    pub fn len(&self) -> i64 {
+        self.0.len() as i64
+    }
+
+    /// Lets them all go.
+    #[inline]
+    pub fn clear(&mut self) {
+        self.0 = ::tether::Keep::new();
+    }
+}
+
+impl std::fmt::Debug for Texts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Texts").field("len", &self.len()).finish()
+    }
+}
+
+/// **Bytes of which one stretch is known to be UTF-8**: `checked-text`'s run
+/// over `std`'s list (ADR-platform-layer-v1), the primitive under the buffer of
+/// the parser runtime's stream. A position that is not one of the bytes' has
+/// nothing checked and no text.
+pub struct Checked(checked_text::CheckedRun<List<u8>>);
+
+impl Checked {
+    /// `bytes`, with nothing of them checked yet.
+    #[inline]
+    pub fn new(bytes: List<u8>) -> Checked {
+        Checked(checked_text::CheckedRun::new(bytes))
+    }
+
+    /// The bytes, as they are.
+    #[inline]
+    pub fn bytes(&self) -> &[u8] {
+        self.0.bytes()
+    }
+
+    /// Checks `start..<end`, and says where the text that begins at `start`
+    /// ends.
+    #[inline]
+    pub fn check(&mut self, start: i64, end: i64) -> i64 {
+        self.0.check(start as usize..end as usize) as i64
+    }
+
+    /// The text at `start..<end`, where it was checked and is whole characters.
+    #[inline]
+    pub fn text(&self, start: i64, end: i64) -> Option<&str> {
+        self.0.text(start as usize..end as usize)
+    }
+
+    /// Hands out the bytes, to change, and holds none: what was checked is
+    /// forgotten.
+    #[inline]
+    pub fn take_bytes(&mut self) -> List<u8> {
+        std::mem::take(self.0.get_mut())
+    }
+}
+
+impl std::fmt::Debug for Checked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Checked")
+            .field("len", &self.bytes().len())
+            .finish()
     }
 }
 

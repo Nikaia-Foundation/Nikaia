@@ -3383,9 +3383,16 @@ pub(crate) fn rsrc_ledger_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
         if field.value.is_none() { more = rsrc_of_name(&flow, named); } else { more = rsrc_maybe(unit, asked, here, known, &mut &mut *own_buffer, Option::as_ref(&field.value), flow); }
         let whole = field.value.is_none() || rsrc_bare_variable(Option::as_ref(&field.value));
         if whole && (nikaia_std::list::contains(&entry.mixed, &named) || rsrc_field_owns(entry, named)) { more = rsrc_moved_in(&more, &rsrc_bare_name(asked, (field.value).as_ref(), named)); }
-        rsrc_join(&mut out, &rsrc_under(named, &more));
+        if !rsrc_field_is_plain(asked, entry, named) { rsrc_join(&mut out, &rsrc_under(named, &more)); }
     }
     out
+}
+
+#[inline(always)]
+pub(crate) fn rsrc_field_is_plain(asked: &Asked<'_, '_, '_>, entry: &TypeContract, named: &str) -> bool {
+    if nikaia_std::list::contains(&entry.tethered, &named) || nikaia_std::list::contains(&entry.mixed, &named) { return false; }
+    for field in entry.fields.iter() { if field.name == named { return !rsrc_ty_holds_view(asked, &field.ty); } }
+    false
 }
 
 #[inline(always)]
