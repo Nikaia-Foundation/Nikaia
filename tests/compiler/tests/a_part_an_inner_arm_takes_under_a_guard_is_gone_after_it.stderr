@@ -1,0 +1,32 @@
+error[NK2108]: This `return` leaves `c` without `rest`.
+   --> tests/a_part_an_inner_arm_takes_under_a_guard_is_gone_after_it.nika:20:2
+    |
+ 15 | 				rest => { all.push(rest) },
+    |                        ---- taken out of `c` here
+    ...
+ 20 | 	return c.next == null
+    |  ^^^^^^ leaves the function with the part still out
+    |
+    = note: `c` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `rest` was passed to `push`, which keeps it, and nothing has put it back.
+    = help: Assign `c` (or the part) before the function is left, or build the value by value with `fn f(c: T) -> T`.
+error[NK2105]: You're using `c.next`, but `c` was taken apart by `match`.
+   --> tests/a_part_an_inner_arm_takes_under_a_guard_is_gone_after_it.nika:38:2
+    |
+ 38 | 	return c.next == null
+    |  ^
+    |
+    = note: `c` is a `Cell`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `c.clone()`.
+error[NK2108]: This `return` leaves `c` without `rest`.
+   --> tests/a_part_an_inner_arm_takes_under_a_guard_is_gone_after_it.nika:51:2
+    |
+ 46 | 				rest => { all.push(rest) },
+    |                        ---- taken out of `c` here
+    ...
+ 51 | 	return true
+    |  ^^^^^^ leaves the function with the part still out
+    |
+    = note: `c` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `rest` was passed to `push`, which keeps it, and nothing has put it back.
+    = help: Assign `c` (or the part) before the function is left, or build the value by value with `fn f(c: T) -> T`.
+

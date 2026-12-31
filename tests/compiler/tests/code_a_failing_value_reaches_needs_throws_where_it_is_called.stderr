@@ -1,0 +1,46 @@
+error[NK2605]: This function can fail, because `a_parameter::g` can fail.
+   --> tests/code_a_failing_value_reaches_needs_throws_where_it_is_called.nika:20:51
+    |
+ 20 | fn a_parameter(g: fn(i64) -> i64 throws) -> i64 { return g(4) }
+    |                                                   ^^^^^^^^^^^
+    |
+    = note: `a_parameter::g` can fail with `Bad`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `a_parameter`, or handle it at the call: `… catch { … }`.
+error[NK2605]: This function can fail, because `a_kept_parameter::g` can fail.
+   --> tests/code_a_failing_value_reaches_needs_throws_where_it_is_called.nika:24:2
+    |
+ 24 | 	return g(4) + h.len()
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `a_kept_parameter::g` can fail with `Bad`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `a_kept_parameter`, or handle it at the call: `… catch { … }`.
+error[NK2605]: This function can fail, because `a_published_one::g` can fail.
+   --> tests/code_a_failing_value_reaches_needs_throws_where_it_is_called.nika:29:2
+    |
+ 29 | 	return g(4) + h.len()
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `a_published_one::g` can fail with `from(a_published_one::g)`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `a_published_one`, or handle it at the call: `… catch { … }`.
+error[NK2605]: This function can fail, because `a_let::g` can fail.
+   --> tests/code_a_failing_value_reaches_needs_throws_where_it_is_called.nika:34:2
+    |
+ 34 | 	return g(4)
+    |  ^^^^^^^^^^^
+    |
+    = note: `a_let::g` can fail with `Bad`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `a_let`, or handle it at the call: `… catch { … }`.
+error[NK2605]: This function can fail, because `Holder.run` can fail.
+   --> tests/code_a_failing_value_reaches_needs_throws_where_it_is_called.nika:37:32
+    |
+ 37 | fn a_field(h: Holder) -> i64 { return h.run(4) }
+    |                                ^^^^^^^^^^^^^^^
+    |
+    = note: `Holder.run` can fail with `Bad`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `a_field`, or handle it at the call: `… catch { … }`.
+5 places that can fail without saying so

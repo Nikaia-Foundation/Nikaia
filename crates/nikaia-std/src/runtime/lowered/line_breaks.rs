@@ -33,8 +33,7 @@ impl LineBreaks {
     }
     pub fn cut(&self, start: i64, end: i64) -> i64 {
         let mut at = end;
-        for (from, to) in self.runs.iter().rev() {
-            let from = *from;let to = *to;
+        for (from, to) in self.runs.iter().copied().rev() {
             if from >= at { return self.cut_past_a_look_ahead(start, end); }
             if to != at || from < start { break; }
             at = from;

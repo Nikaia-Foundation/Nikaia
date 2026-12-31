@@ -7596,8 +7596,8 @@ fn drive_package_land(name: String, commands: Vec[String]) -> i64 throws {
 }
 
 // What HEAD changes since develop that a check cannot judge: the workflows, a
-// baseline (raised by the owner only), more claims in an unproved ledger, a
-// moved winnow-grammar pin.
+// baseline (raised by the owner only; the warnings census only where a line of
+// it rose), more claims in an unproved ledger, a moved winnow-grammar pin.
 fn drive_package_look() -> Vec[String] throws {
 	let mut look: Vec[String] = []
 	let stat = process::command(
@@ -7609,7 +7609,13 @@ fn drive_package_look() -> Vec[String] throws {
 		if part.len() != 3 { continue }
 		let path = part[2]
 		if path.starts_with(".github/") { look.push(f"{path} changed") }
-		if path.ends_with(".baseline") { look.push(f"{path} changed") }
+		if path == "docs/warnings.baseline" {
+			let was = process::command("git", ["show", f"refs/remotes/origin/develop:{path}"]).run().stdout
+			let now = process::command("git", ["show", f"HEAD:{path}"]).run().stdout
+			for l in drive_census_rose(was, now) { look.push(f"{path} rose: {l}") }
+		} else if path.ends_with(".baseline") {
+			look.push(f"{path} changed")
+		}
 		let more = (text::parse_i64(part[0]) ?? 0) - (text::parse_i64(part[1]) ?? 0)
 		if path.ends_with("nikaia.unproved") && more > 0 {
 			look.push(f"{path} has {more} lines more")
@@ -7633,6 +7639,25 @@ fn drive_package_look() -> Vec[String] throws {
 		}
 	}
 	return look
+}
+
+// The lines `FILE CODE COUNT` of the warnings census NOW whose count is above
+// the one WAS has for the same file and code (none: 0).
+fn drive_census_rose(was: String, now: String) -> Vec[String] {
+	let mut before: collections::HashMap[String, i64] = collections::HashMap()
+	for line in was.split("\n") {
+		let word: Vec[String] = line.split(" ").collect()
+		if word.len() == 3 { before.insert(f"{word[0]} {word[1]}", text::parse_i64(word[2]) ?? 0) }
+	}
+	let mut rose: Vec[String] = []
+	for line in now.split("\n") {
+		let word: Vec[String] = line.split(" ").collect()
+		if line.starts_with("#") || word.len() != 3 { continue }
+		if (text::parse_i64(word[2]) ?? 0) > (before.get(f"{word[0]} {word[1]}") ?? 0) {
+			rose.push(line.clone())
+		}
+	}
+	return rose
 }
 
 // Waits until the marked states on origin are worth a package and gives its
@@ -8754,9 +8779,9 @@ fn drive_integ_round(commands: Vec[String]) -> String throws {
 	let tip = drive_package_rev("refs/remotes/origin/ci/integrator")
 	let (mut name, mut lanes) = drive_integ_state()
 	let over = drive_read(drive_integ_file("over")).split(" ").collect()[0].clone()
-	if over != "" && (over != tip || name == "") { drive_integ_drop("over") }
+	if over != "" && over != tip { drive_integ_drop("over") }
 	if tip != ""
-		&& (tip != over || name == "")
+		&& tip != over
 		&& !drive_package_holds(develop.clone(), tip.clone()) {
 		// A package is under way on ci/integrator.
 		if !drive_package_holds("HEAD", tip.clone())
@@ -8861,7 +8886,9 @@ fn drive_integ_build(name: String, named: Vec[String], commands: Vec[String]) th
 		code = drive_package_run(false, true, false, name, lanes, commands, true)
 	}
 	if code == 0 { return }
-	if code == 5 && drive_read(drive_integ_file("over")) == "" {
+	// Nothing was left to build, as where the other lanes of a red package have
+	// landed meanwhile; the next lanes take its place then, `over` stays.
+	if code == 5 {
 		drive_integ_drop("state")
 		return
 	}

@@ -1,4 +1,4 @@
-error[NK2108]: `s` is left without `left` and `right`: it was taken out and never given back.
+error[NK2108]: `s` is left without `left` and `right`: it was taken out and not given back on every path.
    --> tests/a_taking_arm_giving_back_on_one_branch_only_is_refused.nika:13:23
     |
  13 | 				s = Shape::Pair { left: right, right: left, id: id }

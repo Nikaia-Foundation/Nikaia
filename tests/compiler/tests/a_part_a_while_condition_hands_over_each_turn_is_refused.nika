@@ -1,0 +1,55 @@
+// A `while`'s condition runs again each turn: what it hands over, the next turn
+// would hand over again (#6035, Part I 6.5).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn hand(keep x: String, mut all: Vec[String]) -> bool {
+	all.push(x)
+	return all.len() < 3
+}
+
+fn never_back(mut p: P, mut all: Vec[String]) {
+	while hand(p.s, all) {
+		all.push("t")
+	}
+	p.s = "z"
+}
+
+// The loop is left after its condition, with the part out.
+fn out_after_the_loop(mut p: P, mut all: Vec[String]) {
+	while hand(p.s, all) {
+		p.s = "t"
+	}
+	all.push(f"{p.n}")
+}
+
+fn a_local(mut all: Vec[String]) {
+	let x = f"{all.len()}"
+	while hand(x, all) {
+		all.push("t")
+	}
+}
+
+fn a_local_on_some_turns(mut all: Vec[String]) {
+	let mut x = f"{all.len()}"
+	while hand(x, all) {
+		if all.len() == 1 {
+			continue
+		}
+		x = "t"
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut p = P { s: "a", n: 1 }
+	never_back(p, all)
+	let mut q = P { s: "a", n: 1 }
+	out_after_the_loop(q, all)
+	a_local(all)
+	a_local_on_some_turns(all)
+	println(all.join(","))
+}

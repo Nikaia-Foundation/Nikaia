@@ -1,0 +1,42 @@
+// #6115: the language server checks an unsaved document, which is a file of no
+// project, with the official packages its text names (ADR-338 D3): `use json`
+// publishes no finding, and a package that is not official is `NK1339`. So
+// does a file on disk whose `use json` the editor has not saved yet.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn framed(body: String) -> String {
+	return f"Content-Length: {body.bytes.len()}\r\n\r\n{body}"
+}
+
+fn opened(uri: String, text: String) -> String {
+	let quoted = text.replace("\"", "\\\"").replace("\n", "\\n")
+	return framed(f"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{{\"textDocument\":{{\"uri\":\"{uri}\",\"languageId\":\"nikaia\",\"version\":1,\"text\":\"{quoted}\"}}}}}}")
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	let tmp = root.path().to_text()
+	let reads = "use json\n\nfn main() throws {\n    println(json::to_string(json::parse(\"[1]\")))\n}\n"
+	fs::write("disk.nika", root, "fn main() {}\n")
+	let mut transcript = framed("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
+	transcript.push_str(opened("untitled:Reads", reads))
+	transcript.push_str(opened("untitled:Other", "use other\n\nfn main() {}\n"))
+	transcript.push_str(opened(f"file://{tmp}/disk.nika", reads))
+	transcript.push_str(framed("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}"))
+	transcript.push_str(framed("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"))
+	let out = process::command(toolchain(), ["lsp"]).stdin(process::Input::Text(transcript)).run()
+	for part in out.stdout.split("Content-Length: ") {
+		if part.contains("publishDiagnostics") {
+			println((part.split("\r\n\r\n").nth(1) ?? "").replace(tmp, "TMP"))
+		}
+	}
+	println(f"exit {out.code}")
+}

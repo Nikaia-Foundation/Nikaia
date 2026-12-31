@@ -2308,7 +2308,7 @@ fn check_core_lambda[H: CheckHost](
 	state.flow.at_a_std_lambda = false
 	let first = if frame.len() > 0 { frame[0].id } else { -1 }
 	let depth = state.scope.len() as i64
-	state.repeats.push(CheckRepeats::a_lambda(depth))
+	state.repeats.push(CheckRepeats::a_lambda(depth, id))
 	state.scope.push(frame)
 	// The other door into a lambda's body, with the same boundary as `expr`'s.
 	let saved = state.enter_boundary("lambda")
@@ -2344,6 +2344,7 @@ fn check_core_lambda[H: CheckHost](
 	state.handed_over = outer_handed
 	state.leave_boundary(saved)
 	state.scope.pop()
+	state.a_turn_event(CheckTurn::Over(a_lambda_token(id)))
 	state.repeats.pop()
 	state.flow.last_lambda_first = first
 	state.flow.last_lambda_fails = false

@@ -1189,6 +1189,20 @@ fn check_core_stmt_counted(
 	}
 }
 
+/// **A `for` over `xs.iter().enumerate()` counts below `xs.len()`** (#5222):
+/// the length of `xs` is recorded as `.len()`'s is, where `std` counts it.
+fn check_core_stmt_counted_walk(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	iter: ref Expr,
+) sync {
+	let walked = enumerated_list(iter, world.words) ?? return
+	let node = id_of(walked) as i64
+	if state.flow.counted_walks.contains(node) {
+		state.facts.std_lengths.insert(node)
+	}
+}
+
 /// An element taken from a list, `xs[i]`, a field of one, or a `??`'s value
 /// (`xs.first() ?? return 0`): a value of a type of fields read through them
 /// as a call's result is (ADR-369 D3, #3063).
@@ -5617,8 +5631,6 @@ fn check_core_stmt_assign[H: CheckHost](
 			at: span.start as i64,
 			choices: choices,
 			index: null,
-			ends: -1,
-			skips: [],
 		})
 		state.written_at.push((written, span.start as i64, binding ?? -1))
 	}
@@ -5633,8 +5645,6 @@ fn check_core_stmt_assign[H: CheckHost](
 			at: span.start as i64,
 			choices: state.branch.clone(),
 			index: state.an_index_read(the_index_of_an_element(written)),
-			ends: -1,
-			skips: [],
 		})
 	}
 	// **D3**: an assignment into a parameter says `mut`.
@@ -6278,12 +6288,23 @@ fn check_core_stmt_while[H: CheckHost](
 	// what the body gives a new value (ADR-text-positions-v3 D9, #2523).
 	check_pos_loop_renews(state, world, body)
 	check_narrow_turn_begins(state, state.scope.len() as i64)
+	// So a turn begins with it: what it takes, the next turn takes again.
+	let depth = state.scope.len() as i64
+	let begins = state.flow.turns.len() as i64
+	let mut turns = CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body)
+	turns.names_from = state.next_binding.saturating_add(1)
+	turns.reads_from = state.reads_on_paths.len() as i64
+	turns.ways_from = state.ways_out.len() as i64
+	state.repeats.push(turns)
 	let cond_ty = check_core_expr(state, world, host, cond, span)
 	let at = check_span_at(world, cond, span)
 	state.expect_bool(cond_ty, at, "A `while` loop repeats while a `bool` is `true`.")
-	let depth = state.scope.len() as i64
-	let begins = state.flow.turns.len() as i64
-	state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body))
+	if !a_true_literal(cond) {
+		// It is left here as by a `break`, with what the condition took.
+		state.may_be_passed_by()
+		state.a_turn_event(CheckTurn::Break(span.start as i64))
+		state.flow.passed_by.pop()
+	}
 	// **The body sees what the condition proves not `null`** (ADR-382 D2).
 	let proved = check_narrow_proved_here(state, world, cond, true)
 	state.scope.push(proved)
@@ -6294,7 +6315,7 @@ fn check_core_stmt_while[H: CheckHost](
 	state.flow.loops -= 1
 	state.scope.pop()
 	check_narrow_turn_ends(state)
-	state.a_loop_ends(world)
+	state.a_loop_ends(world, a_true_literal(cond))
 	state.repeats.pop()
 	if a_true_literal(cond) {
 		state.a_turn_event(CheckTurn::Endless(span.start as i64, begins))
@@ -7236,6 +7257,7 @@ fn check_core_stmt_for[H: CheckHost](
 			state.facts.sized_lengths.insert(id_of(iter) as i64)
 		}
 	}
+	check_core_stmt_counted_walk(state, world, iter)
 	// **A nested head walks its top-level width** (ADR-patterns-v1).
 	let mut width = bindings.len() as i64
 	if shape.len() > 0 && shape[0] > 0 {
@@ -7915,7 +7937,16 @@ fn check_core_stmt_for[H: CheckHost](
 	}
 	let depth = state.scope.len() as i64
 	let begins = state.flow.turns.len() as i64
-	state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body))
+	let mut turns = CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body)
+	turns.names_from = state.next_binding.saturating_add(1)
+	for local in frame {
+		if local.id < turns.names_from {
+			turns.names_from = local.id
+		}
+	}
+	turns.reads_from = state.reads_on_paths.len() as i64
+	turns.ways_from = state.ways_out.len() as i64
+	state.repeats.push(turns)
 	check_narrow_turn_begins(state, depth)
 	// **A text the body gives a new value is another text in it**
 	// (ADR-text-positions-v3 D9, #2523).
@@ -8000,7 +8031,7 @@ fn check_core_stmt_for[H: CheckHost](
 		state.scope.pop()
 	}
 	check_narrow_turn_ends(state)
-	state.a_loop_ends(world)
+	state.a_loop_ends(world, false)
 	state.repeats.pop()
 	return check_core_stmt_unit()
 }
@@ -8315,13 +8346,9 @@ fn check_core_stmt[H: CheckHost](
 		Stmt::Assign { target, op, value, .. } => {
 			let changes_from = state.flow.changes_bound.len() as i64
 			let gave = state.gives.len() as i64
-			let ways_from = state.ways_out.len() as i64
 			let assigned = check_core_stmt_assign(state, world, host, target, op, value, span)
-			if op == null {
-				state.an_assignment_ends(gave, ways_from, span)
-			}
 			state.lanes_assigned(world, target, op, value, changes_from)
-			state.an_assignment_made(world, target, op == null, gave)
+			state.an_assignment_made(world, target, gave)
 			assigned
 		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),

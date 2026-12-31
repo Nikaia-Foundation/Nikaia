@@ -1,0 +1,59 @@
+// **A failure that passes the write by leaves its place gone in the handler
+// and after it** (#5728, #6035), out of a loop too; the ones the handler's own
+// `catch` further in has do not come there.
+
+struct Oops {
+	n: i64,
+}
+
+impl Error for Oops {
+	fn message(ref self) -> String {
+		return f"oops {self.n}"
+	}
+}
+
+fn short(at_most: i64, keep v: Vec[i64]) -> Vec[i64] throws {
+	if v.len() > at_most {
+		throw Oops { n: v.len() }
+	}
+	return v
+}
+
+fn after_the_handler() throws {
+	let mut v: Vec[i64] = [1]
+	{
+		v = { short(0, v) }
+	} catch {
+		println("failed")
+	}
+	println(v.len())
+}
+
+fn out_of_a_loop() throws {
+	let mut v: Vec[i64] = [1]
+	{
+		for n in 0..<3 {
+			v = { short(n, v) }
+		}
+	} catch {
+		println(v.len())
+	}
+}
+
+fn on_the_next_turn() throws {
+	let mut v: Vec[i64] = [1]
+	for n in 0..<3 {
+		{
+			println(v.len())
+			v = { short(n, v) }
+		} catch {
+			println("failed")
+		}
+	}
+}
+
+fn main() throws {
+	after_the_handler()
+	out_of_a_loop()
+	on_the_next_turn()
+}

@@ -755,6 +755,8 @@ pub(crate) fn check_core_method_views_of_text(on: &Ty) -> bool {
     }
 }
 
+pub(crate) fn check_core_method_walks_its_elements(callee: &str) -> bool { callee == "Vec::iter" || callee == "Array::iter" || callee == "BTreeSet::iter" || callee == "HashSet::iter" || callee == "collections::BTreeSet::iter" || callee == "collections::HashSet::iter" }
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_holds_viewed_options(on: &Ty) -> bool {
@@ -1183,6 +1185,18 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     if (nikaia_std::index::or(resolved.as_deref(), || "") == "Vec::iter" || nikaia_std::index::or(resolved.as_deref(), || "") == "Array::iter") && check_core_method_holds_viewed_options(&on) {
         state.facts.copied_walks.insert(id_of(expr) as i64);
         state.flow.lent_walks.remove(&(id_of(expr) as i64));
+    }
+    if check_core_method_walks_its_elements(nikaia_std::index::or(resolved.as_deref(), || "")) {
+        match walked {
+            Ty::Seq { ref item, .. } => {
+                let item = nikaia_std::boxed::open(item);
+                if state.a_tuple_of_copies(world, item) {
+                    state.facts.copied_walks.insert(id_of(expr) as i64);
+                    state.flow.lent_walks.remove(&(id_of(expr) as i64));
+                }
+            },
+            _ => { },
+        }
     }
     let collected_walk = match receiver {
         Expr::MethodCall { receiver: inner, method, args: hand_args, .. } => {
@@ -1887,6 +1901,11 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     }
     if args.is_empty() && name == "is_empty" && check_core_method_counted(&on) {
         state.facts.std_lengths.insert(id_of(receiver) as i64);
+        if state.elements_take_space(&on) { state.facts.sized_lengths.insert(id_of(receiver) as i64); }
+    }
+    if args.is_empty() && name == "iter" && check_core_method_counted(&on) {
+        state.flow.counted_walks.insert(id_of(receiver) as i64);
+        check_core_places_array_length(state, id_of(receiver) as i64, &on);
         if state.elements_take_space(&on) { state.facts.sized_lengths.insert(id_of(receiver) as i64); }
     }
     if name == "get" && (check_core_method_a_map(&on) || check_core_method_a_list(&on)) {

@@ -352,6 +352,16 @@ impl EmitOut {
 		self.shift_entries(at, text.bytes.len())
 	}
 
+	/// **Opens the loop written from `head` with its label**, where a jump in
+	/// it names it (`EmitFlow.jump`).
+	fn label_loop(ref mut self, head: i64, at: i64) {
+		let label = emit_loop_label(at)
+		let written = self.buf.bytes[head..].text() catch { return }
+		if written.contains(label) {
+			self.insert_at(head, f"{label}: ")
+		}
+	}
+
 	fn insert_before_last_brace(ref mut self, text: String) {
 		let brace = self.buf.rfind("}") ?? return
 		let at = self.buf.before(brace.start).bytes.len()

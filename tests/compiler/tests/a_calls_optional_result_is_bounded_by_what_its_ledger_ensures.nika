@@ -1,0 +1,35 @@
+// #5896: `f(x) ?? return` is bounded by what the ledger ensures of `f`'s
+// optional result, as `x.f() ?? return` is, and an `ensures` may name a
+// parameter's length: `bytes::first_of_two` gives a place inside `hay`, so
+// neither the read there nor the place after it needs a check. `std`'s own
+// functions are called from a package `within = "std"`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"within\"\nwithin = \"std\"\n")
+	fs::write(
+		"after.nika",
+		tmp,
+		"use std::bytes\n\nfn after(hay: Bytes) -> (u8, i64) {\n\tlet at = bytes::first_of_two(hay, 1, 2) ?? return (0, 0)\n\treturn (hay[at], at + 1)\n}\n",
+	)
+	let out = process::command(nikaia, ["check", "--bounds", "after.nika"]).dir(at).run()
+	for line in out.stdout.lines() {
+		if line.starts_with(" ") {
+			println(line.trim())
+		}
+	}
+}

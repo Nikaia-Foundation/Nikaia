@@ -7018,6 +7018,7 @@ impl EmitState {
 		)
 		let head = emit_list_loop_head(stride)
 		out.push(head.0)
+		let begun = out.mark()
 		out.push(head.1)
 		let start = f"{head.2}{heads.buf}{checks.buf}{allowed}let {bound} = __nikaia_item; {opening}"
 		self.emit_stmt_block_opening_with(
@@ -7027,11 +7028,12 @@ impl EmitState {
 			host,
 			body,
 			depth,
-			flow.inside_a_loop(),
+			flow.inside_a_loop(node_key(iter)),
 			scope,
 			EmitTail::Statement,
 			emit_counted_turn(host.counts_steps(), start),
 		)
+		out.label_loop(begun, node_key(iter))
 		out.push(" } } }")
 		return true
 	}

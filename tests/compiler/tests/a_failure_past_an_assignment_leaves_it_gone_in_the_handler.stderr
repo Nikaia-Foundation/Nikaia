@@ -1,0 +1,31 @@
+error[NK2105]: You're using `v` again, but it was passed to `short`, which keeps it.
+   --> tests/a_failure_past_an_assignment_leaves_it_gone_in_the_handler.nika:29:2
+    |
+ 29 | 	println(v.len())
+    |  ^
+    |
+    = note: `v` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `v.clone()`.
+error[NK2105]: You're using `v` again, but it was passed to `short`, which keeps it.
+   --> tests/a_failure_past_an_assignment_leaves_it_gone_in_the_handler.nika:39:3
+    |
+ 39 | 		println(v.len())
+    |   ^
+    |
+    = note: `v` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `v.clone()`.
+error[NK2105]: You're using `v` again, but it was passed to `short`, which keeps it, in an earlier turn of the loop.
+   --> tests/a_failure_past_an_assignment_leaves_it_gone_in_the_handler.nika:47:4
+    |
+ 47 | 			println(v.len())
+    |    ^
+ 48 | 			v = { short(n, v) }
+    |                   - `v` is taken here, in an earlier turn
+    |
+    = note: `v` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `v` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `v.clone()`.
+
