@@ -18,6 +18,10 @@ pub struct ProveLedgered {
 	pub asked: collections::BTreeSet[String],
 	pub summaries: collections::BTreeMap[String, Ensured],
 	pub open: bool,
+	/// The whole proof, for the unit's check (`handed_proof.nika`); `null`
+	/// for an answer read from the user cache that was kept without it
+	/// (`handed_kept.nika`).
+	pub whole: HandedWhole?,
 }
 
 /// **The package's ledger by the words that reach its functions** (ADR-100 D8,
@@ -181,9 +185,10 @@ pub fn prove_reads(
 	]
 }
 
-/// The answer written: a line per word of it, each word escaped (`bf_word`).
+/// The answer written: a line per word of it, each word escaped (`bf_word`),
+/// and after the line `whole` the whole proof (`handed_whole_text`).
 pub fn prove_ledgered_text(found: ref ProveLedgered) -> String {
-	let mut out = f"requires 2\nopen {found.open}\n"
+	let mut out = f"requires 3\nopen {found.open}\n"
 	for (name, p) in found.published {
 		bf_list(out, "publish", [name.clone()])
 		bf_list(out, "requires", p.requires)
@@ -210,17 +215,33 @@ pub fn prove_ledgered_text(found: ref ProveLedgered) -> String {
 			}
 		}
 	}
+	out.push_str("whole\n")
+	match found.whole {
+		null => {}
+		whole => out.push_str(handed_whole_text(whole)),
+	}
 	return out
 }
 
 /// What [`prove_ledgered_text`] wrote, read back; `null` where `text` is not
 /// one.
 pub fn prove_ledgered_of_text(text: String) -> ProveLedgered? {
+	let (asked, whole) = text.split_once("\nwhole\n") ?? return null
+	let mut out = pk_ledgered_of(asked) ?? return null
+	if !whole.is_empty() {
+		out.whole = handed_whole_of_text(whole, out.published, out.summaries) ?? return null
+	}
+	return out
+}
+
+/// What the ledger asks of the proof, read back.
+fn pk_ledgered_of(text: String) -> ProveLedgered? {
 	let mut out = ProveLedgered {
 		published: collections::BTreeMap(),
 		asked: collections::BTreeSet(),
 		summaries: collections::BTreeMap(),
 		open: false,
+		whole: null,
 	}
 	let mut published: String = ""
 	let mut p = Published::nothing()
@@ -232,7 +253,7 @@ pub fn prove_ledgered_of_text(text: String) -> ProveLedgered? {
 	let mut first = true
 	for line in text.lines() {
 		if first {
-			if line != "requires 2" {
+			if line != "requires 3" {
 				return null
 			}
 			first = false
@@ -408,6 +429,7 @@ test "a file's proof for the ledger reads back as it was written" {
 		asked: collections::BTreeSet(),
 		summaries: collections::BTreeMap(),
 		open: true,
+		whole: null,
 	}
 	let mut stated = Published::nothing()
 	stated.requires.push("i < xs.len()")
@@ -444,6 +466,11 @@ test "a file's proof for the ledger reads back as it was written" {
 		conditions: [all, [], [logic::SolverTerm::Int(1)]],
 	})
 	found.summaries.insert("g", pk_nothing())
+	let mut whole = hk_nothing()
+	whole.proved.published = found.published.clone()
+	whole.proved.summaries = found.summaries.clone()
+	whole.proved.std_claims.insert((1, 2), "whole")
+	found.whole = whole
 	let text = prove_ledgered_text(found)
 	let back = prove_ledgered_of_text(text)
 	assert(back != null)
@@ -455,7 +482,7 @@ test "a file's proof for the ledger reads back as it was written" {
 		}
 	}
 	assert(prove_ledgered_of_text("found 1\n") == null)
-	assert(prove_ledgered_of_text("requires 2\n") == null)
+	assert(prove_ledgered_of_text("requires 3\n") == null)
 }
 
 /// A function that states `requires` and nothing else.

@@ -74,6 +74,17 @@ pub fn directories_use_refused(around: &DirectoriesAround, written: &str, span: 
     None
 }
 
+pub fn directories_of_a_package_refused(rows: &[(String, String)], package: &str, path: &str, span: Span) -> Option<Finding> {
+    let (key, kind) = match directories_covering(rows, &directories_of_a_use(path)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let why = match &*kind {
+        "ignore" => String::from("so nothing in it is read"),
+        "resources" => String::from("so it holds files and no code"),
+        "tests" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 30 + nikaia_std::block::room(__nikaia_f0), "so only the tests of `{}` use it", __nikaia_f0),
+        _ => return None,
+    };
+    Some(refusal("NK1341", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = path, __nikaia_f2 = package, __nikaia_f3 = key, __nikaia_f4 = kind, __nikaia_f5 = why] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "`{}::{}` can't be used: `{}` calls `{}/` `{}` in its `[directories]`, {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), vec![], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 40 + nikaia_std::block::room(__nikaia_f0), "Remove the line, and use what `{}` offers.", __nikaia_f0)))
+}
+
 pub fn directories_for_tests(around: &DirectoriesAround, written: &str) -> bool { directories_are_for_tests(&around.rows, written) }
 
 pub fn directories_are_for_tests(rows: &[(String, String)], written: &str) -> bool {
@@ -163,12 +174,12 @@ pub fn directories_published(toml: &str) -> String {
 }
 
 pub fn directories_without_code(rows: &[(String, String)], root: &std::path::Path) -> Vec<String> {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rows.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |__nikaia_tuple9299| {
-        let (_, kind) = __nikaia_tuple9299;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rows.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |__nikaia_tuple10206| {
+        let (_, kind) = __nikaia_tuple10206;
         directories_no_code(kind)
     }) { continue; } 
-let __nikaia_item = __nikaia_apply(__nikaia_item, move |__nikaia_tuple9348| {
-        let (key, _) = __nikaia_tuple9348;
+let __nikaia_item = __nikaia_apply(__nikaia_item, move |__nikaia_tuple10255| {
+        let (key, _) = __nikaia_tuple10255;
         nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(directories_key(key))))))
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }

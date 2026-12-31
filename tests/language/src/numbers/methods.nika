@@ -1,6 +1,6 @@
 // A number's methods are `std`'s (#438, Part III C.1): what they compute. That
 // they are described, do not pause, and that an undescribed one is refused is
-// `crates/nikaia/tests/number_methods.rs`.
+// `crates/nikaia/tests/it/number_methods.rs`.
 
 fn number_methods_lo(a: i64, b: i64) -> i64 {
     return a.min(b)

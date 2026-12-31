@@ -32,7 +32,9 @@ pub enum RowCell {
 	Pauses,
 	/// Whether a value is read, copied, moved, looked into or changed.
 	How,
-	/// Whether a value is one of its own, or a view.
+	/// Whether a value is one of its own, or a view: true where it has something
+	/// that has to end (text, a list, a task, a value with such a part), false
+	/// for a number, a truth, nothing at all and a view.
 	Owned,
 	/// The places a value looks into.
 	Looks,
@@ -325,10 +327,15 @@ impl RowHow {
 	}
 }
 
-/// A value that ends at a row. `perhaps`: it moved on some of the ways that
-/// lead there, and ends on the others.
+/// A value that ends at a row, or a part that is left of one that gave another
+/// part away. `perhaps`: it moved on some of the ways that lead there, and ends
+/// on the others.
 pub struct RowEnd {
 	pub place: i64,
+	/// The fields from the place to the part, by the numbers of their texts:
+	/// none for the whole value. A step that holds `::` is a variant by its full
+	/// path: what follows is there only where the value is that one.
+	pub path: Vec[i64],
 	pub perhaps: bool,
 }
 

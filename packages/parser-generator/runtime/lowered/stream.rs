@@ -1422,7 +1422,7 @@ pub(crate) async fn scanned(source: &str, lazy: bool, lookahead: i64, last: bool
     };
     let prev = nikaia_std::index::or(got.prev, || -1);
     let cx = input.cx();
-    format!("{} at {} after {}, last {}, state {}, {} recovered, {}", halt, got.at, got.n, prev, cx.user_state, cx.recoveries, path_of((cx.furthest).as_ref()))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = halt, __nikaia_f1 = got.at, __nikaia_f2 = got.n, __nikaia_f3 = prev, __nikaia_f4 = cx.user_state, __nikaia_f5 = cx.recoveries, __nikaia_f6 = path_of((cx.furthest).as_ref())] 140 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f6), "{} at {} after {}, last {}, state {}, {} recovered, {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6)
 }
 
 pub(crate) async fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

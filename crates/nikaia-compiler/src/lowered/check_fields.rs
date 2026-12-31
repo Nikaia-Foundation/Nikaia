@@ -76,8 +76,29 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_field_a_call_lends(&self, base: &Expr) -> bool {
+        let mut base = base;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
+        match base {
+            Expr::Field { base: held, .. } => { let held = nikaia_std::boxed::open(held); match held {
+                Expr::Call { .. } | Expr::MethodCall { .. } => !self.flow.owned_call_bases.contains(&(id_of(held) as i64)),
+                _ => break '__nikaia_again held,
+            } },
+            _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                base = __nikaia_next;
+            }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_safe_reach(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, held_ty: &Ty, viewed: bool) -> Ty {
-        let named = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base);
+        let named = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base) || self.a_field_a_call_lends(base);
         let lends = self.a_lending_read(world, base);
         let place = viewed || nikaia_std::index::or(lends, || named);
         let key = fact_key(base);

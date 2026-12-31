@@ -40,9 +40,13 @@ use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::mem;
 #[allow(unused_imports)]
+use nikaia_std::par;
+#[allow(unused_imports)]
 use nikaia_std::raw;
 #[allow(unused_imports)]
 use nikaia_std::simd;
+#[allow(unused_imports)]
+use nikaia_std::task;
 #[allow(unused_imports)]
 use nikaia_std::text;
 
@@ -179,6 +183,17 @@ mod reader_lowered {
 pub use reader_lowered::*;
 
 #[allow(unsafe_code)]
+mod rt_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rt.rs");
+}
+#[allow(unused_imports)]
+pub use rt_lowered::*;
+
+#[allow(unsafe_code)]
 mod span_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -249,11 +264,15 @@ pub mod interner {
 }
 pub mod interner_trait {
     #[allow(unused_imports)]
-    pub use super::{Interner};
+    pub use super::{Interner, InternerOf};
 }
 pub mod reader {
     #[allow(unused_imports)]
     pub use super::{Holes, NoDrops, Drops};
+}
+pub mod rt {
+    #[allow(unused_imports)]
+    pub use super::{ascii_at, lit_byte, scan_to_literal, scan_to_line_ending, scan_to_any, scan_to_bytes, fields, class, class_not, class_or_wide, digit, hex_digit, guard, fail, cut_begin, commit, cut_end, recorded_commit, recorded_cut_begin, recorded_cut_end, ByteSet, Decimal, dec_uint, dec_int, Bound, bounds, Order, Parallelism, piece_ranges, renumber, until_max, until_keep, bytes_until_keep, lookahead, alternative, first_byte, cut, cut_scope, recorded_cut_scope, opt_recording, labelled, expected, dec, dec_run, intern, intern_in, repeat_collecting_bounded, repeat_recording, repeat_recording_bounded, repeat_counting, repeat_counting_bounded, no_sep, fold_recording, par_fold_recording, fold_in_place_recording, par_fold_in_place_recording, fold_bounded, fold_in_place_bounded, recover_recording, recover_cut, recover_noted, skip_trivia, skip_trivia_cut, finish, accepted, entry, entry_framed, TRIVIA_UNSEEN, fold_pieces_counted, fold_pieces, bytes_fold_pieces_counted, bytes_fold_pieces};
 }
 pub mod span {
     #[allow(unused_imports)]
@@ -283,6 +302,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(reader_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(rt_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(stream_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(texts_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -326,4 +346,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ed3ffbd1c80d0b830e36cb0f6307e7dc3236e9fdedd176f24cdaecb2be255df4";
+pub const LOWERED_DIGEST: &str = "1b180c4e6854f21bb4a82f743db0bed8b290e6026af331c5aa741ab591752c2a";

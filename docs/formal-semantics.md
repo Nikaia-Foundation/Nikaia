@@ -70,11 +70,12 @@ over an enum is complete when every variant is named*, the static side of
 
 **What writing them found at once** (checked in Parts I-II, 2026-10-24):
 
-* **Operand order is not stated.** 8.1.1 fixes *statement* order; nothing says
-  whether `f() * g()` runs `f` or `g` first. MUL above silently chose left to
-  right. With a `print` in each function the two choices are two different
-  programs; today Rust's left-to-right decides. Part I still states no
-  operand order (2026-11-29).
+* **Operand order was not stated.** 8.1.1 fixed *statement* order only; nothing
+  said whether `f() * g()` runs `f` or `g` first. MUL above silently chose left
+  to right. With a `print` in each function the two choices are two different
+  programs. 8.1.1 states it since 2026-12-30: as written, from left to right.
+  The same day 3.3 got that a `while` condition is worked out before every
+  turn, the first included.
 * **Which `stop`?** 2.2 says *the program stops*; A.2 of Part III gives the
   exit status; the text a user sees is Rust's panic message. A formal rule must
   say whether the message is part of the meaning.
@@ -179,7 +180,7 @@ obligation of its own (D11, 1).
 | `s = p.f[i]…` | a spot: a place, then steps to a part of it, by a field's name or an index. A value nobody named has the place of its row |
 | `V` | the views: for each its spot, and whether it is alive |
 | `T` | the tasks that started and nobody waited for |
-| `W`, `E` | what the calls wrote; which places ended, in order |
+| `W`, `E` | what the calls wrote; which spots ended, in order |
 | `S = (P, V, T, W, E)` | the state |
 | `S ⊢ n ⇓ w, S'` | row `n` with everything it is made from, run in `S`, goes the way `w` and leaves `S'` |
 
@@ -197,9 +198,15 @@ Four operations on the state are used below.
 * **`put(s, v)`**: `v` stands at `s`, and every view whose spot is `s`, a part
   of `s`, or something `s` is a part of, is dead from now on.
 * **`look(s)`**: a new view of `s`, alive; where a view stands at `s`, that view.
-* **`end(L)`**: for each place of the list `L` in its order: `put(p, gone)` and
-  `p` is added to `E`. Stuck where `P(p)` is not there or `gone`, unless the
-  entry says *perhaps*: then nothing happens.
+* **`end(L)`**: for each entry of the list `L` in its order, which is a spot
+  `s` of a place, fields and variants: `put(s, gone)`, and `s` is added to `E`. Where
+  there is nothing at `s`, or `gone` stands there or on the way to it, it is
+  stuck, unless the entry says *perhaps*: then nothing happens. A value that
+  gave parts away and has nothing left that has to end counts as `gone` here.
+  Stuck too where a part of the value at `s` is `gone` and another one still has
+  to end: then the entries are the parts that are left. A **variant** on the way
+  (`p.Shape::Pair.1`) is no step to a part: where the value there is another
+  variant, there is nothing at `s`.
 
 ### Every row
 
@@ -214,16 +221,25 @@ Four operations on the state are used below.
 
 ### Kind by kind
 
-**make.** With a text: `on` that number, text, `true`, `false` or `null`. In the
-block that catches, the form *caught* gives the error that was thrown. With
-parts: they run in turn, and it is `on` the value put together from what they
-gave. A part of a struct is a `set` row of the form *part*, which carries the
+**make.** With a text: `on` that number (the form
+*decimal* one with a point), text, character (*scalar*), `true`, `false` or `null`. In the
+block that catches, the form *caught* gives the error that was thrown. In the
+block of a lambda, the form *given* gives the argument with that number. With
+parts: they run in turn, then those of the block in the cell *filled in* (the
+fields a literal leaves out), and it is `on` the value put together from what
+they gave. A part of a struct is a `set` row of the form *part*, which carries the
 name of its field and gives what its own part gave.
 
-**use.** It stands for a spot: its place; or the spot of its first part and a
-field; or the spot of its first part and an index, which its second part works
-out, in its turn. A first part that is no `use` runs, and its value gets the
-place of its row. Then the cell *how* says what happens at this row:
+The form *code* is a lambda. Its part is its block and does not run. The `use` rows
+of the block in the cell *filled in* run in turn, and it is `on` the lambda: the
+block, and for each of these places what its `use` gave.
+
+**use.** It stands for a spot: its place, or, where the row has no text and a view
+stands at that place, what the view looks into (the program gave that place no
+name); or the spot of its first part and a field; or the spot of its first part
+and an index, which its second part works out, in its turn. A field that is a
+number is that part in order; below zero it counts from the end. A first part
+that is no `use` runs, and its value gets the place of its row. Then the cell *how* says what happens at this row:
 
 | *how* | way | state |
 | :--- | :--- | :--- |
@@ -231,17 +247,26 @@ place of its row. Then the cell *how* says what happens at this row:
 | *copy* | `on hold(s)` | the same |
 | *move* | `on hold(s)` | `put(s, gone)`: **the move happens at its own row** |
 | *look* | `on look(s)` | the view is new |
-| *change*, for an argument | `on look(s)` | **the place is reserved**: this view has to be alive at the row of the call |
+| *change*, for an argument or a place a lambda takes | `on look(s)` | **the place is reserved**: this view has to be alive at the row of the call |
 | *change*, for the target of a `set` | only the spot is worked out | the same: nothing is asked of the place yet |
 
-Where `hold(s)` is `outside`, the way is `stop`.
+Where `hold(s)` is `outside`, the way is `stop`. A `use` whose cell *name* says a
+function of the program is `on` that function, and nothing else happens. **A move
+through a view the program gave no name** (the fields `p with { … }` takes over)
+leaves that view alive: it stands for what is left there.
+
+A `use` of the form *type* is a type the program writes, with its type arguments
+as its parts. It stands for no spot and never runs: where another row's parts run
+in turn, it is not one of them.
 
 **set.** One part: the target is the place in the cell *name*. Two parts: the
 first is the target, a `use`, and its spot is worked out in its turn; the last
 is the value. **The place is reached last** (D14): both parts have run, and now,
 in one step,
 
-1. the way is `stop` where the spot is `outside`;
+1. the way is `stop` where the spot is `outside`. What stood at `s` itself may be
+   `gone`: a part that moved out is set again, and the value is whole with it; a
+   value on the way to `s` may not;
 2. with a callee (`+=` and its like) the old value is read, `hold(s)`, and what
    is written is what the callee gives for the old and the new value; where the
    callee stops, the place is as it was;
@@ -252,9 +277,15 @@ in one step,
 So a right side that fails or stops leaves the target as it was, and a right
 side that shortens the list is seen by the check of the index.
 
-A `set` of the form *pattern* gives a name of a pattern its value. Where its part
-says *move*, the name holds `look` of that part for now, and **the value moves
-when the arm is taken** (`branch`, 3).
+A `set` of the form *pattern* gives a place of a pattern its value and is a test
+too: it is `on true`, or `on false` where its part is `outside` (a list pattern
+names more than the list has). Where its part says *move*, the place holds `look`
+of that part for now, and **the value moves when the arm is taken** (`branch`, 3).
+
+The forms *new*, *changing* and *fixed* (`let`, `let mut`, `immutable`) say what
+may be written later and through what; the form *gives* writes the value of the
+block it ends, or of the branch that has the block. A run treats all four as the
+plain `set` of one part.
 
 **call.** The parts run in turn, then those of the block in the cell *filled in*.
 Then the callee gets what they gave. What a callee does is its ledger line's
@@ -271,21 +302,40 @@ an error or a stop. Then, at this row:
    that ends on the way to where the error goes, so the blocks between run
    none of their own. What the call changed before it failed stays changed.
 
+An argument written with its name (`; by: 2`) is a `set` of the form *part*. It runs
+where it is written, and the callee finds it by its name.
+
+**A call of a value** has the callee `()`. What is called is the value at the place in
+the cell *name*, used by the cell *how* after the arguments have run, or else the
+value of the first part. A function of the program runs as any callee. A lambda runs
+so:
+
+1. what it holds stands at its places; a view it has of the place itself leaves the
+   place as it is, and has to be alive;
+2. its block runs with the arguments as *given*. An argument that says *change* is
+   the value at that place, and what the parameter holds at the end is what the callee
+   left there;
+3. `on v` and `return v` are the value of the call, `throw e` is its failure, `stop`
+   its stop. No other way leaves the block;
+4. the places hold again what they held before. What the lambda owned has to be as it
+   was where the lambda may be called again; where the call used it up (*move*, or a
+   first part), what is left of it ends with the call. A change of a place around it
+   stays, and the lambda may be called again.
+
 **branch.** Its parts are pairs of a condition and a block, and perhaps a last
 block alone.
 
 1. The conditions run in turn until one says yes; its block runs, and no later
    condition does. Where none does, the last block alone runs; without one it is
    `on` nothing.
-2. A condition is a value that says yes or no, or a block of tests. In a block of
-   tests the parts run in turn, the first that says no decides, and a part that
-   gives nothing (the `set` of a pattern's name) goes on. The guard is the last
-   part. So a guard that says no goes on to the next pair. Of a branch of the
-   form *either* (the alternatives of a pattern) the first part that says yes
-   decides.
+2. A condition is a row that says yes or no. For a pattern it is a block of the
+   form *tests* (`block`), whose last part is the guard. So a guard that says no
+   goes on to the next pair. A branch of the form *either* (the alternatives of a
+   pattern) has only parts that say yes or no: the first that says yes decides,
+   and it is `on` whether one did.
 3. Where a condition says yes, the names of its pattern that wait for their value
-   take it now: `hold(s)`, then `put(s, gone)`. Where it says no, its names are
-   `gone` and nothing has moved.
+   take it now: `hold(s)`, then `put(s, gone)`. A branch inside a guard takes only
+   the names of its own patterns.
 4. The value is what the place in the cell *name* holds, taken out of it. So each
    block writes its value with a `set`, and a block that leaves writes none.
 
@@ -312,9 +362,17 @@ same with both, and the interpreter runs its tests with each.
 **wait.** Its part gives the task. What the task borrowed is back in its place,
 and the lines 1 to 4 of a `call` follow, at this row.
 
-**block.** The parts run in turn. Then it is `on` what the place in the cell
-*name* holds, or nothing; its values end with the first list of *ends here*
-(*Every row*, 4).
+**block.** The parts run in turn, then those of the block in the cell *filled in*
+(whether the handler of a loop reads on or leaves it). Then it is `on` what the
+place in the cell *name* holds, or nothing; its values end with the first list of
+*ends here* (*Every row*, 4).
+
+In the form *tests* each part says yes or no, and the first that says no decides:
+the block is `on false`, nothing has moved, and the names of the pattern that
+waited for their value are `gone`. Where none says no it is `on true`.
+
+The form *unsafe* runs as the plain one: it says only that a row in it may call into
+C, use a raw pointer or `assume`.
 
 ### What the owners' cells may not do
 

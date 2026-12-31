@@ -1,6 +1,6 @@
 // An option's default is a build-time value (ADR-option-default-v1, #374): what a call that
 // leaves the option out receives. What the ledger records, refusals, and
-// defaults that cross packages stay in `crates/nikaia/tests/option_defaults.rs`.
+// defaults that cross packages stay in `crates/nikaia/tests/it/option_defaults.rs`.
 
 use std::time
 

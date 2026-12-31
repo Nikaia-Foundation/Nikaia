@@ -1614,6 +1614,10 @@ impl EmitState {
 	/// because Rust has no fall-through and the members are separate types. An arm
 	/// that names no member at all (a bare name, `else`, a literal) is the
 	/// catch-all.
+	///
+	/// **With `again` the error is read after the `match`** (#6194): each half
+	/// looks at its member in place, and `error` stays the whole sum, in the
+	/// arms too. The checker let no part be taken out of it (`NK2105`).
 	fn emit_core_match_over_a_sum[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -1622,6 +1626,7 @@ impl EmitState {
 		host: ref H,
 		sum: String,
 		written: ref Vec[MatchArm],
+		again: bool,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1702,11 +1707,18 @@ impl EmitState {
 			// - and the site is kept in a local beside it, for the arm that passes
 			// the error on.
 			let own = self.name_of_error(world, member) != 0
-			let inside = flow with { caught_named: own }
-			let named_member: String? = member.clone()
-			let inside_scope = scope.clone() with { caught_member: named_member }
+			let mut inside = flow
+			let mut inside_scope = scope.clone()
+			if !again {
+				let named_member: String? = member.clone()
+				inside = flow with { caught_named: own }
+				inside_scope = scope.clone() with { caught_member: named_member }
+			}
 			let variant = sum_variant(member)
-			if own {
+			if again {
+				let held = if own { "*__nikaia_held.held()" } else { "*__nikaia_held" }
+				out.push(f"{pad}{self.sum_root()}{sum}::{variant}(ref __nikaia_held) => match {held} {{\n")
+			} else if own {
 				out.push(f"{pad}{self.sum_root()}{sum}::{variant}(error) => {{ let (error, __nikaia_site) = error.split(); match error {{\n")
 			} else {
 				out.push(f"{pad}{self.sum_root()}{sum}::{variant}(error) => match error {{\n")
@@ -1785,7 +1797,7 @@ impl EmitState {
 					out.push(",\n")
 				}
 			}
-			if own {
+			if own && !again {
 				out.push(f"{pad}}} }},\n")
 			} else {
 				out.push(f"{pad}}},\n")
@@ -2281,7 +2293,19 @@ impl EmitState {
 				self.emit_core_match_over_a_box(world, walk, out, host, split, depth, flow, scope)
 				return
 			}
-			self.emit_core_match_over_a_sum(world, walk, out, host, sum, split, depth, flow, scope)
+			let again = self.facts.errors_read_again.contains(node_key(value))
+			self.emit_core_match_over_a_sum(
+				world,
+				walk,
+				out,
+				host,
+				sum,
+				split,
+				again,
+				depth,
+				flow,
+				scope,
+			)
 			return
 		}
 		// **An arm whose `|` at the top looks into a boxed part is the arms of

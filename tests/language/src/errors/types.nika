@@ -1,7 +1,7 @@
 // The failure channel is the error type, where the ledger names one (ADR-280):
 // what a handler is handed and what it prints, as programs that run. What the
 // channel is lowered to, and what the ledger records, is
-// `crates/nikaia/tests/error_types.rs`.
+// `crates/nikaia/tests/it/error_types.rs`.
 
 use std::fs
 use std::io

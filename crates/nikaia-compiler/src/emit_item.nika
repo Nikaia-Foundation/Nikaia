@@ -1536,7 +1536,8 @@ impl EmitState {
 
 	/// **What an `impl` of a trait asks of its parameters** (#6290): that one
 	/// whose error a method of it puts into the box shows itself and views
-	/// nothing, which the method may not ask where the trait does not.
+	/// nothing, and one a parallel walk in it takes to other threads crosses
+	/// them, which the method may not ask where the trait does not.
 	fn emit_item_boxes(
 		ref self,
 		world: ref EmitWorld,
@@ -1551,6 +1552,11 @@ impl EmitState {
 			for each in contract.boxes {
 				if parameters.contains(each) {
 					asked.insert(f"{each}: ::core::fmt::Debug + 'static")
+				}
+			}
+			for each in contract.crosses {
+				if parameters.contains(each) {
+					asked.insert(f"{each}: ::core::marker::Send + ::core::marker::Sync")
 				}
 			}
 		}

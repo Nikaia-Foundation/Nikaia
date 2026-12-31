@@ -1,6 +1,6 @@
 // `value with { field: … }` (ADR-118, Part I 4.2): a copy of a value with named
 // fields changed, and what the copy holds. The lowering and the refusals are
-// `crates/nikaia/tests/with_copy.rs`.
+// `crates/nikaia/tests/it/with_copy.rs`.
 
 struct WithCopyPoint { x: i64, y: i64, z: i64 }
 

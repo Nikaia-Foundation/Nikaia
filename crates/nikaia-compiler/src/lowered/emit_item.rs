@@ -792,6 +792,7 @@ impl EmitState {
             let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target_name, __nikaia_f1 = emit_item_method_name(world, &method.node)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for each in contract.boxes.iter() { if nikaia_std::list::contains(&parameters, &each) { asked.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 30 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::fmt::Debug + 'static", __nikaia_f0)); } }
+            for each in contract.crosses.iter() { if nikaia_std::list::contains(&parameters, &each) { asked.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 45 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::marker::Send + ::core::marker::Sync", __nikaia_f0)); } }
         }
         if asked.is_empty() { return String::from(""); }
         let clauses: Vec<String> = asked.iter().cloned().collect::<Vec<_>>();
@@ -1314,8 +1315,8 @@ impl EmitRustTexts {
 #[inline(always)]
 pub(crate) fn emit_rust_texts(contract: &FnContract, option: &str) -> Option<EmitRustTexts> {
     if !contract.rust_signature.contains("String") { return None; }
-    let __keep_86730 = nikaia_std::tether::Keep::new();
-    let read = match nikaia_std::grammar::parse(&**(&__keep_86730).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
+    let __keep_86956 = nikaia_std::tether::Keep::new();
+    let read = match nikaia_std::grammar::parse(&**(&__keep_86956).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };

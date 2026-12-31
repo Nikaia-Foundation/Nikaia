@@ -1,6 +1,6 @@
 // A list has no operators (Part I 4.5), and what keeps them still computes:
 // numbers, text, and a struct's fields. The refusals are
-// `crates/nikaia/tests/list_operators.rs`.
+// `crates/nikaia/tests/it/list_operators.rs`.
 
 // Numbers and text keep their operators, and the way the refusal names runs.
 // And text read out of a list joins without being taken out of it (0.0.234):

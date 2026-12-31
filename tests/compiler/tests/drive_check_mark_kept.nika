@@ -1,0 +1,53 @@
+// scripts/drive.nika --check DIR (#4838), on the bench of drive_check_mark:
+// what the check finds changed when it ends (a file, a lock's source, a lock's
+// toolchain alone), a claim whose process is gone, the driver's script edited
+// before the check or while it runs (#5319), a mark the origin refuses, both
+// sides changing the compiler, and a conflict with develop.
+use compiler_tests
+use std::fs
+
+fn main() throws {
+	let bench = compiler_tests::drive_check_bench()
+	let work = bench.work.clone()
+	let green = compiler_tests::drive_check_green()
+	let issue = compiler_tests::drive_check_issue()
+	let beside = compiler_tests::drive_check_beside()
+	compiler_tests::drive_check_sh(work, beside)
+	compiler_tests::drive_check_sh(work, f"{issue}; issue 1; issue 2")
+	compiler_tests::drive_check_run(bench, "the check changes a file", f"echo changed > notes; {green}", "5")
+	compiler_tests::drive_check_run(bench, "the check changes a lock's toolchain and source", f"sed -i 's/rustc 1/rustc 2/; s/\"a\"/\"b\"/' lib/nikaia.lock; {green}", "5")
+	// A claim whose process is gone.
+	compiler_tests::drive_check_sh(work, "mkdir target/check-run; echo \"$(git rev-parse HEAD) lane lane docs/briefs/lane\" > target/check-run/run; echo 999999999 > target/check-run/pid")
+	compiler_tests::drive_check_run(bench, "a claim whose process is gone", green, "5")
+	compiler_tests::drive_check_sh(work, beside)
+	compiler_tests::drive_check_run(bench, "the check changes a lock's toolchain only", f"sed -i 's/rustc 1/rustc 2/' lib/nikaia.lock; {green}", "5")
+	// What the short checks run must compile, whatever the tree's script holds.
+	let compiled = f"'{compiler_tests::drive_check_real()}' check \"$2\" > /dev/null 2>&1 || {{ echo \"$2 does not compile\"; exit 1; }}; {green}"
+	let broken = "echo 'fn main() { head( }' > scripts/drive.nika"
+	compiler_tests::drive_check_sh(work, beside)
+	compiler_tests::drive_check_sh(work, broken)
+	compiler_tests::drive_check_run(bench, "an uncommitted script that does not compile", compiled, "5")
+	compiler_tests::drive_check_sh(work, "git checkout -q -- scripts/drive.nika")
+	compiler_tests::drive_check_sh(work, beside)
+	compiler_tests::drive_check_run(bench, "the script is changed while the check runs", f"( cd {work}; {broken} ); {compiled}", "5")
+	println(f"uncommitted still: {compiler_tests::drive_check_sh(work, "git status --porcelain")}")
+	compiler_tests::drive_check_sh(work, "git checkout -q -- scripts/drive.nika")
+	compiler_tests::drive_check_sh(work, beside)
+	fs::write("origin.git/hooks/pre-receive", bench.tmp, "#!/bin/sh\nexit 1\n")
+	compiler_tests::drive_check_sh(bench.base, "chmod +x origin.git/hooks/pre-receive")
+	compiler_tests::drive_check_run(bench, "green, the mark's push refused", green, "5")
+	compiler_tests::drive_check_sh(bench.base, "rm origin.git/hooks/pre-receive")
+	// Both sides changed the compiler: the merge builds, in the nested tree
+	// worktree, and never into the target of the check tree. A target an
+	// earlier such build left there is built anew.
+	compiler_tests::drive_check_sh(work, "cd ../other; echo theirs > crates/c.rs; git add -A; git commit -q -m 'their source'; git push -q origin develop")
+	compiler_tests::drive_check_sh(work, f"{issue}; echo ours > crates/b.rs; issue 4")
+	compiler_tests::drive_check_sh(work, "d=target/check-tree/target/fast/build/x/fingerprint; mkdir -p $d; echo ledger-tree/crates/a.rs > $d/dep-lib-x; rm -f bin/builds bin/lowered")
+	compiler_tests::drive_check_run(bench, "both sides changed the compiler", green, "5")
+	println(compiler_tests::drive_check_sh(work, "grep '/ledger-tree ' bin/builds | sed \"s|$(pwd -P)|<work>|g\" | sort -u"))
+	println(compiler_tests::drive_check_sh(work, "sort -u bin/lowered"))
+	println(f"the poisoned target: {compiler_tests::drive_check_sh(work, "[ -e target/check-tree/target/fast/build/x ] && echo kept || echo gone")}")
+	compiler_tests::drive_check_sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
+	compiler_tests::drive_check_sh(work, f"{issue}; echo ours > notes; issue 3")
+	compiler_tests::drive_check_run(bench, "a conflict with develop", green, "5")
+}

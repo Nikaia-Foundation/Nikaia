@@ -19,6 +19,11 @@ fn elsewhere() -> Vec[(String, String)] {
 		("NIKAIA_FIRST__", "a rule the grammar lowering names, no variable"),
 		("NIKAIA_HERE", "a rule of the grammar template, no variable"),
 		("NIKAIA_ITEM__", "a rule the grammar lowering names, no variable"),
+		(
+			"NIKAIA_LOWERED_BY",
+			"the driver sets it for its own wrapper, from the switches and the compiler the key holds",
+		),
+		("NIKAIA_RUNTIME_FILE", "the running program reads it"),
 		("NIKAIA_RUSTC", "read while the compiler itself is compiled"),
 		("NIKAIA_SHOWN", "the running program reads it"),
 		("NIKAIA_SOURCES", "read while the compiler itself is compiled"),

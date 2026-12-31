@@ -327,7 +327,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     }
                     let mut out: Option<Ty> = None;
                     let walked = check_core_args_walked(&written, &came_to);
-                    if walked.is_some() { out = std::convert::identity(walked); } else { ::core::mem::drop(walked); if !written.is_open() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_unknown() { out = Some(came_to); } else if !written.is_open() { out = Some(written); } }
+                    if walked.is_some() { out = std::convert::identity(walked); } else { ::core::mem::drop(walked); if !written.is_open() && !check_core_args_open_option(&written) { out = Some(check_core_args_told(written, &came_to)); } else if !came_to.is_unknown() { out = Some(came_to); } else if !written.is_open() { out = Some(written); } }
                     let mut spelled = CodeNames::none();
                     for p in params.iter() {
                         let p = *p;
@@ -348,6 +348,16 @@ pub(crate) fn check_core_args_open_option(ty: &Ty) -> bool {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() },
         _ => false,
     }
+}
+
+pub(crate) fn check_core_args_told(written: Ty, came_to: &Ty) -> Ty {
+    #[allow(unused_mut)] let mut open: Vec<String> = vec![];
+    check_core_call_variables_in(&written, &mut open);
+    if open.is_empty() || !wholly_known(came_to) { return written; }
+    let mut told: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut open = open;
+    bind(&written, came_to, &mut told);
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match open.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { !told.contains_key(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return written; }
+    substitute(&written, &told)
 }
 
 pub(crate) fn check_core_args_walked(written: &Ty, came_to: &Ty) -> Option<Ty> {
@@ -440,8 +450,9 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         }
     }
     if !lends && state.changing_self && changes { lends = true; }
-    let taken = !lends && state.changing_self && check_core_args_taken_from_self(state, world, host, arg, span);
-    if !lends && !taken {
+    let duplicated = at < expected.len() as i64 && check_core_places_a_handle(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }) && check_core_args_a_field(arg);
+    let taken = !lends && !duplicated && state.changing_self && check_core_args_taken_from_self(state, world, host, arg, span);
+    if !lends && !duplicated && !taken {
         check_core_a_field_of_a_borrowed_subject_given(state, world, host, arg, span, "passed", check_core_args_reads(callee, at));
         if at < expected.len() as i64 && !wants_fn && !(*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_open() && !changes { check_core_a_lent_place_passed(state, world, host, arg, !check_core_args_runs(callee, at), span); }
     }
@@ -1636,4 +1647,8 @@ pub(crate) fn check_core_fold_option(state: &mut CheckState, world: &CheckWorld<
     if have == "" { have = written_ty; }
     state.findings.push(check_refusal("NK1102", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = wanted, __nikaia_f2 = have] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`par_fold`'s option `{}:` expects `{}`, but it is handed `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("`order:` says how the pieces' results are merged; `limit:` and `piece:` tune how many fold at once and how large a piece is.")], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = wanted] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Hand `{}:` a `{}`.", __nikaia_f0, __nikaia_f1).to_string()))));
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_a_field(arg: &Expr) -> bool { matches!(arg, Expr::Field { .. }) }
 

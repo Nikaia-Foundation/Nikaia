@@ -990,7 +990,7 @@ fn chunk_reach(track: bool, left: i64, visible: i64, end: i64, k: i64) -> i64? s
 }
 
 /// An input over `text`, for the rules below.
-fn window(keep text: ref Bytes) -> ParseBytesOf[ParseContext[i64]] sync {
+fn window(text: ref Bytes) -> ParseBytesOf[ParseContext[i64]] sync {
 	let mut context = ParseContext(0)
 	context.diagnosing = true
 	return ParseBytesOf(text, context)
@@ -1152,7 +1152,7 @@ test "a span is moved to the whole input" {
 	}
 }
 
-/// Whether `commit` takes an item that consumed `taken` bytes.
+/// Whether `commit_item` takes an item that consumed `taken` bytes.
 fn taken_of(taken: i64, touched: bool, pass: Pass) -> String {
 	let mut input = window("abc".bytes)
 	input.advance(taken)

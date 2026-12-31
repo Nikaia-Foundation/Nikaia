@@ -394,7 +394,7 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let met = check_core_flow_branches_meet(state, world, expr, then_branch, then, then_leaves, otherwise, &other, other_leaves, span);
     if state.facts.walk.on {
         let never = Ty::Never;
-        let types = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
+        let types: Vec<String> = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
         check_steps_joined(state, types, &met);
     }
     met
@@ -1595,7 +1595,7 @@ pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &C
         MatchPattern::Named { .. } => pattern_names(world, pattern).is_empty(),
         _ => false,
     };
-    if !whole || check_core_flow_variable(world, value) != "error" || check_core_flow_unknown(member) || several_errors_of(on).is_empty() { return false; }
+    if !whole || check_core_flow_variable(world, value) != "error" || check_core_flow_unknown(member) || several_errors_of(on).is_empty() && !check_core_flow_unknown(on) { return false; }
     check_core_flow_retype_error(state, member);
     true
 }
@@ -2058,6 +2058,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let over = check_core_flow_caught(&state, world, &on, value);
     state.a_match_over_several_error_types(world, &over, value, arms, span);
     let over_error = subject == "error";
+    if over_error { state.a_caught_error_matched(value, &on, span); }
     if !state.a_some_or_none_over_a_nullable(world, &over, value, arms, span) && !state.a_pattern_naming_nothing(world, &over, value, arms, span) { state.a_match_that_misses_a_case(world, &over, arms, over_error, span); }
     state.a_variant_matched_on_a_nullable(world, &over, value, arms, span);
     state.a_null_arm_on_a_plain_value(world, &over, value, arms, span);

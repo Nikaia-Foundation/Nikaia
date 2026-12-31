@@ -1,0 +1,29 @@
+// `Cur(text, 0)` runs `Cur::new`, which reads its text and keeps its state:
+// a function that hands its own text on keeps it no more than `new` does.
+struct Cur[C] {
+	size: i64,
+	state: C,
+}
+
+impl[C] Cur[C] {
+	pub fn new(source: String, keep state: C) -> Cur[C] sync {
+		return Cur { size: source.bytes.len(), state: state }
+	}
+}
+
+fn on(text: String) -> Cur[i64] sync {
+	return Cur(text, 7)
+}
+
+fn held(keep text: String) -> Cur[String] sync {
+	return Cur("four", text)
+}
+
+fn main() throws {
+	let text = f"a{"b"}c"
+	let first = on(text)
+	let second = on(text)
+	println(f"{first.size + second.size} {first.state} {text}")
+	let third = held(text)
+	println(f"{third.size} {third.state}")
+}

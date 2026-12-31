@@ -1,6 +1,6 @@
 // `spawn`, and what a task means (Part I 8.2 and 8.3, ADR-055 D5): what a
 // program with tasks computes, at both settings. Ordering, files, deadlines,
-// refusals and the lowering are `crates/nikaia/tests/tasks.rs`.
+// refusals and the lowering are `crates/nikaia/tests/it/tasks.rs`.
 
 fn tasks_work(n: i64) -> i64 {
     return n * 2

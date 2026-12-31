@@ -1,0 +1,3 @@
+checks dropped: built 0; lib lowered, lib rustc ran; says 3
+checks kept: built 0; lib lowered, lib rustc ran; says 3
+checks kept, another program: built 0; library reused; says 3

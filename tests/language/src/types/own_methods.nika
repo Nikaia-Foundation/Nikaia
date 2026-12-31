@@ -1,6 +1,6 @@
 // A type's own methods are its declarer's (#375), and what was found on the
 // way: a list of text asked about an owned text. Which `impl` is refused, and
-// that the lookup does not pause, is `crates/nikaia/tests/own_methods.rs`.
+// that the lookup does not pause, is `crates/nikaia/tests/it/own_methods.rs`.
 
 // **Found writing the check in Nikaia**: `NAMES.contains(name)` for a
 // `comptime NAMES: Array[ref String, N]` and an owned `name` took a `&&str`

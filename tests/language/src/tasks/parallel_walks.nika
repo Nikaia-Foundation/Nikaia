@@ -1,7 +1,7 @@
 // `par_iter()`: a list walked on every core at once (ADR-235, Part II 12.6),
 // meaning the same at both pool sizes. What a parallel
 // lambda may not do, and what each setting lowers to, stays in
-// `crates/nikaia/tests/parallel_walks.rs`.
+// `crates/nikaia/tests/it/parallel_walks.rs`.
 
 fn parallel_walks_weight(x: i64) -> i64 {
     return x * x

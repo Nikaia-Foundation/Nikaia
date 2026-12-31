@@ -60,7 +60,7 @@ pub fn trust_analyse_checked(parsed: &Parsed, library: &compiler::Ledger, checke
 pub fn trust_analyse_in(package: &[&Parsed], own: i64, library: &compiler::Ledger) -> Trust { trust_join(package, own, library, &trust_checked(package, library)) }
 
 pub(crate) fn trust_checked(package: &[&Parsed], library: &compiler::Ledger) -> Vec<Checked> {
-    let (_, checked, _) = infer_package_with(package, &vec![], &vec![], &vec![], library, true, false, false);
+    let (_, checked, _) = infer_package_with(package, &vec![], &vec![], &vec![], library, library, &vec![], true, false, false);
     checked
 }
 

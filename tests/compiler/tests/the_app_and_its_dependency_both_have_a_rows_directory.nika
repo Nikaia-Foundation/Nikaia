@@ -1,0 +1,57 @@
+// The program and its dependency each have a directory `rows` with a type `Row`
+// (ADR-286 D37, D42): the dependency's own files mean theirs, and the program's
+// mean its own, whether or not the program names the dependency's by its path.
+// Before, the dependency's file was read against the program's `rows` (`NK1107`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// What `nikaia run` says of the app whose `main.nika` is `source`.
+fn said(root: ref fs::Root, source: String) throws {
+	fs::write("app/src/main.nika", root, source)
+	let at = root.path().to_text()
+	let ran = process::command(toolchain(), ["run"]).dir(f"{at}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(at, "TMP")) }
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	let at = root.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src/rows", f"{at}/app/src/rows"]).run()
+	fs::write("lib/nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"app/nikaia.toml",
+		root,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"lib/src/lib.nika",
+		root,
+		"use rows\n\npub fn first() -> i64 { return rows::row(5).n }\n",
+	)
+	fs::write(
+		"lib/src/rows/rows.nika",
+		root,
+		"pub struct Row { pub n: i64 }\n\npub fn row(n: i64) -> Row { return Row { n: n } }\n",
+	)
+	fs::write(
+		"app/src/rows/rows.nika",
+		root,
+		"pub struct Row { pub text: String }\n\npub fn row(n: i64) -> Row { return Row { text: f\"own {n}\" } }\n",
+	)
+	said(
+		root,
+		"use lib\nuse rows\n\nfn main() throws {\n\tprintln(rows::row(1).text)\n\tprintln(lib::first())\n}\n",
+	)
+	said(
+		root,
+		"use rows\nuse lib::rows as theirs\n\nfn main() throws {\n\tprintln(rows::row(1).text)\n\tprintln(theirs::row(2).n)\n}\n",
+	)
+}

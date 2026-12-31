@@ -1,0 +1,45 @@
+// Known defect: comments in several tests name `crates/nikaia/tests/X.rs`, while the files are at `crates/nikaia/tests/it/X.rs` (#6245)
+//
+// The Rust tests of `crates/nikaia` are the modules of one binary, in
+// `crates/nikaia/tests/it/`. A test that says where its other half is names a
+// file of the checkout, so every such path in a test is looked up here, and
+// one that leads nowhere is printed with the file that names it.
+use std::env
+use std::process
+
+// The checkout, asked of git: a known defect lies one directory deeper than
+// the test it becomes.
+fn root() -> String throws {
+	let here = env::current_main()?.parent()?.display() ?? "."
+	return process::command(
+		"git",
+		["-C", here, "rev-parse", "--show-toplevel"],
+	).run().stdout.trim().clone()
+}
+
+fn main() throws {
+	let repo = root()
+	let files = process::command("git", ["ls-files", "crates/nikaia/tests"]).dir(repo).run()
+	let there = files.stdout.lines().collect()
+	let named = process::command(
+		"git",
+		[
+			"grep",
+			"-oE",
+			"crates/nikaia/tests/[a-z0-9_]+[.]rs",
+			"--",
+			"tests",
+			"crates/nikaia/tests",
+		],
+	).dir(repo).run()
+	let mut stale = 0
+	for line in named.stdout.lines() {
+		let colon = line.find(":") ?? continue
+		let path = line.after(colon.end)
+		if there.contains(path) { continue }
+		println(f"{line.before(colon.start)} names {path}")
+		stale += 1
+	}
+	println(f"the Rust tests are found: {there.len() > 100}")
+	println(f"paths of Rust tests that lead nowhere: {stale}")
+}

@@ -10,6 +10,10 @@
 // `cargo`, `rustup`, `gh` and the compiler are stubs: `bin/ci` holds the runs,
 // `bin/outcomes` how the next ones end, a line each (`green`, `red TEST`),
 // `bin/here` the tests that are red here, `bin/agent` what the repair does.
+// The runs beside the packages (owner, 2026-12-30): `bin/watch` names a workflow
+// and `bin/watched` its newest run. Red, its jobs run again once; red again, the
+// repair goes in before every lane; one without a commit asks the session, one
+// that develop holds already says nothing.
 use std::env
 use std::fs
 use std::process
@@ -62,6 +66,8 @@ cd WORK
 end() { how=$(head -1 bin/outcomes); sed -i 1d bin/outcomes; case \"$how\" in green) git push -q origin $1:refs/heads/develop $1:refs/heads/stage; echo \"$2 completed success $3 URL/$2\" > bin/ci/$1 ;; *) echo \"$2 completed failure $3 URL/$2\" > bin/ci/$1; echo \"${how#red }\" > bin/red-test ;; esac; }
 of() { grep -l \"^$1 \" bin/ci/* | sed 's,.*/,,'; }
 case \"$*\" in
+*workflows/$(cat bin/watch)\\&*) cat bin/watched ;;
+*runs/90*/rerun-failed-jobs*) [ ! -e bin/norerun ] && sed -i 's/ 1 / 2 /' bin/watched ;;
 *head_sha=*) sha=${*#*head_sha=}; sha=${sha%%&*}; [ -e bin/ci/$sha ] || end $sha $(($(ls bin/ci | wc -l) + 1)) 1; cat bin/ci/$sha ;;
 *rerun-failed-jobs*) id=${*#*actions/runs/}; id=${id%%/*}; end $(of $id) $id 2 ;;
 *jobs?per_page*) echo '11 suite' ;;
@@ -99,6 +105,7 @@ case \"$*\" in
 	case $(cat {work}/bin/agent) in
 	wait) n=0; while [ ! -e {work}/bin/go ] && [ $n -lt 3000 ]; do sleep 0.1; n=$((n + 1)); done ;;
 	none) exit 0 ;;
+	already) touch target/repair/done-already; exit 0 ;;
 	esac
 	echo fixed >> docs/fixed; git add docs/fixed; git commit -q -m 'the repair' ;;
 *--filter*) for w in $(cat {work}/bin/here); do case \"$*\" in *\"--filter $w\") echo \"program \\\"$w\\\" (tests/$w.nika) ... FAILED\"; exit 1 ;; esac; done ;;
@@ -119,7 +126,7 @@ exit 0
 	fs::write(f"{work}/bin/gh", place, gh(work))
 	sh(
 		work,
-		f"touch bin/here bin/outcomes; echo commit > bin/agent; chmod +x bin/nikaia bin/cargo bin/rustup bin/gh; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{repo}/scripts/drive.nika' scripts/drive.nika; ln -s '{repo}/scripts/release.nika' scripts/release.nika; cp '{repo}/scripts/bump.py' scripts/bump.py; : > scripts/badges.py; : > scripts/self_hosting.py",
+		f"touch bin/here bin/outcomes bin/watched; echo none > bin/watch; echo commit > bin/agent; chmod +x bin/nikaia bin/cargo bin/rustup bin/gh; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{repo}/scripts/drive.nika' scripts/drive.nika; ln -s '{repo}/scripts/release.nika' scripts/release.nika; cp '{repo}/scripts/bump.py' scripts/bump.py; : > scripts/badges.py; : > scripts/self_hosting.py",
 	)
 	sh(
 		work,
@@ -180,7 +187,7 @@ fn drive(
 	).env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env(
 		"NIKAIA_DRIVE_COLLECT_WAIT",
 		"0",
-	).env("NIKAIA_DRIVE_FOLLOW_WAIT", "0").env("NIKAIA_DRIVE_REPAIR_LANE_MIN", lane_min).env(
+	).env("NIKAIA_DRIVE_FOLLOW_WAIT", "0").env("NIKAIA_DRIVE_CI_WAIT", "0").env("NIKAIA_DRIVE_REPAIR_LANE_MIN", lane_min).env(
 		"NIKAIA_DRIVE_REPAIR_MIN",
 		min,
 	).run()
@@ -210,6 +217,22 @@ fn integrator(bench: ref Bench, title: String, lane_min: String, min: String) th
 
 fn outcomes(bench: ref Bench, lines: String) throws {
 	sh(bench.work, f"printf '{lines}\\n' > bin/outcomes")
+}
+
+// The run ID of WORKFLOW, a watched one, is red at COMMIT, on its first attempt.
+fn watched(bench: ref Bench, workflow: String, id: String, commit: String) throws {
+	sh(
+		bench.work,
+		f"echo '{workflow}' > bin/watch; echo beta > bin/red-test; echo \"{id} failure 1 URL/{id} $(git rev-parse {commit})\" > bin/watched",
+	)
+}
+
+// Waits until every repair of BENCH has ended.
+fn repaired(bench: ref Bench) throws {
+	sh(
+		bench.work,
+		"for p in target/package/repair/*/driver.pid; do while kill -0 $(cat $p) 2> /dev/null; do sleep 0.1; done; done",
+	)
 }
 
 fn main() throws {
@@ -298,4 +321,31 @@ fn main() throws {
 	sh(c.work, "git push -q origin $(cat bin/redsha):refs/heads/queue/old")
 	outcomes(c, "green")
 	integrator(c, "all of them hold", "1", "1")
+
+	let d = bench(base, "d")
+	watched(d, "stage.yml/runs?branch=stage", "901", "origin/stage")
+	sh(d.work, "echo wait > bin/agent")
+	lane(d, "one", "docs/one")
+	outcomes(d, "green")
+	integrator(d, "stage is red beside a package", "1", "1")
+	println(named(d.work, sh(d.work, "sed -n '/^The CI run/,/^$/p' bin/brief")))
+	sh(d.work, "touch bin/go")
+	repaired(d)
+	lane(d, "two", "docs/two")
+	outcomes(d, "green")
+	integrator(d, "its repair goes first", "1", "1")
+	outcomes(d, "green")
+	integrator(d, "then the lane", "1", "1")
+	watched(d, "z3.yml/runs?branch=main", "902", "origin/develop")
+	sh(d.work, "touch bin/norerun; echo none > bin/agent")
+	integrator(d, "a nightly run that cannot run again", "1", "1")
+	repaired(d)
+	integrator(d, "its repair found no cause", "1", "1")
+	integrator(d, "it is asked once", "1", "1")
+	watched(d, "kani.yml/runs?branch=main", "903", "origin/develop")
+	sh(d.work, "echo already > bin/agent")
+	integrator(d, "another one", "1", "1")
+	repaired(d)
+	integrator(d, "develop held its repair", "1", "1")
+	println(f"repairs left: {sh(d.work, "ls target/package/repair | wc -l")}")
 }

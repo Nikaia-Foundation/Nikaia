@@ -1,0 +1,50 @@
+// **A handle on a shared value handed to a method that keeps it** is
+// duplicated where its name is read again and moved at its last use (ADR-312
+// D1, D2), as one handed to a declared `Shared[T]` parameter is: the list and
+// the map keep a value of any type, so their signatures name no handle.
+// Lowered as a move it was a use after a move in the Rust below; and a handle
+// on a value that copies was pushed as the value inside (`*own`).
+use std::collections
+
+struct Text { said: String }
+
+struct Number { n: i64 }
+
+struct Holder { own: Shared[Text], at: i64 }
+
+fn keeping(own: Shared[Text], at: i64) -> Holder {
+	return Holder { own: own, at: at }
+}
+
+// A field of a lent value keeps its handle and hands on a second.
+fn again(holder: ref Holder) -> Holder {
+	return keeping(holder.own, holder.at + 10)
+}
+
+fn main() throws {
+	let own = Shared(Text { said: "one" })
+	let mut rounds: collections::BTreeMap[i64, Shared[Text]] = collections::BTreeMap()
+	rounds.insert(0, own)
+	let mut held: Vec[Holder] = []
+	for at in 0..<2 {
+		held.push(Holder { own: own, at: at })
+	}
+	for (round, text) in rounds {
+		println(f"{round} {text.said}")
+	}
+	for one in held {
+		let second = again(one)
+		println(f"{one.at} {one.own.said} {second.at} {second.own.said}")
+	}
+
+	let number = Shared(Number { n: 5 })
+	let mut numbers: Vec[Shared[Number]] = []
+	numbers.push(number)
+	numbers.push(number)
+	println(f"{numbers.len()} {number.n}")
+
+	let last = Shared(Text { said: "last" })
+	let mut texts: Vec[Shared[Text]] = []
+	texts.push(last)
+	println(f"{texts.len()}")
+}

@@ -1,7 +1,7 @@
 // How far a compiler written in Nikaia gets: the pieces a compiler needs,
 // written the way one would be, without a workaround. The pieces of the
 // compiler that are Nikaia already, called from Rust, stay in
-// `crates/nikaia/tests/self_hosting.rs`.
+// `crates/nikaia/tests/it/self_hosting.rs`.
 
 use std::collections
 use std::text

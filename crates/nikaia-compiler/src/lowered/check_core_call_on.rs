@@ -1931,6 +1931,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     }
     let mut bound = receiver_bindings(&contract, on);
     for (name, ty) in state.arguments_of(world, on) { bound.entry(String::from(name)).or_insert(ty); }
+    check_core_call_on_projections(&state, world, &contract, &mut bound);
     check_core_call_on_named_types(world, key, &contract, &named_types, &mut bound);
     if state.facts.walk.on { check_steps_bound(state, &bound); }
     let patterns = expected_arguments(&contract);
@@ -2020,6 +2021,15 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if door && args.len() == 1 && expected.len() == 1 && check_core_call_on_door_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, state.an_open_hull(world, receiver)) {
         { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; }
         state.facts.copied_item_params.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, 0));
+    }
+    if key.starts_with("str::") {
+        for at in 0..expected.len() as i64 {
+            let given = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            if (*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_unknown() && check_core_call_on_one_param(world, given).is_some() {
+                state.facts.lambda_params_by_use.insert(id_of(given) as i64, vec![pattern_scalar()]);
+                { let __nikaia_stored = Ty::Fn { params: vec![pattern_scalar()], result: nikaia_std::block::Boxed::new(Some(Ty::Named { name: String::from("bool"), args: vec![], view: false })), is_sync: false, can_throw: false, spelled: CodeNames::none() }; unsafe { nikaia_std::proven::write(&mut expected, (at) as usize, __nikaia_stored) }; }
+            }
+        }
     }
     let through = check_core_call_on_throws_through(&contract);
     for at in through.iter() {
@@ -2256,7 +2266,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     }
     if state.facts.walk.on { check_steps_bound(state, &bound); }
     check_crossings_a_standard_bound_not_met(state, world, key, &bound, span);
-    check_core_call_on_weighed_through(state, key, &bound);
+    if check_core_call_on_type_name(on) == "Par" {
+        let step = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 5 + nikaia_std::block::room(__nikaia_f0), "Par::{}", __nikaia_f0);
+        ({ let __nikaia_arg2 = &check_core_call_on_crossing(&state, contract, &bound); check_core_call_on_weighed_through(state, &step, __nikaia_arg2) });
+    } else { check_core_call_on_weighed_through(state, key, &bound); }
     if joined_set.is_none() && check_errors_are_bound(world, key, contract) {
         check_arguments_thrown_literals(state, contract, args, &bound);
         check_errors_bound(state, key, node, &bound, true);
@@ -2392,6 +2405,109 @@ pub(crate) fn check_core_call_on_a_lambda(state: &CheckState, world: &CheckWorld
             state.flow.untyped_lambdas.contains(&bound.id)
         },
         _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_crossing(state: &CheckState, contract: &FnContract, bound: &collections::BTreeMap<String, Ty>) -> collections::BTreeMap<String, Ty> {
+    let mut crossing = bound.copy_owned();
+    let mut handed_back: Vec<String> = vec![];
+    let result: Option<Ty> = match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    };
+    if result.is_some() { check_core_call_variables_in(&match result { Some(__nikaia_value) => __nikaia_value, None => return crossing }, &mut handed_back); }
+    for name in handed_back.iter() {
+        let known: Ty = nikaia_std::index::or(match bound.get(nikaia_std::index::as_text(&name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown);
+        if known.holds_unknown() && known != Ty::OpenInteger {
+            let own: Vec<Ty> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.type_parameters.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| { check_core_call_on_named(each) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            crossing.insert(nikaia_std::block::Text::from(name.to_string()), Ty::Tuple(own));
+        }
+    }
+    crossing
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_projections(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, bound: &mut collections::BTreeMap<String, Ty>) {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let mut named: Vec<String> = vec![];
+    for param in signature.params.iter() { check_core_call_on_projections_in(&param.1, &mut named); }
+    let result: Option<Ty> = match signature.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if result.is_some() { check_core_call_on_projections_in(&match result { Some(__nikaia_value) => __nikaia_value, None => return }, &mut named); }
+    for projection in named.iter() {
+        if bound.contains_key(nikaia_std::index::as_text(&projection)) { continue; }
+        let (own, item) = match projection.split_once('.') { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let held: Ty = match bound.get(nikaia_std::index::as_text(&own)) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
+        let fixed: Ty = match check_core_call_on_fixed(state, world, &held, item) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        bound.insert(nikaia_std::block::Text::from(projection.to_string()), fixed);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_fixed(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, held: &Ty, item: &str) -> Option<Ty> {
+    let base: String = match held {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return None,
+    };
+    if state.type_parameters.contains_key(nikaia_std::index::as_text(&base)) {
+        let own = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = base, __nikaia_f1 = item] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
+        return Some(nikaia_std::index::or(match state.projection_fixes.get(nikaia_std::index::as_text(&own)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || check_core_call_on_named(&own).into()));
+    }
+    let mut traits: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for ledger in [world.own, world.library] { for (trait_name, types) in ledger.trait_types.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 == item }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !nikaia_std::list::contains(&traits, &trait_name) { traits.push_in(nikaia_std::block::Text::from(trait_name.to_string()), nikaia_std::block::place::Block); } } }
+    let mut found: Option<Ty> = None;
+    for trait_name in traits.iter() {
+        let fixes = match impl_fixed_types_of(world, trait_name, &base, held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for (name, ty) in fixes.iter() {
+            if name != item || ty.is_unknown() { continue; }
+            let before: Option<Ty> = match found.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if before.is_some() && ty_shown(&match before { Some(__nikaia_value) => __nikaia_value, None => continue }) != ty_shown(ty) { return None; }
+            found = Some(ty.clone());
+        }
+    }
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_projections_in(ty: &Ty, found: &mut Vec<String>) {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Fn { params, result, .. } => {
+            let result = nikaia_std::boxed::open(result);
+            for param in params.iter() { check_core_call_on_projections_in(param, found); }
+            if result.is_some() { break '__nikaia_again match result { Some(__nikaia_value) => __nikaia_value, None => return }; }
+        },
+        Ty::Named { args, .. } => { for arg in args.iter() { check_core_call_on_projections_in(arg, found); } },
+        _ => {
+            let mut named: Vec<String> = vec![];
+            check_core_call_variables_in(ty, &mut named);
+            for name in named.iter() { if name.contains('.') && !nikaia_std::list::contains(&found, &name) { found.push(nikaia_std::block::Text::from(name.to_string())); } }
+        },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -2550,8 +2666,8 @@ pub(crate) fn check_core_call_on_a_caught_error(state: &CheckState, world: &Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = entry] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple146359| {
-        let (_, contract) = __nikaia_tuple146359;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple151867| {
+        let (_, contract) = __nikaia_tuple151867;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }

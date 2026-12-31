@@ -84,6 +84,89 @@ nikaia_std::__nikaia_held_sum! { __NikaiaThrows_RowsFault__RowsStuck {
     RowsStuck: nikaia_std::error::Thrown<RowsStuck>,
 } }
 
+// The failure channel of every function in this file that fails in exactly
+// these ways ([ADR-280](docs/specification/adr/adr-280.md) D15). A program never
+// writes this name: a `catch` matches on the **members'** variants.
+//
+// `non_camel_case_types` is allowed rather than avoided: the name is spelled
+// so that nothing a program declares collides with it, and a warning about
+// this file is a defect here ([Part III C.1](docs/specification/30-nikaia-tooling.md)).
+#[allow(non_camel_case_types)]
+pub enum __NikaiaThrows_RowsFault__RowsUnwritten {
+    RowsFault(nikaia_std::error::Thrown<RowsFault>),
+    RowsUnwritten(nikaia_std::error::Thrown<RowsUnwritten>),
+}
+impl ::core::convert::From<nikaia_std::error::Thrown<RowsFault>> for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn from(error: nikaia_std::error::Thrown<RowsFault>) -> __NikaiaThrows_RowsFault__RowsUnwritten { __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(error) }
+}
+impl ::core::convert::From<nikaia_std::error::Thrown<RowsUnwritten>> for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn from(error: nikaia_std::error::Thrown<RowsUnwritten>) -> __NikaiaThrows_RowsFault__RowsUnwritten { __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(error) }
+}
+impl std::fmt::Display for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => e.fmt(f),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => e.fmt(f),
+        }
+    }
+}
+impl std::error::Error for __NikaiaThrows_RowsFault__RowsUnwritten {}
+impl std::fmt::Debug for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => std::fmt::Debug::fmt(e, f),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => std::fmt::Debug::fmt(e, f),
+        }
+    }
+}
+impl nikaia_std::error::Joined for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn joined_by(&mut self, later: Self) {
+        #[allow(unreachable_patterns)]
+        match (self, later) {
+            (__NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(first), __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(first), __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(later)) => nikaia_std::error::Joined::joined_by(first, later),
+            (__NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(first), __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            (__NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(first), __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(later)) => { #[allow(unused_imports)] use nikaia_std::error::{LaterNot as _, LaterSend as _}; (&&nikaia_std::error::Later::new(first, later)).join() }
+            _ => {}
+        }
+    }
+}
+impl nikaia_std::error::Crossed for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn started_at(&mut self, site: nikaia_std::error::Origin) {
+        #[allow(unreachable_patterns)]
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => nikaia_std::error::Crossed::started_at(e, site),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => nikaia_std::error::Crossed::started_at(e, site),
+            _ => {}
+        }
+    }
+    fn arrived_at(&mut self, site: nikaia_std::error::Origin) {
+        #[allow(unreachable_patterns)]
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => nikaia_std::error::Crossed::arrived_at(e, site),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => nikaia_std::error::Crossed::arrived_at(e, site),
+            _ => {}
+        }
+    }
+}
+impl __NikaiaThrows_RowsFault__RowsUnwritten {
+    #[allow(dead_code)]
+    pub(crate) fn message(&self) -> String { self.to_string().into() }
+}
+impl nikaia_std::error::Full for __NikaiaThrows_RowsFault__RowsUnwritten {
+    fn full(&self) -> String {
+        match self {
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsFault(e) => e.full(),
+            __NikaiaThrows_RowsFault__RowsUnwritten::RowsUnwritten(e) => e.full(),
+        }
+    }
+}
+
+nikaia_std::__nikaia_held_sum! { __NikaiaThrows_RowsFault__RowsUnwritten {
+    RowsFault: nikaia_std::error::Thrown<RowsFault>,
+    RowsUnwritten: nikaia_std::error::Thrown<RowsUnwritten>,
+} }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RowKind {
     Make,
@@ -124,8 +207,95 @@ impl RowKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RowForm {
+    Plain,
+    Number,
+    Decimal,
+    Text,
+    Scalar,
+    Truth,
+    Null,
+    Caught,
+    Given,
+    Code,
+    Field,
+    Index,
+    Type,
+    New,
+    Changing,
+    Fixed,
+    Gives,
+    Part,
+    Pattern,
+    Failure,
+    Either,
+    Tests,
+    Unsafe,
+    Break,
+    Continue,
+    Return,
+    Throw,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RowForm {
+    fn heap(&self) -> usize {
+        match self { Self::Plain => 0, Self::Number => 0, Self::Decimal => 0, Self::Text => 0, Self::Scalar => 0, Self::Truth => 0, Self::Null => 0, Self::Caught => 0, Self::Given => 0, Self::Code => 0, Self::Field => 0, Self::Index => 0, Self::Type => 0, Self::New => 0, Self::Changing => 0, Self::Fixed => 0, Self::Gives => 0, Self::Part => 0, Self::Pattern => 0, Self::Failure => 0, Self::Either => 0, Self::Tests => 0, Self::Unsafe => 0, Self::Break => 0, Self::Continue => 0, Self::Return => 0, Self::Throw => 0 }
+    }
+}
+
+impl RowForm {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn word(self) -> String {
+        match self {
+            RowForm::Plain => String::from("plain"),
+            RowForm::Number => String::from("number"),
+            RowForm::Decimal => String::from("decimal"),
+            RowForm::Text => String::from("text"),
+            RowForm::Scalar => String::from("scalar"),
+            RowForm::Truth => String::from("truth"),
+            RowForm::Null => String::from("null"),
+            RowForm::Caught => String::from("caught"),
+            RowForm::Given => String::from("given"),
+            RowForm::Code => String::from("code"),
+            RowForm::Field => String::from("field"),
+            RowForm::Index => String::from("index"),
+            RowForm::Type => String::from("type"),
+            RowForm::New => String::from("new"),
+            RowForm::Changing => String::from("changing"),
+            RowForm::Fixed => String::from("fixed"),
+            RowForm::Gives => String::from("gives"),
+            RowForm::Part => String::from("part"),
+            RowForm::Pattern => String::from("pattern"),
+            RowForm::Failure => String::from("failure"),
+            RowForm::Either => String::from("either"),
+            RowForm::Tests => String::from("tests"),
+            RowForm::Unsafe => String::from("unsafe"),
+            RowForm::Break => String::from("break"),
+            RowForm::Continue => String::from("continue"),
+            RowForm::Return => String::from("return"),
+            RowForm::Throw => String::from("throw"),
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn kind(self) -> Option<RowKind> {
+        match self {
+            RowForm::Plain => None,
+            RowForm::Number | RowForm::Decimal | RowForm::Text | RowForm::Scalar | RowForm::Truth | RowForm::Null | RowForm::Caught | RowForm::Given | RowForm::Code => Some(RowKind::Make),
+            RowForm::Field | RowForm::Index | RowForm::Type => Some(RowKind::Use),
+            RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Gives | RowForm::Part | RowForm::Pattern => Some(RowKind::Set),
+            RowForm::Failure | RowForm::Either => Some(RowKind::Branch),
+            RowForm::Tests | RowForm::Unsafe => Some(RowKind::Block),
+            RowForm::Break | RowForm::Continue | RowForm::Return | RowForm::Throw => Some(RowKind::Leave),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Row {
     pub kind: RowKind,
+    pub form: RowForm,
     pub construct: u32,
     pub parts: u32,
     pub text: Option<u32>,
@@ -134,7 +304,7 @@ pub struct Row {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Row {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.construct) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.at)
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.form) + nikaia_std::__nikaia_deep_size!(self.construct) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.at)
     }
 }
 
@@ -171,8 +341,8 @@ impl Rows {
     // this was written - see `contracts::sync`.
     pub fn write(&mut self, entry: &ConstructWrites, parts: u32, text: Option<u32>, at: Span) -> Result<i64, nikaia_std::error::Thrown<RowsFault>> {
         let has = parts as i64;
-        if has < entry.parts || has > entry.parts && !entry.more { return Err(nikaia_std::error::throwing(RowsFault::NotAsItsEntry { row: self.rows.len() as i64, has, wants: entry.parts }, &"write")); }
-        Ok(self.append(Row { kind: entry.kind, construct: entry.construct, parts, text, at }))
+        if has < entry.parts || has > nikaia_std::index::or(entry.most, || has) { return Err(nikaia_std::error::throwing(RowsFault::NotAsItsEntry { row: self.rows.len() as i64, has, wants: entry.parts }, &"write")); }
+        Ok(self.append(Row { kind: entry.kind, form: entry.form, construct: entry.construct, parts, text, at }))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -230,7 +400,7 @@ impl Rows {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RowsFault {
     NoSuchRow { row: i64 },
     CutsSettled { row: i64 },
@@ -238,6 +408,7 @@ pub enum RowsFault {
     TooFewParts { row: i64, has: i64, wants: i64 },
     LeftOver { row: i64 },
     NotAsItsEntry { row: i64, has: i64, wants: i64 },
+    NoSuchEntry { construct: String },
     FilledTwice { cell: RowCell, row: i64, pass: RowPass },
     StillOpen { cell: RowCell, row: i64, pass: RowPass },
     NotFilledHere { cell: RowCell, row: i64, pass: RowPass },
@@ -251,7 +422,7 @@ pub enum RowsFault {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowsFault {
     fn heap(&self) -> usize {
-        match self { Self::NoSuchRow { row } => nikaia_std::__nikaia_deep_size!(*row), Self::CutsSettled { row } => nikaia_std::__nikaia_deep_size!(*row), Self::NothingToSettle { row } => nikaia_std::__nikaia_deep_size!(*row), Self::TooFewParts { row, has, wants } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*has) + nikaia_std::__nikaia_deep_size!(*wants), Self::LeftOver { row } => nikaia_std::__nikaia_deep_size!(*row), Self::NotAsItsEntry { row, has, wants } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*has) + nikaia_std::__nikaia_deep_size!(*wants), Self::FilledTwice { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::StillOpen { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NotFilledHere { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NotReadHere { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NoSuchText { text } => nikaia_std::__nikaia_deep_size!(*text), Self::NoSuchType { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeFilledTwice { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeStillOpen { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeInItself { r#type } => nikaia_std::__nikaia_deep_size!(*r#type) }
+        match self { Self::NoSuchRow { row } => nikaia_std::__nikaia_deep_size!(*row), Self::CutsSettled { row } => nikaia_std::__nikaia_deep_size!(*row), Self::NothingToSettle { row } => nikaia_std::__nikaia_deep_size!(*row), Self::TooFewParts { row, has, wants } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*has) + nikaia_std::__nikaia_deep_size!(*wants), Self::LeftOver { row } => nikaia_std::__nikaia_deep_size!(*row), Self::NotAsItsEntry { row, has, wants } => nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*has) + nikaia_std::__nikaia_deep_size!(*wants), Self::NoSuchEntry { construct } => nikaia_std::__nikaia_deep_size!(*construct), Self::FilledTwice { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::StillOpen { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NotFilledHere { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NotReadHere { cell, row, pass } => nikaia_std::__nikaia_deep_size!(*cell) + nikaia_std::__nikaia_deep_size!(*row) + nikaia_std::__nikaia_deep_size!(*pass), Self::NoSuchText { text } => nikaia_std::__nikaia_deep_size!(*text), Self::NoSuchType { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeFilledTwice { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeStillOpen { r#type } => nikaia_std::__nikaia_deep_size!(*r#type), Self::TypeInItself { r#type } => nikaia_std::__nikaia_deep_size!(*r#type) }
     }
 }
 
@@ -264,6 +435,7 @@ impl RowsFault {
             RowsFault::TooFewParts { row, has, wants } => { let has = *has; let row = *row; let wants = *wants; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = wants, __nikaia_f2 = has] 110, "row {} says it has {} parts, and only {} stand before it", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
             RowsFault::LeftOver { row } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row] 50, "row {} is a part of no other row", __nikaia_f0) },
             RowsFault::NotAsItsEntry { row, has, wants } => { let has = *has; let row = *row; let wants = *wants; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row, __nikaia_f1 = has, __nikaia_f2 = wants] 108, "row {} is written with {} parts, and its entry says {}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
+            RowsFault::NoSuchEntry { construct } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = construct] 28 + nikaia_std::block::room(__nikaia_f0), "the construct `{}` has no rows", __nikaia_f0),
             RowsFault::FilledTwice { cell, row, pass } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pass.word(), __nikaia_f1 = cell.word(), __nikaia_f2 = row] 62 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the pass `{}` fills `{}` of row {} a second time", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
             RowsFault::StillOpen { cell, row, pass } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pass.word(), __nikaia_f1 = cell.word(), __nikaia_f2 = row] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the pass `{}` reads `{}` of row {}, which is still open", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
             RowsFault::NotFilledHere { cell, row, pass } => { let row = *row; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pass.word(), __nikaia_f1 = cell.word(), __nikaia_f2 = row] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the pass `{}` fills `{}` of row {}, which is not one of its columns", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
@@ -283,7 +455,7 @@ impl std::fmt::Display for RowsFault {
 }
 impl std::error::Error for RowsFault {}
 
-pub(crate) fn rows_try(kind: RowKind, parts: u32) -> Row { Row { kind, construct: 0u32, parts, text: None, at: Span { start: 0u32, end: 0u32 } } }
+pub(crate) fn rows_try(kind: RowKind, parts: u32) -> Row { Row { kind, form: RowForm::Plain, construct: 0u32, parts, text: None, at: Span { start: 0u32, end: 0u32 } } }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut rows = Rows::new();

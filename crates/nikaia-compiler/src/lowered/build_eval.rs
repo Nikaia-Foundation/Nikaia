@@ -125,6 +125,7 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
             let ty = (*(&units[nikaia_std::index::at(state.unit)])).text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) });
             let variant = (*unsafe { nikaia_std::proven::read(&units, (state.unit) as usize) }).text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) });
             if bt_variant_of(units, state.unit, &ty, &variant) { return Ok(BuildValue::Variant { ty, variant, payload: vec![] }); }
+            if an_integer_limit(&ty, &variant) { return Ok(BuildValue::Int(integer_limit(&ty, &variant))); }
             let said = (*unsafe { nikaia_std::proven::read(&units, (state.unit) as usize) }).unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
             let (package, name) = match said.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")) };
             bt_constant(package, name, host, units, state)?

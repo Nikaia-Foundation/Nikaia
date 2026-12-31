@@ -1,0 +1,93 @@
+// A `match error` over several error enums, where `error` is read again: the
+// match only looks at it, so the reading after it still has all of it (#6194).
+
+enum A { One { row: i64 }, Two }
+impl Error for A { fn message(self) -> String { return "a" } }
+enum B { Three }
+impl Error for B { fn message(self) -> String { return "b" } }
+enum C { Four(i64) }
+impl Error for C { fn message(self) -> String { return "c" } }
+
+fn go(n: i64) -> i64 throws {
+	if n == 0 { throw A::One { row: 7 } }
+	if n == 1 { throw B::Three }
+	if n == 2 { throw C::Four(9) }
+	return n
+}
+
+fn told(n: i64) -> i64 throws {
+	return go(n) catch {
+		let at = match error {
+			A::One { row, .. } => row,
+			C::Four(row) if row > 5 => row + 1,
+			else => 0,
+		}
+		println(f"{at} {error.message()}")
+		1
+	}
+}
+
+// Read again in the same statement, and in an arm and a guard.
+fn beside(n: i64) -> i64 throws {
+	return go(n) catch {
+		let both = (match error {
+			A::One { row, .. } if error.message() == "a" => row + error.message().bytes.len(),
+			C::Four(row) => row,
+			else => 0,
+		}, error.message())
+		println(f"beside {both.0} {both.1}")
+		2
+	}
+}
+
+// An arm hands the error on, and it is read again where none did.
+fn on(n: i64) -> i64 throws {
+	return go(n) catch {
+		let at = match error {
+			C::Four(row) => row,
+			else => throw error,
+		}
+		println(f"on {error.message()}")
+		at
+	}
+}
+
+// Each turn looks at it.
+fn turns(n: i64) -> i64 throws {
+	return go(n) catch {
+		let mut sum = 0
+		for k in 0..<3 {
+			sum += match error {
+				A::One { row, .. } => row + k,
+				else => k,
+			}
+		}
+		sum
+	}
+}
+
+// Only one way reads it afterwards.
+fn way(n: i64, short: bool) -> i64 throws {
+	return go(n) catch {
+		if short {
+			return match error {
+				A::One { row, .. } => row,
+				else => 0,
+			}
+		}
+		println(f"way {error.message()}")
+		3
+	}
+}
+
+fn main() throws {
+	for n in 0..<4 {
+		println(f"{told(n)} {beside(n)} {turns(n)} {way(n, true)} {way(n, false)}")
+	}
+	println(f"{on(2)}")
+	let got = on(0) catch {
+		println(error.message())
+		5
+	}
+	println(f"{got}")
+}

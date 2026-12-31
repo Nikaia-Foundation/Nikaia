@@ -82,6 +82,34 @@ fn an_arm_is_a_text_literal(arm: ref CheckArm) -> bool {
 	}
 }
 
+/// **An arm that branches to text literals alone** (`"n" => if few { "no" }
+/// else { "yes" }`) is built as text of its own where a neighbour is, as one
+/// literal is (`text_literal` goes down the same ends).
+fn an_arm_ends_in_text_literals(arm: ref CheckArm) -> bool {
+	let tail = arm.tail ?? return false
+	return the_ends_are_text_literals(tail)
+}
+
+fn the_ends_are_text_literals(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitStr { .. } => true,
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return false
+			the_block_ends_in_text_literals(then_branch)
+				&& the_block_ends_in_text_literals(otherwise)
+		},
+		Expr::Match { arms, .. } => arms.len() > 0
+			&& arms.iter().all fn(arm) { the_ends_are_text_literals(arm.body) },
+		Expr::Block(block, _) => the_block_ends_in_text_literals(block),
+		else => false,
+	}
+}
+
+fn the_block_ends_in_text_literals(block: ref Block) -> bool {
+	let ends = block_tail(block)
+	return ends.len() == 1 && the_ends_are_text_literals(ends[0])
+}
+
 /// A `String?` whose arm is not a literal: text of its own beside the arms.
 fn an_arm_is_owned_text(arm: ref CheckArm, text: ref Ty) -> bool {
 	if arm.ty == text {
@@ -284,7 +312,7 @@ impl CheckState {
 				whole = whole || an_integer_literal(tail)
 				continue
 			}
-			if literals_own && an_arm_is_a_text_literal(arm) {
+			if literals_own && an_arm_ends_in_text_literals(arm) {
 				literals = true
 				continue
 			}
@@ -478,7 +506,7 @@ impl CheckState {
 		if an_arm_is_a_nullable(arm) || ends_in_null_literal(tail) {
 			return
 		}
-		if literals && an_arm_is_a_text_literal(arm) {
+		if literals && an_arm_ends_in_text_literals(arm) {
 			self.text_literal(world, text, tail, true)
 		}
 		self.some_at_the_tails(tail)

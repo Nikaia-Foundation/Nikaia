@@ -1,6 +1,6 @@
 // What a sequence is as a whole (ADR-collections-v4): what a program that names, takes
 // and walks sequences computes, at both settings. The words, the refusals and
-// the lowering are `crates/nikaia/tests/sequence_shapes.rs`.
+// the lowering are `crates/nikaia/tests/it/sequence_shapes.rs`.
 
 use std::collections
 

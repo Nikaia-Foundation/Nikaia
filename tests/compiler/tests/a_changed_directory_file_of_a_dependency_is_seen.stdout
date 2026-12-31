@@ -1,3 +1,3 @@
-8, main throws = ["io::IoError", "model::Low"]
+8, main throws = ["io::IoError", "lib::model::Low"]
 recorded: "lib.nika", "model/rows/add.nika", "model/twice.nika"
-8, main throws = ["io::IoError", "model::High"]
+8, main throws = ["io::IoError", "lib::model::High"]

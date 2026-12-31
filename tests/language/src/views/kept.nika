@@ -1,6 +1,6 @@
 // Views kept past a call (Part I 6.6): where a destination already names the
 // buffer a view parameter points into, the program is lowered and runs. What
-// is refused is `crates/nikaia/tests/views_kept.rs`.
+// is refused is `crates/nikaia/tests/it/views_kept.rs`.
 
 // **A view put into the struct a function hands back** points into the one
 // buffer the result can view: the parameter's.

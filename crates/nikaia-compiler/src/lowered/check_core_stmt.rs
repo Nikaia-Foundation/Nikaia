@@ -818,6 +818,17 @@ pub(crate) fn check_core_stmt_a_choice(value: &Expr) -> bool { matches!(value, E
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_text_choice(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    state.arm_disagreements.contains_key(&(id_of(value) as i64)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.value_leaves(world, value).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |leaf| {
+        match state.arm_types.get(&(id_of(check_peeled(leaf)) as i64)) {
+            None => false,
+            Some(ty) => check_owned_text(ty),
+        }
+    }) { __nikaia_found = false; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_place(state: &CheckState, value: &Expr) -> bool {
     match value {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_stmt_a_lent_root(state, base) },
@@ -2046,6 +2057,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                 let worded = args.is_empty() && !view && (name == "bool" || name == "f64" || name == "f32" || state.enums.contains_key(nikaia_std::index::as_text(&name)));
                 if whole || has_a_length(name) || a_map_type(name) || fields || worded { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); }
             },
+            Ty::Unknown => { if check_core_stmt_text_choice(&state, world, value) { state.facts.whole_lets.insert(span.start as i64, String::from("String")); } },
             _ => { },
         }
     }
@@ -4516,7 +4528,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         let name_mut = mutable && (mut_names.is_empty() || *(&mut_names[nikaia_std::index::at(at)]));
         let mut_view = mut_view && (!value_only || name_mut);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable;
+        let lent_by_a_call = !is_a_place(iter) && !mutable && (over.is_a_view() || check_core_stmt_an_element_past_a_jump(&state, world, iter));
         let of_a_lent_part = parts_of_a_lent_item || nikaia_std::index::or(nested_lent.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(at, 1) })).copied(), || false);
         let copied = (lent || read || lent_by_a_call || of_a_lent_part) && !mut_view && name != "_" && a_copy_by_value(&element);
         if copied { state.facts.copied_loop_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }

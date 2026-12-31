@@ -501,6 +501,9 @@ pub struct EmitWalk {
 	/// The held arguments whose binding is the option made for the call
 	/// (#3013), lent as `&__nikaia_held_N`, never wrapped again.
 	pub held_options: collections::BTreeSet[i64],
+	/// Whether a base of a chain is bound first only where the keep plan puts
+	/// it into a keep: in a `return`, whose chain otherwise stays as written.
+	pub holds_kept_only: bool,
 	/// Which arguments of the call being written are boxed.
 	pub boxed_args: Vec[bool]?,
 	/// And of those, whose box takes a constant (ADR-246 D6): set and taken
@@ -868,6 +871,7 @@ impl EmitWalk {
 			handed_args: collections::BTreeMap(),
 			held: collections::BTreeMap(),
 			held_options: collections::BTreeSet(),
+			holds_kept_only: false,
 			boxed_args: null,
 			constant_args: null,
 			boxed_placed: false,

@@ -772,10 +772,11 @@ pub trait LedgerInferHost {
     fn infer_throws(&self, ledger: &mut Ledger);
     fn infer_touch(&self, ledger: &mut Ledger);
     fn result_package(&self, own: &Ledger) -> ResultPackage;
-    fn result_sources(&self, unit: i64, own: &Ledger, package: &ResultPackage) -> Vec<ResultSource>;
+    fn batch_units(&self) -> i64;
+    fn result_columns(&self, ats: &[i64], own: &Ledger, package: &ResultPackage) -> Vec<ResultColumns>;
     fn places_stored(&self, unit: i64, own: &Ledger, package: &ResultPackage) -> Vec<PlacesStored>;
     fn infer_keeps(&self, ledger: &mut Ledger);
-    fn infer_sharing(&self, ledger: &mut Ledger, unit: i64);
+    fn infer_sharing(&self, ledger: &mut Ledger);
     fn infer_maps(&self, ledger: &mut Ledger);
     fn infer_locks(&self, ledger: &mut Ledger);
     fn infer_tether(&self, ledger: &mut Ledger);
@@ -879,7 +880,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
         let after: Vec<Vec<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledger.functions.values() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { c.keeps.copy_owned() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if after == before { break; }
     }
-    for unit in 0..units.len() as i64 { host.infer_sharing(ledger, unit); }
+    host.infer_sharing(ledger);
     host.infer_maps(ledger);
     host.infer_locks(ledger);
     host.infer_tether(ledger);
@@ -887,7 +888,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     attribute_values(ledger, units, library, &mut |unit, ty, argument| { host.computed_literal(unit, "an attribute's argument", argument, ty, &known) });
 }
 
-pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) { write_result_sources(ledger, units, |own| { host.result_package(own) }, &mut |unit, own, package| { host.result_sources(unit, own, package) }, &mut |unit, own, package| { host.places_stored(unit, own, package) }); }
+pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) { write_result_sources(ledger, units, host.batch_units(), |own| { host.result_package(own) }, &mut |ats, own, package| { host.result_columns(ats, own, package) }, &mut |unit, own, package| { host.places_stored(unit, own, package) }); }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnitPreconditions {

@@ -1,6 +1,6 @@
 // Running Nikaia while the program is built (ADR-287): what a `comptime`
 // worked out is what the running program reads. What it refuses and what it
-// lowers to is `crates/nikaia/tests/build_time.rs`.
+// lowers to is `crates/nikaia/tests/it/build_time.rs`.
 
 // **The pair is held to the only standard that settles it**: the same literal,
 // read while the program is built and while it runs, is the same bytes.

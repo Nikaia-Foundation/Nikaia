@@ -1,0 +1,24 @@
+// A `.clone()` only lent to a call is `NK1350` also where the call keeps
+// another value, unless it copies a view into that value (ADR-views-v5 D2).
+
+fn keep_all(name: String, keep names: Vec[String]) -> i64 {
+	let mut held = names
+	held.push("z")
+	return held.len() + name.bytes.len()
+}
+
+fn made() -> Vec[String] {
+	let mut names: Vec[String] = []
+	for i in 0..<3 { names.push(f"n{i}") }
+	return names
+}
+
+fn main() {
+	let ours = made()
+	let theirs = made()
+	let other = theirs[0]
+	keep_all(other.clone(), ours)
+	let names = made()
+	let first = names[0]
+	keep_all(first.clone(), names)
+}

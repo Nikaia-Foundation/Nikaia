@@ -105,12 +105,21 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_reference_already(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, found: &Ty) -> bool {
         if a_copy_by_value(found) { return false; }
-        if self.a_name_that_changes(world, expr) { return true; }
+        if self.a_name_that_changes(world, expr) { return !self.a_changing_lambda_parameter(world, expr); }
         let as_a_whole = match found {
             Ty::Named { name, .. } => !nikaia_std::list::contains(&vec!["String", "Vec", "Array", "Bytes"], &type_last_segment(name)),
             _ => false,
         };
         as_a_whole && (self.a_lent_parameter(world, expr) || self.a_name_that_is_lent(world, expr))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_changing_lambda_parameter(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        let name = match expr {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            _ => return false,
+        };
+        name != "self" && !self.a_mut_parameter(world, &name)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

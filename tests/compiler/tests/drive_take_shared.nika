@@ -102,5 +102,5 @@ fn main() throws {
 
 	println("== the integrator's landing counts from develop")
 	sh(f"{base}/red", "git fetch -q origin; git checkout -q --detach origin/develop; echo more > crates/src/d.nika; git add -A; git commit -q -m 'batch 5'")
-	println(drive(f"{base}/red", ["--landing", "docs/briefs/red"]))
+	println(drive(f"{base}/red", ["--landing", "docs/briefs/x", "--integrate"]))
 }

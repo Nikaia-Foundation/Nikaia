@@ -8,5 +8,5 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 
 [sources]
 "lowerings.nika" = "856b2985b18e92dc3cab66655b77936c362b19dd14df7cf1211c56a4d23a693c"
-"main.nika" = "49dd3db0691042c99c2b9f08d7754ba7eab088cb09e7b88870e943a6d466d357"
+"main.nika" = "13c400e08c82cfc3b606e2934836c5e238d99998f672e5d8e422f10eee645a97"
 "rust_numbers.nika" = "fd3f3e0e4ba8bb9f1869f7c4f9a8be7ab37966a134be7b0deb42db6fadc63fae"

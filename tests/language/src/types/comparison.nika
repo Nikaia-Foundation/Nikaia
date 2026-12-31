@@ -1,6 +1,6 @@
 // `==` on a declared type (ADR-204): what the comparisons answer when they run,
 // which is what says the derives are the right ones rather than merely
-// present. The derives and the refusals are `crates/nikaia/tests/comparison.rs`.
+// present. The derives and the refusals are `crates/nikaia/tests/it/comparison.rs`.
 
 enum ComparisonKind { Get, Post }
 

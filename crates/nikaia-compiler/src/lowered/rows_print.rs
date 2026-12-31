@@ -61,9 +61,16 @@ pub fn rows_shown<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed>(ro
             None => None,
             Some(number) => Some(nikaia_std::block::Text::from(texts.text(number as i64)?.to_string())),
         };
-        shown.push(RowShown { number: n, kind: row.kind.word(), depth, parts: rows.parts(n)?, text, start: row.at.start as i64, end: row.at.end as i64, cells: held });
+        shown.push(RowShown { number: n, kind: rows_kind_text(&row.kind, &row.form), depth, parts: rows.parts(n)?, text, start: row.at.start as i64, end: row.at.end as i64, cells: held });
     } } } }
     Ok(shown)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn rows_kind_text(kind: &RowKind, form: &RowForm) -> String {
+    if *form == RowForm::Plain { return kind.word(); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind.word(), __nikaia_f1 = form.word()] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -113,8 +120,8 @@ pub(crate) fn rows_cell_text<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
             let (places, rule) = match cells.looks.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
             (rows_places_text(&places), rule)
         },
-        RowCell::EndsOn => rows_ends_text(&match cells.ends_on.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) }),
-        RowCell::EndsOut => rows_ends_text(&match cells.ends_out.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) }),
+        RowCell::EndsOn => rows_ends_text(texts, &match cells.ends_on.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) })?,
+        RowCell::EndsOut => rows_ends_text(texts, &match cells.ends_out.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) })?,
         RowCell::Turn => {
             let (turn, rule) = match cells.at_turn.at(n) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
             (rows_turn_text(&turn), rule)
@@ -144,10 +151,19 @@ pub(crate) fn rows_places_text(places: &[i64]) -> String { if places.is_empty() 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rows_ends_text(filled: &(Vec<RowEnd>, i64)) -> (String, i64) {
-    if filled.0.is_empty() { return (String::from("nothing"), filled.1); }
-    let ends = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match filled.0.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |end| { if end.perhaps { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = end.place] 34, "place {} perhaps", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = end.place] 26, "place {}", __nikaia_f0) } }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } });
-    (ends, filled.1)
+pub(crate) fn rows_ends_text<__S0: nikaia_std::hash::Seed>(texts: &RowsTexts<__S0>, filled: &(Vec<RowEnd>, i64)) -> Result<(String, i64), nikaia_std::error::Thrown<RowsFault>> {
+    if filled.0.is_empty() { return Ok((String::from("nothing"), filled.1)); }
+    let mut ends: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    ends.reserve_in(filled.0.iter().size_hint().0, nikaia_std::block::place::Block); for end in filled.0.iter() {
+        let mut said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = end.place] 26, "place {}", __nikaia_f0);
+        for field in end.path.iter() {
+            let field = *field;
+            { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!(".{}", texts.text(field)?)); };
+        }
+        if end.perhaps { said.push_str(" perhaps"); }
+        ends.push_in(said, nikaia_std::block::place::Block);
+    }
+    Ok((nikaia_std::block::Text::from(ends.join(", ")), filled.1))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -247,13 +263,13 @@ pub(crate) fn rows_try_shown(only: Option<&RowCell>) -> Result<Vec<RowShown>, ni
     let mut texts = RowsTexts::<nikaia_std::hash::Keyed>::new();
     let mut types = RowsTypes::<nikaia_std::hash::Keyed>::new();
     let mut rows = Rows::new();
-    #[allow(unused_mut)] let mut named = |kind: RowKind, parts: u32, text: i64, start: u32, end: u32| { Row { kind, construct: 0u32, parts, text: Some(u32::try_from(text).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))), at: Span { start, end } } };
+    #[allow(unused_mut)] let mut named = |kind: RowKind, parts: u32, text: i64, start: u32, end: u32| { Row { kind, form: RowForm::Plain, construct: 0u32, parts, text: Some(u32::try_from(text).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))), at: Span { start, end } } };
     rows.append(named(RowKind::Use, 0u32, texts.number("a"), 3u32, 4u32));
     rows.append(named(RowKind::Make, 0u32, texts.number("1"), 9u32, 10u32));
     rows.append(named(RowKind::Call, 1u32, texts.number("f"), 7u32, 11u32));
-    rows.append(Row { kind: RowKind::Block, construct: 0u32, parts: 1u32, text: None, at: Span { start: 5u32, end: 13u32 } });
-    rows.append(Row { kind: RowKind::Branch, construct: 0u32, parts: 2u32, text: None, at: Span { start: 0u32, end: 13u32 } });
-    rows.append(Row { kind: RowKind::Block, construct: 0u32, parts: 1u32, text: None, at: Span { start: 0u32, end: 13u32 } });
+    rows.append(Row { kind: RowKind::Block, form: RowForm::Plain, construct: 0u32, parts: 1u32, text: None, at: Span { start: 5u32, end: 13u32 } });
+    rows.append(Row { kind: RowKind::Branch, form: RowForm::Plain, construct: 0u32, parts: 2u32, text: None, at: Span { start: 0u32, end: 13u32 } });
+    rows.append(Row { kind: RowKind::Block, form: RowForm::Plain, construct: 0u32, parts: 1u32, text: None, at: Span { start: 0u32, end: 13u32 } });
     rows.settle()?;
     let literal = texts.number("a literal");
     let lookup = texts.number("lookup");
@@ -282,13 +298,24 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut texts = RowsTexts::<nikaia_std::hash::Keyed>::new();
+    let head = texts.number("head");
+    let name = texts.number("name");
+    let (got, _) = rows_ends_text(&texts, &(vec![RowEnd { place: 4, path: vec![], perhaps: false }, RowEnd { place: 5, path: vec![head, name], perhaps: true }], 0))?;
+    if !(got == "place 4, place 5.head.name perhaps") { nikaia_std::abort::assertion_failed("assert(got == \"place 4, place 5.head.name perhaps\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let (got, _) = rows_ends_text(&texts, &(vec![], 0))?;
+    if !(got == "nothing") { nikaia_std::abort::assertion_failed("assert(got == \"nothing\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let got = rows_json(&rows_try_shown((rows_column_named("name")).as_ref())?);
     if !(got.starts_with("[{\"row\": 0, \"kind\": \"use\", \"depth\": 1, \"parts\": [], \"text\": \"a\", \"start\": 3, \"end\": 4, \"cells\": {\"name\": {\"value\": \"place 0\", \"rule\": \"lookup\"}}},\n {\"row\": 1,")) { nikaia_std::abort::assertion_failed("assert(got.starts_with(\"[{\\\"row\\\": 0, \\\"kind\\\": \\\"use\\\", \\\"depth\\\": 1, \\\"parts\\\": [], \\\"text\\\": \\\"a\\\", \\\"start\\\": 3, \\\"end\\\": 4, \\\"cells\\\": {\\\"name\\\": {\\\"value\\\": \\\"place 0\\\", \\\"rule\\\": \\\"lookup\\\"}}},\\n {\\\"row\\\": 1,\"))", None, &[]) };
     if !(got.contains("\"cells\": {\"name\": null}}")) { nikaia_std::abort::assertion_failed("assert(got.contains(\"\\\"cells\\\": {\\\"name\\\": null}}\"))", None, &[]) };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut texts = RowsTexts::<nikaia_std::hash::Keyed>::new();
     let mut types = RowsTypes::<nikaia_std::hash::Keyed>::new();
     let int = types.named(texts.number("i64"), vec![]);
@@ -310,7 +337,8 @@ pub(crate) fn rows_print_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(),
     vec![
         ("rows_print::the_rows_print_one_line_each_a_block_s_rows_one_step_in", __nikaia_test_0),
         ("rows_print::one_column_prints_with_its_open_cells", __nikaia_test_1),
-        ("rows_print::the_rows_as_json", __nikaia_test_2),
-        ("rows_print::a_type_is_written_as_the_program_writes_it", __nikaia_test_3),
+        ("rows_print::what_ends_prints_as_a_place_or_as_the_part_of_one", __nikaia_test_2),
+        ("rows_print::the_rows_as_json", __nikaia_test_3),
+        ("rows_print::a_type_is_written_as_the_program_writes_it", __nikaia_test_4),
     ]
 }

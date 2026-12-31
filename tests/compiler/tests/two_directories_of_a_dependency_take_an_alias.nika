@@ -1,0 +1,77 @@
+// Two directories of a dependency with one last segment take an `as`, and
+// without it the second `use` is `NK1338` (ADR-286 D42). What one `use` means
+// does not change when the dependency gets a second directory of that name,
+// and a directory of the app counts as an equal name too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn copied(tmp: String) -> String throws {
+	let dir = f"{tmp}/dependency_paths"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/dependency_paths", dir.clone()],
+	).run()
+	return dir
+}
+
+/// What `nikaia COMMAND` says of the app whose `main.nika` is `source`.
+fn said(tmp: String, dir: String, command: String, source: String) throws {
+	process::command("rm", ["-rf", f"{dir}/app/src"]).run()
+	process::command("mkdir", ["-p", f"{dir}/app/src"]).run()
+	fs::write(f"{dir}/app/src/main.nika", fs::Root::Anywhere, source)
+	let ran = process::command(toolchain(), [command]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(tmp, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let dir = copied(at)
+	let both = "fn main() throws {\n\tprintln(cells::val() * 10 + other::val())\n}\n"
+	said(at, dir,
+		"run",
+		f"use lib::left::cells\nuse lib::right::cells as other\n\n{both}",
+	)
+	said(at, dir,
+		"check",
+		"use lib::left::cells\nuse lib::right::cells\n\nfn main() throws {\n\tprintln(cells::val())\n}\n",
+	)
+	let one = "use lib::left::cells\n\nfn main() throws {\n\tprintln(cells::val())\n}\n"
+	said(at, dir, "run", one)
+	process::command("mv", [f"{dir}/lib/src/right", f"{dir}/right"]).run()
+	said(at, dir, "run", one)
+	process::command("mv", [f"{dir}/right", f"{dir}/lib/src/right"]).run()
+	own(at, dir,
+		"use rows\nuse lib::model::rows\n\nfn main() throws {\n\tprintln(rows::mine())\n}\n",
+	)
+	own(at, dir,
+		"use rows\nuse lib::model::rows as theirs\n\nfn main() throws {\n\tprintln(rows::mine() + theirs::load(1))\n}\n",
+	)
+}
+
+/// The same of an app with a directory `rows` of its own.
+fn own(tmp: String, dir: String, source: String) throws {
+	process::command("rm", ["-rf", f"{dir}/app/src"]).run()
+	process::command("mkdir", ["-p", f"{dir}/app/src/rows"]).run()
+	fs::write(f"{dir}/app/src/main.nika", fs::Root::Anywhere, source)
+	fs::write(
+		f"{dir}/app/src/rows/rows.nika",
+		fs::Root::Anywhere,
+		"pub fn mine() -> i64 {\n\treturn 7\n}\n",
+	)
+	let ran = process::command(toolchain(), ["run"]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(tmp, "TMP")) }
+}

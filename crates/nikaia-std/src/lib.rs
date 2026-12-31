@@ -446,7 +446,16 @@ pub mod runtime {
     // whole value (`stream.nika`'s `Pending.start`).
     // A search for one byte lists it (`Few([b'\n'])`), as the call does.
     clippy::byte_char_slices,
-    clippy::let_and_return
+    clippy::let_and_return,
+    // A `catch {}` lowers to `if let Ok(_) = … {} else { }`, and a lambda
+    // without a value to a `let` of its last statement (`rt.nika`'s tests);
+    // all three are on the compiler crate's list.
+    clippy::redundant_pattern_matching,
+    clippy::needless_else,
+    clippy::let_unit_value,
+    // A code parameter handed on is lent again, `&mut &*merge` (`rt.nika`'s
+    // parallel repetition); the runtime above allows it too.
+    clippy::needless_borrows_for_generic_args
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
