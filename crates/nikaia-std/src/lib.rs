@@ -441,7 +441,10 @@ pub mod runtime {
     // A caught error whose method comes from a bound is bound `mut`, as the
     // lowering cannot say that the method leaves it alone (`basic.nika`'s
     // `alt`); the compiler crate's list allows it too.
-    unused_mut
+    unused_mut,
+    // A number bound in a `match` arm is read out of the view and is the arm's
+    // whole value (`stream.nika`'s `Pending.start`).
+    clippy::let_and_return
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
