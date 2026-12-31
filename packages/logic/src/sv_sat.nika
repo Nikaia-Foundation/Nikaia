@@ -458,6 +458,18 @@ fn sv_sat_var(l: u32) -> i64 {
 	return (l >> 1) as i64
 }
 
+/// `log10(x)`, rounded down exactly, for `x >= 1`: the digits of `x` less one.
+/// `sv_inproc_log10` is an estimate and gives 0 for 10 and 1 for 100.
+fn sv_sat_tens(x: i64) -> i64 {
+	let mut tens: i64 = 0
+	let mut rest = x / 10
+	while rest > 0 {
+		rest = rest / 10
+		tens += 1
+	}
+	return tens
+}
+
 /// The `i`-th term (from zero) of the Luby sequence 1 1 2 1 1 2 4 ...
 fn sv_luby(i: i64) -> i64 {
 	let mut size: i64 = 1
@@ -2180,7 +2192,7 @@ impl SvSat {
 					if met >= limit {
 						return SvSatAnswer::Unknown
 					}
-				} else if met >= self.restart_int + sv_inproc_log10(self.stats.restarts + 9) / 1024
+				} else if met >= self.restart_int + sv_sat_tens(self.stats.restarts + 9)
 					&& self.glue_fast * 100 > self.glue_slow * (100 + self.restart_margin)
 				{
 					return SvSatAnswer::Unknown
@@ -3061,4 +3073,9 @@ test "rephasing without the walk keeps the saved phases at the walk's steps" {
 	let seen = sv_sat_test_rephase(s, 7)
 	assert(seen == "1010/0 1010/3 0000/3 1010/0 1010/3 1111/3 1010/0")
 	assert(s.stats.rephases == 7 && s.next_rephase == 8000 && s.walk.walks == 0)
+}
+
+test "the tens of a number are exact at the powers of ten" {
+	assert(sv_sat_tens(1) == 0 && sv_sat_tens(9) == 0 && sv_sat_tens(10) == 1)
+	assert(sv_sat_tens(99) == 1 && sv_sat_tens(100) == 2 && sv_sat_tens(1000) == 3)
 }

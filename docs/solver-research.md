@@ -707,6 +707,7 @@ marked as such above.
 
 ## 7. Our SAT core against kissat and CaDiCaL (SAT Competition 2025)
 
+Later figures are in sections 7.23 and 7.24; this table is where the work started.
 Measured 2026-12-19 at `develop` 731a2548 under "Solver: measure our SAT
 core against kissat and CaDiCaL on SAT Competition 2025 files" (#4071):
 `nikaia run scripts/solver.nika -- compare --sat --timeout 60 --jobs 3
@@ -2120,10 +2121,16 @@ symmetry breaking and its algebraic engines from the file's structure" (#4731).
 ### 7.20 Target phases kept over restarts, kissat's rephasing order and its walk (#6315)
 
 Measured on 2026-12-30, 60 s of processor time per run, vivification off, one
-seed, on 129 files of the SAT Competition 2025: 91 used in earlier sections and
+seed, on 128 files of the SAT Competition 2025: 90 used in earlier sections and
 38 never used for tuning. The steps were measured in an experimental build; the
 built commit 74bc5602a2 takes the same decisions on battleship/ed6d. No answer
 was wrong.
+
+**Corrected on 2026-12-31**: up to section 7.24 the list held 129 lines, because
+bitvector/9b5f stood in it twice, the second time taken for a shuffled copy. So
+there are 128 files, and every total that had answered this file was one too
+high. The totals over all files are corrected here and in sections 7.23 and 7.24;
+the tables over the 57 lines below still count it twice.
 
 **What kissat owes its lead to**, one technique switched off at a time:
 
@@ -2142,13 +2149,13 @@ only when it rephases; forgot the best trail at every rephasing, where kissat
 does so only after taking it; and had another order, with a step that flips all
 phases, which kissat does not have.
 
-| build | 91 known | 38 fresh | all 129 |
+| build | 90 known | 38 fresh | all 128 |
 | :--- | ---: | ---: | ---: |
 | before | 32 | 3 | 35 |
 | the three changed, `walk=50` | 34 | 4 | 38 |
-| kissat 4.0.5 | | 10 | 44 |
+| kissat 4.0.5 | | 10 | 43 |
 
-PAR-2 on the 91 files falls from 83.0 s to 80.2 s. Won are
+PAR-2 on the 90 files (91 lines) falls from 83.0 s to 80.2 s. Won are
 argumentation/1656, crafted-cec/0876, pythagorean-triples/4c7e and
 battleship/ed6d, lost purdom-instances/e318 and edge-matching/cbd0. On files
 both solve, satisfiable ones take 1.30 times as long and refutations 1.07 times.
@@ -2160,12 +2167,12 @@ The totals are within chance; battleship is not:
 | `walk=50` | 0.1 s | 0.1 s | 1.9 s | 1.8 s | - |
 
 (s51 to s54 are shuffled copies.) **The walk is on at kissat's effort of 50 for
-CNF files**: over the 57 files that some solver answered it is 38 against 37, and
+CNF files**: over the 57 lines (56 files) that some solver answered it is 38 against 37, and
 it decides battleship. Left out were kissat's Luby counter that starts anew with
 each stable mode (3 of the 38 instead of 4) and all variables true at first
 (battleship/ed6d unsolved).
 
-**The simplifications do not add to it as fixed settings.** On the 57 files:
+**The simplifications do not add to it as fixed settings.** On the 57 lines:
 
 | settings | solved | PAR-2 |
 | :--- | ---: | ---: |
@@ -2177,9 +2184,9 @@ each stable mode (3 of the 38 instead of 4) and all variables true at first
 
 (The 57 were picked because some solver answers them, and a best of three gains
 from chance too.) What they win are mostly refutations of files that consist of
-gates, and those come at once: on the 39 of the 129 files with at least half
-their clauses in gates, all four simplifications together answer bitvector/9b5f
-(file and copy), hardware-model-checking/3b5d and termination-analysis/ad9e in
+gates, and those come at once: on the 38 of the 128 files with at least half
+their clauses in gates, all four simplifications together answer bitvector/9b5f,
+hardware-model-checking/3b5d and termination-analysis/ad9e in
 at most 1.0 s and 2024 conflicts, where the search alone needs over 5 s or does
 not answer in 60 s. They cost 0.24 s on average, 2.7 s at worst. So the next
 step is a short attempt with them on such files, dropped if it does not answer
@@ -2191,8 +2198,8 @@ restart, and reducing without a restart.
 
 ### 7.21 A short attempt with every simplification on files made of gates (#4731)
 
-Measured on 2026-12-30, one seed, vivification off, on the 39 files of section
-7.20 less the shuffled copy of bitvector/9b5f: 38 files. Built is the attempt with
+Measured on 2026-12-30, one seed, vivification off, on the 38 files of section
+7.20. Built is the attempt with
 its settings of section 7.20 and a limit of ticks for each of the four
 simplifications: 10 per literal of the file, 16 million in any case
 (`packages/logic/src/sv_branch.nika`, off with `choose=0`).
@@ -2320,11 +2327,11 @@ shuffled copies of each: fpga-routing/1890 is answered in 3 of 3 with them and i
 none without, edge-matching/64cb in 3 of 3 and 2 of 3, the other five never. A single run of
 64cb is slower with them: 17.1 s against 8.8 s.
 
-**All 129 files with the choice**: 42 answered, 38 without it, none wrong; kissat 44.
+**All 128 files with the choice**: 41 answered, 38 without it, none wrong; kissat 43.
 
 | file | without | with |
 | :--- | ---: | ---: |
-| bitvector/9b5f and its copy | - | 0.5 s |
+| bitvector/9b5f | - | 0.5 s |
 | hardware-model-checking/5148 | - | 5.0 s |
 | fpga-routing/1890 | - | 5.2 s |
 | crafted-cec/e7ad | - | 7.2 s |
@@ -2384,8 +2391,8 @@ Each of the six left out alone on two copies of four of these (53c2, 362d, 9b99,
 names no culprit: without the averages of each mode 53c2 and 64cb come back, but 362d is
 at its slowest; the others move answers about in no order. It is scatter, not one part.
 
-**On all 129 files**, with two trial rules more for files whose attempt is
-dropped: 45 answered, 42 before, kissat 44; none wrong. New are edge-matching/cbd0,
+**On all 128 files**, with two trial rules more for files whose attempt is
+dropped: 44 answered, 41 before, kissat 43; none wrong. New are edge-matching/cbd0,
 erdos-discrepancy/9dcb, purdom-instances/e318, puzzle/a2fe, random-modularity/59fc,
 unknown-cases/2de9 and /3bfa; lost are argumentation/1656, edge-matching/64cb,
 ensemble-computation/67aa and pythagorean-triples/4c7e. No copy of the first is
@@ -2401,6 +2408,37 @@ them, so no single one of these is what it has over us. It makes about 6100 conf
 second there, ours 4200, with 65 decisions a conflict against 100.
 
 **The milestones** stand unchanged: the three files are still over their lines.
+
+### 7.25 Chronological backtracking: built, off by default (#4440)
+
+**Chronological backtracking** follows kissat's `src/backtrack.c` and `src/analyze.c`:
+where a conflict would jump back more than `chrono=N` levels, the search goes
+back one level only, and the trail may then hold literals below others of a
+higher level. Measured on 2026-12-31 on the 76 runs of section 7.24 (two copies
+each of 38 files, 60 s of processor time), against the same search without it.
+The trial with the glue averages kept as kissat keeps them (without the conflict's own
+level, and one pair for each mode) belongs to it, since kissat runs both together:
+
+| search | answered | PAR-2 |
+| :--- | ---: | ---: |
+| **without** (the default) | **53 of 76** | **52.7 s** |
+| `chrono=100`, kissat's limit | 46 | 63.0 s |
+| the same with kissat's averages | 46 | 61.2 s |
+
+No answer was wrong. With `chrono=100` one run of school-timetabling/1d18 is gained
+and eight are lost: edge-matching/64cb and /cbd0, erdos-discrepancy/9dcb,
+influence-maximization/9316 (both copies), random-csp/9b99, random-modularity/59fc
+and unknown-cases/2de9. It does what it was built for on the file it was sought
+for (on one copy of 1d18, 60 000 conflicts in 17 s in place of 31 s), and that is
+not what most files wait for. So `chrono=0` stays the default.
+
+**A logarithm that was one short.** The interval of focused restarts
+(section 7.24) was measured in a trial that rounded `log10(restarts + 9)` down exactly;
+the code brought over used an estimate that gave 0 for 10 and 1 for 100. At those counts
+the search restarted one conflict early and went another way from there on.
+`sv_sat_tens` counts the digits, and on 7 of 7 files checked the default now takes the
+same decisions, propagations, conflicts and restarts as the trial, so the figures of
+section 7.24 hold for the code.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
@@ -2473,6 +2511,21 @@ milestone is a set of files that must all be solved in a time, and is kept as
 a regression test; the sets are chosen from files exactly one rival solves;
 and random orders of the inprocessing steps are fuzzed, which failed far more
 often than the default order.
+
+**What came out since** (searched on 2026-12-31; the 2027 competition is not
+announced, and kissat 4.0.5 and CaDiCaL 3.1.1 are the newest releases):
+
+* **"Rethinking Clause Management for CDCL SAT Solvers"** (arXiv 2602.20829) replaces
+  the glue tiers of a reduction by a score: one point when a clause is learned, one
+  for each use, one less for every clause each 4096 conflicts. A reduction keeps what has points left, and of the rest
+  deletes the longest, a share of 0.90 - 0.40 / log10(reductions + 9). On the files of
+  2022 its authors solve 301 with it in kissat 4.0.2, against 297; on 60
+  multiplier miters 60 against 56, a set the 4096 was tuned on. Not tried here. Its code
+  was found without a licence, so only the idea may be taken.
+* **CaDiCaL 3.0** (SAT 2026, DOI 10.4230/LIPIcs.SAT.2026.40) adds clausal congruence
+  closure, clausal equivalence sweeping, bounded variable addition and effort counted in
+  ticks. Ours has a form of each of the first three (sections 7.17 to 7.23). Its authors put
+  it well ahead of 2.0 and slightly behind the kissat variants on the files of 2025.
 
 ### 8.2 SMT
 

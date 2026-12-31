@@ -140,7 +140,7 @@ fn report(label: String, source: String) throws {
 }
 
 fn main() throws {
-	report("AND, sat", defined(170, 440, 60, 4, ["and"], 2))
+	report("AND, sat", defined(170, 440, 60, 4, ["and"], 17))
 	report("AND, unsat", defined(170, 480, 60, 4, ["and"], 2))
 	report("if-then-else, sat", defined(170, 440, 60, 4, ["ite"], 9))
 	report("if-then-else, unsat", defined(170, 520, 60, 4, ["ite"], 9))

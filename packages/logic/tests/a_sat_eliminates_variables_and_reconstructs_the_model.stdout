@@ -5,4 +5,4 @@ definitions over 170/610 seed 2, elim=1: sat, eliminated 683, clauses removed 29
 pigeonhole 6-into-5, elim=0: unsat, eliminated 0, clauses removed 0, resolvents 0
 pigeonhole 6-into-5, elim=1: unsat, eliminated 0, clauses removed 0, resolvents 0
 pigeonhole 7-into-6, elim=0: unsat, eliminated 0, clauses removed 0, resolvents 0
-pigeonhole 7-into-6, elim=1: unsat, eliminated 8, clauses removed 49, resolvents 36
+pigeonhole 7-into-6, elim=1: unsat, eliminated 7, clauses removed 42, resolvents 35

@@ -1,6 +1,6 @@
 pigeonhole 8-into-7 with failing literals, subst=0, backbone=0: unsat, rounds 4, probed 0, failed literals 0, implied 0
-pigeonhole 8-into-7 with failing literals, subst=0, backbone=20: unsat, rounds 4, probed 553, failed literals 4, implied 0
+pigeonhole 8-into-7 with failing literals, subst=0, backbone=20: unsat, rounds 4, probed 556, failed literals 4, implied 0
 random 3-SAT 150/639 with rings, subst=10, backbone=0: sat, rounds 3, probed 0, failed literals 0, implied 0
 random 3-SAT 150/639 with rings, subst=10, backbone=20: sat, rounds 3, probed 1722, failed literals 0, implied 0
-random 3-SAT 150/639 with failing literals, subst=0, backbone=0: sat, rounds 3, probed 0, failed literals 0, implied 0
-random 3-SAT 150/639 with failing literals, subst=0, backbone=20: sat, rounds 3, probed 1852, failed literals 6, implied 0
+random 3-SAT 150/639 with failing literals, subst=0, backbone=0: sat, rounds 2, probed 0, failed literals 0, implied 0
+random 3-SAT 150/639 with failing literals, subst=0, backbone=20: sat, rounds 2, probed 1278, failed literals 6, implied 0
