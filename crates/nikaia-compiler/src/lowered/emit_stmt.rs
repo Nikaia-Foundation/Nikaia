@@ -1338,7 +1338,7 @@ impl EmitState {
                 return Ok(());
             }
             let no_buffers: Vec<i64> = vec![];
-            self.emit_held_value(world, walk, out, host, value, nikaia_std::index::or(held_keeps.as_deref(), || ""), &no_buffers, self.emit_stmt_held_place(&walk, &scope.function, at, &bound), &scope.function, depth, flow, &inner)?;
+            ({ let __nikaia_arg5 = nikaia_std::index::or(held_keeps.as_deref(), || ""); let __nikaia_arg7 = self.emit_stmt_held_place(&walk, &scope.function, at, &bound); self.emit_held_value(world, walk, out, host, value, __nikaia_arg5, &no_buffers, __nikaia_arg7, &scope.function, depth, flow, &inner)? });
             out.push(";");
             return Ok(());
         }
@@ -1746,7 +1746,7 @@ impl EmitState {
         let held_keeps = if root == "" { None } else { self.emit_stmt_held_keeps(&walk, &scope.function, at, &root) };
         if held_keeps.is_some() {
             let no_buffers: Vec<i64> = vec![];
-            self.emit_held_value(world, walk, out, host, value, nikaia_std::index::or(held_keeps.as_deref(), || ""), &no_buffers, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &scope.function, depth, flow, scope)?;
+            ({ let __nikaia_arg5 = nikaia_std::index::or(held_keeps.as_deref(), || ""); let __nikaia_arg7 = self.emit_stmt_held_place(&walk, &scope.function, at, &root); self.emit_held_value(world, walk, out, host, value, __nikaia_arg5, &no_buffers, __nikaia_arg7, &scope.function, depth, flow, scope)? });
         } else { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
         if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         out.push(&after);

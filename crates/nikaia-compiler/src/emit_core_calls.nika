@@ -4005,7 +4005,7 @@ impl EmitState {
 		}
 		let mut i = 0
 		for arg in args {
-			if self.facts.mut_args.contains(node_key(arg)) {
+			if self.emit_arg_lent_mut(arg) {
 				let lent_root = root_of(world.words, arg)
 				if lent_root != null {
 					let lent_name = lent_root ?? ""
@@ -4029,7 +4029,7 @@ impl EmitState {
 			let mut j = 0
 			for arg in args {
 				if !emit_arg_is_closure(arg)
-					&& !self.facts.mut_args.contains(node_key(arg))
+					&& !self.emit_arg_lent_mut(arg)
 					&& (self.facts.view_reads.contains(node_key(arg))
 							|| self.emit_reads_place(world, host, arg, lent)) {
 					reading.push(j)
@@ -4046,12 +4046,20 @@ impl EmitState {
 			if k <= last
 				&& (made_in_the_call(arg) || reading.contains(k))
 				&& !emit_arg_is_closure(arg)
-				&& !self.facts.mut_args.contains(node_key(arg)) {
+				&& !self.emit_arg_lent_mut(arg) {
 				hoisted.push(k)
 			}
 			k += 1
 		}
 		return hoisted
+	}
+
+	/// Whether an argument is handed to a `mut` parameter: its `&mut` is
+	/// written there, or it is one already and is lent on as it is
+	/// (`relent_args`). Both hold their root from there to the call.
+	fn emit_arg_lent_mut(ref self, arg: ref Expr) -> bool sync {
+		return self.facts.mut_args.contains(node_key(arg))
+			|| self.facts.relent_args.contains(node_key(arg))
 	}
 
 	/// Whether a call is `String`'s `push_str`, or the `write` of an
