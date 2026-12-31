@@ -2768,6 +2768,160 @@ where every group says one function or its negation, the forms that make it
 false are in as many clauses as there are groups of the one kind, the others
 in as many as of the other. The two together are 3.10 % of that run.
 
+### 7.29 Groups that hold every form are resolved before the search (#6355)
+
+The classes of random-circuits say no one function (7.28), but their groups
+say less than their clauses spell out. A group is the clauses of a class that
+agree outside it. Where it holds every form of the class's variables,
+`a | b | R`, `a | -b | R`, `-a | b | R` and `-a | -b | R`, its clauses say
+`R` alone; where it holds both forms of one variable with the others alike,
+they say the clause without that variable.
+
+**What is built.** After the reading, each class of two to four variables
+that was not read as a function is taken once (`sv_twin.nika`,
+`SvTwinRun.resolve`), and each of its groups is replaced by the fewest,
+shortest clauses that say the same: a clause that leaves variables of the
+class out stands for a cube of forms, the cubes that lie in the group's forms
+are tried from the widest, and one is taken where it holds a form no cube
+taken before does. A group with every form leaves its rest; one with all
+forms but one leaves a clause per variable of the class, each that variable
+in the sign of the one assignment left open, beside the rest; a group in
+which no two forms differ in one variable alone stays as it is. A complete
+group with an empty rest leaves the empty clause. No variable is defined and
+a model needs nothing: the clauses left say what the file says. In the log,
+each new clause is a `Learn` step from the group's clauses, with one learned
+clause between for every two variables left out, and the group's clauses are
+deleted; the log needs no definition, so a file that is only resolved keeps
+the lean replay beside the search.
+
+Each class is taken once, which is enough: two clauses that a later class's
+resolving leaves with one rest come from the clauses of one cube of that
+class, so the group they would form was there, form by form, when the earlier
+class was taken.
+
+The setting `resolve` is 1 in every branch; `resolve=0`, or `NAME.resolve=0`
+for the files of one branch, switches it off. Where clauses were resolved the
+profile is taken again as after a rewriting, and the stats line says
+`branch: X after resolving (the file's was Y)`, or `after twins and
+resolving`, and `resolved: N groups, M clauses fewer`.
+
+**The count.** Run of 2026-12-31, the rod at the commit of this section,
+`budget=1`, all 128 files of `target/satcomp`, against the rod of 7.28. Groups
+are resolved in three files; each of the other 125 prints the line it printed
+before, the search's counters included, with `resolved: 0 groups, 0 clauses
+fewer` added in the six that have classes:
+
+| file | classes handed out | groups resolved | clauses before | after | literals before | after |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| random-circuits/e7ee | 19 pairs, 27 of three or four | 135 176 | 1 040 416 | 433 785 | 14 565 408 | 5 798 589 |
+| random-circuits/8499 | 290 pairs, 113 of three or four | 22 523 | 192 064 | 124 769 | 1 536 064 | 943 621 |
+| clustered-random/6d35 | 2 pairs | 4 | 7 545 | 7 541 | 30 180 | 30 159 |
+
+The files of 7.27 and random-graph-xorsat/b543 are answered as in 7.28:
+`unsat` after 11 344, 5 653 and 7 144 conflicts, each log accepted, and `sat`
+without a conflict. The branch after the resolving is the file's own in all
+three (general, general, uniform). The clauses fewer are less than 7.28 estimated from the
+complete groups alone (684 000 and 55 900): a clause that lies in complete
+groups of two classes was counted there for both.
+
+With the full budget and a limit of 60 s (`timeout 60`), two runs at once on
+a machine that other runs shared; times are processor seconds (user plus
+system) of single runs:
+
+| file | `resolve=1` | conflicts | time | `resolve=0` | conflicts | time |
+| :--- | :--- | ---: | ---: | :--- | ---: | ---: |
+| random-circuits/e7ee | no answer in 60 s | | | no answer in 60 s | | |
+| random-circuits/8499 | sat, the model holds the file's clauses | 479 543 | 30.2 s | sat, the model holds the file's clauses | 237 151 | 14.5 s |
+| clustered-random/6d35 | no answer in 60 s | | | no answer in 60 s | | |
+
+So no file of the sample is answered that was not, and none is lost. On 8499
+the one run above is slower with the resolving, but the number of conflicts
+to its model is chance more than anything: the same file with nine other
+starts (`order=1`, `order=2`, `seed=1` to `seed=7`), each with and without:
+
+| start | `resolve=1` conflicts | time | `resolve=0` conflicts | time |
+| :--- | ---: | ---: | ---: | ---: |
+| as set | 479 543 | 30.2 s | 237 151 | 14.5 s |
+| `order=1` | 637 001 | 46.4 s | 627 783 | 49.3 s |
+| `order=2` | 177 429 | 7.0 s | 176 639 | 8.6 s |
+| `seed=1` | no answer in 60 s | | 199 867 | 10.6 s |
+| `seed=2` | 277 944 | 16.1 s | 488 493 | 37.2 s |
+| `seed=3` | 339 927 | 20.3 s | 390 851 | 24.0 s |
+| `seed=4` | 432 914 | 32.3 s | 175 679 | 10.0 s |
+| `seed=5` | 205 193 | 11.1 s | 345 910 | 26.2 s |
+| `seed=6` | 367 964 | 22.9 s | 443 150 | 32.3 s |
+| `seed=7` | 187 505 | 8.6 s | 207 713 | 9.5 s |
+
+Seven of the ten are faster with the resolving and three slower, one of those
+without an answer in 60 s; without it the ten take from 176 000 to 628 000
+conflicts. A conflict costs less with it (39 against 48 microseconds at
+`order=2`, 73 against 79 at `order=1`). The sample does not say that the
+resolving finds a model sooner, nor that it finds it later; `resolve` stays 1
+in every branch on that, and `general.resolve=0` is the switch should a
+larger sample say otherwise.
+
+**What it costs.** Counted with callgrind on random-circuits/e7ee, a run of
+10 000 conflicts (`budget=10000`), the rod at the commit of this section:
+
+| | `resolve=1` | `resolve=0` |
+| :--- | ---: | ---: |
+| the run | 21 414 456 424 | 24 760 644 847 |
+| the search (`SvSat.solve`) | 9 259 291 824 | 13 325 954 944 |
+| the profile's `sv_twins` (twice with the resolving) | 479 491 591 | 342 421 000 |
+| the reading (`sv_twin_start`) | 566 537 365 | 566 538 412 |
+| the resolving (`SvTwinRun.resolve`) | 464 493 573 (2.17 %) | |
+| its log steps written (`SvSat.resolve_apply` without the replay) | 359 488 701 (1.68 %) | |
+| its log steps replayed beside the search | 1 054 772 844 (4.93 %) | |
+| the profile again, without its `sv_twins` | 537 272 249 | |
+
+The run as a whole takes 13.5 per cent fewer instructions with the resolving,
+the search 30.5 per cent fewer. But the resolving itself is not under the 2
+per cent the issue set: 2.17 per cent for the groups alone, 8.8 per cent with
+its 392 169 `Learn` steps and 998 661 deletions written and replayed (the
+replay is the difference of `SvLog.stream_take` between two runs of one
+conflict), and the reading costs 145 M more than in 7.28 (421 390 447 there),
+for the number it now sums per clause. Three things were done about it on the
+way: the hash of a clause's rest is that sum less the class's own literals',
+so a class's clauses go into their groups by a table without a second look at
+their literals and without sorting (the resolving was 1 027 M before); a
+group's clauses are compared with its first place by place where they name
+their variables in one order; and the replay reads a deletion where it stands
+(1 481 M before). What is left is mostly the checker's: each learned
+clause of about 13 literals is checked with its hints, and the checker moves
+its clauses together each time a quarter of them is deleted, several times
+while 60 per cent of the inputs go. The two are not counted apart.
+
+**What else the groups say.** Counted on the files as given:
+
+| file | class of | groups | with every form | all but one | other |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| random-circuits/e7ee | 2 | 110 592 | 107 155 | 3 418 | 19 |
+| | 3 | 40 960 | 38 403 | 2 554 | 3 |
+| | 4 | 7 168 | 6 272 | 896 | 0 |
+| | 5 | 2 048 | 1 536 | 512 | 0 |
+| | 6 | 512 | 256 | 256 | 0 |
+| | 7 | 128 | 28 | 72 | 28 |
+| random-circuits/8499 | 2 | 19 712 | 14 816 | 4 865 | 31 |
+| | 3 | 3 232 | 1 625 | 1 598 | 9 |
+| | 4 | 192 | 3 | 186 | 3 |
+| | 5 | 8 | 0 | 4 | 4 |
+
+* **Classes of five to seven** (e7ee has 4, 2 and 1) are not handed out
+  (`SV_TWIN_WIDTH` is 4, the forms of a group one number of 16 bits). Their
+  1 820 complete groups are 32, 64 and 128 clauses each, 69 120 clauses that
+  would become 1 820.
+* **Nearly every group holds every form or all but one.** So a class there is
+  a value of several that the clauses name one assignment of: "the rest, or
+  the class is `α`". The resolving writes that as one clause per variable of
+  the class; a fresh variable for "the class is `α`" would make it one clause,
+  and the clauses of one class with different `α` then say an at-most-one over
+  those variables for nothing. Variable addition may find the same from the
+  resolved clauses; not measured.
+* **A clause is strengthened by another class's resolvent** where the order
+  of the classes used its partner up: after `f | 3 | R` is learned from two
+  clauses, `f | -3 | 4 | R` could lose `-3`. That is subsumption with
+  strengthening, which the search has between restarts.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
