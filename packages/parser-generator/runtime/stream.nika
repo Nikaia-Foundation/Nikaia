@@ -245,7 +245,7 @@ pub fn diagnosed_item[O, C, E: RtError](
 /// **Whether an item just parsed is taken**: it consumed something, and did not
 /// depend on the end of its input, unless that end is the stream's. The step of
 /// a fold runs only where this holds.
-pub fn commit[I: ParserInput + Ctx](input: I, pass: Pass) -> bool sync {
+pub fn commit_item[I: ParserInput + Ctx](input: I, pass: Pass) -> bool sync {
 	return !pass.replay && input.offset() > 0 && (pass.last || !input.cx().touched)
 }
 
@@ -930,14 +930,14 @@ test "a span is moved to the whole input" {
 	}
 }
 
-/// Whether `commit` takes an item that consumed `taken` bytes.
+/// Whether `commit_item` takes an item that consumed `taken` bytes.
 fn taken_of(taken: i64, touched: bool, pass: Pass) -> String {
 	let mut input = window("abc".bytes)
 	input.advance(taken)
 	if touched {
 		touch(input)
 	}
-	return if commit(input, pass) { f"taken" } else { f"left" }
+	return if commit_item(input, pass) { f"taken" } else { f"left" }
 }
 
 test "an item is taken that consumed something and did not hang on the end" {
