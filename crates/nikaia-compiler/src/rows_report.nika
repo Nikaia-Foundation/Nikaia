@@ -19,7 +19,7 @@ pub fn rows_emitted_or_said(
 			RowsUnwritten::NoForm { row, .. } => row,
 			RowsUnwritten::NoHole { row, .. } => row,
 			RowsUnwritten::PerhapsEnds { row, .. } => row,
-			RowsUnwritten::PartsEnd { row, .. } => row,
+			RowsUnwritten::VariantEnds { row, .. } => row,
 			else => root,
 		}
 		findings.push(rows_unwritten_finding(error.message(), function.name, body.rows.row(at).at))

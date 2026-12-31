@@ -12,6 +12,7 @@ pub enum RowCell {
     Built,
     Fails,
     Pauses,
+    Waits,
     How,
     Owned,
     Looks,
@@ -26,7 +27,7 @@ pub enum RowCell {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowCell {
     fn heap(&self) -> usize {
-        match self { Self::Name => 0, Self::ReadAs => 0, Self::Callee => 0, Self::Type => 0, Self::Conversion => 0, Self::FilledIn => 0, Self::Built => 0, Self::Fails => 0, Self::Pauses => 0, Self::How => 0, Self::Owned => 0, Self::Looks => 0, Self::EndsOn => 0, Self::EndsOut => 0, Self::Turn => 0, Self::FunctionFails => 0, Self::FunctionPauses => 0, Self::FunctionKeeps => 0, Self::FunctionBorrows => 0 }
+        match self { Self::Name => 0, Self::ReadAs => 0, Self::Callee => 0, Self::Type => 0, Self::Conversion => 0, Self::FilledIn => 0, Self::Built => 0, Self::Fails => 0, Self::Pauses => 0, Self::Waits => 0, Self::How => 0, Self::Owned => 0, Self::Looks => 0, Self::EndsOn => 0, Self::EndsOut => 0, Self::Turn => 0, Self::FunctionFails => 0, Self::FunctionPauses => 0, Self::FunctionKeeps => 0, Self::FunctionBorrows => 0 }
     }
 }
 
@@ -86,6 +87,7 @@ impl RowCell {
             RowCell::Built => String::from("built"),
             RowCell::Fails => String::from("fails"),
             RowCell::Pauses => String::from("pauses"),
+            RowCell::Waits => String::from("waits"),
             RowCell::How => String::from("how"),
             RowCell::Owned => String::from("owned"),
             RowCell::Looks => String::from("looks into"),
@@ -102,7 +104,7 @@ impl RowCell {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn rows_passes() -> Vec<RowsPass> { vec![RowsPass { pass: RowPass::Names, fills: vec![RowCell::Name, RowCell::ReadAs], reads: vec![] }, RowsPass { pass: RowPass::Types, fills: vec![RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn], reads: vec![RowCell::Name, RowCell::ReadAs] }, RowsPass { pass: RowPass::Build, fills: vec![RowCell::Built], reads: vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn] }, RowsPass { pass: RowPass::Effects, fills: vec![RowCell::Fails, RowCell::Pauses, RowCell::FunctionFails, RowCell::FunctionPauses], reads: vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::FilledIn, RowCell::Built] }, RowsPass { pass: RowPass::Owners, fills: vec![RowCell::How, RowCell::Owned, RowCell::Looks, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn, RowCell::FunctionKeeps, RowCell::FunctionBorrows], reads: vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn, RowCell::Built, RowCell::Fails, RowCell::Pauses] }] }
+pub fn rows_passes() -> Vec<RowsPass> { vec![RowsPass { pass: RowPass::Names, fills: vec![RowCell::Name, RowCell::ReadAs], reads: vec![] }, RowsPass { pass: RowPass::Types, fills: vec![RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn], reads: vec![RowCell::Name, RowCell::ReadAs] }, RowsPass { pass: RowPass::Build, fills: vec![RowCell::Built], reads: vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn] }, RowsPass { pass: RowPass::Effects, fills: vec![RowCell::Fails, RowCell::Pauses, RowCell::Waits, RowCell::FunctionFails, RowCell::FunctionPauses], reads: vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::FilledIn, RowCell::Built] }, RowsPass { pass: RowPass::Owners, fills: vec![RowCell::How, RowCell::Owned, RowCell::Looks, RowCell::EndsOn, RowCell::EndsOut, RowCell::Turn, RowCell::FunctionKeeps, RowCell::FunctionBorrows], reads: vec![RowCell::Name, RowCell::ReadAs, RowCell::Callee, RowCell::Type, RowCell::Conversion, RowCell::FilledIn, RowCell::Built, RowCell::Fails, RowCell::Pauses, RowCell::Waits] }] }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -268,6 +270,19 @@ impl nikaia_std::block::DeepSize for RowEnd {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RowsWaits {
+    pub before: Vec<i64>,
+    pub last: Vec<i64>,
+    pub out: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RowsWaits {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.before) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.out)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RowTurn {
     pub set: Vec<i64>,
     pub moved: Vec<i64>,
@@ -293,6 +308,7 @@ pub struct RowsCells {
     pub built: RowsColumn<i64>,
     pub fails: RowsColumn<bool>,
     pub pauses: RowsColumn<bool>,
+    pub waits: RowsColumn<RowsWaits>,
     pub how: RowsColumn<RowHow>,
     pub owned: RowsColumn<bool>,
     pub looks: RowsColumn<Vec<i64>>,
@@ -303,14 +319,14 @@ pub struct RowsCells {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowsCells {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.read_as) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.type_of) + nikaia_std::__nikaia_deep_size!(self.conversion) + nikaia_std::__nikaia_deep_size!(self.filled_in) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.owned) + nikaia_std::__nikaia_deep_size!(self.looks) + nikaia_std::__nikaia_deep_size!(self.ends_on) + nikaia_std::__nikaia_deep_size!(self.ends_out) + nikaia_std::__nikaia_deep_size!(self.at_turn)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.read_as) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.type_of) + nikaia_std::__nikaia_deep_size!(self.conversion) + nikaia_std::__nikaia_deep_size!(self.filled_in) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.waits) + nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.owned) + nikaia_std::__nikaia_deep_size!(self.looks) + nikaia_std::__nikaia_deep_size!(self.ends_on) + nikaia_std::__nikaia_deep_size!(self.ends_out) + nikaia_std::__nikaia_deep_size!(self.at_turn)
     }
 }
 
 impl RowsCells {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn new() -> RowsCells { RowsCells { name: RowsColumn::new(RowCell::Name), read_as: RowsColumn::new(RowCell::ReadAs), callee: RowsColumn::new(RowCell::Callee), type_of: RowsColumn::new(RowCell::Type), conversion: RowsColumn::new(RowCell::Conversion), filled_in: RowsColumn::new(RowCell::FilledIn), built: RowsColumn::new(RowCell::Built), fails: RowsColumn::new(RowCell::Fails), pauses: RowsColumn::new(RowCell::Pauses), how: RowsColumn::new(RowCell::How), owned: RowsColumn::new(RowCell::Owned), looks: RowsColumn::new(RowCell::Looks), ends_on: RowsColumn::new(RowCell::EndsOn), ends_out: RowsColumn::new(RowCell::EndsOut), at_turn: RowsColumn::new(RowCell::Turn) } }
+    pub fn new() -> RowsCells { RowsCells { name: RowsColumn::new(RowCell::Name), read_as: RowsColumn::new(RowCell::ReadAs), callee: RowsColumn::new(RowCell::Callee), type_of: RowsColumn::new(RowCell::Type), conversion: RowsColumn::new(RowCell::Conversion), filled_in: RowsColumn::new(RowCell::FilledIn), built: RowsColumn::new(RowCell::Built), fails: RowsColumn::new(RowCell::Fails), pauses: RowsColumn::new(RowCell::Pauses), waits: RowsColumn::new(RowCell::Waits), how: RowsColumn::new(RowCell::How), owned: RowsColumn::new(RowCell::Owned), looks: RowsColumn::new(RowCell::Looks), ends_on: RowsColumn::new(RowCell::EndsOn), ends_out: RowsColumn::new(RowCell::EndsOut), at_turn: RowsColumn::new(RowCell::Turn) } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn turn(&mut self, entry: &RowsPass) {
@@ -323,6 +339,7 @@ impl RowsCells {
         self.built.turn(entry);
         self.fails.turn(entry);
         self.pauses.turn(entry);
+        self.waits.turn(entry);
         self.how.turn(entry);
         self.owned.turn(entry);
         self.looks.turn(entry);

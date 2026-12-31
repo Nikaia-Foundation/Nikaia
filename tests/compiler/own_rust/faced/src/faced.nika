@@ -1,0 +1,3 @@
+pub fn plain() -> String sync {
+	return "a package with a root for Rust"
+}

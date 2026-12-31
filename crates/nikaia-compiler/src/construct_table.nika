@@ -107,6 +107,12 @@ fn constructs_part() -> ConstructRow sync {
 	return construct_is(RowKind::Use, RowForm::Field, 1, [RowCell::Type, RowCell::How])
 }
 
+/// An option of a construct, by its name: `within: d`. It is no argument, so
+/// nothing takes it for one.
+fn constructs_setting() -> ConstructRow sync {
+	return construct_is(RowKind::Set, RowForm::Setting, 1, [])
+}
+
 /// Whether the value before it is there, and is not `null`.
 fn constructs_there() -> ConstructRow sync {
 	return construct_is(RowKind::Call, RowForm::Plain, 1, [RowCell::Callee, RowCell::Type])
@@ -189,7 +195,8 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 		// Row 0 is `let`, row 1 `let mut`, row 2 `immutable`: the written type, if
 		// there is one, then the value. `let (a, b) = pair()` is row 0 without a text
 		// for the whole value, then for each name row 3, the use of that value, row 4,
-		// its part by its number, and the name's own row 0 or 1; `_` writes none.
+		// its part by its number, and the name's own row 0 or 1; `_` writes none. A name
+		// of a nested tuple has a row 4 for each step, one on the other.
 		// `let _ = e` is row 5, a block: what `e` made ends with the line.
 		ConstructEntry {
 			construct: "Stmt::Let",
@@ -208,7 +215,29 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 2.1",
 			},
 		},
-		ConstructEntry { construct: "Stmt::Comptime", says: ConstructSays::Step(12) },
+		// Row 3 gives the name its value: the written type, if there is one, then row 1, the
+		// block that gives (row 0) the value. The build runs that block: its cell *built* points
+		// to the rows of what came out. A bound of the value is row 2, with its own rows.
+		ConstructEntry {
+			construct: "Stmt::Comptime",
+			says: ConstructSays::Later {
+				step: 12,
+				rows: [
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(
+						RowKind::Block,
+						RowForm::Plain,
+						1,
+						[RowCell::Name, RowCell::Type, RowCell::Built],
+					),
+					constructs_setting(),
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]) with {
+						most: null
+					},
+				],
+				section: "Part II 10.2",
+			},
+		},
 		// Row 0 is `=`, row 1 `+=` and its like, with the operator as its text: the
 		// target, then the value. A write to a map is read as the call it means.
 		// `(a, b) = pair()` is row 2 without a text for the right side, then for each
@@ -320,7 +349,22 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 3.3",
 			},
 		},
-		ConstructEntry { construct: "Stmt::Emit", says: ConstructSays::Step(11) },
+		// The item moves to the one who reads the grammar's items, and the rule goes on.
+		ConstructEntry {
+			construct: "Stmt::Emit",
+			says: ConstructSays::Later {
+				step: 11,
+				rows: [
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						1,
+						[RowCell::Callee, RowCell::Type],
+					),
+				],
+				section: "Part II 10.8",
+			},
+		},
 		// Row 0 is the last expression of a block, which is the block's value; row 1
 		// is any other: what its line made ends with it.
 		ConstructEntry {
@@ -498,7 +542,53 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 3.1",
 			},
 		},
-		ConstructEntry { construct: "Expr::Select", says: ConstructSays::Step(11) },
+		// Row 8 is the race: its options, each in row 3, then for each arm row 4, its task, which
+		// runs a lambda as `Expr::Async` does (rows 0 to 2), and row 7, the block of the arm.
+		// That begins with row 5, the wait for the task that was first: in row 6 where the arm
+		// names the value, in row 0 for a statement of `async(race) { … }`, whose value it is.
+		ConstructEntry {
+			construct: "Expr::Select",
+			says: ConstructSays::Later {
+				step: 11,
+				rows: [
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(
+						RowKind::Block,
+						RowForm::Plain,
+						1,
+						[RowCell::Fails, RowCell::Pauses],
+					) with {
+						may: [RowCell::Name, RowCell::Type]
+					},
+					construct_is(
+						RowKind::Make,
+						RowForm::Code,
+						1,
+						[RowCell::Type, RowCell::FilledIn],
+					),
+					constructs_setting(),
+					construct_is(
+						RowKind::Start,
+						RowForm::Plain,
+						1,
+						[RowCell::Callee, RowCell::Type],
+					) with {
+						most: null
+					},
+					construct_is(RowKind::Wait, RowForm::Plain, 0, [RowCell::Type, RowCell::Fails]),
+					construct_is(RowKind::Set, RowForm::New, 1, [RowCell::Name]),
+					construct_is(RowKind::Block, RowForm::Plain, 0, []) with {
+						most: null,
+						may: [RowCell::Name, RowCell::Type],
+					},
+					construct_is(RowKind::Branch, RowForm::Ready, 0, [RowCell::Type]) with {
+						most: null,
+						may: [RowCell::Name],
+					},
+				],
+				section: "Part I 8.1.2",
+			},
+		},
 		// Row 0 is each of its blocks, row 1 the branch: the condition, then what runs
 		// where it holds, then `else`. An `else if` is a block with that `if` in it.
 		ConstructEntry {
@@ -535,10 +625,119 @@ pub fn constructs_of_a_body() -> Vec[ConstructEntry] sync {
 				section: "Part I 5.1",
 			},
 		},
-		ConstructEntry { construct: "Expr::Spawn", says: ConstructSays::Step(11) },
-		ConstructEntry { construct: "Expr::Async", says: ConstructSays::Step(11) },
-		ConstructEntry { construct: "Expr::AsyncGroup", says: ConstructSays::Step(11) },
-		ConstructEntry { construct: "Expr::Dsl", says: ConstructSays::Step(12) },
+		// Row 1 is a task with a handle, `async(handle) fn { … }`, row 2 one nobody waits for,
+		// `spawn fn { … }` and `async(detached) fn { … }`: the lambda is its first part. Its
+		// options stand before it, each in row 0: `deferred` with `true`, `within`, `admission`,
+		// and `catch`, whose value is a lambda that gets the error.
+		ConstructEntry {
+			construct: "Expr::Spawn",
+			says: ConstructSays::Later {
+				step: 11,
+				rows: [
+					constructs_setting(),
+					construct_is(
+						RowKind::Start,
+						RowForm::Handle,
+						1,
+						[RowCell::Callee, RowCell::Type],
+					) with {
+						most: null
+					},
+					construct_is(
+						RowKind::Start,
+						RowForm::Free,
+						1,
+						[RowCell::Callee, RowCell::Type],
+					) with {
+						most: null
+					},
+				],
+				section: "Part I 8.2",
+			},
+		},
+		// `async e` is row 6: row 4, the start of a task, and row 5, the wait that gives its
+		// value. The task runs `e` as a lambda: row 2 with the block, row 1, that gives, row 0,
+		// what `e` is; `async fn { … }` has the rows of that lambda instead. Its options stand
+		// before it, each in row 3. A `catch` behind it is written around row 5: it runs where
+		// the task is waited for, and what it takes from around row 6 is filled in there. Which
+		// row waits is the cell *waits* of that row; where the value is needed at once, it is
+		// row 6.
+		ConstructEntry {
+			construct: "Expr::Async",
+			says: ConstructSays::Later {
+				step: 11,
+				rows: [
+					construct_is(RowKind::Set, RowForm::Gives, 1, [RowCell::Name]),
+					construct_is(
+						RowKind::Block,
+						RowForm::Plain,
+						1,
+						[RowCell::Fails, RowCell::Pauses],
+					) with {
+						may: [RowCell::Name, RowCell::Type]
+					},
+					construct_is(
+						RowKind::Make,
+						RowForm::Code,
+						1,
+						[RowCell::Type, RowCell::FilledIn],
+					),
+					constructs_setting(),
+					construct_is(
+						RowKind::Start,
+						RowForm::Plain,
+						1,
+						[RowCell::Callee, RowCell::Type],
+					) with {
+						most: null
+					},
+					construct_is(RowKind::Wait, RowForm::Plain, 0, [RowCell::Type, RowCell::Fails]),
+					construct_is(RowKind::Block, RowForm::Later, 2, [RowCell::Type]) with {
+						may: [RowCell::FilledIn]
+					},
+				],
+				section: "Part I 8.1.2",
+			},
+		},
+		// Row 1 is the group, with its options before its lines, each in row 0.
+		ConstructEntry {
+			construct: "Expr::AsyncGroup",
+			says: ConstructSays::Later {
+				step: 11,
+				rows: [
+					constructs_setting(),
+					construct_is(RowKind::Block, RowForm::Group, 0, []) with {
+						most: null,
+						may: [RowCell::Name, RowCell::Type],
+					},
+				],
+				section: "Part I 8.1.2",
+			},
+		},
+		// Row 3 with the grammar's path as its text: the content as it is written, row 2, and its
+		// options, row 0 in row 1 with the option's name. It is read as the rows the grammar makes
+		// of the content, where a `meta::capture` is a `use` of a place around it. A hole `:name`
+		// is no row here: it is an argument of the call that gets the statement.
+		ConstructEntry {
+			construct: "Expr::Dsl",
+			says: ConstructSays::Later {
+				step: 12,
+				rows: [
+					constructs_use(),
+					construct_is(RowKind::Set, RowForm::Part, 1, []),
+					construct_is(RowKind::Make, RowForm::Text, 0, [RowCell::Type]),
+					construct_is(
+						RowKind::Call,
+						RowForm::Plain,
+						1,
+						[RowCell::Type, RowCell::ReadAs],
+					) with {
+						most: null
+					},
+				],
+				section: "Part II 10.5",
+			},
+		},
 		ConstructEntry {
 			construct: "Expr::Path",
 			says: ConstructSays::Later {

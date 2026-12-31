@@ -40,6 +40,7 @@ fn rows_columns() -> Vec[RowCell] sync {
 		RowCell::Built,
 		RowCell::Fails,
 		RowCell::Pauses,
+		RowCell::Waits,
 		RowCell::How,
 		RowCell::Owned,
 		RowCell::Looks,
@@ -144,6 +145,10 @@ fn rows_cell_text(
 		RowCell::Built => rows_block_text(cells.built.at(n) ?? return null)
 		RowCell::Fails => rows_yes_text(cells.fails.at(n) ?? return null)
 		RowCell::Pauses => rows_yes_text(cells.pauses.at(n) ?? return null)
+		RowCell::Waits => {
+			let (waits, rule) = cells.waits.at(n) ?? return null
+			(rows_waits_text(waits), rule)
+		}
 		RowCell::How => {
 			let (how, rule) = cells.how.at(n) ?? return null
 			(how.word(), rule)
@@ -180,6 +185,18 @@ fn rows_places_text(places: ref Vec[i64]) -> String sync {
 	return if places.is_empty() { "nothing" } else {
 		places.iter().map(fn(place) { f"place {place}" }).join(", ")
 	}
+}
+
+fn rows_tasks_text(tasks: ref Vec[i64]) -> String sync {
+	return tasks.iter().map(fn(task) { f"row {task}" }).join(", ")
+}
+
+fn rows_waits_text(waits: ref RowsWaits) -> String sync {
+	let mut said: Vec[String] = []
+	if !waits.before.is_empty() { said.push(f"before: {rows_tasks_text(waits.before)}") }
+	if !waits.last.is_empty() { said.push(f"last: {rows_tasks_text(waits.last)}") }
+	if !waits.out.is_empty() { said.push(f"out: {rows_tasks_text(waits.out)}") }
+	return if said.is_empty() { "for nothing" } else { said.join("; ") }
 }
 
 /// `place 4` for a whole value, `place 4.head.name` for a part of one.

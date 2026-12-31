@@ -1,6 +1,7 @@
 // #6137: a package with Rust beside its Nikaia builds as a dependency by path
 // too: its own Rust's description and its crates' are read for its files, and
-// its generated crate has its Rust modules.
+// its generated crate has its Rust modules. A root that only Rust callers read
+// (no `contracts/crate.contracts`) is not taken in.
 use std::env
 use std::fs
 use std::process
@@ -30,7 +31,7 @@ fn said(dir: String, verb: String) throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	for name in ["app", "built", "wraps", "shim"] {
+	for name in ["app", "built", "faced", "wraps", "shim"] {
 		process::command(
 			"cp",
 			["-r", f"{root()}/tests/compiler/own_rust/{name}", dir.clone()],
