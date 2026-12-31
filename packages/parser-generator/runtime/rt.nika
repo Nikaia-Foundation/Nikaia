@@ -2798,6 +2798,56 @@ test "a repetition ends at its miss, which is noted" {
 	}
 }
 
+/// A collection of a grammar's own (`collect Newest;`): the last of its items,
+/// and how many there were.
+struct Newest[T] {
+	last: T?,
+	seen: i64,
+}
+
+impl[T] Collect[T] for Newest[T] {
+	fn empty() -> Self {
+		return Newest { last: null, seen: 0 }
+	}
+
+	fn push(mut self, keep item: T) {
+		self.last = item
+		self.seen += 1
+	}
+
+	fn len(self) -> i64 {
+		return self.seen
+	}
+
+	fn is_empty(self) -> bool {
+		return self.seen == 0
+	}
+}
+
+fn newest(mut i: ParseInputOf[ParseContext[i64]], min: i64, max: i64?) -> String throws {
+	let all = repeat_collecting_bounded[i64, Newest[i64], ParseInputOf[ParseContext[i64]], ParseError](
+		i,
+		min,
+		max,
+		fn(mut i) { a_digit[ParseError](i) },
+	)
+	return f"{all.last ?? -1} of {all.seen}"
+}
+
+test "a repetition collects into the grammar's own collection, which counts for its bounds" {
+	let cases: Vec[(String, i64, i64?, String)] = [
+		("-12a", 0, null, "2 of 2 at 3; 3 unexpected token `a`"),
+		("-a", 0, null, "-1 of 0 at 1; 1 unexpected token `a`"),
+		("-1a", 2, null, "back 2 unexpected token `a`, in item 2 at 2; nothing"),
+		("-1234", 0, 2, "2 of 2 at 3; nothing"),
+		("-1!", 0, null, "cut 2 unexpected token `!`, in item 2 at 2; nothing"),
+	]
+	for (source, min, max, wanted) in cases {
+		let got = run_noted(source, fn(mut i) { newest(i, min, max) })
+		assert(got == wanted; message: f"{source}: {got}")
+	}
+}
+
 /// The digits of the input with `,` between them, folded into text; `at_most`
 /// bounds them.
 fn folded(mut i: ParseInputOf[ParseContext[i64]], min: i64, at_most: i64?) -> String throws {
