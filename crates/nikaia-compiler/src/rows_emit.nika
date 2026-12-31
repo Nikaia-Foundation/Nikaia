@@ -36,8 +36,8 @@ pub enum RowsUnwritten {
 	NoHole { row: i64, kind: String, hole: String },
 	/// Two values end where only one has ended for sure.
 	PerhapsEnds { row: i64, place: i64 },
-	/// A value ends that has given a part away, and no cell says what is left.
-	PartsEnd { row: i64, place: i64 },
+	/// What an arm left of an enum ends, and an arm has no form yet.
+	VariantEnds { row: i64, place: i64 },
 }
 
 impl Error for RowsUnwritten {
@@ -52,8 +52,8 @@ impl Error for RowsUnwritten {
 			RowsUnwritten::PerhapsEnds { row, place } => {
 				f"at row {row} place {place} perhaps ends, and there is no form in Rust for that"
 			}
-			RowsUnwritten::PartsEnd { row, place } => {
-				f"at row {row} place {place} ends without the parts it gave away, and there is no form in Rust for that"
+			RowsUnwritten::VariantEnds { row, place } => {
+				f"at row {row} a part of a variant of place {place} ends, and there is no form in Rust for that"
 			}
 		}
 	}
@@ -88,8 +88,6 @@ struct RowsWriting {
 	shapes: Vec[RowShape],
 	/// The rows whose own value ends somewhere: a call only borrows it.
 	kept: Vec[i64],
-	/// The places a part is moved out of, anywhere in the body.
-	parted: Vec[i64],
 }
 
 /// The function whose body is the block `root`, with the map of its places.
@@ -98,7 +96,6 @@ pub fn rows_emitted(body: ref RowsBody, root: i64, function: ref RowsFunction) -
 		function: function.clone(),
 		shapes: row_shapes(),
 		kept: row_kept(body),
-		parted: row_parted(body),
 	}
 	let around = RowAround { loops: [], away: -1, caught: -1, target: false }
 	let whole = row_rust(body, writing, around, root)
@@ -153,7 +150,7 @@ fn row_rust(
 		}
 	}
 	if body.rows.row(n).kind != RowKind::Block {
-		after = row_joined([after.clone(), row_ends(body, writing, n, body.cells.ends_on)])
+		after = row_joined([after.clone(), row_ends(body, n, body.cells.ends_on)])
 	}
 	rust.does = row_joined([rust.does.clone(), after])
 	if !rust.does.is_empty() { rust.does = f"\u{1}{n}\u{2}{rust.does}\u{3}" }
@@ -168,7 +165,7 @@ fn row_by_form(
 	n: i64,
 ) -> RowRust throws {
 	let row = body.rows.row(n)
-	let form = rows_form(body, n)
+	let form = row.form
 	for shape in writing.shapes {
 		if shape.kind != row.kind || shape.form != form { continue }
 		let mut fits = true
@@ -189,35 +186,12 @@ fn row_no_form(body: ref RowsBody, n: i64) -> RowsUnwritten throws {
 	}
 	if cells.is_empty() { cells.push("none is filled") }
 	let row = body.rows.row(n)
-	let form = rows_form(body, n)
-	let of = if form == RowForm::Plain { "" } else { f" of the form `{row_form_word(form)}`" }
+	let of = if row.form == RowForm::Plain { "" } else { f" of the form `{row.form.word()}`" }
 	return RowsUnwritten::NoForm {
 		row: n,
 		kind: row.kind.word(),
 		form: of,
 		cells: cells.join(", "),
-	}
-}
-
-/// A form by its word.
-fn row_form_word(form: RowForm) -> String {
-	return match form {
-		RowForm::Plain => "plain"
-		RowForm::Number => "number"
-		RowForm::Text => "text"
-		RowForm::Truth => "truth"
-		RowForm::Null => "null"
-		RowForm::Caught => "caught"
-		RowForm::Field => "field"
-		RowForm::Index => "index"
-		RowForm::Part => "part"
-		RowForm::Pattern => "pattern"
-		RowForm::Failure => "failure"
-		RowForm::Either => "either"
-		RowForm::Break => "break"
-		RowForm::Continue => "continue"
-		RowForm::Return => "return"
-		RowForm::Throw => "throw"
 	}
 }
 
@@ -229,10 +203,6 @@ fn row_has(body: ref RowsBody, function: ref RowsFunction, n: i64, word: String)
 	let has: String? = match cell {
 		"t" => row_text(body, n)
 		"p" => f"{row.parts}"
-		"whole" => {
-			let text = row_text(body, n) ?? return false
-			if text.contains(".") { "no" } else { "yes" }
-		}
 		"x" => row_named(body, n)
 		"fn" => row_callee(body, n)
 		"own" => row_yes(body.cells.owned.at(n))
@@ -269,10 +239,14 @@ fn row_callee(body: ref RowsBody, n: i64) -> String? throws {
 }
 
 /// The name of a place: its own with its number, so that no two are the same
-/// and none is a word of Rust; `r7` for the value of row 7.
+/// and none is a word of Rust; `p5` where the program gives it no name; `r7`
+/// for the value of row 7.
 fn row_place(body: ref RowsBody, place: i64) -> String throws {
 	if place < 0 { return f"r{-1 ^ place}" }
-	return f"{body.texts.text(place)}_{place}"
+	let name = body.texts.text(place)
+	let first = name.scalars.next() ?? '0'
+	if first.is_ascii_digit() { return f"p{place}" }
+	return f"{name}_{place}"
 }
 
 /// The entry `shape` with the holes of row `n` filled.
@@ -338,7 +312,7 @@ fn row_inside(body: ref RowsBody, around: ref RowAround, n: i64, i: i64) -> RowA
 	if kind == RowKind::Loop {
 		inside.loops.push((row_text(body, n) ?? "", n))
 	}
-	if kind == RowKind::Branch && rows_form(body, n) == RowForm::Failure {
+	if kind == RowKind::Branch && body.rows.row(n).form == RowForm::Failure {
 		if i == 0 { inside.away = n } else { inside.caught = n }
 	}
 	return inside
@@ -400,8 +374,8 @@ fn row_hole_text(
 		"args" => row_args(writing, fill)
 		"fields" => row_fields(fill)
 		"pairs" => row_pairs(body, writing, around, fill)
-		"ends" => row_ends(body, writing, n, body.cells.ends_on)
-		"out" => row_ends(body, writing, n, body.cells.ends_out)
+		"ends" => row_ends(body, n, body.cells.ends_on)
+		"out" => row_ends(body, n, body.cells.ends_out)
 		"loop" => row_loop(around, row_text(body, n) ?? "")
 		"caught" => if around.caught < 0 { null } else { f"{around.caught}" }
 		"away" => row_away(around.away >= 0).replace("$caught", f"{around.away}")
@@ -483,7 +457,6 @@ fn row_loop(around: ref RowAround, label: String) -> String? {
 /// The values of a list that end, in its order.
 fn row_ends(
 	body: ref RowsBody,
-	writing: ref RowsWriting,
 	n: i64,
 	column: ref RowsColumn[Vec[RowEnd]],
 ) -> String throws {
@@ -491,10 +464,14 @@ fn row_ends(
 	let mut ends: Vec[String] = []
 	for end in list {
 		if end.perhaps { throw RowsUnwritten::PerhapsEnds { row: n, place: end.place } }
-		if writing.parted.contains(end.place) {
-			throw RowsUnwritten::PartsEnd { row: n, place: end.place }
+		let mut spot = row_place(body, end.place)
+		// A part that is left ends as one: the cell lists each of them.
+		for step in end.path {
+			let field = body.texts.text(step)
+			if field.contains("::") { throw RowsUnwritten::VariantEnds { row: n, place: end.place } }
+			spot = f"{spot}.{field}"
 		}
-		ends.push(row_ended().replace("$place", row_place(body, end.place)))
+		ends.push(row_ended().replace("$place", spot))
 	}
 	return ends.join("\n")
 }
@@ -511,25 +488,6 @@ fn row_kept(body: ref RowsBody) -> Vec[i64] {
 		}
 	}
 	return kept
-}
-
-/// The places a part is moved out of.
-fn row_parted(body: ref RowsBody) -> Vec[i64] throws {
-	let mut parted: Vec[i64] = []
-	for n in 0..<body.rows.len() {
-		let (how, _) = body.cells.how.at(n) ?? continue
-		if how != RowHow::Move || body.rows.row(n).parts == 0 { continue }
-		let mut from = n
-		while body.rows.row(from).kind == RowKind::Use && body.rows.row(from).parts > 0 {
-			from = body.rows.parts(from).get(0) ?? break
-		}
-		match body.cells.name.at(from) {
-			null => parted.push(-1 ^ from)
-			(RowMeans::Place(place), _) => parted.push(place)
-			(RowMeans::Declared(_), _) => {}
-		}
-	}
-	return parted
 }
 
 /// The places the rows name, each once, in the order of the rows.

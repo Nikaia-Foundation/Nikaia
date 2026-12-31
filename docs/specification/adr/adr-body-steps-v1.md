@@ -125,6 +125,26 @@ rows. Each kind of cell is one column, indexed by the row's number.
 
 * Operators, casts, an index and the parts of a formatted text are calls or
   uses. A call such as `map` or `sort` stays one `call`.
+* A row carries its **form** beside its kind, from its entry: a `leave` is a
+  `break` or a `return`, a `set` is a `let` or an assignment. So no pass asks
+  which construct a row comes from.
+* **A type the program writes in a body** (`let x: i64`, `f[T](x)`, `x as u8`)
+  is a `use` of the form *type*, with its type arguments as its parts. It says
+  something of the row it is a part of and does nothing when the body runs.
+* **A lambda is a `make` of the form *code*, and its part is its block.** The
+  block is a body of its own in the same table: it runs when the lambda is
+  called, and a `return` in it leaves the lambda. Its first lines give the
+  parameters their values: a `make` of the form *given* is an argument by its
+  number.
+* **What a lambda takes from around it is filled in**: a block with one `use`
+  for each place. Which places these are says the pass for types; whether each
+  is borrowed, copied or moved is its cell *how*, as for every other use. In the
+  lambda's block the name means the same place, so no name has two numbers.
+* **A call of a value** (`f(1)` with a lambda in `f`, `add(3)(1)`) has the callee
+  `()`. A name is the cell *name* of the call, and its cell *how* says whether the
+  call uses the lambda up; any other value is the first part.
+* **`unsafe` is a form of the block.** So a pass that meets a call into C asks the
+  block around it and no list.
 * The end of a value is not a row: the parser does not know it. The cell *ends
   here* lists the values that end at a row.
 * Places and views are numbered; a set of facts is a row of bits.
@@ -142,9 +162,14 @@ rows. Each kind of cell is one column, indexed by the row's number.
   name found again side by side is the error. The parser writes the
   alternatives as they stand and does not multiply them out, so the rows grow
   with the source.
-* In a pattern the tests of an alternative come first, then its `set` rows,
-  then the guard. If the guard says no, the next alternative that fits is
-  tried. A guard only looks at the names; a value moves when the arm is taken.
+* **A pattern is one row that says yes or no**: a block of the form *tests*, or
+  a branch of the form *either* for its alternatives. In a block of tests the
+  rows stand as the pattern is written, a test or the `set` of a name, and a
+  pattern inside a pattern is one of them; the first that says no decides, and
+  the names set until then are gone. A test for a variant names it in the cell
+  *callee* by its full path (`Shape::Circle`): that names the enum too. The
+  guard is the last. If it says no, the next arm that fits is tried. A guard
+  only looks at the names; a value moves when the arm is taken.
 * **A call that can fail is also a way out.** A value can end on that way and
   live on, or have moved, on the other, so *ends here* has two lists: for the
   way that goes on, and for the way out. A `wait` has the second list too, for
@@ -152,7 +177,21 @@ rows. Each kind of cell is one column, indexed by the row's number.
 * **A value moved on some ways only** is *perhaps moved* where the ways meet.
   From there on it cannot be used. *Ends here* names it at the end of its
   block with the word *perhaps*, and it ends there on the ways that still own
-  it.
+  it. Where a value has given away a part, *ends here* names the parts that
+  are left instead of the value, each by its fields from the place on, and
+  *perhaps* is said of each part on its own. The parts named and the parts given
+  away are together the whole value; the checker refuses an entry list that
+  leaves one out. For this it gets the fields of the type beside the rows: they
+  come from the type's declaration, never from the pass over the owners. A part
+  is listed by the same rule as a whole value, so a part that gave one away
+  itself is named by what is left of it (`p.a`, `p.q.c`). What is left of an
+  enum that an arm took apart ends with the block of the enum's own value, not
+  with the arm, as Part I 6.1 says of every value. Behind the arms its variant
+  is not known, so an entry there says it: a step of an entry is a field or a
+  **variant by its full path**, and `p.Shape::Pair.1` ends the second part of `p`
+  where `p` is a `Pair`. The block lists each variant that has something to end, the
+  one taken apart by its parts and the others whole, each with *perhaps*. A value of a type that
+  may not be taken apart, because it cleans up after itself, stays refused.
 * **What a call changes, it changes at the call.** A `use` that says *change*
   for an argument reserves the place: until the row of the call it may be
   read, as in `v.push(v.len())`, but not changed, moved or ended. A *move*
@@ -169,6 +208,12 @@ operator and part of a formatted text. A grammar's own patterns have a table
 of the same shape. An entry holds the construct, its rows, which of their
 cells are open, and the section of the specification that says so.
 
+* An entry says of a row how many parts it has, at least and at most, which open
+  cells a pass has to fill, and which ones it may fill. A construct may have
+  several rows, numbered in its entry; a statement such as `let (a, b) = pair()`
+  writes one after another into its block.
+* An entry can hold its rows before the parser writes them. It is still counted
+  as not covered, with its step.
 * The actions of the compiler's grammar write rows through these entries only.
 * A construct without an entry stops the compiler's own build.
 * A rule of a grammar can write into the **output** of its grammar. Writing
