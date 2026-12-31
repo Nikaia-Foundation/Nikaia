@@ -2367,7 +2367,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             let base = nikaia_std::boxed::open(base);
             if vc_a_walk(value, ask) { return vc_walk_view(at, name, value, outer, ask); }
             if ask.mut_viewed.contains(&(id_of(value) as i64)) { return vc_mut_view(at, name, value, outer, ask); }
-            if ask.receiver_views.contains(&(id_of(value) as i64)) { return vc_text_view(at, name, base, outer, ask); }
+            if ask.receiver_views.contains(&(id_of(value) as i64)) { return if vc_reads_a_text(value, ask) { vc_text_view(at, name, base, outer, ask) } else { vc_field_view(at, name, value, outer, ask) }; }
             if !ask.lent.contains(&(at.start as i64)) {
                 if ask.view_holders.contains(&(id_of(value) as i64)) { return vc_taken_view(at, name, value, outer, ask); }
                 return None;

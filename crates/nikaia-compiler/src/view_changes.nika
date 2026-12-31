@@ -4149,7 +4149,13 @@ fn vc_view_of(
 			}
 			// **`text.bytes` points into `text`** (ADR-views-v5 D9, #4866).
 			if ask.receiver_views.contains(id_of(value) as i64) {
-				return vc_text_view(at, name, base, outer, ask)
+				// A view a field keeps, `make(input.source, input.state)`, is
+				// copied out of it: it points into what the field views.
+				return if vc_reads_a_text(value, ask) {
+					vc_text_view(at, name, base, outer, ask)
+				} else {
+					vc_field_view(at, name, value, outer, ask)
+				}
 			}
 			if !ask.lent.contains(at.start as i64) {
 				// A struct of views taken out of a struct (#5208).
