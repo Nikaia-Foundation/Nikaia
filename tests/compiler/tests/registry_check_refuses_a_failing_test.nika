@@ -1,5 +1,5 @@
 // #4610: `tools/registry -- check` builds the fetched package and runs its
-// tests with `--locked` (ADR-registry-1 D3); a test that fails there refuses
+// tests with `--locked` (ADR-registry-v2 D3); a test that fails there refuses
 // the version. The test here passes where a file is there, which is taken away
 // between `publish` and `check`.
 use std::env

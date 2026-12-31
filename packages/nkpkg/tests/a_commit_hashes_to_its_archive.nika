@@ -1,5 +1,5 @@
 // The content hash is SHA-256 over the `nkpkg` archive of the files a commit
-// holds under the package's directory (ADR-registry-1 D4): neither what stands
+// holds under the package's directory (ADR-registry-v2 D4): neither what stands
 // beside the directory nor what the working tree changed since counts. The
 // expected value was computed apart from this package, from the record's text.
 // A symbolic link is refused.

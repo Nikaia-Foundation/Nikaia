@@ -1,4 +1,4 @@
-// A Nikaia package by `git` is pinned to a whole commit (ADR-registry-1 D10,
+// A Nikaia package by `git` is pinned to a whole commit (ADR-registry-v2 D10,
 // decided ahead 2026-11-29, #2958): a `tag` or a `branch` can be moved after
 // the fact and is refused, as are a missing `rev`, a short one and a
 // `subdir` that leaves the repository; each message shows the `rev` form.

@@ -1,8 +1,8 @@
-// A Nikaia package by `git` (ADR-registry-1 D10, decided ahead 2026-11-29,
+// A Nikaia package by `git` (ADR-registry-v2 D10, decided ahead 2026-11-29,
 // #2958): Nikaia fetches the commit `rev` names from a local bare repository
 // into its cache and reads the package in `subdir` as one by path. The build
 // runs; `nikaia.lock` pins the URL, the commit and the content hash
-// (ADR-registry-1 D4) of the files Git holds for that commit; a second
+// (ADR-registry-v2 D4) of the files Git holds for that commit; a second
 // build, with the repository gone, fetches nothing and runs; and a lock
 // whose hash differs from the fetched files stops the build with both
 // values.

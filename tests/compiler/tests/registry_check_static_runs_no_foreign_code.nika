@@ -1,5 +1,5 @@
 // #4612: `tools/registry -- check --static` runs none of the package's code
-// (ADR-registry-1 D3): a version whose test fails is refused without the flag
+// (ADR-registry-v2 D3): a version whose test fails is refused without the flag
 // and merged with it, the reasons saying that nothing was built. All else is
 // checked as before: a wrong hash is refused with it too, and so is an entry
 // that is a symlink. The test here passes where a file is there, which is

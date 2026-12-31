@@ -1,5 +1,5 @@
 // #6338: `tools/registry -- facts PACKAGE` builds a package and prints the
-// facts a version's value is worked out from (ADR-registry-1 D18): what its
+// facts a version's value is worked out from (ADR-registry-v2 D18): what its
 // `pub` functions reach, as the ledger's `touches` says, how many of them
 // there are and can panic, the raw sinks its `[allow]` lets through and how
 // many of its checks are not proved. A package that only computes reaches

@@ -1,5 +1,5 @@
 // #4611: `tools/registry -- publish` publishes a commit, so a working tree with
-// a change or a new file beside it is refused (ADR-registry-1 D2).
+// a change or a new file beside it is refused (ADR-registry-v2 D2).
 use std::env
 use std::fs
 use std::process

@@ -1,5 +1,5 @@
 // #4610: `tools/registry -- check` fetches the commit of a new version, finds
-// the entry `publish` wrote for it right (ADR-registry-1 D3) and says `merge`
+// the entry `publish` wrote for it right (ADR-registry-v2 D3) and says `merge`
 // where the key signed a version of the package before (D5). The verdict is
 // printed and written to the file at `--out`.
 use std::env

@@ -1,5 +1,5 @@
 // #5525: `tools/registry -- check --reviews FILE --head COMMIT` reads who
-// approved the change on GitHub (ADR-registry-1 D5): an account that the
+// approved the change on GitHub (ADR-registry-v2 D5): an account that the
 // index's `reviewers.toml` lists at `--base`, not the author's, for exactly
 // that commit, and no listed one asks for changes. A new package and a change
 // of owner then wait out their 72 hours, a version taken back does not, and

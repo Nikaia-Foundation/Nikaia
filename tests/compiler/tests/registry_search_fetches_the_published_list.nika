@@ -1,7 +1,7 @@
 // #5882: `tools/registry -- search WORD --from URL` fetches the list of
 // packages from the address and searches it, as `search WORD` alone does from
 // the registry's own, `https://packages.nikaia-lang.org/index/packages.toml`
-// (ADR-registry-1 D13), which a test does not reach. A listener of the test
+// (ADR-registry-v2 D13), which a test does not reach. A listener of the test
 // serves the list at a plain `http://` address. Refused with the address are
 // a status other than 200, a text that is no list, a name in it that is none,
 // and an address nobody answers at.

@@ -1,5 +1,5 @@
 // #6338: `tools/registry -- facts PACKAGE` says whether a package opens a
-// boundary to C or takes in foreign code (ADR-registry-1 D18): the `extern`
+// boundary to C or takes in foreign code (ADR-registry-v2 D18): the `extern`
 // blocks it declares, the C libraries its manifest links (ADR-324 D2) and the
 // Rust crates it depends on. A package of Nikaia alone has none of the three.
 // A function of an `extern` block has no `touches`: it reaches everything.

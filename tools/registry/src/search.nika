@@ -5,7 +5,7 @@
 // description holds the word. The packages of a checkout and the version a
 // reader is shown are read here for the pages (`pages.nika`) too, which write
 // the list of all packages (#5881): a static host lists no directory, so a
-// client without a checkout reads that one file (ADR-registry-1 D13), which
+// client without a checkout reads that one file (ADR-registry-v2 D13), which
 // `search WORD` fetches from the registry where neither is named (#5882).
 
 use http
@@ -52,7 +52,7 @@ fn list_at(path: String) -> PackageList throws {
 	return list_read(text) catch { throw Refused { why: f"{path}: {error}" } }
 }
 
-/// Where the registry serves the list of its packages (ADR-registry-1 D13).
+/// Where the registry serves the list of its packages (ADR-registry-v2 D13).
 fn published_list() -> String {
 	return "https://packages.nikaia-lang.org/index/packages.toml"
 }

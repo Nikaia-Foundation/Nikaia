@@ -1,6 +1,6 @@
 // #5404: `tools/registry -- publish` reads of a manifest what the entry needs
 // and skips the rest, so a package with `[build]`, `[rust-library]`,
-// `[features]` and `[allow]` is published as any other (ADR-registry-1 D2,
+// `[features]` and `[allow]` is published as any other (ADR-registry-v2 D2,
 // ADR-grammar-typed-read-v2 D18).
 use std::env
 use std::fs

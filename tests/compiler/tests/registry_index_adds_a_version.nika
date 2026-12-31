@@ -1,7 +1,7 @@
 // #4609: `tools/registry -- add FILE ENTRY` prints an index file with the
 // entry's version in its place, and refuses one already there, one not above
 // the newest of its major line that is not yanked, and another owner list
-// (ADR-registry-1 D2, D5). The entry is an index file with one version.
+// (ADR-registry-v2 D2, D5). The entry is an index file with one version.
 use std::env
 use std::fs
 use std::process

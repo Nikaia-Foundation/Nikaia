@@ -1,6 +1,6 @@
 // tools/registry/src/facts.nika
 //
-// **The facts a version's value is worked out from** (ADR-registry-1 D18,
+// **The facts a version's value is worked out from** (ADR-registry-v2 D18,
 // #6338): what the package's `pub` functions reach, how many of them can
 // panic, which raw sinks its build allows, how many of its checks are not
 // proved, and whether it opens a boundary to C or takes in foreign code.

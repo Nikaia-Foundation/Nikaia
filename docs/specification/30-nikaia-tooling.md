@@ -228,7 +228,7 @@ http_server = "1.2"
 # reads the package in `subdir` (relative; absent, the repository's root) as
 # one by path, so Cargo sees only a path. `nikaia.lock` pins the URL, the
 # commit and the content hash of the package's files; a later build whose
-# files give another hash stops (ADR-registry-1 D4, D10).
+# files give another hash stops (ADR-registry-v2 D4, D10).
 base85n = { git = "https://github.com/keywan-ghadami/base85n", rev = "537cde1b055f38066d4e47de21c76fa984f26fdf", subdir = "nikaia" }
 # A native Rust crate. The entry reaches Cargo with only `type` removed and a
 # relative `path` made absolute, and Cargo resolves, fetches and links it.

@@ -1,5 +1,5 @@
 // #4609: what `tools/registry -- format FILE` refuses in an index file
-// (ADR-registry-1 D1). A field missing, unknown, given twice or of the wrong
+// (ADR-registry-v2 D1). A field missing, unknown, given twice or of the wrong
 // type is the `toml` package's refusal, with its line; what concerns whole
 // versions names the package and the version instead.
 use std::env

@@ -1,5 +1,5 @@
 // #4611: `tools/registry -- publish` refuses a commit no branch of the
-// manifest's repository holds, since nobody could fetch it (ADR-registry-1 D2).
+// manifest's repository holds, since nobody could fetch it (ADR-registry-v2 D2).
 // A commit a branch went on from is held by it: the next check speaks then,
 // and after it the build, which `--locked` stops where no lockfile is committed.
 use std::env
