@@ -8779,9 +8779,9 @@ fn drive_integ_round(commands: Vec[String]) -> String throws {
 	let tip = drive_package_rev("refs/remotes/origin/ci/integrator")
 	let (mut name, mut lanes) = drive_integ_state()
 	let over = drive_read(drive_integ_file("over")).split(" ").collect()[0].clone()
-	if over != "" && (over != tip || name == "") { drive_integ_drop("over") }
+	if over != "" && over != tip { drive_integ_drop("over") }
 	if tip != ""
-		&& (tip != over || name == "")
+		&& tip != over
 		&& !drive_package_holds(develop.clone(), tip.clone()) {
 		// A package is under way on ci/integrator.
 		if !drive_package_holds("HEAD", tip.clone())
@@ -8886,7 +8886,9 @@ fn drive_integ_build(name: String, named: Vec[String], commands: Vec[String]) th
 		code = drive_package_run(false, true, false, name, lanes, commands, true)
 	}
 	if code == 0 { return }
-	if code == 5 && drive_read(drive_integ_file("over")) == "" {
+	// Nothing was left to build, as where the other lanes of a red package have
+	// landed meanwhile; the next lanes take its place then, `over` stays.
+	if code == 5 {
 		drive_integ_drop("state")
 		return
 	}

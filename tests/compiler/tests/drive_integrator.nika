@@ -326,6 +326,19 @@ fn main() throws {
 	outcomes(c, "green")
 	integrator(c, "all of them hold", "1", "1")
 
+	// The lane left of the red package has landed alone: the next one takes the
+	// red package's place.
+	let e = bench(base, "e")
+	lane(e, "one", "docs/one")
+	sh(
+		e.work,
+		"echo red > docs/red; git add -A; git commit -q -m red; git push -q origin HEAD:refs/heads/ci/integrator HEAD:refs/heads/queue/old; red=$(git rev-parse HEAD); echo '5 completed failure 1 URL/5' > bin/ci/$red; echo \"$red 5\" > target/package/over; echo '24.12 one@checked' > target/package/state; git push -q origin origin/checked/one:refs/heads/develop origin/checked/one:refs/heads/stage; git fetch -q; git checkout -q --detach origin/develop",
+	)
+	integrator(e, "nothing left of the smaller package", "1", "1")
+	lane(e, "two", "docs/two")
+	outcomes(e, "green")
+	integrator(e, "the next lane in its place", "1", "1")
+
 	let d = bench(base, "d")
 	watched(d, "stage.yml/runs?branch=stage", "901", "origin/stage")
 	sh(d.work, "echo wait > bin/agent")

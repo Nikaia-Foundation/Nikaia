@@ -156,6 +156,22 @@ INTEGRATOR follows 24.12 <0.0.8: small>
 INTEGRATOR-LANDED 24.12 <0.0.8: small>
 INTEGRATOR-DONE landed 24.12 <0.0.8: small>
 exit 0, ci/integrator: 0.0.8: small, develop: 0.0.8: small, stage: 0.0.8: small
+== nothing left of the smaller package
+PACKAGE-EMPTY 24.12: every lane was left out
+PACKAGE-WAITS: 0 marked, not enough for a package yet: 
+exit 3, ci/integrator: red, develop: one, stage: one
+== the next lane in its place
+PACKAGE-COLLECT DAY: two@checked
+PACKAGE DAY <Merge checked/two into develop>: the whole check
+PACKAGE <Merge checked/two into develop> green, the whole check
+PACKAGE-PUSHED DAY <Merge checked/two into develop>: queue/DAY, checked/DAY and checked-at/DAY
+PACKAGE DAY <0.0.8: two>: the short check
+PACKAGE <0.0.8: two> green, the short check
+PACKAGE-PUSHED DAY <0.0.8: two>: ci/integrator, in the place of the red <red>, which queue/old keeps
+INTEGRATOR follows DAY <0.0.8: two>
+INTEGRATOR-LANDED DAY <0.0.8: two>
+INTEGRATOR-DONE landed DAY <0.0.8: two>
+exit 0, ci/integrator: 0.0.8: two, develop: 0.0.8: two, stage: 0.0.8: two
 == stage is red beside a package
 INTEGRATOR-CI stage <base> is red: its failed jobs run again URL/901
 PACKAGE-COLLECT DAY: one@checked
