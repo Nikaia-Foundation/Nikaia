@@ -9230,7 +9230,8 @@ signature = "(address: ref String, within: time::Duration; tls: net::Tls? = null
 # What `tls:` takes: a server's certificate and key, or a client's trust.
 #
 # `net::listen(at; tls: net::Tls::files("cert.pem", "key.pem"))` serves TLS;
-# `net::connect(at; tls: net::Tls::trusting("cert.pem"))` speaks it.
+# `net::connect(at; tls: net::Tls::trusting("cert.pem"))` speaks it to a server
+# with a certificate of its own, `tls: net::Tls::system()` to a public host.
 [type."net::Tls"]
 pub = true
 crosses = true
@@ -9258,6 +9259,17 @@ panics = false
 touches = ["file(certificate) read"]
 throws = ["io::IoError"]
 signature = "(certificate: ref String) -> net::Tls"
+
+# A client's TLS for a public host: it trusts the system's roots and nothing
+# else, `net::connect("example.org:443"; tls: net::Tls::system())`.
+#
+# It fails where the system's root store gives no certificate.
+[fn."net::Tls::system"]
+pub = true
+panics = false
+touches = ["env read", "file read"]
+throws = ["io::IoError"]
+signature = "() -> net::Tls"
 
 # The next connection, waiting for one where there is none yet.
 #

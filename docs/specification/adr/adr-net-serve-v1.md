@@ -113,7 +113,10 @@ chooses which package implements it (`tls-aws-lc` recommended), by
 [ADR-package-interface-v1](adr-package-interface-v1.md) D7.
 A client connects with `net::connect(at; tls: net::Tls::trusting("cert.pem"))`,
 which trusts that certificate besides the system's roots, so a test can talk to
-its own server. Certificate reloading, ALPN and client certificates are not
+its own server. `net::Tls::system()` is a client's trust in the system's roots
+and nothing else, which is what a public host is reached with
+(`net::connect("example.org:443"; tls: net::Tls::system())`); it throws where
+the system's root store gives no certificate. Certificate reloading, ALPN and client certificates are not
 decided here.
 
 ### D8 — `std::net::serve` accepts connections and runs each in a task of its own; every protocol stands on it.
