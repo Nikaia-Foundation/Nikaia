@@ -1,0 +1,8 @@
+http://127.0.0.1:PORT/quiet: no answer within 300 ms
+a closed port is refused with its address: true
+ftp://example.org/file: `ftp` is not a scheme this speaks, `http` and `https` are
+example.org/file: an address starts with `http://` or `https://`
+https:///file: no host in the address
+http://example.org/a b: a blank or a control character in the address
+https://localhost:PORT/: TLS: invalid peer certificate: UnknownIssuer
+http://example.org/: the header `x-one` holds a line break

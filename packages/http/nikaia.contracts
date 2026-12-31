@@ -9,6 +9,23 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."Answer::header"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["name: borrowed", "<result>: borrowed"]
+signature = "(ref self, name: String) -> String? from self"
+
+[fn."Answer::text"]
+pub = true
+sync = true
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
 [fn."File::content_type"]
 pub = true
 sync = "inferred"
@@ -23,6 +40,47 @@ keeps = ["root"]
 panics = false
 views = ["path: borrowed"]
 signature = "(path: String, keep root: fs::Root) -> File"
+
+[fn."Incoming::head_end"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+signature = "(ref mut self, mut connection: net::Connection, at: i64) -> i64"
+
+[fn."Incoming::line_end"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+signature = "(ref mut self, mut connection: net::Connection, at: i64) -> i64"
+
+[fn."Incoming::more"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+signature = "(ref mut self, mut connection: net::Connection) -> bool"
+
+[fn."Incoming::piece"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, at: i64, end: i64) -> Bytes"
+
+[fn."Incoming::text"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+signature = "(ref self, at: i64, end: i64) -> String"
+
+[fn."Incoming::until"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+signature = "(ref mut self, mut connection: net::Connection, end: i64)"
 
 [fn."Request::body"]
 pub = true
@@ -144,11 +202,73 @@ panics = false
 touches = []
 signature = "() -> Response"
 
+[fn."copy_of"]
+sync = "inferred"
+keeps = ["bytes"]
+panics = false
+touches = []
+signature = "(keep bytes: ref Bytes) -> Bytes"
+
+[fn."count"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["value: borrowed"]
+signature = "(value: String) -> i64"
+
+[fn."get"]
+pub = true
+throws = ["io::IoError"]
+keeps = ["tls", "within"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "env read", "file read", "socket read", "socket write"]
+views = ["url: borrowed"]
+signature = "(url: String; headers: Vec[Header]? = None, within: time::Duration = time::Duration::new(30, 0), tls: net::Tls? = None) -> Answer"
+
+[fn."has_blank"]
+sync = "inferred"
+mixed = ["text"]
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> bool"
+
+[fn."has_line_break"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> bool"
+
+[fn."head_cap"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 65536"]
+inferred = ["result == 65536"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."head_text"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(response: Response, closing: bool) -> String"
+
+[fn."hex"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+views = ["url: borrowed", "digits: borrowed"]
+signature = "(url: String, digits: ref String) -> i64"
+
+[fn."hex_digit"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(b: u8) -> i64?"
 
 [fn."http1::Buffer::discard"]
 pub = true
@@ -337,11 +457,32 @@ touches = []
 views = ["<result>: borrowed"]
 signature = "(bytes: Bytes) -> String from bytes"
 
+[fn."late"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["url: borrowed"]
+signature = "(url: String, within: time::Duration) -> io::IoError"
+
+[fn."left"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = ["clock read"]
+views = ["url: borrowed"]
+signature = "(url: String, started: time::Instant, within: time::Duration) -> time::Duration"
+
 [fn."length_of"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(body: Body) -> i64"
+
+[fn."line_break"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(bytes: Bytes) -> i64?"
 
 [fn."linger_millis"]
 sync = "inferred"
@@ -379,12 +520,52 @@ touches = ["stdout write"]
 views = ["line: borrowed"]
 signature = "(line: String)"
 
+[fn."place_of"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["url: borrowed"]
+signature = "(url: String) -> Place"
+
+[fn."read_body"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+views = ["url: borrowed"]
+signature = "(url: String, mut connection: net::Connection, mut incoming: Incoming, head: AnswerHead, start: i64) -> Bytes"
+
+[fn."read_chunks"]
+throws = ["io::IoError"]
+panics = true
+reaches = ["readiness", "timers"]
+touches = ["clock read", "socket read"]
+views = ["url: borrowed"]
+signature = "(url: String, mut connection: net::Connection, mut incoming: Incoming, start: i64) -> Bytes"
+
+[fn."read_head"]
+sync = "inferred"
+throws = ["io::IoError"]
+keeps = ["text"]
+panics = true
+touches = []
+views = ["url: borrowed"]
+signature = "(url: String, keep text: String) -> AnswerHead"
+
 [fn."refuse"]
 locks = true
 panics = false
 reaches = ["readiness", "timers"]
 views = ["why: borrowed"]
 signature = "(mut connection: net::Connection, status: i32, why: String)"
+
+[fn."refused"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["url: borrowed", "why: borrowed"]
+signature = "(url: String, why: String) -> io::IoError"
 
 [fn."render"]
 pub = true
@@ -409,6 +590,14 @@ reaches = ["readiness", "tasks", "timers"]
 provenance = "untrusted"
 signature = "(mut connection: net::Connection, mut buffer: http1::Buffer, keep handler: fn(Request) -> Response, head_timeout: time::Duration, keep idle_timeout: time::Duration; body_cap: i64 = 1048576, head_cap: i64 = 16384, body_bytes_per_second: i64 = 500) -> bool"
 
+[fn."request_text"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["url: borrowed"]
+signature = "(url: String, place: Place, headers: Vec[Header]) -> String"
+
 [fn."send"]
 throws = ["io::IoError"]
 locks = true
@@ -432,11 +621,26 @@ panics = false
 touches = []
 signature = "(status: i32) -> String"
 
+[fn."text_of"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(bytes: Bytes) -> String from bytes"
+
 [fn."unsendable"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(response: Response) -> String"
+
+[fn."value_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(headers: Vec[Header], name: String) -> String?"
 
 [fn."write_answer"]
 throws = ["io::IoError"]
@@ -444,6 +648,20 @@ locks = true
 panics = false
 reaches = ["readiness"]
 signature = "(mut connection: net::Connection, response: Response, closing: bool)"
+
+[type."Answer"]
+pub = true
+fields = ["pub status: i32", "pub headers: Vec[Header]", "pub body: Bytes"]
+compares = true
+equates = true
+hashes = true
+functions = ["header", "text"]
+
+[type."AnswerHead"]
+fields = ["status: i32", "headers: Vec[Header]"]
+compares = true
+equates = true
+hashes = true
 
 [type."Body"]
 pub = true
@@ -458,6 +676,17 @@ compares = true
 equates = true
 functions = ["content_type"]
 
+[type."Header"]
+pub = true
+fields = ["pub name: String", "pub value: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."Incoming"]
+fields = ["url: String", "bytes: Vec[u8]", "started: time::Instant", "within: time::Duration"]
+compares = true
+
 [type."Method"]
 pub = true
 variants = ["Get", "Post"]
@@ -465,6 +694,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."Place"]
+fields = ["secure: bool", "address: String", "host: String", "target: String"]
+compares = true
+equates = true
+hashes = true
 
 [type."Request"]
 pub = true
