@@ -34,7 +34,9 @@
 //   and the description of each package whose name or description holds WORD, in
 //   any case (`search.nika`); where none does, it says so, exit status 1.
 //   `search WORD --list FILE` does the same without a checkout, from the list
-//   `pages` writes to `index/packages.toml`.
+//   `pages` writes to `index/packages.toml`. `search WORD` alone fetches that
+//   list from the registry, `https://packages.nikaia-lang.org/index/packages.toml`,
+//   and `search WORD --from URL` from another address.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which
@@ -109,25 +111,42 @@ fn main() throws {
 		pages(args[3].clone(), args[5].clone()) catch { refuse(f"{error}") }
 		return
 	}
-	if command == "search" && args.len() == 5 && (args[3] == "--index" || args[3] == "--list") {
+	if command == "search" && args.len() == 3 {
+		let list = list_from(published_list()) catch { refuse(f"{error}") }
+		found_in(args[2], list)
+		return
+	}
+	if command == "search"
+		&& args.len() == 5
+		&& (args[3] == "--index" || args[3] == "--list" || args[3] == "--from") {
 		let list = searched(args[3], args[4].clone()) catch { refuse(f"{error}") }
-		let found = search(args[2], list)
-		for line in found {
-			println(line)
-		}
-		if found.is_empty() {
-			println(f"no package's name or description holds `{args[2]}`")
-			process::exit(1)
-		}
+		found_in(args[2], list)
 		return
 	}
 	usage()
 }
 
+/// The lines of a search printed, or that there are none, exit status 1.
+fn found_in(word: String, list: ref PackageList) throws {
+	let found = search(word, list)
+	for line in found {
+		println(line)
+	}
+	if found.is_empty() {
+		println(f"no package's name or description holds `{word}`")
+		process::exit(1)
+	}
+}
+
 /// The packages a search looks in: the checkout's after `--index`, the list's
-/// in the file after `--list`.
-fn searched(option: String, path: String) -> PackageList throws {
-	return if option == "--list" { list_at(path) } else { listed(packages_in(path)) }
+/// in the file after `--list`, the list a server answers at the address after
+/// `--from`.
+fn searched(option: String, place: String) -> PackageList throws {
+	return match option {
+		"--list" => list_at(place),
+		"--from" => list_from(place),
+		else => listed(packages_in(place)),
+	}
 }
 
 /// The words after `check`, and the file the verdict is written to, empty
@@ -209,6 +228,6 @@ fn publish_words(args: ref Vec[String]) -> (String, String, bool) throws {
 }
 
 fn usage() -> never throws {
-	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE] [--static] | workflows --index CHECKOUT | pages --index CHECKOUT --out DIR | search WORD (--index CHECKOUT | --list FILE)")
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE] [--static] | workflows --index CHECKOUT | pages --index CHECKOUT --out DIR | search WORD [--index CHECKOUT | --list FILE | --from URL]")
 	process::exit(2)
 }

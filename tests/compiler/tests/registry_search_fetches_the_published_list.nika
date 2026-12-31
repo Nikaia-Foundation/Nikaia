@@ -1,0 +1,142 @@
+// #5882: `tools/registry -- search WORD --from URL` fetches the list of
+// packages from the address and searches it, as `search WORD` alone does from
+// the registry's own, `https://packages.nikaia-lang.org/index/packages.toml`
+// (ADR-registry-1 D13), which a test does not reach. A listener of the test
+// serves the list at a plain `http://` address. Refused with the address are
+// a status other than 200, a text that is no list, a name in it that is none,
+// and an address nobody answers at.
+use std::env
+use std::fs
+use std::net
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch checkout, its packages named by where they are.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tools/registry/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write(
+		"tools/registry/nikaia.toml",
+		tmp,
+		manifest.replace("\"../../packages/", f"\"{repo}/packages/"),
+	)
+	for name in [
+		"src/main.nika",
+		"src/index.nika",
+		"src/publish.nika",
+		"src/check.nika",
+		"src/workflows.nika",
+		"src/pages.nika",
+		"src/search.nika",
+	] {
+		fs::write(f"tools/registry/{name}", tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// The head of the request on `connection`: everything up to its empty line.
+fn head(mut connection: net::Connection) -> String throws {
+	let mut got = String()
+	while !got.contains("\r\n\r\n") {
+		let more = connection.read()
+		if more.is_empty() {
+			break
+		}
+		got.push_str(more.text())
+	}
+	return got
+}
+
+/// An answer with a body, as it goes over the wire.
+fn answer(status: String, body: String) -> String {
+	return f"HTTP/1.1 {status}\r\nContent-Type: application/toml\r\nContent-Length: {body.bytes.len()}\r\n\r\n{body}"
+}
+
+/// Each answer to the next connection, in their order. It returns the first
+/// line of each request it read.
+fn serve(listener: net::Listener, answers: Vec[String]) -> Vec[String] throws {
+	let mut asked: Vec[String] = []
+	for each in answers {
+		let mut connection = listener.accept()
+		let request = head(connection)
+		let (first, _) = request.split_once("\r\n") ?? (request, "")
+		asked.push(first.clone())
+		connection.write(each)
+	}
+	return asked
+}
+
+/// The tool's search for `word` at `url`: what it printed, what it refused
+/// without the compiler's own notes on the build, and its exit status.
+fn search(nikaia: String, dir: String, port: String, word: String, url: String) throws {
+	let out = process::command(nikaia, ["run", "--", "search", word.clone(), "--from", url.clone()])
+		.dir(f"{dir}/tools/registry")
+		.run()
+	println(f"search {word}:")
+	print(out.stdout)
+	for line in out.stderr.lines() {
+		if !line.starts_with("note: ") {
+			println(line.replace(port, "PORT"))
+		}
+	}
+	println(f"exit {out.code}")
+}
+
+/// A port nobody listens on: one a listener had and gave back.
+fn closed_port() -> String throws {
+	let listener = net::listen("127.0.0.1:0")
+	let bound = listener.address()
+	let (_, port) = bound.rsplit_once(":") ?? ("", "0")
+	return port.clone()
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().display()
+	copy_tool(repo, tmp)
+
+	let list = "[[package]]\nname = \"bars\"\nversion = \"1.0.0\"\ndescription = \"A \\u001b[31mred\\u001b[0m bar\"\n\n[[package]]\nname = \"base85n\"\nversion = \"1.0.0\"\ndescription = \"Text for bytes\"\n\n[[package]]\nname = \"gone\"\ndescription = \"No version is left\"\n\n[[package]]\nname = \"tempo\"\nversion = \"1.0.0\"\ndescription = \"Durations as TEXT\"\n"
+	let file = "[package]\nname = \"tempo\"\nowners = [\"ada\"]\n"
+	let name = "[[package]]\nname = \"\\u001b[2Jtext\"\ndescription = \"\"\n"
+	let listener = net::listen("127.0.0.1:0")
+	let bound = listener.address()
+	let (_, port) = bound.rsplit_once(":") ?? ("", "0")
+	let url = f"http://127.0.0.1:{port}/index/packages.toml"
+	let answers = [
+		answer("200 OK", list),
+		answer("200 OK", list),
+		answer("200 OK", list),
+		answer("404 Not Found", "no such page\n"),
+		answer("200 OK", file),
+		answer("200 OK", name),
+	]
+	let server = async(detached) fn { serve(listener, answers) }
+	for word in ["text", "gone", "nowhere", "status", "file", "name"] {
+		search(nikaia, dir, port, word, url)
+	}
+	for asked in server.join() {
+		println(f"the server read: {asked}")
+	}
+
+	let closed = closed_port()
+	let nobody = f"http://127.0.0.1:{closed}/index/packages.toml"
+	let out = process::command(nikaia, ["run", "--", "search", "text", "--from", nobody.clone()])
+		.dir(f"{dir}/tools/registry")
+		.run()
+	let refusal = out.stderr.lines().find(fn(line) { !line.starts_with("note: ") }) ?? ""
+	println(f"a closed port is refused with its address: {refusal.starts_with(f"{nobody}: ")}")
+	println(f"exit {out.code}")
+}

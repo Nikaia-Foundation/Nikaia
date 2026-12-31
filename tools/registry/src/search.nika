@@ -5,8 +5,10 @@
 // description holds the word. The packages of a checkout and the version a
 // reader is shown are read here for the pages (`pages.nika`) too, which write
 // the list of all packages (#5881): a static host lists no directory, so a
-// client without a checkout reads that one file (ADR-registry-1 D13).
+// client without a checkout reads that one file (ADR-registry-1 D13), which
+// `search WORD` fetches from the registry where neither is named (#5882).
 
+use http
 use std::fs
 use std::text
 use toml
@@ -48,6 +50,23 @@ fn list_write(list: PackageList) -> String sync {
 fn list_at(path: String) -> PackageList throws {
 	let text = fs::read_to_string(path, fs::Root::Anywhere)
 	return list_read(text) catch { throw Refused { why: f"{path}: {error}" } }
+}
+
+/// Where the registry serves the list of its packages (ADR-registry-1 D13).
+fn published_list() -> String {
+	return "https://packages.nikaia-lang.org/index/packages.toml"
+}
+
+/// The list a server answers at an address, or the refusal with the address
+/// before it: an address that does not answer (`http::get` says so with the
+/// address first), a status other than 200, and a text that is no list.
+fn list_from(url: String) -> PackageList throws {
+	let answer = http::get(url)
+	if answer.status != 200 {
+		throw Refused { why: f"{url}: the server answered {answer.status}, not 200" }
+	}
+	let text = answer.text() catch { throw Refused { why: f"{url}: the answer is no text" } }
+	return list_read(text) catch { throw Refused { why: f"{url}: {error}" } }
 }
 
 /// The list read, or the first thing in the text that is not one.
