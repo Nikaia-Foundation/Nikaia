@@ -14,7 +14,10 @@ each step below. Nothing of it is repeated here.
    `nikaia run scripts/drive.nika -- --merge-check BASE`
    (`drive_merge_check`). Red is repaired before anything is pushed.
 4. **Push HEAD to `queue/<name>`** and nothing else (`drive_queue_push`).
-5. **The mark is not set by hand.** `checked/<name>` comes from the
-   collector's `--check-branch` (`drive_check_branch`).
+5. **The mark is not set by hand.** You ask the driver for it:
+   `nikaia run scripts/drive.nika -- --check-branch queue/<name> <name> --own`
+   (`drive_check_branch`) merges `develop`, runs the checks and sets
+   `checked/<name>` when they are green. Without `--own` it waits until the
+   branch has been still for 12 hours, because a lane's mark is its driver's.
 6. **The release is the integrator's**: no version line, no
    `CHANGELOG.md`, no badges.
