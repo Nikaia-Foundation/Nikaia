@@ -3086,12 +3086,21 @@ fn check_core_ops_closure[H: CheckHost](
 			// `fn(ref T)` leaves a `let`'s lambda the type written on it.
 			if own != null && (!wholly_known(ty) || check_arguments_names_a_var(ty)) {
 				ty = own?.clone() ?? Ty::Unknown
+				// **It is lent as the use lends it, though** (#5899): a view
+				// where the use says `ref`, `mut` where it says `mut`.
+				if a_whole_view(given[at]) {
+					ty = ty.as_a_view()
+				}
 				if state.facts.lambda_params_by_use.contains_key(id) {
 					let mut by_use: Vec[Ty] = state.facts.lambda_params_by_use
 						.get(id)
 						?.clone() ?? []
 					if at < by_use.len() as i64 {
-						by_use[at] = ty.clone()
+						by_use[at] = if lent_mut(by_use[at]) == null {
+							ty.clone()
+						} else {
+							Ty::Pointed { item: ty.clone(), slice: false, mutable: true }
+						}
 						state.facts.lambda_params_by_use.insert(id, by_use)
 					}
 				}
@@ -3131,7 +3140,12 @@ fn check_core_ops_closure[H: CheckHost](
 			pauses: false,
 			fails: false,
 			caught: false,
-			promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false, once: false },
+			promised: CheckPromises {
+				may_pause: true,
+				may_fail: true,
+				met_at_call: false,
+				once: false,
+			},
 		}
 	}
 	if promised != null {
