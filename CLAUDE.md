@@ -59,6 +59,7 @@ The rules every session and agent needs. Only a session that runs a driver
 
 ## Read when it applies
 
+* A session told to work without a driver: `docs/without-driver.md`.
 * Builders: `.claude/agents/builder.md`, `docs/builder-facts.md`, and by
   topic `nikaia run scripts/syntax.nika -- KEYWORD`.
 * Filing or rewriting an issue: `docs/issues.md`.
