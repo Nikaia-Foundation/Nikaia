@@ -47,12 +47,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn code_typed_throws_is_called(&mut self, node: i64) {
-        if self.current.is_none() || self.flow.throwing || self.flow.caught || self.handed_over.is_some() || self.inside_an_action.is_some() { return; }
-        self.facts.sure_code_calls.insert(node);
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn the_lambda_fails(&mut self) {
         if self.handed_over.is_none() { return; }
         let mut handed = match match self.handed_over.as_ref() {

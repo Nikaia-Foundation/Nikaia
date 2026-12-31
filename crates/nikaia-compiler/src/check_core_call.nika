@@ -413,6 +413,21 @@ fn check_core_call_never_filled(
 	return set.is_empty() && check_core_call_parameter_of(state, name) == ""
 }
 
+/// **Whether `name` is a parameter of code the function walked keeps, and no
+/// caller hands it code that fails** (ADR-error-sets-1 D2, ADR-351 D3): a kept
+/// parameter is a place, and its set is the union of what is put there. A
+/// `pub fn` is called from packages not seen here, so its set is not closed.
+fn check_core_call_kept_never_filled(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+) -> bool sync {
+	let current = state.current ?? return false
+	let set = world.own.code_throws[f"{current}::{name}"] ?? return false
+	let contract = world.own.functions[current] ?? return false
+	return set.is_empty() && !contract.public
+}
+
 /// **A kept function value called by name**: a `let`, or a parameter the
 /// function keeps. What its type says is what the call does.
 fn check_core_call_kept[H: CheckHost](
@@ -441,7 +456,9 @@ fn check_core_call_kept[H: CheckHost](
 	check_core_call_lent(state, world, args, params, found, name, span)
 	// **A name no failing code is kept in cannot fail** (Part I 7.1, ADR-351
 	// D3), though its type says `throws`.
-	let sure = fails && check_core_call_never_filled(state, world, name)
+	let sure = fails
+		&& (check_core_call_never_filled(state, world, name)
+			|| check_core_call_kept_never_filled(state, world, name))
 	if sure {
 		state.facts.sure_calls.insert(id_of(func) as i64)
 	}
@@ -450,7 +467,6 @@ fn check_core_call_kept[H: CheckHost](
 	// lambda around it pauses too, as it does around a named call.
 	state.a_call_that_may_pause(name, !is_sync, false, span)
 	if fails && !sure {
-		state.code_typed_throws_is_called(id_of(func) as i64)
 		state.a_failure_leaves()
 		state.the_lambda_fails()
 	}
@@ -468,6 +484,9 @@ fn check_core_call_kept[H: CheckHost](
 			let set = world.own.code_throws[key] ?? return gives.clone()
 			let mut contract = FnContract::empty()
 			contract.fails_with = set.clone()
+			if set.is_empty() && !sure {
+				contract.fails_with = [f"from({key})"]
+			}
 			state.may_fail_here(world, host, key, contract, span)
 			check_core_args_a_field_called(state, current, key)
 			check_core_args_code_said(state, current, !is_sync, false)
@@ -1298,7 +1317,6 @@ fn check_core_call_unresolved[H: CheckHost](
 					state.facts.sure_calls.insert(id_of(func) as i64)
 				} else if can_throw {
 					state.facts.run_code_fails.insert(id_of(func) as i64)
-					state.code_typed_throws_is_called(id_of(func) as i64)
 					state.a_failure_leaves()
 				}
 				if can_throw && world.own.code_throws.contains_key(key) {

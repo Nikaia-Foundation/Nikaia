@@ -1515,7 +1515,6 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
             }
             if fails {
                 state.flow.fallible_methods.insert(id_of(receiver) as i64);
-                state.code_typed_throws_is_called(id_of(receiver) as i64);
                 state.the_lambda_fails();
             }
             return Some(nikaia_std::index::or(match result.as_ref() {

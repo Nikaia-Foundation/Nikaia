@@ -1301,7 +1301,10 @@ pub fn diagnose(
     let (checked, mut found) = diagnostics::collecting(|| -> Result<()> {
         let (manifest, packages) = match alone {
             true => (Manifest::default(), packages_alone(input, open)?),
-            false => (Manifest::find(input)?, packages_of_open(input, tests, open)?),
+            false => (
+                Manifest::find(input)?,
+                packages_of_open(input, tests, open)?,
+            ),
         };
         let mut settings = Settings::resolve(&manifest, None)?;
         settings.words.tests = tests;
@@ -1384,7 +1387,10 @@ fn checked_unit<R>(
     let (found, _) = diagnostics::collecting(|| -> Result<Option<R>> {
         let (manifest, packages) = match alone {
             true => (Manifest::default(), packages_alone(input, open)?),
-            false => (Manifest::find(input)?, packages_of_open(input, false, open)?),
+            false => (
+                Manifest::find(input)?,
+                packages_of_open(input, false, open)?,
+            ),
         };
         let settings = Settings::resolve(&manifest, None)?;
         with_lower_host(

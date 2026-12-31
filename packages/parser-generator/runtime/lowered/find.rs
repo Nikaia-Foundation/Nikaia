@@ -222,7 +222,7 @@ pub(crate) fn counted_wrong<F: FindBytes>(find: &F, set: &[u8]) -> Vec<String> {
     let mut wrong: Vec<String> = vec![];
     for hay in field_haystacks() {
         let bytes = Bytes(hay);
-        for n in [0i64, 1i64, 2i64, 3i64, 7i64, 100i64] { if find.fields(&bytes, b';', n) != fields_by_loop(&set, &bytes, b';', n) { wrong.push(format!("{} fields of {}", n, bytes.text_lossy())); } }
+        for n in [0i64, 1i64, 2i64, 3i64, 7i64, 100i64] { if find.fields(&bytes, b';', n) != fields_by_loop(&set, &bytes, b';', n) { wrong.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = bytes.text_lossy()] 31 + nikaia_std::block::room(__nikaia_f1), "{} fields of {}", __nikaia_f0, __nikaia_f1)); } }
     }
     wrong
 }

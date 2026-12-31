@@ -691,7 +691,7 @@ pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words:
                     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, arg) = __nikaia_item; 
                         let names = rules_demanded_names(arg, words, &locals);
-                        let last = k + 1 == given.len() as i64;
+                        let last = unsafe { nikaia_std::proven::add::<i64>(k, 1) } == given.len() as i64;
                         if by_position && (!writes || !last) { for from in names.iter() { reads.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}", __nikaia_f0, __nikaia_f1)); } }
                         if writes && (last || called == "push" || called == "extend") { rules_demanded_flow(flows, &field, &names); }
                     } } } }
@@ -1472,7 +1472,7 @@ pub(crate) fn rules_escapes(block: &Block, name: &str, methods: &collections::BT
         let mut allowed: i64 = 0;
         match &stmt.node {
             Stmt::Return(value) => { allowed += rules_handed_back((value).as_ref(), name, words); },
-            Stmt::Expr(value) => { if top && at + 1 == block.stmts.len() as i64 { allowed += rules_handed_back(Some(value), name, words); } },
+            Stmt::Expr(value) => { if top && unsafe { nikaia_std::proven::add::<i64>(at, 1) } == block.stmts.len() as i64 { allowed += rules_handed_back(Some(value), name, words); } },
             _ => { },
         }
         let mut bare: i64 = 0;
@@ -2791,7 +2791,7 @@ pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built:
     let mut given: Vec<BoundsRule> = vec![];
     given.reserve(keep.iter().size_hint().0); for at in keep.iter() {
         let at = *at;
-        given.push((*(&held[nikaia_std::index::at(at)])).clone());
+        given.push((*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone());
     }
     walk.rules = given;
     walk.checking = true;
@@ -2813,7 +2813,7 @@ pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built:
         let at = *unsafe { nikaia_std::proven::read(&keep, (here) as usize) };
         failed.insert(at);
         let row = match walk.rule_lost_rows.get(&here) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        lost.push(((*(&held[nikaia_std::index::at(at)])).clone(), nikaia_std::block::Text::from(row.to_string())));
+        lost.push(((*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone(), nikaia_std::block::Text::from(row.to_string())));
     }
     if walk.rule_evicted { failed.insert(rules_evicted_mark()); }
     (walk.assumed_read.copy_owned(), walk.self_read.copy_owned(), walk.found_asked.copy_owned(), walk.found_read.copy_owned(), walk.shape.returning.copy_owned())

@@ -88,21 +88,6 @@ impl CheckState {
 		self.facts.failure_leaves.insert(self.flow.expression)
 	}
 
-	/// **Code whose type says `throws` is called** at `node`: where nothing
-	/// around it takes a failure, the call is one that cannot fail
-	/// (`CheckFacts.sure_code_calls`), or `may_fail_here` refuses it. In a
-	/// lambda the failure leaves through the lambda.
-	fn code_typed_throws_is_called(ref mut self, node: i64) sync {
-		if self.current == null
-			|| self.flow.throwing
-			|| self.flow.caught
-			|| self.handed_over != null
-			|| self.inside_an_action != null {
-			return
-		}
-		self.facts.sure_code_calls.insert(node)
-	}
-
 	/// **The lambda being walked fails**, where no `catch` in it takes the
 	/// failure before it returns.
 	fn the_lambda_fails(ref mut self) sync {
