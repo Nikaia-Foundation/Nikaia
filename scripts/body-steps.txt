@@ -440,6 +440,7 @@ file rows_print.nika none -
 file rows_report.nika none -
 file rows_run.nika none -
 file rows_types.nika none -
+file rows_types_made.nika none -
 file rows_types_ops.nika none -
 file rust.nika none -
 file rustc_words.nika none -
