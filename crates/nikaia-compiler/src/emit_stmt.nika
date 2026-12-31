@@ -1191,7 +1191,7 @@ impl EmitState {
 		let outer_fills = walk.open_fills.clone()
 		// A statement of a branch keeps what the one it stands in fills: the
 		// branch's value is that statement's (#1216).
-		walk.open_fills = self.emit_stmt_fills_open(world, walk, node)
+		walk.open_fills = self.emit_stmt_fills_open(world, walk, host, node)
 		if !outer_fills.is_empty() {
 			walk.open_fills.extend(outer_fills.clone())
 		}
@@ -1224,10 +1224,11 @@ impl EmitState {
 	/// **A seeded call that a typed `let` binds, or that the function hands
 	/// back, is filled from there** (#3750, supervisor decision): its hidden
 	/// parameters are the ones of the place its value goes to.
-	fn emit_stmt_fills_open(
+	fn emit_stmt_fills_open[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
+		host: ref H,
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
 		// What the statement around it opened stays open: the ends of the
@@ -1242,7 +1243,7 @@ impl EmitState {
 				check_visit_stmt(node),
 				walk.returned_names,
 			) {
-				self.emit_stmt_open_calls(world, value, out)
+				self.emit_stmt_open_calls(world, host, value, out)
 			}
 		}
 		match node {
@@ -1250,23 +1251,25 @@ impl EmitState {
 				let one = names.len() == 1
 				let name: String = if one { emit_text(world, names[0]) } else { "" }
 				if (ty != null && !walk.unpinned)
-					|| (walk.unpinned && one && walk.returned_names.contains(name)) {
-					self.emit_stmt_open_calls(world, value, out)
-				} else if walk.unpinned && one {
-					// **A literal whose fields go into the result one
-					// by one** (#3778): those fields' calls.
-					match value {
-						Expr::StructLit { fields, .. } => {
-							for f in fields {
-								let v = f.value ?? continue
-								if walk.returned_names.contains(f"{name}.{emit_text(world, f.name)}") {
-									self.emit_stmt_open_calls(world, v, out)
+					|| (walk.unpinned && names.iter().any(fn(each) {
+						walk.returned_names.contains(emit_text(world, each))
+					})) {
+						self.emit_stmt_open_calls(world, host, value, out)
+					} else if walk.unpinned && one {
+						// **A literal whose fields go into the result one
+						// by one** (#3778): those fields' calls.
+						match value {
+							Expr::StructLit { fields, .. } => {
+								for f in fields {
+									let v = f.value ?? continue
+									if walk.returned_names.contains(f"{name}.{emit_text(world, f.name)}") {
+										self.emit_stmt_open_calls(world, host, v, out)
+									}
 								}
-							}
-						},
-						else => {},
+							},
+							else => {},
+						}
 					}
-				}
 			},
 			// **A seeded call assigned to a name the function hands back**
 			// (#3781): filled from that name, as its `let` is.
@@ -1274,7 +1277,7 @@ impl EmitState {
 				match target {
 					Expr::Variable(n, _) => {
 						if walk.unpinned && walk.returned_names.contains(emit_text(world, n)) {
-							self.emit_stmt_open_calls(world, value, out)
+							self.emit_stmt_open_calls(world, host, value, out)
 						}
 					},
 					else => {},
@@ -1283,7 +1286,7 @@ impl EmitState {
 			Stmt::Return(value) => {
 				if walk.unpinned {
 					let v = value ?? return out
-					self.emit_stmt_open_calls(world, v, out)
+					self.emit_stmt_open_calls(world, host, v, out)
 				}
 			},
 			else => {},
@@ -1292,11 +1295,13 @@ impl EmitState {
 	}
 
 	/// **The seeded calls a value hands on** (#3778): itself, and those in
-	/// its arguments and its literal's fields, as deep as they go, in every
+	/// the arguments its callee takes into its result, in a literal's fields,
+	/// in a tuple and in a list, as deep as they go, in every
 	/// branch the value may come from (#1216).
-	fn emit_stmt_open_calls(
+	fn emit_stmt_open_calls[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
+		host: ref H,
 		value: ref Expr,
 		mut out: collections::BTreeSet[i64],
 	) {
@@ -1304,22 +1309,34 @@ impl EmitState {
 			Expr::Call { func, args, .. } => {
 				let callee = emit_callee_text(world, func) ?? ""
 				let parts: Vec[String] = callee.split("::").collect()
-				if parts.len() > 0 && self.seeded_calls.contains_key(parts[parts.len() - 1]) {
+				let last = parts.last() ?? return
+				if self.seeded_calls.contains_key(last) {
 					out.insert(node_key(func))
 				}
-				for a in args {
-					self.emit_stmt_open_calls(world, a, out)
+				// An argument the callee only reads is filled where it stands:
+				// nothing that holds the result says its hasher.
+				let shape = host.seeds_shape(last)
+				for (at, a) in args.iter().enumerate() {
+					let into: Vec[i64] = shape?.into_result?.clone() ?? [at]
+					if into.contains(at) {
+						self.emit_stmt_open_calls(world, host, a, out)
+					}
 				}
 			},
 			Expr::StructLit { fields, .. } => {
 				for f in fields {
 					let v = f.value ?? continue
-					self.emit_stmt_open_calls(world, v, out)
+					self.emit_stmt_open_calls(world, host, v, out)
+				}
+			},
+			Expr::Tuple(items, _) | Expr::ListLit { items, .. } => {
+				for item in items {
+					self.emit_stmt_open_calls(world, host, item, out)
 				}
 			},
 			else => {
 				for end in emit_seeds_ends(value) {
-					self.emit_stmt_open_calls(world, end, out)
+					self.emit_stmt_open_calls(world, host, end, out)
 				}
 			},
 		}

@@ -834,12 +834,12 @@ fn rebuild_plan_arm(
 					|| (!boxes.contains(at)
 							&& !binds_a_part(part)
 							&& !pattern_names(world, part).is_empty()) {
-								state.facts.reuse_arms.insert(
-									body,
-									"a pattern inside the arm's takes a part apart",
-								)
-								return
-							}
+					state.facts.reuse_arms.insert(
+						body,
+						"a pattern inside the arm's takes a part apart",
+					)
+					return
+				}
 			}
 			for at in boxes {
 				if at >= written.len() {
@@ -1554,8 +1554,12 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		let texts = self.emit_match_texts_asked(world, walk, host, arm.pattern, depth, flow, scope)
+		if !texts.is_empty() {
+			out.push(f" if {texts}")
+		}
 		for at in 0..<nests {
-			out.push(if at == 0 { " if " } else { " && " })
+			out.push(if at == 0 && texts.is_empty() { " if " } else { " && " })
 			out.push(f"matches!(nikaia_std::boxed::peek(&__nikaia_box{at}), ")
 			self.emit_core_nest_written(
 				world,
@@ -1570,6 +1574,7 @@ impl EmitState {
 				flow,
 				scope,
 			)
+			self.emit_match_nest_texts(world, walk, out, host, arm.pattern, at, depth, flow, scope)
 			out.push(")")
 		}
 		out.push(" => ")
@@ -1791,7 +1796,7 @@ impl EmitState {
 				flow,
 				scope,
 			)
-			let bound = if self.nest_alternatives(world, arm.pattern, nest, 0).1 {
+			let bound = if self.nest_alternatives(world, arm.pattern, nest) {
 				f"({written.buf})"
 			} else {
 				written.buf.clone()

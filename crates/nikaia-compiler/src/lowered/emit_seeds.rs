@@ -897,6 +897,7 @@ pub(crate) fn emit_seeds_handed(tables: &EmitSeedsTables, flows: &collections::B
                 if i >= 0 && i < args.len() as i64 { emit_seeds_handed(tables, flows, words, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, out); }
             }
         },
+        Expr::Tuple(items, _) | Expr::ListLit { items, .. } => { for item in items.iter() { emit_seeds_handed(tables, flows, words, item, out); } },
         _ => { for end in emit_seeds_ends(value) { emit_seeds_handed(tables, flows, words, end, out); } },
     }
 }
@@ -963,6 +964,7 @@ pub(crate) fn emit_seeds_handed_calls(flows: &collections::BTreeMap<String, Vec<
                 emit_seeds_handed_calls(flows, words, v, out);
             }
         },
+        Expr::Tuple(items, _) | Expr::ListLit { items, .. } => { for item in items.iter() { emit_seeds_handed_calls(flows, words, item, out); } },
         _ => { for end in emit_seeds_ends(value) { emit_seeds_handed_calls(flows, words, end, out); } },
     }
 }
@@ -1028,7 +1030,7 @@ pub(crate) fn emit_seeds_flowing_in(tables: &EmitSeedsTables, flows: &collection
                             _ => { },
                         }
                     }
-                }
+                } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { returned.contains(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(words.resolve(*each).to_string())))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { emit_seeds_handed(tables, flows, words, value, returned); }
             },
             _ => { },
         }

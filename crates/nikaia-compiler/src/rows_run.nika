@@ -2312,6 +2312,12 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 ///
 /// A line `--` ends the body, and each block put in later.
 fn rows_written(text: String) -> RowsBody sync throws {
+	return rows_written_before(text, [])
+}
+
+/// A body as it stands before the pass that fills the cells `later`: a row may
+/// leave them open, though its entry names them.
+fn rows_written_before(text: String, later: Vec[RowCell]) -> RowsBody sync throws {
 	let mut body = RowsBody { rows: Rows(), cells: RowsCells(), texts: RowsTexts() }
 	let every = RowsPass {
 		pass: RowPass::Owners,
@@ -2398,7 +2404,7 @@ fn rows_written(text: String) -> RowsBody sync throws {
 		if first.contains("::") {
 			let (construct, which) = first.split_once("/") ?? (first, "0")
 			let entry = construct_planned(construct.clone(), text::parse_i64(which) ?? 0)
-			rows_as_entry(body, n, entry)
+			rows_as_entry(body, n, entry, later)
 			let has_name = match entry.writes.kind {
 				RowKind::Use => true
 				RowKind::Call => true
@@ -2430,9 +2436,15 @@ fn rows_written(text: String) -> RowsBody sync throws {
 }
 
 /// **Row `n` has the cells its entry says**: every one of the names and of the
-/// callees that is left open is filled by now, and none that the entry does not
+/// callees that is left open is filled by now, but for those a `later` pass
+/// fills, and none that the entry does not
 /// name.
-fn rows_as_entry(body: ref RowsBody, n: i64, entry: ref ConstructPlan) throws {
+fn rows_as_entry(
+	body: ref RowsBody,
+	n: i64,
+	entry: ref ConstructPlan,
+	later: ref Vec[RowCell],
+) throws {
 	for (cell, filled) in [
 		(RowCell::Name, body.cells.name.at(n) != null),
 		(RowCell::ReadAs, body.cells.read_as.at(n) != null),
@@ -2441,7 +2453,7 @@ fn rows_as_entry(body: ref RowsBody, n: i64, entry: ref ConstructPlan) throws {
 		(RowCell::FilledIn, body.cells.filled_in.at(n) != null),
 	] {
 		if entry.open.contains(cell) {
-			if !filled { throw RowsStuck::Open { row: n, cell: cell } }
+			if !filled && !later.contains(cell) { throw RowsStuck::Open { row: n, cell: cell } }
 		} else if filled && !entry.may.contains(cell) {
 			throw RowsStuck::NotFit { row: n, wants: f"no cell `{cell.word()}`" }
 		}

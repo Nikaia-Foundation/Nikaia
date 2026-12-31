@@ -2792,6 +2792,8 @@ fn check_core_flow_arm[H: CheckHost](
 		|| listed
 		|| lent_subject
 		|| (name != "" && (on.is_a_view() || state.got_past_a_jump.contains(name)))
+	let a_place = name != "" || dotted_path(world, value) != null
+	check_core_flow_nested_texts(state, value, arm.pattern, a_place && !by_reference)
 	if out_of_a_place {
 		state.parts_an_arm_gives_out(
 			world,
@@ -3649,6 +3651,79 @@ fn check_core_flow_parts_at(
 			let parts: Vec[MatchPattern] = check_core_flow_tuple_parts(pattern, count) ?? return
 			out.push(parts[at].clone())
 		},
+	}
+}
+
+/// **The text literals inside an arm's pattern** (`nested_texts`): not one
+/// that is the whole pattern, nor one at a position of a tuple written in
+/// place, whose part is read as its view (`text_parts`).
+fn check_core_flow_nested_texts(
+	mut state: CheckState,
+	value: ref Expr,
+	pattern: ref MatchPattern,
+	of_a_place: bool,
+) sync {
+	match pattern {
+		MatchPattern::Literal(_) => {},
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				check_core_flow_nested_texts(state, value, alternative, of_a_place)
+			}
+		},
+		else => {
+			match value {
+				Expr::Tuple(values, _) => {
+					let count = values.len() as i64
+					let parts: Vec[MatchPattern]? = check_core_flow_tuple_parts(pattern, count)
+					if parts == null {
+						check_core_flow_texts_inside(state, pattern, false)
+					}
+					for (one, part) in values.iter().zip((parts ?? []).iter()) {
+						check_core_flow_nested_texts(state, one, part, false)
+					}
+				},
+				else => check_core_flow_texts_inside(state, pattern, of_a_place),
+			}
+		},
+	}
+}
+
+/// Every text literal in a pattern, whatever it stands in.
+fn check_core_flow_texts_inside(
+	mut state: CheckState,
+	pattern: ref MatchPattern,
+	of_a_place: bool,
+) sync {
+	match pattern {
+		MatchPattern::Literal(literal) => {
+			match literal {
+				Expr::LitStr { id, .. } => {
+					state.facts.nested_texts.insert(id.get(), of_a_place)
+				},
+				else => {},
+			}
+		},
+		MatchPattern::Tuple { parts, .. } => {
+			for part in parts {
+				check_core_flow_texts_inside(state, part, of_a_place)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for part in parts {
+				check_core_flow_texts_inside(state, part, of_a_place)
+			}
+		},
+		MatchPattern::Or(parts) => {
+			for part in parts {
+				check_core_flow_texts_inside(state, part, of_a_place)
+			}
+		},
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				check_core_flow_texts_inside(state, field.pat, of_a_place)
+			}
+		},
+		else => {},
 	}
 }
 

@@ -1304,8 +1304,8 @@ fn emit_seeds_returned_name(
 }
 
 /// **The names and fields a value hands into what it makes** (#3778,
-/// #3779): a name, a field of one (`work.memo`), a literal's fields and a
-/// call's arguments, as deep as they go, in every branch it may come from.
+/// #3779): a name, a field of one (`work.memo`), a literal's fields, a tuple's
+/// parts, a list's elements and a call's arguments, as deep as they go, in every branch it may come from.
 fn emit_seeds_handed(
 	tables: ref EmitSeedsTables,
 	flows: ref collections::BTreeMap[String, Vec[i64]],
@@ -1347,6 +1347,12 @@ fn emit_seeds_handed(
 				if i >= 0 && i < args.len() {
 					emit_seeds_handed(tables, flows, words, args[i], out)
 				}
+			}
+		},
+		// A tuple and a list hold what is written in them.
+		Expr::Tuple(items, _) | Expr::ListLit { items, .. } => {
+			for item in items {
+				emit_seeds_handed(tables, flows, words, item, out)
 			}
 		},
 		// A choice hands on what each of its ends does (#3815).
@@ -1437,6 +1443,11 @@ fn emit_seeds_handed_calls(
 			for f in fields {
 				let v = f.value ?? continue
 				emit_seeds_handed_calls(flows, words, v, out)
+			}
+		},
+		Expr::Tuple(items, _) | Expr::ListLit { items, .. } => {
+			for item in items {
+				emit_seeds_handed_calls(flows, words, item, out)
 			}
 		},
 		else => {
@@ -1538,6 +1549,10 @@ fn emit_seeds_flowing_in(
 							else => {},
 						}
 					}
+				} else if names.iter().any(fn(each) {
+					returned.contains(words.resolve(each).clone())
+				}) {
+					emit_seeds_handed(tables, flows, words, value, returned)
 				}
 			},
 			else => {},
@@ -2113,10 +2128,10 @@ fn emit_seeds_run(
 				} else if b == ':' && run.at + 2 < run.c.len() && run.c[run.at
 						+ 1] == ':' && (run.c[run.at + 2].is_alphanumeric()
 								|| run.c[run.at + 2] == '_') {
-									run.at += 2
-								} else {
-									more = false
-								}
+					run.at += 2
+				} else {
+					more = false
+				}
 			}
 			let path = emit_seeds_between(run.c, start, run.at)
 			emit_seeds_mention(run, path, place, fast, tables)

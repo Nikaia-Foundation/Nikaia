@@ -1073,10 +1073,13 @@ impl EmitState {
             _ => { },
         }
         let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, true, depth, flow, scope)?;
+        let texts = self.emit_match_texts_asked(world, walk, host, &arm.pattern, depth, flow, scope)?;
+        if !texts.is_empty() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = texts] 4 + nikaia_std::block::room(__nikaia_f0), " if {}", __nikaia_f0)); }
         for at in 0..nests {
-            out.push(&if at == 0 { String::from(" if ") } else { String::from(" && ") });
+            out.push(&if at == 0 && texts.is_empty() { String::from(" if ") } else { String::from(" && ") });
             out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 69, "matches!(nikaia_std::boxed::peek(&__nikaia_box{}), ", __nikaia_f0));
             self.emit_core_nest_written(world, walk, out, host, &arm.pattern, at, 0, true, depth, flow, scope)?;
+            self.emit_match_nest_texts(world, walk, out, host, &arm.pattern, at, depth, flow, scope)?;
             out.push(")");
         }
         out.push(" => ");
@@ -1198,7 +1201,7 @@ impl EmitState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (nest, opened) = __nikaia_item; 
             let mut written = EmitOut::empty();
             self.emit_core_nest_written(world, walk, &mut written, host, &arm.pattern, nest, 0, false, depth, flow, scope)?;
-            let bound = if self.nest_alternatives(world, &arm.pattern, nest, 0).1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written.buf] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) } else { nikaia_std::block::Text::from(written.buf.to_string()) };
+            let bound = if self.nest_alternatives(world, &arm.pattern, nest) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written.buf] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) } else { nikaia_std::block::Text::from(written.buf.to_string()) };
             { use ::core::fmt::Write as _; let _ = lead.write_fmt(format_args!("let {} = {} else {{ unreachable!(\"the guard matched it\") }}; ", bound, opened)); };
         } } } }
         let outer = walk.owned_tree;
