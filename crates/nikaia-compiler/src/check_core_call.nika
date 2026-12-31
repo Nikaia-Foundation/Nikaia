@@ -882,6 +882,16 @@ fn check_core_call_set_filed(
 		match args[i] {
 			Expr::Closure { .. } => {
 				made = true
+				// **A lambda that runs the function's own code fails with what
+				// the caller handed it**, which no type here says.
+				if check_core_call_runs_own(
+					state,
+					world,
+					current,
+					handed_place(current, node, param),
+				) {
+					passed.insert(f"from({param})")
+				}
 			},
 			Expr::Variable(named, _) => {
 				let written: String = f"{world.words.resolve(named)}"
@@ -921,6 +931,44 @@ fn check_core_call_set_filed(
 		filed = ["?"]
 	}
 	state.facts.handed_sets.insert(node, filed)
+}
+
+/// Whether the code handed at `place` runs a parameter of code of the function
+/// `current`, itself or through what it hands on.
+fn check_core_call_runs_own(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	current: String,
+	place: String,
+) -> bool sync {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut open: Vec[String] = [place.clone()]
+	while open.len() > 0 {
+		let next = open.pop() ?? return false
+		if !seen.insert(next.clone()) {
+			continue
+		}
+		let stored = state.stored_code.get(next) ?? continue
+		for name in stored.free {
+			// Called in a lambda it is its bare name, handed on by name its
+			// place. A name the lambda gives itself only widens the set.
+			let own = name.strip_prefix(f"@{current}::") ?? name
+			if check_core_call_a_param_of(world, current, own) {
+				return true
+			}
+		}
+		for edges in stored.bound.values() {
+			for edge in edges {
+				for line in edge.split("\n").skip(1) {
+					let (name, handed) = line.split_once("=") ?? continue
+					if name.starts_with("@") {
+						open.push(handed.clone())
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 /// **A passed function that gained an error widens the call** (ADR-351 D4

@@ -1174,6 +1174,9 @@ pub struct CheckMethodCalls {
 	/// caught** (#725), with the fatal types its handler names: what they
 	/// throw reaches the function only where it is fatal and not named.
 	pub swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **Those of `fields_called` called only inside such a `catch`**, with the
+	/// fatal types its handler names, as `swallowed` holds of a method.
+	pub fields_swallowed: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// **The edges of those whose type parameters a call binds**
 	/// (ADR-generic-enums-v1 D8, `bound_edge`): what they throw names the
 	/// arguments the call puts in. By the call's node, so that a call walked
@@ -1219,6 +1222,7 @@ impl CheckMethodCalls {
 			code_called: collections::BTreeMap(),
 			in_a_task: CheckCallsInATask { resolved: collections::BTreeSet(), unresolved: false },
 			swallowed: collections::BTreeMap(),
+			fields_swallowed: collections::BTreeMap(),
 			bound: collections::BTreeMap(),
 			joined: collections::BTreeSet(),
 			unchecked_pointer: false,

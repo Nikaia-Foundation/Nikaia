@@ -192,7 +192,7 @@ impl nikaia_std::block::DeepSize for SyncNoted {
 }
 
 pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> SyncNoted {
-    let methods: collections::BTreeMap<String, MethodsCalled> = resolved.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), MethodsCalled { resolved: entry.1.resolved.copy_owned(), unseen: entry.1.unresolved || entry.1.code_pauses, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new(), bound: collections::BTreeMap::new() }) }).collect();
+    let methods: collections::BTreeMap<String, MethodsCalled> = resolved.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), MethodsCalled { resolved: entry.1.resolved.copy_owned(), unseen: entry.1.unresolved || entry.1.code_pauses, fields: collections::BTreeSet::new(), fields_swallowed: collections::BTreeMap::new(), swallowed: collections::BTreeMap::new(), bound: collections::BTreeMap::new() }) }).collect();
     let mut graph = SyncGraph { methods, code_called: code_called_of(resolved), nodes: collections::BTreeMap::new(), unit: 0 };
     for unit in 0..units.len() as i64 {
         let view = unsafe { nikaia_std::proven::read(&units, (unit) as usize) };
