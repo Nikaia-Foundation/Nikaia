@@ -184,10 +184,13 @@ rows. Each kind of cell is one column, indexed by the row's number.
   leaves one out. For this it gets the fields of the type beside the rows: they
   come from the type's declaration, never from the pass over the owners. A part
   is listed by the same rule as a whole value, so a part that gave one away
-  itself is named by what is left of it (`p.a`, `p.q.c`). The parts left of an
-  enum that an arm took apart end with the block of that arm, because behind
-  the arms its variant is not known any more; there the entry is the whole value
-  with *perhaps*, for the arms that left it whole. A value of a type that
+  itself is named by what is left of it (`p.a`, `p.q.c`). What is left of an
+  enum that an arm took apart ends with the block of the enum's own value, not
+  with the arm, as Part I 6.1 says of every value. Behind the arms its variant
+  is not known, so an entry there says it: a step of an entry is a field or a
+  **variant by its full path**, and `p.Shape::Pair.1` ends the second part of `p`
+  where `p` is a `Pair`. The block lists each variant that has something to end, the
+  one taken apart by its parts and the others whole, each with *perhaps*. A value of a type that
   may not be taken apart, because it cleans up after itself, stays refused.
 * **What a call changes, it changes at the call.** A `use` that says *change*
   for an argument reserves the place: until the row of the call it may be

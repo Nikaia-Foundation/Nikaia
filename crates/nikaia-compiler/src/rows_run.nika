@@ -1136,14 +1136,21 @@ impl RowsRun {
 		}
 		for end in ends {
 			let mut spot = RowSpot { place: end.place, steps: [] }
+			let mut other = false
 			for field in end.path {
 				let name = body.texts.text(field).clone()
+				if name.contains("::") {
+					// A variant: the entry is for a value that is this one.
+					other = !rows_is_named(self.ending(n, spot), name)
+					if other { break }
+					continue
+				}
 				spot.steps.push(match text::parse_i64(name) {
 					null => RowStep::Field(name)
 					number => RowStep::Index(number)
 				})
 			}
-			let there = self.ending(n, spot)
+			let there = if other { RowValue::Gone } else { self.ending(n, spot) }
 			let has_gap = rows_has_gap(there)
 			if !rows_is_there(there) || (has_gap && !rows_has_own(there)) {
 				if end.perhaps { continue }
@@ -1311,6 +1318,14 @@ fn rows_is_there(value: ref RowValue?) -> bool {
 		null => false
 		RowValue::Gone => false
 		else => true
+	}
+}
+
+/// Whether a value put together from parts carries this name.
+fn rows_is_named(value: ref RowValue, wanted: String) -> bool {
+	return match value {
+		RowValue::Made { name, .. } => name == wanted
+		else => false
 	}
 }
 
@@ -2334,37 +2349,42 @@ test "branch: a pattern tests, names, asks its guard, and only then moves" {
 	// The guard says no: nothing moved, and `p` ends as a whole.
 	let got = rows_tried(rows_match("A", "false"))
 	assert(got == "none; ended p")
-	// The arm ends what is left of an enum it took apart: behind the arms
-	// nobody knows any more which variant stood there.
-	let two = fn(ends: String) {
+	// What is left of an enum an arm took apart ends with the block of `p`,
+	// by its variant: behind the arms nobody knows which one stood there.
+	let two = fn(kind: String, ends: String) {
 		f"
 		make/text t=hi
 		make/text t=yo
-		make t=Two p=2
+		make t=Both::{kind} p=2
 		set x=p p=1
 		use x=p how=lo
-		make/text t=Two
+		make/text t=Both::Two
 		call fn=is p=2
 		block/tests p=1
 		use x=p
 		use/field t=0 p=1 how=mo
 		set x=r p=1
-		block p=1{ends}
+		block p=1
 		make/text t=none
 		set x=r p=1
 		block p=1
 		branch x=r p=3
 		set x=out p=1
 		use x=out how=mo
-		leave/return p=1 out=p?
+		leave/return p=1 out={ends}
 		block p=3
 		--
 	"
 	}
-	let got = rows_tried(two(" on=p.1"))
+	let ends = "p.Both::Two.1?,p.Both::Two.0?,p.Both::Pair?"
+	let got = rows_tried(two("Two", ends.clone()))
 	assert(got == "hi; ended p.1")
-	let got = rows_stuck(two(""))
+	let got = rows_tried(two("Pair", ends))
+	assert(got == "none; ended p")
+	let got = rows_stuck(two("Two", "p?"))
 	assert(got.ends_with("ends as a whole, and a part of it moved or ended"))
+	let got = rows_stuck(two("Pair", "p.Both::Two.1"))
+	assert(got.ends_with(" ends, and has nothing to end"))
 }
 
 /// `let i = 0; let r = while true { i += 1; if i == 3 { break i } say(i) }`.

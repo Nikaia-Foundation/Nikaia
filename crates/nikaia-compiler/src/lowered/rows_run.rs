@@ -1054,15 +1054,21 @@ impl RowsRun {
         };
         for end in ends {
             let mut spot = RowSpot { place: end.place, steps: vec![] };
+            let mut other = false;
             for field in end.path.iter() {
                 let field = *field;
                 let name = nikaia_std::block::Text::from(body.texts.text(field)?.to_string());
+                if name.contains("::") {
+                    other = !rows_is_named(&self.ending(n, &spot)?, &name);
+                    if other { break; }
+                    continue;
+                }
                 spot.steps.push(match text::parse_i64(&name) {
                     None => RowStep::Field(name),
                     Some(number) => RowStep::Index(number),
                 });
             }
-            let there = self.ending(n, &spot)?;
+            let there = if other { RowValue::Gone } else { self.ending(n, &spot)? };
             let has_gap = rows_has_gap(&there);
             if !rows_is_there(Some(&there)) || has_gap && !rows_has_own(&there) {
                 if end.perhaps { continue; }
@@ -1207,6 +1213,13 @@ pub(crate) fn rows_is_there(value: Option<&RowValue>) -> bool {
         None => false,
         Some(RowValue::Gone) => false,
         _ => true,
+    }
+}
+
+pub(crate) fn rows_is_named(value: &RowValue, wanted: &str) -> bool {
+    match value {
+        RowValue::Made { name, .. } => name == wanted,
+        _ => false,
     }
 }
 
@@ -2081,35 +2094,40 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(got == "none; ended p") { nikaia_std::abort::assertion_failed("assert(got == \"none; ended p\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     let got = rows_tried(&rows_match("A", "false"))?;
     if !(got == "none; ended p") { nikaia_std::abort::assertion_failed("assert(got == \"none; ended p\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
-    #[allow(unused_mut)] let mut two = |ends: String| {
-        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ends] 340 + nikaia_std::block::room(__nikaia_f0), "
+    #[allow(unused_mut)] let mut two = |kind: String, ends: String| {
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = ends] 347 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "
 		make/text t=hi
 		make/text t=yo
-		make t=Two p=2
+		make t=Both::{} p=2
 		set x=p p=1
 		use x=p how=lo
-		make/text t=Two
+		make/text t=Both::Two
 		call fn=is p=2
 		block/tests p=1
 		use x=p
 		use/field t=0 p=1 how=mo
 		set x=r p=1
-		block p=1{}
+		block p=1
 		make/text t=none
 		set x=r p=1
 		block p=1
 		branch x=r p=3
 		set x=out p=1
 		use x=out how=mo
-		leave/return p=1 out=p?
+		leave/return p=1 out={}
 		block p=3
 		--
-	", __nikaia_f0)
+	", __nikaia_f0, __nikaia_f1)
     };
-    let got = rows_tried(&two(String::from(" on=p.1")))?;
+    let ends: String = String::from("p.Both::Two.1?,p.Both::Two.0?,p.Both::Pair?");
+    let got = rows_tried(&two(String::from("Two"), nikaia_std::block::Text::from(ends.to_string())))?;
     if !(got == "hi; ended p.1") { nikaia_std::abort::assertion_failed("assert(got == \"hi; ended p.1\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
-    let got = rows_stuck(&two(String::from("")));
+    let got = rows_tried(&two(String::from("Pair"), ends))?;
+    if !(got == "none; ended p") { nikaia_std::abort::assertion_failed("assert(got == \"none; ended p\")", None, &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    let got = rows_stuck(&two(String::from("Two"), String::from("p?")));
     if !(got.ends_with("ends as a whole, and a part of it moved or ended")) { nikaia_std::abort::assertion_failed("assert(got.ends_with(\"ends as a whole, and a part of it moved or ended\"))", None, &[]) };
+    let got = rows_stuck(&two(String::from("Pair"), String::from("p.Both::Two.1")));
+    if !(got.ends_with(" ends, and has nothing to end")) { nikaia_std::abort::assertion_failed("assert(got.ends_with(\" ends, and has nothing to end\"))", None, &[]) };
     Ok(())
 }
 
