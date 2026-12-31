@@ -1158,7 +1158,7 @@ fn bounds_rounds_settled(
 	walk.proven.held = found_held.clone()
 	walk.proven.held_reads = found_reads.clone()
 	walk.proven.checked = found_checked.clone()
-	walk.proven.used = rules_used(walk.rules, walk.rule_roots)
+	walk.proven.used = rules_used(walk.rules, walk.rule_roots, walk.rule_locals)
 	if bounding_trace_asks_on(walk) {
 		bounding_trace_asks(walk)
 	}
@@ -8063,7 +8063,8 @@ fn bounding_lin(
 		// (#3446): the value taken out of an optional holds its facts
 		// whichever way it is taken out.
 		// **And `x.m() ?? return` what the ledger ensures of the number `m`
-		// gives**, as the rest is read only where it gives one.
+		// gives**, as the rest is read only where it gives one; `m(x) ?? return`
+		// the same (#5896).
 		Expr::Coalesce { value: held, fallback, .. } => match held {
 			Expr::Variable(name, _) => {
 				let text = words.resolve(name)
@@ -8073,6 +8074,11 @@ fn bounding_lin(
 				}
 			},
 			Expr::MethodCall { .. } => {
+				if bounding_leaves(fallback) {
+					return bounding_lin(walk, held, facts, context, program, words)
+				}
+			},
+			Expr::Call { .. } => {
 				if bounding_leaves(fallback) {
 					return bounding_lin(walk, held, facts, context, program, words)
 				}
@@ -9368,14 +9374,46 @@ fn bounding_derived_side(
 		}
 		// **A cut is as long as its ends are apart** (ADR-prover-walk-v1 D1,
 		// #5521), and the call is reached only where it lies inside.
-		let path = path_of(args[k], words)
-			?? return bounding_extend_count(walk, args[k], facts, context, program, words)
+		let path = path_of(args[k], words) ?? {
+			let count = bounding_extend_count(walk, args[k], facts, context, program, words)
+			if count != null {
+				return count
+			}
+			return bounding_handed_length(walk, args[k], k, facts, given, context, program, words)
+		}
 		if walk.pinned.contains(path_root(path)) {
 			return null
 		}
 		return bounding_length_named(walk, path, true)
 	}
 	return null
+}
+
+/// **The length of a list a call hands back straight into another**
+/// (ADR-prover-found-facts-v1 D4, D11, #5221): in `both(items,
+/// marks(items))` the list handed at `place` has no name of the caller's, so
+/// it is given one for the question, and what `marks` is found to return of
+/// it goes into `given`, as a `let` bound to the call would hold it; none
+/// where nothing is found of it.
+fn bounding_handed_length(
+	mut walk: BoundsWalk,
+	arg: ref Expr,
+	place: i64,
+	facts: ref BoundsFacts,
+	mut given: Vec[i64],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let name = f"handed#{place}"
+	let found = bounding_measured(walk, facts, name, name, arg, context, program, words)
+	if found.is_empty() {
+		return null
+	}
+	for fact in found {
+		given.push(fact)
+	}
+	return bounding_length_stated(walk, name, false)
 }
 
 /// **The read of an element a claim names, at a call**
@@ -18041,6 +18079,9 @@ fn bounding_for(
 			}
 		}
 	}
+	if bindings.len() > 1 {
+		bounding_enumerated_item(walk, inner, bindings, iter, changed, context, words)
+	}
 	if counted {
 		bounding_range_item(walk, inner, name, low, high, closed, changed)
 	} else if bindings.len() == 1 {
@@ -18411,6 +18452,35 @@ fn bounding_range_item(
 			bounding_push(walk, inner, fact)
 		}
 	}
+}
+
+/// **The position `xs.iter().enumerate()` hands beside each element**
+/// (#5222), the first name of the head: a number of `0..<xs.len()`, as the
+/// binding of a `for` over that range is, while the body keeps the length.
+/// Added to `inner`; nothing where a name of the head hides `xs`.
+fn bounding_enumerated_item(
+	mut walk: BoundsWalk,
+	mut inner: BoundsFacts,
+	bindings: ref Vec[winnow_grammar::Symbol],
+	iter: ref Expr,
+	changed: ref BoundsChanged,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let list = enumerated_list(iter, words) ?? return
+	let first = bindings.first() ?? return
+	let at = words.resolve(first).clone()
+	if at == "_" {
+		return
+	}
+	let path = path_of(list, words) ?? element_name(list, words) ?? return
+	let length = bounding_length(walk, list, path, context) ?? return
+	let hidden = bindings.iter().any(
+		fn(name) { bounding_reads(walk, length, length, words.resolve(name)) },
+	)
+	let zero = walk.arena.int(0)
+	let high = if hidden { null } else { length }
+	bounding_range_item(walk, inner, at, zero, high, false, changed)
 }
 
 /// **What a lambda handed each item runs over** (#5218): the list or the

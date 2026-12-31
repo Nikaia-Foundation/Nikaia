@@ -1189,6 +1189,20 @@ fn check_core_stmt_counted(
 	}
 }
 
+/// **A `for` over `xs.iter().enumerate()` counts below `xs.len()`** (#5222):
+/// the length of `xs` is recorded as `.len()`'s is, where `std` counts it.
+fn check_core_stmt_counted_walk(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	iter: ref Expr,
+) sync {
+	let walked = enumerated_list(iter, world.words) ?? return
+	let node = id_of(walked) as i64
+	if state.flow.counted_walks.contains(node) {
+		state.facts.std_lengths.insert(node)
+	}
+}
+
 /// An element taken from a list, `xs[i]`, a field of one, or a `??`'s value
 /// (`xs.first() ?? return 0`): a value of a type of fields read through them
 /// as a call's result is (ADR-369 D3, #3063).
@@ -7236,6 +7250,7 @@ fn check_core_stmt_for[H: CheckHost](
 			state.facts.sized_lengths.insert(id_of(iter) as i64)
 		}
 	}
+	check_core_stmt_counted_walk(state, world, iter)
 	// **A nested head walks its top-level width** (ADR-patterns-v1).
 	let mut width = bindings.len() as i64
 	if shape.len() > 0 && shape[0] > 0 {

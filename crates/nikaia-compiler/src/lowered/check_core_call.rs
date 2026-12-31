@@ -196,12 +196,21 @@ pub(crate) fn check_core_call_never_filled(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_kept_never_filled(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    let current = match state.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let set = match *nikaia_std::index::get(&world.own.code_throws, &(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = current, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match *nikaia_std::index::get(&world.own.functions, current) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    set.is_empty() && !contract.public
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, args: &[Expr], name: &str, params: &[Ty], gives: &Ty, is_sync: bool, fails: bool, span: &Span) -> Ty {
     state.read_at.push((nikaia_std::block::Text::from(name.to_string()), span.start as i64, nikaia_std::index::or(state.binding_id(name), || -1)));
     let found = check_core_arguments_to_code(state, world, host, args, params, name, span);
     check_core_call_lent(state, world, args, params, &found, name, span); ::core::mem::drop(found);
-    let sure = fails && check_core_call_never_filled(&state, world, name);
+    let sure = fails && (check_core_call_never_filled(&state, world, name) || check_core_call_kept_never_filled(&state, world, name));
     if sure { state.facts.sure_calls.insert(id_of(func) as i64); }
     state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails && !sure));
     state.a_call_that_may_pause(name, !is_sync, false, span);
@@ -222,6 +231,7 @@ pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: 
             let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return gives.clone() };
             let mut contract = FnContract::empty();
             contract.fails_with = set.copy_owned();
+            if set.is_empty() && !sure { contract.fails_with = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 6 + nikaia_std::block::room(__nikaia_f0), "from({})", __nikaia_f0)]; }
             state.may_fail_here(world, host, &key, &contract, span);
             check_core_args_a_field_called(state, &current, &key);
             check_core_args_code_said(state, &current, !is_sync, false);
@@ -1284,8 +1294,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_72554 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_72554).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_73350 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_73350).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }

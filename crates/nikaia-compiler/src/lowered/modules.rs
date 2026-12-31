@@ -1181,10 +1181,11 @@ pub async fn modules_collect_with<H: ModulesHost>(entry: &std::path::Path, depen
     Ok(units)
 }
 
-pub async fn modules_collect_program_test<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
+pub async fn modules_collect_file<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], alone: bool, open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let mut usable = modules_named_by_the_program(dependencies);
-    usable.names.extend(modules_foreign_beside(entry, host));
-    let mut units: Vec<ModulesUnit> = vec![modules_read_unit(entry, None, &usable, &collections::BTreeMap::new(), &ModulesStanding::InProject, open, host).await?];
+    if !alone { usable.names.extend(modules_foreign_beside(entry, host)); }
+    let standing = if alone { ModulesStanding::Alone } else { ModulesStanding::InProject };
+    let mut units: Vec<ModulesUnit> = vec![modules_read_unit(entry, None, &usable, &collections::BTreeMap::new(), &standing, open, host).await?];
     units.extend(modules_dependency_units(entry, dependencies, open, host).await?);
     modules_paths_given(&mut units, dependencies);
     Ok(units)
@@ -1317,10 +1318,6 @@ pub(crate) fn modules_base_of(entry: &std::path::Path) -> fs::Path {
     let parent = match nikaia_std::fs::path::parent(&(entry)) { Some(__nikaia_value) => __nikaia_value, None => return here };
     if nikaia_std::fs::path::text_of(&(parent)).is_empty() { return here; }
     parent
-}
-
-pub async fn modules_collect_one<H: ModulesHost>(entry: &std::path::Path, open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
-    Ok(vec![modules_read_unit(entry, None, &modules_usable(collections::BTreeSet::new()), &collections::BTreeMap::new(), &ModulesStanding::Alone, open, host).await?])
 }
 
 pub(crate) async fn modules_read_unit<H: ModulesHost>(path: &std::path::Path, package: Option<String>, usable: &ModulesUsable, renames: &collections::BTreeMap<String, String>, standing: &ModulesStanding, open: &collections::BTreeMap<String, String>, host: &H) -> Result<ModulesUnit, nikaia_std::error::Thrown<ModulesRefusal>> {

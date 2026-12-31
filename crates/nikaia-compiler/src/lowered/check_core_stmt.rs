@@ -797,6 +797,14 @@ pub(crate) fn check_core_stmt_counted(words: &winnow_grammar::InternerContext, i
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_counted_walk(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr) {
+    let walked = match enumerated_list(iter, world.words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let node = id_of(walked) as i64;
+    if state.flow.counted_walks.contains(&node) { state.facts.std_lengths.insert(node); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_element(value: &Expr) -> bool { matches!(value, Expr::Index { .. } | Expr::Field { .. } | Expr::Coalesce { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1512,7 +1520,7 @@ pub(crate) fn check_core_stmt_lent_parts_viewed(state: &mut CheckState, world: &
             let mut any = false;
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, part) = __nikaia_item; 
-                let viewed = check_core_stmt_lent_parts_viewed(state, world, part, (&found_parts[nikaia_std::index::at(k)]), unsafe { nikaia_std::proven::read(&wanted, (k) as usize) });
+                let viewed = check_core_stmt_lent_parts_viewed(state, world, part, unsafe { nikaia_std::proven::read(&found_parts, (k) as usize) }, unsafe { nikaia_std::proven::read(&wanted, (k) as usize) });
                 if viewed.is_some() { any = true; }
                 parts.push(nikaia_std::index::or(viewed, || (*unsafe { nikaia_std::proven::read(&found_parts, (k) as usize) }).clone().into()));
             } } } } ::core::mem::drop(wanted);
@@ -4311,6 +4319,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         state.facts.std_lengths.insert(id_of(iter) as i64);
         if state.elements_take_space(&over) { state.facts.sized_lengths.insert(id_of(iter) as i64); }
     }
+    check_core_stmt_counted_walk(state, world, iter);
     let mut width = bindings.len() as i64;
     if !shape.is_empty() && *unsafe { nikaia_std::proven::read(&shape, (0) as usize) } > 0 { width = *unsafe { nikaia_std::proven::read(&shape, (0) as usize) }; }
     let before = state.findings.len() as i64;

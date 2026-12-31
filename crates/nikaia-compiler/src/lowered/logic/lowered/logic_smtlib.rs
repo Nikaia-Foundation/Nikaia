@@ -470,14 +470,14 @@ pub(crate) fn lg_head(items: &[LgSexp]) -> String {
 }
 
 pub(crate) fn lg_atom_at(items: &[LgSexp], at: i64) -> String {
-    match (*(&items[nikaia_std::index::at(at)])).clone() {
+    match (*(&items[(at) as usize])).clone() {
         LgSexp::Atom(a) => a,
         LgSexp::List(_) => String::from(""),
     }
 }
 
 pub(crate) fn lg_is_atom(items: &[LgSexp], at: i64) -> bool {
-    match (*(&items[nikaia_std::index::at(at)])).clone() {
+    match (*(&items[(at) as usize])).clone() {
         LgSexp::Atom(_) => true,
         LgSexp::List(_) => false,
     }

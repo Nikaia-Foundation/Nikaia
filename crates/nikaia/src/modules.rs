@@ -139,7 +139,7 @@ pub fn collect_with(entry: &Path, dependencies: &[Dependency], open: &Open) -> R
 }
 
 /// A test program alone and the packages it depends on
-/// (`modules_collect_program_test`, ADR-269 D22, #972).
+/// (`modules_collect_file`, ADR-269 D22, #972).
 pub fn collect_program_test(
     entry: &Path,
     dependencies: &[Dependency],
@@ -147,9 +147,10 @@ pub fn collect_program_test(
 ) -> Result<Vec<Unit>> {
     let host = Parsing::default();
     host.units(
-        block_on(collecting::modules_collect_program_test(
+        block_on(collecting::modules_collect_file(
             entry,
             dependencies,
+            false,
             open,
             &host,
         )),
@@ -158,15 +159,22 @@ pub fn collect_program_test(
 }
 
 /// The entry and nothing beside it - a `.nika` file compiled on its own
-/// (`modules_collect_one`): outside a project a directory is not a package.
-pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
+/// (`modules_collect_file`): outside a project a directory is not a package.
+/// `dependencies` are the official packages it takes in (ADR-338 D3).
+pub fn collect_one(entry: &Path, dependencies: &[Dependency], open: &Open) -> Result<Vec<Unit>> {
     let host = Parsing {
         alone: true,
         ..Parsing::default()
     };
     host.units(
-        block_on(collecting::modules_collect_one(entry, open, &host)),
-        &[],
+        block_on(collecting::modules_collect_file(
+            entry,
+            dependencies,
+            true,
+            open,
+            &host,
+        )),
+        dependencies,
     )
 }
 
@@ -178,7 +186,8 @@ pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
 struct Parsing {
     parsed: RefCell<Vec<Option<Parsed>>>,
     failed: RefCell<Option<anyhow::Error>>,
-    /// Whether the file is compiled on its own, in no package.
+    /// Whether the entry is compiled on its own, in no package; what it
+    /// depends on is a package all the same.
     alone: bool,
 }
 
@@ -416,7 +425,8 @@ impl Parsing {
         }
         let mut origins = Origins::default();
         complete(&mut units, dependencies, self, |at, unit| {
-            origins.place(&mut unit.parsed, &unit.path, &unit.source, self.alone);
+            let alone = self.alone && unit.package.is_none();
+            origins.place(&mut unit.parsed, &unit.path, &unit.source, alone);
             // **The copy a build lowers stands where its file does** (#510): a
             // test program and a loose file are built in a project of their own.
             if let (0, Some(shown)) = (at, crate::project::shown_as()) {
@@ -932,9 +942,9 @@ impl Gathered {
     }
 
     /// The file of [`Program::read_one_open`].
-    pub fn one_open(entry: &Path, open: &Open) -> Result<Gathered> {
+    pub fn one_open(entry: &Path, dependencies: &[Dependency], open: &Open) -> Result<Gathered> {
         Ok(Gathered {
-            units: collect_one(entry, open)?,
+            units: collect_one(entry, dependencies, open)?,
             foreign: no_foreign(),
             tests: Vec::new(),
         })
@@ -967,7 +977,7 @@ impl Gathered {
                 collect_with(entry, dependencies, open)?,
                 foreign_beside(entry),
             ),
-            false => (collect_one(entry, open)?, no_foreign()),
+            false => (collect_one(entry, dependencies, open)?, no_foreign()),
         };
         let (units, tests) = with_tests_as_functions(units)?;
         Ok(Gathered {
@@ -1073,12 +1083,17 @@ impl Program {
     /// The entry compiled on its own - what `nikaia lower` outside a project is
     /// (see [`collect_one`]).
     pub fn read_one(entry: &Path) -> Result<Program> {
-        Self::read_one_open(entry, &Open::new())
+        Self::read_one_open(entry, &[], &Open::new())
     }
 
-    /// [`Program::read_one`] over [`Open`].
-    pub fn read_one_open(entry: &Path, open: &Open) -> Result<Program> {
-        Gathered::one_open(entry, open)?.infer(&[])
+    /// [`Program::read_one`] over [`Open`], with the official packages the
+    /// file takes in (ADR-338 D3).
+    pub fn read_one_open(
+        entry: &Path,
+        dependencies: &[Dependency],
+        open: &Open,
+    ) -> Result<Program> {
+        Gathered::one_open(entry, dependencies, open)?.infer(dependencies)
     }
 
     /// **A test program as `nikaia test` builds it**
