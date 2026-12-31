@@ -3005,9 +3005,9 @@ test "pigeonhole 8-into-7 reduced and compacted on the way is still accepted" {
 	let out = sv_sat_test_run("pigeonhole 8-into-7, reduced and compacted", eight, small, 1000000)
 	let expected = [
 		"pigeonhole 8-into-7, reduced and compacted: unsat",
-		"  work: decisions 8732, propagations 103638, conflicts 6619, learned 6657, deleted 3439, restarts 127, reductions 34, compactions 1, mode switches 3, stable restarts 18, rephases 2",
-		"  log: 10300 steps, longest hint chain 40",
-		"  sv_check: accepted (10300 steps)",
+		"  work: decisions 9265, propagations 109434, conflicts 7081, learned 7123, deleted 4272, restarts 131, reductions 36, compactions 2, mode switches 3, stable restarts 20, rephases 2",
+		"  log: 11599 steps, longest hint chain 40",
+		"  sv_check: accepted (11599 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
