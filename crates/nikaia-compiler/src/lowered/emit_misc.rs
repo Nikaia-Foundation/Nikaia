@@ -244,6 +244,7 @@ impl EmitState {
         matches!(contract.sync_claim, Sync::From(_))
     }
     pub(crate) fn lowered_pausing(&self, key: &str) -> bool { call_pauses(&self.own_contracts, key) || self.lambda_decides(key) }
+    pub(crate) fn awaits_here(&self, scope: &EmitScope) -> bool { scope.awaits_in.is_some() || self.lowered_pausing(&scope.function) }
     pub(crate) fn closes_a_pausing_cycle(&self, caller: &str, callee: &str) -> bool {
         let seen = match self.pausing_reach.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         seen.contains(nikaia_std::index::as_text(&caller))

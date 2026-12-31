@@ -464,6 +464,18 @@ impl winnow_grammar::rt::AsyncRefill for Stream {
     }
 }
 
+/// The same read for the parser runtime written in Nikaia (`walks.nika`'s
+/// `refill`, ADR-platform-layer-v1). It is here because a build without
+/// `async-io` has no [`Stream`].
+impl crate::parser_runtime::AsyncSource for Stream {
+    async fn read(
+        &mut self,
+        into: &mut crate::block::List<u8>,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        Ok(Stream::read(self, into).await?)
+    }
+}
+
 /// **Accept connections at `address` and run `handler` on each, in a task of
 /// its own** ([ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md) D8): the
 /// one place a protocol accepts, and `http` is one of its users. It is

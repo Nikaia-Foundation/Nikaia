@@ -995,7 +995,7 @@ impl EmitState {
                 let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
                 changed.extend(mutable.iter().cloned());
                 for name in changes.iter() { if owns { changed.push(world.words.intern_string(name)); } } ::core::mem::drop(changes);
-                let mut inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed, ..EmitScope::plain() };
+                let mut inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed, awaits_in: Some(if runs { scope.caller() } else { String::from("") }), ..EmitScope::plain() };
                 if named && fails_as != BOXED { inner = EmitScope { channel: fails_as, fails_with, ..inner }; }
                 let valueless = self.facts.valueless_lambdas.contains(&node_key(arg));
                 let leaves = emit_a_body_that_leaves(world, &self.facts, body);
@@ -1900,7 +1900,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_scope_body<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope, channel: &str, owner: &str, paused: bool) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let failing = EmitFlow { in_lambda: !paused, can_throw: true, ..EmitFlow::plain().at(flow.statement) };
-        let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(owner.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), changed: scope.changed.copy_owned(), tasks_channel: nikaia_std::block::Text::from(channel.to_string()), tasks_function: nikaia_std::block::Text::from(owner.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, ..EmitScope::plain() };
+        let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(owner.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), changed: scope.changed.copy_owned(), tasks_channel: nikaia_std::block::Text::from(channel.to_string()), tasks_function: nikaia_std::block::Text::from(owner.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, awaits_in: if paused { Some(scope.caller()) } else { None }, ..EmitScope::plain() };
         self.emit_core_block(world, walk, out, host, body, depth, failing, &inner, &EmitTail::Value)?;
         Ok(())
     }
@@ -1992,7 +1992,7 @@ impl EmitState {
             own = nikaia_std::block::Text::from(boxed.to_string());
             owner = String::from("");
         }
-        let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(owner.to_string()), channel: nikaia_std::block::Text::from(own.to_string()), changed: scope.changed.copy_owned(), tasks_channel: nikaia_std::block::Text::from(channel.to_string()), tasks_function: owner, fails_with: if own == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, ..EmitScope::plain() };
+        let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(owner.to_string()), channel: nikaia_std::block::Text::from(own.to_string()), changed: scope.changed.copy_owned(), tasks_channel: nikaia_std::block::Text::from(channel.to_string()), tasks_function: owner, fails_with: if own == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, awaits_in: if walk.async_pausing { Some(scope.caller()) } else { None }, ..EmitScope::plain() };
         let mut hold: String = String::from("");
         match task {
             Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); match guarded {

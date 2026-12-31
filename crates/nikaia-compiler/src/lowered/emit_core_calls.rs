@@ -877,7 +877,7 @@ impl EmitState {
         let fails = !contract.fails_with.is_empty();
         let leaves = fails && flow.breaks_to >= 0;
         if leaves { out.push("match "); }
-        let boxed = self.closes_a_pausing_cycle(&scope.function, &key);
+        let boxed = self.closes_a_pausing_cycle(&scope.caller(), &key);
         if boxed { out.push("std::boxed::Box::pin("); }
         self.emit_core_postfix_base(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&called), __nikaia_f1 = nikaia_std::block::Text::from(handed.join(", "))] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ".{}({})", __nikaia_f0, __nikaia_f1));
@@ -1454,7 +1454,8 @@ impl EmitState {
             return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = callee] 181 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", __nikaia_f0, __nikaia_f1), at: flow.refused_at() }, &"emit_core_call_unwrapped"));
         }
         let decided = pausing.is_none() && self.decided_by_its_lambda(world, func);
-        let settled = decided && (flow.in_lambda || !self.lowered_pausing(&scope.function));
+        let decided_name = if decided { unaliased_in(world.aliases, &nikaia_std::index::or(emit_callee_text(world, func), || "".into())) } else { String::from("") };
+        let settled = decided && (flow.in_lambda || !self.awaits_here(scope));
         let rust_result = self.emit_call_rust_owner_result(world, func);
         let fails_here = flow.can_throw && !flow.caught;
         let wraps_result = rust_result.is_some() && (fails_here || !call_can_fail(&self.facts.run_code_calls, world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &self.described, func));
@@ -1470,9 +1471,9 @@ impl EmitState {
         if settled { out.push("nikaia_std::rt::exec::settled("); }
         let sends = (pausing.is_some() || awaits_a_parameter) && self.emit_call_sends_a_kept_value(host, args);
         if sends { out.push("(std::boxed::Box::pin("); }
-        let boxed = pausing.is_some() && match self.facts.bound_calls.get(&node_key(func)) {
-            Some(key) => self.method_closes_a_pausing_cycle(&scope.function, &type_last_segment(key)),
-            None => self.closes_a_pausing_cycle(&scope.function, nikaia_std::index::or(pausing.as_deref(), || "")),
+        let boxed = (pausing.is_some() || decided) && match self.facts.bound_calls.get(&node_key(func)) {
+            Some(key) => self.method_closes_a_pausing_cycle(&scope.caller(), &type_last_segment(key)),
+            None => self.closes_a_pausing_cycle(&scope.caller(), nikaia_std::index::or(pausing.as_deref(), || std::convert::AsRef::<str>::as_ref(&decided_name))),
         };
         if boxed { out.push("std::boxed::Box::pin("); }
         let handle = nikaia_std::index::or(self.handle_from(world, func), || "".into());
@@ -2708,11 +2709,11 @@ impl EmitState {
         let length = is_length(&name, args) || name == "count" && args.is_empty() && self.facts.counted.contains(&on_node);
         let decided_key = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
         let decided = !self.method_pauses(on_node) && self.lambda_decides(decided_key);
-        let settled = decided && (flow.in_lambda || !self.lowered_pausing(&scope.function));
+        let settled = decided && (flow.in_lambda || !self.awaits_here(scope));
         if settled { out.push("nikaia_std::rt::exec::settled("); }
         let sends = self.method_pauses(on_node) && self.emit_call_sends_a_kept_value(host, args);
         if sends { out.push("(std::boxed::Box::pin("); }
-        let boxed = (self.method_pauses(on_node) || decided) && self.method_closes_a_pausing_cycle(&scope.function, &name);
+        let boxed = (self.method_pauses(on_node) || decided) && self.method_closes_a_pausing_cycle(&scope.caller(), &name);
         if boxed { out.push("std::boxed::Box::pin("); }
         if name == "par_iter" && args.is_empty() && emit_candidates(&self.own_contracts, world.own_methods, "par_iter").is_empty() {
             let piece = emit_call_option_named(world, config, "piece");
@@ -4785,8 +4786,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple347971| {
-        let (i, word) = __nikaia_tuple347971;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple348098| {
+        let (i, word) = __nikaia_tuple348098;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }] 3 + nikaia_std::block::room(__nikaia_f0), "({},)", __nikaia_f0); }

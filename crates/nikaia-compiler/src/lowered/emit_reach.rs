@@ -5,7 +5,11 @@ pub(crate) fn reach_pausing_keys(contracts: &Ledger) -> collections::BTreeSet<St
     let mut pausing: collections::BTreeSet<String> = collections::BTreeSet::new();
     for key in contracts.functions.keys() {
         let contract = match contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if !contract.sync_claim.is_sync() { pausing.insert(nikaia_std::block::Text::from(key.to_string())); }
+        let is_future = match &contract.sync_claim {
+            Sync::From(_) => true,
+            claim => !claim.is_sync(),
+        };
+        if is_future { pausing.insert(nikaia_std::block::Text::from(key.to_string())); }
     }
     pausing
 }

@@ -724,6 +724,7 @@ impl EmitState {
 			changed: changed,
 			tasks_channel: scope.tasks_channel.clone(),
 			tasks_function: scope.tasks_function.clone(),
+			awaits_in: if pauses { scope.caller() } else { null },
 		}
 		// **`and_modify` handing a number** (#684): the value is copied out of
 		// the slot, the body runs as a closure of its own (a `return` leaves
@@ -962,7 +963,10 @@ impl EmitState {
 			can_throw: fails,
 			statement: flow.statement,
 		}
-		let inside_scope = self.emit_flow_inside_scope(changed, scope.origin.clone())
+		// The future a call of it makes is boxed, so no cycle runs through it.
+		let inside_scope = self.emit_flow_inside_scope(changed, scope.origin.clone()) with {
+			awaits_in: if pauses { "" } else { null },
+		}
 		// **Each call takes a handle of its own of each hull**: the closure is
 		// called again (a supervisor's child, every connection of `net::serve`),
 		// and the future each call makes owns what it uses, so the closure's own
@@ -2400,6 +2404,7 @@ impl EmitState {
 			let bound_scope = EmitScope::plain() with {
 				origin: scope.origin.clone(),
 				channel: boxed.clone(),
+				awaits_in: if fell == "sync" { null } else { scope.caller() },
 			}
 			let mut block = EmitOut::empty()
 			self.emit_expr(world, walk, block, host, guarded_expr, depth, bound_flow, bound_scope)
@@ -3641,6 +3646,7 @@ impl EmitState {
 				channel: channel.clone(),
 				changed: scope.changed.clone(),
 				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
+				awaits_in: scope.caller(),
 			}
 			if fallback_inside {
 				walk.async_bound = "__nikaia_deadline"
@@ -3745,7 +3751,10 @@ impl EmitState {
 			}
 		} else {
 			let inside = EmitFlow::plain() with { statement: flow.statement }
-			let inside_scope = EmitScope::plain() with { changed: scope.changed.clone() }
+			let inside_scope = EmitScope::plain() with {
+				changed: scope.changed.clone(),
+				awaits_in: scope.caller(),
+			}
 			if fallback_inside {
 				walk.async_bound = "__nikaia_deadline"
 			}

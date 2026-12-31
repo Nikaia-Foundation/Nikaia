@@ -2480,7 +2480,8 @@ impl EmitState {
 		}
 		let outer = walk.in_a_kept_call
 		walk.in_a_kept_call = true
-		self.emit_expr(world, walk, out, host, kept.call, depth, inside, EmitScope::plain())
+		let around = EmitScope::plain() with { awaits_in: if pauses { "" } else { null } }
+		self.emit_expr(world, walk, out, host, kept.call, depth, inside, around)
 		walk.in_a_kept_call = outer
 		if fails {
 			out.push(") }")

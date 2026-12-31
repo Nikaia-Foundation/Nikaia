@@ -57,12 +57,6 @@ pub trait AsyncSource {
     fn read(&mut self, into: &mut Vec<u8>) -> impl std::future::Future<Output = Result<i64, std::boxed::Box<dyn std::error::Error>>>;
 }
 
-impl AsyncSource for net::Stream {
-    async fn read(&mut self, into: &mut Vec<u8>) -> Result<i64, std::boxed::Box<dyn std::error::Error>> {
-        Ok((match std::boxed::Box::pin(self.read(into)).await { __nikaia_result => __nikaia_result? }))
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Probe<R> {
     pub(crate) reader: R,
@@ -1262,13 +1256,11 @@ impl<C> nikaia_std::block::DeepSize for TextStep<C> {
     }
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn rerun_text<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer>(core: &mut Core<C, S, R, B, TextStep<C>>, again: &TextStep<C>, start: i64, pass: &Pass, n: i64) -> Went<bool> {
-    nikaia_std::rt::exec::settled(core.attempt_text(start, &pass, n, async |input, pass, n, _shelf| { let __nikaia_done = {
-        (again.run)(input, pass, n).await?;
+pub(crate) async fn rerun_text<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer>(core: &mut Core<C, S, R, B, TextStep<C>>, again: &TextStep<C>, start: i64, pass: &Pass, n: i64) -> Went<bool> {
+    core.attempt_text(start, &pass, n, async |input, pass, n, _shelf| { let __nikaia_done = {
+        (match (again.run)(input, pass, n).await { __nikaia_result => __nikaia_result? });
         true
-    }; Ok(__nikaia_done) }))
+    }; Ok(__nikaia_done) }).await
 }
 
 #[derive(Debug, Clone)]
@@ -1296,7 +1288,7 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> TextStream<C, S, R, B> {
     // this was written - see `contracts::sync`.
     pub fn context<T>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<S>) -> T) -> T { self.core.with_cx(body) }
     pub async fn chunk<T>(&mut self, rules: &[String], step: &mut impl ::core::ops::AsyncFnMut(&mut ParseInputOf<'_, C>, &Pass) -> Result<T, std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> TextStep<C>) -> Result<T, nikaia_std::error::Thrown<ParseError>> {
-        Ok(match self.core.run(&rules, &mut async |core, start, pass, n| { nikaia_std::rt::exec::settled((*core).attempt_text(start, pass, n, async |input, pass, _n, _shelf| { let __nikaia_done = { (match step(input, pass).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) })) }, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_text(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4), again, false).await {
+        Ok(match self.core.run(&rules, &mut async |core, start, pass, n| { (*core).attempt_text(start, pass, n, async |input, pass, _n, _shelf| { let __nikaia_done = { (match step(input, pass).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await }, &mut rerun_text, again, false).await {
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1305,7 +1297,7 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> TextStream<C, S, R, B> {
         })
     }
     pub async fn chunk_each<T>(&mut self, rules: &[String], step: &mut impl ::core::ops::AsyncFnMut(&mut ParseInputOf<'_, C>, &Pass, &B::Shelf, &mut Probe<R>) -> Result<T, std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> TextStep<C>) -> Result<Option<T>, nikaia_std::error::Thrown<ParseError>> {
-        Ok(Some(match self.core.run(&rules, &mut async |core, start, pass, _n| { nikaia_std::rt::exec::settled((*core).attempt_text_each(start, pass, &mut *step)) }, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_text(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4), again, true).await {
+        Ok(Some(match self.core.run(&rules, &mut async |core, start, pass, _n| { (*core).attempt_text_each(start, pass, &mut *step).await }, &mut rerun_text, again, true).await {
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1315,15 +1307,15 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> TextStream<C, S, R, B> {
         }))
     }
     pub async fn items(&mut self, rules: &[String], item: &mut impl ::core::ops::AsyncFnMut(&mut ParseInputOf<'_, C>, &Pass, i64) -> Result<bool, std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> TextStep<C>) -> Result<i64, nikaia_std::error::Thrown<ParseError>> {
-        Ok(self.items_each(&rules, &mut async |input, pass, n, _shelf| { let __nikaia_done = { (match item(input, pass, n).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }, again).await?)
+        Ok(std::boxed::Box::pin(self.items_each(&rules, &mut async |input, pass, n, _shelf| { let __nikaia_done = { (match item(input, pass, n).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }, again)).await?)
     }
     pub async fn items_each(&mut self, rules: &[String], item: &mut impl ::core::ops::AsyncFnMut(&mut ParseInputOf<'_, C>, &Pass, i64, &B::Shelf) -> Result<bool, std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> TextStep<C>) -> Result<i64, nikaia_std::error::Thrown<ParseError>> {
-        Ok(match self.core.items(&rules, &mut async |core, act, pass, n| {
+        Ok(match std::boxed::Box::pin(self.core.items(&rules, &mut async |core, act, pass, n| {
             match act {
-                Act::Scan(walk) => Did::Scanned(nikaia_std::rt::exec::settled((*core).scan_text(walk, pass, n, &mut *item))),
-                Act::Step(start) => { let start = *start; Did::Went(nikaia_std::rt::exec::settled((*core).attempt_text(start, pass, n, &mut *item))) },
+                Act::Scan(walk) => Did::Scanned((*core).scan_text(walk, pass, n, &mut *item).await),
+                Act::Step(start) => { let start = *start; Did::Went((*core).attempt_text(start, pass, n, &mut *item).await) },
             }
-        }, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_text(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4), again).await {
+        }, &mut rerun_text, again)).await {
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1338,21 +1330,17 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> TextStream<C, S, R, B> {
         (match self.core.refill_from(source).await { __nikaia_result => __nikaia_result? });
         Ok(())
     }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn short(&mut self) -> ParseError { nikaia_std::rt::exec::settled(self.core.short(&mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_text(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4))) }
+    pub async fn short(&mut self) -> ParseError { std::boxed::Box::pin(self.core.short(&mut rerun_text)).await }
     pub async fn finish(&mut self, step: &mut impl ::core::ops::AsyncFnMut(&mut ParseInputOf<'_, C>, &Pass) -> Result<(), std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> TextStep<C>) -> Result<(), nikaia_std::error::Thrown<ParseError>> {
         self.chunk(&vec![], &mut async |input, pass| { let __nikaia_done = {
             (match step(input, pass).await { __nikaia_result => __nikaia_result? });
             true
         }; Ok(__nikaia_done) }, again).await?;
-        self.end_of_input()?;
+        self.end_of_input().await?;
         Ok(())
     }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn end_of_input(&mut self) -> Result<(), nikaia_std::error::Thrown<ParseError>> {
-        match nikaia_std::rt::exec::settled(self.core.end_of_input(&mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_text(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4))) {
+    pub async fn end_of_input(&mut self) -> Result<(), nikaia_std::error::Thrown<ParseError>> {
+        match std::boxed::Box::pin(self.core.end_of_input(&mut rerun_text)).await {
             Ok(_) => {},
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1364,9 +1352,7 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> TextStream<C, S, R, B> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn cut_depth(&self) -> i64 { self.core.cut_depth() }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn cut_end(&mut self, depth: i64) { nikaia_std::rt::exec::settled(self.core.cut_end(depth, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_text(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4))); }
+    pub async fn cut_end(&mut self, depth: i64) { std::boxed::Box::pin(self.core.cut_end(depth, &mut rerun_text)).await; }
 }
 
 #[derive(Debug, Clone)]
@@ -1380,13 +1366,11 @@ impl<C> nikaia_std::block::DeepSize for ByteStep<C> {
     }
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn rerun_bytes<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer>(core: &mut Core<C, S, R, B, ByteStep<C>>, again: &ByteStep<C>, start: i64, pass: &Pass, n: i64) -> Went<bool> {
-    nikaia_std::rt::exec::settled(core.attempt_bytes(start, &pass, n, async |input, pass, n, _shelf| { let __nikaia_done = {
-        (again.run)(input, pass, n).await?;
+pub(crate) async fn rerun_bytes<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer>(core: &mut Core<C, S, R, B, ByteStep<C>>, again: &ByteStep<C>, start: i64, pass: &Pass, n: i64) -> Went<bool> {
+    core.attempt_bytes(start, &pass, n, async |input, pass, n, _shelf| { let __nikaia_done = {
+        (match (again.run)(input, pass, n).await { __nikaia_result => __nikaia_result? });
         true
-    }; Ok(__nikaia_done) }))
+    }; Ok(__nikaia_done) }).await
 }
 
 #[derive(Debug, Clone)]
@@ -1414,7 +1398,7 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> ByteStream<C, S, R, B> {
     // this was written - see `contracts::sync`.
     pub fn context<T>(&mut self, body: impl ::core::ops::FnOnce(&mut ParseContext<S>) -> T) -> T { self.core.with_cx(body) }
     pub async fn chunk<T>(&mut self, rules: &[String], step: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>, &Pass) -> Result<T, std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> ByteStep<C>) -> Result<T, nikaia_std::error::Thrown<ParseError>> {
-        Ok(match self.core.run(&rules, &mut async |core, start, pass, n| { nikaia_std::rt::exec::settled((*core).attempt_bytes(start, pass, n, async |input, pass, _n, _shelf| { let __nikaia_done = { (match step(input, pass).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) })) }, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_bytes(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4), again, false).await {
+        Ok(match self.core.run(&rules, &mut async |core, start, pass, n| { (*core).attempt_bytes(start, pass, n, async |input, pass, _n, _shelf| { let __nikaia_done = { (match step(input, pass).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await }, &mut rerun_bytes, again, false).await {
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1423,7 +1407,7 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> ByteStream<C, S, R, B> {
         })
     }
     pub async fn chunk_each<T>(&mut self, rules: &[String], step: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>, &Pass, &B::Shelf, &mut Probe<R>) -> Result<T, std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> ByteStep<C>) -> Result<Option<T>, nikaia_std::error::Thrown<ParseError>> {
-        Ok(Some(match self.core.run(&rules, &mut async |core, start, pass, _n| { nikaia_std::rt::exec::settled((*core).attempt_bytes_each(start, pass, &mut *step)) }, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_bytes(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4), again, true).await {
+        Ok(Some(match self.core.run(&rules, &mut async |core, start, pass, _n| { (*core).attempt_bytes_each(start, pass, &mut *step).await }, &mut rerun_bytes, again, true).await {
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1433,15 +1417,15 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> ByteStream<C, S, R, B> {
         }))
     }
     pub async fn items(&mut self, rules: &[String], item: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>, &Pass, i64) -> Result<bool, std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> ByteStep<C>) -> Result<i64, nikaia_std::error::Thrown<ParseError>> {
-        Ok(self.items_each(&rules, &mut async |input, pass, n, _shelf| { let __nikaia_done = { (match item(input, pass, n).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }, again).await?)
+        Ok(std::boxed::Box::pin(self.items_each(&rules, &mut async |input, pass, n, _shelf| { let __nikaia_done = { (match item(input, pass, n).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }, again)).await?)
     }
     pub async fn items_each(&mut self, rules: &[String], item: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>, &Pass, i64, &B::Shelf) -> Result<bool, std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> ByteStep<C>) -> Result<i64, nikaia_std::error::Thrown<ParseError>> {
-        Ok(match self.core.items(&rules, &mut async |core, act, pass, n| {
+        Ok(match std::boxed::Box::pin(self.core.items(&rules, &mut async |core, act, pass, n| {
             match act {
-                Act::Scan(walk) => Did::Scanned(nikaia_std::rt::exec::settled((*core).scan_bytes(walk, pass, n, &mut *item))),
-                Act::Step(start) => { let start = *start; Did::Went(nikaia_std::rt::exec::settled((*core).attempt_bytes(start, pass, n, &mut *item))) },
+                Act::Scan(walk) => Did::Scanned((*core).scan_bytes(walk, pass, n, &mut *item).await),
+                Act::Step(start) => { let start = *start; Did::Went((*core).attempt_bytes(start, pass, n, &mut *item).await) },
             }
-        }, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_bytes(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4), again).await {
+        }, &mut rerun_bytes, again)).await {
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1456,21 +1440,17 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> ByteStream<C, S, R, B> {
         (match self.core.refill_from(source).await { __nikaia_result => __nikaia_result? });
         Ok(())
     }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn short(&mut self) -> ParseError { nikaia_std::rt::exec::settled(self.core.short(&mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_bytes(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4))) }
+    pub async fn short(&mut self) -> ParseError { std::boxed::Box::pin(self.core.short(&mut rerun_bytes)).await }
     pub async fn finish(&mut self, step: &mut impl ::core::ops::AsyncFnMut(&mut ParseBytesOf<'_, C>, &Pass) -> Result<(), std::boxed::Box<dyn std::error::Error>>, again: impl ::core::ops::AsyncFnOnce() -> ByteStep<C>) -> Result<(), nikaia_std::error::Thrown<ParseError>> {
         self.chunk(&vec![], &mut async |input, pass| { let __nikaia_done = {
             (match step(input, pass).await { __nikaia_result => __nikaia_result? });
             true
         }; Ok(__nikaia_done) }, again).await?;
-        self.end_of_input()?;
+        self.end_of_input().await?;
         Ok(())
     }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn end_of_input(&mut self) -> Result<(), nikaia_std::error::Thrown<ParseError>> {
-        match nikaia_std::rt::exec::settled(self.core.end_of_input(&mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_bytes(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4))) {
+    pub async fn end_of_input(&mut self) -> Result<(), nikaia_std::error::Thrown<ParseError>> {
+        match std::boxed::Box::pin(self.core.end_of_input(&mut rerun_bytes)).await {
             Ok(_) => {},
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1482,9 +1462,7 @@ impl<C: Ctx<State = S>, S: Clone, R: Source, B: Buffer> ByteStream<C, S, R, B> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn cut_depth(&self) -> i64 { self.core.cut_depth() }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn cut_end(&mut self, depth: i64) { nikaia_std::rt::exec::settled(self.core.cut_end(depth, &mut async |__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4| rerun_bytes(__nikaia_a0, __nikaia_a1, __nikaia_a2, __nikaia_a3, __nikaia_a4))); }
+    pub async fn cut_end(&mut self, depth: i64) { std::boxed::Box::pin(self.core.cut_end(depth, &mut rerun_bytes)).await; }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1695,10 +1673,10 @@ pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::err
     for (source, want) in bytes.iter() {
         let source = *source;let want = *want;
         let wrong = differing(want, &runs(&modes, 100), &mut async |run| { bytes_list(&source.as_bytes(), i64::MAX, run).await }).await;
-        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(nikaia_std::text::escape_control(&format!("{}", wrong)))), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
     }
     let wrong = differing("2 items, 2 in the state", &runs(&modes, 100), &mut async |run| { text_list(&"aéaé;".as_bytes(), i64::MAX, run).await }).await;
-    if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(nikaia_std::text::escape_control(&format!("{}", wrong)))), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+    if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
     Ok(())
 }
 
@@ -1707,10 +1685,10 @@ pub(crate) async fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::err
     for (source, want) in cases.iter() {
         let source = *source;let want = *want;
         let wrong = differing(want, &runs(&diagnosing_modes(), 100), &mut async |run| { bytes_list(&source.as_bytes(), i64::MAX, run).await }).await;
-        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(nikaia_std::text::escape_control(&format!("{}", wrong)))), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
         let quiet: String = String::from("0 at - [] also [] parse failed; diagnostics are off found - in []");
         let off = differing(&quiet, &runs(&vec![Diagnose::Off], 100), &mut async |run| { bytes_list(&source.as_bytes(), i64::MAX, run).await }).await;
-        if !(off == "") { nikaia_std::abort::assertion_failed("assert(off == \"\"; message: off)", Some(&(nikaia_std::text::escape_control(&format!("{}", off)))), &[("off", (&&nikaia_std::abort::Operand(&(off))).shown()), ]) };
+        if !(off == "") { nikaia_std::abort::assertion_failed("assert(off == \"\"; message: off)", Some(&(off)), &[("off", (&&nikaia_std::abort::Operand(&(off))).shown()), ]) };
     }
     Ok(())
 }
@@ -1720,7 +1698,7 @@ pub(crate) async fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::err
     for (source, want) in cases.iter() {
         let want = *want;
         let wrong = differing(want, &runs(&diagnosing_modes(), 100), &mut async |run| { text_list(source, i64::MAX, run).await }).await;
-        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(nikaia_std::text::escape_control(&format!("{}", wrong)))), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
     }
     Ok(())
 }
@@ -1736,7 +1714,7 @@ pub(crate) async fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::err
         if run.stateless { continue; }
         let want = failed_where(&run);
         let got = bytes_list(&"ababab;".as_bytes(), 3, &run).await;
-        match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want] 43 + nikaia_std::block::room(__nikaia_f0), "{} [] also [] read failed: gone found - in []", __nikaia_f0)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"{want} [] also [] read failed: gone found - in []\"; message: got)", Some(&(nikaia_std::text::escape_control(&format!("{}", got)))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"{want} [] also [] read failed: gone found - in []\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+        match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want] 43 + nikaia_std::block::room(__nikaia_f0), "{} [] also [] read failed: gone found - in []", __nikaia_f0)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"{want} [] also [] read failed: gone found - in []\"; message: got)", Some(&(got)), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"{want} [] also [] read failed: gone found - in []\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     }
     for run in runs(&diagnosing_modes(), 0) {
         if run.stateless { continue; }
@@ -1746,7 +1724,7 @@ pub(crate) async fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::err
         let found = if far { "ab" } else { "abababab" };
         let message = "the parse looked more than 0 bytes ahead of where this step began; the input read so far does not decide it (raise `Reading::max_frame`)";
         let got = bytes_list(&"abababab;".as_bytes(), i64::MAX, &run).await;
-        match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place, __nikaia_f1 = message, __nikaia_f2 = found] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} [] also [] {} found {} in []", __nikaia_f0, __nikaia_f1, __nikaia_f2)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"{place} [] also [] {message} found {found} in []\"; message: got)", Some(&(nikaia_std::text::escape_control(&format!("{}", got)))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"{place} [] also [] {message} found {found} in []\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+        match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place, __nikaia_f1 = message, __nikaia_f2 = found] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} [] also [] {} found {} in []", __nikaia_f0, __nikaia_f1, __nikaia_f2)), ) { (__nikaia_right, ) => if !(got == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(got == f\"{place} [] also [] {message} found {found} in []\"; message: got)", Some(&(got)), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("f\"{place} [] also [] {message} found {found} in []\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     }
     Ok(())
 }
@@ -1756,7 +1734,7 @@ pub(crate) async fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::err
     for (source, want) in cases.iter() {
         let source = *source;let want = *want;
         let wrong = differing(want, &runs(&vec![Diagnose::Eager], 100), &mut async |run| { whole_list(&source.as_bytes(), run).await }).await;
-        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(nikaia_std::text::escape_control(&format!("{}", wrong)))), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
     }
     Ok(())
 }
@@ -1765,11 +1743,11 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let good = whole_text(&"aé".as_bytes())?;
     if !(good == "aé") { nikaia_std::abort::assertion_failed("assert(good == \"aé\")", None, &[("good", (&&nikaia_std::abort::Operand(&(good))).shown()), ]) };
     let bad = Bytes(vec![97, 195, 120]);
-    let _got = match '__nikaia_caught_3964: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(match whole_text(&bad) { Ok(value) => value, Err(error) => break '__nikaia_caught_3964 Err(error.into()) }.start()) } {
+    let _got = match '__nikaia_caught_3961: { Ok::<_, std::boxed::Box<dyn std::error::Error>>(match whole_text(&bad) { Ok(value) => value, Err(error) => break '__nikaia_caught_3961 Err(error.into()) }.start()) } {
         Ok(value) => value,
         Err(error) => {
             let (error, __nikaia_site) = nikaia_std::error::reopened::<ParseError>(error.into()).split();
-            match (&(error_shown(&error)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "1 at - [] also [] - found - in [] utf8 195") { nikaia_std::abort::assertion_failed("assert(error_shown(error) == \"1 at - [] also [] - found - in [] utf8 195\"; message: error_shown(error))", Some(&(nikaia_std::text::escape_control(&format!("{}", error_shown(&error))))), &[("error_shown(error)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+            match (&(error_shown(&error)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "1 at - [] also [] - found - in [] utf8 195") { nikaia_std::abort::assertion_failed("assert(error_shown(error) == \"1 at - [] also [] - found - in [] utf8 195\"; message: error_shown(error))", Some(&(error_shown(&error))), &[("error_shown(error)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
             return Ok(());
         },
     };
@@ -1814,12 +1792,12 @@ pub(crate) async fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::err
     for (source, want) in cases.iter() {
         let source = *source;let want = *want;
         let wrong = differing(want, &runs(&modes, 100), &mut async |run| { each_list(&source.as_bytes(), run).await }).await;
-        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(nikaia_std::text::escape_control(&format!("{}", wrong)))), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
     }
     let ends = differing("head, 0 items", &runs(&diagnosing_modes(), 100), &mut async |run| { each_list(&"ab".as_bytes(), run).await }).await;
-    if !(ends == "") { nikaia_std::abort::assertion_failed("assert(ends == \"\"; message: ends)", Some(&(nikaia_std::text::escape_control(&format!("{}", ends)))), &[("ends", (&&nikaia_std::abort::Operand(&(ends))).shown()), ]) };
+    if !(ends == "") { nikaia_std::abort::assertion_failed("assert(ends == \"\"; message: ends)", Some(&(ends)), &[("ends", (&&nikaia_std::abort::Operand(&(ends))).shown()), ]) };
     let none = differing(" then 0 at 1:1 [ab] also [] - found ax in [head]", &runs(&diagnosing_modes(), 100), &mut async |run| { each_list(&"ax".as_bytes(), run).await }).await;
-    if !(none == "") { nikaia_std::abort::assertion_failed("assert(none == \"\"; message: none)", Some(&(nikaia_std::text::escape_control(&format!("{}", none)))), &[("none", (&&nikaia_std::abort::Operand(&(none))).shown()), ]) };
+    if !(none == "") { nikaia_std::abort::assertion_failed("assert(none == \"\"; message: none)", Some(&(none)), &[("none", (&&nikaia_std::abort::Operand(&(none))).shown()), ]) };
     Ok(())
 }
 
@@ -1891,7 +1869,7 @@ pub(crate) async fn waited_list(source: &[u8], fails: i64, run: &Run) -> String 
     done = false;
     while !done {
         done = true;
-        match s.end_of_input() {
+        match s.end_of_input().await {
             Ok(_) => {},
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
@@ -1920,11 +1898,11 @@ pub(crate) async fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::err
     for (source, want) in cases.iter() {
         let source = *source;let want = *want;
         let wrong = differing(want, &runs(&diagnosing_modes(), 100), &mut async |run| { waited_list(&source.as_bytes(), i64::MAX, run).await }).await;
-        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(nikaia_std::text::escape_control(&format!("{}", wrong)))), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
     }
     let whole = Run { mode: Diagnose::Replay, most: 64, block: 8, max_frame: 100, places: false, stateless: false };
     let got = waited_list(&"ababab;".as_bytes(), 0, &whole).await;
-    if !(got == "0 at - [] also [] read failed: gone found - in []") { nikaia_std::abort::assertion_failed("assert(got == \"0 at - [] also [] read failed: gone found - in []\"; message: got)", Some(&(nikaia_std::text::escape_control(&format!("{}", got)))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
+    if !(got == "0 at - [] also [] read failed: gone found - in []") { nikaia_std::abort::assertion_failed("assert(got == \"0 at - [] also [] read failed: gone found - in []\"; message: got)", Some(&(got)), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ]) };
     Ok(())
 }
 
@@ -1958,7 +1936,7 @@ pub(crate) async fn cut_list(source: &[u8], ended: bool, run: &Run) -> String {
     };
     if s.cut_depth() <= depth { return String::from("no cut is open"); }
     if ended {
-        s.cut_end(depth);
+        s.cut_end(depth).await;
         if s.cut_depth() != depth { return String::from("the cut is still open"); }
     }
     match s.finish(&mut async |input, _pass| { let __nikaia_done = { (match word_step(input, &";".as_bytes()) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }, async || { ByteStep { run: nikaia_std::func::Kept(std::sync::Arc::new(move |input, _pass, _n| std::boxed::Box::pin(async move {  let __nikaia_done = { (match word_step(input, &";".as_bytes()) { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }) as nikaia_std::func::SendBoxedIn<'_, _>)) } }).await {
@@ -1976,7 +1954,52 @@ pub(crate) async fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::err
     for (source, ended, want) in cases.iter() {
         let ended = *ended;let source = *source;let want = *want;
         let wrong = differing(want, &runs(&diagnosing_modes(), 100), &mut async |run| { cut_list(&source.as_bytes(), ended, run).await }).await;
-        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(nikaia_std::text::escape_control(&format!("{}", wrong)))), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
+    }
+    Ok(())
+}
+
+pub(crate) async fn slow_item(input: &mut ParseBytesOf<'_, ParseContext<i64>>, pass: &Pass) -> Result<bool, nikaia_std::error::Thrown<Fail>> {
+    time::sleep(1i32.millis()).await;
+    Ok(list_item(input, &pass, &"ab".as_bytes())?)
+}
+
+pub(crate) async fn slow_list(source: &[u8], run: &Run) -> String {
+    let (reader, context, reading, shape) = list_of(&source, i64::MAX, &run);
+    let mut s: ByteStream<ParseContext<i64>, i64, Given, Buf<NoDrops>> = ByteStream::new(reader, context, &reading, &shape);
+    let n = match s.items(&vec![String::from("list")], &mut async |input, pass, _n| { let __nikaia_done = { (match slow_item(input, pass).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }, async || { ByteStep { run: nikaia_std::func::Kept(std::sync::Arc::new(move |input, pass, _n| std::boxed::Box::pin(async move {  let __nikaia_done = { (match slow_item(input, pass).await { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) }) as nikaia_std::func::SendBoxedIn<'_, _>)) } }).await {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            return error_shown(&error);
+        },
+    };
+    let end = match s.chunk_each(&vec![String::from("end")], &mut async |input, _pass, _shelf, _probe| { let __nikaia_done = {
+        time::sleep(1i32.millis()).await;
+        (match word_step(input, &";".as_bytes()) { __nikaia_result => __nikaia_result? })
+    }; Ok(__nikaia_done) }, async || {
+        ByteStep { run: nikaia_std::func::Kept(std::sync::Arc::new(move |input, _pass, _n| std::boxed::Box::pin(async move {  let __nikaia_done = {
+            time::sleep(1i32.millis()).await;
+            (match word_step(input, &";".as_bytes()) { __nikaia_result => __nikaia_result? });
+        }; Ok(__nikaia_done) }) as nikaia_std::func::SendBoxedIn<'_, _>)) }
+    }).await {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            return error_shown(&error);
+        },
+    };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = nikaia_std::index::or(end, || false)] 37, "{} items, end {}", __nikaia_f0, __nikaia_f1)
+}
+
+pub(crate) async fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut few: Vec<Run> = vec![];
+    for mode in diagnosing_modes() { few.push(Run { mode, most: 3, block: 8, max_frame: 100, places: false, stateless: false }); }
+    let cases = nikaia_std::block::List::from_array_in([("ababab;", "3 items, end true"), ("abab?;", "4 at 1:5 [;] also [ab] - found ? in [item 3 list]")], nikaia_std::block::place::Block);
+    for (source, want) in cases.iter() {
+        let source = *source;let want = *want;
+        let wrong = differing(want, &few.copy_owned(), &mut async |run| { slow_list(&source.as_bytes(), run).await }).await;
+        if !(wrong == "") { nikaia_std::abort::assertion_failed("assert(wrong == \"\"; message: wrong)", Some(&(wrong)), &[("wrong", (&&nikaia_std::abort::Operand(&(wrong))).shown()), ]) };
     }
     Ok(())
 }
@@ -2001,6 +2024,7 @@ pub(crate) fn walks_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std:
         ("walks::what_a_step_emits_is_handed_on_once_however_the_reads_cut_it", __nikaia_test_6_to_its_end),
         ("walks::a_stream_whose_reads_the_caller_waits_for_parses_the_same", __nikaia_test_7_to_its_end),
         ("walks::a_cut_holds_over_the_steps_behind_it_until_it_ends", __nikaia_test_8_to_its_end),
+        ("walks::a_step_that_waits_is_waited_for", __nikaia_test_9_to_its_end),
     ]
 }
 
@@ -2041,5 +2065,10 @@ pub(crate) fn __nikaia_test_7_to_its_end() -> Result<(), std::boxed::Box<dyn std
 
 pub(crate) fn __nikaia_test_8_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     nikaia_std::rt::exec::block_on(__nikaia_test_8())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_9_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_9())?;
     Ok(())
 }

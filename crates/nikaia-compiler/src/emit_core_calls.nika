@@ -1409,7 +1409,7 @@ impl EmitState {
 		if leaves {
 			out.push("match ")
 		}
-		let boxed = self.closes_a_pausing_cycle(scope.function, key)
+		let boxed = self.closes_a_pausing_cycle(scope.caller(), key)
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -2593,7 +2593,12 @@ impl EmitState {
 		// then proved the lambda handed to it does not pause, so neither does the
 		// call.
 		let decided = pausing == null && self.decided_by_its_lambda(world, func)
-		let settled = decided && (flow.in_lambda || !self.lowered_pausing(scope.function))
+		let decided_name = if decided {
+			unaliased_in(world.aliases, emit_callee_text(world, func) ?? "")
+		} else {
+			""
+		}
+		let settled = decided && (flow.in_lambda || !self.awaits_here(scope))
 		// **A `Vec` or `String` a described Rust crate hands back is wrapped
 		// as it is** (ADR-327 D8, #1541): the list or text the program goes on
 		// with holds Rust's memory, outside the block, with no copy. Around
@@ -2629,11 +2634,12 @@ impl EmitState {
 		if sends {
 			out.push("(std::boxed::Box::pin(")
 		}
-		let boxed = pausing != null && match self.facts.bound_calls.get(node_key(func)) {
-			// Which type's function it is, nothing says here (#5871).
-			key => self.method_closes_a_pausing_cycle(scope.function, type_last_segment(key)),
-			null => self.closes_a_pausing_cycle(scope.function, pausing ?? ""),
-		}
+		let boxed = (pausing != null || decided)
+			&& match self.facts.bound_calls.get(node_key(func)) {
+				// Which type's function it is, nothing says here (#5871).
+				key => self.method_closes_a_pausing_cycle(scope.caller(), type_last_segment(key)),
+				null => self.closes_a_pausing_cycle(scope.caller(), pausing ?? decided_name),
+			}
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -5299,7 +5305,7 @@ impl EmitState {
 		// settles it, and one that pauses awaits it.
 		let decided_key = self.facts.method_callees[on_node] ?? ""
 		let decided = !self.method_pauses(on_node) && self.lambda_decides(decided_key)
-		let settled = decided && (flow.in_lambda || !self.lowered_pausing(scope.function))
+		let settled = decided && (flow.in_lambda || !self.awaits_here(scope))
 		if settled {
 			out.push("nikaia_std::rt::exec::settled(")
 		}
@@ -5310,7 +5316,7 @@ impl EmitState {
 		// The reach goes by the name, so the call itself says whether it pauses:
 		// one that does not has no future to box (#5900).
 		let boxed = (self.method_pauses(on_node) || decided)
-			&& self.method_closes_a_pausing_cycle(scope.function, name)
+			&& self.method_closes_a_pausing_cycle(scope.caller(), name)
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}

@@ -40,8 +40,6 @@ use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::mem;
 #[allow(unused_imports)]
-use nikaia_std::net;
-#[allow(unused_imports)]
 use nikaia_std::par;
 #[allow(unused_imports)]
 use nikaia_std::raw;
@@ -51,6 +49,8 @@ use nikaia_std::simd;
 use nikaia_std::task;
 #[allow(unused_imports)]
 use nikaia_std::text;
+#[allow(unused_imports)]
+use nikaia_std::time;
 
 #[allow(unsafe_code)]
 mod ascii_lowered {
@@ -380,4 +380,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "fc386a7d9029e800adf942a2eb8fdb2979c817022654d2c12b52e0bc0733f997";
+pub const LOWERED_DIGEST: &str = "5e76bf5ffbe618689ebea29d0bb95d60e89e11408e15a830e504b4300e28c455";

@@ -1,4 +1,4 @@
-use std::net
+use std::time
 /// **What the generated parser says about its grammar and the state it keeps.**
 pub struct Shape {
 	/// How far a rule may look past its own end.
@@ -42,16 +42,12 @@ impl Source for Deferred {
 	}
 }
 
-/// **What a stream over `Deferred` is filled from**: its read may wait.
+/// **What a stream over `Deferred` is filled from**: its read may wait. A
+/// socket's is beside the socket (`net::Stream`, a build without sockets has
+/// none).
 pub trait AsyncSource {
 	/// Reads into `into`, as much as is there, and says how much; 0 is the end.
 	fn read(mut self, mut into: Vec[u8]) -> i64 throws
-}
-
-impl AsyncSource for net::Stream {
-	fn read(mut self, mut into: Vec[u8]) -> i64 throws {
-		return self.read(into)
-	}
 }
 
 /// **The reader, and what a step of an `_each` parse finds out with it**:
@@ -1624,7 +1620,7 @@ fn rerun_text[C: Ctx[State = S], S: Clone, R: Source, B: Buffer](
 	start: i64,
 	pass: Pass,
 	n: i64,
-) -> Went[bool] sync {
+) -> Went[bool] {
 	return core.attempt_text(start, pass, n, fn(mut input, pass, n, _shelf) {
 		again.run(input, pass, n)
 		true
@@ -1762,7 +1758,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] TextStream[C, S, R, B] {
 	}
 
 	/// The error where a loop took too few items.
-	pub fn short(mut self) -> ParseError sync {
+	pub fn short(mut self) -> ParseError {
 		return self.core.short(rerun_text)
 	}
 
@@ -1781,7 +1777,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] TextStream[C, S, R, B] {
 	}
 
 	/// Fails where the input does not end here.
-	pub fn end_of_input(mut self) sync throws {
+	pub fn end_of_input(mut self) throws {
 		self.core.end_of_input(rerun_text) catch {
 			throw self.core.finished(error)
 		}
@@ -1793,7 +1789,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] TextStream[C, S, R, B] {
 	}
 
 	/// Ends a cut that was opened at `depth`.
-	pub fn cut_end(mut self, depth: i64) sync {
+	pub fn cut_end(mut self, depth: i64) {
 		self.core.cut_end(depth, rerun_text)
 	}
 }
@@ -1811,7 +1807,7 @@ fn rerun_bytes[C: Ctx[State = S], S: Clone, R: Source, B: Buffer](
 	start: i64,
 	pass: Pass,
 	n: i64,
-) -> Went[bool] sync {
+) -> Went[bool] {
 	return core.attempt_bytes(start, pass, n, fn(mut input, pass, n, _shelf) {
 		again.run(input, pass, n)
 		true
@@ -1949,7 +1945,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] ByteStream[C, S, R, B] {
 	}
 
 	/// The error where a loop took too few items.
-	pub fn short(mut self) -> ParseError sync {
+	pub fn short(mut self) -> ParseError {
 		return self.core.short(rerun_bytes)
 	}
 
@@ -1968,7 +1964,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] ByteStream[C, S, R, B] {
 	}
 
 	/// Fails where the input does not end here.
-	pub fn end_of_input(mut self) sync throws {
+	pub fn end_of_input(mut self) throws {
 		self.core.end_of_input(rerun_bytes) catch {
 			throw self.core.finished(error)
 		}
@@ -1980,7 +1976,7 @@ impl[C: Ctx[State = S], S: Clone, R: Source, B: Buffer] ByteStream[C, S, R, B] {
 	}
 
 	/// Ends a cut that was opened at `depth`.
-	pub fn cut_end(mut self, depth: i64) sync {
+	pub fn cut_end(mut self, depth: i64) {
 		self.core.cut_end(depth, rerun_bytes)
 	}
 }
@@ -2505,6 +2501,50 @@ test "a cut holds over the steps behind it until it ends" {
 		let wrong = differing(want, runs(diagnosing_modes(), 100), fn(run) {
 			cut_list(source.bytes, ended, run)
 		})
+		assert(wrong == ""; message: wrong)
+	}
+}
+
+/// An item that waits before it reads its word.
+fn slow_item(mut input: ParseBytesOf[ParseContext[i64]], pass: Pass) -> bool throws {
+	time::sleep(1.millis())
+	return list_item(input, pass, "ab".bytes)
+}
+
+/// `bytes_list` whose steps wait, each run and each run again.
+fn slow_list(source: Bytes, run: Run) -> String {
+	let (reader, context, reading, shape) = list_of(source, i64::MAX, run)
+	let mut s: ByteStream[ParseContext[i64], i64, Given, Buf[NoDrops]] = ByteStream(reader, context, reading, shape)
+	let n = s.items(["list"], fn(mut input, pass, _n) { slow_item(input, pass) }, fn() {
+		ByteStep { run: fn(mut input, pass, _n) { slow_item(input, pass) } }
+	}) catch {
+		return error_shown(error)
+	}
+	let end = s.chunk_each(["end"], fn(mut input, _pass, _shelf, mut _probe) {
+		time::sleep(1.millis())
+		word_step(input, ";".bytes)
+	}, fn() {
+		ByteStep { run: fn(mut input, _pass, _n) {
+			time::sleep(1.millis())
+			word_step(input, ";".bytes)
+		} }
+	}) catch {
+		return error_shown(error)
+	}
+	return f"{n} items, end {end ?? false}"
+}
+
+test "a step that waits is waited for" {
+	let mut few: Vec[Run] = []
+	for mode in diagnosing_modes() {
+		few.push(Run { mode: mode, most: 3, block: 8, max_frame: 100, places: false, stateless: false })
+	}
+	let cases = [
+		("ababab;", "3 items, end true"),
+		("abab?;", "4 at 1:5 [;] also [ab] - found ? in [item 3 list]"),
+	]
+	for (source, want) in cases {
+		let wrong = differing(want, few.clone(), fn(run) { slow_list(source.bytes, run) })
 		assert(wrong == ""; message: wrong)
 	}
 }

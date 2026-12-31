@@ -792,7 +792,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let cases = nikaia_std::block::List::from_array_in([(dropped_of(&"ab-long field;x".as_bytes(), 3, &semi(), true), "found, hole 3+10 with 0 lines, ab-;"), (dropped_of(&"ab-a\nb\nc;x".as_bytes(), 3, &semi(), false), "found, hole 3+5 with 2 lines, ab-;"), (dropped_of(&"ab-;x".as_bytes(), 3, &semi(), true), "found, hole none with 0 lines, ab-;"), (dropped_of(&"ab-long field".as_bytes(), 3, &semi(), true), "end, hole 3+10 with 0 lines, ab-"), (dropped_of(&"ab-long\r\nx".as_bytes(), 3, &Skip::new(vec![b'\x0a'], true), true), "found, hole 3+4 with 0 lines, ab-\r"), (dropped_of(&"ab-lo\rng\nx".as_bytes(), 3, &Skip::new(vec![b'\x0a'], true), true), "found, hole 3+5 with 0 lines, ab-\n")], nikaia_std::block::place::Block);
     for (got, want) in cases.iter() {
         let want = *want;
-        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(format!("{}, not {}", nikaia_std::text::escape_control(&format!("{}", got)), nikaia_std::text::escape_control(&format!("{}", want))))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = got, __nikaia_f1 = want] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, not {}", __nikaia_f0, __nikaia_f1))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
     }
     Ok(())
 }
@@ -809,10 +809,10 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let halved = dropped_of(&short, 3, &semi(), true);
     let at_end = dropped_of(&ended, 3, &semi(), true);
     if !(whole == "found, hole 3+5 with 0 lines, ab-;") { nikaia_std::abort::assertion_failed("assert(whole == \"found, hole 3+5 with 0 lines, ab-;\")", None, &[("whole", (&&nikaia_std::abort::Operand(&(whole))).shown()), ]) };
-    if !(refused.starts_with("byte 255 at 5, ")) { nikaia_std::abort::assertion_failed("assert(refused.starts_with(\"byte 255 at 5, \"); message: refused)", Some(&(nikaia_std::text::escape_control(&format!("{}", refused)))), &[]) };
+    if !(refused.starts_with("byte 255 at 5, ")) { nikaia_std::abort::assertion_failed("assert(refused.starts_with(\"byte 255 at 5, \"); message: refused)", Some(&(refused)), &[]) };
     if !(taken == "found, hole 3+4 with 0 lines, ab-;") { nikaia_std::abort::assertion_failed("assert(taken == \"found, hole 3+4 with 0 lines, ab-;\")", None, &[("taken", (&&nikaia_std::abort::Operand(&(taken))).shown()), ]) };
-    if !(halved.starts_with("byte 195 at 5, ")) { nikaia_std::abort::assertion_failed("assert(halved.starts_with(\"byte 195 at 5, \"); message: halved)", Some(&(nikaia_std::text::escape_control(&format!("{}", halved)))), &[]) };
-    if !(at_end.starts_with("byte 195 at 5, ")) { nikaia_std::abort::assertion_failed("assert(at_end.starts_with(\"byte 195 at 5, \"); message: at_end)", Some(&(nikaia_std::text::escape_control(&format!("{}", at_end)))), &[]) };
+    if !(halved.starts_with("byte 195 at 5, ")) { nikaia_std::abort::assertion_failed("assert(halved.starts_with(\"byte 195 at 5, \"); message: halved)", Some(&(halved)), &[]) };
+    if !(at_end.starts_with("byte 195 at 5, ")) { nikaia_std::abort::assertion_failed("assert(at_end.starts_with(\"byte 195 at 5, \"); message: at_end)", Some(&(at_end)), &[]) };
     Ok(())
 }
 
@@ -898,7 +898,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let cases = nikaia_std::block::List::from_array_in([(checked_of(&"aé;b".as_bytes(), 2), "1 of 2: a"), (checked_of(&"aé;b".as_bytes(), 3), "3 of 3: aé"), (checked_of(&Bytes(vec![97, 59, 255, 98]), 4), "2 of 4: a;")], nikaia_std::block::place::Block);
     for (got, want) in cases.iter() {
         let want = *want;
-        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(format!("{}, not {}", nikaia_std::text::escape_control(&format!("{}", got)), nikaia_std::text::escape_control(&format!("{}", want))))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = got, __nikaia_f1 = want] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, not {}", __nikaia_f0, __nikaia_f1))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
     }
     Ok(())
 }
@@ -987,7 +987,7 @@ pub(crate) async fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::err
     let cases = nikaia_std::block::List::from_array_in([(blocks_folded(&mut given(&all.as_bytes(), 4), &small, &Positions::Lines).await, "[ab\n][cdef\n][gh]"), (blocks_folded(&mut given(&all.as_bytes(), 4), &Reading::new(1048576, 16777216), &Positions::Lines).await, "[ab\ncdef\ngh]"), (blocks_folded(&mut given(&"".as_bytes(), 4), &small, &Positions::Lines).await, "[]")], nikaia_std::block::place::Block);
     for (got, want) in cases.iter() {
         let want = *want;
-        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(format!("{}, not {}", nikaia_std::text::escape_control(&format!("{}", got)), nikaia_std::text::escape_control(&format!("{}", want))))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = got, __nikaia_f1 = want] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, not {}", __nikaia_f0, __nikaia_f1))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
     }
     Ok(())
 }
@@ -1000,7 +1000,7 @@ pub(crate) async fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::er
     let cases = nikaia_std::block::List::from_array_in([(blocks_folded(&mut given(&bad, 4), &small, &Positions::Lines).await, "10 no item 3 line 3"), (blocks_folded(&mut given(&bad, 4), &small, &Positions::Offsets).await, "10 no item 3 line 0"), (blocks_folded(&mut given(&"ab\ncdefghijklmn\ngh".as_bytes(), 4), &Reading::new(4, 6), &Positions::Lines).await, "3 more than 6 bytes without a frame boundary  line -1"), (blocks_folded(&mut gone, &small, &Positions::Lines).await, "8 read failed: gone  line -1")], nikaia_std::block::place::Block);
     for (got, want) in cases.iter() {
         let want = *want;
-        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(format!("{}, not {}", nikaia_std::text::escape_control(&format!("{}", got)), nikaia_std::text::escape_control(&format!("{}", want))))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
+        if !(got == want) { nikaia_std::abort::assertion_failed("assert(got == want; message: f\"{got}, not {want}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = got, __nikaia_f1 = want] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, not {}", __nikaia_f0, __nikaia_f1))), &[("got", (&&nikaia_std::abort::Operand(&(got))).shown()), ("want", (&&nikaia_std::abort::Operand(&(want))).shown()), ]) };
     }
     Ok(())
 }

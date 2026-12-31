@@ -233,25 +233,25 @@ pub(crate) const THREE: FindBytes3 = FindBytes3 { a: 59, b: 10, c: 13 };
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let wrong = found_wrong(&TWO, &vec![b';', b'\x0a']);
-    if !(wrong.is_empty()) { nikaia_std::abort::assertion_failed("assert(wrong.is_empty(); message: wrong.join(\"\\n\"))", Some(&(nikaia_std::text::escape_control(&format!("{}", nikaia_std::block::Text::from(wrong.join("\n")))))), &[]) };
+    if !(wrong.is_empty()) { nikaia_std::abort::assertion_failed("assert(wrong.is_empty(); message: wrong.join(\"\\n\"))", Some(&(nikaia_std::block::Text::from(wrong.join("\n")))), &[]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let wrong = found_wrong(&THREE, &vec![b';', b'\x0a', b'\x0d']);
-    if !(wrong.is_empty()) { nikaia_std::abort::assertion_failed("assert(wrong.is_empty(); message: wrong.join(\"\\n\"))", Some(&(nikaia_std::text::escape_control(&format!("{}", nikaia_std::block::Text::from(wrong.join("\n")))))), &[]) };
+    if !(wrong.is_empty()) { nikaia_std::abort::assertion_failed("assert(wrong.is_empty(); message: wrong.join(\"\\n\"))", Some(&(nikaia_std::block::Text::from(wrong.join("\n")))), &[]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let wrong = counted_wrong(&TWO, &vec![b';', b'\x0a']);
-    if !(wrong.is_empty()) { nikaia_std::abort::assertion_failed("assert(wrong.is_empty(); message: wrong.join(\"\\n\"))", Some(&(nikaia_std::text::escape_control(&format!("{}", nikaia_std::block::Text::from(wrong.join("\n")))))), &[]) };
+    if !(wrong.is_empty()) { nikaia_std::abort::assertion_failed("assert(wrong.is_empty(); message: wrong.join(\"\\n\"))", Some(&(nikaia_std::block::Text::from(wrong.join("\n")))), &[]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let wrong = counted_wrong(&THREE, &vec![b';', b'\x0a', b'\x0d']);
-    if !(wrong.is_empty()) { nikaia_std::abort::assertion_failed("assert(wrong.is_empty(); message: wrong.join(\"\\n\"))", Some(&(nikaia_std::text::escape_control(&format!("{}", nikaia_std::block::Text::from(wrong.join("\n")))))), &[]) };
+    if !(wrong.is_empty()) { nikaia_std::abort::assertion_failed("assert(wrong.is_empty(); message: wrong.join(\"\\n\"))", Some(&(nikaia_std::block::Text::from(wrong.join("\n")))), &[]) };
     Ok(())
 }
 

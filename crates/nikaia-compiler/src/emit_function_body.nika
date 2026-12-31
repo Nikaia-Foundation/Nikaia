@@ -198,6 +198,7 @@ impl EmitState {
 			tasks_function: "",
 			either_rule: false,
 			fails_with: [],
+			awaits_in: null,
 		}
 
 		// A function body's last statement is the *function's* value, which is
