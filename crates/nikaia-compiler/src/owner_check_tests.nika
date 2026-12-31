@@ -119,11 +119,14 @@ fn owner_case(text: String) -> OwnerCase sync throws {
 	let tests = ["A", "B", "C", "Full", "Some", "Two", "Opt::Two",
 		"Opt::Full", "Opt::Some", "Some::A", "Some::B", "Some::C"]
 	for name in ["+", "==", "<", "is", "say", "len", "fail"].iter().chain(tests.iter()) {
-		lines.insert(body.texts.number(name), OwnerLine { changes: [], borrows: [], keeps: [] })
+		lines.insert(body.texts.number(name), OwnerLine { changes: [], borrows: [], keeps: [], once: [] })
 	}
-	lines.insert(body.texts.number("itself"), OwnerLine { changes: [], borrows: [0], keeps: [] })
-	lines.insert(body.texts.number("push"), OwnerLine { changes: [0], borrows: [], keeps: [1] })
-	let append = OwnerLine { changes: [0, 1], borrows: [], keeps: [1] }
+	lines.insert(body.texts.number("itself"), OwnerLine { changes: [], borrows: [0], keeps: [], once: [] })
+	lines.insert(body.texts.number("push"), OwnerLine { changes: [0], borrows: [], keeps: [1], once: [] })
+	// `each` runs the lambda for all of its list, `once` at most once.
+	lines.insert(body.texts.number("each"), OwnerLine { changes: [], borrows: [], keeps: [], once: [] })
+	lines.insert(body.texts.number("once"), OwnerLine { changes: [], borrows: [], keeps: [], once: [0] })
+	let append = OwnerLine { changes: [0, 1], borrows: [], keeps: [1], once: [] }
 	lines.insert(body.texts.number("append"), append)
 	let mut given: Vec[(i64, bool)] = []
 	for param in params {
@@ -1425,4 +1428,176 @@ test "owner check: a lambda that changes what it borrowed" {
 		(11, "use x=a how=lo looks=a", "row 3: the lambda borrowed `a`, and does more with it here"),
 	])
 	assert(others == "")
+}
+
+test "owner check: a lambda that gives away what it holds" {
+	let body = "
+		make/text t=hi
+		set x=a p=1
+		use x=a how=mo
+		block p=1
+		make/code p=1 more=10 own=yes
+		call fn=once p=1 own=no
+		make/number t=0
+		leave/return p=1
+		block p=3
+		--
+		use x=a how=mo
+		block p=1
+		--
+	"
+	let said = owner_said(body)
+	assert(said == "confirmed")
+	let others = owner_refuses(body, [
+		(5, "call fn=say p=1 own=no", "row 2: the lambda may run again, and `a` is not what it was then"),
+		(3, "block p=1 on=a", "row 3: `a` ends here, and has nothing to end on every way"),
+	])
+	assert(others == "")
+}
+
+/// `[a].each(fn(x) { last = x })` with `list` for the list, and `after` written
+/// before `last` is read.
+fn owner_brought(given: String, bring: String, list: String, after: String) -> String {
+	return owner_said(f"
+		make/text t=hi
+		set x=a p=1
+		make/text t=ho
+		set x=b p=1
+		use x=a how=lo looks=a
+		set x=last p=1
+		{list}
+		{given}
+		set x=x p=1
+		{bring}
+		set x=last p=1
+		block p=2
+		make/code p=1 more=22 looks=a,last
+		call fn=each p=2 own=no
+		make/number t=4
+		set x={after} p=1
+		use x=last how=co looks=a,b
+		call fn=say p=1 own=no
+		make/number t=0
+		leave/return p=1 out=a,b
+		block p=7
+		--
+		use x=last how=ch looks=a
+		block p=1
+		--
+	")
+}
+
+test "owner check: what a lambda leaves a view of in a place around it" {
+	let given = "make/given t=0 own=no looks=x"
+	let bring = "use x=x how=co looks=x"
+	let list = "use x=b how=lo looks=b"
+	let said = owner_brought(given, bring, list, "d")
+	assert(said == "confirmed")
+	let said = owner_brought(given, bring, list, "b")
+	assert(said == "row 16: the view in `last` looks into what row 15 changed")
+	let said = owner_brought(given, bring, "make/text t=hu", "d")
+	assert(said == "row 13: the view in the place of row 12 looks into what row 13 changed")
+	let said = owner_brought("make/text t=me", "use x=x how=lo looks=x", list, "d")
+	assert(said == "row 10: the view in `last` looks into what row 10 changed")
+}
+
+test "owner check: a view that a lambda holds" {
+	let body = "
+		make/text t=hi
+		set x=a p=1
+		make/text t=ho
+		set x=b p=1
+		use x=a how=lo looks=a
+		set x=v p=1
+		use x=b how=lo looks=b
+		set x=last p=1
+		make/number t=3
+		use x=v how=co looks=a
+		set x=last p=1
+		block p=1
+		make/code p=1 more=21 looks=a,b,last
+		call fn=each p=2 own=no
+		use x=last how=co looks=a,b
+		call fn=say p=1 own=no
+		make/number t=0
+		leave/return p=1 out=a,b
+		block p=7
+		--
+		use x=v how=co looks=a
+		use x=last how=ch looks=b
+		block p=2
+		--
+	"
+	let said = owner_said(body)
+	assert(said == "confirmed")
+	let others = owner_refuses(body, [
+		(9, "use x=v how=co", "row 9: its cell `looks into` is open"),
+		(14, "use x=last how=co looks=b", "row 14: its cell `looks into` says less than the row does"),
+	])
+	assert(others == "")
+}
+
+test "owner check: a lambda that finds what its last run left" {
+	let body = "
+		make/text t=hi
+		set x=a p=1
+		make/text t=ho
+		set x=b p=1
+		use x=b how=lo looks=b
+		set x=last p=1
+		make/number t=3
+		use x=last how=co looks=a,b
+		call fn=say p=1 own=no
+		use x=a how=lo looks=a
+		set x=last p=1
+		block p=2
+		make/code p=1 more=19 looks=a,b,last
+		call fn=each p=2 own=no
+		make/number t=0
+		leave/return p=1 out=a,b
+		block p=5
+		--
+		use x=a how=lo looks=a
+		use x=last how=ch looks=b
+		block p=2
+		--
+	"
+	let said = owner_said(body)
+	assert(said == "confirmed")
+	let others = owner_refuses(body, [
+		(7, "use x=last how=co looks=b", "row 7: its cell `looks into` says less than the row does"),
+	])
+	assert(others == "")
+}
+
+/// `each(fn(x, y) { push(x, …) })`.
+fn owner_handed(value: String) -> String {
+	return owner_said(f"
+		make/text t=hi
+		set x=a p=1
+		use x=a how=lo looks=a
+		make/given t=0 own=no looks=x
+		set x=x p=1
+		make/given t=1 own=no looks=y
+		set x=y p=1
+		use x=x how=ch
+		{value}
+		call fn=push p=2 own=no
+		block p=3
+		make/code p=1 more=16
+		call fn=each p=2 own=no
+		make/number t=0
+		leave/return p=1 out=a
+		block p=3
+		--
+		block p=0
+		--
+	")
+}
+
+test "owner check: a lambda that puts one argument into another" {
+	let said = owner_handed("make/number t=1")
+	assert(said == "confirmed")
+	let said = owner_handed("use x=y how=co looks=y")
+	assert(said == "row 9: the view in `x` looks into what row 9 changed")
 }
