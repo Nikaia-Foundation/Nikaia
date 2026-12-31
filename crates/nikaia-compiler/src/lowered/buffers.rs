@@ -6077,6 +6077,8 @@ pub(crate) fn a_method_lends_itself(receiver: &Expr, method: &str, ask: &BufferA
         },
         false => nikaia_std::index::or_maybe(receiver_type_name(receiver, ask, walk), || judged_type(receiver, ask, walk)),
     };
+    let of_traits = trait_methods_alone(receiver, method, (judged).as_deref(), ask, walk);
+    if !of_traits.is_empty() { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match of_traits.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |key| { declared_from_the_receiver(*nikaia_std::index::get(&ask.own.functions, key)) }) { __nikaia_found = false; break; } } __nikaia_found } } }); } ::core::mem::drop(of_traits);
     let mut any = false;
     for key in methods_judged(ask.own_methods, method, (judged).as_deref(), ask) {
         if !a_view_of_the_receiver(*nikaia_std::index::get(&ask.own.functions, &key), ask) { return false; }
@@ -6089,6 +6091,35 @@ pub(crate) fn a_method_lends_itself(receiver: &Expr, method: &str, ask: &BufferA
     any
 }
 
+pub(crate) fn trait_methods_alone(receiver: &Expr, method: &str, judged: Option<&str>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Vec<String> {
+    match judged {
+        None => { if !a_type_parameters_field(receiver, ask, walk) { return vec![]; } },
+        Some(typed) => { if !methods_of(ask.own_methods, method, typed).is_empty() || !methods_of(ask.library_methods, method, typed).is_empty() { return vec![]; } },
+    }
+    let mut found: Vec<String> = vec![];
+    for key in method_keys(ask.own_methods, method) {
+        let owner = match key.strip_suffix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ask.own.traits.contains_key(nikaia_std::index::as_text(&owner)) { found.push(key); }
+    }
+    found
+}
+
+pub(crate) fn a_type_parameters_field(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> bool {
+    let (base, named) = match receiver {
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, ask.names.resolve(name)) },
+        _ => return false,
+    };
+    let owner = match match on_self_itself(base, ask) {
+        true => match walk.target.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        },
+        false => receiver_written_type(base, ask, walk),
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let held = match *nikaia_std::index::get(&ask.own.types, &owner) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { ::core::convert::AsRef::<str>::as_ref(&(field.name)) == ::core::convert::AsRef::<str>::as_ref(&(named)) && matches!(field.ty, Ty::Var { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 pub(crate) fn on_self_itself(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     match receiver {
         Expr::Variable(name, _) => { let name = *name; ask.names.resolve(name) == "self" },
@@ -6099,6 +6130,11 @@ pub(crate) fn on_self_itself(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_
 pub(crate) fn a_view_of_the_receiver(found: Option<&FnContract>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let contract = match found { Some(__nikaia_value) => __nikaia_value, None => return false };
     contract.borrows.len() == 1 && nikaia_std::list::contains(&contract.borrows, &"self") && buffers_hands_back_a_view(found, ask)
+}
+
+pub(crate) fn declared_from_the_receiver(found: Option<&FnContract>) -> bool {
+    let contract = match found { Some(__nikaia_value) => __nikaia_value, None => return false };
+    contract.borrows.len() == 1 && nikaia_std::list::contains(&contract.borrows, &"self") && !takes_a_keep(contract)
 }
 
 pub(crate) fn a_view_on_a_keep(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: impl ::core::ops::FnOnce(&str) -> String) -> bool {
