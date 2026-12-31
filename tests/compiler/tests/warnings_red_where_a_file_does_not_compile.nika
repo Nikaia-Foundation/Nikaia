@@ -1,0 +1,75 @@
+// Known defect: `scripts/warnings.nika` reports green although a file it was given does not compile (#6244)
+// A tree that does not compile has no count, so scripts/warnings.nika is red
+// and names it with its first error: a script, a package by its other file, a
+// file `lower-std --findings` refused. Its census lines stand, also under
+// `--update`. A known defect fails on purpose and is not counted; a deleted
+// file has no warning left, and its package is counted by a file still there.
+use std::env
+use std::fs
+use std::process
+
+// The checkout: under `nikaia test`, four directories above this file, five
+// while it is a known defect.
+fn root() -> String throws {
+	let up = env::current_main()?.parent()?.parent()?.parent()?.parent()
+	let here = up?.display() ?? "../.."
+	if here.ends_with("/tests") { return up?.parent()?.display() ?? "../.." }
+	return here
+}
+
+// The toolchain that runs this test; started otherwise, the checkout's build.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+// One run of the script in the tree, its output and exit code.
+fn census(nikaia: String, script: String, tmp: ref fs::Root, words: Vec[String]) throws {
+	let mut argv: Vec[String] = ["run", script.clone(), "--"]
+	for w in words { argv.push(w.clone()) }
+	let out = process::command(nikaia, argv).dir(tmp.path().to_text()).run()
+	print(out.stdout)
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let script = f"{repo}/scripts/warnings.nika"
+	let warned = "pub fn f(s: ref String) -> i64 {\n\treturn s.bytes.len()\n}\n"
+	let broken = "pub fn g() -> i64 {\n\treturn \"x\"\n}\n"
+	let lines = "bad.nika NK1261 1\ngone.nika NK1261 1\npkg/src/x.nika NK1261 1\n"
+	fs::create_dir("docs", tmp; recursive: true)
+	fs::write("docs/warnings.baseline", tmp, lines)
+	fs::write("bad.nika", tmp, broken)
+	fs::write("good.nika", tmp, "pub fn f() -> i64 {\n\treturn 1\n}\n")
+	println("a script that does not compile, one that does beside it:")
+	census(nikaia, script, tmp, ["bad.nika", "good.nika"])
+	fs::write("noisy.nika", tmp, warned)
+	println("a new warning beside it:")
+	census(nikaia, script, tmp, ["bad.nika", "noisy.nika"])
+	fs::create_dir("pkg/src", tmp; recursive: true)
+	fs::write("pkg/nikaia.toml", tmp, "[package]\nname = \"pkg\"\n")
+	fs::write("pkg/src/x.nika", tmp, "pub fn f() -> i64 {\n\treturn 1\n}\n")
+	fs::write("pkg/src/y.nika", tmp, broken)
+	println("a package whose other file does not compile, with --update:")
+	census(nikaia, script, tmp, ["--update", "pkg/src/x.nika"])
+	print(fs::read_to_string("docs/warnings.baseline", tmp))
+	fs::write("pkg/src/x.nika", tmp, warned)
+	fs::remove("pkg/src/y.nika", tmp)
+	fs::write("docs/warnings.baseline", tmp, "gone.nika NK1261 1\n")
+	println("the package by its deleted file:")
+	census(nikaia, script, tmp, ["pkg/src/y.nika"])
+	println("a deleted script:")
+	census(nikaia, script, tmp, ["gone.nika"])
+	fs::create_dir("tests/known", tmp; recursive: true)
+	fs::write("tests/known/d.nika", tmp, broken)
+	println("a known defect:")
+	census(nikaia, script, tmp, ["tests/known/d.nika"])
+	let at = tmp.path().to_text()
+	fs::write("findings.txt", tmp, f"refused: {at}/crates/nikaia-compiler/src/c.nika\n")
+	println("the compiler's package from a report:")
+	census(nikaia, script, tmp, ["--report", "findings.txt", "crates/nikaia-compiler/src/c.nika"])
+}

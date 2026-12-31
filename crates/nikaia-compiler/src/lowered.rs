@@ -2499,6 +2499,28 @@ mod grammar_types_lowered {
 pub use grammar_types_lowered::*;
 
 #[allow(unsafe_code)]
+mod handed_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/handed_kept.rs");
+}
+#[allow(unused_imports)]
+pub use handed_kept_lowered::*;
+
+#[allow(unsafe_code)]
+mod handed_proof_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/handed_proof.rs");
+}
+#[allow(unused_imports)]
+pub use handed_proof_lowered::*;
+
+#[allow(unsafe_code)]
 mod integers_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4396,7 +4418,7 @@ pub mod diffs {
 }
 pub mod directories {
     #[allow(unused_imports)]
-    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused, directories_is_crate, directories_crate_above, directories_units_gone};
+    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_of_a_package_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused, directories_is_crate, directories_crate_above, directories_units_gone};
 }
 pub mod dsl {
     #[allow(unused_imports)]
@@ -4501,7 +4523,7 @@ pub mod emit_reach {
 }
 pub mod emit_seeds {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_tail_calls, emit_seeds_branches, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_last, emit_seeds_open, emit_seeds_write};
+    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_with_tests, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_tail_calls, emit_seeds_branches, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_last, emit_seeds_open, emit_seeds_write};
 }
 pub mod emit_state {
     #[allow(unused_imports)]
@@ -4510,7 +4532,7 @@ pub mod emit_state {
 pub mod emit_stmt {}
 pub mod emit_sums {
     #[allow(unused_imports)]
-    pub use super::{BOXED, HELD, ENTERING, boxes_record};
+    pub use super::{BOXED, HELD, ENTERING, boxes_record, crosses_record};
 }
 pub mod emit_tables {
     #[allow(unused_imports)]
@@ -4594,9 +4616,17 @@ pub mod grammar_types {
     #[allow(unused_imports)]
     pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, members_rule_name, members_value_as, GrammarTypesAsked};
 }
+pub mod handed_kept {
+    #[allow(unused_imports)]
+    pub use super::{handed_whole_text, handed_whole_of_text};
+}
+pub mod handed_proof {
+    #[allow(unused_imports)]
+    pub use super::{HandedCounts, handed_counts, HandedWalk, handed_walk, HandedWhole, HandedProof, HandedAsked, handed_holds, HandedDiffer, handed_mark, handed_differ};
+}
 pub mod integers {
     #[allow(unused_imports)]
-    pub use super::{Integer, integer, integer_of_count, integer_as_count};
+    pub use super::{Integer, integer, integer_of_count, integer_limit, integer_as_count};
 }
 pub mod interpreter {
     #[allow(unused_imports)]
@@ -4621,7 +4651,7 @@ pub mod ledger {
 }
 pub mod ledger_defaults {
     #[allow(unused_imports)]
-    pub use super::{attribute_value};
+    pub use super::{attribute_value, ResultColumns, ledger_batch_next, ledger_batch};
 }
 pub mod ledger_items {
     #[allow(unused_imports)]
@@ -4673,7 +4703,7 @@ pub mod migrate_views3 {
 }
 pub mod modules {
     #[allow(unused_imports)]
-    pub use super::{declared_at, a_use_refused, ModulesUses, modules_uses, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, ModulesTheirLedgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_paths_as_words, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading, modules_directory_root};
+    pub use super::{declared_at, a_use_refused, ModulesUsable, ModulesPackage, ModulesUses, modules_uses, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, ModulesTheirLedgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_paths_as_words, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading, modules_directory_root};
 }
 pub mod named_steps {
     #[allow(unused_imports)]
@@ -5016,7 +5046,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beside_bytes, TextsBeside, tier_texts_asked, tier_texts_lent, tier_texts_by_name, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_private_structs, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beside_bytes, TextsBeside, tier_texts_asked, tier_texts_lent, tier_texts_by_name, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_params, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_private_structs, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -5135,6 +5165,8 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(emit_host_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(handed_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(handed_proof_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(manifest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5150,6 +5182,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(project_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(proofs_answers_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(prove_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(prove_run_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(proven_lowerings_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(rows_cells_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -5213,4 +5246,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "185b16adecbd3daf6dfa985cd3417b3ad5c71c15e812aeec61027e38835e96c7";
+pub const LOWERED_DIGEST: &str = "6a7024c9218f4c8560b9b82c1048f635872533de1ff55f9fc246e32d98944c31";

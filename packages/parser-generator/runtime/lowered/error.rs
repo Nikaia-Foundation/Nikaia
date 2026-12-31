@@ -602,7 +602,7 @@ pub(crate) fn error_at(source: &str, offset: i64) -> ParseError {
     ParseError::from_stream(offset, &unsafe { nikaia_std::proven::cut(&bytes, (offset.max(0).min(bytes.len() as i64)) as usize, (bytes.len() as i64) as usize) })
 }
 
-pub(crate) fn wants(offset: i64, what: &'static str) -> ParseError { error_at("a b", offset).add_expected(what) }
+pub(crate) fn wants(offset: i64, what: &str) -> ParseError { error_at("a b", offset).add_expected(what) }
 
 pub(crate) fn in_rule(e: ParseError, rule: &'static str) -> ParseError {
     let mut out = e;
@@ -661,48 +661,48 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let first: String = String::from("ab ?\ncd\n");
-    let first_error = error_at(&first, 3).add_expected("`)`");
+    let first = "ab ?\ncd\n";
+    let first_error = error_at(first, 3).add_expected("`)`");
     match (&(first_error.render(&first.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `?` at line 1, column 4\n   1 | ab ?\n          ^") { nikaia_std::abort::assertion_failed("assert(first_error.render(first.bytes) == \"expected `)`; found unexpected token `?` at line 1, column 4\\n   1 | ab ?\\n          ^\")", None, &[("first_error.render(first.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(first_error.render_offsets(&first.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `?` at byte 3, column 4\n     | ab ?\n          ^") { nikaia_std::abort::assertion_failed("assert(first_error.render_offsets(first.bytes) == \"expected `)`; found unexpected token `?` at byte 3, column 4\\n     | ab ?\\n          ^\")", None, &[("first_error.render_offsets(first.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let last: String = String::from("ab\ncd ?");
-    let last_error = error_at(&last, 6).add_expected("`)`");
+    let last = "ab\ncd ?";
+    let last_error = error_at(last, 6).add_expected("`)`");
     match (&(last_error.render(&last.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `?` at line 2, column 4\n   2 | cd ?\n          ^") { nikaia_std::abort::assertion_failed("assert(last_error.render(last.bytes) == \"expected `)`; found unexpected token `?` at line 2, column 4\\n   2 | cd ?\\n          ^\")", None, &[("last_error.render(last.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(last_error.render_offsets(&last.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `?` at byte 6, column 4\n     | cd ?\n          ^") { nikaia_std::abort::assertion_failed("assert(last_error.render_offsets(last.bytes) == \"expected `)`; found unexpected token `?` at byte 6, column 4\\n     | cd ?\\n          ^\")", None, &[("last_error.render_offsets(last.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let last2: String = String::from("ab\r\ncd ;\r\n");
-    let last2_error = error_at(&last2, 7).add_expected("`)`");
+    let last2 = "ab\r\ncd ;\r\n";
+    let last2_error = error_at(last2, 7).add_expected("`)`");
     match (&(last2_error.render(&last2.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `;` at line 2, column 4\n   2 | cd ;\n          ^") { nikaia_std::abort::assertion_failed("assert(last2_error.render(last2.bytes) == \"expected `)`; found unexpected token `;` at line 2, column 4\\n   2 | cd ;\\n          ^\")", None, &[("last2_error.render(last2.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(last2_error.render_offsets(&last2.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `;` at byte 7, column 4\n     | cd ;\n          ^") { nikaia_std::abort::assertion_failed("assert(last2_error.render_offsets(last2.bytes) == \"expected `)`; found unexpected token `;` at byte 7, column 4\\n     | cd ;\\n          ^\")", None, &[("last2_error.render_offsets(last2.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let only: String = String::from("x = ;");
-    let only_error = error_at(&only, 4).add_expected("`)`");
+    let only = "x = ;";
+    let only_error = error_at(only, 4).add_expected("`)`");
     match (&(only_error.render(&only.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `;` at line 1, column 5\n   1 | x = ;\n           ^") { nikaia_std::abort::assertion_failed("assert(only_error.render(only.bytes) == \"expected `)`; found unexpected token `;` at line 1, column 5\\n   1 | x = ;\\n           ^\")", None, &[("only_error.render(only.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(only_error.render_offsets(&only.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `;` at byte 4, column 5\n     | x = ;\n           ^") { nikaia_std::abort::assertion_failed("assert(only_error.render_offsets(only.bytes) == \"expected `)`; found unexpected token `;` at byte 4, column 5\\n     | x = ;\\n           ^\")", None, &[("only_error.render_offsets(only.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let end: String = String::from("ab\ncd");
-    let end_error = error_at(&end, 5).add_expected("`)`");
+    let end = "ab\ncd";
+    let end_error = error_at(end, 5).add_expected("`)`");
     match (&(end_error.render(&end.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected end of input, expected `)` at line 2, column 3\n   2 | cd\n         ^") { nikaia_std::abort::assertion_failed("assert(end_error.render(end.bytes) == \"unexpected end of input, expected `)` at line 2, column 3\\n   2 | cd\\n         ^\")", None, &[("end_error.render(end.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(end_error.render_offsets(&end.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected end of input, expected `)` at byte 5, column 3\n     | cd\n         ^") { nikaia_std::abort::assertion_failed("assert(end_error.render_offsets(end.bytes) == \"unexpected end of input, expected `)` at byte 5, column 3\\n     | cd\\n         ^\")", None, &[("end_error.render_offsets(end.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let endnl: String = String::from("ab\ncd\n");
-    let endnl_error = error_at(&endnl, 6).add_expected("`)`");
+    let endnl = "ab\ncd\n";
+    let endnl_error = error_at(endnl, 6).add_expected("`)`");
     match (&(endnl_error.render(&endnl.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected end of input, expected `)` at line 3, column 1\n   3 | \n       ^") { nikaia_std::abort::assertion_failed("assert(endnl_error.render(endnl.bytes) == \"unexpected end of input, expected `)` at line 3, column 1\\n   3 | \\n       ^\")", None, &[("endnl_error.render(endnl.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(endnl_error.render_offsets(&endnl.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected end of input, expected `)` at byte 6, column 1\n     | \n       ^") { nikaia_std::abort::assertion_failed("assert(endnl_error.render_offsets(endnl.bytes) == \"unexpected end of input, expected `)` at byte 6, column 1\\n     | \\n       ^\")", None, &[("endnl_error.render_offsets(endnl.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let empty: String = String::from("");
-    let empty_error = error_at(&empty, 0).add_expected("`)`");
+    let empty = "";
+    let empty_error = error_at(empty, 0).add_expected("`)`");
     match (&(empty_error.render(&empty.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected end of input, expected `)` at line 1, column 1\n   1 | \n       ^") { nikaia_std::abort::assertion_failed("assert(empty_error.render(empty.bytes) == \"unexpected end of input, expected `)` at line 1, column 1\\n   1 | \\n       ^\")", None, &[("empty_error.render(empty.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(empty_error.render_offsets(&empty.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected end of input, expected `)` at byte 0, column 1\n     | \n       ^") { nikaia_std::abort::assertion_failed("assert(empty_error.render_offsets(empty.bytes) == \"unexpected end of input, expected `)` at byte 0, column 1\\n     | \\n       ^\")", None, &[("empty_error.render_offsets(empty.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let past: String = String::from("ab");
-    let past_error = error_at(&past, 2).add_expected("`)`");
+    let past = "ab";
+    let past_error = error_at(past, 2).add_expected("`)`");
     match (&(past_error.render(&past.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected end of input, expected `)` at line 1, column 3\n   1 | ab\n         ^") { nikaia_std::abort::assertion_failed("assert(past_error.render(past.bytes) == \"unexpected end of input, expected `)` at line 1, column 3\\n   1 | ab\\n         ^\")", None, &[("past_error.render(past.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(past_error.render_offsets(&past.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected end of input, expected `)` at byte 2, column 3\n     | ab\n         ^") { nikaia_std::abort::assertion_failed("assert(past_error.render_offsets(past.bytes) == \"unexpected end of input, expected `)` at byte 2, column 3\\n     | ab\\n         ^\")", None, &[("past_error.render_offsets(past.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let nl: String = String::from("ab\ncd");
-    let nl_error = error_at(&nl, 2).add_expected("`)`");
+    let nl = "ab\ncd";
+    let nl_error = error_at(nl, 2).add_expected("`)`");
     match (&(nl_error.render(&nl.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `newline` at line 1, column 3\n   1 | ab\n         ^") { nikaia_std::abort::assertion_failed("assert(nl_error.render(nl.bytes) == \"expected `)`; found unexpected token `newline` at line 1, column 3\\n   1 | ab\\n         ^\")", None, &[("nl_error.render(nl.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(nl_error.render_offsets(&nl.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `newline` at byte 2, column 3\n     | ab\n         ^") { nikaia_std::abort::assertion_failed("assert(nl_error.render_offsets(nl.bytes) == \"expected `)`; found unexpected token `newline` at byte 2, column 3\\n     | ab\\n         ^\")", None, &[("nl_error.render_offsets(nl.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    let cr: String = String::from("ab\r\ncd");
-    let cr_error = error_at(&cr, 3).add_expected("`)`");
+    let cr = "ab\r\ncd";
+    let cr_error = error_at(cr, 3).add_expected("`)`");
     match (&(cr_error.render(&cr.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `newline` at line 1, column 4\n   1 | ab\n         ^") { nikaia_std::abort::assertion_failed("assert(cr_error.render(cr.bytes) == \"expected `)`; found unexpected token `newline` at line 1, column 4\\n   1 | ab\\n         ^\")", None, &[("cr_error.render(cr.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(cr_error.render_offsets(&cr.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "expected `)`; found unexpected token `newline` at byte 3, column 3\n     | ab\n         ^") { nikaia_std::abort::assertion_failed("assert(cr_error.render_offsets(cr.bytes) == \"expected `)`; found unexpected token `newline` at byte 3, column 3\\n     | ab\\n         ^\")", None, &[("cr_error.render_offsets(cr.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
@@ -719,8 +719,8 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let source: String = String::from("a é1b c");
-    match (&(error_at(&source, 2).render(&source.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected token `é1b` at line 1, column 3\n   1 | a é1b c\n         ^^^") { nikaia_std::abort::assertion_failed("assert(error_at(source, 2).render(source.bytes) == \"unexpected token `é1b` at line 1, column 3\\n   1 | a é1b c\\n         ^^^\")", None, &[("error_at(source, 2).render(source.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let source = "a é1b c";
+    match (&(error_at(source, 2).render(&source.as_bytes())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unexpected token `é1b` at line 1, column 3\n   1 | a é1b c\n         ^^^") { nikaia_std::abort::assertion_failed("assert(error_at(source, 2).render(source.bytes) == \"unexpected token `é1b` at line 1, column 3\\n   1 | a é1b c\\n         ^^^\")", None, &[("error_at(source, 2).render(source.bytes)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

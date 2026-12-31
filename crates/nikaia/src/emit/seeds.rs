@@ -60,6 +60,14 @@ impl Seeds {
         Seeds { tables, shapes }
     }
 
+    /// These, for a file of theirs lowered with its `test` blocks as
+    /// functions (`emit_seeds_with_tests`).
+    pub fn with_tests(&self, tested: &Parsed) -> Seeds {
+        let mut with = self.clone();
+        nikaia_compiler::emit_seeds::emit_seeds_with_tests(&mut with.tables, &tested.view());
+        with
+    }
+
     /// Whether a `pub` function's positions are the keyed map (a barrier).
     pub fn is_fixed(&self, name: &str) -> bool {
         self.tables.is_fixed(name)

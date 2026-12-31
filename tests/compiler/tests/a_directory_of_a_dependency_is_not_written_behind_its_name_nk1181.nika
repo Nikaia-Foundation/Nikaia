@@ -1,0 +1,62 @@
+// After `use lib` a directory of `lib` is not written behind its name, neither
+// by the build's word for it nor by its path (ADR-286 D42): `NK1181` gives the
+// `use` line and the short name. In a call, a type and a pattern.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn copied(tmp: String) -> String throws {
+	let dir = f"{tmp}/dependency_paths"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/dependency_paths", dir.clone()],
+	).run()
+	return dir
+}
+
+/// What `nikaia COMMAND` says of the app whose `main.nika` is `source`.
+fn said(tmp: String, dir: String, command: String, source: String) throws {
+	process::command("rm", ["-rf", f"{dir}/app/src"]).run()
+	process::command("mkdir", ["-p", f"{dir}/app/src"]).run()
+	fs::write(f"{dir}/app/src/main.nika", fs::Root::Anywhere, source)
+	let ran = process::command(toolchain(), [command]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(tmp, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let dir = copied(at)
+	for call in ["lib::rows::load(1)", "lib::left_cells::val()", "lib::model::rows::load(1)"] {
+		said(at, dir,
+			"check",
+			f"use lib\n\nfn main() throws {{ println({call}) }}\n",
+		)
+	}
+	said(at, dir,
+		"check",
+		"use lib\n\nfn n(of: ref lib::rows::Row) -> i64 { return of.n }\n\nfn main() {}\n",
+	)
+	said(at, dir, "check", PATTERN)
+}
+
+comptime PATTERN: ref String = "use lib
+
+fn main() {
+	let got = lib::go(0) catch {
+		return match error { lib::rows::Low { n } => println(n), }
+	}
+	println(got)
+}
+"

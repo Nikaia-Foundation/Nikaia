@@ -1,7 +1,7 @@
 // A narrower integer goes into a wider slot where no value can be lost
 // (ADR-285 D32, #439), and integers of two types compute and compare in their
 // common type: what such programs compute. What stays refused, and what is
-// lowered, is `crates/nikaia/tests/integer_widening.rs`.
+// lowered, is `crates/nikaia/tests/it/integer_widening.rs`.
 
 fn integer_widening_take(x: i64) -> i64 {
     return x

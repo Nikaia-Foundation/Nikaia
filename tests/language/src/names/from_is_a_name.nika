@@ -1,6 +1,6 @@
 // `from` is an ordinary name (ADR-310 D12, D13): written in every position
 // that declares one, the program runs. The reserved list, the parse and the
-// lowering are `crates/nikaia/tests/from_is_a_name.rs`.
+// lowering are `crates/nikaia/tests/it/from_is_a_name.rs`.
 
 struct FromIsANameMove { from: i64, to: i64 }
 

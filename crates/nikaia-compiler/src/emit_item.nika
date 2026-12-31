@@ -1536,7 +1536,8 @@ impl EmitState {
 
 	/// **What an `impl` of a trait asks of its parameters** (#6290): that one
 	/// whose error a method of it puts into the box shows itself and views
-	/// nothing, which the method may not ask where the trait does not.
+	/// nothing, and one a parallel walk in it takes to other threads crosses
+	/// them, which the method may not ask where the trait does not.
 	fn emit_item_boxes(
 		ref self,
 		world: ref EmitWorld,
@@ -1551,6 +1552,11 @@ impl EmitState {
 			for each in contract.boxes {
 				if parameters.contains(each) {
 					asked.insert(f"{each}: ::core::fmt::Debug + 'static")
+				}
+			}
+			for each in contract.crosses {
+				if parameters.contains(each) {
+					asked.insert(f"{each}: ::core::marker::Send + ::core::marker::Sync")
 				}
 			}
 		}
@@ -2304,7 +2310,7 @@ impl EmitState {
 		for o in declared.config {
 			passed.push(escaped_name(emit_text(world, o.name)))
 		}
-		let awaited = if call_pauses(self.own_contracts, f"{target}::{name}") { ".await" } else {
+		let awaited = if self.lowered_pausing(f"{target}::{name}") { ".await" } else {
 			""
 		}
 		let called = f"Self::{escaped_name(name)}({passed.join(", ")}){awaited}"
@@ -2406,7 +2412,7 @@ impl EmitState {
 			let changed = if arg.mutable { "&mut " } else { "" }
 			passed.push(f"{changed}{open}{local}{close}")
 		}
-		let awaited = if call_pauses(self.own_contracts, key) { ".await" } else { "" }
+		let awaited = if self.lowered_pausing(key) { ".await" } else { "" }
 		let mut body = f"Self::{escaped_name(name)}({passed.join(", ")}){awaited}"
 		if texts.result != "" {
 			let (open, close) = emit_rust_text_crossing(texts.result != EMIT_RUST_STRING, true)

@@ -1,0 +1,4 @@
+42 true (exit 0)
+pub mod prices {
+pub mod sizes {
+error[NK1152]: You can't call `TOTAL` while the program is built.

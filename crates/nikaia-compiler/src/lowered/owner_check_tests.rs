@@ -16,6 +16,8 @@ impl nikaia_std::block::DeepSize for OwnerCase {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn owner_case(text: &str) -> Result<OwnerCase, __NikaiaThrows_RowsFault__RowsStuck> {
     #[allow(unused_mut)] let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

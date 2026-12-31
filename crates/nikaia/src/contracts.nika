@@ -182,17 +182,33 @@ pub fn infer_package_checked(
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
 ) -> (compiler::Ledger, Vec[Checked]) sync {
-	let (ledger, checked, _) = infer_package_with(units, [], [], [], library, false, false, true)
+	let (ledger, checked, _) = infer_package_with(
+		units,
+		[],
+		[],
+		[],
+		library,
+		library,
+		[],
+		false,
+		false,
+		true,
+	)
 	return (ledger, checked)
 }
 
 /// **A package's ledger, its units checked on every core** (#1277):
 /// `lower-std`'s tools package. `proved_as` names the parse each unit is
 /// proved as where its lowering lowers another (ADR-prover-loops-v1 D17).
+/// `checking` and `dependencies` are the library and the dependencies' ledgers
+/// apart, as the files' check is handed them: a unit's proof is made against
+/// them, so its check can take it (#5143).
 pub fn infer_package_parallel(
 	units: ref Vec[ref Parsed],
 	proved_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
+	checking: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
 ) -> (compiler::Ledger, Vec[Checked]) sync {
 	let (ledger, checked, _) = infer_package_with(
 		units,
@@ -200,6 +216,8 @@ pub fn infer_package_parallel(
 		proved_as,
 		[],
 		library,
+		checking,
+		dependencies,
 		true,
 		true,
 		true,
@@ -215,7 +233,18 @@ pub fn infer_package_beside(
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
 ) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted) sync {
-	return infer_package_with(units, beside, [], walked_as, library, true, false, true)
+	return infer_package_with(
+		units,
+		beside,
+		[],
+		walked_as,
+		library,
+		library,
+		[],
+		true,
+		false,
+		true,
+	)
 }
 
 /// **The ledger's pass over a package**: the ledger, each unit's check and
@@ -229,6 +258,8 @@ pub fn infer_package_with(
 	proved_as: ref Vec[(ref Parsed)?],
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
+	checking: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
 	parallel: bool,
 	told: bool,
 	proves: bool,
@@ -251,6 +282,8 @@ pub fn infer_package_with(
 		proved_as: proved_as,
 		walked_as: walked_as,
 		library: library,
+		checking: checking,
+		dependencies: dependencies,
 		found: Locked(infer_found_none()),
 		summaries: Locked(panics_kept_none()),
 		noted: Locked(compiler::modules_noted_none()),
@@ -295,6 +328,10 @@ struct InferHost {
 	/// the unit (`nikaia test`, ADR-prover-loops-v1 D18).
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
+	/// The library a unit's proof reads, and the dependencies it reads beside
+	/// the package's own rows instead ([`infer_placed`]).
+	checking: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
 	found: Locked[InferFound],
 	/// What `requires` proved of each unit, for `panics`.
 	summaries: Locked[KeptSummaries],
@@ -309,6 +346,19 @@ struct InferHost {
 	timed: bool,
 	/// The time each pass took, summed, in the order they first ran.
 	spent: Locked[Vec[(String, time::Duration)]],
+}
+
+/// **The package's ledger as its files' check reads it**: each dependency's
+/// rows beside its own, under the name the package reaches it by (#5143).
+pub fn infer_placed(
+	own: ref compiler::Ledger,
+	dependencies: ref Vec[(String, compiler::Ledger)],
+) -> compiler::Ledger {
+	let mut placed = own.clone()
+	for (name, theirs) in dependencies {
+		compiler::absorb_into(placed, name, collections::BTreeMap(), theirs)
+	}
+	return placed
 }
 
 /// What the units' check found, for the passes after it.
@@ -583,6 +633,95 @@ impl InferHost {
 		return answers.drain().map(fn((_, answer)) { answer }).collect()
 	}
 
+	/// The result columns of each unit of `ats`, in the order of `ats`; on every
+	/// core where `parallel`.
+	fn columns_of(
+		ref self,
+		ats: ref Vec[i64],
+		own: ref compiler::Ledger,
+		package: ref compiler::ResultPackage,
+		checked: ref Vec[Checked],
+	) -> Vec[compiler::ResultColumns] sync {
+		let ask = fn(at: i64) {
+			compiler::ResultColumns {
+				sources: self.sources_of(at, own, package, checked[at]),
+				stored: if ats.len() == 1 {
+					null
+				} else {
+					self.stored_of(at, own, package, checked[at])
+				},
+			}
+		}
+		if !self.parallel || ats.len() < 2 {
+			return ats.iter().map(fn(at) { ask(at) }).collect()
+		}
+		// It asks the prover nothing, so no worker is handed the open book,
+		// whose copy costs more than the work (#5143).
+		let mut answers: Vec[(i64, compiler::ResultColumns)] = proofs::apart(fn() {
+			proofs::in_parallel(self.largest_first(ats), fn(at) { (at, ask(at)) })
+		})
+		answers.sort_by_key(fn((at, _)) { at })
+		return answers.drain().map(fn((_, answer)) { answer }).collect()
+	}
+
+	/// The sharing each unit of `ats` sums, in the order of `ats`; on every core
+	/// where `parallel`.
+	fn sharing_of(
+		ref self,
+		ats: ref Vec[i64],
+		ledger: ref compiler::Ledger,
+	) -> Vec[collections::BTreeMap[String, Vec[compiler::Class]]] sync {
+		let ask = fn(at: i64) {
+			sharing_summed(ledger, self.units[at], self.library)
+		}
+		if !self.parallel || ats.len() < 2 {
+			return ats.iter().map(fn(at) { ask(at) }).collect()
+		}
+		// It asks the prover nothing, so no worker is handed the open book,
+		// whose copy costs more than the work (#5143).
+		let mut answers: Vec[(i64, collections::BTreeMap[String, Vec[compiler::Class]])] = proofs::apart(fn() {
+			proofs::in_parallel(self.largest_first(ats), fn(at) { (at, ask(at)) })
+		})
+		answers.sort_by_key(fn((at, _)) { at })
+		return answers.drain().map(fn((_, answer)) { answer }).collect()
+	}
+
+	/// What the results of the functions of the unit at `at` point into.
+	fn sources_of(
+		ref self,
+		at: i64,
+		own: ref compiler::Ledger,
+		package: ref compiler::ResultPackage,
+		checked: ref Checked,
+	) -> Vec[compiler::ResultSource] sync {
+		let parsed = self.units[at]
+		return compiler::result_sources_in(
+			self.asked(parsed, own),
+			package,
+			checked.facts.let_types,
+			parsed.program.items,
+			fn(value) { own_buffer(parsed, value, own, self.library) },
+		)
+	}
+
+	/// What they keep in a `mut` parameter's place.
+	fn stored_of(
+		ref self,
+		at: i64,
+		own: ref compiler::Ledger,
+		package: ref compiler::ResultPackage,
+		checked: ref Checked,
+	) -> Vec[compiler::PlacesStored] sync {
+		let parsed = self.units[at]
+		return compiler::places_stored_in(
+			self.asked(parsed, own),
+			package,
+			checked.facts.let_types,
+			parsed.program.items,
+			fn(value) { own_buffer(parsed, value, own, self.library) },
+		)
+	}
+
 	/// How many items the unit at `at` declares.
 	fn items_of(ref self, at: i64) -> i64 sync {
 		let unit = self.units.get(at) ?? return 0
@@ -714,25 +853,22 @@ impl compiler::LedgerInferHost for InferHost {
 		return package
 	}
 
-	fn result_sources(
+	fn batch_units(ref self) -> i64 sync {
+		return if self.parallel { self.units.len() } else { 1 }
+	}
+
+	fn result_columns(
 		ref self,
-		unit: i64,
+		ats: ref Vec[i64],
 		own: ref compiler::Ledger,
 		package: ref compiler::ResultPackage,
-	) -> Vec[compiler::ResultSource] sync {
+	) -> Vec[compiler::ResultColumns] sync {
 		let started = self.begins()
-		let parsed = self.units[unit]
-		let sources = self.found.access(fn(found) {
-			compiler::result_sources_in(
-				self.asked(parsed, own),
-				package,
-				found.checked[unit].facts.let_types,
-				parsed.program.items,
-				fn(value) { own_buffer(parsed, value, own, self.library) },
-			)
+		let columns = self.found.access(fn(found) {
+			self.columns_of(ats, own, package, found.checked)
 		})
-		self.ended("result_sources", started)
-		return sources
+		self.ended("result_columns", started)
+		return columns
 	}
 
 	fn places_stored(
@@ -742,15 +878,8 @@ impl compiler::LedgerInferHost for InferHost {
 		package: ref compiler::ResultPackage,
 	) -> Vec[compiler::PlacesStored] sync {
 		let started = self.begins()
-		let parsed = self.units[unit]
 		let places = self.found.access(fn(found) {
-			compiler::places_stored_in(
-				self.asked(parsed, own),
-				package,
-				found.checked[unit].facts.let_types,
-				parsed.program.items,
-				fn(value) { own_buffer(parsed, value, own, self.library) },
-			)
+			self.stored_of(unit, own, package, found.checked[unit])
 		})
 		self.ended("places_stored", started)
 		return places
@@ -773,9 +902,27 @@ impl compiler::LedgerInferHost for InferHost {
 		self.ended("keeps", started)
 	}
 
-	fn infer_sharing(ref self, mut ledger: compiler::Ledger, unit: i64) sync {
+	fn infer_sharing(ref self, mut ledger: compiler::Ledger) sync {
 		let started = self.begins()
-		sharing_infer(ledger, self.units[unit], self.library)
+		let units = self.units.len()
+		let whole = self.batch_units()
+		let mut size = 1
+		let mut unit = 0
+		// A unit reads what the ones before it wrote, as in the rounds of
+		// `write_result_sources` (#2154).
+		while unit < units {
+			let ats = compiler::ledger_batch(unit, size, units)
+			let answers = self.sharing_of(ats, ledger)
+			let mut changed = false
+			for classes in answers {
+				changed = sharing_written(ledger, classes)
+				unit += 1
+				if changed {
+					break
+				}
+			}
+			size = compiler::ledger_batch_next(size, changed, whole)
+		}
 		self.ended("sharing", started)
 	}
 
@@ -830,6 +977,8 @@ impl compiler::LedgerInferHost for InferHost {
 			self.proved_as,
 			self.walked_as,
 			self.library,
+			self.checking,
+			self.dependencies,
 			found.resolved,
 			found.checked,
 			summaries,
@@ -848,14 +997,14 @@ impl compiler::LedgerInferHost for InferHost {
 		let mut found = self.found_out()
 		let (published, mut proofs) = panics_preconditions(
 			ats,
-			ledger,
+			infer_placed(ledger, self.dependencies),
 			self.units,
-			self.library,
+			self.checking,
 			found.checked,
 			self.parallel,
 		)
 		self.found.update(fn(mut held) { held.moved_in(found) })
-		self.summaries.update(fn(mut kept) { kept.keep(ledger, proofs) })
+		self.summaries.update(fn(mut kept) { kept.keep(proofs) })
 		self.ended("requires", started)
 		return published
 	}

@@ -1,0 +1,66 @@
+// Known defect: a build-time run writes an empty module for a directory it does not reach (#6243)
+// A run holds what its value reaches (ADR-321 D4) and no foreign code (D14):
+// of the three directories, `prices` holds the value, `sizes` a function it
+// calls, and nothing reaches `native`, whose `extern` block made it part of
+// every run. A value that does reach the block is refused as before. A fresh
+// number makes the value a miss in the user cache.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let fresh = process::command("date", ["+%s%N"]).run().stdout.trim().clone()
+	let p = tmp.join("p")
+	let dir = p.path().to_text()
+	process::command(
+		"mkdir",
+		["-p", f"{dir}/src/prices", f"{dir}/src/sizes", f"{dir}/src/native"],
+	).run()
+	fs::write("nikaia.toml", p, "[package]\nname = \"left\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		p,
+		"use native\nuse prices\n\nfn main() throws {\n\tprintln(f\"{prices::total()} {native::runs()}\")\n}\n",
+	)
+	fs::write(
+		"src/sizes/sizes.nika",
+		p,
+		"extern {\n\tfn getppid() -> i32\n}\n\npub fn twice(n: i64) -> i64 { return n * 2 }\n\npub fn parent() -> i32 { return unsafe { getppid() } }\n",
+	)
+	fs::write(
+		"src/native/native.nika",
+		p,
+		"extern {\n\tfn getpid() -> i32\n}\n\npub fn id() -> i32 { return unsafe { getpid() } }\n\npub fn runs() -> bool { return id() > 0 }\n",
+	)
+	let head = "use sizes\n\ncomptime TOTAL = sizes::twice("
+	fs::write(
+		"src/prices/prices.nika",
+		p,
+		f"{head}{fresh} - {fresh} + 21)\n\npub fn total() -> i64 {{ return TOTAL }}\n",
+	)
+	let out = process::command(nikaia, ["run"]).dir(dir).env("RUST_BACKTRACE", "0").run()
+	println(f"{out.stdout.trim()} (exit {out.code})")
+	if out.code != 0 {
+		eprintln(out.stderr)
+	}
+	let modules = "cat target/nikaia/build-time/comptime/*/main.rs | grep '^pub mod'"
+	print(process::command("sh", ["-c", modules]).dir(dir).run().stdout)
+	fs::write(
+		"src/prices/prices.nika",
+		p,
+		"use native\n\ncomptime TOTAL = native::id()\n\npub fn total() -> i32 { return TOTAL }\n",
+	)
+	let refused = process::command(nikaia, ["check"]).dir(dir).env("RUST_BACKTRACE", "0").run()
+	println((refused.stderr.split("\n").next() ?? "").clone())
+}

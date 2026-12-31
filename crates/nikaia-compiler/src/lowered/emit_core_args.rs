@@ -326,10 +326,10 @@ impl EmitWalk {
 
 impl EmitState {
     pub(crate) fn emit_arg_calls_itself(&self, function: &str, callee: &str) -> bool { function == callee || function.ends_with(::core::convert::AsRef::<str>::as_ref(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0))) }
-    pub(crate) fn emit_arg_handed_on_changed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, callee: &str, i: i64, arg: &Expr) -> bool { self.copied_in_place(world, function, arg) && self.changes_at(callee, i) }
+    pub(crate) fn emit_arg_handed_on_changed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, callee: &str, i: i64, arg: &Expr) -> bool { self.copied_in_place(world, function, arg) && self.changes_at(world, callee, i) }
     pub(crate) fn emit_arg_code_handed_on(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, callee: &str, i: i64, arg: &Expr) -> bool {
         match arg {
-            Expr::Variable(name, _) => { let name = *name; self.a_code_parameter_taken_whole(world, function, &self.emit_code_name(world, name, arg)) && self.runs_code_at(callee, i) },
+            Expr::Variable(name, _) => { let name = *name; self.a_code_parameter_taken_whole(world, function, &self.emit_code_name(world, name, arg)) && self.runs_code_at(world, callee, i) },
             _ => false,
         }
     }
@@ -523,7 +523,7 @@ impl EmitState {
             let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
             return emit_arg_opening_in(contract, i, world.library, &self.described);
         }
-        let candidates = emit_candidates(&self.own_contracts, callee);
+        let candidates = emit_candidates(&self.own_contracts, world.own_methods, callee);
         let mut first: String = String::from("");
         let mut seen = false;
         let mut agree = true;
@@ -744,7 +744,7 @@ impl EmitState {
             }
         }
         let shares_a_handle = ((i) as usize) < takes_a_handle.len() && *unsafe { nikaia_std::proven::read(&takes_a_handle, (i) as usize) } && emit_arg_names_a_place(arg) && !self.facts.moved_handles.contains(&node);
-        let hands_on_kept = emit_arg_is_variable(arg) && !self.facts.named_fn_values.contains_key(&node) && !self.facts.fitted_code.contains_key(&node) && self.keeps_code_at(&nikaia_std::index::or(match method_callee {
+        let hands_on_kept = emit_arg_is_variable(arg) && !self.facts.named_fn_values.contains_key(&node) && !self.facts.fitted_code.contains_key(&node) && self.keeps_code_at(world, &nikaia_std::index::or(match method_callee {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || nikaia_std::block::Text::from(callee.to_string()).into()), i);

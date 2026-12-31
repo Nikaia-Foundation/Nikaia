@@ -172,6 +172,10 @@ fn bt_expr[H: BtHost](
 			if bt_variant_of(units, state.unit, ty, variant) {
 				return BuildValue::Variant { ty: ty, variant: variant, payload: [] }
 			}
+			// **An integer type's limit** (Part I 2.2), as `i64::MAX`.
+			if an_integer_limit(ty, variant) {
+				return BuildValue::Int(integer_limit(ty, variant))
+			}
 			// **A constant of another package** (Part I 9.2), as `http::LIMIT`.
 			let said = units[state.unit].unaliased(f"{ty}::{variant}")
 			let (package, name) = said.split_once("::") ?? throw BtRefusal::Unevaluable
@@ -851,8 +855,18 @@ fn bt_named_with(
 	declared: ref collections::BTreeSet[String],
 ) -> BuildValue sync {
 	return match value {
-		BuildValue::List(items) => BuildValue::List(bt_all_named_with(items, package, reader, declared)),
-		BuildValue::Tuple(items) => BuildValue::Tuple(bt_all_named_with(items, package, reader, declared)),
+		BuildValue::List(items) => BuildValue::List(bt_all_named_with(
+			items,
+			package,
+			reader,
+			declared,
+		)),
+		BuildValue::Tuple(items) => BuildValue::Tuple(bt_all_named_with(
+			items,
+			package,
+			reader,
+			declared,
+		)),
 		BuildValue::Variant { ty, variant, payload } => BuildValue::Variant {
 			ty: bt_name_with(ty, package, reader, declared),
 			variant: variant.clone(),
@@ -891,7 +905,9 @@ fn bt_all_named_with(
 	reader: String,
 	declared: ref collections::BTreeSet[String],
 ) -> Vec[BuildValue] sync {
-	return values.iter().map(fn(value) { bt_named_with(value, package, reader, declared) }).collect()
+	return values.iter().map(fn(value) {
+		bt_named_with(value, package, reader, declared)
+	}).collect()
 }
 
 /// What the entry rule `rule` of the grammar `which` in file `file` hands

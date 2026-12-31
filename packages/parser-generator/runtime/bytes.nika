@@ -242,6 +242,23 @@ pub fn frames(input: Bytes, boundary: Bytes, pieces: i64) -> Vec[(i64, i64)] syn
 	return found
 }
 
+/// **`frames` with pieces of `size` bytes** instead of equal ones: the pieces
+/// after the first are cut near `size`, `2 * size` and so on, `pieces` of them
+/// in all.
+pub fn frames_every(input: Bytes, boundary: Bytes, size: i64, pieces: i64) -> Vec[(i64, i64)] sync {
+	let mut found: Vec[(i64, i64)] = []
+	let mut from = 0
+	let mut nominal = 0
+	for _ in 1..<pieces {
+		nominal = moved(nominal, size, input.len())
+		let start = piece_start(input, boundary, nominal)
+		found.push((from, start))
+		from = start
+	}
+	found.push((from, input.len()))
+	return found
+}
+
 /// Whether `rest` is the beginning of one character that the end of the input
 /// cuts off: more bytes could still make it one.
 fn cut_short(rest: Bytes) -> bool sync {

@@ -2,8 +2,8 @@
 # (#4112): `scripts/pre-push.nika`'s `area-tests` and the driver's local
 # tests (`drive_area_filters` in scripts/drive.nika). One area per line: a
 # path prefix, then the `nikaia test --filter`s it runs (a filter runs every
-# test whose name holds it). The red lane adds a line when a red run shows an
-# area this list lacks.
+# test whose name holds it). The integrator's repair adds a line when a red
+# run shows an area this list lacks.
 packages/logic/                              solver_ prover_
 crates/nikaia-compiler/src/lowered/logic/    solver_ prover_
 crates/nikaia-compiler/src/bounds_           bounds_ prover_

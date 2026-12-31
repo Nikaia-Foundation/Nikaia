@@ -792,6 +792,7 @@ impl EmitState {
             let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target_name, __nikaia_f1 = emit_item_method_name(world, &method.node)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for each in contract.boxes.iter() { if nikaia_std::list::contains(&parameters, &each) { asked.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 30 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::fmt::Debug + 'static", __nikaia_f0)); } }
+            for each in contract.crosses.iter() { if nikaia_std::list::contains(&parameters, &each) { asked.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = each] 45 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::marker::Send + ::core::marker::Sync", __nikaia_f0)); } }
         }
         if asked.is_empty() { return String::from(""); }
         let clauses: Vec<String> = asked.iter().cloned().collect::<Vec<_>>();
@@ -1207,7 +1208,7 @@ impl EmitState {
         if declared.receiver.is_some() { passed.push_in(String::from("self"), nikaia_std::block::place::Block); }
         passed.reserve_in(declared.args.iter().size_hint().0, nikaia_std::block::place::Block); for a in declared.args.iter() { passed.push_in(escaped_name(&emit_text(world, a.name)), nikaia_std::block::place::Block); }
         passed.reserve_in(declared.config.iter().size_hint().0, nikaia_std::block::place::Block); for o in declared.config.iter() { passed.push_in(escaped_name(&emit_text(world, o.name)), nikaia_std::block::place::Block); }
-        let awaited = if call_pauses(&self.own_contracts, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)) { ".await" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;
+        let awaited = if self.lowered_pausing(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)) { ".await" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;
         let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&name), __nikaia_f1 = nikaia_std::block::Text::from(passed.join(", ")), __nikaia_f2 = awaited] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Self::{}({}){}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         let mut body = nikaia_std::block::Text::from(called.to_string());
         if declared.can_throw && !own_throws { body = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 4 + nikaia_std::block::room(__nikaia_f0), "Ok({})", __nikaia_f0); }
@@ -1273,7 +1274,7 @@ impl EmitState {
             let changed = if arg.mutable { "&mut " } else { "" };
             passed.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = changed, __nikaia_f1 = open, __nikaia_f2 = local, __nikaia_f3 = close] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), nikaia_std::block::place::Block);
         } } } }
-        let awaited = if call_pauses(&self.own_contracts, &key) { ".await" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;
+        let awaited = if self.lowered_pausing(&key) { ".await" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;
         let mut body = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&name), __nikaia_f1 = nikaia_std::block::Text::from(passed.join(", ")), __nikaia_f2 = awaited] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Self::{}({}){}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         if texts.result != "" {
             let (open, close) = emit_rust_text_crossing(texts.result != EMIT_RUST_STRING, true);
@@ -1309,8 +1310,8 @@ impl EmitRustTexts {
 #[inline(always)]
 pub(crate) fn emit_rust_texts(contract: &FnContract, option: &str) -> Option<EmitRustTexts> {
     if !contract.rust_signature.contains("String") { return None; }
-    let __keep_86256 = nikaia_std::tether::Keep::new();
-    let read = match nikaia_std::grammar::parse(&**(&__keep_86256).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
+    let __keep_86460 = nikaia_std::tether::Keep::new();
+    let read = match nikaia_std::grammar::parse(&**(&__keep_86460).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };

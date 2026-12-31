@@ -1,0 +1,5 @@
+// A list or a tuple of text literals, handed whole to a function or a method
+// another file of the package declares, holds text of its own (#5408).
+fn main() throws {
+	println(compiler_tests::literals_beside())
+}

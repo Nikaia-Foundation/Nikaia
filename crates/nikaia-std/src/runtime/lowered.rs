@@ -504,7 +504,7 @@ pub mod regex_known {
 pub mod restart_policy {}
 pub mod run_config {
     #[allow(unused_imports)]
-    pub use super::{Method, Config, ConfigRead, config_default, config_keys, method_named, method_spelled, pool_size, config_read};
+    pub use super::{CONFIG_FILE_NAME, CONFIG_VAR, ConfigFile, config_file, Method, Config, ConfigRead, config_default, config_keys, method_named, method_spelled, pool_size, config_read};
 }
 pub mod stdout {
     #[allow(unused_imports)]
@@ -598,4 +598,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4eee393458b5287afb711bb712baf51d33ea079db7c22aabbf7c4247d7997b7a";
+pub const LOWERED_DIGEST: &str = "5d89ded3068afd7985d9b5a8191cbc31b9e99bbf3c10e12bb73d722dacc79ea0";

@@ -1,0 +1,89 @@
+error[NK2305]: `names` is read here, but `keep_all` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:44:25
+    |
+ 44 | 	return keep_all(first, names)
+    |                         ^^^^^ `keep_all` keeps `names`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `names`.
+    = help: Hand `keep_all` a copy: `first.clone()`.
+error[NK2305]: `names` is read here, but `keep_all` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:49:18
+    |
+ 49 | 	return keep_all(names[0], names)
+    |                  ^^^^^ `keep_all` keeps `names`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `names`.
+    = help: Hand `keep_all` a copy: `names[0].clone()`.
+error[NK2305]: `names` is read here, but `keep_all` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:55:25
+    |
+ 55 | 	return keep_all(first, names)
+    |                         ^^^^^ `keep_all` keeps `names`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `names`.
+    = help: Hand `keep_all` a copy: `first.clone()`.
+error[NK2305]: `names` is read here, but `keep_all` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:60:18
+    |
+ 60 | 	return keep_all(names.last() ?? "", names)
+    |                  ^^^^^ `keep_all` keeps `names`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `names`.
+    = help: Hand `keep_all` a copy of the view, with `.clone()`.
+error[NK2305]: `names` is read here, but `keep_all` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:66:25
+    |
+ 66 | 	return keep_all(first, names)
+    |                         ^^^^^ `keep_all` keeps `names`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `names`.
+    = help: Hand `keep_all` a copy: `first.clone()`.
+error[NK2305]: `names` is read here, but `keep_all` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:71:21
+    |
+ 71 | 	return keep_all(if names.len() > 1 { names[0] } else { "x" }, names)
+    |                     ^^^^^ `keep_all` keeps `names`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `names`.
+    = help: Hand `keep_all` a copy of the view, with `.clone()`.
+error[NK2305]: `names` is read here, but `counted` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:76:24
+    |
+ 76 | 	return counted(fn() { names.len() }, names)
+    |                        ^^^^^ `counted` keeps `names`, and the lambda handed to it reads `names`
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `names`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `names` is read here, but `add` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:82:10
+    |
+ 82 | 	bag.add(names[0], names)
+    |          ^^^^^ `add` keeps `names`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `names`.
+    = help: Hand `add` a copy: `names[0].clone()`.
+error[NK2305]: `entry` is read here, but `tagged` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:87:9
+    |
+ 87 | 	return entry.tagged(entry.name)
+    |         ^^^^^ `tagged` keeps `entry`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `entry`.
+    = help: Hand `tagged` a copy: `entry.name.clone()`.
+error[NK2305]: `entry.tags` is read here, but `keep_all` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:91:18
+    |
+ 91 | 	return keep_all(entry.tags[0], entry.tags)
+    |                  ^^^^^ `keep_all` keeps `entry.tags`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `entry.tags`.
+    = help: Hand `keep_all` a copy: `entry.tags[0].clone()`.
+error[NK2305]: `text` is read here, but `filled` takes it as its own in the same call.
+   --> tests/a_view_beside_the_value_a_call_keeps_is_refused.nika:97:14
+    |
+ 97 | 	filled(out, text, text)
+    |              ^^^^ `filled` keeps `text`, and another argument is a view into it
+    |
+    = note: A value handed to a parameter that keeps it leaves its owner, so no other argument the call borrows is a view into `text`.
+    = help: Hand `filled` a copy: `text.clone()`.
+11 changes to data a view still to be used may point into

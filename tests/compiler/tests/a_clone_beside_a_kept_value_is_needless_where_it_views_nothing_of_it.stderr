@@ -1,0 +1,8 @@
+warning[NK1350]: `other` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/a_clone_beside_a_kept_value_is_needless_where_it_views_nothing_of_it.nika:20:11
+    |
+ 20 | 	keep_all(other.clone(), ours)
+    |           ^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.

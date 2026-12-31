@@ -1,0 +1,72 @@
+// `nikaia check` of an app that uses a directory of its dependency by its path
+// (`use lib::model::rows`, ADR-286 D42), before anything was built: the types
+// and the errors of that directory are known, by its last segment and by an
+// `as`, and a name it does not have is refused. After a build, a change in the
+// directory counts at once, although the ledger beside the dependency records
+// what it was.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn copied(tmp: String) -> String throws {
+	let dir = f"{tmp}/dependency_paths"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/dependency_paths", dir.clone()],
+	).run()
+	return dir
+}
+
+/// What `nikaia COMMAND` says of the app.
+fn said(tmp: String, dir: String, command: String) throws {
+	let ran = process::command(toolchain(), [command]).dir(f"{dir}/app").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr.replace(tmp, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let dir = copied(at)
+	let app = f"{dir}/app/src/main.nika"
+	let plain = fs::read_to_string(app, fs::Root::Anywhere)
+	println("fresh")
+	said(at, dir, "check")
+	println("by an alias")
+	fs::write(
+		app,
+		fs::Root::Anywhere,
+		plain.replace("rows::", "z::").replace("use lib::model::rows", "use lib::model::rows as z"),
+	)
+	said(at, dir, "check")
+	println("a name it does not have")
+	fs::write(app, fs::Root::Anywhere, plain.replace("rows::row(", "rows::nope("))
+	said(at, dir, "check")
+	println("built")
+	fs::write(app, fs::Root::Anywhere, plain)
+	said(at, dir, "run")
+	println("a field renamed after the build")
+	let rows = f"{dir}/lib/src/model/rows/rows.nika"
+	let before = fs::read_to_string(rows, fs::Root::Anywhere)
+	fs::write(
+		rows,
+		fs::Root::Anywhere,
+		before.replace("struct Row { pub n:", "struct Row { pub m:").replace("Row { n: n }", "Row { m: n }"),
+	)
+	fs::write(
+		f"{dir}/lib/src/lib.nika",
+		fs::Root::Anywhere,
+		"use model::rows\n\npub fn go(n: i64) -> i64 throws { return rows::load(n) }\n",
+	)
+	said(at, dir, "check")
+}

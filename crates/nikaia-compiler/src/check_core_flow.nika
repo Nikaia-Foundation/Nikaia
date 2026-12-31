@@ -2484,7 +2484,7 @@ fn check_core_flow_error_in_its_arm(
 	if !whole
 		|| check_core_flow_variable(world, value) != "error"
 		|| check_core_flow_unknown(member)
-		|| several_errors_of(on).is_empty() {
+		|| (several_errors_of(on).is_empty() && !check_core_flow_unknown(on)) {
 		return false
 	}
 	check_core_flow_retype_error(state, member)
@@ -3432,7 +3432,9 @@ fn check_core_flow_match[H: CheckHost](
 		if several.len() > 0 {
 			arm_typed = check_core_flow_member(world, several, arm.pattern)
 		} else if open_set {
-			arm_typed = pattern_own_type(world.words, world.here.aliases, arm.pattern) ?? arm_typed
+			arm_typed = pattern_own_type(world.words, world.here.aliases, arm.pattern)
+				?? pattern_named_type(state, world, arm.pattern)
+				?? arm_typed
 			state.a_pattern_with_other_arguments(world, arm.pattern, caught_on, span)
 		}
 		if subject == "error" {

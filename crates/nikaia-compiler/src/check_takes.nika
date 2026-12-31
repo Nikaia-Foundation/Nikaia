@@ -2746,6 +2746,12 @@ impl CheckState {
 					finding.labels.push(label)
 				},
 			}
+			// **Read by the statement that takes it**: a view into it beside the
+			// hand-over is `NK2305`, and that sentence alone (`check_walked_views`).
+			if used.at >= taken.from && used.at < taken.at {
+				self.flow.kept_moves.push((taken.from, taken.at, finding))
+				continue
+			}
 			found.push(finding)
 		}
 		for taken in unread {
@@ -3770,13 +3776,22 @@ impl CheckState {
 		}
 		self.flow.clones.retain(fn(held) { held.node != node })
 		let what: String = dotted_path(world, receiver) ?? root
-		self.a_needless_clone(
-			check_span_at(world, value, span),
-			f"`{what}` is only lent to this call: `.clone()` copies it only to lend the copy.",
-			["A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2)."],
-			"Delete `.clone()`.",
-			clone_deleted(world, value, receiver),
-		)
+		let copy = CheckViewedCopy {
+			node: node,
+			bound: -1,
+			span: check_span_at(world, value, span),
+			message: f"`{what}` is only lent to this call: `.clone()` copies it only to lend the copy.",
+			note: "A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).",
+			help: "Delete `.clone()`.",
+			edit: clone_deleted(world, value, receiver),
+		}
+		// **Beside another argument the view check is asked** without the copy:
+		// `keep(f.clone(), xs)` needs it where `f` is a view into `xs`.
+		if others.is_empty() {
+			self.a_viewed_copy_said(copy)
+		} else {
+			self.flow.viewed_copies.push(copy)
+		}
 	}
 
 	/// **A text `replace` on a `let`'s own text** (ADR-text-representation-v2 D34,

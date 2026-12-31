@@ -2327,6 +2327,10 @@ pub struct FnContract {
 	/// (#6290, `boxes = [...]`): its Rust asks `Debug + 'static` of them, and
 	/// a generic caller's of what it binds them to.
 	pub boxes: Vec[String],
+	/// **The type parameters whose values cross threads** in a parallel walk
+	/// (`crosses = [...]`): its Rust asks `Send + Sync` of them, and a generic
+	/// caller's of what it binds them to.
+	pub crosses: Vec[String],
 	/// **The step errors after which the walk goes on**
 	/// (ADR-loop-failure-v2 D8, `resumes = [...]`): `Type::Variant` names of a
 	/// type in `step_throws`, carried into the result's `Ty::Seq`.
@@ -2432,6 +2436,7 @@ impl FnContract {
 			step_throws: [],
 			throws_sum: [],
 			boxes: [],
+			crosses: [],
 			resumes: [],
 			consumers: [],
 			requires: [],

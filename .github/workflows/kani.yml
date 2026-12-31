@@ -14,7 +14,7 @@ name: Kani
 #   takes about 12 hours, and in that workflow's concurrency group the daily
 #   run would wait for it; and each of the two asks its own runs what was
 #   tested last.
-# * **What**: the build of `suite.yml` alone (`build_only`), then 16 shards,
+# * **What**: the build of `suite.yml` alone (`build_only`), then 32 shards,
 #   3 at a time. All programs, every week.
 # * **Never in front of anything**: not a required check, started by neither
 #   a push nor `promote`. A refused harness is a defect of the prover or of the
@@ -50,7 +50,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           SHA: ${{ github.sha }}
           # As many as `kani` has shards.
-          SHARDS: 16
+          SHARDS: 32
         run: |
           if [ "$EVENT" = workflow_dispatch ]; then
             echo "started by hand: runs on $SHA"
@@ -95,10 +95,11 @@ jobs:
   # program: `proved`, its report lines, or `refused: <harness>: <Kani's
   # line>`). It needs the release build only, so it runs also when a later step
   # of the build failed; the driver's lines are this job's artifact. Sharded
-  # (`--shard K/16`, every 16th program): each program is its own crate and
+  # (`--shard K/32`, every 32nd program): each program is its own crate and
   # Kani run, too much for one runner and its 6-hour limit. On 2026-12-22, with
-  # all 16 at once, the shards took 34 machine hours, from under 10 minutes
-  # to 4.5 hours each. Exits 1 on a refusal.
+  # all of 16 shards at once, they took 34 machine hours, from under 10
+  # minutes to 4.5 hours each. On 2026-12-26 three of 16 were cut off at
+  # the 340 minutes below, hence 32. Exits 1 on a refusal.
   kani:
     needs: [changed, build]
     if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
@@ -113,10 +114,11 @@ jobs:
       # 2026-12-24: a few jobs at a time).
       max-parallel: 3
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
     env:
       KANI_VERSION: 0.68.0
-      SHARDS: 16
+      SHARDS: 32
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4

@@ -1,7 +1,7 @@
 // A map whose keys the build knew (ADR-311): the table is built by the
 // compiler and searched by `std`, two implementations of one hash that meet
 // only here, in what a lookup answers. The shape of the table and what is
-// refused is `crates/nikaia/tests/fixed_map.rs`.
+// refused is `crates/nikaia/tests/it/fixed_map.rs`.
 
 // **The small table answers every key it holds, and refuses the one it does
 // not** (D3's walked shape: three keys, under the threshold).

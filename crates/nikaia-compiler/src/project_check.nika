@@ -777,6 +777,88 @@ pub struct ProjectCheckSaid {
 	pub refused: String?,
 }
 
+/// The build's word for each directory a `use` writes as a path, and what this
+/// file writes for it (ADR-286 D42): the name its `use` gives, and without
+/// one the path. `paths` maps the path to the word, `aliases` a name to it.
+/// The longest word is first, since one may begin another.
+fn project_check_words(
+	paths: ref collections::BTreeMap[String, String],
+	aliases: ref collections::BTreeMap[String, String],
+) -> Vec[(String, String)] {
+	let mut out: Vec[(String, String)] = []
+	for (path, word) in paths {
+		// A word that is the last name of its path is what a `use` of a
+		// directory of this project writes in front of a name.
+		if word.is_empty() || word == project_members_prefix(path) {
+			continue
+		}
+		let called = aliases.iter().find(fn((_, whole)) { whole == word })?.0?.clone()
+			?? path.clone()
+		if called != word {
+			out.push((f"{word}::", f"{called}::"))
+			// The directory alone, as `NK1171` names what a path looks in.
+			out.push((f"`{word}`", f"`{called}`"))
+		}
+	}
+	out.sort_by_key(fn(one) { -one.0.bytes.len() })
+	return out
+}
+
+/// `finding` with each directory of a dependency named as the file writes it.
+fn project_check_worded(
+	finding: ref CheckFinding,
+	words: ref Vec[(String, String)],
+) -> CheckFinding {
+	let mut out = finding.clone()
+	out.message = project_check_said(finding.message, words)
+	out.notes = finding.notes.iter().map(fn(note) { project_check_said(note, words) }).collect()
+	out.help = match finding.help {
+		null => null,
+		help => project_check_said(help, words),
+	}
+	for mut label in out.labels {
+		label.text = project_check_said(label.text, words)
+	}
+	out.edit = match finding.edit {
+		null => null,
+		edit => CheckEdit {
+			span: edit.span.clone(),
+			text: project_check_said(edit.text, words),
+			also: edit.also.iter().map(fn(part) {
+				CheckEditPart {
+					span: part.span.clone(),
+					text: project_check_said(part.text, words),
+					line: part.line,
+				}
+			}).collect(),
+		},
+	}
+	return out
+}
+
+/// `text` with each word of `words` that begins a name replaced by what stands
+/// beside it.
+fn project_check_said(text: String, words: ref Vec[(String, String)]) -> String {
+	let mut out = text.clone()
+	for (word, called) in words {
+		if !out.contains(word) {
+			continue
+		}
+		let mut said: String = ""
+		for (at, part) in out.split(word).enumerate() {
+			if at > 0 {
+				// At the start of the text nothing stands before it, like a space.
+				let before = said.scalars.last() ?? ' '
+				let within = before.is_alphanumeric() || before == '_' || before == ':'
+				said.push_str(if within { word } else { called })
+			}
+			said.push_str(part)
+		}
+		out = said
+	}
+	return out
+}
+
 /// **Check one unit and say what was found**: the checker's findings and the
 /// build's boundary, in source order, through the switches that turn some
 /// into warnings, printed; a program with an error or a `sync` violation is
@@ -803,6 +885,8 @@ pub fn project_check_check[H: ProjectCheckHost](
 	package: String,
 	building_a_library: bool,
 	memory_only: String?,
+	paths: ref collections::BTreeMap[String, String],
+	aliases: ref collections::BTreeMap[String, String],
 ) -> ProjectCheckSaid {
 	let walked = host.check_against()
 	let mut all = host.adjusted(walked)
@@ -836,6 +920,10 @@ pub fn project_check_check[H: ProjectCheckHost](
 	project_check_let_unproved_claims_through(all, unproved_claims)
 	all = project_check_let_raw_sinks_through(all, raw_sinks, allow, package)
 	project_check_denied(all)
+	let words = project_check_words(paths, aliases)
+	if !words.is_empty() {
+		all = all.iter().map(fn(finding) { project_check_worded(finding, words) }).collect()
+	}
 	let violations = host.sync_violations()
 	if all.is_empty() && violations == 0 {
 		return ProjectCheckSaid { warnings: "", refused: null }

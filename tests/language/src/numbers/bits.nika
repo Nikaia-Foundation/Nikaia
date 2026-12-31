@@ -1,6 +1,6 @@
 // `u64`, `u32` and the bit operators (ADR-285): the types a program asked for,
 // `&`, `|`, `^`, `<<`, `>>` and `!` on integers, a literal as wide as a `u64`,
-// and a text's bytes. The refusals are `crates/nikaia/tests/bits.rs`.
+// and a text's bytes. The refusals are `crates/nikaia/tests/it/bits.rs`.
 
 // FNV-1a, written as it is written in Rust (D1, D2, D3, D6): a `u64` whose
 // offset basis is above an `i64`, `^` over the bytes of a text, a wrapping

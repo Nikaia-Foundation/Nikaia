@@ -230,7 +230,7 @@ fn by_byte_not(class: ref AsciiClass, b: ref Vec[u8]) -> i64 sync {
 }
 
 /// The first byte `in` says of the class: a member, or one that is not.
-fn first_byte(class: ref AsciiClass, member: bool) -> u8 sync {
+fn any_byte_of(class: ref AsciiClass, member: bool) -> u8 sync {
 	for b in 0..<256 {
 		if class.contains(b as u8) == member {
 			return b as u8
@@ -250,7 +250,7 @@ fn is_boundary(s: String, n: i64) -> bool sync {
 /// a run of members.
 test "the word scan agrees with the byte definition everywhere" {
 	for (name, class) in ascii_classes() {
-		let member = first_byte(class, true)
+		let member = any_byte_of(class, true)
 		for offset in 0..<20 {
 			for byte in 0..<256 {
 				let mut buf: Vec[u8] = [member; 20]
@@ -330,7 +330,7 @@ test "the wide continuation agrees with a scalar walk" {
 /// every byte at every offset of a run of non-members, and every short input.
 test "the complement scan agrees with the byte definition everywhere" {
 	for (name, class) in ascii_classes() {
-		let other = first_byte(class, false)
+		let other = any_byte_of(class, false)
 		for offset in 0..<20 {
 			for byte in 0..<256 {
 				let mut buf: Vec[u8] = [other; 20]

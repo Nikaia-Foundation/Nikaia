@@ -224,6 +224,11 @@ impl ProverScope {
 		// D2): `s =` with `s`, and with `r` its field's `r.why =`.
 		let marked = value_key(name)
 		for n in self.ints {
+			// Every name taken below starts with this one or closes with one of
+			// these: most do neither, and are passed over by a byte or two.
+			if !n.starts_with(name) && !n.ends_with("]") && !n.ends_with(")") && !n.ends_with(" =") {
+				continue
+			}
 			let named = n.strip_suffix(" =") ?? ""
 			if !named.is_empty() {
 				if named.starts_with(under)
@@ -235,7 +240,7 @@ impl ProverScope {
 			}
 			if (n.starts_with(under) || n.starts_with(element) || n.ends_with(index)) && n != own {
 				parts.insert((n.strip_suffix(".len()") ?? n).clone())
-			} else if n.ends_with(")") && property_reads(n, name) {
+			} else if n.ends_with(")") && n.contains(name) && property_reads(n, name) {
 				// **A named property goes with any argument** (ADR-381
 				// D1): `xs.prop@p(n)` with `n`.
 				parts.insert(n.clone())
@@ -280,7 +285,7 @@ impl ProverScope {
 		self.summed.remove(name)
 		self.leaned.remove(name)
 		self.bits.remove(name)
-		if !self.loops.is_empty() {
+		if self.loops.iter().any(fn(record) { record.problem.state.contains(name) }) {
 			let mut standing: Vec[LoopRecord] = []
 			for record in self.loops {
 				if !record.problem.state.contains(name) {

@@ -6,7 +6,7 @@
 
 /// A body as `owner_case` reads it, with what the emitter asks besides: whether
 /// a text is its own, and that no call pauses.
-fn emit_case(text: String) -> OwnerCase throws {
+fn emit_case(text: String) -> OwnerCase sync throws {
 	let mut case = owner_case(text)
 	case.body.cells.turn(RowsPass {
 		pass: RowPass::Owners,
@@ -26,7 +26,7 @@ fn emit_case(text: String) -> OwnerCase throws {
 }
 
 /// The Rust of a body, or what the emitter says of it.
-fn emit_told(text: String, result: String, error: String) -> String {
+fn emit_told(text: String, result: String, error: String) -> String sync {
 	let case = emit_case(text) catch { return f"not written: {error.message()}" }
 	let mut params: Vec[(i64, String)] = []
 	for (place, _) in case.given { params.push((place, "i64")) }

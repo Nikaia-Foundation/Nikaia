@@ -838,8 +838,8 @@ impl EmitState {
 								&& args.iter().any(fn(a) {
 									emit_rooted_at(world.words, world.items, a, param)
 								}) {
-								return true
-							}
+									return true
+								}
 						},
 						else => {},
 					}
@@ -1870,14 +1870,14 @@ impl EmitState {
 						} else if emit_is_inner(sig.lifetimes)
 							&& !self.carries_a_view(world, ty)
 							&& self.emit_fn_result_points_into(key, pname) {
-								// **A lent parameter the `impl`'s `'a` points into**
-								// (#945, #5897): `fn new(source: String) -> Q`
-								// building a `Q<'a>` with a written view field over
-								// `source` is written `source: &'a str`.
-								reference = "&'a "
-							} else {
-								reference = "&"
-							}
+							// **A lent parameter the `impl`'s `'a` points into**
+							// (#945, #5897): `fn new(source: String) -> Q`
+							// building a `Q<'a>` with a written view field over
+							// `source` is written `source: &'a str`.
+							reference = "&'a "
+						} else {
+							reference = "&"
+						}
 					}
 					if is_source && shared && emit_store_source(stores, pname) {
 						source_stored = true
@@ -2105,11 +2105,11 @@ impl EmitState {
 						&& plain_list
 						&& !walk.kept_by_trait.contains(pname)
 						&& (spelled.starts_with("&Vec<") || spelled.starts_with("&'r Vec<")) {
-							// `&Vec<T>`, or `&'r Vec<T>` where the result shares
-							// a lifetime with it (#1016); a stored `&'a` and a
-							// kept `&'k` stay as the field or keep spells them.
-							spelled = a_list_read_as_a_slice(spelled)
-						}
+						// `&Vec<T>`, or `&'r Vec<T>` where the result shares
+						// a lifetime with it (#1016); a stored `&'a` and a
+						// kept `&'k` stay as the field or keep spells them.
+						spelled = a_list_read_as_a_slice(spelled)
+					}
 					// **A `ref Bytes` the body keeps takes the `Bytes` with its
 					// owner** (ADR-373 D1, D4).
 					if plain_bytes && self.emit_fn_keeps_bytes(key, at) {
@@ -2525,13 +2525,24 @@ impl EmitState {
 				// and views nothing** (#6290). A method of a trait may not ask
 				// more than its declaration: its `impl` asks (`emit_item_boxes`).
 				let at_the_impl = self.answers_a_trait(world, key)
-				for each in self.own_contracts.functions.get(key)?.boxes?.clone() ?? [] {
-					let its_own = generics.iter().any(fn(one) {
-						world.words.resolve(one.name) == each
-					})
-					if (!at_the_impl || its_own)
-						&& (!substitutes || walk.specialised_for(each) == null) {
-						clauses.push(f"{each}: ::core::fmt::Debug + 'static")
+				// So does one whose values a parallel walk takes to other threads.
+				let contract = self.own_contracts.functions.get(key)
+				let asked = [
+					(contract?.boxes?.clone() ?? [], "::core::fmt::Debug + 'static"),
+					(
+						contract?.crosses?.clone() ?? [],
+						"::core::marker::Send + ::core::marker::Sync",
+					),
+				]
+				for (names, bound) in asked {
+					for each in names {
+						let its_own = generics.iter().any(fn(one) {
+							world.words.resolve(one.name) == each
+						})
+						if (!at_the_impl || its_own)
+							&& (!substitutes || walk.specialised_for(each) == null) {
+							clauses.push(f"{each}: {bound}")
+						}
 					}
 				}
 				if !clauses.is_empty() {

@@ -135,7 +135,7 @@ pub(crate) fn by_byte_not(class: &AsciiClass<'_>, b: &[u8]) -> i64 { b.iter().co
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn first_byte(class: &AsciiClass<'_>, member: bool) -> u8 {
+pub(crate) fn any_byte_of(class: &AsciiClass<'_>, member: bool) -> u8 {
     for b in 0i32..256i32 { if class.contains(b as u8) == member { return b as u8; } }
     panic("every class has members and leaves bytes out")
 }
@@ -146,7 +146,7 @@ pub(crate) fn is_boundary(s: &str, n: i64) -> bool { nikaia_std::text::forward_b
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for (name, class) in ascii_classes() {
-        let member = first_byte(&class, true);
+        let member = any_byte_of(&class, true);
         for offset in 0i64..20i64 {
             for byte in 0i32..256i32 {
                 let mut buf: Vec<u8> = vec![member; 20];
@@ -206,7 +206,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for (name, class) in ascii_classes() {
-        let other = first_byte(&class, false);
+        let other = any_byte_of(&class, false);
         for offset in 0i64..20i64 {
             for byte in 0i32..256i32 {
                 let mut buf: Vec<u8> = vec![other; 20];

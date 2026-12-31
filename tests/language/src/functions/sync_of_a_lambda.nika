@@ -1,6 +1,6 @@
 // `sync(f)`: a function pauses only where the lambda handed to `f` does
 // (ADR-288 D31). What such calls compute is here; the ledger, the refusals and
-// the lowering are `crates/nikaia/tests/sync_of_a_lambda.rs`.
+// the lowering are `crates/nikaia/tests/it/sync_of_a_lambda.rs`.
 
 use std::collections
 use std::time

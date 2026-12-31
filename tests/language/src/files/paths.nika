@@ -1,6 +1,6 @@
 // A file's name is `fs::Path`, the platform's own bytes (ADR-319, #449): what
 // programs that make, compare and join names compute. The lowering, the
-// refusals and what is printed are `crates/nikaia/tests/file_paths.rs`.
+// refusals and what is printed are `crates/nikaia/tests/it/file_paths.rs`.
 
 use std::fs
 

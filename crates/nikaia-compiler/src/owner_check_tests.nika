@@ -31,7 +31,7 @@ struct OwnerCase {
 /// with its fields; `own` there says that it has something that ends, `cleans`
 /// that it cleans up after itself, and `is_Some/0:Text` is a variant with a
 /// field, named as its test. A line `typed p:Pair` says the type of a place.
-fn owner_case(text: String) -> OwnerCase throws {
+fn owner_case(text: String) -> OwnerCase sync throws {
 	let mut kept: Vec[String] = []
 	let mut root = -1
 	let mut mine: Vec[Vec[(String, String)]] = []

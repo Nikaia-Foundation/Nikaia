@@ -1,0 +1,36 @@
+error[NK1337]: `use` takes a package name only, not a path into it.
+  --> src/main.nika:1:1
+   |
+ 1 | use lib::nowhere
+   | ^^^^^^^^^^^^^^^^
+   |
+   = note: After `lib`, a path names a directory of `lib`, and `lib` has no `src/nowhere/` with `.nika` files in it.
+   = help: Write `use lib`.
+error: the package is refused, so its test programs are not checked
+error[NK1337]: `use` takes a package name only, not a path into it.
+  --> src/main.nika:1:1
+   |
+ 1 | use lib::model::rwos
+   | ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: After `lib`, a path names a directory of `lib`, and `lib` has no `src/model/rwos/` with `.nika` files in it.
+   = help: Write `use lib::model::rows`, a directory `lib` has.
+error: the package is refused, so its test programs are not checked
+error[NK1337]: `use` takes a package name only, not a path into it.
+  --> src/main.nika:1:1
+   |
+ 1 | use lib::go
+   | ^^^^^^^^^^^
+   |
+   = note: After `lib`, a path names a directory of `lib`, and `lib` has no `src/go/` with `.nika` files in it.
+   = help: Write `use lib`, and `lib::go` where you need it.
+error: the package is refused, so its test programs are not checked
+error[NK1337]: `use` takes a package name only, not a path into it.
+  --> src/main.nika:1:1
+   |
+ 1 | use lib::model::rows::load
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: After `lib`, a path names a directory of `lib`, and `lib` has no `src/model/rows/load/` with `.nika` files in it.
+   = help: Write `use lib::model::rows`, and `rows::load` where you need it.
+error: the package is refused, so its test programs are not checked

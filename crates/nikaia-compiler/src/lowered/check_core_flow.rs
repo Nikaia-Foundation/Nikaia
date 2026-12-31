@@ -394,7 +394,7 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let met = check_core_flow_branches_meet(state, world, expr, then_branch, then, then_leaves, otherwise, &other, other_leaves, span);
     if state.facts.walk.on {
         let never = Ty::Never;
-        let types = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
+        let types: Vec<String> = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
         check_steps_joined(state, types, &met);
     }
     met
@@ -1595,7 +1595,7 @@ pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &C
         MatchPattern::Named { .. } => pattern_names(world, pattern).is_empty(),
         _ => false,
     };
-    if !whole || check_core_flow_variable(world, value) != "error" || check_core_flow_unknown(member) || several_errors_of(on).is_empty() { return false; }
+    if !whole || check_core_flow_variable(world, value) != "error" || check_core_flow_unknown(member) || several_errors_of(on).is_empty() && !check_core_flow_unknown(on) { return false; }
     check_core_flow_retype_error(state, member);
     true
 }
@@ -2021,7 +2021,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         if !generic.is_empty() { state.facts.caught_arms.insert(id_of(&arm.body) as i64, generic.copy_owned()); }
         let mut arm_typed = typed.clone();
         if !several.is_empty() { arm_typed = check_core_flow_member(world, &several, &arm.pattern); } else if open_set {
-            arm_typed = nikaia_std::index::or(pattern_own_type(world.words, world.here.aliases, &arm.pattern), || arm_typed.into());
+            arm_typed = nikaia_std::index::or(pattern_own_type(world.words, world.here.aliases, &arm.pattern), || nikaia_std::index::or(pattern_named_type(&state, world, &arm.pattern), || arm_typed.into()).into());
             state.a_pattern_with_other_arguments(world, &arm.pattern, &caught_on, span);
         }
         if subject == "error" {
