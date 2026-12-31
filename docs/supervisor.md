@@ -649,13 +649,15 @@ What the owner expects from such a round:
   missing and prepare a decision basis first: the problem, today's state,
   how other languages and tools do it, options with their consequences, the
   measurements still owed, and a recommendation.
-* **No decision without a decision paper, however small** (owner,
-  2026-10-30, on `BTreeSet::iter()` asked bare in chat): every question put
-  to the owner comes with a written paper, as a `decision` issue, before it
-  is asked. The paper says where the question comes from, the alternatives
-  (doing nothing included), the advantages and disadvantages of each, how
-  other languages do it, and a recommendation. A bare yes/no question in
-  chat, even with a recommendation, is not a decision basis.
+* **A question to the owner is written out as a decision paper, in the chat**
+  (owner, 2026-10-30, on `BTreeSet::iter()` asked bare in chat; 2026-12-31:
+  in the message itself, no issue is filed for it): the message that asks
+  says where the question comes from, the alternatives (doing nothing
+  included), the advantages and disadvantages of each, how other languages
+  do it, and a recommendation. A bare yes/no question, even with a
+  recommendation, is not a decision basis. The answer and its reasons are
+  then written down: in an ADR where it concerns the language, in this file
+  with the owner's date where it concerns the workflow.
 * **One question at a time, and the message holds only it** (owner,
   2026-11-17): the message that asks the owner carries the decision paper's
   question and nothing else, no status or other topic before or after it;
@@ -804,10 +806,10 @@ What the owner expects from such a round:
   drive: ...` line needs nothing: the driver runs the changed script again by
   itself (exit 3 only where that new run could not be started: start it then). A failed
   run (`ESCALATE`, a file in DIR) is read like a failed builder.
-* **`OWNER` lines**: first the supervisor writes the decision paper (a
-  `decision` issue: where it comes from, alternatives with doing nothing, for
-  and against, other languages, recommendation; owner 2026-10-30); then ask
-  the owner in German, per *Decision rounds*, with the issue. After the answer
+* **`OWNER` lines**: the supervisor asks the owner in German with the
+  decision paper as the message (where it comes from, alternatives with
+  doing nothing, for and against, other languages, recommendation; owner
+  2026-10-30 and 2026-12-31, *Decision rounds*). After the answer
   the supervisor re-queues: the build brief first in `batch.txt`, the blocked
   brief's report renamed `BRIEF.run1.report.md` (so `batch.nika` sees it
   unrun), `DIR/QUESTION` deleted. A `#N` brief whose last run ended blocked
@@ -1015,8 +1017,8 @@ weigh a decision, they do not settle it alone.
   blocked work re-queued behind it. The ADR names this rule.
 * **Not obvious: the owner decides.** Where the principles pull apart (a cost
   for every user, a break with what is written, a choice between two
-  consistent designs), or the owner's goals or stages are touched: a
-  `decision` issue with a decision paper (*Decision rounds*). In doubt, it is not obvious.
+  consistent designs), or the owner's goals or stages are touched: the
+  question is put to the owner as a decision paper in the chat (*Decision rounds*). In doubt, it is not obvious.
 
 ## Reported defects are filed (owner, 2026-10-31)
 
@@ -1561,8 +1563,8 @@ paid for the rule):
   reaches Rust-held data (m3a);
 * every Rust `std` call a move moves has a Nikaia `std` counterpart (Part III
   17); a missing one is its own `std` brief, decided by the supervisor when
-  obvious (*Language decisions*), else a `decision` issue with a decision
-  paper. A brief never prescribes a way around a missing form unless
+  obvious (*Language decisions*), else a question to the owner with its
+  decision paper (*Decision rounds*). A brief never prescribes a way around a missing form unless
   it cites the ADR that refuses it, and a `blocked` report on a gap is
   answered with that issue (p3a; `CLAUDE.md`);
 * a move that reshapes a struct names every file that reads its fields, with a
