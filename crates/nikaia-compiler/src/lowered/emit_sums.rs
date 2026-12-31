@@ -173,7 +173,7 @@ impl EmitState {
         params.reserve(contract.fails_with.iter().size_hint().0); for member in contract.fails_with.iter() {
             if !throws_given(member) {
                 let entered = self.name_of_error(world, member) != 2 || member == "io::IoError" || member == "io::LineTooLong" || member == "process::Exit" || member == "task::TimedOut";
-                if !entered || member == "?" || member.contains('$') || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return vec![]; }
+                if !entered || member == "?" || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return vec![]; }
                 continue;
             }
             let inner: String = nikaia_std::block::Text::from(nikaia_std::index::or(member.strip_prefix("from("), || "").to_string());
@@ -220,9 +220,10 @@ impl EmitState {
                 }, || place.into());
                 if !self.passes_in(world, function, &param) { return String::from(BOXED); }
                 handed_on += 1;
-            } else if member == "?" || member.contains('$') || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return String::from(BOXED); } else if !nikaia_std::list::contains(&of_function, &member) { joined = false; }
+            } else if member == "?" || self.name_of_error(world, member) == 0 || self.borrows_named(world, member) { return String::from(BOXED); } else if !nikaia_std::list::contains(&of_function, &member) { joined = false; }
         } ::core::mem::drop(of_function);
         if handed_on > 0 { return if joined { String::from(HELD) } else { String::from(BOXED) }; }
+        if set.len() > 1 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match set.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |member| { member.contains('$') }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return String::from(BOXED); }
         for arg in args.iter() {
             match arg {
                 Expr::Variable(named, _) => {

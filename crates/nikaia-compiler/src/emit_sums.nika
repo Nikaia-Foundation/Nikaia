@@ -368,7 +368,6 @@ impl EmitState {
 					|| member == "task::TimedOut"
 				if !entered
 					|| member == "?"
-					|| member.contains("$")
 					|| self.name_of_error(world, member) == 0
 					|| self.borrows_named(world, member) {
 					return []
@@ -445,7 +444,6 @@ impl EmitState {
 				}
 				handed_on += 1
 			} else if member == "?"
-				|| member.contains("$")
 				|| self.name_of_error(world, member) == 0
 				|| self.borrows_named(world, member) {
 				return BOXED
@@ -458,6 +456,12 @@ impl EmitState {
 		// the function passes it on; one it catches has none.
 		if handed_on > 0 {
 			return if joined { HELD } else { BOXED }
+		}
+		// **One error over a parameter of the function around the call**
+		// (`Mode[$E]`) is its envelope; beside another it is in a sum with
+		// parameters, which no `Held` is written for.
+		if set.len() > 1 && set.iter().any(fn(member) { member.contains("$") }) {
+			return BOXED
 		}
 		for arg in args {
 			match arg {

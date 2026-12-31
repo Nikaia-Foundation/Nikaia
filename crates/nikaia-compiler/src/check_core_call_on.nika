@@ -3254,7 +3254,9 @@ fn check_core_call_on_described[H: CheckHost](
 		// as at a function's call.
 		if contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
 			let given = check_core_call_from_given(state, world, host, contract, args, node)
-			check_core_call_set_filed(state, world, contract, given.fails_with, args, node)
+			// What the call binds is not known yet, and an error over a type
+			// parameter of the callee has no name before.
+			check_core_call_bound_set_filed(state, world, host, contract, "", args, node)
 			state.may_fail_here(world, host, key, given, span)
 			check_core_call_from_newly(state, world, host, contract, args, span)
 		} else {
