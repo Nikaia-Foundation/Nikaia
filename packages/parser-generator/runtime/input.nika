@@ -38,6 +38,10 @@ pub trait ParserInput {
 	/// bytes.
 	fn rest_bytes(self) -> Bytes from self sync
 
+	/// All bytes of the input, those before the current place too: what a line
+	/// that began before it is counted and shown from.
+	fn whole_bytes(self) -> Bytes from self sync
+
 	/// Moves on by `n` bytes, which the caller has seen in `rest_bytes`. Past
 	/// the end, or over text into the middle of a scalar, it stops the program.
 	fn advance(mut self, n: i64) sync
@@ -91,6 +95,10 @@ impl[C] ParserInput for ParseInputOf[C] {
 
 	fn rest_bytes(self) -> Bytes from self {
 		return self.text.rest().bytes
+	}
+
+	fn whole_bytes(self) -> Bytes from self {
+		return self.text.text().bytes
 	}
 
 	fn advance(mut self, n: i64) {
@@ -152,6 +160,10 @@ impl[C] ParserInput for ParseBytesOf[C] {
 			panic(f"no input at byte {self.at}: past the end")
 		}
 		return self.source[self.at..]
+	}
+
+	fn whole_bytes(self) -> Bytes from self {
+		return self.source
 	}
 
 	fn advance(mut self, n: i64) {

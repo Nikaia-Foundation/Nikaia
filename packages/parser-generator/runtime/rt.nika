@@ -2982,14 +2982,8 @@ test "an item that took nothing ends a fold that may meet one" {
 	assert(input.offset() == 1)
 }
 
-/// Which of the three forms of `recover` to run.
-enum Recovers {
-	Recording,
-	Cutting,
-	Noted,
-}
-
-/// `pair` or, where that fails, the input after the next `;`. `sure` runs the
+/// `pair` or, where that fails, the input after the next `;`, by the form of
+/// `recover` that `form` stands for. `sure` runs the
 /// pair behind a cut `=>`, `by_action` ends it with a cut of its own.
 fn recovers(
 	mut i: ParseInputOf[ParseContext[i64]],
@@ -3007,20 +3001,20 @@ fn recovers(
 	let skip = fn(mut i: ParseInputOf[ParseContext[i64]]) { scan_to_literal(i, ";") }
 	let onto = fn(mut i: ParseInputOf[ParseContext[i64]]) { word(i, ";") }
 	let found = match form {
-		Recovers::Recording => recover_recording[String, ParseInputOf[ParseContext[i64]], ParseError](
+		Recovers::Backtracks => recover_recording[String, ParseInputOf[ParseContext[i64]], ParseError](
 			i,
 			body,
 			skip,
 			onto,
 		),
-		Recovers::Cutting => recover_cut[String, ParseInputOf[ParseContext[i64]], ParseError](
+		Recovers::Cuts => recover_cut[String, ParseInputOf[ParseContext[i64]], ParseError](
 			i,
 			false,
 			body,
 			skip,
 			onto,
 		),
-		Recovers::Noted => recover_noted[String, ParseInputOf[ParseContext[i64]], ParseError](
+		Recovers::NotedCuts => recover_noted[String, ParseInputOf[ParseContext[i64]], ParseError](
 			i,
 			false,
 			body,
@@ -3040,36 +3034,36 @@ fn cut_pair(mut i: ParseInputOf[ParseContext[i64]]) -> String throws {
 
 test "a body that failed is gone on from at the next point" {
 	let cases = [
-		("-ab;", Recovers::Recording, false, false, "ab, 0 0 at 3; nothing"),
-		("-ax;c", Recovers::Recording, false, false, "none, 1 1 at 4; nothing"),
+		("-ab;", Recovers::Backtracks, false, false, "ab, 0 0 at 3; nothing"),
+		("-ax;c", Recovers::Backtracks, false, false, "none, 1 1 at 4; nothing"),
 		(
 			"-ax",
-			Recovers::Recording,
+			Recovers::Backtracks,
 			false,
 			false,
 			"back 2 expected `b`; found unexpected token `x` at 3; nothing",
 		),
 		(
 			"-ax;c",
-			Recovers::Recording,
+			Recovers::Backtracks,
 			true,
 			false,
 			"cut 2 expected `b`; found unexpected token `x` at 2; nothing",
 		),
-		("-ab;", Recovers::Cutting, true, false, "ab, 0 0 at 3; nothing"),
-		("-ax;c", Recovers::Cutting, true, false, "none, 1 1 at 4; nothing"),
-		("-ax;c", Recovers::Cutting, false, false, "none, 1 1 at 4; nothing"),
-		("-ax;c", Recovers::Cutting, false, true, "none, 1 1 at 4; nothing"),
+		("-ab;", Recovers::Cuts, true, false, "ab, 0 0 at 3; nothing"),
+		("-ax;c", Recovers::Cuts, true, false, "none, 1 1 at 4; nothing"),
+		("-ax;c", Recovers::Cuts, false, false, "none, 1 1 at 4; nothing"),
+		("-ax;c", Recovers::Cuts, false, true, "none, 1 1 at 4; nothing"),
 		(
 			"-ax",
-			Recovers::Cutting,
+			Recovers::Cuts,
 			true,
 			false,
 			"back 2 expected `b`; found unexpected token `x` at 3; nothing",
 		),
-		("-ax;c", Recovers::Noted, true, false, "none, 1 1 at 4; nothing"),
-		("-ax;c", Recovers::Noted, false, false, "none, 1 1 at 4; nothing"),
-		("-ax;c", Recovers::Noted, false, true, "cut 2 unexpected token `x` at 2; nothing"),
+		("-ax;c", Recovers::NotedCuts, true, false, "none, 1 1 at 4; nothing"),
+		("-ax;c", Recovers::NotedCuts, false, false, "none, 1 1 at 4; nothing"),
+		("-ax;c", Recovers::NotedCuts, false, true, "cut 2 unexpected token `x` at 2; nothing"),
 	]
 	for (source, form, sure, by_action, want) in cases {
 		let seen = run_noted(source, fn(mut i) { recovers(i, form, sure, by_action) })

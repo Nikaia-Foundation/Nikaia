@@ -2363,19 +2363,6 @@ pub(crate) fn __nikaia_test_41() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Recovers {
-    Recording,
-    Cutting,
-    Noted,
-}
-#[automatically_derived]
-impl nikaia_std::block::DeepSize for Recovers {
-    fn heap(&self) -> usize {
-        match self { Self::Recording => 0, Self::Cutting => 0, Self::Noted => 0 }
-    }
-}
-
 pub(crate) async fn recovers(i: &mut ParseInputOf<'_, ParseContext<i64>>, form: &Recovers, sure: bool, by_action: bool) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     #[allow(unused_mut)] let mut body = async |i: &mut ParseInputOf<ParseContext<i64>>| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = {
         if by_action {
@@ -2387,9 +2374,9 @@ pub(crate) async fn recovers(i: &mut ParseInputOf<'_, ParseContext<i64>>, form: 
     #[allow(unused_mut)] let mut skip = async |i: &mut ParseInputOf<ParseContext<i64>>| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { scan_to_literal(i, ";"); }; Ok(__nikaia_done) };
     #[allow(unused_mut)] let mut onto = async |i: &mut ParseInputOf<ParseContext<i64>>| -> Result<_, std::boxed::Box<dyn std::error::Error>> { let __nikaia_done = { (match word(i, ";").await { __nikaia_result => __nikaia_result? }); }; Ok(__nikaia_done) };
     let found = match form {
-        Recovers::Recording => (match recover_recording::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, &mut body, &mut skip, &mut onto).await { __nikaia_result => __nikaia_result? }),
-        Recovers::Cutting => (match recover_cut::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, false, &mut body, &mut skip, &mut onto).await { __nikaia_result => __nikaia_result? }),
-        Recovers::Noted => (match recover_noted::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, false, &mut body, &mut skip, &mut onto).await { __nikaia_result => __nikaia_result? }),
+        Recovers::Backtracks => (match recover_recording::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, &mut body, &mut skip, &mut onto).await { __nikaia_result => __nikaia_result? }),
+        Recovers::Cuts => (match recover_cut::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, false, &mut body, &mut skip, &mut onto).await { __nikaia_result => __nikaia_result? }),
+        Recovers::NotedCuts => (match recover_noted::<String, ParseInputOf<'_, ParseContext<i64>>, ParseError>(i, false, &mut body, &mut skip, &mut onto).await { __nikaia_result => __nikaia_result? }),
     };
     Ok(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(found.as_deref(), || "none"), __nikaia_f1 = i.cx().recoveries, __nikaia_f2 = i.cx().recovered.len() as i64] 43 + nikaia_std::block::room(__nikaia_f0), "{}, {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))
 }
@@ -2401,7 +2388,7 @@ pub(crate) async fn cut_pair(i: &mut ParseInputOf<'_, ParseContext<i64>>) -> Res
 }
 
 pub(crate) async fn __nikaia_test_42() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let cases = nikaia_std::block::List::from_array_in([("-ab;", Recovers::Recording, false, false, "ab, 0 0 at 3; nothing"), ("-ax;c", Recovers::Recording, false, false, "none, 1 1 at 4; nothing"), ("-ax", Recovers::Recording, false, false, "back 2 expected `b`; found unexpected token `x` at 3; nothing"), ("-ax;c", Recovers::Recording, true, false, "cut 2 expected `b`; found unexpected token `x` at 2; nothing"), ("-ab;", Recovers::Cutting, true, false, "ab, 0 0 at 3; nothing"), ("-ax;c", Recovers::Cutting, true, false, "none, 1 1 at 4; nothing"), ("-ax;c", Recovers::Cutting, false, false, "none, 1 1 at 4; nothing"), ("-ax;c", Recovers::Cutting, false, true, "none, 1 1 at 4; nothing"), ("-ax", Recovers::Cutting, true, false, "back 2 expected `b`; found unexpected token `x` at 3; nothing"), ("-ax;c", Recovers::Noted, true, false, "none, 1 1 at 4; nothing"), ("-ax;c", Recovers::Noted, false, false, "none, 1 1 at 4; nothing"), ("-ax;c", Recovers::Noted, false, true, "cut 2 unexpected token `x` at 2; nothing")], nikaia_std::block::place::Block);
+    let cases = nikaia_std::block::List::from_array_in([("-ab;", Recovers::Backtracks, false, false, "ab, 0 0 at 3; nothing"), ("-ax;c", Recovers::Backtracks, false, false, "none, 1 1 at 4; nothing"), ("-ax", Recovers::Backtracks, false, false, "back 2 expected `b`; found unexpected token `x` at 3; nothing"), ("-ax;c", Recovers::Backtracks, true, false, "cut 2 expected `b`; found unexpected token `x` at 2; nothing"), ("-ab;", Recovers::Cuts, true, false, "ab, 0 0 at 3; nothing"), ("-ax;c", Recovers::Cuts, true, false, "none, 1 1 at 4; nothing"), ("-ax;c", Recovers::Cuts, false, false, "none, 1 1 at 4; nothing"), ("-ax;c", Recovers::Cuts, false, true, "none, 1 1 at 4; nothing"), ("-ax", Recovers::Cuts, true, false, "back 2 expected `b`; found unexpected token `x` at 3; nothing"), ("-ax;c", Recovers::NotedCuts, true, false, "none, 1 1 at 4; nothing"), ("-ax;c", Recovers::NotedCuts, false, false, "none, 1 1 at 4; nothing"), ("-ax;c", Recovers::NotedCuts, false, true, "cut 2 unexpected token `x` at 2; nothing")], nikaia_std::block::place::Block);
     for (source, form, sure, by_action, want) in cases.iter() {
         let sure = *sure;let by_action = *by_action;let source = *source;let form = *form;let want = *want;
         let seen = run_noted(source, async |i| { let __nikaia_done = { (match recovers(i, &form, sure, by_action).await { __nikaia_result => __nikaia_result? }) }; Ok(__nikaia_done) }).await;
