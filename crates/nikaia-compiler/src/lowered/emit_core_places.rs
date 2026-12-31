@@ -138,7 +138,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_safe_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_safe_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if !self.facts.shared_elements.is_empty() {
             let mut element = EmitOut::empty();
             let bound = self.emit_core_share_element(world, walk, &mut element, host, &vec![receiver], args, depth, flow, scope)?;
@@ -330,7 +330,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_field<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_field<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, name: parsing::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if !walk.part_names.is_empty() {
             let part = *nikaia_std::index::get(&walk.part_names, &(nikaia_std::index::or(path_of(node, world.words), || "".into())));
             if part.is_some() {
@@ -436,7 +436,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_safe_field<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_safe_field<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, name: parsing::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let field = emit_text(world, name);
         if self.facts.text_bytes.contains(&node_key(node)) {
             let mut lent_text = ".as_ref()";
@@ -675,7 +675,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     #[inline(never)]
-    pub(crate) fn emit_core_struct_lit<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, fields: &[FieldInit], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_struct_lit<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: parsing::Symbol, fields: &[FieldInit], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let owner = unaliased_in(world.aliases, &emit_text(world, name));
         let cleaned = self.cleaned_types.contains(nikaia_std::index::as_text(&owner));
         if cleaned { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_cleaned(host.overlaps_user_code())] 6 + nikaia_std::block::room(__nikaia_f0), "{}::new(", __nikaia_f0)); }

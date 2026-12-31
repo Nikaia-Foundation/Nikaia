@@ -7,6 +7,8 @@
 // `EmitState`, `emit_core_*[H: EmitHost]`; the arm in the Rust match is a
 // one-line stub, and the match stays the dispatcher until U10.
 
+use std::parsing
+
 /// The side of `x == null` that is not the `null`: 1 for the right one, 2 for
 /// the left one, 0 where neither side or both are `null`.
 fn emit_flow_null_side(lhs: ref Expr, rhs: ref Expr) -> i64 {
@@ -544,7 +546,7 @@ impl EmitState {
 	/// The scope inside a lambda: nothing around it but the `mut` names.
 	fn emit_flow_inside_scope(
 		ref self,
-		changed: Vec[winnow_grammar::Symbol],
+		changed: Vec[parsing::Symbol],
 		origin: String,
 	) -> EmitScope {
 		return EmitScope::plain() with { origin: origin, changed: changed }
@@ -559,8 +561,8 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		node: ref Expr,
-		params: ref Vec[winnow_grammar::Symbol],
-		mutable: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
+		mutable: ref Vec[parsing::Symbol],
 		body: ref Block,
 		depth: i64,
 		flow: EmitFlow,
@@ -631,7 +633,7 @@ impl EmitState {
 		}
 		// **A `mut` parameter of a lambda a `let` binds is its own value**
 		// (#4870) unless the type lends it `mut`, as a kept lambda's is.
-		let mut own: Vec[winnow_grammar::Symbol] = []
+		let mut own: Vec[parsing::Symbol] = []
 		let lent_as: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
 		if lent_as.len() == params.len() {
 			let mut which = 0
@@ -707,7 +709,7 @@ impl EmitState {
 		// A number `and_modify` hands is copied in (#684), so its `mut` is the
 		// copy's and not a place to write through.
 		let copied = self.facts.copied_entry_lambdas.contains(node_key(node)) && names.len() == 1
-		let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
+		let mut changed: Vec[parsing::Symbol] = scope.changed.clone()
 		for each in mutable {
 			if !copied && !own.contains(each) {
 				changed.push(each)
@@ -864,8 +866,8 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		node: ref Expr,
-		params: ref Vec[winnow_grammar::Symbol],
-		mutable: ref Vec[winnow_grammar::Symbol],
+		params: ref Vec[parsing::Symbol],
+		mutable: ref Vec[parsing::Symbol],
 		names: ref Vec[String],
 		body: ref Block,
 		pauses: bool,
@@ -944,7 +946,7 @@ impl EmitState {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
 		}
 		out.push(f"std::sync::Arc::new(move |{bound.join(", ")}| ")
-		let mut changed: Vec[winnow_grammar::Symbol] = []
+		let mut changed: Vec[parsing::Symbol] = []
 		for each in scope.changed {
 			if !params.contains(each) {
 				changed.push(each)

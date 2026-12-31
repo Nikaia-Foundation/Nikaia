@@ -269,7 +269,7 @@ pub(crate) fn check_function_grows(op: Option<&BinaryOp>, value: &Expr) -> bool 
     }
 }
 
-pub(crate) fn check_function_grown_in(words: &winnow_grammar::InternerContext, block: &Block, texts_only: bool, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn check_function_grown_in(words: &parsing::InternerContext, block: &Block, texts_only: bool, out: &mut collections::BTreeSet<String>) {
     for each in check_visit_blocks_within(block) {
         for stmt in each.stmts.iter() {
             match &stmt.node {
@@ -306,7 +306,7 @@ pub(crate) fn check_function_grown_in(words: &winnow_grammar::InternerContext, b
 
 pub(crate) fn check_function_grown_text(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeSet<String> { grown_text_of(here.words, body) }
 
-pub(crate) fn lone_texts_of(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn lone_texts_of(words: &parsing::InternerContext, body: &Block) -> collections::BTreeSet<String> {
     let seen = visited_in_block(body);
     let mut plain: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for each in seen.iter() {
@@ -373,13 +373,13 @@ pub(crate) fn lone_reads_only(method: &str) -> bool {
 
 pub(crate) const LONE_READS: [&str; 17] = ["len", "is_empty", "contains", "starts_with", "ends_with", "find", "rfind", "replace", "replacen", "clone", "to_uppercase", "to_lowercase", "repeat", "push_str", "push", "parse", "compare"];
 
-pub(crate) fn grown_text_of(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn grown_text_of(words: &parsing::InternerContext, body: &Block) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     check_function_grown_in(words, body, false, &mut out);
     out
 }
 
-pub(crate) fn grown_only_text_of(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn grown_only_text_of(words: &parsing::InternerContext, body: &Block) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     check_function_grown_in(words, body, true, &mut out);
     out
@@ -389,7 +389,7 @@ pub(crate) fn changes_only_text(method: &str) -> bool { method == "push_str" || 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &winnow_grammar::InternerContext, body: &Block) {
+pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &parsing::InternerContext, body: &Block) {
     if state.facts.given_names.is_empty() { return; }
     let mut leaving: Vec<&Expr> = vec![];
     check_function_leaving_in(body, words, &collections::BTreeSet::new(), &mut leaving);
@@ -658,7 +658,7 @@ pub(crate) fn check_function_recut_names(world: &CheckWorld<'_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_function_a_range(index: &Expr) -> bool { matches!(index, Expr::Range { .. }) }
 
-pub(crate) fn check_function_cut_root(value: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn check_function_cut_root(value: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -682,7 +682,7 @@ pub(crate) fn check_function_cut_root(value: &Expr, words: &winnow_grammar::Inte
     }
 }
 
-pub(crate) fn check_function_names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn check_function_names_in(expr: &Expr, words: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     for each in visited_in_expr(expr) {
         match each {
             Expr::Variable(name, _) => {
@@ -1036,7 +1036,7 @@ pub(crate) fn check_function_block_tail<'a>(block: &'a Block, out: &mut Vec<&'a 
     }
 }
 
-pub(crate) fn check_function_leaving_in<'a>(block: &'a Block, words: &winnow_grammar::InternerContext, lent: &collections::BTreeSet<String>, out: &mut Vec<&'a Expr>) {
+pub(crate) fn check_function_leaving_in<'a>(block: &'a Block, words: &parsing::InternerContext, lent: &collections::BTreeSet<String>, out: &mut Vec<&'a Expr>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Return(value) => {
@@ -1060,7 +1060,7 @@ pub(crate) fn check_function_leaving_in<'a>(block: &'a Block, words: &winnow_gra
     }
 }
 
-pub(crate) fn given_cut_source(value: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn given_cut_source(value: &Expr, words: &parsing::InternerContext) -> Option<String> {
     match value {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1460,7 +1460,7 @@ pub(crate) fn check_function_options_lowered(world: &CheckWorld<'_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, target: Option<&str>, key: &str, parameters: &collections::BTreeSet<String>) -> Vec<CheckLocal> {
+pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<parsing::Symbol>, target: Option<&str>, key: &str, parameters: &collections::BTreeSet<String>) -> Vec<CheckLocal> {
     let mut frame: Vec<CheckLocal> = vec![];
     let mut offset: i64 = 0;
     if receiver.is_some() {
@@ -1699,7 +1699,7 @@ pub(crate) fn check_function_function<H: CheckHost>(state: &mut CheckState, worl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: Option<winnow_grammar::Symbol>, generics: &[GenericParam], receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, ret_type: Option<&Type>, body: &Block, can_throw: bool, is_sync: bool, sync_by: &[winnow_grammar::Symbol], is_extern: bool, at: &Span, target: Option<&str>, inherent: bool) {
+pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: Option<parsing::Symbol>, generics: &[GenericParam], receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<parsing::Symbol>, ret_type: Option<&Type>, body: &Block, can_throw: bool, is_sync: bool, sync_by: &[parsing::Symbol], is_extern: bool, at: &Span, target: Option<&str>, inherent: bool) {
     let mut own_name: String = String::from("new");
     match name {
         Some(sym) => { own_name = nikaia_std::block::Text::from(world.words.resolve(sym).to_string()); },
@@ -1982,7 +1982,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.run_code = outer_run_code;
 }
 
-pub(crate) fn check_function_unchecked_pointer(state: &CheckState, words: &winnow_grammar::InternerContext, body: &Block) -> bool {
+pub(crate) fn check_function_unchecked_pointer(state: &CheckState, words: &parsing::InternerContext, body: &Block) -> bool {
     let all = visited_in_block(body);
     let mut accessed: Vec<Option<String>> = vec![];
     for expr in all.iter() {
@@ -2042,7 +2042,7 @@ pub(crate) fn check_function_unchecked_pointer(state: &CheckState, words: &winno
     false
 }
 
-pub(crate) fn check_function_pointer_root(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn check_function_pointer_root(expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2064,7 +2064,7 @@ pub(crate) fn check_function_pointer_root(expr: &Expr, words: &winnow_grammar::I
     }
 }
 
-pub(crate) fn check_function_pointer_bindings<'a>(block: &'a Block, words: &'a winnow_grammar::InternerContext, out: &mut Vec<(String, &'a Expr)>) {
+pub(crate) fn check_function_pointer_bindings<'a>(block: &'a Block, words: &'a parsing::InternerContext, out: &mut Vec<(String, &'a Expr)>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => { if names.len() == 1 { out.push((nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), value)); } },
@@ -2090,7 +2090,7 @@ pub(crate) fn check_function_pointer_bindings<'a>(block: &'a Block, words: &'a w
     }
 }
 
-pub(crate) fn check_function_own_pointer(value: &Expr, words: &winnow_grammar::InternerContext, own: &collections::BTreeMap<String, bool>) -> bool {
+pub(crate) fn check_function_own_pointer(value: &Expr, words: &parsing::InternerContext, own: &collections::BTreeMap<String, bool>) -> bool {
     match value {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -2110,7 +2110,7 @@ pub(crate) fn check_function_own_pointer(value: &Expr, words: &winnow_grammar::I
     }
 }
 
-pub(crate) fn check_function_own_pointer_tail(block: &Block, words: &winnow_grammar::InternerContext, own: &collections::BTreeMap<String, bool>) -> bool {
+pub(crate) fn check_function_own_pointer_tail(block: &Block, words: &parsing::InternerContext, own: &collections::BTreeMap<String, bool>) -> bool {
     if block.stmts.is_empty() { return false; }
     match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
         Stmt::Expr(last) => check_function_own_pointer(last, words, own),

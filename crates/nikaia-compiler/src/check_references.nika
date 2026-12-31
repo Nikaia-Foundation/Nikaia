@@ -7,6 +7,7 @@
 // wrote, and a `??` handed to a position that only reads it is lent.
 
 use std::collections
+use std::parsing
 
 /// How a lent `??` opens its option, as the emitter is told.
 fn check_reference_opened(opened: String) -> String {
@@ -765,7 +766,7 @@ fn check_gives_back_returns_into(block: ref Block, mut ways: Vec[ref Expr]) {
 fn check_gives_back(
 	ways: ref Vec[ref Expr],
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for way in ways {
 		if check_gives_back_tail(way, name, words) {
@@ -782,7 +783,7 @@ fn check_gives_back(
 fn check_gives_back_parts(
 	ways: ref Vec[ref Expr],
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[Vec[String]] {
 	let mut found: Vec[Vec[String]] = []
 	for way in ways {
@@ -794,7 +795,7 @@ fn check_gives_back_parts(
 fn check_gives_back_parts_into(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut found: Vec[Vec[String]],
 ) {
 	match expr {
@@ -838,7 +839,7 @@ fn check_gives_back_parts_into(
 fn check_gives_back_field_path(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String]? {
 	return match expr {
 		Expr::Variable(symbol, _) => if words.resolve(symbol) == name { [] } else { null },
@@ -854,7 +855,7 @@ fn check_gives_back_field_path(
 fn check_gives_back_is_name(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Variable(symbol, _) => words.resolve(symbol) == name,
@@ -865,7 +866,7 @@ fn check_gives_back_is_name(
 fn check_gives_back_tail(
 	expr: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Block(block, _) => check_gives_back_block_tail(block, name, words),
@@ -898,7 +899,7 @@ fn check_gives_back_tail(
 fn check_gives_back_block_tail(
 	block: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if block.stmts.len() == 0 {
 		return false

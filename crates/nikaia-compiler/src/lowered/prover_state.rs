@@ -105,7 +105,7 @@ impl ProverState {
         false
     }
     #[allow(clippy::too_many_arguments)]
-    pub fn exit(&mut self, arena: &mut logic::TermArena, value: &Expr, words: &winnow_grammar::InternerContext, scope: &ProverScope, function: Option<&str>, counts: bool, params: &collections::BTreeSet<String>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) {
+    pub fn exit(&mut self, arena: &mut logic::TermArena, value: &Expr, words: &parsing::InternerContext, scope: &ProverScope, function: Option<&str>, counts: bool, params: &collections::BTreeSet<String>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) {
         if self.collecting || !counts { return; }
         let owner = match carrying_function(function) { Some(__nikaia_value) => __nikaia_value, None => return };
         let posts = match standing_posts(&self.postconditions, &owner) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -253,7 +253,7 @@ impl ProverState {
         false
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn an_assert(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, cond: &Expr, written: &str, names: &collections::BTreeSet<String>, message: Option<&str>, span: Span, scope: &mut ProverScope, at: &ProverWhere, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> AssertOutcome {
+    pub(crate) fn an_assert(&mut self, arena: &mut logic::TermArena, words: &parsing::InternerContext, cond: &Expr, written: &str, names: &collections::BTreeSet<String>, message: Option<&str>, span: Span, scope: &mut ProverScope, at: &ProverWhere, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> AssertOutcome {
         let mut outcome = AssertOutcome { held: ClaimHeld::ByTheTest, findings: vec![] };
         if self.in_test { return outcome; }
         let claim = claim_term(cond, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&self.pinned, &scope, name) }, &mut arena.nodes);
@@ -422,7 +422,7 @@ impl ProverState {
         outcome
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn precondition_call(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], claims: &[PreClaim], args: &[Expr], of_std: bool, span: Span, scope: &ProverScope, at: &ProverWhere, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String) -> CallOutcome {
+    pub(crate) fn precondition_call(&mut self, arena: &mut logic::TermArena, words: &parsing::InternerContext, callee: &str, params: &[String], claims: &[PreClaim], args: &[Expr], of_std: bool, span: Span, scope: &ProverScope, at: &ProverWhere, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String) -> CallOutcome {
         let mut outcome = CallOutcome { reach: CallReach::Proved, findings: vec![], held: vec![] };
         for index in 0..claims.len() as i64 {
             let pre = unsafe { nikaia_std::proven::read(&claims, (index) as usize) };
@@ -523,7 +523,7 @@ impl ProverState {
         }
         outcome
     }
-    pub(crate) fn goal_at_call(&self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, params: &[String], term: i64, args: &[Expr], scope: &ProverScope) -> GoalAtCall {
+    pub(crate) fn goal_at_call(&self, arena: &mut logic::TermArena, words: &parsing::InternerContext, params: &[String], term: i64, args: &[Expr], scope: &ProverScope) -> GoalAtCall {
         let mut given_by: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         let mut k: i64 = 0;
         for arg in args.iter() {
@@ -543,7 +543,7 @@ impl ProverState {
         GoalAtCall { goal, given_by, read }
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn unwritten_call(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], checks: &[UnwrittenCheck], args: &[Expr], span: Span, scope: &ProverScope, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Vec<Finding> {
+    pub(crate) fn unwritten_call(&mut self, arena: &mut logic::TermArena, words: &parsing::InternerContext, callee: &str, params: &[String], checks: &[UnwrittenCheck], args: &[Expr], span: Span, scope: &ProverScope, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Vec<Finding> {
         let mut findings: Vec<Finding> = vec![];
         findings.reserve(checks.iter().size_hint().0); for check in checks.iter() {
             let at_call = self.goal_at_call(arena, words, params, check.term, args, scope);
@@ -651,7 +651,7 @@ impl ProverState {
         self.unwritten.insert(owner, found);
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn carry_unwritten(&mut self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, left: bool, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+    pub(crate) fn carry_unwritten(&mut self, arena: &mut logic::TermArena, words: &parsing::InternerContext, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, left: bool, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
         let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return };
         if self.in_test || self.reaches(callee, &owner) { return; }
         let checks = match match *nikaia_std::index::get(&self.known_unwritten, callee) {
@@ -680,7 +680,7 @@ impl ProverState {
     }
 }
 
-pub(crate) fn unread_path(expr: &Expr, root: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn unread_path(expr: &Expr, root: &str, scope: &ProverScope, words: &parsing::InternerContext) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -725,7 +725,7 @@ pub(crate) fn unread_name(names: &collections::BTreeSet<String>, scope: &ProverS
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn postconditions_for(arena: &mut logic::TermArena, posts: &[PostClaim], params: &[String], args: &[Expr], bound: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext, pinned: &collections::BTreeMap<String, i64>) -> Vec<i64> {
+pub(crate) fn postconditions_for(arena: &mut logic::TermArena, posts: &[PostClaim], params: &[String], args: &[Expr], bound: &str, scope: &ProverScope, words: &parsing::InternerContext, pinned: &collections::BTreeMap<String, i64>) -> Vec<i64> {
     let mut args_given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut k: i64 = 0;
     for arg in args.iter() {
@@ -866,7 +866,7 @@ pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, re
     notes
 }
 
-pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, expr: &Expr, scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>) -> Option<i64> {
+pub(crate) fn length_given(arena: &mut logic::TermArena, words: &parsing::InternerContext, expr: &Expr, scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>) -> Option<i64> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -951,7 +951,7 @@ pub(crate) fn prover_pinned(pinned: &collections::BTreeMap<String, i64>, scope: 
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn given_paths(arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, read: &collections::BTreeSet<String>, params: &[String], args: &[Expr], scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>, given_by: &mut collections::BTreeMap<String, i64>) {
+pub(crate) fn given_paths(arena: &mut logic::TermArena, words: &parsing::InternerContext, read: &collections::BTreeSet<String>, params: &[String], args: &[Expr], scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>, given_by: &mut collections::BTreeMap<String, i64>) {
     for v in read.iter() {
         if given_by.contains_key(nikaia_std::index::as_text(&v)) { continue; }
         for k in 0..params.len() as i64 {
@@ -965,7 +965,7 @@ pub(crate) fn given_paths(arena: &mut logic::TermArena, words: &winnow_grammar::
     }
 }
 
-pub(crate) fn property_given(rest: &str, params: &[String], args: &[Expr], words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn property_given(rest: &str, params: &[String], args: &[Expr], words: &parsing::InternerContext) -> Option<String> {
     if !rest.starts_with(&*property_mark()) && !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(rest)), ::core::convert::AsRef::<str>::as_ref(&(property_mark())), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find(".") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + ".".len()..].strip_prefix(__nikaia_f1).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { return Some(nikaia_std::block::Text::from(rest.to_string())); }
     let open = match nikaia_std::text::find_first(&rest, &"(") { Some(__nikaia_value) => __nikaia_value, None => return Some(nikaia_std::block::Text::from(rest.to_string())) };
     let inner = match property_inner({ let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } }) { Some(__nikaia_value) => __nikaia_value, None => return Some(nikaia_std::block::Text::from(rest.to_string())) };
@@ -987,7 +987,7 @@ pub(crate) fn property_given(rest: &str, params: &[String], args: &[Expr], words
 }
 
 #[inline(always)]
-pub(crate) fn given_path(arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, arg: &Expr, rest: &str, scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>) -> Option<i64> {
+pub(crate) fn given_path(arena: &mut logic::TermArena, words: &parsing::InternerContext, arg: &Expr, rest: &str, scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>) -> Option<i64> {
     let named = path_of(arg, words);
     if named.is_some() {
         let target = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(named.as_deref(), || ""), __nikaia_f1 = rest] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);

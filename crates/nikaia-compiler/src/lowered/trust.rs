@@ -20,7 +20,7 @@ pub fn spelled(wrote: &Wrote) -> String {
     }
 }
 
-pub(crate) fn written_root(names: &winnow_grammar::InternerContext, arg: &Expr) -> Option<Wrote> {
+pub(crate) fn written_root(names: &parsing::InternerContext, arg: &Expr) -> Option<Wrote> {
     match arg {
         Expr::Path(segments, _) => if ends_with_variant(names, segments, "Anywhere") { Some(Wrote::Anywhere) } else { None },
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); the_whole_filesystem(names, func, args) },
@@ -28,7 +28,7 @@ pub(crate) fn written_root(names: &winnow_grammar::InternerContext, arg: &Expr) 
     }
 }
 
-pub(crate) fn the_whole_filesystem(names: &winnow_grammar::InternerContext, func: &Expr, args: &[Expr]) -> Option<Wrote> {
+pub(crate) fn the_whole_filesystem(names: &parsing::InternerContext, func: &Expr, args: &[Expr]) -> Option<Wrote> {
     let is_dir = match func {
         Expr::Path(segments, _) => ends_with_variant(names, segments, "Dir"),
         _ => false,
@@ -40,7 +40,7 @@ pub(crate) fn the_whole_filesystem(names: &winnow_grammar::InternerContext, func
     }
 }
 
-pub(crate) fn ends_with_variant(names: &winnow_grammar::InternerContext, segments: &[winnow_grammar::Symbol], variant: &str) -> bool {
+pub(crate) fn ends_with_variant(names: &parsing::InternerContext, segments: &[parsing::Symbol], variant: &str) -> bool {
     let n = segments.len() as i64;
     n >= 2 && names.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }) == "Root" && names.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }) == variant
 }
@@ -83,7 +83,7 @@ pub(crate) fn path_components(path: &str) -> Option<String> {
     Some(nikaia_std::block::Text::from(parts.join("/")))
 }
 
-pub fn root_dir(names: &winnow_grammar::InternerContext, arg: &Expr) -> Option<String> {
+pub fn root_dir(names: &parsing::InternerContext, arg: &Expr) -> Option<String> {
     let (func, args) = match arg {
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
@@ -108,7 +108,7 @@ pub fn root_position(contract: &FnContract) -> i64 {
     -1
 }
 
-pub fn covered_call(library: &Ledger, names: &winnow_grammar::InternerContext, source: &str, args: &[Expr]) -> Option<String> {
+pub fn covered_call(library: &Ledger, names: &parsing::InternerContext, source: &str, args: &[Expr]) -> Option<String> {
     let contract = match *nikaia_std::index::get(&library.functions, source) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let at = root_position(contract);
     let root: Option<String> = if at >= 0 && at < args.len() as i64 { root_dir(names, unsafe { nikaia_std::proven::read(&args, (at) as usize) }) } else { None };
@@ -213,7 +213,7 @@ impl nikaia_std::block::DeepSize for SourceCall {
     }
 }
 
-pub fn source_calls(program: &Program, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<SourceCall> {
+pub fn source_calls(program: &Program, names: &parsing::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<SourceCall> {
     let mut out: Vec<SourceCall> = vec![];
     for item in program.items.iter() {
         match &item.node {
@@ -241,7 +241,7 @@ pub fn source_calls(program: &Program, names: &winnow_grammar::InternerContext, 
     out
 }
 
-pub(crate) fn sc_block(function: &str, block: &Block, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
+pub(crate) fn sc_block(function: &str, block: &Block, names: &parsing::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
     for stmt in block.stmts.iter() {
         let at = stmt.span.start as i64;
         for expr in check_visit_stmt(&stmt.node) { sc_expr(function, expr, at, names, library, callees, &mut &mut *holes_of, out); }
@@ -250,7 +250,7 @@ pub(crate) fn sc_block(function: &str, block: &Block, names: &winnow_grammar::In
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sc_expr(function: &str, expr: &Expr, at: i64, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
+pub(crate) fn sc_expr(function: &str, expr: &Expr, at: i64, names: &parsing::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -317,7 +317,7 @@ pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text:
 
 pub fn main_parameters_source() -> String { String::from("the command line, through `main`'s parameters,") }
 
-pub fn takes_the_command_line(program: &Program, names: &winnow_grammar::InternerContext) -> bool {
+pub fn takes_the_command_line(program: &Program, names: &parsing::InternerContext) -> bool {
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { name, receiver, args, config, .. } => {
@@ -394,6 +394,7 @@ pub fn render_trust(trust: &[String]) -> String {
 pub(crate) fn provenance(untrusted: bool) -> String { if untrusted { String::from("untrusted") } else { String::from("trusted") } }
 
 
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct KeyDeps {
     pub(crate) known: bool,
@@ -412,7 +413,7 @@ pub(crate) struct MapEnv {
     pub(crate) sources: collections::BTreeSet<String>,
     pub(crate) cleaners: collections::BTreeSet<&'static str>,
     pub(crate) own: collections::BTreeSet<String>,
-    pub(crate) privates: collections::BTreeMap<winnow_grammar::Symbol, i64>,
+    pub(crate) privates: collections::BTreeMap<parsing::Symbol, i64>,
     pub(crate) map_fields: collections::BTreeSet<String>,
     pub(crate) field_names: collections::BTreeSet<String>,
     pub(crate) followed_structs: collections::BTreeSet<String>,
@@ -458,7 +459,7 @@ impl nikaia_std::block::DeepSize for MapPlan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct MapMade {
     pub(crate) at: i64,
-    pub(crate) name: winnow_grammar::Symbol,
+    pub(crate) name: parsing::Symbol,
     pub(crate) id: i64,
 }
 #[automatically_derived]
@@ -484,12 +485,12 @@ impl nikaia_std::block::DeepSize for MapKept {
 pub(crate) struct MapWalk {
     pub(crate) nodes: Vec<String>,
     pub(crate) ret: String,
-    pub(crate) scopes: Vec<collections::BTreeMap<winnow_grammar::Symbol, i64>>,
+    pub(crate) scopes: Vec<collections::BTreeMap<parsing::Symbol, i64>>,
     pub(crate) given: Vec<Vec<KeyDeps>>,
     pub(crate) made: Vec<MapMade>,
     pub(crate) kept: Vec<MapKept>,
     pub(crate) escapes: collections::BTreeSet<i64>,
-    pub(crate) bound: collections::BTreeMap<winnow_grammar::Symbol, i64>,
+    pub(crate) bound: collections::BTreeMap<parsing::Symbol, i64>,
     pub(crate) unread: bool,
     pub(crate) at: i64,
     pub(crate) sinks: Vec<EscSink>,
@@ -572,7 +573,7 @@ pub(crate) fn mc_poison_function(classes: &mut MapClasses, name: &str, arity: i6
     }
 }
 
-pub(crate) fn tm_env(program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger) -> MapEnv {
+pub(crate) fn tm_env(program: &Program, words: &parsing::InternerContext, library: &Ledger) -> MapEnv {
     let mut env = MapEnv { sources: collections::BTreeSet::new(), cleaners: collections::BTreeSet::new(), own: collections::BTreeSet::new(), privates: collections::BTreeMap::new(), map_fields: collections::BTreeSet::new(), field_names: collections::BTreeSet::new(), followed_structs: collections::BTreeSet::new() };
     for (key, contract) in library.functions.iter() {
         let provenance = match contract.provenance { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -623,7 +624,7 @@ pub(crate) fn tm_env(program: &Program, words: &winnow_grammar::InternerContext,
     env
 }
 
-pub(crate) fn tm_a_map_type(ty: &Type, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn tm_a_map_type(ty: &Type, words: &parsing::InternerContext) -> bool {
     if ty.is_view || ty.is_tuple { return false; }
     let written = words.resolve(ty.name);
     let parts: Vec<&str> = written.split("::").collect::<Vec<_>>();
@@ -631,11 +632,11 @@ pub(crate) fn tm_a_map_type(ty: &Type, words: &winnow_grammar::InternerContext) 
     last == "HashMap" || last == "HashSet"
 }
 
-pub(crate) fn tm_field_node(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0) }
+pub(crate) fn tm_field_node(name: parsing::Symbol, words: &parsing::InternerContext) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0) }
 
-pub(crate) fn tm_a_map_field(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, env: &MapEnv) -> bool { env.field_names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) }
+pub(crate) fn tm_a_map_field(name: parsing::Symbol, words: &parsing::InternerContext, env: &MapEnv) -> bool { env.field_names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) }
 
-pub(crate) fn tm_field_named(receiver: &Expr, words: &winnow_grammar::InternerContext, env: &MapEnv) -> Option<winnow_grammar::Symbol> {
+pub(crate) fn tm_field_named(receiver: &Expr, words: &parsing::InternerContext, env: &MapEnv) -> Option<parsing::Symbol> {
     match receiver {
         Expr::Field { name, .. } => {
             let name = *name;
@@ -645,7 +646,7 @@ pub(crate) fn tm_field_named(receiver: &Expr, words: &winnow_grammar::InternerCo
     }
 }
 
-pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger) -> MapPlan {
+pub fn trusted_maps(program: &Program, words: &parsing::InternerContext, library: &Ledger) -> MapPlan {
     let env = tm_env(program, words, library);
     #[allow(unused_mut)] let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![], returned: vec![] };
     for written in env.map_fields.iter() {
@@ -712,15 +713,15 @@ pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, 
     plan
 }
 
-pub(crate) fn tm_remember(name: Option<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, own: &mut collections::BTreeSet<String>) {
+pub(crate) fn tm_remember(name: Option<parsing::Symbol>, words: &parsing::InternerContext, own: &mut collections::BTreeSet<String>) {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return };
     own.insert(nikaia_std::block::Text::from(words.resolve(symbol).to_string()));
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses) {
+pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &Block, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses) {
     let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fname] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
-    let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();
+    let mut first: collections::BTreeMap<parsing::Symbol, i64> = collections::BTreeMap::new();
     #[allow(unused_mut)] let mut walk = MapWalk { nodes: vec![], ret: nikaia_std::block::Text::from(ret.to_string()), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: 0, sinks: vec![], field_kept: vec![] };
     if alone { classes.slots.push(nikaia_std::block::Text::from(ret.to_string())); } else { mc_poison(classes, &ret); }
     let mut at = 0;
@@ -820,7 +821,7 @@ pub(crate) fn tm_trusted_bindings(given: &[Vec<KeyDeps>]) -> collections::BTreeS
     trusted
 }
 
-pub(crate) fn tm_bind(name: winnow_grammar::Symbol, given: &KeyDeps, node: &str, walk: &mut MapWalk) -> i64 {
+pub(crate) fn tm_bind(name: parsing::Symbol, given: &KeyDeps, node: &str, walk: &mut MapWalk) -> i64 {
     let id = walk.given.len() as i64;
     walk.nodes.push(nikaia_std::block::Text::from(node.to_string()));
     walk.given.push(vec![KeyDeps { known: given.known, ids: given.ids.copy_owned(), why: nikaia_std::block::Text::from(given.why.to_string()) }]);
@@ -830,18 +831,18 @@ pub(crate) fn tm_bind(name: winnow_grammar::Symbol, given: &KeyDeps, node: &str,
     id
 }
 
-pub(crate) fn tm_opaque(name: winnow_grammar::Symbol, walk: &mut MapWalk) {
+pub(crate) fn tm_opaque(name: parsing::Symbol, walk: &mut MapWalk) {
     tm_count_binding(name, walk);
     let last = unsafe { nikaia_std::proven::sub::<i64>(walk.scopes.len() as i64, 1) };
     walk.scopes[nikaia_std::index::at(last)].insert(name, -1);
 }
 
-pub(crate) fn tm_count_binding(name: winnow_grammar::Symbol, walk: &mut MapWalk) {
+pub(crate) fn tm_count_binding(name: parsing::Symbol, walk: &mut MapWalk) {
     let before = nikaia_std::index::or(walk.bound.get(&name), || 0);
     walk.bound.insert(name, before + 1);
 }
 
-pub(crate) fn tm_resolve(name: winnow_grammar::Symbol, walk: &MapWalk) -> i64 {
+pub(crate) fn tm_resolve(name: parsing::Symbol, walk: &MapWalk) -> i64 {
     let mut at = walk.scopes.len() as i64;
     while at > 0 {
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
@@ -851,7 +852,7 @@ pub(crate) fn tm_resolve(name: winnow_grammar::Symbol, walk: &MapWalk) -> i64 {
     -2
 }
 
-pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
+pub(crate) fn tm_walk_block(block: &Block, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
     walk.scopes.push(collections::BTreeMap::new());
     for stmt in block.stmts.iter() {
         walk.at = stmt.span.start as i64;
@@ -943,7 +944,7 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
     walk.scopes.pop();
 }
 
-pub(crate) fn tm_private_callee(func: &Expr, env: &MapEnv, walk: &MapWalk) -> Option<winnow_grammar::Symbol> {
+pub(crate) fn tm_private_callee(func: &Expr, env: &MapEnv, walk: &MapWalk) -> Option<parsing::Symbol> {
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -955,7 +956,7 @@ pub(crate) fn tm_private_callee(func: &Expr, env: &MapEnv, walk: &MapWalk) -> Op
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn tm_call_args(callee: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
+pub(crate) fn tm_call_args(callee: parsing::Symbol, args: &[Expr], config: &[ConfigArg], words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
     let arity = nikaia_std::index::or(env.privates.get(&callee), || -1);
     let written = words.resolve(callee);
     if arity != args.len() as i64 {
@@ -972,7 +973,7 @@ pub(crate) fn tm_call_args(callee: winnow_grammar::Symbol, args: &[Expr], config
     for c in config.iter() { tm_walk_expr(&c.value, words, library, env, classes, walk); }
 }
 
-pub(crate) fn tm_flow(sink: &str, value: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
+pub(crate) fn tm_flow(sink: &str, value: &Expr, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
     match value {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1005,9 +1006,9 @@ pub(crate) fn tm_flow(sink: &str, value: &Expr, words: &winnow_grammar::Interner
     }
 }
 
-pub(crate) fn tm_into(sink: &str, value: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) { if is_a_map_made(value, words) { tm_walk_expr(value, words, library, env, classes, walk); } else { tm_flow(sink, value, words, library, env, classes, walk); } }
+pub(crate) fn tm_into(sink: &str, value: &Expr, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) { if is_a_map_made(value, words) { tm_walk_expr(value, words, library, env, classes, walk); } else { tm_flow(sink, value, words, library, env, classes, walk); } }
 
-pub(crate) fn map_named(receiver: &Expr, words: &winnow_grammar::InternerContext, walk: &MapWalk) -> i64 {
+pub(crate) fn map_named(receiver: &Expr, words: &parsing::InternerContext, walk: &MapWalk) -> i64 {
     match receiver {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1018,7 +1019,7 @@ pub(crate) fn map_named(receiver: &Expr, words: &winnow_grammar::InternerContext
     }
 }
 
-pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
+pub(crate) fn tm_walk_expr(expr: &Expr, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses, walk: &mut MapWalk) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1215,7 +1216,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
     }
 }
 
-pub(crate) fn tm_all_deps(items: &[Expr], words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
+pub(crate) fn tm_all_deps(items: &[Expr], words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
     let mut all = tm_nothing();
     for item in items.iter() {
         all = tm_join(&all, &tm_deps_of(item, words, library, env, walk));
@@ -1224,7 +1225,7 @@ pub(crate) fn tm_all_deps(items: &[Expr], words: &winnow_grammar::InternerContex
     all
 }
 
-pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
+pub(crate) fn tm_deps_of(value: &Expr, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1278,7 +1279,7 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, 
 }
 
 #[inline(always)]
-pub(crate) fn tm_call_deps(func: &Expr, args: &[Expr], config: &[ConfigArg], words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
+pub(crate) fn tm_call_deps(func: &Expr, args: &[Expr], config: &[ConfigArg], words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, walk: &MapWalk) -> KeyDeps {
     let name = match func {
         Expr::Path(segments, _) => {
             let mut joined: String = String::from("");
@@ -1305,7 +1306,7 @@ pub(crate) fn tm_call_deps(func: &Expr, args: &[Expr], config: &[ConfigArg], wor
     all
 }
 
-pub(crate) fn is_a_map_made(value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn is_a_map_made(value: &Expr, words: &parsing::InternerContext) -> bool {
     match value {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -1356,7 +1357,7 @@ impl nikaia_std::block::DeepSize for EscapedCall {
 
 pub fn no_escapes() -> EscapePlan { EscapePlan { holes: collections::BTreeSet::new(), wholes: collections::BTreeSet::new(), calls: vec![] } }
 
-pub fn escaped_sinks(program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger) -> EscapePlan {
+pub fn escaped_sinks(program: &Program, words: &parsing::InternerContext, library: &Ledger) -> EscapePlan {
     let mut env = tm_env(program, words, library);
     env.cleaners.insert("text::escape_control");
     let mut plan = EscapePlan { holes: collections::BTreeSet::new(), wholes: collections::BTreeSet::new(), calls: vec![] };
@@ -1377,9 +1378,9 @@ pub fn escaped_sinks(program: &Program, words: &winnow_grammar::InternerContext,
     plan
 }
 
-pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, plan: &mut EscapePlan) {
+pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, plan: &mut EscapePlan) {
     let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![], returned: vec![] };
-    let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();
+    let mut first: collections::BTreeMap<parsing::Symbol, i64> = collections::BTreeMap::new();
     let mut walk = MapWalk { nodes: vec![], ret: String::from("r"), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: 0, sinks: vec![], field_kept: vec![] };
     for arg in args.iter() {
         let id = walk.given.len() as i64;
@@ -1430,7 +1431,7 @@ pub(crate) fn es_why(id: i64, given: &[Vec<KeyDeps>], trusted: &collections::BTr
     String::from("")
 }
 
-pub(crate) fn es_sink_name(func: &Expr, words: &winnow_grammar::InternerContext, env: &MapEnv, walk: &MapWalk) -> String {
+pub(crate) fn es_sink_name(func: &Expr, words: &parsing::InternerContext, env: &MapEnv, walk: &MapWalk) -> String {
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1442,7 +1443,7 @@ pub(crate) fn es_sink_name(func: &Expr, words: &winnow_grammar::InternerContext,
 }
 
 #[inline(always)]
-pub(crate) fn es_sink_call(func: &Expr, args: &[Expr], config: &[ConfigArg], words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
+pub(crate) fn es_sink_call(func: &Expr, args: &[Expr], config: &[ConfigArg], words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
     let sink = es_sink_name(func, words, env, &walk);
     if sink.is_empty() { return; }
     if sink == "assert" {
@@ -1453,7 +1454,7 @@ pub(crate) fn es_sink_call(func: &Expr, args: &[Expr], config: &[ConfigArg], wor
 }
 
 #[inline(always)]
-pub(crate) fn es_value(sink: &str, value: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
+pub(crate) fn es_value(sink: &str, value: &Expr, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
     match value {
         Expr::LitStr { .. } => { },
         Expr::LitInterpolated { parts, .. } => {
@@ -1474,19 +1475,19 @@ pub(crate) fn es_value(sink: &str, value: &Expr, words: &winnow_grammar::Interne
     }
 }
 
-pub(crate) fn es_fog(expr: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
+pub(crate) fn es_fog(expr: &Expr, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
     let mut blank = MapWalk { nodes: vec![], ret: String::from("r"), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: walk.at, sinks: vec![], field_kept: vec![] };
     es_fog_into(expr, words, library, env, &mut blank);
     walk.sinks.extend(blank.sinks);
 }
 
-pub(crate) fn es_fog_block(block: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
+pub(crate) fn es_fog_block(block: &Block, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
     let mut blank = MapWalk { nodes: vec![], ret: String::from("r"), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: walk.at, sinks: vec![], field_kept: vec![] };
     es_fog_block_into(block, words, library, env, &mut blank);
     walk.sinks.extend(blank.sinks);
 }
 
-pub(crate) fn es_fog_block_into(block: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, blank: &mut MapWalk) {
+pub(crate) fn es_fog_block_into(block: &Block, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, blank: &mut MapWalk) {
     for stmt in block.stmts.iter() {
         blank.at = stmt.span.start as i64;
         for expr in check_visit_stmt(&stmt.node) { es_fog_into(expr, words, library, env, blank); }
@@ -1494,7 +1495,7 @@ pub(crate) fn es_fog_block_into(block: &Block, words: &winnow_grammar::InternerC
     }
 }
 
-pub(crate) fn es_fog_into(expr: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, blank: &mut MapWalk) {
+pub(crate) fn es_fog_into(expr: &Expr, words: &parsing::InternerContext, library: &Ledger, env: &MapEnv, blank: &mut MapWalk) {
     for one in check_visit_preorder(expr) {
         match one {
             Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); es_sink_call(func, args, config, words, library, env, blank); },

@@ -522,7 +522,7 @@ impl CheckTurnEvent {
 }
 
 impl CheckRepeats {
-    pub(crate) fn a_loop(words: &winnow_grammar::InternerContext, frame: i64, opened: i64, begins: i64, body: &Block) -> CheckRepeats {
+    pub(crate) fn a_loop(words: &parsing::InternerContext, frame: i64, opened: i64, begins: i64, body: &Block) -> CheckRepeats {
         let mut found = CheckRepeats { frame, what: String::from("loop"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, once: false, opened, begins, held: vec![] };
         what_a_loop_does(words, body, &mut found, &vec![]);
         found
@@ -532,7 +532,7 @@ impl CheckRepeats {
     pub fn revives(&self, path: &str) -> bool { self.revived.contains(nikaia_std::index::as_text(&(a_root_segment(path)))) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.revived_parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_path_revives(part, path) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 }
 
-pub(crate) fn what_a_loop_does(words: &winnow_grammar::InternerContext, block: &Block, found: &mut CheckRepeats, shadowed: &[String]) {
+pub(crate) fn what_a_loop_does(words: &parsing::InternerContext, block: &Block, found: &mut CheckRepeats, shadowed: &[String]) {
     let mut own = shadowed.copy_owned();
     for stmt in block.stmts.iter() {
         match &stmt.node {
@@ -567,7 +567,7 @@ pub(crate) fn what_a_loop_does(words: &winnow_grammar::InternerContext, block: &
     }
 }
 
-pub(crate) fn a_part_assigned(words: &winnow_grammar::InternerContext, target: &Expr) -> Option<String> {
+pub(crate) fn a_part_assigned(words: &parsing::InternerContext, target: &Expr) -> Option<String> {
     match target {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         Expr::Field { base, name, .. } => {
@@ -735,7 +735,7 @@ pub(crate) fn check_refusal(code: &str, span: &Span, message: String, notes: Vec
 
 #[derive(Debug, Clone)]
 pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
-    pub words: &'a winnow_grammar::InternerContext,
+    pub words: &'a parsing::InternerContext,
     pub own: &'a1 Ledger,
     pub library: &'a2 Ledger,
     pub own_methods: &'a3 MethodIndex,

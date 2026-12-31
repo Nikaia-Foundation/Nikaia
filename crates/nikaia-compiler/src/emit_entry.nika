@@ -7,6 +7,7 @@
 // the Rust `Emitter` writes it.
 
 use std::collections
+use std::parsing
 
 impl EmitState {
 	/// The program's own `main`, if this file carries one the runtime can
@@ -545,7 +546,7 @@ fn main_exits(own: ref Ledger) -> bool {
 }
 
 /// A parameter's type as the program wrote it: `int`, `i64?`, `Vec[String]`.
-fn main_written_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+fn main_written_type(ty: ref Type, words: ref parsing::InternerContext) -> String {
 	let mut text = words.resolve(ty.name).clone()
 	if ty.generics.len() > 0 {
 		let mut inner: Vec[String] = []
@@ -562,7 +563,7 @@ fn main_written_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -
 
 /// Whether a parameter of `main` takes every positional word left: the last
 /// subject, a `Vec[T]` (ADR-cli-v1 D2).
-fn words_vec(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn words_vec(ty: ref Type, words: ref parsing::InternerContext) -> bool {
 	return words.resolve(ty.name) == "Vec" && !ty.is_nullable
 }
 

@@ -21,7 +21,7 @@ pub(crate) fn emit_seeds_applied(first: i64, n: i64) -> Vec<String> {
     out
 }
 
-pub(crate) fn emit_item_text_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>) -> String {
+pub(crate) fn emit_item_text_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<parsing::Symbol>) -> String {
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     emit_text(world, symbol)
 }
@@ -65,7 +65,7 @@ pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
                 if emit_text(world, name) == trait_name {
                     for m in methods.iter() {
                         if emit_text(world, m.node.name) == wanted {
-                            let given: Vec<(winnow_grammar::Symbol, Type)> = generics.iter().zip(trait_args.iter()).map(|pair| { (pair.0.name, pair.1.clone()) }).collect::<Vec<_>>();
+                            let given: Vec<(parsing::Symbol, Type)> = generics.iter().zip(trait_args.iter()).map(|pair| { (pair.0.name, pair.1.clone()) }).collect::<Vec<_>>();
                             return Some(emit_item_with_arguments(m.node.clone(), &given));
                         }
                     }
@@ -79,7 +79,7 @@ pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn emit_item_with_arguments(method: TraitMethod, given: &[(winnow_grammar::Symbol, Type)]) -> TraitMethod {
+pub(crate) fn emit_item_with_arguments(method: TraitMethod, given: &[(parsing::Symbol, Type)]) -> TraitMethod {
     if given.is_empty() { return method; }
     let mut out = method;
     for arg in out.args.iter_mut() { (*arg).ty = types_put_in((*arg).ty.clone(), given); }
@@ -135,7 +135,7 @@ impl EmitState {
         let found = match self.facts.comptime_values.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(found.clone())
     }
-    pub(crate) fn emit_item_built(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>) -> bool {
+    pub(crate) fn emit_item_built(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<parsing::Symbol>) -> bool {
         let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.built_at_build_time.contains(nikaia_std::index::as_text(&(emit_text(world, symbol))))
     }
@@ -267,7 +267,7 @@ impl EmitState {
     }
     #[inline(always)]
     pub(crate) fn emit_item_method_copies(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Spanned<Item>, target: &str) -> Vec<(EmitPair, Vec<String>)> {
-        let named: Option<winnow_grammar::Symbol> = match &method.node {
+        let named: Option<parsing::Symbol> = match &method.node {
             Item::Fn { name, .. } => { let name = *name; name },
             _ => None,
         };
@@ -586,7 +586,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam], trait_args: &[Type], generics: &[GenericParam], types: &[FixedType]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<parsing::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam], trait_args: &[Type], generics: &[GenericParam], types: &[FixedType]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let borrows = self.borrows(world, target.name);
         let mut lifetimes = EmitLifetimes::Elided;
         if borrows { lifetimes = EmitLifetimes::Inner; }
@@ -1315,8 +1315,8 @@ impl EmitRustTexts {
 #[inline(always)]
 pub(crate) fn emit_rust_texts(contract: &FnContract, option: &str) -> Option<EmitRustTexts> {
     if !contract.rust_signature.contains("String") { return None; }
-    let __keep_86956 = nikaia_std::tether::Keep::new();
-    let read = match nikaia_std::grammar::parse(&**(&__keep_86956).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
+    let __keep_86931 = nikaia_std::tether::Keep::new();
+    let read = match nikaia_std::grammar::parse(&**(&__keep_86931).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = contract.rust_signature] 20 + nikaia_std::block::room(__nikaia_f0), "pub trait Read {{ {}; }}", __nikaia_f0)), Rust::parse_file()) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };

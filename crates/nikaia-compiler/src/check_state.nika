@@ -13,6 +13,7 @@
 // (`"loop"`, `"return"`) are `String`, not a `&'static str`.
 
 use std::collections
+use std::parsing
 
 /// Which of the ways a binding comes to be one that did not say `mut`.
 ///
@@ -699,7 +700,7 @@ impl CheckTurnEvent {
 
 impl CheckRepeats {
 	fn a_loop(
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 		frame: i64,
 		opened: i64,
 		begins: i64,
@@ -751,7 +752,7 @@ impl CheckRepeats {
 /// `shadowed` are the names a `let` around the block, in the loop's body,
 /// bound: an assignment to one gives the variable outside nothing (#4806).
 fn what_a_loop_does(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	block: ref Block,
 	mut found: CheckRepeats,
 	shadowed: ref Vec[String],
@@ -803,7 +804,7 @@ fn what_a_loop_does(
 /// The field or the element an assignment writes, as `o.r` or `o.r[i]`;
 /// `null` where it is not a name and a chain of fields, with one index by a
 /// literal or a name at its end.
-fn a_part_assigned(words: ref winnow_grammar::InternerContext, target: ref Expr) -> String? {
+fn a_part_assigned(words: ref parsing::InternerContext, target: ref Expr) -> String? {
 	return match target {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, name, .. } => {
@@ -1048,7 +1049,7 @@ fn check_refusal(
 /// (`NK2302`), and nothing in the state does.
 pub struct CheckWorld {
 	/// The names of the file, to read an identifier back.
-	pub words: ref winnow_grammar::InternerContext,
+	pub words: ref parsing::InternerContext,
 	/// This unit's own contracts, inferred from the source being checked.
 	pub own: ref Ledger,
 	/// `std`'s, as `std` ships them.

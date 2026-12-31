@@ -169,7 +169,7 @@ impl nikaia_std::block::DeepSize for PartPut {
 
 #[derive(Debug, Clone, Copy)]
 pub struct BufferAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11> {
-    pub names: &'a winnow_grammar::InternerContext,
+    pub names: &'a parsing::InternerContext,
     pub own: &'a1 Ledger,
     pub own_methods: &'a2 MethodIndex,
     pub library: &'a3 Ledger,
@@ -3178,7 +3178,7 @@ pub(crate) fn lent_by_the_buffer(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_
 pub(crate) fn a_named_buffer(made: &Buffer) -> bool { matches!(made, Buffer::Named(_)) }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn made_here(names: &[winnow_grammar::Symbol], value: &Expr, ty: Option<&Type>, mutable: bool, at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Buffer { if names.len() == 1 { made_by(value, ty, mutable, at, ask, &mut *unaliased, walk) } else { Buffer::None } }
+pub(crate) fn made_here(names: &[parsing::Symbol], value: &Expr, ty: Option<&Type>, mutable: bool, at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Buffer { if names.len() == 1 { made_by(value, ty, mutable, at, ask, &mut *unaliased, walk) } else { Buffer::None } }
 
 pub(crate) fn made_by(value: &Expr, ty: Option<&Type>, mutable: bool, at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Buffer {
     if ask.grown.contains(&node_key(value)) { return Buffer::Named(String::from("String")); }
@@ -4793,7 +4793,7 @@ pub(crate) fn type_of_items(list: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
     }
 }
 
-pub(crate) fn takes_its_elements(at: i64, iter: &Expr, bindings: &[winnow_grammar::Symbol], body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) -> bool {
+pub(crate) fn takes_its_elements(at: i64, iter: &Expr, bindings: &[parsing::Symbol], body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) -> bool {
     match iter {
         Expr::Variable(_, _) => { },
         _ => { return false; },
@@ -6296,7 +6296,7 @@ pub(crate) fn a_sequence_container(written: Option<&Type>, ask: &BufferAsk<'_, '
     container == "Vec" || container == "List" || container == "VecDeque" || container == "Deque"
 }
 
-pub(crate) fn written_view_fields(keeper: &str, field: winnow_grammar::Symbol, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> i64 {
+pub(crate) fn written_view_fields(keeper: &str, field: parsing::Symbol, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> i64 {
     let local = match local_of(keeper, walk) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let ty = match local.ty { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let named = match struct_in(ask.names, &ty, &ask.context.borrowing) { Some(__nikaia_value) => __nikaia_value, None => return -1 };

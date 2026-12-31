@@ -6,9 +6,11 @@
 // (ADR-294, #125). What this does not spell out it writes as `…`, which a
 // reader recognises and nothing parses.
 
+use std::parsing
+
 /// An expression, as the source wrote it: parentheses where the tree needs
 /// them and nowhere else.
-pub fn written_expression(names: ref winnow_grammar::InternerContext, expr: ref Expr) -> String {
+pub fn written_expression(names: ref parsing::InternerContext, expr: ref Expr) -> String {
 	return match expr {
 		Expr::LitInt { value, negative, .. } => if negative && value > 0 { f"-{value}" } else {
 			f"{value}"
@@ -60,7 +62,7 @@ pub fn written_expression(names: ref winnow_grammar::InternerContext, expr: ref 
 }
 
 fn hole_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	expr: ref Expr,
 	spec: String?,
 ) -> String {
@@ -69,8 +71,8 @@ fn hole_written(
 }
 
 fn path_written(
-	names: ref winnow_grammar::InternerContext,
-	segments: ref Vec[winnow_grammar::Symbol],
+	names: ref parsing::InternerContext,
+	segments: ref Vec[parsing::Symbol],
 ) -> String {
 	let mut parts: Vec[String] = []
 	for segment in segments {
@@ -79,7 +81,7 @@ fn path_written(
 	return parts.join("::")
 }
 
-fn all_written(names: ref winnow_grammar::InternerContext, items: ref Vec[Expr]) -> String {
+fn all_written(names: ref parsing::InternerContext, items: ref Vec[Expr]) -> String {
 	let mut parts: Vec[String] = []
 	for item in items {
 		parts.push(written_expression(names, item))
@@ -88,7 +90,7 @@ fn all_written(names: ref winnow_grammar::InternerContext, items: ref Vec[Expr])
 }
 
 fn call_written(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 ) -> String {
@@ -107,7 +109,7 @@ fn call_written(
 
 /// A side that binds looser than the operator it stands under, written in
 /// the parentheses it needed.
-fn operand(names: ref winnow_grammar::InternerContext, expr: ref Expr) -> String {
+fn operand(names: ref parsing::InternerContext, expr: ref Expr) -> String {
 	return match expr {
 		Expr::Binary { .. } => f"({written_expression(names, expr)})",
 		Expr::Coalesce { .. } => f"({written_expression(names, expr)})",
@@ -119,7 +121,7 @@ fn operand(names: ref winnow_grammar::InternerContext, expr: ref Expr) -> String
 /// A side of a binary operator: parenthesised where it binds looser than this
 /// one, or as loosely on the right.
 fn side(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	expr: ref Expr,
 	here: i64,
 	right: bool,
@@ -194,8 +196,8 @@ fn unary_word(op: ref UnaryOp) -> String {
 /// A pattern's path with the types it writes in brackets
 /// (ADR-generic-enums-v1 D9): `lib::Mode[E]::Back`.
 fn written_pattern_path(
-	names: ref winnow_grammar::InternerContext,
-	path: ref Vec[winnow_grammar::Symbol],
+	names: ref parsing::InternerContext,
+	path: ref Vec[parsing::Symbol],
 	args: ref PatternArguments?,
 ) -> String {
 	let written = args ?? return path_written(names, path)
@@ -220,7 +222,7 @@ fn written_pattern_path(
 /// takes a variant apart; a literal, and the alternatives of an `|`, as
 /// written.
 fn written_pattern(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	pattern: ref MatchPattern,
 ) -> String {
 	return match pattern {

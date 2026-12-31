@@ -339,11 +339,11 @@ impl EmitState {
         let crossing = if overlaps { " + std::marker::Send + std::marker::Sync" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of_a_call, __nikaia_f1 = nikaia_std::block::Text::from(params.join(", ")), __nikaia_f2 = outcome, __nikaia_f3 = crossing] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "std::sync::Arc<dyn {}::core::ops::Fn({}) -> {}{}>", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))
     }
-    pub(crate) fn emit_flow_inside_scope(&self, changed: Vec<winnow_grammar::Symbol>, origin: String) -> EmitScope { EmitScope { origin, changed, ..EmitScope::plain() } }
+    pub(crate) fn emit_flow_inside_scope(&self, changed: Vec<parsing::Symbol>, origin: String) -> EmitScope { EmitScope { origin, changed, ..EmitScope::plain() } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_closure<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_closure<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[parsing::Symbol], mutable: &[parsing::Symbol], body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         #[allow(unused_mut)] let mut names: Vec<String> = vec![];
         names.reserve(params.iter().size_hint().0); for p in params.iter() {
             let p = *p;
@@ -365,7 +365,7 @@ impl EmitState {
         let blocked = !pauses && self.facts.blocked_lambdas.contains(&node_key(node));
         if blocked { out.push("nikaia_std::par::in_block("); }
         if self.facts.moving_lambdas.contains(&node_key(node)) { out.push("move "); }
-        let mut own: Vec<winnow_grammar::Symbol> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut own: Vec<parsing::Symbol> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let lent_as: Vec<Ty> = nikaia_std::index::or(match self.facts.lambda_params_by_use.get(&node_key(node)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -423,7 +423,7 @@ impl EmitState {
             }
         }
         let copied = self.facts.copied_entry_lambdas.contains(&node_key(node)) && names.len() == 1;
-        let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
+        let mut changed: Vec<parsing::Symbol> = scope.changed.copy_owned();
         for each in mutable.iter() {
             let each = *each;
             if !copied && !own.contains(&each) { changed.push(each); }
@@ -484,7 +484,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_flow_kept<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], names: &[String], body: &Block, pauses: bool, fails: bool, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_flow_kept<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[parsing::Symbol], mutable: &[parsing::Symbol], names: &[String], body: &Block, pauses: bool, fails: bool, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let hulls = self.emit_flow_hulls(node_key(node));
         let owned = self.emit_flow_owned(node_key(node)); #[allow(clippy::redundant_locals)] let hulls = hulls;
         let copies = self.emit_flow_copies(node_key(node)); #[allow(clippy::redundant_locals)] let hulls = hulls; #[allow(clippy::redundant_locals)] let owned = owned;
@@ -531,7 +531,7 @@ impl EmitState {
         out.push("nikaia_std::func::Kept(");
         if named.is_some() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(named.as_deref(), || "")] 24 + nikaia_std::block::room(__nikaia_f0), "{{ let __nikaia_code: {} = ", __nikaia_f0)); }
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(bound.join(", "))] 28 + nikaia_std::block::room(__nikaia_f0), "std::sync::Arc::new(move |{}| ", __nikaia_f0));
-        let mut changed: Vec<winnow_grammar::Symbol> = vec![];
+        let mut changed: Vec<parsing::Symbol> = vec![];
         for each in scope.changed.iter() {
             let each = *each;
             if !params.contains(&each) { changed.push(each); }
@@ -1962,8 +1962,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple140199| {
-        let (name, spelled) = __nikaia_tuple140199;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple140161| {
+        let (name, spelled) = __nikaia_tuple140161;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = spelled] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1) }
     }).collect::<Vec<_>>()
 }

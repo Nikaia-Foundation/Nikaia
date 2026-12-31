@@ -11,6 +11,7 @@
 
 use std::collections
 use std::node_id
+use std::parsing
 use std::text
 
 /// A type by its bare name.
@@ -468,7 +469,7 @@ fn check_core_field[H: CheckHost](
 	expr: ref Expr,
 	safe: bool,
 	base: ref Expr,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	span: ref Span,
 ) -> Ty sync {
 	let mut read = check_core_expr(state, world, host, base, span)
@@ -514,7 +515,7 @@ fn check_core_field_walked[H: CheckHost](
 	safe: bool,
 	base: ref Expr,
 	read: ref Ty,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	span: ref Span,
 ) -> Ty sync {
 	// **A `Seen[T]` reads like the `T` it carries, and its parts are seen
@@ -1637,7 +1638,7 @@ fn check_core_struct_literal[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	expr: ref Expr,
-	written: winnow_grammar::Symbol,
+	written: parsing::Symbol,
 	fields: ref Vec[FieldInit],
 	span: ref Span,
 ) -> Ty sync {
@@ -2431,7 +2432,7 @@ fn check_pos_text_param(params: ref Vec[(String, Ty)]) -> i64 sync {
 /// A position parameter the body uses with none is left out. With one text
 /// parameter or none the list is empty: D5 follows each position there.
 pub fn check_pos_sources(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	params: ref Vec[(String, Ty)],
 	args: ref Vec[FnArg],
 	body: ref Block,
@@ -2484,7 +2485,7 @@ pub fn check_pos_sources(
 /// `a.between(p, q)`, `a.split_at(p)`, `a.find(…; from: p)`, or `p` compared
 /// with `a.start()`, `a.end()` or a match of `a`; `null` for anything else.
 fn check_pos_used_with(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	texts: ref Vec[String],
 	position: String,
 	expr: ref Expr,
@@ -2540,7 +2541,7 @@ fn check_pos_used_with(
 
 /// The name of `expr` where it is one of the text parameters `texts`.
 fn check_pos_text_parameter(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	texts: ref Vec[String],
 	expr: ref Expr,
 ) -> String? sync {
@@ -2559,7 +2560,7 @@ fn check_pos_text_parameter(
 /// Whether `expr` is the position parameter `position`, a match's `start`
 /// or `end` of it, a move of one, or one with a fallback.
 fn check_pos_of_parameter(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	position: String,
 	expr: ref Expr,
 ) -> bool sync {
@@ -2592,7 +2593,7 @@ fn check_pos_of_parameter(
 /// `start()` or `end()`, a match of its `find`, `rfind`, a field of one, a
 /// move of one, or one with a fallback.
 fn check_pos_of_text_parameter(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	texts: ref Vec[String],
 	expr: ref Expr,
 ) -> String? sync {
@@ -2840,7 +2841,7 @@ fn check_pos_written_from(
 			i += 1
 			continue
 		}
-		let source: winnow_grammar::Symbol = arg.from_param ?? continue
+		let source: parsing::Symbol = arg.from_param ?? continue
 		let named = world.words.resolve(source)
 		let own = world.words.resolve(arg.name)
 		let quoted: Vec[String] = texts.iter().map(fn(text) { f"`{text}`" }).collect()

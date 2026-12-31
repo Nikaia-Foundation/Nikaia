@@ -13,7 +13,7 @@ impl nikaia_std::block::DeepSize for DeclaredFn {
     }
 }
 
-pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
+pub fn written_ty(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
     let count = nikaia_std::index::or(ty.count, || -1);
     if ty.count.is_some() { return Ty::Count(count); }
     if names.resolve(ty.name) == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.generics.is_empty() {
@@ -66,7 +66,7 @@ pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections
     Ty::Named { name, args: written_all(names, aliases, &ty.generics), view: ty.is_view }
 }
 
-pub fn type_of_ty(names: &winnow_grammar::InternerContext, ty: &Ty) -> Option<Type> {
+pub fn type_of_ty(names: &parsing::InternerContext, ty: &Ty) -> Option<Type> {
     match ty {
         Ty::Never => Some(type_named(names, "never", vec![])),
         Ty::Named { name, args, view } => {
@@ -120,21 +120,21 @@ pub fn type_of_ty(names: &winnow_grammar::InternerContext, ty: &Ty) -> Option<Ty
     }
 }
 
-pub(crate) fn types_of(names: &winnow_grammar::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
+pub(crate) fn types_of(names: &parsing::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
     let mut out: Vec<Type> = vec![];
     out.reserve(parts.iter().size_hint().0); for part in parts.iter() { out.push(match type_of_ty(names, part) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     Some(out)
 }
 
-pub(crate) fn type_named(names: &winnow_grammar::InternerContext, name: &str, generics: Vec<Type>) -> Type { Type { name: names.intern_string(name), generics, is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
+pub(crate) fn type_named(names: &parsing::InternerContext, name: &str, generics: Vec<Type>) -> Type { Type { name: names.intern_string(name), generics, is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
 
-pub(crate) fn lent_item(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
+pub(crate) fn lent_item(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
     if !ty.generics.is_empty() { return written_ty(names, aliases, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }); }
     Ty::Named { name: unaliased_in(aliases, names.resolve(ty.name)), args: vec![], view: false }
 }
 
 #[inline(always)]
-pub(crate) fn code_as_read(names: &winnow_grammar::InternerContext, ty: &Type) -> Type {
+pub(crate) fn code_as_read(names: &parsing::InternerContext, ty: &Type) -> Type {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return ty.clone() };
     if !code_lends_unmarked(names, ty) { return ty.clone(); }
     let mut generics: Vec<Type> = vec![];
@@ -157,7 +157,7 @@ pub(crate) fn code_as_read(names: &winnow_grammar::InternerContext, ty: &Type) -
 }
 
 #[inline(always)]
-pub(crate) fn code_spelled(names: &winnow_grammar::InternerContext, ty: &Type) -> CodeNames {
+pub(crate) fn code_spelled(names: &parsing::InternerContext, ty: &Type) -> CodeNames {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return CodeNames::none() };
     let keeps: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..ty.generics.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |at| { nikaia_std::index::or(code.param_keeps.get::<usize>(nikaia_std::count::of(at)).copied(), || false) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     #[allow(unused_mut)] let mut from: Vec<String> = vec![];
@@ -177,7 +177,7 @@ pub(crate) fn code_spelled(names: &winnow_grammar::InternerContext, ty: &Type) -
     CodeNames { params, from, keeps }
 }
 
-pub(crate) fn code_lends_at(names: &winnow_grammar::InternerContext, ty: &Type, at: i64) -> bool {
+pub(crate) fn code_lends_at(names: &parsing::InternerContext, ty: &Type, at: i64) -> bool {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     if ((at) as usize) >= ty.generics.len() { return false; }
     if code_reads(code, at) { return true; }
@@ -188,7 +188,7 @@ pub(crate) fn code_lends_at(names: &winnow_grammar::InternerContext, ty: &Type, 
     !part.generics.is_empty() || !(a_number_name(name) || name == "int" || name == "bool" || name == "char" || name == "scalar")
 }
 
-pub(crate) fn code_lends_unmarked(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+pub(crate) fn code_lends_unmarked(names: &parsing::InternerContext, ty: &Type) -> bool {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !code.result_from.is_empty() { return true; }
     for at in 0..ty.generics.len() as i64 { if !unsafe { nikaia_std::proven::read(&ty.generics, (at) as usize) }.is_view && code_lends_at(names, ty, at) { return true; } }
@@ -245,13 +245,13 @@ pub(crate) fn self_named__fill(ty: &Ty, owner: &Ty, __nikaia_hole: &mut Ty) {
     }
 }
 
-pub(crate) fn written_all(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, types: &[Type]) -> Vec<Ty> {
+pub(crate) fn written_all(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, types: &[Type]) -> Vec<Ty> {
     let mut out: Vec<Ty> = vec![];
     out.reserve(types.iter().size_hint().0); for ty in types.iter() { out.push(written_ty(names, aliases, ty)); }
     out
 }
 
-pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, item: &Item, target: Option<&str>, outer: &collections::BTreeSet<String>, itself: Option<&Ty>) -> Option<DeclaredFn> {
+pub(crate) fn declared_function(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, item: &Item, target: Option<&str>, outer: &collections::BTreeSet<String>, itself: Option<&Ty>) -> Option<DeclaredFn> {
     let (name, generics, receiver, args, config, ret_type, is_sync, sync_by, is_public, can_throw) = match item {
         Item::Fn { name, generics, receiver, args, config, ret_type, is_sync, sync_by, is_public, can_throw, .. } => { let can_throw = *can_throw; let is_public = *is_public; let is_sync = *is_sync; let name = *name; (name, &(generics)[..], receiver, &(args)[..], &(config)[..], ret_type, is_sync, &(sync_by)[..], is_public, can_throw) },
         _ => return None,
@@ -364,7 +364,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     Some(DeclaredFn { key, contract })
 }
 
-pub(crate) fn mixed_fields(names: &winnow_grammar::InternerContext, fields: &[FieldDef]) -> Vec<String> {
+pub(crate) fn mixed_fields(names: &parsing::InternerContext, fields: &[FieldDef]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for field in fields.iter() { if field.ty.either { out.push(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); } }
     out
@@ -375,7 +375,7 @@ pub(crate) fn returns_a_view(ret_type: Option<&Type>) -> bool {
     holds_view(written)
 }
 
-pub(crate) fn option_default_text(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> String {
+pub(crate) fn option_default_text(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> String {
     if source_is_here(names, aliases, expr) { return nikaia_std::block::Text::from(SOURCE_HERE_DEFAULT.to_string()); }
     default_text(expr)
 }
@@ -393,7 +393,7 @@ pub(crate) fn default_text(expr: &Expr) -> String {
     }
 }
 
-pub(crate) fn declared_bounds(names: &winnow_grammar::InternerContext, generics: &[GenericParam], params: &[(String, Ty)], result: Option<&Ty>) -> (Vec<String>, Vec<(String, Vec<String>)>) {
+pub(crate) fn declared_bounds(names: &parsing::InternerContext, generics: &[GenericParam], params: &[(String, Ty)], result: Option<&Ty>) -> (Vec<String>, Vec<(String, Vec<String>)>) {
     #[allow(unused_mut)] let mut bounds: Vec<(String, Vec<String>)> = vec![];
     let mut type_params: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
     for generic in generics.iter() {
@@ -418,7 +418,7 @@ pub(crate) fn declared_bounds(names: &winnow_grammar::InternerContext, generics:
     (type_params, bounds)
 }
 
-pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, trait_name: &str, method: &TraitMethod, public: bool) -> DeclaredFn {
+pub(crate) fn declared_trait_method(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, trait_name: &str, method: &TraitMethod, public: bool) -> DeclaredFn {
     let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
     for generic in method.generics.iter() { own.insert(nikaia_std::block::Text::from(names.resolve(generic.name).to_string())); }
     #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![];
@@ -456,12 +456,12 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
     DeclaredFn { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = names.resolve(method.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), contract }
 }
 
-pub(crate) fn optional_ty(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: Option<&Type>) -> Option<Ty> {
+pub(crate) fn optional_ty(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: Option<&Type>) -> Option<Ty> {
     let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(written_ty(names, aliases, written))
 }
 
-pub(crate) fn declared_enum(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, generics: &[GenericParam], variants: &[EnumVariant], is_public: bool, borrowing: &collections::BTreeSet<String>) -> TypeContract {
+pub(crate) fn declared_enum(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, generics: &[GenericParam], variants: &[EnumVariant], is_public: bool, borrowing: &collections::BTreeSet<String>) -> TypeContract {
     let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
     for generic in generics.iter() { parameters.insert(nikaia_std::block::Text::from(names.resolve(generic.name).to_string())); }
     let mut cases: Vec<VariantContract> = vec![];
@@ -499,7 +499,7 @@ pub(crate) fn declared_enum(names: &winnow_grammar::InternerContext, aliases: &c
     contract
 }
 
-pub(crate) fn declared_fields(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, generics: &[GenericParam], fields: &[FieldDef], is_extern: bool) -> Vec<FieldContract> {
+pub(crate) fn declared_fields(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, generics: &[GenericParam], fields: &[FieldDef], is_extern: bool) -> Vec<FieldContract> {
     let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
     for generic in generics.iter() { parameters.insert(nikaia_std::block::Text::from(names.resolve(generic.name).to_string())); }
     let mut out: Vec<FieldContract> = vec![];
@@ -507,7 +507,7 @@ pub(crate) fn declared_fields(names: &winnow_grammar::InternerContext, aliases: 
     out
 }
 
-pub(crate) fn tethered_fields(names: &winnow_grammar::InternerContext, fields: &[FieldDef], borrowing: &collections::BTreeSet<String>) -> Vec<String> {
+pub(crate) fn tethered_fields(names: &parsing::InternerContext, fields: &[FieldDef], borrowing: &collections::BTreeSet<String>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for field in fields.iter() { if holds_view(&field.ty) || holds_std_view(names, &field.ty) || names_borrowing(names, &field.ty, borrowing) { out.push(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); } }
     out

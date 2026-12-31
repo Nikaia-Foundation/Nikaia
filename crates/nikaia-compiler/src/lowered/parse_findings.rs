@@ -83,7 +83,7 @@ pub(crate) fn parse_findings_said(what: &Expected) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn parse_findings_stops_at(source: &str) -> i64 {
-    let words = winnow_grammar::InternerContext::new();
+    let words = parsing::InternerContext::new();
     match nikaia_std::grammar::parse_bytes_in(&*Bytes(source.bytes().collect::<Vec<_>>()), &words, ParserGrammarOverBytes::parse_program()) {
         Ok(_) => {},
         Err(error) => { return parse_findings_char_of(source, error.offset()); },

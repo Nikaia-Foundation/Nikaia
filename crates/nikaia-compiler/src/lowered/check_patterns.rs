@@ -153,7 +153,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn named_pattern_key(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], on: &Ty) -> String {
+    pub(crate) fn named_pattern_key(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], on: &Ty) -> String {
         let owner = match on {
             Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => return String::from(""),
@@ -172,7 +172,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn pattern_variant(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], owner: &str) -> String {
+    pub(crate) fn pattern_variant(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], owner: &str) -> String {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for part in path.iter() {
             let part = *part;
@@ -285,7 +285,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn pattern_target(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], owner: &str) -> Option<PatternTarget> {
+    pub(crate) fn pattern_target(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[parsing::Symbol], owner: &str) -> Option<PatternTarget> {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for part in path.iter() {
             let part = *part;

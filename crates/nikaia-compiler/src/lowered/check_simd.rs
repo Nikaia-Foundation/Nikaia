@@ -936,7 +936,7 @@ pub(crate) fn check_simd_one_register(state: &mut CheckState, level: &str, arch:
     state.findings.push(check_refusal("NK1420", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value.text()] 84 + nikaia_std::block::room(__nikaia_f0), "`hint::here` takes a number, a `bool` or a vector of one register, and this is a `{}`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = holds] 203, "It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds {} bytes (ADR-hint-here-v1 D3).", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = holds] 146, "Hand it one integer, float, `bool` or `simd::Fixed` of at most {} bytes: for a pair, call `hint::here` once for each of the two.", __nikaia_f0))));
 }
 
-pub(crate) fn simd_written(names: &winnow_grammar::InternerContext, name: &str, ty: &Type, span: &Span, out: &mut Vec<Finding>) {
+pub(crate) fn simd_written(names: &parsing::InternerContext, name: &str, ty: &Type, span: &Span, out: &mut Vec<Finding>) {
     if name != "simd::Fixed" && name != "simd::Lanes" && name != "simd::Mask" { return; }
     let help: String = String::from("Write a lane type of `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32` or `f64`, and a `Fixed`'s count as a literal power of two from 2 to 64: `simd::Fixed[u8, 16]`.");
     if ty.generics.is_empty() {

@@ -1444,7 +1444,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ops_a_pair_split(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: Option<&Ty>, params: &[winnow_grammar::Symbol], span: &Span) {
+pub(crate) fn check_core_ops_a_pair_split(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: Option<&Ty>, params: &[parsing::Symbol], span: &Span) {
     if params.len() < 2 { return; }
     let ty: &Ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return };
     let handed: Vec<Ty> = match ty {
@@ -1471,7 +1471,7 @@ pub(crate) fn check_core_ops_a_pair_split(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ops_none_named(state: &mut CheckState, declared: Option<&Ty>, params: &[winnow_grammar::Symbol], span: &Span) {
+pub(crate) fn check_core_ops_none_named(state: &mut CheckState, declared: Option<&Ty>, params: &[parsing::Symbol], span: &Span) {
     if !params.is_empty() { return; }
     let ty: &Ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return };
     let handed: i64 = match ty {
@@ -1605,7 +1605,7 @@ pub(crate) fn check_core_ops_written_fits(state: &mut CheckState, name: &str, wr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ops_written_against(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], types: &[Option<Type>], given: &[Ty], span: &Span) {
+pub(crate) fn check_core_ops_written_against(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[parsing::Symbol], types: &[Option<Type>], given: &[Ty], span: &Span) {
     let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
     let mut at: i64 = 0;
     for p in params.iter() {
@@ -1624,7 +1624,7 @@ pub(crate) fn check_core_ops_written_against(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ops_lent_code(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: Option<&Ty>, params: &[winnow_grammar::Symbol], id: i64) {
+pub(crate) fn check_core_ops_lent_code(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: Option<&Ty>, params: &[parsing::Symbol], id: i64) {
     let expected = match declared { Some(__nikaia_value) => __nikaia_value, None => return };
     let (parts, result, is_sync, can_throw, spelled) = match expected {
         Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; (params.copy_owned(), match result {
@@ -1655,7 +1655,7 @@ pub(crate) fn check_core_ops_lent_code(state: &mut CheckState, world: &CheckWorl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, params: &[winnow_grammar::Symbol], types: &[Option<Type>], mutable: &[winnow_grammar::Symbol], body: &Block, id: i64, span: &Span) -> Ty {
+pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, params: &[parsing::Symbol], types: &[Option<Type>], mutable: &[parsing::Symbol], body: &Block, id: i64, span: &Span) -> Ty {
     let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1826,7 +1826,7 @@ pub(crate) fn check_core_ops_lambda_tail_wrapped<H: CheckHost>(state: &mut Check
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_ops_task<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, task: i64, params: &[winnow_grammar::Symbol], body: &Block, detached: bool, child: bool, span: &Span) -> Ty {
+pub(crate) fn check_core_ops_task<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, task: i64, params: &[parsing::Symbol], body: &Block, detached: bool, child: bool, span: &Span) -> Ty {
     state.a_task_takes_no_arguments(world, params, span);
     if !child {
         let closure = Expr::Closure { params: params.copy_owned(), types: vec![], mutable: vec![], body: body.clone(), id: fresh_id() };

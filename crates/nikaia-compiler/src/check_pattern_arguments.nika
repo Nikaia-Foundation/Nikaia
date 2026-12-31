@@ -6,12 +6,13 @@
 // parameters is named in no other way.
 
 use std::collections
+use std::parsing
 
 /// The path a pattern names and the type arguments written in it; `null` where
 /// it writes none.
 fn pattern_written_arguments(
 	pattern: ref MatchPattern,
-) -> (Vec[winnow_grammar::Symbol], PatternArguments)? sync {
+) -> (Vec[parsing::Symbol], PatternArguments)? sync {
 	return match pattern {
 		MatchPattern::Path(path, args) => (path.clone(), args?.clone() ?? return null),
 		MatchPattern::Tuple { path, args, .. } => (path.clone(), args?.clone() ?? return null),
@@ -24,7 +25,7 @@ fn pattern_written_arguments(
 /// `Mode[E]::Back(_)`; of a `|` the one all its alternatives write. `null`
 /// without brackets.
 fn pattern_own_type(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	pattern: ref MatchPattern,
 ) -> Ty? sync {
@@ -83,8 +84,8 @@ fn pattern_named_type(
 
 /// The first `count` words of a pattern's path.
 fn pattern_words(
-	words: ref winnow_grammar::InternerContext,
-	path: ref Vec[winnow_grammar::Symbol],
+	words: ref parsing::InternerContext,
+	path: ref Vec[parsing::Symbol],
 	count: i64,
 ) -> Vec[String] sync {
 	return path.iter().take(count).map(fn(symbol) { words.resolve(symbol).clone() }).collect()
@@ -264,7 +265,7 @@ fn check_pattern_open_set(
 /// A pattern as a reader types it, a variant's parts one by one: a name, `..`,
 /// and `_` for any other.
 fn pattern_shown_in_parts(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	pattern: ref MatchPattern,
 ) -> String sync {
 	return match pattern {

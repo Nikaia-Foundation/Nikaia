@@ -8,23 +8,24 @@
 // from the compiler's `parser` (ADR-294, #125).
 
 use std::node_id
+use std::parsing
 
 /// What may follow a primary expression: `.field`, `.method(..)`, `?`.
 pub enum Postfix {
-	Field(winnow_grammar::Symbol),
+	Field(parsing::Symbol),
 	/// Part I 3.5: `?.name`, which reaches the field only if the receiver
 	/// holds something.
-	SafeField(winnow_grammar::Symbol),
+	SafeField(parsing::Symbol),
 	/// Part I 3.5 again, onto a **method**: the call happens only if the
 	/// receiver holds something (ADR-278).
-	SafeMethod(winnow_grammar::Symbol, Vec[Expr], Vec[ConfigArg]),
-	Method(winnow_grammar::Symbol, Vec[Expr], Vec[ConfigArg]),
+	SafeMethod(parsing::Symbol, Vec[Expr], Vec[ConfigArg]),
+	Method(parsing::Symbol, Vec[Expr], Vec[ConfigArg]),
 	/// `.name[T](..)`: a method call that names its type arguments
 	/// (Part I 5, Part III 15.1's `p.cast[U]()`, #3610).
-	TypedMethod(winnow_grammar::Symbol, Vec[Type], Vec[Expr], Vec[ConfigArg]),
+	TypedMethod(parsing::Symbol, Vec[Type], Vec[Expr], Vec[ConfigArg]),
 	Index(Expr),
 	/// `[a..]`: from `a` to the end, and the word `len` the end is read with.
-	IndexFrom(Expr, winnow_grammar::Symbol),
+	IndexFrom(Expr, parsing::Symbol),
 	/// `with { x: 1 }` - ADR-118 D1. The number is the byte the `with` stands
 	/// at, which is the key the checker records the operand's type under.
 	With(Vec[FieldInit], u32),
@@ -33,9 +34,9 @@ pub enum Postfix {
 /// A lambda's parameter list, split into the names and the ones written `mut`
 /// (ADR-281 D12). The grammar reads them together because that is how they
 /// are written; the tree holds them apart because almost no parameter is one.
-pub fn split_mut(params: ref Vec[(bool, winnow_grammar::Symbol)]) -> (Vec[winnow_grammar::Symbol], Vec[winnow_grammar::Symbol]) {
-	let mut names: Vec[winnow_grammar::Symbol] = []
-	let mut mutable: Vec[winnow_grammar::Symbol] = []
+pub fn split_mut(params: ref Vec[(bool, parsing::Symbol)]) -> (Vec[parsing::Symbol], Vec[parsing::Symbol]) {
+	let mut names: Vec[parsing::Symbol] = []
+	let mut mutable: Vec[parsing::Symbol] = []
 	for param in params {
 		names.push(param.1)
 		if param.0 {
@@ -54,7 +55,7 @@ pub fn split_mut(params: ref Vec[(bool, winnow_grammar::Symbol)]) -> (Vec[winnow
 /// `let`s they are and a wrong width is that `let`'s finding.
 pub fn unpacked(
 	mut body: Block,
-	unpacks: Vec[(winnow_grammar::Symbol, Vec[winnow_grammar::Symbol], Vec[i64], Span)],
+	unpacks: Vec[(parsing::Symbol, Vec[parsing::Symbol], Vec[i64], Span)],
 ) {
 	let mut at = 0
 	for u in unpacks {
@@ -74,7 +75,7 @@ pub fn unpacked(
 
 /// One name or a flat tuple keeps no shape (ADR-patterns-v1): only a nested pattern
 /// carries one, so every reader that knew the flat form reads it unchanged.
-pub fn flat_shape(pattern: (Vec[winnow_grammar::Symbol], Vec[i64])) -> (Vec[winnow_grammar::Symbol], Vec[i64]) {
+pub fn flat_shape(pattern: (Vec[parsing::Symbol], Vec[i64])) -> (Vec[parsing::Symbol], Vec[i64]) {
 	let (names, shape) = pattern
 	let tuples = shape.iter().filter(fn(w) { w > 0 }).count()
 	if tuples <= 1 {
@@ -109,15 +110,15 @@ pub fn marked_names(whole: bool, marks: Vec[bool]) -> (bool, Vec[bool]) {
 pub fn lambda(
 	params: Vec[(
 		bool,
-		winnow_grammar::Symbol,
-		((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?,
+		parsing::Symbol,
+		((Vec[parsing::Symbol], Vec[i64]), Span)?,
 		Type?,
 	)],
 	body: Block,
 ) -> Expr {
-	let mut plain: Vec[(bool, winnow_grammar::Symbol)] = []
+	let mut plain: Vec[(bool, parsing::Symbol)] = []
 	let mut types: Vec[Type?] = []
-	let mut unpacks: Vec[(winnow_grammar::Symbol, Vec[winnow_grammar::Symbol], Vec[i64], Span)] = []
+	let mut unpacks: Vec[(parsing::Symbol, Vec[parsing::Symbol], Vec[i64], Span)] = []
 	for (mutable, name, pattern, ty) in params {
 		plain.push((mutable, name))
 		types.push(ty?.clone())
@@ -335,7 +336,7 @@ pub fn delimited_pattern(
 	open: String,
 	inner: Spanned[Pattern],
 	close: String,
-	label: winnow_grammar::Symbol?,
+	label: parsing::Symbol?,
 	span: Span,
 ) -> Spanned[Pattern] {
 	let mut parts: Vec[Spanned[Pattern]] = [tree_build_pattern(Pattern::Literal(open), span)]
@@ -389,8 +390,8 @@ fn tree_build_written_count(e: ref Expr) -> u32? {
 /// type argument, two parts are two.
 pub fn bracket_arguments(
 	args: Vec[Expr],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Expr {
 	let mut parts: Vec[Expr] = []
 	for arg in args.drain() {
@@ -407,8 +408,8 @@ pub fn bracket_arguments(
 /// part as written.
 fn tree_build_type_argument(
 	arg: Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Expr {
 	let id = match arg {
 		Expr::Index { id, .. } => id,
@@ -423,8 +424,8 @@ fn tree_build_type_argument(
 /// nothing where it holds a value, `xs[0]`.
 fn tree_build_type_of(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	words: ref parsing::InternerContext,
+	intern: fn(ref String) -> parsing::Symbol sync,
 ) -> Type? {
 	match expr {
 		Expr::Variable(name, _) => return tree_build_type_named(name, [], false),
@@ -460,7 +461,7 @@ fn tree_build_type_of(
 /// A plain type of the name `name` and the type arguments `generics`, or the
 /// tuple of them.
 fn tree_build_type_named(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	generics: Vec[Type],
 	tuple: bool,
 ) -> Type {

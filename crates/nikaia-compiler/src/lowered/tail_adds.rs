@@ -168,7 +168,7 @@ impl CheckState {
                     _ => { },
                 }
                 for expr in check_visit_stmt(&stmt.node) {
-                    let mut patterns: Vec<winnow_grammar::Symbol> = vec![];
+                    let mut patterns: Vec<parsing::Symbol> = vec![];
                     match expr {
                         Expr::Match { arms, .. } => { for arm in arms.iter() { tail_pattern_names(&arm.pattern, &mut patterns); } },
                         Expr::Closure { params, .. } => { patterns.extend(params.iter().cloned()); },

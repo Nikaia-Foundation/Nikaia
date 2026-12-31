@@ -6,6 +6,7 @@
 // groups. A `fold` is `emit_fold`; a type argument is written by the host.
 
 use std::collections
+use std::parsing
 
 impl EmitState {
 	/// One pattern, its span recorded in the source map.
@@ -449,7 +450,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 	) sync throws {
@@ -519,7 +520,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: ref Vec[Type],
 		args: ref Vec[Spanned[Pattern]],
 		config: ref Vec[ConfigArg],
@@ -1172,7 +1173,7 @@ fn emit_text_edge_of(
 /// Whether a rule of this name skips no whitespace inside itself: the
 /// backend's test, an upper-case first letter; one past ASCII is left to the
 /// backend's form.
-fn emit_is_lexical(world: ref EmitWorld, name: winnow_grammar::Symbol) -> bool sync {
+fn emit_is_lexical(world: ref EmitWorld, name: parsing::Symbol) -> bool sync {
 	let written = emit_text(world, name)
 	let first = written.bytes
 	return first.len() > 0 && first[0] >= 65 && first[0] <= 90

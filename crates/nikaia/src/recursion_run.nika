@@ -1,4 +1,5 @@
 use std::collections
+use std::parsing
 use compiler
 
 // **`--terminates` and `--stack` over one package** (ADR-termination-v1,
@@ -38,7 +39,7 @@ pub fn recursion_over(
 		facts.push(found.facts)
 	}
 	let mut programs: Vec[ref compiler::Program] = []
-	let mut words: Vec[ref winnow_grammar::InternerContext] = []
+	let mut words: Vec[ref parsing::InternerContext] = []
 	for unit in units {
 		programs.push(unit.program)
 		words.push(unit.interner)
@@ -73,7 +74,7 @@ pub fn recursion_graph_of(
 		facts.push(found.facts)
 	}
 	let mut programs: Vec[ref compiler::Program] = []
-	let mut words: Vec[ref winnow_grammar::InternerContext] = []
+	let mut words: Vec[ref parsing::InternerContext] = []
 	for unit in units {
 		programs.push(unit.program)
 		words.push(unit.interner)

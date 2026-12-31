@@ -127,8 +127,8 @@ pub(crate) fn trait_methods(own: &Ledger, graph: &mut ThrowsGraph) {
 }
 
 pub(crate) fn supervised_place(own: &Ledger, library: &Ledger, places: &mut collections::BTreeSet<String>, graph: &mut ThrowsGraph) {
-    let unseen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple10197| {
-        let (name, contract) = __nikaia_tuple10197;
+    let unseen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple10214| {
+        let (name, contract) = __nikaia_tuple10214;
         takes_an_unseen_child(own, name, contract)
     }) { __nikaia_found = true; break; } } __nikaia_found } } });
     if !unseen && !places.contains(nikaia_std::index::as_text(&CHILD_BODY)) { return; }
@@ -189,7 +189,7 @@ pub fn throws_record(ledger: &mut Ledger, graph: &ThrowsGraph, places: &collecti
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn unit_throws(program: &Program, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution, own: &Ledger, library: &Ledger, raw_sinks_warn: bool, graph: &mut ThrowsGraph) {
+pub fn unit_throws(program: &Program, names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution, own: &Ledger, library: &Ledger, raw_sinks_warn: bool, graph: &mut ThrowsGraph) {
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { name, body, can_throw, .. } => {
@@ -759,12 +759,12 @@ pub fn error_named(error: &str) -> Ty {
     Ty::Named { name: nikaia_std::block::Text::from(error.to_string()), args: vec![], view: false }
 }
 
-pub fn error_type(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, thrown: &Expr) -> Option<String> {
+pub fn error_type(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, thrown: &Expr) -> Option<String> {
     let written = match written_error_type(names, thrown) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(unaliased_in(aliases, &written))
 }
 
-pub(crate) fn written_error_type(names: &winnow_grammar::InternerContext, thrown: &Expr) -> Option<String> {
+pub(crate) fn written_error_type(names: &parsing::InternerContext, thrown: &Expr) -> Option<String> {
     let mut thrown = thrown;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -783,7 +783,7 @@ pub(crate) fn written_error_type(names: &winnow_grammar::InternerContext, thrown
     }
 }
 
-pub(crate) fn all_but_the_last(names: &winnow_grammar::InternerContext, segments: &[winnow_grammar::Symbol]) -> String {
+pub(crate) fn all_but_the_last(names: &parsing::InternerContext, segments: &[parsing::Symbol]) -> String {
     let mut written: String = String::from("");
     for k in 0..unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 1) } {
         if k > 0 { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0); }
@@ -838,22 +838,22 @@ impl nikaia_std::block::DeepSize for Contribution {
     }
 }
 
-pub(crate) fn thrown_by(body: &Block, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution) -> Thrown { thrown_by_at(body, names, aliases, &mut *holes_of, &mut *contribution_of, false) }
+pub(crate) fn thrown_by(body: &Block, names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution) -> Thrown { thrown_by_at(body, names, aliases, &mut *holes_of, &mut *contribution_of, false) }
 
-pub(crate) fn thrown_by_at(body: &Block, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution, raw_sinks_warn: bool) -> Thrown {
+pub(crate) fn thrown_by_at(body: &Block, names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution, raw_sinks_warn: bool) -> Thrown {
     let mut out = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn, aliases: aliases.copy_owned(), task_caught: false };
     thrown_in_block(body, names, &mut *holes_of, &mut *contribution_of, false, &mut out);
     out
 }
 
 #[inline(always)]
-pub(crate) fn raw_sink_thrown(func: &Expr, args: &[Expr], names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
+pub(crate) fn raw_sink_thrown(func: &Expr, args: &[Expr], names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
     let (error, given) = match raw_sink_error(func, args.len() as i64, names, aliases) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for k in 0..given { if raw_sink_has_a_part((&args[(k) as usize]), &mut *holes_of) { return Some(error); } }
     None
 }
 
-pub fn raw_sink_error(func: &Expr, count: i64, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>) -> Option<(String, i64)> {
+pub fn raw_sink_error(func: &Expr, count: i64, names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>) -> Option<(String, i64)> {
     let callee = match func {
         Expr::Path(segments, _) => if segments.len() == 2 { unaliased_in(aliases, &(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(all_but_the_last(names, segments), "::")), names.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }))))) } else { return None; },
         _ => return None,
@@ -877,7 +877,7 @@ pub(crate) fn raw_sink_has_a_part(expr: &Expr, holes_of: &mut dyn ::core::ops::F
     }
 }
 
-pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) {
+pub(crate) fn thrown_in_block(block: &Block, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) {
     let mut waited_for: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (_, shared) in diamond_waiters(block, names) { waited_for.push_in(shared, nikaia_std::block::place::Block); }
     for received in received_reads(block, names) { waited_for.push_in(received, nikaia_std::block::place::Block); }
@@ -930,7 +930,7 @@ pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerCon
     }
 }
 
-pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {
+pub(crate) fn thrown_in(expr: &Expr, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {
     let mut expr = expr;
     let mut caught = caught;
     loop {
@@ -1060,11 +1060,11 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
     }
 }
 
-pub(crate) fn maybe_thrown_in(expr: Option<&Expr>, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) { thrown_in(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }
+pub(crate) fn maybe_thrown_in(expr: Option<&Expr>, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) { thrown_in(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }
 
-pub(crate) fn maybe_thrown_in_blocks(expr: Option<&Expr>, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) { thrown_in_blocks(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }
+pub(crate) fn maybe_thrown_in_blocks(expr: Option<&Expr>, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) { thrown_in_blocks(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }
 
-pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) {
+pub(crate) fn thrown_in_blocks(expr: &Expr, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1180,7 +1180,7 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
 }
 
 #[inline(always)]
-pub(crate) fn a_contribution(expr: &Expr, names: &winnow_grammar::InternerContext, contribution_of: impl ::core::ops::FnOnce(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {
+pub(crate) fn a_contribution(expr: &Expr, names: &parsing::InternerContext, contribution_of: impl ::core::ops::FnOnce(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {
     let passing = the_caught_error(expr, names);
     if passing { out.passes_on = true; }
     if in_a_handler && passing { return; }
@@ -1212,7 +1212,7 @@ pub(crate) fn a_contribution(expr: &Expr, names: &winnow_grammar::InternerContex
     }
 }
 
-pub(crate) fn the_caught_error(expr: &Expr, names: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn the_caught_error(expr: &Expr, names: &parsing::InternerContext) -> bool {
     match expr {
         Expr::Throw(thrown, _) => { let thrown = nikaia_std::boxed::open(thrown); match thrown {
             Expr::Variable(name, _) => { let name = *name; names.resolve(name) == "error" },
@@ -1222,13 +1222,13 @@ pub(crate) fn the_caught_error(expr: &Expr, names: &winnow_grammar::InternerCont
     }
 }
 
-pub(crate) fn passes_on(handler: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution) -> bool {
+pub(crate) fn passes_on(handler: &Block, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution) -> bool {
     let mut seen = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: false, aliases: collections::BTreeMap::new(), task_caught: false };
     thrown_in_block(handler, names, &mut &mut *holes_of, &mut &mut *contribution_of, false, &mut seen);
     seen.passes_on
 }
 
-pub(crate) fn throws_handler_passes_on(handler: &Block, names: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn throws_handler_passes_on(handler: &Block, names: &parsing::InternerContext) -> bool {
     for stmt in handler.stmts.iter() {
         for expr in check_visit_stmt(&stmt.node) { if the_caught_error(expr, names) { return true; } }
         for block in check_visit_stmt_blocks(&stmt.node) { if throws_handler_passes_on(block, names) { return true; } }
@@ -1237,7 +1237,7 @@ pub(crate) fn throws_handler_passes_on(handler: &Block, names: &winnow_grammar::
 }
 
 #[inline(always)]
-pub(crate) fn fatal_named(handler: &Block, names: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn fatal_named(handler: &Block, names: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for stmt in handler.stmts.iter() {
         match &stmt.node {
@@ -1250,7 +1250,7 @@ pub(crate) fn fatal_named(handler: &Block, names: &winnow_grammar::InternerConte
     out
 }
 
-pub(crate) fn named_in_match(expr: &Expr, names: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn named_in_match(expr: &Expr, names: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     match expr {
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
@@ -1261,7 +1261,7 @@ pub(crate) fn named_in_match(expr: &Expr, names: &winnow_grammar::InternerContex
     }
 }
 
-pub(crate) fn named_in_pattern(pattern: &MatchPattern, names: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn named_in_pattern(pattern: &MatchPattern, names: &parsing::InternerContext, out: &mut collections::BTreeSet<String>) {
     match pattern {
         MatchPattern::Or(alternatives) => {
             for alternative in alternatives.iter() { named_in_pattern(alternative, names, out); }
@@ -1278,14 +1278,14 @@ pub(crate) fn named_in_pattern(pattern: &MatchPattern, names: &winnow_grammar::I
     out.insert(nikaia_std::block::Text::from(parts.join("::")));
 }
 
-pub(crate) fn the_error(expr: &Expr, names: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn the_error(expr: &Expr, names: &parsing::InternerContext) -> bool {
     match expr {
         Expr::Variable(name, _) => { let name = *name; names.resolve(name) == "error" },
         _ => false,
     }
 }
 
-pub(crate) fn pattern_path(pattern: &MatchPattern) -> Option<Vec<winnow_grammar::Symbol>> {
+pub(crate) fn pattern_path(pattern: &MatchPattern) -> Option<Vec<parsing::Symbol>> {
     match pattern {
         MatchPattern::Path(path, ..) => { return Some(path.copy_owned()); },
         MatchPattern::Tuple { path, .. } => { return Some(path.copy_owned()); },
@@ -1296,7 +1296,7 @@ pub(crate) fn pattern_path(pattern: &MatchPattern) -> Option<Vec<winnow_grammar:
 }
 
 #[inline(always)]
-pub(crate) fn raced_walk_policy(walk: &Expr, names: &winnow_grammar::InternerContext) -> Option<Expr> {
+pub(crate) fn raced_walk_policy(walk: &Expr, names: &parsing::InternerContext) -> Option<Expr> {
     match walk {
         Expr::MethodCall { method, config, .. } => {
             let method = *method;
@@ -1308,7 +1308,7 @@ pub(crate) fn raced_walk_policy(walk: &Expr, names: &winnow_grammar::InternerCon
     }
 }
 
-pub(crate) fn raced_first_ok(policy: Option<&Expr>, names: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn raced_first_ok(policy: Option<&Expr>, names: &parsing::InternerContext) -> bool {
     let p = match policy { Some(__nikaia_value) => __nikaia_value, None => return false };
     match p {
         Expr::Path(segments, _) => !segments.is_empty() && names.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) == "FirstOk",
@@ -1316,7 +1316,7 @@ pub(crate) fn raced_first_ok(policy: Option<&Expr>, names: &winnow_grammar::Inte
     }
 }
 
-pub(crate) fn thrown_by_a_deadline(within: Option<&Expr>, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {
+pub(crate) fn thrown_by_a_deadline(within: Option<&Expr>, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {
     let d = match within { Some(__nikaia_value) => __nikaia_value, None => return };
     if !caught { out.direct.insert(String::from("task::TimedOut")); }
     thrown_in(d, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);

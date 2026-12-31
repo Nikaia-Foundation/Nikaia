@@ -157,7 +157,7 @@ impl nikaia_std::block::DeepSize for TouchGraph {
     }
 }
 
-pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
+pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &parsing::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, generics, args, body, .. } => {
@@ -408,7 +408,7 @@ pub(crate) fn touch_connect(reaches: &collections::BTreeMap<String, Reach>, name
 pub fn touch_kind_is_known(touch: &Touch) -> bool { known_kind(&touch.kind) }
 
 #[inline(always)]
-pub(crate) fn rules_into(def: &GrammarDef, names: &winnow_grammar::InternerContext, whole: &Reach, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
+pub(crate) fn rules_into(def: &GrammarDef, names: &parsing::InternerContext, whole: &Reach, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
     let named = nikaia_std::block::Text::from(names.resolve(def.name).to_string());
     for rule in def.rules.iter() {
         if !rule.is_entry { continue; }
@@ -420,7 +420,7 @@ pub(crate) fn rules_into(def: &GrammarDef, names: &winnow_grammar::InternerConte
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn reached_by(seen: &[Seen], generics: &[GenericParam], args: &[FnArg], body: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
+pub(crate) fn reached_by(seen: &[Seen], generics: &[GenericParam], args: &[FnArg], body: &Block, items: &[Spanned<Item>], names: &parsing::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
     for one in seen.iter() {
         match one {
             Seen::Call { name, literals, bindings, .. } => { reached_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), literals, bindings, generics, args, body, names, own, library, locks, reach); },
@@ -432,7 +432,7 @@ pub(crate) fn reached_by(seen: &[Seen], generics: &[GenericParam], args: &[FnArg
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>], bindings: &[Option<String>], generics: &[GenericParam], args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
+pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>], bindings: &[Option<String>], generics: &[GenericParam], args: &[FnArg], body: &Block, names: &parsing::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
     let known = match callee { Some(__nikaia_value) => __nikaia_value, None => return };
     match known {
         Callee::Own(name) => {
@@ -560,7 +560,7 @@ pub(crate) fn absorb(contract: Option<&FnContract>, literals: &[Option<String>],
 }
 
 #[inline(always)]
-pub(crate) fn lock_doors(args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger) -> LockDoors {
+pub(crate) fn lock_doors(args: &[FnArg], body: &Block, names: &parsing::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger) -> LockDoors {
     let mut doors = no_doors();
     for arg in args.iter() {
         let name = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
@@ -579,14 +579,14 @@ pub(crate) fn lock_doors(args: &[FnArg], body: &Block, names: &winnow_grammar::I
 
 pub(crate) fn no_doors() -> LockDoors { LockDoors { locks: collections::BTreeSet::new(), held: collections::BTreeMap::new(), values: collections::BTreeSet::new(), named: vec![], other: false, bound: collections::BTreeMap::new(), bound_calls: vec![], loose: collections::BTreeSet::new() } }
 
-pub(crate) fn doors_in_block(block: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
+pub(crate) fn doors_in_block(block: &Block, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
     for stmt in block.stmts.iter() {
         for expr in check_visit_stmt(&stmt.node) { door_at(expr, names, &mut &mut *holes_of, doors); }
         for inner in check_visit_stmt_blocks(&stmt.node) { doors_in_block(inner, names, &mut &mut *holes_of, doors); }
     }
 }
 
-pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
+pub(crate) fn door_at(expr: &Expr, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;

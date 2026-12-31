@@ -14,6 +14,7 @@
 // says which kind of "not" it is.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// **What the folder does not compute**: code that runs, which is compiled and
@@ -261,7 +262,7 @@ fn bt_expr[H: BtHost](
 }
 
 fn bt_variable[H: BtHost](
-	symbol: winnow_grammar::Symbol,
+	symbol: parsing::Symbol,
 	host: ref H,
 	units: ref Vec[ParsedView],
 	mut state: BtState,
@@ -411,7 +412,7 @@ fn bt_element(on: ref BuildValue, index_value: ref BuildValue) -> BuildValue thr
 
 fn bt_field[H: BtHost](
 	base: ref Expr,
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	host: ref H,
 	units: ref Vec[ParsedView],
 	mut state: BtState,

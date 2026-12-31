@@ -6,6 +6,7 @@
 // functions over the state, the world and the host.
 
 use std::collections
+use std::parsing
 
 /// **A test or a bench is code**, and nothing about it is exempt from the
 /// language's rules (Part III, 14.1 and 13.4): nothing produces these yet, so
@@ -801,7 +802,7 @@ fn check_program_unroll[H: CheckHost](
 					== null => {
 					let owner = world.here.text(target.name)
 					for method in methods {
-						let named: winnow_grammar::Symbol? = match method.node {
+						let named: parsing::Symbol? = match method.node {
 							Item::Fn { name: written, .. } => written,
 							else => null,
 						}
@@ -899,7 +900,7 @@ fn check_program_value_copies[H: CheckHost](
 					Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
 						let owner = world.here.text(target.name)
 						for method in methods {
-							let named: winnow_grammar::Symbol? = match method.node {
+							let named: parsing::Symbol? = match method.node {
 								Item::Fn { name: written, .. } => written,
 								else => null,
 							}

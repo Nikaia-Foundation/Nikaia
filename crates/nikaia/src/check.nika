@@ -2,6 +2,7 @@ use std::fs
 use std::env
 use std::process
 use std::collections
+use std::parsing
 use std::text
 use compiler
 
@@ -652,11 +653,11 @@ impl compiler::CheckHost for Host {
 		func: ref compiler::Expr,
 		arity: i64,
 		receiver: bool,
-	) -> (Vec[winnow_grammar::Symbol], compiler::Expr) sync {
+	) -> (Vec[parsing::Symbol], compiler::Expr) sync {
 		return self.parsed.kept_function_call(func, arity, receiver)
 	}
 
-	fn intern(ref self, text: String) -> winnow_grammar::Symbol sync {
+	fn intern(ref self, text: String) -> parsing::Symbol sync {
 		return self.parsed.interner.intern_string(text)
 	}
 

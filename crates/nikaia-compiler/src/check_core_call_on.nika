@@ -12,6 +12,7 @@
 // as it was in Rust: a method call's receiver is never one of its arguments.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// A type by its bare name.
@@ -497,7 +498,7 @@ fn check_core_call_on_undescribed[H: CheckHost](
 	host: ref H,
 	on: ref Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	entry: String,
 	type_name: String,
@@ -2934,7 +2935,7 @@ fn check_core_call_on_described[H: CheckHost](
 	host: ref H,
 	on: ref Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	entry: String,
 	key: String,
@@ -4485,7 +4486,7 @@ fn check_core_call_on[H: CheckHost](
 	host: ref H,
 	on: Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	entry: String,
 	span: ref Span,
@@ -4927,7 +4928,7 @@ fn check_core_a_safe_call[H: CheckHost](
 	expr: ref Expr,
 	inner: Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	witness: i64,

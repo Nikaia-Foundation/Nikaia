@@ -13,6 +13,7 @@
 // receiver says it is one; from there on `args` is that longer list.
 
 use std::collections
+use std::parsing
 
 /// A type by its bare name.
 fn check_core_method_named(name: String) -> Ty {
@@ -1322,7 +1323,7 @@ fn check_core_method_called[H: CheckHost](
 	expr: ref Expr,
 	on: Ty,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	written: String,
 	span: ref Span,
@@ -2448,7 +2449,7 @@ fn check_core_method[H: CheckHost](
 	expr: ref Expr,
 	safe: bool,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,
@@ -3036,7 +3037,7 @@ fn check_core_method_walked[H: CheckHost](
 	expr: ref Expr,
 	safe: bool,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,

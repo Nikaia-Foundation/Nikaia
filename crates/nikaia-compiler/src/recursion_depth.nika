@@ -14,6 +14,7 @@
 // outside could close the cycle: the program's own graph has that code.
 
 use std::collections
+use std::parsing
 
 /// The name of the part in `reaches`. It installs nothing of the runtime.
 comptime RECURSION_STACK: String = "stack"
@@ -32,7 +33,7 @@ comptime RECURSION_AGAIN: String = "stack-again"
 pub fn recursion_reaches(
 	graph: ref RecGraph,
 	programs: ref Vec[ref Program],
-	words: ref Vec[ref winnow_grammar::InternerContext],
+	words: ref Vec[ref parsing::InternerContext],
 	facts: ref Vec[ref CheckFacts],
 	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	mut own: Ledger,
@@ -473,7 +474,7 @@ fn depth_asked(
 	mut asking: DepthAsking,
 	exprs: ref Vec[ref Expr],
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) {
@@ -554,7 +555,7 @@ fn depth_grammar(
 	mut asking: DepthAsking,
 	definition: ref GrammarDef,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	mut entries: Vec[DepthEntry],
@@ -619,7 +620,7 @@ fn depth_grammar(
 
 /// The rules a pattern names, into `named`, and the expressions it holds.
 fn depth_pattern(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	pattern: ref Pattern,
 	mut named: collections::BTreeSet[String],
 	mut exprs: Vec[ref Expr],

@@ -881,7 +881,7 @@ pub(crate) fn check_core_method_entry_of_views(on: &Ty) -> Option<Ty> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
+pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: parsing::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
     let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     let outer_receiver: Option<String> = match state.set_receiver.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1480,7 +1480,7 @@ pub(crate) fn check_core_method_one_item(name: &str) -> bool { name == "filter" 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
+pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
     let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     let adds = name == "push" || name == "insert" || name == "push_front" || name == "push_back" || name == "extend" || name == "append";
     let mut code_keys: Vec<String> = vec![];
@@ -1796,7 +1796,7 @@ pub(crate) fn check_core_method_declared_walk(world: &CheckWorld<'_, '_, '_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
+pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
     let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     let pushed: Option<String> = check_core_method_pushed_into(&state, world, receiver, &name, args.len() as i64);
     let is_pushed = pushed.is_some();

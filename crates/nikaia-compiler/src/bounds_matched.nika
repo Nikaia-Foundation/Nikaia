@@ -8,6 +8,7 @@
 // says nothing. Moved from the compiler's `bounds` (ADR-294, #125).
 
 use std::collections
+use std::parsing
 use logic
 
 /// What was found of an alternative's bindings, as the walk's context holds it.
@@ -37,7 +38,7 @@ fn bm_range(lo: i64, hi: i64) -> Range {
 
 /// The class of characters a pattern is: a digit, a hex digit, or one character.
 fn bm_class(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rules: ref collections::BTreeSet[String],
 	pattern: ref Pattern,
 ) -> Range? {
@@ -74,7 +75,7 @@ fn bm_is_digit(class: ref Range?) -> bool {
 
 /// What the bindings of `pattern` matched, added to `found`.
 fn bm_matched(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rules: ref collections::BTreeSet[String],
 	pattern: ref Pattern,
 	mut found: BmMatched,
@@ -98,7 +99,7 @@ fn bm_matched(
 }
 
 fn bm_bound(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	rules: ref collections::BTreeSet[String],
 	bound_name: String,
 	what: ref Pattern,

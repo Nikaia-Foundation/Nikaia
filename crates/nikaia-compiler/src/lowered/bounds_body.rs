@@ -37,55 +37,55 @@ impl nikaia_std::block::DeepSize for Tally {
 
 pub(crate) fn tally() -> Tally { Tally { found: false, count: 0, names: collections::BTreeSet::new() } }
 
-pub fn breaks(body: &Block, words: &winnow_grammar::InternerContext) -> bool {
+pub fn breaks(body: &Block, words: &parsing::InternerContext) -> bool {
     let mut found = tally();
     tally_block(body, &Ask::Breaks, &collections::BTreeSet::new(), false, words, &mut found);
     found.found
 }
 
-pub(crate) fn turn_jumps(body: &Block, words: &winnow_grammar::InternerContext) -> i64 {
+pub(crate) fn turn_jumps(body: &Block, words: &parsing::InternerContext) -> i64 {
     let mut found = tally();
     tally_block(body, &Ask::Jumps, &collections::BTreeSet::new(), false, words, &mut found);
     found.count
 }
 
-pub(crate) fn pinned_in(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn pinned_in(body: &Block, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
     tally_block(body, &Ask::Pinned, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
-pub(crate) fn tasked_in(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn tasked_in(body: &Block, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
     tally_block(body, &Ask::Tasked, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
-pub(crate) fn assigned_in_statement(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn assigned_in_statement(stmt: &Stmt, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
     tally_statement(stmt, &Ask::Assigned, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
-pub(crate) fn assigned_in(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn assigned_in(body: &Block, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
     tally_block(body, &Ask::Assigned, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
-pub(crate) fn assigned_in_expr(expr: &Expr, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn assigned_in_expr(expr: &Expr, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
     tally_expr(expr, &Ask::Assigned, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
-pub(crate) fn follows_only(body: &Block, name: &str, binding: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn follows_only(body: &Block, name: &str, binding: &str, words: &parsing::InternerContext) -> bool {
     let mut found = tally();
     tally_block(body, &Ask::Follows(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(binding.to_string())), &collections::BTreeSet::new(), false, words, &mut found);
     !found.found && !rebinds(body, binding, words)
 }
 
-pub(crate) fn follows_only_counter(body: &Block, name: &str, counter: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn follows_only_counter(body: &Block, name: &str, counter: &str, words: &parsing::InternerContext) -> bool {
     let mut found = tally();
     tally_block(body, &Ask::Follows(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(counter.to_string())), &collections::BTreeSet::new(), false, words, &mut found);
     if found.found || body.stmts.is_empty() { return false; }
@@ -93,7 +93,7 @@ pub(crate) fn follows_only_counter(body: &Block, name: &str, counter: &str, word
     true
 }
 
-pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &parsing::InternerContext) -> Option<i64> {
     let mut at: Option<i64> = None;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, each) = __nikaia_item; 
@@ -130,7 +130,7 @@ pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &winnow_g
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn untracked_in(body: &Block, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn untracked_in(body: &Block, readers: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut extra: collections::BTreeSet<String> = collections::BTreeSet::new();
     for k in 0..body.stmts.len() as i64 {
         let list = match std_list_bound(&unsafe { nikaia_std::proven::read(&body.stmts, (k) as usize) }.node, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -145,7 +145,7 @@ pub(crate) fn untracked_in(body: &Block, readers: &collections::BTreeSet<String>
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn called_in(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub(crate) fn called_in(program: &Program, words: &parsing::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
     for item in program.items.iter() { for body in tr_item_blocks(&item.node) { tally_block(body, &Ask::Called, &collections::BTreeSet::new(), false, words, &mut found); } }
     found.names
@@ -153,7 +153,7 @@ pub(crate) fn called_in(program: &Program, words: &winnow_grammar::InternerConte
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn std_list_bound(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn std_list_bound(stmt: &Stmt, words: &parsing::InternerContext) -> Option<String> {
     match stmt {
         Stmt::Let { names, mutable, ty, value, .. } => {
             let mutable = *mutable;
@@ -170,7 +170,7 @@ pub(crate) fn std_list_bound(stmt: &Stmt, words: &winnow_grammar::InternerContex
     }
 }
 
-pub(crate) fn filled_once(body: &Block, pinned: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Vec<String> {
+pub(crate) fn filled_once(body: &Block, pinned: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> Vec<String> {
     let mut leaving = tally();
     tally_block(body, &Ask::Leaves, &collections::BTreeSet::new(), false, words, &mut leaving);
     if leaving.found { return vec![]; }
@@ -191,7 +191,7 @@ pub(crate) fn filled_once(body: &Block, pinned: &collections::BTreeSet<String>, 
     once
 }
 
-pub(crate) fn pushed_onto(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn pushed_onto(stmt: &Stmt, words: &parsing::InternerContext) -> Option<String> {
     let value = match stmt {
         Stmt::Expr(value) => value,
         _ => return None,
@@ -206,7 +206,7 @@ pub(crate) fn pushed_onto(stmt: &Stmt, words: &winnow_grammar::InternerContext) 
     }
 }
 
-pub(crate) fn variable_text(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn variable_text(expr: &Expr, words: &parsing::InternerContext) -> Option<String> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         _ => None,
@@ -215,7 +215,7 @@ pub(crate) fn variable_text(expr: &Expr, words: &winnow_grammar::InternerContext
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn body_callee_text(func: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn body_callee_text(func: &Expr, words: &parsing::InternerContext) -> Option<String> {
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         Expr::Path(segments, _) => {
@@ -231,7 +231,7 @@ pub(crate) fn body_callee_text(func: &Expr, words: &winnow_grammar::InternerCont
     }
 }
 
-pub(crate) fn assigned_root(target: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn assigned_root(target: &Expr, words: &parsing::InternerContext) -> Option<String> {
     let mut target = target;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -250,33 +250,33 @@ pub(crate) fn assigned_root(target: &Expr, words: &winnow_grammar::InternerConte
     }
 }
 
-pub(crate) fn add_variables(exprs: &[Expr], words: &winnow_grammar::InternerContext, names: &mut collections::BTreeSet<String>) {
+pub(crate) fn add_variables(exprs: &[Expr], words: &parsing::InternerContext, names: &mut collections::BTreeSet<String>) {
     for e in exprs.iter() {
         let name = match variable_text(e, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         names.insert(name);
     }
 }
 
-pub(crate) fn add_variable(expr: &Expr, words: &winnow_grammar::InternerContext, names: &mut collections::BTreeSet<String>) {
+pub(crate) fn add_variable(expr: &Expr, words: &parsing::InternerContext, names: &mut collections::BTreeSet<String>) {
     let name = match variable_text(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     names.insert(name);
 }
 
-pub(crate) fn add_root(expr: &Expr, words: &winnow_grammar::InternerContext, names: &mut collections::BTreeSet<String>) {
+pub(crate) fn add_root(expr: &Expr, words: &parsing::InternerContext, names: &mut collections::BTreeSet<String>) {
     let name = match assigned_root(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     names.insert(name);
 }
 
-pub(crate) fn add_roots(exprs: &[Expr], words: &winnow_grammar::InternerContext, names: &mut collections::BTreeSet<String>) { for e in exprs.iter() { add_root(e, words, names); } }
+pub(crate) fn add_roots(exprs: &[Expr], words: &parsing::InternerContext, names: &mut collections::BTreeSet<String>) { for e in exprs.iter() { add_root(e, words, names); } }
 
-pub(crate) fn names_the(exprs: &[Expr], list: &str, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn names_the(exprs: &[Expr], list: &str, words: &parsing::InternerContext) -> bool {
     for e in exprs.iter() { if nikaia_std::index::or(variable_text(e, words), || "".into()) == list { return true; } }
     false
 }
 
-pub(crate) fn tally_block(block: &Block, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for stmt in block.stmts.iter() { tally_statement(&stmt.node, ask, readers, deferred, words, tally); } }
+pub(crate) fn tally_block(block: &Block, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) { for stmt in block.stmts.iter() { tally_statement(&stmt.node, ask, readers, deferred, words, tally); } }
 
-pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) {
     match ask {
         Ask::Leaves => { match stmt {
             Stmt::Break => { tally.found = true; },
@@ -363,18 +363,18 @@ pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, readers: &collections::BTr
     }
 }
 
-pub(crate) fn tally_maybe(expr: Option<&Expr>, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { tally_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, ask, readers, deferred, words, tally); }
+pub(crate) fn tally_maybe(expr: Option<&Expr>, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) { tally_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, ask, readers, deferred, words, tally); }
 
-pub(crate) fn tally_maybe_block(block: Option<&Block>, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { tally_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, ask, readers, deferred, words, tally); }
+pub(crate) fn tally_maybe_block(block: Option<&Block>, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) { tally_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, ask, readers, deferred, words, tally); }
 
-pub(crate) fn tally_all(exprs: &[Expr], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for e in exprs.iter() { tally_expr(e, ask, readers, deferred, words, tally); } }
+pub(crate) fn tally_all(exprs: &[Expr], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) { for e in exprs.iter() { tally_expr(e, ask, readers, deferred, words, tally); } }
 
-pub(crate) fn tally_config(config: &[ConfigArg], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for c in config.iter() { tally_expr(&c.value, ask, readers, deferred, words, tally); } }
+pub(crate) fn tally_config(config: &[ConfigArg], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) { for c in config.iter() { tally_expr(&c.value, ask, readers, deferred, words, tally); } }
 
-pub(crate) fn tally_fields(fields: &[FieldInit], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for field in fields.iter() { tally_maybe((field.value).as_ref(), ask, readers, deferred, words, tally); } }
+pub(crate) fn tally_fields(fields: &[FieldInit], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) { for field in fields.iter() { tally_maybe((field.value).as_ref(), ask, readers, deferred, words, tally); } }
 
 #[inline(always)]
-pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) {
     match ask {
         Ask::Leaves => { match expr {
             Expr::Break(_) => { tally.found = true; },
@@ -481,7 +481,7 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
     }
 }
 
-pub(crate) fn tally_pinned_statement(stmt: &Stmt, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+pub(crate) fn tally_pinned_statement(stmt: &Stmt, words: &parsing::InternerContext, tally: &mut Tally) {
     match stmt {
         Stmt::Assign { target, .. } => {
             let root = assigned_root(target, words);
@@ -491,7 +491,7 @@ pub(crate) fn tally_pinned_statement(stmt: &Stmt, words: &winnow_grammar::Intern
     }
 }
 
-pub(crate) fn tally_pinned(expr: &Expr, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+pub(crate) fn tally_pinned(expr: &Expr, words: &parsing::InternerContext, tally: &mut Tally) {
     match expr {
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
@@ -508,7 +508,7 @@ pub(crate) fn tally_pinned(expr: &Expr, words: &winnow_grammar::InternerContext,
     }
 }
 
-pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &parsing::InternerContext, tally: &mut Tally) {
     let mut expr = expr;
     let mut deferred = deferred;
     loop {
@@ -650,28 +650,28 @@ pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
     }
 }
 
-pub(crate) fn changes_length_in_statement(stmt: &Stmt, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn changes_length_in_statement(stmt: &Stmt, list: &str, readers: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> bool {
     if list.contains('.') { return seek_statement(stmt, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_statement(stmt, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
-pub(crate) fn changes_length_in_expr(expr: &Expr, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn changes_length_in_expr(expr: &Expr, list: &str, readers: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> bool {
     if list.contains('.') { return seek_expr(expr, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_expr(expr, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
-pub(crate) fn changes_length_in(body: &Block, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn changes_length_in(body: &Block, list: &str, readers: &collections::BTreeSet<String>, words: &parsing::InternerContext) -> bool {
     if list.contains('.') { return seek_block(body, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
-pub(crate) fn prover_a_pointer_hand_over(func: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn prover_a_pointer_hand_over(func: &Expr, words: &parsing::InternerContext) -> bool {
     match func {
         Expr::Path(segments, _) => {
             let name = path_text(segments, words);

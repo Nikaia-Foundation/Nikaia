@@ -11,10 +11,11 @@
 // afterwards, from `check_program`, beside `dsl::check` and `views::check`.
 
 use std::collections
+use std::parsing
 
 /// Every way an `impl` can fail the `trait` it names.
 pub fn check_impls(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -180,7 +181,7 @@ pub fn recorded_rust_impl(library: ref Ledger, named: String, ty: String) -> boo
 /// since Rust's orphan rule refuses an impl of a foreign trait for a foreign
 /// type (`NK1398`), here at the Nikaia source.
 fn described_impl(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	named: String,
@@ -283,7 +284,7 @@ fn described_receiver(contract: ref FnContract) -> Receiver? {
 /// **What an `impl Eq`, `impl Ord` or `impl Hash` owes the language**
 /// (ADR-traits-order-v1 D1, ADR-010 D12): `eq`, `compare` or `hash`, and no other method.
 fn language_trait(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	trait_name: String,
 	target: String,
@@ -350,7 +351,7 @@ fn language_trait(
 /// the report of an error nobody caught - so the bridge to Rust's `Display`
 /// reads it without a pause.
 fn error_trait(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	target: String,
 	methods: ref Vec[Spanned[Item]],
@@ -391,7 +392,7 @@ fn error_trait(
 /// head says `ends`, `len(self) -> i64` exactly where it says `sized`, a
 /// `len` that neither pauses nor fails, and no other method.
 fn iterator_trait(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	own: ref Ledger,
 	target: String,
 	methods: ref Vec[Spanned[Item]],
@@ -638,7 +639,7 @@ struct Wanted {
 /// C.1). Asked of the three traits the language names and of a trait declared
 /// in this file.
 fn receivers(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	trait_name: String,
 	methods: ref Vec[Spanned[Item]],
@@ -673,7 +674,7 @@ fn receivers(
 // The receiver a trait declares for one method: the trait's own declaration
 // where this file has one, the language's for `Error`, `Drop` and `Cleanup`.
 fn wanted_receiver(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	items: ref Vec[Spanned[Item]],
 	trait_name: String,
 	method: String,

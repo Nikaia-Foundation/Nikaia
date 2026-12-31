@@ -42,6 +42,8 @@ use nikaia_std::io;
 #[allow(unused_imports)]
 use nikaia_std::node_id;
 #[allow(unused_imports)]
+use nikaia_std::parsing;
+#[allow(unused_imports)]
 use nikaia_std::path;
 #[allow(unused_imports)]
 use nikaia_std::process;
@@ -53,8 +55,6 @@ use nikaia_std::runtime;
 use nikaia_std::text;
 #[allow(unused_imports)]
 use nikaia_std::time;
-#[allow(unused_imports)]
-use nikaia_std::winnow_grammar;
 
 #[allow(unsafe_code)]
 mod assets_lowered {
@@ -5281,4 +5281,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "095a0d8dcae15995b5e56831aca4055c663b91a0d4d494906ba18423d64b1d34";
+pub const LOWERED_DIGEST: &str = "38cef780610cfd3cbaa09e37259bf3b3d1e4a56a96c45e3fb862664c6101f217";

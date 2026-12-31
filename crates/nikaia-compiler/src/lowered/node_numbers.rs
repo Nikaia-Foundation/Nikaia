@@ -50,9 +50,9 @@ pub(crate) struct NodeNumbersState {
     pub(crate) spans: Vec<Option<Span>>,
     pub(crate) again: bool,
     pub(crate) pairs: Vec<(u32, u32)>,
-    pub(crate) weight_words: Vec<winnow_grammar::Symbol>,
+    pub(crate) weight_words: Vec<parsing::Symbol>,
     pub(crate) weights: Vec<(i64, bool)>,
-    pub(crate) self_word: Option<winnow_grammar::Symbol>,
+    pub(crate) self_word: Option<parsing::Symbol>,
     pub(crate) owner: Option<Type>,
     pub(crate) plan: Option<SpreadPlan>,
     pub(crate) spreads: Vec<(i64, SpreadCall)>,
@@ -68,7 +68,7 @@ impl nikaia_std::block::DeepSize for NodeNumbersState {
     }
 }
 
-pub fn node_numbers_items(source: &str, items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, self_word: Option<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
+pub fn node_numbers_items(source: &str, items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<parsing::Symbol>, self_word: Option<parsing::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
     let mut st = NodeNumbersState { source: nikaia_std::block::Text::from(source.to_string()), next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![], moved: collections::BTreeSet::new() };
     let numbered = numbers_items(items, &mut st);
     NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights, spreads: st.spreads, spread_left: st.spread_left, bare_ranges: st.bare_ranges }
@@ -500,14 +500,14 @@ pub(crate) fn numbers_condition(expr: Expr, st: &mut NodeNumbersState) -> Expr {
     }
 }
 
-pub(crate) fn numbers_path(segments: Vec<winnow_grammar::Symbol>, st: &NodeNumbersState) -> Vec<winnow_grammar::Symbol> {
+pub(crate) fn numbers_path(segments: Vec<parsing::Symbol>, st: &NodeNumbersState) -> Vec<parsing::Symbol> {
     let word = match st.self_word { Some(__nikaia_value) => __nikaia_value, None => return segments };
     let owner = match st.owner.as_ref().map(|__nikaia_it| __nikaia_it.name) { Some(__nikaia_value) => __nikaia_value, None => return segments };
     if segments.len() != 2 || *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } != word { return segments; }
     vec![owner, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }]
 }
 
-pub(crate) fn numbers_literal_name(name: winnow_grammar::Symbol, st: &NodeNumbersState) -> winnow_grammar::Symbol {
+pub(crate) fn numbers_literal_name(name: parsing::Symbol, st: &NodeNumbersState) -> parsing::Symbol {
     let word = match st.self_word { Some(__nikaia_value) => __nikaia_value, None => return name };
     if name == word { nikaia_std::index::or(st.owner.as_ref().map(|__nikaia_it| __nikaia_it.name), || name) } else { name }
 }
@@ -523,7 +523,7 @@ pub(crate) fn numbers_type(ty: Type, st: &NodeNumbersState) -> Type {
 
 pub(crate) fn numbers_maybe_type(ty: Option<Type>, st: &NodeNumbersState) -> Option<Type> { Some(numbers_type(match ty { Some(__nikaia_value) => __nikaia_value, None => return None }, st)) }
 
-pub(crate) fn types_put_in(ty: Type, swaps: &[(winnow_grammar::Symbol, Type)]) -> Type {
+pub(crate) fn types_put_in(ty: Type, swaps: &[(parsing::Symbol, Type)]) -> Type {
     let mut out = ty;
     if out.generics.is_empty() && !out.is_tuple && (*out.code).is_none() && out.count.is_none() {
         for (name, given) in swaps.iter() {

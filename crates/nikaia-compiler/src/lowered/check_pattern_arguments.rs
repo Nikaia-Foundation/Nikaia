@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn pattern_written_arguments(pattern: &MatchPattern) -> Option<(Vec<winnow_grammar::Symbol>, PatternArguments)> {
+pub(crate) fn pattern_written_arguments(pattern: &MatchPattern) -> Option<(Vec<parsing::Symbol>, PatternArguments)> {
     match pattern {
         MatchPattern::Path(path, args) => Some((path.copy_owned(), match match args {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -23,7 +23,7 @@ pub(crate) fn pattern_written_arguments(pattern: &MatchPattern) -> Option<(Vec<w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn pattern_own_type(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, pattern: &MatchPattern) -> Option<Ty> {
+pub(crate) fn pattern_own_type(words: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, pattern: &MatchPattern) -> Option<Ty> {
     match pattern {
         MatchPattern::Or(alternatives) => {
             let mut one: Option<Ty> = None;
@@ -61,7 +61,7 @@ pub(crate) fn pattern_named_type(state: &CheckState, world: &CheckWorld<'_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn pattern_words(words: &winnow_grammar::InternerContext, path: &[winnow_grammar::Symbol], count: i64) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(count); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_1); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let __nikaia_item = __nikaia_apply(__nikaia_item, move |symbol| { nikaia_std::block::Text::from(words.resolve(*symbol).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
+pub(crate) fn pattern_words(words: &parsing::InternerContext, path: &[parsing::Symbol], count: i64) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(count); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_1); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let __nikaia_item = __nikaia_apply(__nikaia_item, move |symbol| { nikaia_std::block::Text::from(words.resolve(*symbol).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -169,7 +169,7 @@ pub(crate) fn check_pattern_open_set(state: &mut CheckState, world: &CheckWorld<
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn pattern_shown_in_parts(words: &winnow_grammar::InternerContext, pattern: &MatchPattern) -> String {
+pub(crate) fn pattern_shown_in_parts(words: &parsing::InternerContext, pattern: &MatchPattern) -> String {
     match pattern {
         MatchPattern::Tuple { path, args, parts } => {
             let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| {

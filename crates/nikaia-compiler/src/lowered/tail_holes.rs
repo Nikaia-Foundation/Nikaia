@@ -47,7 +47,7 @@ impl nikaia_std::block::DeepSize for TailEnd {
     }
 }
 
-pub(crate) fn tail_end_of(words: &winnow_grammar::InternerContext, value: &Expr) -> Option<TailEnd> {
+pub(crate) fn tail_end_of(words: &parsing::InternerContext, value: &Expr) -> Option<TailEnd> {
     match value {
         Expr::LitNull(_) => Some(TailEnd { node: node_key(value), unit: String::from("") }),
         Expr::Path(segments, _) if segments.len() == 2 => Some(TailEnd { node: node_key(value), unit: nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string()) }),
@@ -154,7 +154,7 @@ pub(crate) fn tail_hole_lead_value(expr: &Expr) -> bool {
     true
 }
 
-pub(crate) fn tail_hole_root(expr: &Expr) -> Option<winnow_grammar::Symbol> {
+pub(crate) fn tail_hole_root(expr: &Expr) -> Option<parsing::Symbol> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]

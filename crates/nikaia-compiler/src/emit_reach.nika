@@ -6,6 +6,7 @@
 // that reaches itself is a type of infinite size, which the emitter boxes.
 
 use std::collections
+use std::parsing
 
 /// The keys of the ledger's functions that may pause.
 fn reach_pausing_keys(contracts: ref Ledger) -> collections::BTreeSet[String] {
@@ -106,7 +107,7 @@ impl ReachPlace {
 /// may pass through several files (`impl S` in two of them). `index` is
 /// `reach_pausing_index` of the ledger.
 fn pausing_edges(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	items: ref Vec[Spanned[Item]],
 	index: ref ReachIndex,
@@ -256,8 +257,8 @@ fn pausing_reach(
 }
 
 fn reach_method_name(
-	words: ref winnow_grammar::InternerContext,
-	name: winnow_grammar::Symbol?,
+	words: ref parsing::InternerContext,
+	name: parsing::Symbol?,
 ) -> String {
 	let held = name ?? return "new"
 	return words.resolve(held).clone()
@@ -273,7 +274,7 @@ fn reach_last_segment(key: String) -> String {
 
 /// The names of the type parameters these lists declare.
 fn reach_parameters(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	lists: Vec[ref Vec[GenericParam]],
 ) -> collections::BTreeSet[String] {
 	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
@@ -286,7 +287,7 @@ fn reach_parameters(
 }
 
 fn reach_edges_of(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	pausing: ref collections::BTreeSet[String],
 	by_last: ref collections::BTreeMap[String, Vec[String]],
@@ -383,7 +384,7 @@ fn reach_set_for(
 /// calls (`code_on_a_cycle`, #1129). `index` is `reach_running_index` of the
 /// ledger.
 fn code_cycle_edges(
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	items: ref Vec[Spanned[Item]],
 	index: ref ReachIndex,

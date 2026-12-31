@@ -11519,34 +11519,34 @@ signature = "(ref self) -> ref(self) String"
 
 # **The table a grammar interns its names into** (ADR-grammar-input-v1 D10, D12): the caller
 # makes it and hands it to an entry that reaches `ident` or `intern(p)` as
-# `words:`; every `winnow_grammar::Symbol` the parse yields reads its text
+# `words:`; every `parsing::Symbol` the parse yields reads its text
 # here after the call. One table handed to several parses gives one spelling
 # one symbol across all of them. The toolchain's own Nikaia takes it as a
-# parameter too (`words: ref winnow_grammar::InternerContext`).
-[type."winnow_grammar::InternerContext"]
+# parameter too (`words: ref parsing::InternerContext`).
+[type."parsing::InternerContext"]
 pub = true
 
 # An empty table.
-[fn."winnow_grammar::InternerContext::new"]
+[fn."parsing::InternerContext::new"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "() -> winnow_grammar::InternerContext"
+signature = "() -> parsing::InternerContext"
 
 # The text a name was interned from.
-[fn."winnow_grammar::InternerContext::resolve"]
+[fn."parsing::InternerContext::resolve"]
 pub = true
 panics = true
 sync = true
 touches = []
-signature = "(self: ref winnow_grammar::InternerContext, symbol: winnow_grammar::Symbol) -> ref(self) String"
+signature = "(self: ref parsing::InternerContext, symbol: parsing::Symbol) -> ref(self) String"
 
 # **What an error's position says** (ADR-grammar-variants-v1 D3): the build
 # option `positions:` of a grammar entry. `Lines`, the default, names the line
 # and column; `Offsets` the byte offset and column, for which a stream counts
-# no newlines. The engine's own `winnow_grammar::Positions`.
-[type."winnow_grammar::Positions"]
+# no newlines. The engine's own `parsing::Positions`.
+[type."parsing::Positions"]
 pub = true
 crosses = true
 compares = true
@@ -11556,7 +11556,7 @@ variants = ["Lines", "Offsets"]
 
 # An interned name: the compiler's tree holds one wherever the source wrote a
 # name. A `Copy` handle of one `u32`, compared as that number.
-[type."winnow_grammar::Symbol"]
+[type."parsing::Symbol"]
 pub = true
 crosses = true
 compares = true
@@ -11567,12 +11567,12 @@ hashes = true
 copies = true
 
 # A copy of the handle, which is the handle (0.0.325).
-[fn."winnow_grammar::Symbol::clone"]
+[fn."parsing::Symbol::clone"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self: ref winnow_grammar::Symbol) -> winnow_grammar::Symbol"
+signature = "(self: ref parsing::Symbol) -> parsing::Symbol"
 
 # An exact signed integer of any size (Part I 2.2, #2706): `std::bigint`,
 # written in Nikaia (`src/bigint.nika`). Not in the prelude.

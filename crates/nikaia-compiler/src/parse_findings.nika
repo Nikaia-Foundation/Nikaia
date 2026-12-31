@@ -9,7 +9,7 @@
 // reading of its generated parser's error (`failure_of`) and the turn of a
 // finding into its own refusal.
 
-use std::winnow_grammar
+use std::parsing
 
 /// A refusal as it travels: the finding for whoever has the path to render
 /// it at, and a line for whoever does not.
@@ -163,7 +163,7 @@ fn parse_findings_said(what: ref Expected) -> String {
 /// The character the Nikaia grammar's parse of `source` stops at, or -1 where
 /// it goes through.
 fn parse_findings_stops_at(source: String) -> i64 sync {
-	let words = winnow_grammar::InternerContext()
+	let words = parsing::InternerContext()
 	ParserGrammar::program(Bytes(source.bytes().collect()); words: words) catch {
 		return parse_findings_char_of(source, error.offset())
 	}

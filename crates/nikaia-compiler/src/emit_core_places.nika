@@ -8,6 +8,7 @@
 // Rust match is a one-line stub, and the match stays the dispatcher until U10.
 
 use std::collections
+use std::parsing
 
 fn emit_place_text_reach(place: String, flattens: bool) -> String {
 	if flattens {
@@ -238,7 +239,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		receiver: ref Expr,
-		method: winnow_grammar::Symbol,
+		method: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -687,7 +688,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		base: ref Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -859,7 +860,7 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		base: ref Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1402,7 +1403,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		node: ref Expr,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		fields: ref Vec[FieldInit],
 		depth: i64,
 		flow: EmitFlow,

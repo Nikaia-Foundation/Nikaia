@@ -12,6 +12,7 @@
 // list, or an index of one list in a loop bounded by another's length.
 
 use std::collections
+use std::parsing
 
 /// The shape that kept an index's check, read off the site.
 ///
@@ -24,7 +25,7 @@ fn blocked_index(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	sites: ref SiteIndex,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 ) -> String {
@@ -110,7 +111,7 @@ fn blocked_argument(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	sites: ref SiteIndex,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 ) -> String {
@@ -154,7 +155,7 @@ fn guarded_above(
 	site: u32,
 	index: String,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		let guarded = match stmt.node {
@@ -188,7 +189,7 @@ fn capped_by_length(
 	cond: ref Expr,
 	index: String,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for e in check_visit_preorder(cond) {
 		let found = match e {
@@ -211,7 +212,7 @@ fn capped_by_length(
 fn length_of_list(
 	expr: ref Expr,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::MethodCall { receiver, method, args, .. } => args.is_empty()
@@ -223,7 +224,7 @@ fn length_of_list(
 
 /// Whether `index` reads a field of a name or of a path of fields from one,
 /// other than the list whose `.len()` it asks.
-fn reads_a_field(index: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn reads_a_field(index: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match index {
 		Expr::MethodCall { method, args, .. } => {
 			if args.is_empty() && words.resolve(method) == "len" {
@@ -247,7 +248,7 @@ fn reads_a_field(index: ref Expr, words: ref winnow_grammar::InternerContext) ->
 }
 
 /// `xs.len() - k`: an index counted back from a list's end.
-fn from_the_end(index: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn from_the_end(index: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match index {
 		Expr::Binary { op, lhs, rhs, .. } => op == BinaryOp::Sub
 			&& is_int_literal(rhs)
@@ -270,7 +271,7 @@ fn blocked_operation(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	index: ref SiteIndex,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 ) -> String {
@@ -317,7 +318,7 @@ fn counter_field() -> String {
 }
 
 /// The names an expression reads, each once, in the order written.
-fn names_read(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+fn names_read(expr: ref Expr, words: ref parsing::InternerContext) -> Vec[String] {
 	let mut names: Vec[String] = []
 	for e in check_visit_preorder(expr) {
 		match e {
@@ -342,7 +343,7 @@ fn from_binding(
 	body: ref Block,
 	index: ref SiteIndex,
 	site: u32,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 ) -> String {
@@ -361,7 +362,7 @@ fn reason_of(
 	body: ref Block,
 	index: ref SiteIndex,
 	site: u32,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 	depth: i64,
@@ -382,7 +383,7 @@ fn binding_named(
 	body: ref Block,
 	index: ref SiteIndex,
 	site: u32,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 ) -> String {
@@ -433,7 +434,7 @@ fn binding_lacks(
 	body: ref Block,
 	index: ref SiteIndex,
 	site: u32,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 	depth: i64,
@@ -480,7 +481,7 @@ fn lacks_in(
 	at: i64,
 	index: ref SiteIndex,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 	deeper: i64,
@@ -600,7 +601,7 @@ fn value_lacks(
 	index: ref SiteIndex,
 	site: u32,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 	gate: String,
 	deeper: i64,
@@ -682,7 +683,7 @@ fn value_lacks(
 fn pattern_binds(
 	block: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		let taken_apart = match stmt.node {
@@ -778,7 +779,7 @@ fn counter_to_parameter(
 	top: ref Block,
 	name: String,
 	args: ref Vec[FnArg],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	for stmt in block.stmts {
 		match stmt.node {
@@ -817,7 +818,7 @@ fn binding_reason(
 	site: u32,
 	at: i64,
 	index: ref SiteIndex,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 ) -> String {
 	let scope = scope_of(block, name, site, at, words)
@@ -891,7 +892,7 @@ impl Scope {
 		k: i64,
 		stmt: ref Stmt,
 		name: String,
-		words: ref winnow_grammar::InternerContext,
+		words: ref parsing::InternerContext,
 	) -> bool {
 		if k < self.from || k >= self.to {
 			return false
@@ -911,7 +912,7 @@ fn scope_of(
 	name: String,
 	site: u32,
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Scope {
 	let holds = if at == -2 { holds_site(block, site) } else { at >= 0 }
 	let mut scope = Scope {
@@ -954,7 +955,7 @@ fn scope_of(
 }
 
 /// Whether `stmt` is a `let` that binds `name`.
-fn lets(stmt: ref Stmt, name: String, words: ref winnow_grammar::InternerContext) -> bool {
+fn lets(stmt: ref Stmt, name: String, words: ref parsing::InternerContext) -> bool {
 	return match stmt {
 		Stmt::Let { names, .. } => any_named(names, name, words),
 		else => false,
@@ -962,7 +963,7 @@ fn lets(stmt: ref Stmt, name: String, words: ref winnow_grammar::InternerContext
 }
 
 /// Whether `stmt` is a `for` whose bindings name `name`.
-fn walks_as(stmt: ref Stmt, name: String, words: ref winnow_grammar::InternerContext) -> bool {
+fn walks_as(stmt: ref Stmt, name: String, words: ref parsing::InternerContext) -> bool {
 	return match stmt {
 		Stmt::For { bindings, .. } => any_named(bindings, name, words),
 		else => false,
@@ -1016,7 +1017,7 @@ fn statement_reason(
 	stmt: ref Stmt,
 	name: String,
 	loop_at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	source: String,
 ) -> String {
 	match stmt {
@@ -1050,7 +1051,7 @@ fn steps(
 	op: ref BinaryOp?,
 	value: ref Expr,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if op != null {
 		let o = op ?? return false
@@ -1073,7 +1074,7 @@ fn is_choice(value: ref Expr) -> bool {
 
 /// An element of a list or a map: `xs[k]`, `m.get(k)`, `xs.first()`, ...,
 /// with or without a `??` after it.
-fn is_element(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn is_element(value: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match value {
 		Expr::Index { .. } => true,
 		Expr::Coalesce { value, .. } => is_element(value, words),
@@ -1094,7 +1095,7 @@ fn is_range(expr: ref Expr) -> bool {
 	}
 }
 
-fn is_name(expr: ref Expr, name: String, words: ref winnow_grammar::InternerContext) -> bool {
+fn is_name(expr: ref Expr, name: String, words: ref parsing::InternerContext) -> bool {
 	return match expr {
 		Expr::Variable(bound, _) => words.resolve(bound) == name,
 		else => false,
@@ -1102,9 +1103,9 @@ fn is_name(expr: ref Expr, name: String, words: ref winnow_grammar::InternerCont
 }
 
 fn any_named(
-	symbols: ref Vec[winnow_grammar::Symbol],
+	symbols: ref Vec[parsing::Symbol],
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for s in symbols {
 		if words.resolve(s) == name {
@@ -1119,7 +1120,7 @@ fn any_named(
 fn bound_in(
 	block: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		let here = match stmt.node {
@@ -1147,7 +1148,7 @@ fn within_other_length(
 	site: u32,
 	index: String,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		let bounds = match stmt.node {
@@ -1174,7 +1175,7 @@ fn bounded_by_other(
 	cond: ref Expr,
 	index: String,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for e in check_visit_preorder(cond) {
 		let found = match e {
@@ -1193,7 +1194,7 @@ fn bounded_by_other(
 fn range_by_other(
 	iter: ref Expr,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match iter {
 		Expr::Range { end, .. } => length_of_other(end, list, words),
@@ -1205,7 +1206,7 @@ fn range_by_other(
 fn length_of_other(
 	expr: ref Expr,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::MethodCall { receiver, method, args, .. } => args.is_empty()
@@ -1239,7 +1240,7 @@ pub fn site_index_empty() -> SiteIndex {
 }
 
 /// The index of the function whose body is `body`.
-pub fn site_index(body: ref Block, words: ref winnow_grammar::InternerContext) -> SiteIndex {
+pub fn site_index(body: ref Block, words: ref parsing::InternerContext) -> SiteIndex {
 	let mut index = site_index_empty()
 	for (k, stmt) in body.stmts.iter().enumerate() {
 		index.with_blocks.push(!check_visit_stmt_blocks(stmt.node).is_empty())
@@ -1253,7 +1254,7 @@ pub fn site_index(body: ref Block, words: ref winnow_grammar::InternerContext) -
 fn index_statement(
 	stmt: ref Stmt,
 	k: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut index: SiteIndex,
 ) {
 	match stmt {
@@ -1275,8 +1276,8 @@ fn index_statement(
 }
 
 fn index_names(
-	symbols: ref Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
+	symbols: ref Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
 	mut index: SiteIndex,
 ) {
 	for s in symbols {
@@ -1322,7 +1323,7 @@ fn element() -> String {
 fn reason_element_from(
 	value: ref Expr,
 	top: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	return match value {
 		// A `??` after an index reads a map: a list's index has no `null`.
@@ -1360,7 +1361,7 @@ fn reason_element_by(
 	receiver: ref Expr,
 	method: String,
 	top: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	if method == "get" {
 		return reason_map()
@@ -1374,7 +1375,7 @@ fn reason_element_by(
 fn reason_element_of(
 	list: ref Expr,
 	top: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> String {
 	return match list {
 		Expr::MethodCall { receiver, method, args, .. } => {
@@ -1413,7 +1414,7 @@ fn reason_element_of(
 fn reason_bound_to_call(
 	block: ref Block,
 	name: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
 		let here = match stmt.node {
@@ -1563,7 +1564,7 @@ fn unbounded() -> String {
 pub fn loop_exit_checks(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[i64, i64] {
 	let mut fixed: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut loose: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1580,7 +1581,7 @@ pub fn loop_exit_checks(
 }
 
 /// `Array[T, N]` with `N` written.
-fn fixed_array_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+fn fixed_array_type(ty: ref Type, words: ref parsing::InternerContext) -> bool {
 	return words.resolve(ty.name) == "Array"
 		&& ty.generics.len() == 2
 		&& ty.generics[1].count != null
@@ -1590,7 +1591,7 @@ fn fixed_array_type(ty: ref Type, words: ref winnow_grammar::InternerContext) ->
 /// `loose`), and the loops of [`loop_exit_checks`] in it and its blocks.
 fn loop_exits_in(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut fixed: collections::BTreeSet[String],
 	mut loose: collections::BTreeSet[String],
 	mut out: collections::BTreeMap[i64, i64],
@@ -1637,7 +1638,7 @@ fn loop_exits_in(
 fn loop_exit_read(
 	cond: ref Expr,
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	fixed: ref collections::BTreeSet[String],
 	loose: ref collections::BTreeSet[String],
 ) -> i64? {
@@ -1693,7 +1694,7 @@ fn counter_step(
 	target: ref Expr,
 	op: ref BinaryOp?,
 	value: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64 {
 	let (how, by) = match op {
 		null => match value {
@@ -1719,7 +1720,7 @@ fn counter_step(
 	return 0
 }
 
-fn a_same_name(a: ref Expr, b: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn a_same_name(a: ref Expr, b: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match b {
 		Expr::Variable(name, _) => is_name(a, words.resolve(name), words),
 		else => false,

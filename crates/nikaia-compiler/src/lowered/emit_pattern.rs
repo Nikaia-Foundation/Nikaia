@@ -249,7 +249,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_pattern_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_pattern_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: parsing::Symbol, args: &[Expr], config: &[ConfigArg]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let called = emit_text(world, name);
         out.push(&nikaia_std::block::Text::from(called.to_string()));
         if walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) && !walk.grammar_values.contains_key(nikaia_std::index::as_text(&called)) { return Ok(()); }
@@ -292,7 +292,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_pattern_ref<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: winnow_grammar::Symbol, generics: &[Type], args: &[Spanned<Pattern>], config: &[ConfigArg]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_pattern_ref<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: parsing::Symbol, generics: &[Type], args: &[Spanned<Pattern>], config: &[ConfigArg]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let called = emit_text(world, name);
         if args.is_empty() && walk.grammar_values.contains_key(nikaia_std::index::as_text(&called)) {
             self.emit_pattern_call(world, walk, out, host, name, &vec![], &vec![])?;
@@ -718,7 +718,7 @@ pub(crate) fn emit_text_edge_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_is_lexical(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> bool {
+pub(crate) fn emit_is_lexical(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: parsing::Symbol) -> bool {
     let written = emit_text(world, name);
     let first = written.as_bytes();
     !first.is_empty() && *unsafe { nikaia_std::proven::read(&first, (0) as usize) } >= 65 && *unsafe { nikaia_std::proven::read(&first, (0) as usize) } <= 90

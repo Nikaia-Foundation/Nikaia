@@ -3,7 +3,7 @@
 
 pub(crate) fn check_core_call_named(name: &str) -> Ty { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false } }
 
-pub(crate) fn check_core_call_joined(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> String {
+pub(crate) fn check_core_call_joined(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[parsing::Symbol]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
@@ -2576,7 +2576,7 @@ pub(crate) fn check_core_call<H: CheckHost>(state: &mut CheckState, world: &Chec
         };
         if !a_text_view { state.expect_type(world, &given, &string_ty(), span, "argument", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted, __nikaia_f1 = was] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`intern(s)` interns a `{}`, but you're giving it `{}`.", __nikaia_f0, __nikaia_f1) }); }
         state.facts.action_interns.insert(id_of(func) as i64);
-        return Ty::Named { name: String::from("winnow_grammar::Symbol"), args: vec![], view: false };
+        return Ty::Named { name: String::from("parsing::Symbol"), args: vec![], view: false };
     }
     if config.is_empty() && state.appending.is_some() && check_core_call_the_prelude_claim(&state, world, func, "append") {
         if args.len() != 1 {

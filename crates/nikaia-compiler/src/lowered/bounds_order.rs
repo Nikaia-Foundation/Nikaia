@@ -40,7 +40,7 @@ pub(crate) fn bounds_ordered(program: &Program, moved: collections::BTreeSet<i64
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn bounds_moved(program: &Program, facts: &CheckFacts, ledgers: &[&Ledger], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<i64> {
+pub fn bounds_moved(program: &Program, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) -> collections::BTreeSet<i64> {
     let mut walk = BoundsOrderWalk { by_lambdas: collections::BTreeSet::new(), asked: vec![] };
     for item in program.items.iter() { bounds_order_item(&mut walk, &item.node, facts, ledgers, words); }
     for item in program.set_aside.iter() { bounds_order_item(&mut walk, &item.node, facts, ledgers, words); }
@@ -62,7 +62,7 @@ pub(crate) fn bounds_order_matters(inside: &BoundsOrderSide, right: &BoundsOrder
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_order_item(walk: &mut BoundsOrderWalk, item: &Item, facts: &CheckFacts, ledgers: &[&Ledger], words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounds_order_item(walk: &mut BoundsOrderWalk, item: &Item, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
     let mut unread = bounds_order_side();
     match item {
         Item::Fn { body, .. } => { bounds_order_block(walk, body, &mut unread, facts, ledgers, words); },
@@ -75,7 +75,7 @@ pub(crate) fn bounds_order_item(walk: &mut BoundsOrderWalk, item: &Item, facts: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_order_block(walk: &mut BoundsOrderWalk, block: &Block, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounds_order_block(walk: &mut BoundsOrderWalk, block: &Block, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Assign { target, value, .. } => {
@@ -102,7 +102,7 @@ pub(crate) fn bounds_order_block(walk: &mut BoundsOrderWalk, block: &Block, side
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn bounds_order_assign(walk: &mut BoundsOrderWalk, target: &Expr, value: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounds_order_assign(walk: &mut BoundsOrderWalk, target: &Expr, value: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
     bounds_order_change(target, side, words);
     let parts = emit_noticed_parts(target);
     let mut right = bounds_order_side();
@@ -130,11 +130,11 @@ pub(crate) fn bounds_order_onto(from: &BoundsOrderSide, side: &mut BoundsOrderSi
     side.checks = side.checks || from.checks;
 }
 
-pub(crate) fn bounds_order_change(place: &Expr, side: &mut BoundsOrderSide, words: &winnow_grammar::InternerContext) { side.changes.insert(match root_of(words, place) { Some(__nikaia_value) => __nikaia_value, None => return }); }
+pub(crate) fn bounds_order_change(place: &Expr, side: &mut BoundsOrderSide, words: &parsing::InternerContext) { side.changes.insert(match root_of(words, place) { Some(__nikaia_value) => __nikaia_value, None => return }); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_order_expr(walk: &mut BoundsOrderWalk, expr: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounds_order_expr(walk: &mut BoundsOrderWalk, expr: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
     bounds_order_node(expr, side, facts, ledgers, words);
     match expr {
         Expr::Closure { body, .. } => {
@@ -166,7 +166,7 @@ pub(crate) fn bounds_order_expr(walk: &mut BoundsOrderWalk, expr: &Expr, side: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn bounds_order_node(expr: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounds_order_node(expr: &Expr, side: &mut BoundsOrderSide, facts: &CheckFacts, ledgers: &[&Ledger], words: &parsing::InternerContext) {
     let key = node_key(expr);
     if facts.mut_args.contains(&key) || facts.relent_args.contains(&key) || facts.mut_receivers.contains(&key) { bounds_order_change(expr, side, words); }
     match vc_entry_map(expr, &facts.entry_views, words) {

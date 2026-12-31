@@ -27,6 +27,7 @@
 // held at the activation before, and a claim it does not prove is removed.
 
 use std::collections
+use std::parsing
 use std::text
 
 /// **One claim over a function's parameters**: `left <= right`, or `<`
@@ -223,7 +224,7 @@ struct DerivedMet {
 /// The names of `program`'s functions and methods.
 fn derived_defined(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -255,7 +256,7 @@ fn derived_met(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
 	around: ref Around,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedMet {
 	let mut met = DerivedMet { called: collections::BTreeSet(), valued: collections::BTreeSet() }
 	let at = around.shared_at
@@ -294,7 +295,7 @@ fn derived_of(
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	ledgers: ref Vec[ref Ledger],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Derived {
 	let mut derived = no_derived()
 	let mut everywhere = derived_scan()
@@ -537,7 +538,7 @@ pub fn bounds_offered(
 	program: ref Program,
 	own: ref BoundsBeside,
 	mentions: ref BoundsMentions,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedFunction] {
 	let mut taken: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	let mut met = DerivedMet { called: collections::BTreeSet(), valued: collections::BTreeSet() }
@@ -690,7 +691,7 @@ fn derived_candidate(
 	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
 	passed: ref Vec[DerivedClaim],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match item {
 		Item::Fn { name, args, body, .. } => {
@@ -793,7 +794,7 @@ fn derived_again(
 	everywhere: ref DerivedScan,
 	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	if handed.is_empty() {
 		return false
@@ -842,7 +843,7 @@ fn derived_again(
 fn derived_handed(
 	item: ref Item,
 	defined: ref collections::BTreeMap[String, i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[(String, Vec[String])] {
 	let mut out: Vec[(String, Vec[String])] = []
 	match item {
@@ -963,7 +964,7 @@ fn derived_named_beside() -> String {
 /// Whether `program` writes `name` other than as the callee of a call.
 fn derived_names_it(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	name: String,
 ) -> bool {
 	let mut scan = derived_scan()
@@ -1054,7 +1055,7 @@ fn derived_body(
 	args: ref Vec[FnArg],
 	config: ref Vec[ConfigParam],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) -> collections::BTreeSet[String] {
 	let mut defaults = derived_scan()
@@ -1179,7 +1180,7 @@ fn derived_claims(
 	method: bool,
 	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
 	counted: ref Vec[DerivedCounted],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut ints: Vec[String] = []
 	let mut unsigned: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1731,7 +1732,7 @@ fn most_fixed() -> i64 {
 fn derived_fixed_claims(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut fixed: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1801,7 +1802,7 @@ fn most_pairs() -> i64 {
 /// The list `expr` reads the length of, `xs.len()`, added to `out`.
 fn derived_measured_in(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match expr {
@@ -1824,7 +1825,7 @@ fn derived_measured_in(
 /// since `0 <= p` keeps it at or above zero; `p - k` takes `k` (#5956).
 fn derived_started(
 	start: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, i64)? {
 	match start {
 		Expr::Variable(name, _) => return (words.resolve(name).clone(), 0),
@@ -1863,8 +1864,8 @@ pub fn derived_floored_params(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	held: ref Vec[DerivedClaim],
-	words: ref winnow_grammar::InternerContext,
-) -> Vec[winnow_grammar::Symbol] {
+	words: ref parsing::InternerContext,
+) -> Vec[parsing::Symbol] {
 	let mut floored: collections::BTreeSet[String] = collections::BTreeSet()
 	for claim in held {
 		if claim.left == ""
@@ -1879,7 +1880,7 @@ pub fn derived_floored_params(
 			floored.insert(claim.right.clone())
 		}
 	}
-	let mut out: Vec[winnow_grammar::Symbol] = []
+	let mut out: Vec[parsing::Symbol] = []
 	if floored.is_empty() {
 		return out
 	}
@@ -1910,7 +1911,7 @@ fn derived_room_claims(
 	body: ref Block,
 	ints: ref Vec[String],
 	counted: ref Vec[DerivedCounted],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut out: Vec[DerivedClaim] = []
 	// Most functions take no list `mut`: their body is not read again.
@@ -2091,7 +2092,7 @@ fn derived_only_grows(
 	block: ref Block,
 	list: String,
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	let mut named = 0
 	let mut kept = 0
@@ -2150,7 +2151,7 @@ fn most_room_claims() -> i64 {
 fn derived_appends_in(
 	exprs: ref Vec[ref Expr],
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for e in exprs {
 		match e {
@@ -2188,7 +2189,7 @@ fn derived_appends_in(
 fn derived_names(
 	expr: ref Expr,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => words.resolve(name) == list,
@@ -2291,7 +2292,7 @@ fn derived_counts(
 	program: ref Program,
 	called: ref Vec[collections::BTreeSet[String]],
 	gated: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, Vec[DerivedCounted]] {
 	let mut counts: collections::BTreeMap[String, Vec[DerivedCounted]] = collections::BTreeMap()
 	// Each function taking a list `mut`, by name: its place among the items
@@ -2368,7 +2369,7 @@ fn derived_counted_of(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedCounted] {
 	let mut out: Vec[DerivedCounted] = []
 	// The whole-number parameters a count may be read by.
@@ -2426,7 +2427,7 @@ fn derived_tally(
 	list: String,
 	fixed: ref collections::BTreeSet[String],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedTally? {
 	let mut tally = DerivedTally { through: true, at: start, out: derived_none() }
 	// The names a `let mut i = 3` of this block starts at a number, which
@@ -2525,7 +2526,7 @@ fn derived_turn(
 	list: String,
 	fixed: ref collections::BTreeSet[String],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let tally = derived_tally(body, derived_none(), list, fixed, counts, words) ?? return null
 	let most = if tally.through { derived_count_max(tally.at, tally.out) ?? return null } else {
@@ -2544,7 +2545,7 @@ fn derived_tally_expr(
 	list: String,
 	fixed: ref collections::BTreeSet[String],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedTally? {
 	let mut next = tally
 	match expr {
@@ -2620,7 +2621,7 @@ fn derived_call_count(
 	list: String,
 	fixed: ref collections::BTreeSet[String],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedCount? {
 	let mut handed = false
 	for a in args {
@@ -2686,7 +2687,7 @@ fn derived_call_count(
 fn derived_mentions(
 	expr: ref Expr,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	for e in visited_in_expr(expr) {
 		if derived_names(e, list, words) {
@@ -2702,7 +2703,7 @@ fn derived_mentions(
 fn derived_range_turns(
 	iter: ref Expr,
 	fixed: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedCount? {
 	match iter {
 		Expr::Range { start, end, inclusive, .. } => {
@@ -2728,7 +2729,7 @@ fn derived_bound_turns(
 	from: i64,
 	inclusive: bool,
 	fixed: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedCount? {
 	let extra = if inclusive { 1 } else { 0 }
 	return match bound {
@@ -2761,7 +2762,7 @@ fn derived_while_turns(
 	body: ref Block,
 	counters: ref collections::BTreeMap[String, i64],
 	fixed: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedCount? {
 	match cond {
 		Expr::Binary { op, lhs, rhs, .. } => {
@@ -2800,7 +2801,7 @@ fn derived_counter_turns(
 	body: ref Block,
 	counters: ref collections::BTreeMap[String, i64],
 	fixed: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedCount? {
 	let i = match counter {
 		Expr::Variable(n, _) => words.resolve(n).clone(),
@@ -2866,7 +2867,7 @@ fn most_widened() -> i64 {
 fn derived_widened(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut ints: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut signed: collections::BTreeSet[String] = collections::BTreeSet()
@@ -3098,7 +3099,7 @@ fn derived_widened(
 fn derived_first_or_last(
 	index: ref Expr,
 	list: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> bool {
 	match index {
 		Expr::LitInt { value, .. } => return value == 0,
@@ -3131,7 +3132,7 @@ fn derived_scaled(
 	ints: ref Vec[String],
 	lets: ref collections::BTreeMap[String, DerivedStep],
 	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let step = derived_step(index, ints, lets, steps, words) ?? return
 	// `p - k` asks no more than the `p <= list.len()` asked already.
@@ -3174,7 +3175,7 @@ fn derived_step(
 	ints: ref Vec[String],
 	lets: ref collections::BTreeMap[String, DerivedStep],
 	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedStep? {
 	match expr {
 		Expr::Variable(name, _) => {
@@ -3263,7 +3264,7 @@ fn derived_number(expr: ref Expr) -> i64? {
 /// name: the parameter's place and the step.
 fn derived_step_functions(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, (i64, DerivedStep)] {
 	let mut out: collections::BTreeMap[String, (i64, DerivedStep)] = collections::BTreeMap()
 	let none: collections::BTreeMap[String, DerivedStep] = collections::BTreeMap()
@@ -3319,7 +3320,7 @@ fn derived_step_functions(
 fn derived_element_claims(
 	args: ref Vec[FnArg],
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let pinned = pinned_in(body, words)
 	let mut params: collections::BTreeSet[String] = collections::BTreeSet()
@@ -3429,7 +3430,7 @@ fn derived_element_claims(
 fn derived_element_part(
 	of: ref Expr,
 	f: String,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	read: ref collections::BTreeMap[String, String],
 ) -> String? {
 	let list = match of {
@@ -3449,7 +3450,7 @@ fn derived_element_part(
 /// path.
 fn derived_element_lets(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut read: collections::BTreeMap[String, String],
 	mut bound: collections::BTreeMap[String, i64],
 ) {
@@ -3870,7 +3871,7 @@ fn derived_gates(derived: ref Derived) -> collections::BTreeMap[String, String] 
 
 fn derived_block(
 	block: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	derived_bound_block(block, [], words, scan)
@@ -3881,8 +3882,8 @@ fn derived_block(
 /// local, not a function of that name used as a value, as with a `let`.
 fn derived_bound_block(
 	block: ref Block,
-	bound: ref Vec[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
+	bound: ref Vec[parsing::Symbol],
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
@@ -3897,8 +3898,8 @@ fn derived_bound_block(
 }
 
 /// The names `args` bind, for [`derived_bound_block`].
-fn derived_arg_names(args: ref Vec[FnArg]) -> Vec[winnow_grammar::Symbol] {
-	let mut names: Vec[winnow_grammar::Symbol] = []
+fn derived_arg_names(args: ref Vec[FnArg]) -> Vec[parsing::Symbol] {
+	let mut names: Vec[parsing::Symbol] = []
 	for arg in args {
 		names.push(arg.name)
 	}
@@ -3918,7 +3919,7 @@ fn derived_a_local(scan: ref DerivedScan, name: String) -> bool {
 fn derived_statement(
 	stmt: ref Stmt,
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	match stmt {
@@ -3960,7 +3961,7 @@ fn derived_statement(
 fn derived_maybe(
 	expr: ref Expr?,
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	derived_expr(expr ?? return, at, words, scan)
@@ -3969,7 +3970,7 @@ fn derived_maybe(
 fn derived_maybe_block(
 	block: ref Block?,
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	derived_block(block ?? return, words, scan)
@@ -3978,7 +3979,7 @@ fn derived_maybe_block(
 fn derived_all(
 	all: ref Vec[Expr],
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	for each in all {
@@ -3989,7 +3990,7 @@ fn derived_all(
 fn derived_settings(
 	config: ref Vec[ConfigArg],
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	for setting in config {
@@ -3999,8 +4000,8 @@ fn derived_settings(
 
 /// A name, as a value.
 fn derived_symbol(
-	name: winnow_grammar::Symbol?,
-	words: ref winnow_grammar::InternerContext,
+	name: parsing::Symbol?,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	let named = name ?? return
@@ -4012,9 +4013,9 @@ fn derived_symbol(
 fn derived_method_site(
 	call: ref Expr,
 	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
+	method: parsing::Symbol,
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	let text = words.resolve(method).clone()
@@ -4027,7 +4028,7 @@ fn derived_method_site(
 }
 
 /// Whether `receiver` is `self` as written.
-fn derived_on_self(receiver: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+fn derived_on_self(receiver: ref Expr, words: ref parsing::InternerContext) -> bool {
 	return match receiver {
 		Expr::Variable(name, _) => words.resolve(name) == "self",
 		else => false,
@@ -4039,7 +4040,7 @@ fn derived_on_self(receiver: ref Expr, words: ref winnow_grammar::InternerContex
 /// of the type itself, in any file, comes before the trait's.
 pub fn derived_answered(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	match item {
@@ -4068,10 +4069,10 @@ pub fn derived_answered(
 /// of a function so called. Written without a value it reads the name it is
 /// called, a local or a function.
 fn derived_field(
-	name: winnow_grammar::Symbol,
+	name: parsing::Symbol,
 	value: ref Expr?,
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	match value {
@@ -4090,7 +4091,7 @@ fn derived_field(
 fn derived_expr(
 	expr: ref Expr,
 	at: i64,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	match expr {
@@ -4236,7 +4237,7 @@ fn derived_expr(
 /// look. Of a function, its defaults and its body.
 fn derived_item_names(
 	item: ref Item,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	derived_names_beside(item, collections::BTreeSet(), words, out)
@@ -4247,7 +4248,7 @@ fn derived_item_names(
 pub fn derived_names_beside(
 	item: ref Item,
 	answered: ref collections::BTreeSet[String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	let mut scan = derived_scan()
@@ -4296,7 +4297,7 @@ pub fn derived_names_beside(
 
 fn derived_alts(
 	alts: ref Vec[GrammarAlt],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	for alt in alts {
@@ -4309,7 +4310,7 @@ fn derived_alts(
 /// guards, choices and folds.
 fn derived_pattern(
 	pattern: ref Pattern,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	match pattern {
@@ -4404,7 +4405,7 @@ struct DerivedGuard {
 /// it is no fact at the callee's entry (ADR-prover-found-facts-v1 D11).
 fn derived_guards(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, Vec[DerivedClaim]] {
 	let mut out: collections::BTreeMap[String, Vec[DerivedClaim]] = collections::BTreeMap()
 	for item in program.items {
@@ -4427,7 +4428,7 @@ fn derived_guards(
 /// `derived_guards` of one body.
 fn derived_guards_in(
 	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeMap[String, Vec[DerivedClaim]],
 ) {
 	let mut guards: Vec[DerivedGuard] = []
@@ -4482,7 +4483,7 @@ fn derived_guards_at(
 	receiver: String,
 	args: ref Vec[Expr],
 	guards: ref Vec[DerivedGuard],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut out: collections::BTreeMap[String, Vec[DerivedClaim]],
 ) {
 	let mut handed: Vec[String] = []
@@ -4538,7 +4539,7 @@ fn derived_guard_of(
 	read: ref Expr,
 	op: BinaryOp,
 	other: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> DerivedGuard? {
 	let (list, index) = match read {
 		Expr::Index { base, index, .. } => {
@@ -4677,7 +4678,7 @@ fn derived_read_claims(
 	body: ref Block,
 	method: bool,
 	reads: ref Vec[DerivedClaim],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut out: Vec[DerivedClaim] = []
 	if reads.is_empty() {

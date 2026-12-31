@@ -3,7 +3,7 @@
 
 #[derive(Debug, Clone)]
 pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10> {
-    pub words: &'a winnow_grammar::InternerContext,
+    pub words: &'a parsing::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,
     pub items: &'a2 [Spanned<Item>],
     pub bare_ranges: &'a3 [u32],
@@ -29,7 +29,7 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10> nikaia_std::block::D
 }
 
 impl<'a> ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
-    pub fn text(&self, sym: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(sym).to_string()) }
+    pub fn text(&self, sym: parsing::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(sym).to_string()) }
     pub fn unaliased(&self, name: &str) -> String { unaliased_in(self.aliases, name) }
 }
 

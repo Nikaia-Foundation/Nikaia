@@ -3,6 +3,7 @@
 // of it where no program can tell.
 
 use std::collections
+use std::parsing
 
 /// **Which checks there are, and which are proved**, whatever the build
 /// writes of them (ADR-prover-checks-v2 D9): a statement whose every check is proved
@@ -34,7 +35,7 @@ struct EmitOrderTouch {
 pub fn emit_order(
 	block: ref Block,
 	proofs: ref EmitOrderProofs,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	let mut order: Vec[i64] = []
 	let count = block.stmts.len()
@@ -125,7 +126,7 @@ fn emit_order_assignment(
 	stmt: ref Stmt,
 	at: i64,
 	proofs: ref EmitOrderProofs,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut touch: EmitOrderTouch,
 ) -> bool {
 	match stmt {
@@ -182,7 +183,7 @@ fn emit_order_assignment(
 fn emit_order_branch(
 	stmt: ref Stmt,
 	proofs: ref EmitOrderProofs,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut touch: EmitOrderTouch,
 ) -> bool {
 	match stmt {
@@ -213,7 +214,7 @@ fn emit_order_branch(
 fn emit_order_arm(
 	arm: ref Block,
 	proofs: ref EmitOrderProofs,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut touch: EmitOrderTouch,
 ) -> bool {
 	for stmt in arm.stmts {
@@ -239,7 +240,7 @@ fn emit_order_proved(
 fn emit_order_place(
 	expr: ref Expr,
 	proofs: ref EmitOrderProofs,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut touch: EmitOrderTouch,
 ) -> String? {
 	return match expr {
@@ -269,7 +270,7 @@ fn emit_order_place(
 fn emit_order_quiet(
 	expr: ref Expr,
 	proofs: ref EmitOrderProofs,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut touch: EmitOrderTouch,
 ) -> bool {
 	match expr {

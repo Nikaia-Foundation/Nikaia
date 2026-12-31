@@ -7,13 +7,13 @@ toolchain = "described"
 inference = "described"
 
 # How many names the table holds; only the compiler asks.
-[fn."winnow_grammar::InternerContext::len"]
+[fn."parsing::InternerContext::len"]
 pub = false
 panics = false
 sync = true
 touches = []
 throws = []
-signature = "(self: ref winnow_grammar::InternerContext) -> i64"
+signature = "(self: ref parsing::InternerContext) -> i64"
 
 # What the parser hands back: the tree, its interner and the tiers' refusals.
 [type."parser::Parsed"]
@@ -806,7 +806,7 @@ pub = false
 sync = true
 touches = []
 throws = []
-signature = "(ref self, func: ref compiler::Expr, arity: i64, receiver: bool) -> (Vec[winnow_grammar::Symbol], compiler::Expr)"
+signature = "(ref self, func: ref compiler::Expr, arity: i64, receiver: bool) -> (Vec[parsing::Symbol], compiler::Expr)"
 
 # What `--asserts` says of a file's derived bounds, and the rules it used.
 [fn."bounds_report::derived"]
@@ -826,9 +826,9 @@ throws = []
 signature = "(value: u64, negative: bool) -> compiler::Expr"
 
 # The symbol of a text, interned now where it is not yet.
-[fn."winnow_grammar::InternerContext::intern_string"]
+[fn."parsing::InternerContext::intern_string"]
 pub = false
 sync = true
 touches = []
 throws = []
-signature = "(self: ref winnow_grammar::InternerContext, text: ref String) -> winnow_grammar::Symbol"
+signature = "(self: ref parsing::InternerContext, text: ref String) -> parsing::Symbol"

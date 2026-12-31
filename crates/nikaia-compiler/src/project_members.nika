@@ -541,6 +541,8 @@ fn project_members_reserved() -> Vec[String] {
 		"net",
 		"nikaia_std",
 		"par",
+		"parsing",
+		"parsing",
 		"path",
 		"process",
 		"raw",

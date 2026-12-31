@@ -45,7 +45,7 @@ pub(crate) const TEMPLATE: &str = "html";
 // this was written - see `contracts::sync`.
 pub fn is_deferred(target: &str, body: &str) -> bool { target != TEMPLATE && !parameters(body).is_empty() }
 
-pub fn dsl_is_a_value(words: &winnow_grammar::InternerContext, expr: &Expr) -> bool {
+pub fn dsl_is_a_value(words: &parsing::InternerContext, expr: &Expr) -> bool {
     match expr {
         Expr::Dsl { target, context, content, .. } => {
             let context = *context; let target = *target;
@@ -65,7 +65,7 @@ pub fn type_name(parameters: &[String]) -> String {
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 16 + nikaia_std::block::room(__nikaia_f0), "NikaiaDslParams_{}", __nikaia_f0)
 }
 
-pub(crate) fn shadow_types(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<String>> {
+pub(crate) fn shadow_types(words: &parsing::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<String>> {
     let mut statements: Vec<(String, String)> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -95,7 +95,7 @@ pub(crate) fn shadow_types(words: &winnow_grammar::InternerContext, items: &[Spa
     types
 }
 
-pub(crate) fn drivers(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> Vec<String> {
+pub(crate) fn drivers(words: &parsing::InternerContext, items: &[Spanned<Item>]) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -106,7 +106,7 @@ pub(crate) fn drivers(words: &winnow_grammar::InternerContext, items: &[Spanned<
     names
 }
 
-pub(crate) fn a_driver(item: &Item, words: &winnow_grammar::InternerContext, names: &mut Vec<String>) {
+pub(crate) fn a_driver(item: &Item, words: &parsing::InternerContext, names: &mut Vec<String>) {
     match item {
         Item::Fn { name, spread, .. } => {
             let name = *name; let spread = *spread;
@@ -119,7 +119,7 @@ pub(crate) fn a_driver(item: &Item, words: &winnow_grammar::InternerContext, nam
     }
 }
 
-pub fn check(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> Vec<Finding> {
+pub fn check(words: &parsing::InternerContext, items: &[Spanned<Item>]) -> Vec<Finding> {
     let takers = drivers(words, items);
     let mut found: Vec<Finding> = vec![];
     for item in items.iter() {
@@ -141,7 +141,7 @@ pub fn check(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -
     found
 }
 
-pub(crate) fn checked_body(body: &Block, words: &winnow_grammar::InternerContext, takers: &[String], found: &mut Vec<Finding>) {
+pub(crate) fn checked_body(body: &Block, words: &parsing::InternerContext, takers: &[String], found: &mut Vec<Finding>) {
     let mut bound: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for stmt in body.stmts.iter() {
         match &stmt.node {
@@ -157,14 +157,14 @@ pub(crate) fn checked_body(body: &Block, words: &winnow_grammar::InternerContext
     }
 }
 
-pub(crate) fn deferred_parameters(value: &Expr, words: &winnow_grammar::InternerContext) -> Option<Vec<String>> {
+pub(crate) fn deferred_parameters(value: &Expr, words: &parsing::InternerContext) -> Option<Vec<String>> {
     match value {
         Expr::Dsl { target, content, .. } => { let target = *target; if is_deferred(words.resolve(target), content) { Some(parameters(content)) } else { None } },
         _ => None,
     }
 }
 
-pub(crate) fn calls_in_statement(stmt: &Stmt, span: &Span, words: &winnow_grammar::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
+pub(crate) fn calls_in_statement(stmt: &Stmt, span: &Span, words: &parsing::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
     match stmt {
         Stmt::Let { value, .. } => { calls_in(value, span, words, bound, takers, found); },
         Stmt::Comptime { value, .. } => { calls_in(value, span, words, bound, takers, found); },
@@ -180,7 +180,7 @@ pub(crate) fn calls_in_statement(stmt: &Stmt, span: &Span, words: &winnow_gramma
     }
 }
 
-pub(crate) fn calls_in_block(block: &Block, span: &Span, words: &winnow_grammar::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
+pub(crate) fn calls_in_block(block: &Block, span: &Span, words: &parsing::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
     for stmt in block.stmts.iter() {
         calls_in_statement(&stmt.node, span, words, bound, takers, found);
         match &stmt.node {
@@ -191,7 +191,7 @@ pub(crate) fn calls_in_block(block: &Block, span: &Span, words: &winnow_grammar:
     }
 }
 
-pub(crate) fn calls_in(expr: &Expr, span: &Span, words: &winnow_grammar::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
+pub(crate) fn calls_in(expr: &Expr, span: &Span, words: &parsing::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -246,7 +246,7 @@ pub(crate) fn calls_in(expr: &Expr, span: &Span, words: &winnow_grammar::Interne
     }
 }
 
-pub(crate) fn statements_in_block(block: &Block, words: &winnow_grammar::InternerContext, out: &mut Vec<(String, String)>) {
+pub(crate) fn statements_in_block(block: &Block, words: &parsing::InternerContext, out: &mut Vec<(String, String)>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { value, .. } => { statements_in(value, words, out); },
@@ -273,7 +273,7 @@ pub(crate) fn statements_in_block(block: &Block, words: &winnow_grammar::Interne
     }
 }
 
-pub(crate) fn statements_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut Vec<(String, String)>) {
+pub(crate) fn statements_in(expr: &Expr, words: &parsing::InternerContext, out: &mut Vec<(String, String)>) {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -330,7 +330,7 @@ pub(crate) fn statements_in(expr: &Expr, words: &winnow_grammar::InternerContext
 
 pub(crate) fn a_statement(target: &str, content: &str) -> (String, String) { (nikaia_std::block::Text::from(target.to_string()), nikaia_std::block::Text::from(content.to_string())) }
 
-pub(crate) fn a_call(expr: &Expr, span: &Span, words: &winnow_grammar::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
+pub(crate) fn a_call(expr: &Expr, span: &Span, words: &parsing::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>, takers: &[String], found: &mut Vec<Finding>) {
     match expr {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -350,21 +350,21 @@ pub(crate) fn a_call(expr: &Expr, span: &Span, words: &winnow_grammar::InternerC
     }
 }
 
-pub(crate) fn callee_name(func: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn callee_name(func: &Expr, words: &parsing::InternerContext) -> String {
     match func {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         _ => String::from(""),
     }
 }
 
-pub(crate) fn bound_subject(subject: &Expr, words: &winnow_grammar::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
+pub(crate) fn bound_subject(subject: &Expr, words: &parsing::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
     match subject {
         Expr::Variable(name, _) => { let name = *name; if bound.contains_key(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) } else { None } },
         _ => None,
     }
 }
 
-pub(crate) fn bound_argument(args: &[Expr], words: &winnow_grammar::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
+pub(crate) fn bound_argument(args: &[Expr], words: &parsing::InternerContext, bound: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
     for arg in args.iter() {
         let named = bound_subject(arg, words, bound);
         if named.is_some() { return std::convert::identity(named); }
@@ -397,7 +397,7 @@ pub(crate) fn a_parameter_call(callee: &str, passed: &[String], subject: Option<
     }
 }
 
-pub(crate) fn option_names(config: &[ConfigArg], words: &winnow_grammar::InternerContext) -> Vec<String> {
+pub(crate) fn option_names(config: &[ConfigArg], words: &parsing::InternerContext) -> Vec<String> {
     let mut passed: Vec<String> = vec![];
     passed.reserve(config.iter().size_hint().0); for setting in config.iter() { passed.push(nikaia_std::block::Text::from(words.resolve(setting.name).to_string())); }
     passed

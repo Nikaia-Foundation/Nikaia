@@ -30,6 +30,7 @@
 // path.
 
 use std::collections
+use std::parsing
 use std::text
 use logic
 
@@ -84,7 +85,7 @@ pub fn height_of(path: String) -> String {
 fn tall_declared(
 	item: ref Item,
 	aliases: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeMap[String, Vec[(String, Ty)]]? {
 	let mut out: collections::BTreeMap[String, Vec[(String, Ty)]] = collections::BTreeMap()
 	match item {
@@ -338,7 +339,7 @@ fn tall_maps(name: String) -> bool {
 fn tall_types(
 	program: ref Program,
 	ledgers: ref Vec[ref Ledger],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> TallTypes {
 	let mut out = no_tall_types()
 	out.aliases = aliases_of(program.items, words)
@@ -550,7 +551,7 @@ fn tall_types(
 /// for a caller, not for a walk, so none of its is among them.
 fn tall_used(
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -619,7 +620,7 @@ fn tall_state(mut types: TallTypes, name: String, found: BoundsReturns) {
 fn tall_written(
 	types: ref TallTypes,
 	ty: ref Type,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Ty {
 	return written_ty(words, types.aliases, ty)
 }
@@ -628,8 +629,8 @@ fn tall_written(
 /// it goes by.
 fn tall_path(
 	types: ref TallTypes,
-	parts: ref Array[winnow_grammar::Symbol],
-	words: ref winnow_grammar::InternerContext,
+	parts: ref Array[parsing::Symbol],
+	words: ref parsing::InternerContext,
 ) -> String {
 	let mut out: String = ""
 	for part in parts {
@@ -717,7 +718,7 @@ fn tall_element(ty: ref Ty, keys: bool) -> Ty? {
 fn tall_limits(
 	program: ref Program,
 	types: ref TallTypes,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	if types.gives.is_empty() {
@@ -824,7 +825,7 @@ fn tall_lost(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut lost: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -862,7 +863,7 @@ fn tall_bound(
 fn tall_lost_block(
 	block: ref Block,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut lost: collections::BTreeSet[String],
 	mut seen: collections::BTreeSet[String],
 	mut twice: collections::BTreeSet[String],
@@ -931,7 +932,7 @@ fn tall_lost_block(
 fn tall_lost_node(
 	node: ref Expr,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut lost: collections::BTreeSet[String],
 	mut seen: collections::BTreeSet[String],
 	mut twice: collections::BTreeSet[String],
@@ -998,7 +999,7 @@ fn tall_lost_node(
 /// walk reads of the parts is read once, after them all.
 fn tall_moved(
 	node: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut moved: collections::BTreeSet[String],
 ) {
 	let mut parts: Vec[ref Expr] = []
@@ -1056,7 +1057,7 @@ fn tall_lost_method(
 	method: String,
 	args: ref Vec[Expr],
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut lost: collections::BTreeSet[String],
 ) {
 	let own = match receiver {
@@ -1079,7 +1080,7 @@ fn tall_lost_method(
 /// The name a place starts at.
 fn tall_lost_root(
 	place: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut lost: collections::BTreeSet[String],
 ) {
 	match place {
@@ -1094,7 +1095,7 @@ fn tall_lost_root(
 /// Every name read in `expr`.
 fn tall_lost_in(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut lost: collections::BTreeSet[String],
 ) {
 	for inner in visited_in_expr(expr) {
@@ -1104,7 +1105,7 @@ fn tall_lost_in(
 
 fn tall_lost_name(
 	expr: ref Expr,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	mut lost: collections::BTreeSet[String],
 ) {
 	match expr {
@@ -1117,7 +1118,7 @@ fn tall_lost_name(
 fn tall_said(
 	types: ref TallTypes,
 	ty: ref Type?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Ty? {
 	if types.parts.is_empty() {
 		return null
@@ -1132,7 +1133,7 @@ fn bounding_heights_given(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	walk.tall = collections::BTreeMap()
 	walk.tall_lost = collections::BTreeSet()
@@ -1155,7 +1156,7 @@ fn bounding_height_held(
 	name: String,
 	ty: Ty,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	if walk.tall_lost.contains(name) {
 		walk.tall.remove(name)
@@ -1175,7 +1176,7 @@ fn bounding_height_path(
 	mut walk: BoundsWalk,
 	expr: ref Expr,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, Ty)? {
 	return match expr {
 		Expr::Variable(name, _) => {
@@ -1198,7 +1199,7 @@ fn bounding_height_field(
 	ty: ref Ty,
 	name: String,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Ty? {
 	let of = tall_named(context.tall, ty) ?? return null
 	let known = context.tall.parts.get(of)?.get("") ?? return null
@@ -1216,7 +1217,7 @@ fn bounding_height_type(
 	mut walk: BoundsWalk,
 	value: ref Expr,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Ty? {
 	return match value {
 		Expr::Variable(_, _) => {
@@ -1299,7 +1300,7 @@ fn bounding_height_type(
 fn bounding_height_picked(
 	ty: ref Ty,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Ty? {
 	let element = tall_element(ty, false) ?? return null
 	return tall_type_named(context.tall, tall_optional(element, true))
@@ -1307,9 +1308,9 @@ fn bounding_height_picked(
 
 /// The type and the variant `Tree::Node` names.
 fn bounding_height_variant(
-	parts: ref Vec[winnow_grammar::Symbol],
+	parts: ref Vec[parsing::Symbol],
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (String, String)? {
 	if parts.len() < 2 {
 		return null
@@ -1350,7 +1351,7 @@ fn bounding_height(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	if context.tall.parts.is_empty() {
 		return null
@@ -1487,7 +1488,7 @@ fn bounding_height_given_out(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let ty = bounding_height_type(walk, value, context, words) ?? return null
 	let least = tall_least(context.tall, ty)
@@ -1513,7 +1514,7 @@ fn bounding_height_handed(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	return match arg {
 		Expr::LitNull(_) => null,
@@ -1526,7 +1527,7 @@ fn bounding_height_named(
 	mut walk: BoundsWalk,
 	value: ref Expr,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let (path, _) = bounding_height_path(walk, value, context, words) ?? return null
 	let mut whole: i64? = null
@@ -1586,7 +1587,7 @@ fn bounding_height_called(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	let node = node_key(value)
 	let (at, field) = (walk.found_at, walk.found_field.clone())
@@ -1640,7 +1641,7 @@ fn bounding_height_kept(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (i64, Ty)? {
 	if context.tall.parts.is_empty() {
 		return null
@@ -1665,10 +1666,10 @@ fn bounding_height_kept(
 fn bounding_height_let(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	kept: (i64, Ty)?,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for symbol in names {
 		walk.tall.remove(words.resolve(symbol))
@@ -1692,7 +1693,7 @@ fn bounding_height_given(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> i64? {
 	if walk.tall.is_empty() {
 		return null
@@ -1720,7 +1721,7 @@ fn bounding_height_assigned(
 	mut facts: BoundsFacts,
 	target: ref Expr,
 	given: i64?,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	match target {
 		Expr::Variable(name, _) => {
@@ -1745,7 +1746,7 @@ fn bounding_height_method(
 	args: ref Vec[Expr],
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[i64] {
 	let mut out: Vec[i64] = []
 	let ty = walk.tall.get(name)?.clone() ?? return out
@@ -1838,12 +1839,12 @@ fn bounding_height_method(
 /// with one its place and its type.
 fn bounding_height_walked(
 	mut walk: BoundsWalk,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	iter: ref Expr,
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (i64, Vec[(i64, Ty)])? {
 	if context.tall.parts.is_empty() {
 		return null
@@ -1890,10 +1891,10 @@ fn bounding_height_walked(
 fn bounding_height_turn(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
-	bindings: ref Vec[winnow_grammar::Symbol],
+	bindings: ref Vec[parsing::Symbol],
 	walked: (i64, Vec[(i64, Ty)])?,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	let (whole, held) = walked ?? return
 	for (at, ty) in held {
@@ -1915,7 +1916,7 @@ fn bounding_height_arm(
 	pattern: ref MatchPattern,
 	hidden: ref Vec[String],
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	for name in hidden {
 		walk.tall.remove(name)
@@ -1932,7 +1933,7 @@ fn bounding_height_pattern(
 	ty: ref Ty,
 	pattern: ref MatchPattern,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	// A variant names its type past an option too: it matched a value.
 	let plain = tall_optional(ty, false)
@@ -2025,7 +2026,7 @@ fn bounding_height_bound(
 	part: ref TallPart,
 	bound: ref MatchPattern,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) {
 	if !part.holds {
 		return
@@ -2041,7 +2042,7 @@ fn bounding_height_matched(
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> (i64, Ty)? {
 	if context.tall.parts.is_empty() {
 		return null
@@ -2105,7 +2106,7 @@ fn bounding_height_returned(
 	built: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	let given = bounding_height_unwrapped(built)
@@ -2136,7 +2137,7 @@ fn bounding_height_returned(
 fn bounding_height_rows(
 	program: ref Program,
 	context: ref BoundsContext,
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[String] {
 	let mut rows: Vec[String] = []
 	if context.tall.gives.is_empty() {
@@ -2188,7 +2189,7 @@ fn derived_heights(
 	body: ref Block,
 	types: ref TallTypes,
 	limits: ref Vec[i64],
-	words: ref winnow_grammar::InternerContext,
+	words: ref parsing::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut out: Vec[DerivedClaim] = []
 	for arg in args {

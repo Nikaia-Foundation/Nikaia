@@ -205,14 +205,14 @@ pub fn bound_owner(ty: &str) -> Option<String> {
     }
 }
 
-pub fn accounted(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Accounted {
+pub fn accounted(stmt: &Stmt, words: &parsing::InternerContext, walking: &Walking<'_, '_>) -> Accounted {
     let typed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     accounted_as(stmt, words, walking, false, &typed)
 }
 
-pub(crate) fn accounted_beside(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, typed: &collections::BTreeMap<String, String>) -> Accounted { accounted_as(stmt, words, walking, true, typed) }
+pub(crate) fn accounted_beside(stmt: &Stmt, words: &parsing::InternerContext, walking: &Walking<'_, '_>, typed: &collections::BTreeMap<String, String>) -> Accounted { accounted_as(stmt, words, walking, true, typed) }
 
-pub(crate) fn accounted_as(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, beside: bool, typed: &collections::BTreeMap<String, String>) -> Accounted {
+pub(crate) fn accounted_as(stmt: &Stmt, words: &parsing::InternerContext, walking: &Walking<'_, '_>, beside: bool, typed: &collections::BTreeMap<String, String>) -> Accounted {
     match stmt {
         Stmt::Let { names, value, ty, .. } => {
             if ty.is_some() { return Accounted::Opaque(String::from("a written type, which would have to be carried onto one half of a pattern")); }
@@ -225,7 +225,7 @@ pub(crate) fn accounted_as(stmt: &Stmt, words: &winnow_grammar::InternerContext,
     }
 }
 
-pub(crate) fn accounted_value(binds: Option<String>, value: &Expr, names: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, beside: bool, typed: &collections::BTreeMap<String, String>) -> Accounted {
+pub(crate) fn accounted_value(binds: Option<String>, value: &Expr, names: &parsing::InternerContext, walking: &Walking<'_, '_>, beside: bool, typed: &collections::BTreeMap<String, String>) -> Accounted {
     match value {
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -417,7 +417,7 @@ pub(crate) fn stopped(reduced: &mut Reduced, why: Accounted) {
     noted(reduced, why);
 }
 
-pub(crate) fn reduce_handler(block: &Block, names: &winnow_grammar::InternerContext, reduced: &mut Reduced) {
+pub(crate) fn reduce_handler(block: &Block, names: &parsing::InternerContext, reduced: &mut Reduced) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { value, .. } => { reduce(value, names, reduced); },
@@ -427,7 +427,7 @@ pub(crate) fn reduce_handler(block: &Block, names: &winnow_grammar::InternerCont
     }
 }
 
-pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduced: &mut Reduced) {
+pub(crate) fn reduce(node: &Expr, names: &parsing::InternerContext, reduced: &mut Reduced) {
     let mut node = node;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -529,7 +529,7 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
     }
 }
 
-pub(crate) fn reduce_method(receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], names: &winnow_grammar::InternerContext, reduced: &mut Reduced) {
+pub(crate) fn reduce_method(receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg], names: &parsing::InternerContext, reduced: &mut Reduced) {
     reduce(receiver, names, reduced);
     for arg in args.iter() { reduce(arg, names, reduced); }
     for option in config.iter() { reduce(&option.value, names, reduced); }
@@ -540,11 +540,11 @@ pub(crate) fn reduce_method(receiver: &Expr, method: winnow_grammar::Symbol, arg
     reduced.methods.push((nikaia_std::block::Text::from(names.resolve(method).to_string()), on));
 }
 
-pub(crate) fn reduce_maybe(expr: Option<&Expr>, names: &winnow_grammar::InternerContext, reduced: &mut Reduced) { reduce(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, reduced); }
+pub(crate) fn reduce_maybe(expr: Option<&Expr>, names: &parsing::InternerContext, reduced: &mut Reduced) { reduce(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, reduced); }
 
 pub(crate) fn a_short_circuit(op: &BinaryOp) -> bool { matches!(op, BinaryOp::And | BinaryOp::Or) }
 
-pub(crate) fn called_key(func: &Expr, names: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn called_key(func: &Expr, names: &parsing::InternerContext) -> Option<String> {
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
         Expr::Path(segments, _) => Some(joined_segments(segments, names)),
@@ -553,7 +553,7 @@ pub(crate) fn called_key(func: &Expr, names: &winnow_grammar::InternerContext) -
 }
 
 #[inline(always)]
-pub(crate) fn joined_segments(segments: &[winnow_grammar::Symbol], names: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn joined_segments(segments: &[parsing::Symbol], names: &parsing::InternerContext) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
@@ -618,7 +618,7 @@ pub(crate) fn padded_right(text: &str, width: i64) -> String {
     out
 }
 
-pub fn task_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, source: &str, waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> String {
+pub fn task_report(items: &[Spanned<Item>], names: &parsing::InternerContext, source: &str, waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> String {
     let lines: Vec<&str> = source.split("\n").collect::<Vec<_>>();
     let mut out: String = String::from("");
     for item in items.iter() {
@@ -786,7 +786,7 @@ pub(crate) fn tasks_in_block(block: &Block, walk: &mut TaskWalk, pauses: &mut dy
     }
 }
 
-pub fn par_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, source: &str, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> String {
+pub fn par_report(items: &[Spanned<Item>], names: &parsing::InternerContext, source: &str, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> String {
     let lines: Vec<&str> = source.split("\n").collect::<Vec<_>>();
     let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let lines = lines;
     let sites = par_sites(items, names, &mut *fanned, &mut *pauses);
@@ -839,7 +839,7 @@ impl nikaia_std::block::DeepSize for ParPause {
     }
 }
 
-pub fn par_sites(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> Vec<ParSite> {
+pub fn par_sites(items: &[Spanned<Item>], names: &parsing::InternerContext, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> Vec<ParSite> {
     let mut out: Vec<ParSite> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -859,7 +859,7 @@ pub fn par_sites(items: &[Spanned<Item>], names: &winnow_grammar::InternerContex
     out
 }
 
-pub fn par_sites_checked(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, facts: &CheckFacts, own: &Ledger, library: &Ledger) -> Vec<ParSite> { par_sites(items, names, &mut |lambda| { par_fanned(facts, lambda) }, &mut |call| { par_call_pauses(names, aliases, facts, own, library, call) }) }
+pub fn par_sites_checked(items: &[Spanned<Item>], names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, facts: &CheckFacts, own: &Ledger, library: &Ledger) -> Vec<ParSite> { par_sites(items, names, &mut |lambda| { par_fanned(facts, lambda) }, &mut |call| { par_call_pauses(names, aliases, facts, own, library, call) }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -873,7 +873,7 @@ pub(crate) fn par_fanned(facts: &CheckFacts, lambda: i64) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn par_call_pauses(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, facts: &CheckFacts, own: &Ledger, library: &Ledger, call: &Expr) -> bool {
+pub(crate) fn par_call_pauses(names: &parsing::InternerContext, aliases: &collections::BTreeMap<String, String>, facts: &CheckFacts, own: &Ledger, library: &Ledger, call: &Expr) -> bool {
     match call {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); call_pausing_key(&facts.run_code_calls, names, aliases, &facts.bound_calls, own, library, func).is_some() },
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); facts.pausing_methods.contains(&node_key(receiver)) },
@@ -895,7 +895,7 @@ impl nikaia_std::block::DeepSize for ParWalkSite {
 }
 
 #[inline(always)]
-pub(crate) fn par_walks_of_function(key: &str, body: &Block, names: &winnow_grammar::InternerContext, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool, out: &mut Vec<ParSite>) {
+pub(crate) fn par_walks_of_function(key: &str, body: &Block, names: &parsing::InternerContext, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool, out: &mut Vec<ParSite>) {
     let mut sites: collections::BTreeMap<i64, ParWalkSite> = collections::BTreeMap::new();
     par_walks_in_block(body, &mut sites, names, &mut *fanned, &mut *pauses);
     let mut number: i64 = 0;
@@ -908,7 +908,7 @@ pub(crate) fn par_walks_of_function(key: &str, body: &Block, names: &winnow_gram
     }
 }
 
-pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMap<i64, ParWalkSite>, names: &winnow_grammar::InternerContext, fanned: &mut dyn ::core::ops::FnMut(i64) -> bool, pauses: &mut dyn ::core::ops::FnMut(&Expr) -> bool) {
+pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMap<i64, ParWalkSite>, names: &parsing::InternerContext, fanned: &mut dyn ::core::ops::FnMut(i64) -> bool, pauses: &mut dyn ::core::ops::FnMut(&Expr) -> bool) {
     for stmt in block.stmts.iter() {
         let start = stmt.span.start as i64;
         let exprs = visited_in_stmt(&stmt.node);
@@ -955,7 +955,7 @@ pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMa
 }
 
 #[inline(always)]
-pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::InternerContext) -> Option<(&'r Expr, &'r Expr)> {
+pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r parsing::InternerContext) -> Option<(&'r Expr, &'r Expr)> {
     let (receiver, method, args) = match each {
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(method), &(args)[..]) },
         _ => return None,
@@ -976,7 +976,7 @@ pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::Int
     None
 }
 
-pub(crate) fn par_pausing_call(lambda: &Expr, names: &winnow_grammar::InternerContext, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> Option<ParPause> {
+pub(crate) fn par_pausing_call(lambda: &Expr, names: &parsing::InternerContext, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> Option<ParPause> {
     let body: &Block = match lambda {
         Expr::Closure { body, .. } => body,
         _ => return None,

@@ -12,6 +12,7 @@
 // stub. `expr` stays a host method until U10.
 
 use std::collections
+use std::parsing
 
 /// How a call makes the address of an `extern` position, as one number: 0 for
 /// none, 1 and 2 a run (`.as_ptr()`, `.as_mut_ptr()`), 3 and 4 one value (`&`,
@@ -482,7 +483,7 @@ fn emit_arg_function_key(world: ref EmitWorld, arg: ref Expr) -> String? {
 	}
 }
 
-fn emit_arg_joined(world: ref EmitWorld, parts: ref Vec[winnow_grammar::Symbol]) -> String {
+fn emit_arg_joined(world: ref EmitWorld, parts: ref Vec[parsing::Symbol]) -> String {
 	let mut names: Vec[String] = []
 	for part in parts {
 		names.push(emit_text(world, part))
@@ -1993,7 +1994,7 @@ impl EmitState {
 				if named {
 					out.push(f"-> {self.rust_result()}<_, {fails_as}> ")
 				}
-				let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
+				let mut changed: Vec[parsing::Symbol] = scope.changed.clone()
 				changed.extend(mutable.clone())
 				for name in changes {
 					if owns {
@@ -6691,7 +6692,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		segments: ref Vec[winnow_grammar::Symbol],
+		segments: ref Vec[parsing::Symbol],
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,

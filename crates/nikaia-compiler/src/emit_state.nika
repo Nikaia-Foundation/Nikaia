@@ -19,6 +19,7 @@
 // grammars (references into the items), the keep plans and the method table.
 
 use std::collections
+use std::parsing
 
 /// Two names that go together: the parameter a copy of a function is
 /// specialised on and the type it is specialised to, or the binding a walk over
@@ -31,14 +32,14 @@ pub struct EmitPair {
 /// The call a named function stands for where a function value is kept: the
 /// names of its arguments and the call.
 pub struct EmitKeptCall {
-	pub names: Vec[winnow_grammar::Symbol],
+	pub names: Vec[parsing::Symbol],
 	pub call: Expr,
 }
 
 /// What the emitter looks at and does not own.
 pub struct EmitWorld {
 	/// The names of the file, to read an identifier back.
-	pub words: ref winnow_grammar::InternerContext,
+	pub words: ref parsing::InternerContext,
 	/// The file's `use x as y` aliases.
 	pub aliases: ref collections::BTreeMap[String, String],
 	/// The file's items.
@@ -222,7 +223,7 @@ pub struct EmitState {
 	pub template_errors: collections::BTreeMap[(i64, String), String],
 	/// What the tier pass wraps in each `f"..."` hole, by the hole's place: the
 	/// position and the name.
-	pub hole_wraps: collections::BTreeMap[i64, Vec[(i64, winnow_grammar::Symbol)]],
+	pub hole_wraps: collections::BTreeMap[i64, Vec[(i64, parsing::Symbol)]],
 	/// The call a named function stands for where a function value is kept,
 	/// by the name and the arity.
 	pub kept_calls: collections::BTreeMap[(String, i64), EmitKeptCall],

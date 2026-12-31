@@ -428,7 +428,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_type_read(words: &winnow_grammar::InternerContext, ty: &Ty) -> Option<Type> {
+pub(crate) fn emit_type_read(words: &parsing::InternerContext, ty: &Ty) -> Option<Type> {
     match ty {
         Ty::Named { name, args, view } => {
             let view = *view;
@@ -476,7 +476,7 @@ pub(crate) fn emit_type_read(words: &winnow_grammar::InternerContext, ty: &Ty) -
     }
 }
 
-pub(crate) fn emit_types_read(words: &winnow_grammar::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
+pub(crate) fn emit_types_read(words: &parsing::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
     let mut out: Vec<Type> = vec![];
     out.reserve(parts.iter().size_hint().0); for part in parts.iter() { out.push(match emit_type_read(words, part) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     Some(out)

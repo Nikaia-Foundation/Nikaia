@@ -11,8 +11,8 @@ pub struct Stored {
     pub into: Destination,
     pub carried: bool,
     pub method: u32,
-    pub symbol: winnow_grammar::Symbol,
-    pub carrier: Option<winnow_grammar::Symbol>,
+    pub symbol: parsing::Symbol,
+    pub carrier: Option<parsing::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Stored {
@@ -26,7 +26,7 @@ pub enum Destination {
     Field { owner: String, field: String, ty: String },
     Subject { owner: String },
     Task,
-    ParamField { param: winnow_grammar::Symbol, owner: String, field: String, ty: String },
+    ParamField { param: parsing::Symbol, owner: String, field: String, ty: String },
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Destination {
@@ -37,7 +37,7 @@ impl nikaia_std::block::DeepSize for Destination {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Asked<'a, 'a1, 'a2> {
-    pub names: &'a winnow_grammar::InternerContext,
+    pub names: &'a parsing::InternerContext,
     pub own: &'a1 Ledger,
     pub library: &'a2 Ledger,
 }
@@ -208,13 +208,13 @@ pub(crate) struct Here<'a> {
     pub(crate) body: Option<&'a Block>,
     pub(crate) subject: Option<Type>,
     pub(crate) subject_fields: Vec<(String, Type)>,
-    pub(crate) declared: Vec<(winnow_grammar::Symbol, Type)>,
+    pub(crate) declared: Vec<(parsing::Symbol, Type)>,
     pub(crate) ours: Option<String>,
     pub(crate) carriers: collections::BTreeSet<String>,
     pub(crate) locals: collections::BTreeSet<String>,
     pub(crate) ours_listed: Option<String>,
     pub(crate) backs: collections::BTreeSet<String>,
-    pub(crate) rebound: collections::BTreeSet<winnow_grammar::Symbol>,
+    pub(crate) rebound: collections::BTreeSet<parsing::Symbol>,
     pub(crate) places: collections::BTreeSet<String>,
     pub(crate) made: Vec<(String, Ty, PartOf)>,
     pub(crate) handed: Vec<Ty>,
@@ -249,8 +249,8 @@ impl nikaia_std::block::DeepSize for PartOf {
 pub(crate) enum Root {
     Subject,
     SubjectField(String),
-    Param(winnow_grammar::Symbol),
-    ParamField(winnow_grammar::Symbol, String),
+    Param(parsing::Symbol),
+    ParamField(parsing::Symbol, String),
     Elsewhere,
 }
 #[automatically_derived]
@@ -355,9 +355,9 @@ pub(crate) fn package_borrowing_types(asked: &Asked<'_, '_, '_>, items: &[Spanne
     borrowing_types_beside(asked.names, items, borrowing)
 }
 
-pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> { borrowing_types_beside(names, items, collections::BTreeSet::new()) }
+pub(crate) fn borrowing_types(names: &parsing::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> { borrowing_types_beside(names, items, collections::BTreeSet::new()) }
 
-pub(crate) fn borrowing_types_beside(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], beside: collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn borrowing_types_beside(names: &parsing::InternerContext, items: &[Spanned<Item>], beside: collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     #[allow(unused_mut)] let mut types_of: Vec<(String, Vec<Type>)> = vec![];
     let mut borrowing = beside; #[allow(unused_mut, clippy::redundant_locals)] let mut types_of = types_of;
     for item in items.iter() {
@@ -397,13 +397,13 @@ pub(crate) fn borrowing_types_beside(names: &winnow_grammar::InternerContext, it
 }
 
 #[inline(always)]
-pub(crate) fn a_shape(names: &winnow_grammar::InternerContext, name: String, types: Vec<Type>, borrowing: &mut collections::BTreeSet<String>, types_of: &mut Vec<(String, Vec<Type>)>) {
+pub(crate) fn a_shape(names: &parsing::InternerContext, name: String, types: Vec<Type>, borrowing: &mut collections::BTreeSet<String>, types_of: &mut Vec<(String, Vec<Type>)>) {
     for ty in types.iter() { if holds_view(ty) || holds_std_view(names, ty) { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
     types_of.push((name, types));
 }
 
 #[inline(always)]
-pub(crate) fn any_names_borrowing(names: &winnow_grammar::InternerContext, types: &[Type], borrowing: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn any_names_borrowing(names: &parsing::InternerContext, types: &[Type], borrowing: &collections::BTreeSet<String>) -> bool {
     for ty in types.iter() { if names_borrowing(names, ty, borrowing) { return true; } }
     false
 }
@@ -440,7 +440,7 @@ pub(crate) fn holds_view_written(ty: &Type) -> bool {
     false
 }
 
-pub(crate) fn holds_std_view(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+pub(crate) fn holds_std_view(names: &parsing::InternerContext, ty: &Type) -> bool {
     if ty.is_view || (*ty.code).is_some() { return false; }
     if std_view_name(names.resolve(ty.name)) { return true; }
     for inner in ty.generics.iter() { if holds_std_view(names, inner) { return true; } }
@@ -449,7 +449,7 @@ pub(crate) fn holds_std_view(names: &winnow_grammar::InternerContext, ty: &Type)
 
 pub(crate) fn std_view_name(name: &str) -> bool { name == "text::Match" || name == "std::text::Match" || name == "text::Cursor" || name == "std::text::Cursor" }
 
-pub(crate) fn names_borrowing(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn names_borrowing(names: &parsing::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> bool {
     let mut ty = ty;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -546,7 +546,7 @@ pub(crate) fn variant_types(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>]) 
     out
 }
 
-pub(crate) fn view_fields(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<(String, Type)>> {
+pub(crate) fn view_fields(names: &parsing::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<(String, Type)>> {
     let mut out: collections::BTreeMap<String, Vec<(String, Type)>> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
@@ -574,7 +574,7 @@ pub(crate) fn view_fields(names: &winnow_grammar::InternerContext, items: &[Span
     out
 }
 
-pub(crate) fn written_type(names: &winnow_grammar::InternerContext, ty: &Type) -> String {
+pub(crate) fn written_type(names: &parsing::InternerContext, ty: &Type) -> String {
     let mut out: String = String::from("");
     if ty.is_view {
         out.push_str("ref ");
@@ -598,7 +598,7 @@ pub(crate) fn scan(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, target: Option<&T
     match item {
         Item::Fn { name, receiver, args, config, ret_type, body, .. } => {
             let name = *name;
-            let mut declared: Vec<(winnow_grammar::Symbol, Type)> = vec![];
+            let mut declared: Vec<(parsing::Symbol, Type)> = vec![];
             let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
             declared.reserve(args.iter().size_hint().0); for arg in args.iter() {
                 declared.push((arg.name, arg.ty.clone()));
@@ -656,9 +656,9 @@ impl nikaia_std::block::DeepSize for Scanned {
 }
 
 #[inline(always)]
-pub(crate) fn one_answer(asked: &Asked<'_, '_, '_>, here: &Here<'_>, symbol: winnow_grammar::Symbol, signed: Scanned, out: &mut Vec<Stored>) {
+pub(crate) fn one_answer(asked: &Asked<'_, '_, '_>, here: &Here<'_>, symbol: parsing::Symbol, signed: Scanned, out: &mut Vec<Stored>) {
     let mut carriers: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut carrier: Option<winnow_grammar::Symbol> = None;
+    let mut carrier: Option<parsing::Symbol> = None;
     for (_, into) in here.found.iter() {
         match into {
             Destination::ParamField { param, .. } => {
@@ -763,7 +763,7 @@ pub(crate) fn text_of(asked: &Asked<'_, '_, '_>, ty: Option<&Type>) -> Option<St
     Some(nikaia_std::block::Text::from(asked.names.resolve(named.name).to_string()))
 }
 
-pub(crate) fn function_name(names: &winnow_grammar::InternerContext, name: Option<winnow_grammar::Symbol>) -> String {
+pub(crate) fn function_name(names: &parsing::InternerContext, name: Option<parsing::Symbol>) -> String {
     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("new") };
     nikaia_std::block::Text::from(names.resolve(named).to_string())
 }
@@ -871,7 +871,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn local_vec_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &mut Here<'_>, block: &Block, at: i64, tail: bool, names: &[winnow_grammar::Symbol], value: &Expr) -> i64 {
+pub(crate) fn local_vec_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &mut Here<'_>, block: &Block, at: i64, tail: bool, names: &[parsing::Symbol], value: &Expr) -> i64 {
     if !list_shaped(value) { return -1; }
     if names.len() != 1 { return -1; }
     let name = asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) });
@@ -944,7 +944,7 @@ pub(crate) fn list_shaped_block(block: &Block) -> bool {
     }
 }
 
-pub(crate) fn a_tail_named(names: &winnow_grammar::InternerContext, stmt: &Stmt, name: &str) -> bool {
+pub(crate) fn a_tail_named(names: &parsing::InternerContext, stmt: &Stmt, name: &str) -> bool {
     match stmt {
         Stmt::Expr(expr) => a_variable_named(names, expr, name),
         _ => false,
@@ -980,7 +980,7 @@ pub(crate) fn descend_nested(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, part: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn views_a_local_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ours: Option<&str>, block: &Block, at: i64, names: &[winnow_grammar::Symbol], value: &Expr, here: &mut Here<'_>) -> bool {
+pub(crate) fn views_a_local_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ours: Option<&str>, block: &Block, at: i64, names: &[parsing::Symbol], value: &Expr, here: &mut Here<'_>) -> bool {
     let literal = match value {
         Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
         _ => return false,
@@ -995,7 +995,7 @@ pub(crate) fn views_a_local_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, o
 }
 
 #[inline(always)]
-pub(crate) fn a_choice_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr, here: &mut Here<'_>) -> bool {
+pub(crate) fn a_choice_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, names: &[parsing::Symbol], value: &Expr, here: &mut Here<'_>) -> bool {
     match value {
         Expr::If { .. } => { },
         Expr::Match { .. } => { },
@@ -1164,7 +1164,7 @@ pub(crate) fn returned_by_a_lambda(asked: &Asked<'_, '_, '_>, visited: &[&Expr],
 
 pub(crate) fn tails_named(asked: &Asked<'_, '_, '_>, tails: &[&Expr], name: &str) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match tails.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&tail| { a_variable_named(asked.names, tail, name) }) as i64; } __nikaia_count } } }) }
 
-pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], ty: Option<&Type>, value: &Expr, part: PartOf, here: &mut Here<'_>) {
+pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[parsing::Symbol], shape: &[i64], ty: Option<&Type>, value: &Expr, part: PartOf, here: &mut Here<'_>) {
     let bound = match ty {
         None => type_made(asked, &here, value),
         Some(written) => type_written(asked, written),
@@ -1172,10 +1172,10 @@ pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbo
     note_bound(asked, names, shape, bound, part, here);
 }
 
-pub(crate) fn note_loop(asked: &Asked<'_, '_, '_>, bindings: &[winnow_grammar::Symbol], shape: &[i64], iter: &Expr, part: PartOf, here: &mut Here<'_>) { note_bound(asked, bindings, shape, type_walked(&type_made(asked, &here, iter)), part, here); }
+pub(crate) fn note_loop(asked: &Asked<'_, '_, '_>, bindings: &[parsing::Symbol], shape: &[i64], iter: &Expr, part: PartOf, here: &mut Here<'_>) { note_bound(asked, bindings, shape, type_walked(&type_made(asked, &here, iter)), part, here); }
 
 #[inline(always)]
-pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], bound: Ty, part: PartOf, here: &mut Here<'_>) {
+pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[parsing::Symbol], shape: &[i64], bound: Ty, part: PartOf, here: &mut Here<'_>) {
     if names.len() == 1 && shape.is_empty() {
         here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), bound, part));
         return;
@@ -1192,7 +1192,7 @@ pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Sym
     note_unknown(asked, names, here);
 }
 
-pub(crate) fn note_unknown(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], here: &mut Here<'_>) {
+pub(crate) fn note_unknown(asked: &Asked<'_, '_, '_>, names: &[parsing::Symbol], here: &mut Here<'_>) {
     for name in names.iter() {
         let name = *name;
         here.made.push((nikaia_std::block::Text::from(asked.names.resolve(name).to_string()), Ty::Unknown, PartOf::Own));
@@ -1200,7 +1200,7 @@ pub(crate) fn note_unknown(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::S
 }
 
 #[inline(always)]
-pub(crate) fn note_lambda(asked: &Asked<'_, '_, '_>, params: &[winnow_grammar::Symbol], types: &[Option<Type>], mutable: &[winnow_grammar::Symbol], here: &mut Here<'_>) {
+pub(crate) fn note_lambda(asked: &Asked<'_, '_, '_>, params: &[parsing::Symbol], types: &[Option<Type>], mutable: &[parsing::Symbol], here: &mut Here<'_>) {
     let handed = here.handed.copy_owned();
     let from = match here.handed_from.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1286,7 +1286,7 @@ pub(crate) fn through_self(asked: &Asked<'_, '_, '_>, place: &Expr) -> bool {
     }
 }
 
-pub(crate) fn note_handed(asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, arg: &Expr, at: i64, here: &mut Here<'_>) {
+pub(crate) fn note_handed(asked: &Asked<'_, '_, '_>, receiver: &Expr, method: parsing::Symbol, arg: &Expr, at: i64, here: &mut Here<'_>) {
     match arg {
         Expr::Closure { .. } => { },
         _ => { return; },
@@ -1304,7 +1304,7 @@ pub(crate) fn note_handed(asked: &Asked<'_, '_, '_>, receiver: &Expr, method: wi
     }
 }
 
-pub(crate) fn method_of(asked: &Asked<'_, '_, '_>, on: &Ty, method: winnow_grammar::Symbol) -> Option<Signature> {
+pub(crate) fn method_of(asked: &Asked<'_, '_, '_>, on: &Ty, method: parsing::Symbol) -> Option<Signature> {
     let owner = made_name(on);
     if owner == "" { return None; }
     let named = asked.names.resolve(method);
@@ -1319,7 +1319,7 @@ pub(crate) fn method_of(asked: &Asked<'_, '_, '_>, on: &Ty, method: winnow_gramm
     Some(signature)
 }
 
-pub(crate) fn note_maybe(asked: &Asked<'_, '_, '_>, name: Option<winnow_grammar::Symbol>, here: &mut Here<'_>) { here.made.push((nikaia_std::block::Text::from(asked.names.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()), Ty::Unknown, PartOf::Own)); }
+pub(crate) fn note_maybe(asked: &Asked<'_, '_, '_>, name: Option<parsing::Symbol>, here: &mut Here<'_>) { here.made.push((nikaia_std::block::Text::from(asked.names.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()), Ty::Unknown, PartOf::Own)); }
 
 pub(crate) fn note_pattern(asked: &Asked<'_, '_, '_>, pattern: &MatchPattern, value: &Expr, here: &mut Here<'_>) {
     match pattern {
@@ -1444,7 +1444,7 @@ pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr
     }
 }
 
-pub(crate) fn answer_made(asked: &Asked<'_, '_, '_>, on: &Ty, method: winnow_grammar::Symbol) -> Ty {
+pub(crate) fn answer_made(asked: &Asked<'_, '_, '_>, on: &Ty, method: parsing::Symbol) -> Ty {
     let signature = match method_of(asked, on, method) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     let itself = &match signature.params.first() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
@@ -1657,7 +1657,7 @@ pub(crate) fn lent_in_expr(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Ex
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn lent_by_a_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], name: &str, here: &mut Here<'_>) -> i64 {
+pub(crate) fn lent_by_a_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg], name: &str, here: &mut Here<'_>) -> i64 {
     let mut lent = lent_in_expr(unit, asked, receiver, name, here);
     for i in 0..args.len() as i64 {
         if a_variable_named(asked.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) { if read_by_the_method(unit, asked, &here, receiver, method, i) { lent = nikaia_std::index::or(lent.checked_add(1), || lent); } } else {
@@ -1676,7 +1676,7 @@ pub(crate) fn read_by_a_path_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, fu
     }
 }
 
-pub(crate) fn read_by_the_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol, at: i64) -> bool {
+pub(crate) fn read_by_the_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: parsing::Symbol, at: i64) -> bool {
     let called = asked.names.resolve(method);
     let owner = made_name(&type_made(asked, here, receiver));
     if owner != "" {
@@ -1692,7 +1692,7 @@ pub(crate) fn read_by_the_known(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, call
     Some(lent_only(asked, contract, at, followed))
 }
 
-pub(crate) fn method_named(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol) -> String {
+pub(crate) fn method_named(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: parsing::Symbol) -> String {
     match receiver {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1704,13 +1704,13 @@ pub(crate) fn method_named(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &He
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = asked.names.resolve(method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
-pub(crate) fn local_struct_handed_back(names: &winnow_grammar::InternerContext, block: &Block, at: i64, name: &str) -> i64 {
+pub(crate) fn local_struct_handed_back(names: &parsing::InternerContext, block: &Block, at: i64, name: &str) -> i64 {
     let nowhere: collections::BTreeSet<String> = collections::BTreeSet::new();
     struct_handed_back(names, block, at, name, 0, "", &nowhere, &nowhere)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn struct_handed_back(names: &winnow_grammar::InternerContext, block: &Block, at: i64, name: &str, lent: i64, owner: &str, readonly: &collections::BTreeSet<String>, read_by_free: &collections::BTreeSet<String>) -> i64 {
+pub(crate) fn struct_handed_back(names: &parsing::InternerContext, block: &Block, at: i64, name: &str, lent: i64, owner: &str, readonly: &collections::BTreeSet<String>, read_by_free: &collections::BTreeSet<String>) -> i64 {
     let from = match at.checked_add(1) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, move |&stmt| { returns_named(names, &stmt.node, name) }) as i64; } __nikaia_count } } });
     if used_whole(names, block, from, name, lent, owner, readonly, read_by_free) != handed { return -1; }
@@ -1718,7 +1718,7 @@ pub(crate) fn struct_handed_back(names: &winnow_grammar::InternerContext, block:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn used_whole(names: &winnow_grammar::InternerContext, block: &Block, from: i64, name: &str, lent: i64, owner: &str, readonly: &collections::BTreeSet<String>, read_by_free: &collections::BTreeSet<String>) -> i64 {
+pub(crate) fn used_whole(names: &parsing::InternerContext, block: &Block, from: i64, name: &str, lent: i64, owner: &str, readonly: &collections::BTreeSet<String>, read_by_free: &collections::BTreeSet<String>) -> i64 {
     let mut uses: i64 = 0;
     let mut through = lent;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
@@ -1754,7 +1754,7 @@ pub(crate) fn used_whole(names: &winnow_grammar::InternerContext, block: &Block,
 }
 
 #[inline(always)]
-pub(crate) fn read_by_a_free_call(names: &winnow_grammar::InternerContext, func: &Expr, args: &[Expr], name: &str, read_by_free: &collections::BTreeSet<String>) -> i64 {
+pub(crate) fn read_by_a_free_call(names: &parsing::InternerContext, func: &Expr, args: &[Expr], name: &str, read_by_free: &collections::BTreeSet<String>) -> i64 {
     let callee = match func {
         Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(names.resolve(n).to_string()) },
         _ => return 0,
@@ -1792,7 +1792,7 @@ pub(crate) fn hands_no_view_back(asked: &Asked<'_, '_, '_>, signature: &Signatur
 }
 
 #[inline(always)]
-pub(crate) fn only_read_by(names: &winnow_grammar::InternerContext, owner: &str, method: winnow_grammar::Symbol, args: &[Expr], readonly: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn only_read_by(names: &parsing::InternerContext, owner: &str, method: parsing::Symbol, args: &[Expr], readonly: &collections::BTreeSet<String>) -> bool {
     let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = names.resolve(method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
     for i in 0..args.len() as i64 { if !a_plain_literal(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && !readonly.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = i] 22 + nikaia_std::block::room(__nikaia_f0), "{}::{}", __nikaia_f0, __nikaia_f1)))) { return false; } }
     true
@@ -1800,19 +1800,19 @@ pub(crate) fn only_read_by(names: &winnow_grammar::InternerContext, owner: &str,
 
 pub(crate) fn a_plain_literal(arg: &Expr) -> bool { matches!(arg, Expr::LitInt { .. } | Expr::LitFloat(_, _) | Expr::LitBool(_, _) | Expr::LitChar(_, _) | Expr::LitStr { .. }) }
 
-pub(crate) fn returns_named(names: &winnow_grammar::InternerContext, stmt: &Stmt, name: &str) -> bool {
+pub(crate) fn returns_named(names: &parsing::InternerContext, stmt: &Stmt, name: &str) -> bool {
     match stmt {
         Stmt::Return(value) => returns_variable(names, (value).as_ref(), name),
         _ => false,
     }
 }
 
-pub(crate) fn returns_variable(names: &winnow_grammar::InternerContext, value: Option<&Expr>, name: &str) -> bool {
+pub(crate) fn returns_variable(names: &parsing::InternerContext, value: Option<&Expr>, name: &str) -> bool {
     let back = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
     a_variable_named(names, back, name)
 }
 
-pub(crate) fn a_variable_named(names: &winnow_grammar::InternerContext, expr: &Expr, name: &str) -> bool {
+pub(crate) fn a_variable_named(names: &parsing::InternerContext, expr: &Expr, name: &str) -> bool {
     match expr {
         Expr::Variable(n, _) => { let n = *n; names.resolve(n) == name },
         _ => false,
@@ -1854,7 +1854,7 @@ pub(crate) fn handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Ex
     }
 }
 
-pub(crate) fn ours_is(asked: &Asked<'_, '_, '_>, ours: Option<&str>, name: winnow_grammar::Symbol) -> bool {
+pub(crate) fn ours_is(asked: &Asked<'_, '_, '_>, ours: Option<&str>, name: parsing::Symbol) -> bool {
     let named = match ours { Some(__nikaia_value) => __nikaia_value, None => return false };
     named == asked.names.resolve(name)
 }
@@ -1869,7 +1869,7 @@ pub(crate) fn assigned(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, target: &Expr
     }
 }
 
-pub(crate) fn a_struct_parameter(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, name: winnow_grammar::Symbol) -> Option<String> {
+pub(crate) fn a_struct_parameter(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, name: parsing::Symbol) -> Option<String> {
     let wanted = asked.names.resolve(name);
     for (declared, ty) in here.declared.iter() {
         let declared = *declared;
@@ -1883,7 +1883,7 @@ pub(crate) fn a_struct_parameter(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
 }
 
 #[inline(always)]
-pub(crate) fn field_of_param(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, param: winnow_grammar::Symbol, field: &str, span: &Span, here: &mut Here<'_>) {
+pub(crate) fn field_of_param(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, param: parsing::Symbol, field: &str, span: &Span, here: &mut Here<'_>) {
     let owner = match a_struct_parameter(unit, asked, &here, param) { Some(__nikaia_value) => __nikaia_value, None => return };
     let declared = nikaia_std::index::or(view_unit_fields(unit, asked, &owner), || vec![].into());
     for (name, ty) in declared.iter() {
@@ -1894,7 +1894,7 @@ pub(crate) fn field_of_param(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, param: 
     }
 }
 
-pub(crate) fn joined_path(asked: &Asked<'_, '_, '_>, parts: &[winnow_grammar::Symbol]) -> String {
+pub(crate) fn joined_path(asked: &Asked<'_, '_, '_>, parts: &[parsing::Symbol]) -> String {
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
@@ -2002,7 +2002,7 @@ pub(crate) fn stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, sp
     }
 }
 
-pub(crate) fn a_push_into_a_local(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
+pub(crate) fn a_push_into_a_local(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: parsing::Symbol) -> bool {
     if !a_growing_method(asked.names.resolve(method)) { return false; }
     match receiver {
         Expr::Variable(n, _) => { let n = *n; here.locals.contains(nikaia_std::index::as_text(&(asked.names.resolve(n)))) },
@@ -2010,7 +2010,7 @@ pub(crate) fn a_push_into_a_local(asked: &Asked<'_, '_, '_>, here: &Here<'_>, re
     }
 }
 
-pub(crate) fn a_push_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
+pub(crate) fn a_push_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: parsing::Symbol) -> bool {
     let name = asked.names.resolve(method);
     if name != "push" && name != "push_back" && name != "push_front" && name != "insert" { return false; }
     match receiver {
@@ -2033,7 +2033,7 @@ pub(crate) fn a_literal_set_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here<
     }
 }
 
-pub(crate) fn a_push_into_a_back(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
+pub(crate) fn a_push_into_a_back(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: parsing::Symbol) -> bool {
     if !a_growing_method(asked.names.resolve(method)) { return false; }
     match receiver {
         Expr::Variable(n, _) => { let n = *n; here.backs.contains(nikaia_std::index::as_text(&(asked.names.resolve(n)))) },
@@ -2053,7 +2053,7 @@ pub(crate) fn listed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Ex
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn handed_to(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span, here: &mut Here<'_>) {
+pub(crate) fn handed_to(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span, here: &mut Here<'_>) {
     let way = root(unit, asked, &here, receiver);
     let mut callee = String::from("");
     let mut named = false;
@@ -2278,7 +2278,7 @@ pub(crate) fn root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, 
     }
 }
 
-pub(crate) fn a_variable_root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, name: winnow_grammar::Symbol) -> Root {
+pub(crate) fn a_variable_root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, name: parsing::Symbol) -> Root {
     if asked.names.resolve(name) == "self" { return Root::Subject; }
     match a_part(here, asked.names.resolve(name)) {
         PartOf::Of(field) => { return Root::SubjectField(field); },
@@ -2655,7 +2655,7 @@ pub(crate) fn descend(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, node: &Expr, s
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn stores_lent(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
+pub(crate) fn stores_lent(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: parsing::Symbol, args: &[Expr], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     for i in 0..args.len() as i64 {
         let literal = matches!(*unsafe { nikaia_std::proven::read(&args, (i) as usize) }, Expr::StructLit { .. });
         if literal && read_by_the_method(unit, asked, &here, receiver, method, i) { descend(unit, asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span, &mut &mut *own_buffer, here); } else {
@@ -2684,7 +2684,7 @@ pub(crate) fn walk_maybe_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FieldsHeld {
-    pub name: winnow_grammar::Symbol,
+    pub name: parsing::Symbol,
     pub fields: Vec<(String, Type)>,
 }
 #[automatically_derived]
@@ -2694,7 +2694,7 @@ impl nikaia_std::block::DeepSize for FieldsHeld {
     }
 }
 
-pub(crate) fn fields_held(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> Vec<FieldsHeld> {
+pub(crate) fn fields_held(words: &parsing::InternerContext, items: &[Spanned<Item>]) -> Vec<FieldsHeld> {
     let mut out: Vec<FieldsHeld> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -2722,8 +2722,8 @@ pub(crate) fn fields_held(words: &winnow_grammar::InternerContext, items: &[Span
     out
 }
 
-pub fn carrying(stored: &[Stored]) -> Vec<(u32, winnow_grammar::Symbol)> {
-    let mut out: Vec<(u32, winnow_grammar::Symbol)> = vec![];
+pub fn carrying(stored: &[Stored]) -> Vec<(u32, parsing::Symbol)> {
+    let mut out: Vec<(u32, parsing::Symbol)> = vec![];
     for s in stored.iter() {
         if s.carried {
             out.push((s.method, s.symbol));
@@ -2947,7 +2947,7 @@ pub(crate) fn rsrc_bind(flow: &mut ResultSrcFlow, name: &str, reach: &collection
     flow.env.insert(nikaia_std::block::Text::from(name.to_string()), now);
 }
 
-pub(crate) fn rsrc_bind_symbol(asked: &Asked<'_, '_, '_>, binding: Option<winnow_grammar::Symbol>, reach: &collections::BTreeSet<String>, flow: &mut ResultSrcFlow) {
+pub(crate) fn rsrc_bind_symbol(asked: &Asked<'_, '_, '_>, binding: Option<parsing::Symbol>, reach: &collections::BTreeSet<String>, flow: &mut ResultSrcFlow) {
     let name = match binding { Some(__nikaia_value) => __nikaia_value, None => return };
     rsrc_bind(flow, asked.names.resolve(name), reach);
 }
@@ -3836,7 +3836,7 @@ pub(crate) fn rsrc_step_element(asked: &Asked<'_, '_, '_>, arg: &Expr) -> String
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, receiver: &Expr, method: parsing::Symbol, args: &[Expr], config: &[ConfigArg], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let locked = rsrc_lock_content(unit, asked, here, &flow, receiver);
     let reached = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, receiver, flow);
     let on = if locked.is_none() { reached } else { rsrc_past_lent(&flow, &reached) };
@@ -4006,7 +4006,7 @@ pub(crate) fn rsrc_method_stores_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, 
 }
 
 #[inline(always)]
-pub(crate) fn rsrc_found_written(found: &Ty, names: &winnow_grammar::InternerContext) -> Option<Type> {
+pub(crate) fn rsrc_found_written(found: &Ty, names: &parsing::InternerContext) -> Option<Type> {
     match found {
         Ty::Named { name, args, view } => {
             let view = *view;
@@ -4208,7 +4208,7 @@ pub(crate) fn rsrc_kept_by_bound(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow
     kept
 }
 
-pub(crate) fn rsrc_bounds_of(names: &winnow_grammar::InternerContext, generics: &[GenericParam], out: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn rsrc_bounds_of(names: &parsing::InternerContext, generics: &[GenericParam], out: &mut collections::BTreeMap<String, Vec<String>>) {
     for param in generics.iter() {
         if !param.bounds.is_empty() {
             let traits: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |one| { nikaia_std::block::Text::from(names.resolve(*one).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
@@ -4537,21 +4537,21 @@ pub(crate) fn rsrc_seed(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Opt
     }
 }
 
-pub(crate) fn rsrc_fixed_text(names: &winnow_grammar::InternerContext, open: &collections::BTreeSet<String>, ty: Option<&Type>) -> bool {
+pub(crate) fn rsrc_fixed_text(names: &parsing::InternerContext, open: &collections::BTreeSet<String>, ty: Option<&Type>) -> bool {
     let result = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
     rsrc_holds_fixed(result) && rsrc_shows_its_views(names, open, result)
 }
 
 pub(crate) fn rsrc_holds_fixed(ty: &Type) -> bool { ty.is_view && ty.lasting || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { rsrc_holds_fixed(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
-pub(crate) fn rsrc_shows_its_views(names: &winnow_grammar::InternerContext, open: &collections::BTreeSet<String>, ty: &Type) -> bool {
+pub(crate) fn rsrc_shows_its_views(names: &parsing::InternerContext, open: &collections::BTreeSet<String>, ty: &Type) -> bool {
     let name = names.resolve(ty.name);
     if (*ty.code).is_some() || name == "Seq" || name == "Par" || open.contains(nikaia_std::index::as_text(&name)) { return false; }
     !std_view_name(name) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { rsrc_shows_its_views(names, open, part) }) { __nikaia_found = false; break; } } __nikaia_found } } })
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, trait_name: Option<&winnow_grammar::Symbol>, declared_result: &RsrcTraitResult, at: &Span, item: &Item, head: &collections::BTreeMap<String, Vec<String>>, own_buffer: &mut impl ::core::ops::FnMut(&Expr) -> bool, known: &mut collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<Finding>, report: bool) -> bool {
+pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, trait_name: Option<&parsing::Symbol>, declared_result: &RsrcTraitResult, at: &Span, item: &Item, head: &collections::BTreeMap<String, Vec<String>>, own_buffer: &mut impl ::core::ops::FnMut(&Expr) -> bool, known: &mut collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<Finding>, report: bool) -> bool {
     match item {
         Item::Fn { name, generics, receiver, args, config, ret_type, body, ret_from, .. } => {
             let name = *name;
@@ -4574,7 +4574,7 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
                     if names_borrowing(asked.names, held, &unit.borrowing) { sources.push(nikaia_std::block::Text::from(self_name.to_string())); }
                 }
             }
-            let mut declared: Vec<(winnow_grammar::Symbol, Type)> = vec![];
+            let mut declared: Vec<(parsing::Symbol, Type)> = vec![];
             let mut held = rsrc_none(); #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources;
             declared.reserve(args.iter().size_hint().0); for arg in args.iter() {
                 declared.push((arg.name, arg.ty.clone()));
@@ -4682,7 +4682,7 @@ impl nikaia_std::block::DeepSize for RsrcTraitResult {
     }
 }
 
-pub(crate) fn rsrc_trait_result(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], trait_name: Option<&winnow_grammar::Symbol>, method: &Item) -> RsrcTraitResult {
+pub(crate) fn rsrc_trait_result(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], trait_name: Option<&parsing::Symbol>, method: &Item) -> RsrcTraitResult {
     let wanted = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return RsrcTraitResult { found: false, view: false, from: vec![] } };
     let mut function: String = String::from("");
     match method {
@@ -4796,7 +4796,7 @@ pub(crate) fn rsrc_tail(body: &Block, tail: &collections::BTreeSet<String>, flow
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String], declared_views: &[String], texts: &[String], ways: &[ResultSrcWay], reach: &collections::BTreeSet<String>, receiver: Option<&Receiver>, trait_name: Option<&winnow_grammar::Symbol>, declared_result: &RsrcTraitResult, trait_from: &[String], written_from: &[String], spans: &collections::BTreeMap<String, Span>, at: &Span, out: &mut Vec<Finding>) {
+pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String], declared_views: &[String], texts: &[String], ways: &[ResultSrcWay], reach: &collections::BTreeSet<String>, receiver: Option<&Receiver>, trait_name: Option<&parsing::Symbol>, declared_result: &RsrcTraitResult, trait_from: &[String], written_from: &[String], spans: &collections::BTreeMap<String, Span>, at: &Span, out: &mut Vec<Finding>) {
     for way in ways.iter() {
         for each in way.reach.iter() {
             if each.starts_with('!') {
@@ -5067,7 +5067,7 @@ pub(crate) fn places_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Opt
                 position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             } ::core::mem::drop(own_contract);
             if places.is_empty() || sources.is_empty() { return; }
-            let mut declared: Vec<(winnow_grammar::Symbol, Type)> = vec![];
+            let mut declared: Vec<(parsing::Symbol, Type)> = vec![];
             declared.reserve(args.iter().size_hint().0); for arg in args.iter() { declared.push((arg.name, arg.ty.clone())); }
             declared.reserve(config.iter().size_hint().0); for option in config.iter() { declared.push((option.name, option.ty.clone())); }
             let here = Here { body: Some(body), subject: match subject {
@@ -5149,7 +5149,7 @@ pub(crate) fn rsrc_findings(asked: &Asked<'_, '_, '_>, package: &ResultPackage, 
 pub(crate) fn rsrc_solve(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], own_buffer: &mut impl ::core::ops::FnMut(&Expr) -> bool, known: &mut collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<Finding>) {
     let nothing: Option<Type> = None;
     let none_bound: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    let no_trait: Option<winnow_grammar::Symbol> = None;
+    let no_trait: Option<parsing::Symbol> = None;
     let no_result = RsrcTraitResult { found: false, view: false, from: vec![] };
     let none_open: Vec<GenericParam> = vec![];
     for item in items.iter() {

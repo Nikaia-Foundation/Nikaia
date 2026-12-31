@@ -12,6 +12,7 @@
 // the names in a guard through `emit_holes_names_read`.
 
 use std::collections
+use std::parsing
 
 fn emit_is_a_variable(expr: ref Expr) -> bool {
 	return match expr {
@@ -160,7 +161,7 @@ fn emit_held_in(expr: ref Expr, lazy: bool, called: bool) -> (Vec[ref Expr], Emi
 }
 
 /// The text a name is read back as in `words`.
-fn emit_text(world: ref EmitWorld, name: winnow_grammar::Symbol) -> String {
+fn emit_text(world: ref EmitWorld, name: parsing::Symbol) -> String {
 	return world.words.resolve(name).clone()
 }
 
@@ -179,7 +180,7 @@ fn emit_declared_empty(world: ref EmitWorld, declared: ref Stmt) -> String? {
 
 fn emit_empty_list_named(
 	world: ref EmitWorld,
-	names: ref Vec[winnow_grammar::Symbol],
+	names: ref Vec[parsing::Symbol],
 	mutable: bool,
 	value: ref Expr,
 ) -> String? {
@@ -547,7 +548,7 @@ impl EmitWalk {
 		ref self,
 		world: ref EmitWorld,
 		base: ref Expr,
-		member: winnow_grammar::Symbol,
+		member: parsing::Symbol,
 		wanted: String,
 	) -> String? {
 		return match base {

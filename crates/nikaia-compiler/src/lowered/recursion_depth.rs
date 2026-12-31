@@ -5,7 +5,7 @@ pub(crate) const RECURSION_STACK: &str = "stack";
 
 pub(crate) const RECURSION_AGAIN: &str = "stack-again";
 
-pub fn recursion_reaches(graph: &RecGraph, programs: &[&Program], words: &[&winnow_grammar::InternerContext], facts: &[&CheckFacts], methods: &collections::BTreeMap<String, CheckMethodCalls>, own: &mut Ledger, library: &Ledger) {
+pub fn recursion_reaches(graph: &RecGraph, programs: &[&Program], words: &[&parsing::InternerContext], facts: &[&CheckFacts], methods: &collections::BTreeMap<String, CheckMethodCalls>, own: &mut Ledger, library: &Ledger) {
     depth_adds(graph, facts, own, library);
     let mut holding: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     let mut rules: Vec<DepthEntry> = vec![];
@@ -299,7 +299,7 @@ pub(crate) fn depth_call_fits(function: &RecFunction, contract: &FnContract, fac
     true
 }
 
-pub(crate) fn depth_asked(asking: &mut DepthAsking, exprs: &[&Expr], program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
+pub(crate) fn depth_asked(asking: &mut DepthAsking, exprs: &[&Expr], program: &Program, words: &parsing::InternerContext, own: &Ledger, library: &Ledger) {
     for expr in exprs.iter() {
         let expr = *expr;
         match expr {
@@ -353,7 +353,7 @@ pub(crate) fn depth_holds(written: &str, ledger: &Ledger) -> bool {
     rec_holds_itself(&name, ledger)
 }
 
-pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, entries: &mut Vec<DepthEntry>) {
+pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, program: &Program, words: &parsing::InternerContext, own: &Ledger, library: &Ledger, entries: &mut Vec<DepthEntry>) {
     let mut index: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for k in 0..definition.rules.len() as i64 { index.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name).to_string()), k); }
     let mut edges: Vec<Vec<i64>> = vec![];
@@ -406,7 +406,7 @@ pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, p
     }
 }
 
-pub(crate) fn depth_pattern<'a>(words: &winnow_grammar::InternerContext, pattern: &'a Pattern, named: &mut collections::BTreeSet<String>, exprs: &mut Vec<&'a Expr>) {
+pub(crate) fn depth_pattern<'a>(words: &parsing::InternerContext, pattern: &'a Pattern, named: &mut collections::BTreeSet<String>, exprs: &mut Vec<&'a Expr>) {
     let mut pattern = pattern;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]

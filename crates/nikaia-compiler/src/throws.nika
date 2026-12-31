@@ -16,6 +16,7 @@
 // the sets only grow, and there are finitely many names to grow by.
 
 use std::collections
+use std::parsing
 
 /// The name for an error nobody can name (ADR-280): what a call that cannot
 /// be seen contributes, because "I cannot see it" may never be read as "it
@@ -326,7 +327,7 @@ pub fn throws_record(
 /// records it under, into `graph`, which `error_sets` takes.
 pub fn unit_throws(
 	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
@@ -1227,7 +1228,7 @@ pub fn error_named(error: String) -> Ty sync {
 /// holds the type the checker gave the value (`CheckFacts::thrown_types`) asks
 /// that first.
 pub fn error_type(
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	thrown: ref Expr,
 ) -> String? {
@@ -1236,7 +1237,7 @@ pub fn error_type(
 }
 
 /// `error_type` as the file spells it.
-fn written_error_type(names: ref winnow_grammar::InternerContext, thrown: ref Expr) -> String? {
+fn written_error_type(names: ref parsing::InternerContext, thrown: ref Expr) -> String? {
 	return match thrown {
 		Expr::Path(segments, _) => if segments.len() > 1 {
 			all_but_the_last(names, segments)
@@ -1251,8 +1252,8 @@ fn written_error_type(names: ref winnow_grammar::InternerContext, thrown: ref Ex
 
 /// `io::IoError::NotFound` read as the path of its type.
 fn all_but_the_last(
-	names: ref winnow_grammar::InternerContext,
-	segments: ref Vec[winnow_grammar::Symbol],
+	names: ref parsing::InternerContext,
+	segments: ref Vec[parsing::Symbol],
 ) -> String {
 	let mut written: String = ""
 	for k in 0..<segments.len() - 1 {
@@ -1336,7 +1337,7 @@ pub struct Contribution {
 /// What a function's body throws itself, and whom in this package it calls.
 fn thrown_by(
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
@@ -1347,7 +1348,7 @@ fn thrown_by(
 /// `thrown_by`, with whether the build is at `raw-sinks = "warn"`.
 fn thrown_by_at(
 	body: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
@@ -1376,7 +1377,7 @@ fn thrown_by_at(
 fn raw_sink_thrown(
 	func: ref Expr,
 	args: ref Vec[Expr],
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> String? {
@@ -1395,7 +1396,7 @@ fn raw_sink_thrown(
 pub fn raw_sink_error(
 	func: ref Expr,
 	count: i64,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 ) -> (String, i64)? {
 	let callee = match func {
@@ -1445,7 +1446,7 @@ fn raw_sink_has_a_part(expr: ref Expr, holes_of: fn(ref Expr) -> Vec[Expr] sync)
 // the guarded half threw rather than naming something new.
 fn thrown_in_block(
 	block: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1623,7 +1624,7 @@ fn thrown_in_block(
 // the handler and nowhere else.
 fn thrown_in(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1951,7 +1952,7 @@ fn thrown_in(
 
 fn maybe_thrown_in(
 	expr: ref Expr?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1963,7 +1964,7 @@ fn maybe_thrown_in(
 
 fn maybe_thrown_in_blocks(
 	expr: ref Expr?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -1976,7 +1977,7 @@ fn maybe_thrown_in_blocks(
 // included - and a `catch`'s handler, walked as one.
 fn thrown_in_blocks(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
@@ -2242,7 +2243,7 @@ fn thrown_in_blocks(
 // wherever it stands, caught or not, for `passes_on`.
 fn a_contribution(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,
 	caught: bool,
@@ -2298,7 +2299,7 @@ fn a_contribution(
 }
 
 // `throw error`, the caught error handed on.
-fn the_caught_error(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> bool {
+fn the_caught_error(expr: ref Expr, names: ref parsing::InternerContext) -> bool {
 	return match expr {
 		Expr::Throw(thrown, _) => match thrown {
 			Expr::Variable(name, _) => names.resolve(name) == "error",
@@ -2312,7 +2313,7 @@ fn the_caught_error(expr: ref Expr, names: ref winnow_grammar::InternerContext) 
 // (ADR-280 D10).
 fn passes_on(
 	handler: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 ) -> bool {
@@ -2335,7 +2336,7 @@ fn passes_on(
 /// checker asks it before the guarded half is walked (#725).
 fn throws_handler_passes_on(
 	handler: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> bool {
 	for stmt in handler.stmts {
 		for expr in check_visit_stmt(stmt.node) {
@@ -2356,7 +2357,7 @@ fn throws_handler_passes_on(
 /// `error` names, itself or by a variant, at the handler's top level.
 fn fatal_named(
 	handler: ref Block,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for stmt in handler.stmts {
@@ -2372,7 +2373,7 @@ fn fatal_named(
 
 fn named_in_match(
 	expr: ref Expr,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match expr {
@@ -2392,7 +2393,7 @@ fn named_in_match(
 // alternative (#5516).
 fn named_in_pattern(
 	pattern: ref MatchPattern,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
 	match pattern {
@@ -2420,14 +2421,14 @@ fn named_in_pattern(
 	out.insert(parts.join("::"))
 }
 
-fn the_error(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> bool {
+fn the_error(expr: ref Expr, names: ref parsing::InternerContext) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => names.resolve(name) == "error",
 		else => false,
 	}
 }
 
-fn pattern_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
+fn pattern_path(pattern: ref MatchPattern) -> Vec[parsing::Symbol]? {
 	match pattern {
 		MatchPattern::Path(path, ..) => {
 			return path.clone()
@@ -2445,7 +2446,7 @@ fn pattern_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
 
 // The `race:` policy of a `par_iter` call (ADR-async-v7 D48), `null` for
 // any other receiver.
-fn raced_walk_policy(walk: ref Expr, names: ref winnow_grammar::InternerContext) -> Expr? {
+fn raced_walk_policy(walk: ref Expr, names: ref parsing::InternerContext) -> Expr? {
 	return match walk {
 		Expr::MethodCall { method, config, .. } => {
 			if names.resolve(method) != "par_iter" {
@@ -2463,7 +2464,7 @@ fn raced_walk_policy(walk: ref Expr, names: ref winnow_grammar::InternerContext)
 }
 
 // `race: task::Race::FirstOk` written as the path (ADR-async-v7 D44).
-fn raced_first_ok(policy: ref Expr?, names: ref winnow_grammar::InternerContext) -> bool {
+fn raced_first_ok(policy: ref Expr?, names: ref parsing::InternerContext) -> bool {
 	let p = policy ?? return false
 	return match p {
 		Expr::Path(segments, _) => segments.len() > 0
@@ -2476,7 +2477,7 @@ fn raced_first_ok(policy: ref Expr?, names: ref winnow_grammar::InternerContext)
 // `task::TimedOut` its running out ends the task with.
 fn thrown_by_a_deadline(
 	within: ref Expr?,
-	names: ref winnow_grammar::InternerContext,
+	names: ref parsing::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	in_a_handler: bool,

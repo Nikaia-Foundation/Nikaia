@@ -46,7 +46,7 @@ impl nikaia_std::block::DeepSize for VcAnswer {
 
 #[derive(Debug, Clone, Copy)]
 pub struct VcAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11, 'a12, 'a13, 'a14, 'a15, 'a16, 'a17, 'a18, 'a19, 'a20, 'a21, 'a22, 'a23, 'a24, 'a25, 'a26> {
-    pub names: &'a winnow_grammar::InternerContext,
+    pub names: &'a parsing::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,
     pub items: &'a2 [Spanned<Item>],
     pub own: &'a3 Ledger,
@@ -446,7 +446,7 @@ pub(crate) fn vc_rooted(expr: &Expr, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn vc_path_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn vc_path_of(expr: &Expr, words: &parsing::InternerContext) -> String {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -469,7 +469,7 @@ pub(crate) fn vc_path_of(expr: &Expr, words: &winnow_grammar::InternerContext) -
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn vc_lent_path(expr: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn vc_lent_path(expr: &Expr, words: &parsing::InternerContext) -> String {
     let element = vc_element_of(expr, words);
     if element == "" { vc_path_of(expr, words) } else { element }
 }
@@ -1326,7 +1326,7 @@ pub(crate) fn vc_walk_part(at: &Span, name: &str, given: &Expr, outer: &[VcView]
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn vc_method_call_at(receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], safe: bool, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &VcWalk, out: &mut Vec<VcCall>) {
+pub(crate) fn vc_method_call_at(receiver: &Expr, method: parsing::Symbol, args: &[Expr], safe: bool, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &VcWalk, out: &mut Vec<VcCall>) {
     let mut roots: Vec<Option<String>> = vec![];
     let mut names: Vec<Option<String>> = vec![];
     #[allow(unused_mut)] let mut paths: Vec<String> = vec![];
@@ -1506,7 +1506,7 @@ pub(crate) fn vc_names_in(expr: &Expr, name: &str, ask: &VcAsk<'_, '_, '_, '_, '
 
 pub(crate) fn vc_mentions_stmt(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool { stmt_mentions_name(stmt, name, ask.names, &mut *holes_of) }
 
-pub(crate) fn stmt_names_name(stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn stmt_names_name(stmt: &Stmt, name: &str, words: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     match stmt {
         Stmt::Let { value, .. } => expr_names_name(value, name, words, &mut &mut *holes_of),
         Stmt::Comptime { value, .. } => expr_names_name(value, name, words, &mut &mut *holes_of),
@@ -1522,7 +1522,7 @@ pub(crate) fn stmt_names_name(stmt: &Stmt, name: &str, words: &winnow_grammar::I
     }
 }
 
-pub(crate) fn expr_names_name(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn expr_names_name(expr: &Expr, name: &str, words: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     match expr {
         Expr::Variable(n, _) => {
             let n = *n;
@@ -1540,7 +1540,7 @@ pub(crate) fn expr_names_name(expr: &Expr, name: &str, words: &winnow_grammar::I
     false
 }
 
-pub(crate) fn stmt_mentions_name(stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn stmt_mentions_name(stmt: &Stmt, name: &str, words: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     if stmt_names_name(stmt, name, words, &mut &mut *holes_of) { return true; }
     for inner in check_visit_stmt_blocks(stmt) { for each in inner.stmts.iter() { if stmt_mentions_name(&each.node, name, words, &mut &mut *holes_of) { return true; } } }
     false
@@ -1681,7 +1681,7 @@ pub(crate) fn vc_changes_argument(callee: Option<&str>, index: i64, ask: &VcAsk<
     nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
 }
 
-pub(crate) fn vc_reads_path(expr: &Expr, path: &str, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn vc_reads_path(expr: &Expr, path: &str, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let place = matches!(expr, Expr::Variable(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. });
     let read = vc_lent_path(expr, names);
     if place && read != "" && !read.starts_with('.') {
@@ -1718,9 +1718,9 @@ pub(crate) fn vc_reads_path(expr: &Expr, path: &str, names: &winnow_grammar::Int
 
 pub(crate) fn vc_is_root(name: &str, path: &str) -> bool { path == name || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) }
 
-pub(crate) fn vc_binds_root(bound: &[winnow_grammar::Symbol], path: &str, names: &winnow_grammar::InternerContext) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bound.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { vc_is_root(names.resolve(*name), path) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn vc_binds_root(bound: &[parsing::Symbol], path: &str, names: &parsing::InternerContext) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bound.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { vc_is_root(names.resolve(*name), path) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
-pub(crate) fn vc_indices_read_path(expr: &Expr, path: &str, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn vc_indices_read_path(expr: &Expr, path: &str, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1740,7 +1740,7 @@ pub(crate) fn vc_indices_read_path(expr: &Expr, path: &str, names: &winnow_gramm
     }
 }
 
-pub(crate) fn vc_block_reads_path(block: &Block, path: &str, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn vc_block_reads_path(block: &Block, path: &str, names: &parsing::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     for each in block.stmts.iter() {
         let read = match &each.node {
             Stmt::Let { value, .. } => vc_reads_path(value, path, names, &mut &mut *holes_of),
@@ -1947,7 +1947,7 @@ pub(crate) fn vc_view_indices(place: &Expr, root: &str, path: &str, views: &[VcV
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn vc_element_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> String {
+pub(crate) fn vc_element_of(expr: &Expr, words: &parsing::InternerContext) -> String {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2778,7 +2778,7 @@ pub(crate) fn vc_joined(held: Option<VcView>, part: Option<VcView>, at: &Span, n
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn vc_entry_map<'r>(receiver: &'r Expr, entries: &collections::BTreeSet<i64>, names: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+pub fn vc_entry_map<'r>(receiver: &'r Expr, entries: &collections::BTreeSet<i64>, names: &parsing::InternerContext) -> Option<&'r Expr> {
     let mut receiver = receiver;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]

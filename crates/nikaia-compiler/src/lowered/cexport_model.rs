@@ -315,7 +315,7 @@ pub(crate) fn cx_not_yet(written: &str, what: &str) -> String { nikaia_std::__ni
 
 pub fn cx_nothing_exported() -> String { String::from("`artifact = \"c-library\"`, and the package exports nothing: write `pub extern fn` before a function C may call (ADR-284 D4).") }
 
-pub(crate) fn cx_by_value(words: &winnow_grammar::InternerContext, ty: &Type) -> Option<CxByValue> {
+pub(crate) fn cx_by_value(words: &parsing::InternerContext, ty: &Type) -> Option<CxByValue> {
     if ty.is_view || ty.is_nullable || ty.is_tuple || !ty.generics.is_empty() || (*ty.code).is_some() { return None; }
     let name = words.resolve(ty.name);
     if name == "i32" { return Some(CxByValue { rust: String::from("i32"), c: String::from("int32_t"), scalar: false }); }
@@ -327,7 +327,7 @@ pub(crate) fn cx_by_value(words: &winnow_grammar::InternerContext, ty: &Type) ->
     None
 }
 
-pub(crate) fn cx_callback(words: &winnow_grammar::InternerContext, plains: &[CxPlain], ty: &Type) -> Option<CxIn> {
+pub(crate) fn cx_callback(words: &parsing::InternerContext, plains: &[CxPlain], ty: &Type) -> Option<CxIn> {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !code.is_sync || code.can_throw || ty.is_nullable { return None; }
     let mut args: Vec<CxLent> = vec![];
@@ -362,7 +362,7 @@ pub(crate) fn cx_callback(words: &winnow_grammar::InternerContext, plains: &[CxP
     Some(CxIn::Callback { lent: args, result })
 }
 
-pub(crate) fn cx_one_part(words: &winnow_grammar::InternerContext, plains: &[CxPlain], declared: &[String], ty: &Type) -> Option<CxPart> {
+pub(crate) fn cx_one_part(words: &parsing::InternerContext, plains: &[CxPlain], declared: &[String], ty: &Type) -> Option<CxPart> {
     let shape = cx_by_value(words, ty);
     if shape.is_some() { return Some(CxPart::Value(match shape { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     let at = cx_choice(words, plains, ty);
@@ -377,7 +377,7 @@ pub(crate) fn cx_one_part(words: &winnow_grammar::InternerContext, plains: &[CxP
     None
 }
 
-pub(crate) fn cx_part(words: &winnow_grammar::InternerContext, plains: &[CxPlain], declared: &[String], ty: &Type, written: &str) -> Result<CxPart, nikaia_std::error::Thrown<CxRefused>> {
+pub(crate) fn cx_part(words: &parsing::InternerContext, plains: &[CxPlain], declared: &[String], ty: &Type, written: &str) -> Result<CxPart, nikaia_std::error::Thrown<CxRefused>> {
     let mut found: Option<CxPart> = None;
     if words.resolve(ty.name) == "Array" && ty.generics.len() == 2 {
         let element = cx_one_part(words, plains, declared, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) });
@@ -387,7 +387,7 @@ pub(crate) fn cx_part(words: &winnow_grammar::InternerContext, plains: &[CxPlain
     Ok(match found { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(written, "field of an `extern` struct or enum")), &"cx_part")) })
 }
 
-pub(crate) fn cx_records(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], plains: &[CxPlain]) -> Result<Vec<CxRecord>, nikaia_std::error::Thrown<CxRefused>> {
+pub(crate) fn cx_records(words: &parsing::InternerContext, items: &[Spanned<Item>], plains: &[CxPlain]) -> Result<Vec<CxRecord>, nikaia_std::error::Thrown<CxRefused>> {
     let mut declared: Vec<String> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -455,7 +455,7 @@ pub(crate) fn cx_records(words: &winnow_grammar::InternerContext, items: &[Spann
     Ok(out)
 }
 
-pub(crate) fn cx_record_of(words: &winnow_grammar::InternerContext, records: &[CxRecord], ty: &Type) -> Option<i64> {
+pub(crate) fn cx_record_of(words: &parsing::InternerContext, records: &[CxRecord], ty: &Type) -> Option<i64> {
     if ty.is_view || ty.is_nullable || ty.is_tuple || !ty.generics.is_empty() || (*ty.code).is_some() { return None; }
     let name = words.resolve(ty.name);
     let mut at: i64 = 0;
@@ -489,7 +489,7 @@ pub(crate) fn cx_ordered(at: i64, records: &[CxRecord], seen: &mut Vec<i64>, wal
     seen.push(at);
 }
 
-pub(crate) fn cx_plain_enums(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> Vec<CxPlain> {
+pub(crate) fn cx_plain_enums(words: &parsing::InternerContext, items: &[Spanned<Item>]) -> Vec<CxPlain> {
     let mut out: Vec<CxPlain> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -516,7 +516,7 @@ pub(crate) fn cx_plain_enums(words: &winnow_grammar::InternerContext, items: &[S
     out
 }
 
-pub(crate) fn cx_choice(words: &winnow_grammar::InternerContext, plains: &[CxPlain], ty: &Type) -> Option<i64> {
+pub(crate) fn cx_choice(words: &parsing::InternerContext, plains: &[CxPlain], ty: &Type) -> Option<i64> {
     if ty.is_view || ty.is_nullable || ty.is_tuple || !ty.generics.is_empty() || (*ty.code).is_some() { return None; }
     let name = words.resolve(ty.name);
     let mut at: i64 = 0;
@@ -527,7 +527,7 @@ pub(crate) fn cx_choice(words: &winnow_grammar::InternerContext, plains: &[CxPla
     None
 }
 
-pub(crate) fn cx_handle_of(words: &winnow_grammar::InternerContext, handles: &[CxHandled], ty: &Type) -> Option<i64> {
+pub(crate) fn cx_handle_of(words: &parsing::InternerContext, handles: &[CxHandled], ty: &Type) -> Option<i64> {
     if ty.is_tuple || !ty.generics.is_empty() || (*ty.code).is_some() { return None; }
     let name = words.resolve(ty.name);
     let mut at: i64 = 0;
@@ -538,7 +538,7 @@ pub(crate) fn cx_handle_of(words: &winnow_grammar::InternerContext, handles: &[C
     None
 }
 
-pub(crate) fn cx_taken(words: &winnow_grammar::InternerContext, plains: &[CxPlain], handles: &[CxHandled], records: &[CxRecord], ty: &Type) -> Option<CxIn> {
+pub(crate) fn cx_taken(words: &parsing::InternerContext, plains: &[CxPlain], handles: &[CxHandled], records: &[CxRecord], ty: &Type) -> Option<CxIn> {
     let record = cx_record_of(words, records, ty);
     if record.is_some() { return Some(CxIn::Record(match record { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     let name = words.resolve(ty.name);
@@ -582,7 +582,7 @@ pub(crate) fn cx_taken(words: &winnow_grammar::InternerContext, plains: &[CxPlai
     None
 }
 
-pub(crate) fn cx_handed(words: &winnow_grammar::InternerContext, plains: &[CxPlain], handles: &[CxHandled], records: &[CxRecord], ty: &Type) -> Option<CxOut> {
+pub(crate) fn cx_handed(words: &parsing::InternerContext, plains: &[CxPlain], handles: &[CxHandled], records: &[CxRecord], ty: &Type) -> Option<CxOut> {
     let record = cx_record_of(words, records, ty);
     if record.is_some() { return Some(CxOut::Record(match record { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     let name = words.resolve(ty.name);
@@ -639,7 +639,7 @@ pub(crate) fn cx_parameter_names(params: &[String]) -> Vec<String> {
     out
 }
 
-pub(crate) fn cx_handled_structs(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> Vec<CxHandled> {
+pub(crate) fn cx_handled_structs(words: &parsing::InternerContext, items: &[Spanned<Item>]) -> Vec<CxHandled> {
     let mut out: Vec<CxHandled> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -703,7 +703,7 @@ pub(crate) fn cx_handled_structs(words: &winnow_grammar::InternerContext, items:
     out
 }
 
-pub(crate) fn cx_result_of(entry: &CxEntry, words: &winnow_grammar::InternerContext, plains: &[CxPlain], handles: &[CxHandled], records: &[CxRecord]) -> CxResult {
+pub(crate) fn cx_result_of(entry: &CxEntry, words: &parsing::InternerContext, plains: &[CxPlain], handles: &[CxHandled], records: &[CxRecord]) -> CxResult {
     let kind = entry.kind_of;
     if kind.is_some() { return CxResult::Made(CxOut::Choice(nikaia_std::index::or(kind, || 0))); }
     let ty = match entry.ret_type.as_ref() {
@@ -729,7 +729,7 @@ impl nikaia_std::block::DeepSize for CxResult {
     }
 }
 
-pub fn cx_entries_in(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], first: bool, out: &mut Vec<CxEntry>) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
+pub fn cx_entries_in(words: &parsing::InternerContext, items: &[Spanned<Item>], first: bool, out: &mut Vec<CxEntry>) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
     for item in items.iter() {
         match &item.node {
             Item::Impl { trait_name, target, methods, .. } => {
@@ -753,7 +753,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { entry.clone() }); __
 }
 
 #[inline(always)]
-pub(crate) fn cx_take(words: &winnow_grammar::InternerContext, owner: Option<String>, item: &Item, first: bool, out: &mut Vec<CxEntry>) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
+pub(crate) fn cx_take(words: &parsing::InternerContext, owner: Option<String>, item: &Item, first: bool, out: &mut Vec<CxEntry>) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
     match item {
         Item::Fn { name, receiver, args, ret_type, is_extern, .. } => {
             let is_extern = *is_extern; let name = *name;
@@ -786,7 +786,7 @@ pub(crate) fn cx_take(words: &winnow_grammar::InternerContext, owner: Option<Str
     Ok(())
 }
 
-pub(crate) fn cx_variant_codes(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], entries: &[CxEntry], contracts: &Ledger, target: &str) -> Vec<CxRaising> {
+pub(crate) fn cx_variant_codes(words: &parsing::InternerContext, items: &[Spanned<Item>], entries: &[CxEntry], contracts: &Ledger, target: &str) -> Vec<CxRaising> {
     let mut thrown: collections::BTreeSet<String> = collections::BTreeSet::new();
     for entry in entries.iter() {
         let contract = match *nikaia_std::index::get(&contracts.functions, &(entry.key())) { Some(__nikaia_value) => __nikaia_value, None => continue };

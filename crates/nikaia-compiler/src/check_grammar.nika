@@ -8,6 +8,7 @@
 // has the type that rule declares.
 
 use std::collections
+use std::parsing
 
 /// A named type with no arguments.
 fn pattern_named(name: String, view: bool) -> Ty sync {
@@ -60,7 +61,7 @@ fn grammar_a_stream_call(world: ref CheckWorld, iter: ref Expr) -> bool sync {
 
 fn grammar_a_stream_entry(
 	world: ref CheckWorld,
-	segments: ref Vec[winnow_grammar::Symbol],
+	segments: ref Vec[parsing::Symbol],
 ) -> bool sync {
 	if segments.len() == 2 {
 		let book = f"{world.words.resolve(segments[0])}"
@@ -485,7 +486,7 @@ impl CheckState {
 	fn reference_type(
 		ref self,
 		world: ref CheckWorld,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		generics: ref Vec[Type],
 		args: ref Vec[Spanned[Pattern]],
 		rules: ref collections::BTreeSet[String],
@@ -524,7 +525,7 @@ impl CheckState {
 			// table** (Part II 10.6, ADR-grammar-input-v1): known here, an action handing
 			// it to a `Symbol?` result is wrapped as any other value (#1202).
 			if (called == "ident" && args.len() == 0) || (called == "intern" && args.len() == 1) {
-				return pattern_named("winnow_grammar::Symbol", false)
+				return pattern_named("parsing::Symbol", false)
 			}
 			// **`bytes(p)` is what `p` covered, as bytes** (ADR-grammar-input-v1 D4), over
 			// either input.
@@ -826,7 +827,7 @@ fn grammar_member_calls(pattern: ref Pattern) -> Vec[Pattern] sync {
 
 /// The build-time value whose wire names `members[owner](..; name: f)`
 /// reads: `f` over each field of `owner` (ADR-grammar-typed-read-v2 D4).
-fn grammar_member_turn(owner: String, function: winnow_grammar::Symbol) -> Expr sync {
+fn grammar_member_turn(owner: String, function: parsing::Symbol) -> Expr sync {
 	return comptime_turn_marked(owner, "", "__nikaia_field", Expr::Variable(function, fresh_id()))
 }
 
@@ -1377,7 +1378,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		host: ref H,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		config: ref Vec[ConfigArg],
 		scope: ref Vec[CheckLocal],
 		span: ref Span,
@@ -1554,7 +1555,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		host: ref H,
 		gram: ref GrammarDef,
-		name: winnow_grammar::Symbol,
+		name: parsing::Symbol,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		scope: ref Vec[CheckLocal],

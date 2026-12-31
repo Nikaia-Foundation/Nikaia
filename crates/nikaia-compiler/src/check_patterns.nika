@@ -5,6 +5,7 @@
 // structs and enums; a pattern is read against them.
 
 use std::collections
+use std::parsing
 
 /// **A bare range `a..b`** (`NK1434`, ADR-patterns-v1 D29): it is `a..=b`, and
 /// every other language reads its two dots its own way, so each is warned of
@@ -202,7 +203,7 @@ impl CheckState {
 	fn named_pattern_key(
 		ref self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		on: ref Ty,
 	) -> String sync {
 		let owner = match on {
@@ -230,7 +231,7 @@ impl CheckState {
 	fn pattern_variant(
 		ref self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		owner: String,
 	) -> String sync {
 		let mut written: Vec[String] = []
@@ -393,7 +394,7 @@ impl CheckState {
 	fn pattern_target(
 		ref self,
 		world: ref CheckWorld,
-		path: ref Vec[winnow_grammar::Symbol],
+		path: ref Vec[parsing::Symbol],
 		owner: String,
 	) -> PatternTarget? sync {
 		let mut written: Vec[String] = []
