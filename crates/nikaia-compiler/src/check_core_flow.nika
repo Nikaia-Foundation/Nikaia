@@ -882,23 +882,6 @@ fn check_core_flow_an_error(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	return (own?.contains(name) ?? false) || (library?.contains(name) ?? false)
 }
 
-/// **The error an arm over an open set names whole**: a rule handed in may
-/// fail with anything, and `Bad => …` is where it failed with a `Bad`.
-fn check_core_flow_struct_error(
-	state: ref CheckState,
-	world: ref CheckWorld,
-	pattern: ref MatchPattern,
-) -> Ty? sync {
-	let name = match pattern {
-		MatchPattern::Path(path, ..) => pattern_words(world.words, path, path.len()).join("::"),
-		else => return null,
-	}
-	let named = Ty::Named { name: name, args: [], view: false }
-	let whole = check_core_flow_a_struct(state, world, named)
-		&& check_core_flow_an_error(world, named)
-	return if whole { named } else { null }
-}
-
 /// The one error caught, where it is a generic one: its arguments are the
 /// call's to say, not the callee's contract's.
 fn check_core_flow_one_generic(caught: ref Ty) -> Ty? sync {
@@ -3450,7 +3433,7 @@ fn check_core_flow_match[H: CheckHost](
 			arm_typed = check_core_flow_member(world, several, arm.pattern)
 		} else if open_set {
 			arm_typed = pattern_own_type(world.words, world.here.aliases, arm.pattern)
-				?? check_core_flow_struct_error(state, world, arm.pattern)
+				?? pattern_named_type(state, world, arm.pattern)
 				?? arm_typed
 			state.a_pattern_with_other_arguments(world, arm.pattern, caught_on, span)
 		}

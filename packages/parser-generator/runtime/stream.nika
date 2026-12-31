@@ -10,8 +10,9 @@
 // note it in the context (`touched`, `reach`). Between two steps the positions
 // the context holds move from the window's to the whole input's (`Origin`).
 //
-// What reads the input and walks over the items is not here yet: it needs the
-// read buffer (#6292) and the parser's core (#5899).
+// The items of a fold are read a window at a time (`scan_window`). What fills
+// the window and acts on how it stopped is not here yet: it needs the read
+// buffer (#6292) and the parser's core (#5899).
 
 /// The bytes left where `input` stands.
 fn left_of[I: ParserInput](input: I) -> i64 sync {
@@ -751,6 +752,227 @@ impl[X, S] Trail[X, S] {
 	}
 }
 
+/// **Why the items of a window stopped.**
+enum Halt {
+	/// An item may have hung on the end of the window, or asked for something
+	/// only the buffer gives: it is parsed again with more input.
+	Refill,
+	/// An item had all of the lookahead and still hung on the end.
+	TooFar,
+	/// No further item: the fold is over.
+	Ended,
+	/// The caller of an `_each` parse wants no more.
+	Halted,
+	/// An item failed for good, not numbered yet.
+	Failed(Fail),
+}
+
+/// **How the items of a fold are read.**
+struct Walk {
+	/// What the parse says about a failure.
+	mode: Diagnose,
+	/// The window grows by what an item turns out to need; otherwise every item
+	/// gets `lookahead` bytes before it is tried.
+	lazy: bool,
+	lookahead: i64,
+	/// How far a rule may look past its own end.
+	k: i64,
+	/// Whether an item may record a failure past its own end.
+	track: bool,
+}
+
+/// **What the items of one window came to**, by positions in the window.
+struct Scanned {
+	halt: Halt,
+	/// Where the next item begins.
+	at: i64,
+	/// How many items are taken, those of earlier windows included.
+	n: i64,
+	/// Where the last item taken began.
+	prev: i64?,
+	/// The items whose failures got as far as their own end.
+	reaching: Vec[Reaching],
+	/// How far the failures of the last try got, where that is tracked.
+	reach: i64?,
+}
+
+/// What one try of an item gave.
+enum Tried {
+	Taken,
+	Over,
+	Failed(Fail),
+}
+
+/// **Parses the items that `input` holds**, a whole window from its start, after
+/// `done` earlier ones. `item` parses one, given its number, says whether there
+/// was one, and fails with a `Fail`. One that hung on the end of the window
+/// leaves nothing behind: neither records nor recoveries nor a changed user
+/// state.
+fn scan_window[S: Clone, I: ParserInput + Ctx[State = S]](
+	mut input: I,
+	walk: Walk,
+	pass: Pass,
+	done: i64,
+	item: fn(mut input: I, pass: Pass, n: i64) -> bool throws,
+) -> Scanned sync(item) throws {
+	let window = left_of(input)
+	let mut n = done
+	let mut prev: i64? = null
+	let mut reaching: Vec[Reaching] = []
+	let mut halt = Halt::Ended
+	while true {
+		let at = input.offset()
+		let left = left_of(input)
+		if !walk.lazy && !pass.last && left < walk.lookahead {
+			halt = Halt::Refill
+			break
+		}
+		let copied = walk.mode == Diagnose::Replay || (walk.lazy && !pass.last)
+		let state = if copied { input.cx().user_state.clone() } else { null }
+		let recoveries = Recoveries::of(input.cx())
+		// What an eager pass recorded before this item: a try that is parsed
+		// again records nothing.
+		let recorded = if pass.diagnose { input.cx().furthest?.clone() } else { null }
+		input.with_context fn(mut cx) {
+			cx.touched = false
+			cx.reach = i64::MAX
+		}
+		let start = input.kept()
+		let tried = try_item(input, pass, n.saturating_add(1), item)
+		if input.cx().touched && !pass.last {
+			input.reset(start)
+			set_user_state(input, state)
+			let asked = input.with_context fn(mut cx) {
+				recoveries.roll_back(cx)
+				// An item begins with no cut open, so what this try left open
+				// goes.
+				cx.cut_stash.clear()
+				if pass.diagnose {
+					cx.furthest = recorded
+				}
+				asks_the_buffer(cx.drops)
+			}
+			halt = if asked || left < walk.lookahead { Halt::Refill } else { Halt::TooFar }
+			break
+		}
+		match tried {
+			Tried::Taken => {
+				n = n.saturating_add(1)
+				prev = at
+				// A failure within `k` of where the item ended, or past it: one
+				// of what follows may have to beat it.
+				let reach = input.cx().reach
+				if walk.track && reach <= left_of(input).saturating_add(walk.k) {
+					reaching.push(Reaching {
+						start: at,
+						reach: window.saturating_sub(reach),
+						n: n,
+					})
+				}
+			}
+			Tried::Over => break,
+			Tried::Failed(fail) => {
+				halt = match fail {
+					// Taken, and the caller wants no more.
+					Fail::Stop => {
+						n = n.saturating_add(1)
+						Halt::Halted
+					}
+					Fail::Backtrack(e) => {
+						input.reset(start)
+						match e {
+							null => {}
+							e => input.with_context fn(mut cx) {
+								cx.keep(e.item(n.saturating_add(1)), at)
+							},
+						}
+						Halt::Ended
+					}
+					Fail::Cut(e) => {
+						input.reset(start)
+						set_user_state(input, state)
+						Halt::Failed(Fail::Cut(e))
+					}
+				}
+				break
+			},
+		}
+	}
+	let reach = input.cx().reach
+	return Scanned {
+		halt: halt,
+		at: input.offset(),
+		n: n,
+		prev: prev,
+		reaching: reaching,
+		reach: if walk.track && reach != i64::MAX { window.saturating_sub(reach) } else { null },
+	}
+}
+
+/// Runs `item` once. What it throws that is not a `Fail` is thrown on.
+fn try_item[I](
+	mut input: I,
+	pass: Pass,
+	n: i64,
+	item: fn(mut input: I, pass: Pass, n: i64) -> bool throws,
+) -> Tried sync(item) throws {
+	let more = item(input, pass, n) catch {
+		match error {
+			Fail::Stop => return Tried::Failed(Fail::Stop),
+			Fail::Backtrack(e) => return Tried::Failed(Fail::Backtrack(e)),
+			Fail::Cut(e) => return Tried::Failed(Fail::Cut(e)),
+			else => throw error,
+		}
+	}
+	return if more { Tried::Taken } else { Tried::Over }
+}
+
+/// Puts back the user state a try began with, where it was copied.
+fn set_user_state[S, I: Ctx[State = S]](mut input: I, keep state: S?) sync {
+	match state {
+		null => {}
+		state => input.with_context fn(mut cx) {
+			cx.user_state = state
+		},
+	}
+}
+
+/// Whether a try asked for what only the buffer gives: a drop, or the place of
+/// its window.
+fn asks_the_buffer(drops: StepDrops?) -> bool sync {
+	return match drops {
+		null => false,
+		drops => drops.skip != null || drops.place_wanted,
+	}
+}
+
+/// **`input` for the items of an `_each` parse**: its context takes what they
+/// emit, in the room of `spare`. Undone by `emitted` once the window is read.
+fn emitting[C, E, H](
+	keep input: ParseBytesOf[C],
+	mut spare: Spare,
+	keep shelf: H,
+) -> ParseBytesOf[Emitting[C, E, H]] sync {
+	let at = input.at
+	let state = Emitting { cx: input.state, sink: Sink::from_spare(spare), shelf: shelf }
+	let mut step = ParseBytesOf(input.source, state)
+	step.at = at
+	return step
+}
+
+/// The input `emitting` was given, as far as it is read now; the sink's room
+/// goes back to `spare`.
+fn emitted[C, E, H](
+	keep input: ParseBytesOf[Emitting[C, E, H]],
+	mut spare: Spare,
+) -> ParseBytesOf[C] sync {
+	let at = input.at
+	input.state.sink.recycle(spare)
+	let mut read = ParseBytesOf(input.source, input.state.cx)
+	read.at = at
+	return read
+}
+
 /// **How far the failures of a matched prefix or suffix may matter**, in the
 /// buffer; `null` where no error behind it can lose to one of them. The step
 /// ended at `end`, and its furthest failure had `left` bytes up to `visible`
@@ -1263,4 +1485,139 @@ test "a matched step's failures matter up to the next step" {
 	for (got, want) in cases {
 		assert(got == want; message: f"{got}, not {want}")
 	}
+}
+
+/// An item `ab` that counts itself in the user state; `;` ends the fold, `!`
+/// fails for good and `.` is the last one the caller wants.
+fn ab_item(
+	mut input: ParseBytesOf[ParseContext[i64]],
+	pass: Pass,
+	_n: i64,
+) -> bool sync throws {
+	input.state.user_state = input.state.user_state.saturating_add(1)
+	let next = input.rest_bytes()
+	if next.starts_with(";".bytes) {
+		return false
+	}
+	if next.starts_with("!".bytes) {
+		throw Fail::Cut(wants(0, "ab"))
+	}
+	if next.starts_with(".".bytes) {
+		input.advance(1)
+		throw Fail::Stop
+	}
+	edge_reach(input, 1, ab) catch {
+		match error {
+			ErrMode[ParseError]::Backtrack(e) => throw Fail::Backtrack(e),
+			ErrMode[ParseError]::Cut(e) => throw Fail::Cut(e),
+		}
+	}
+	input.state.record_recovery(null)
+	return commit_item(input, pass) || !pass.last
+}
+
+/// What the items of `source` came to, and what they left in the context.
+fn scanned(source: String, lazy: bool, lookahead: i64, last: bool, diagnose: bool) -> String {
+	let mut input = window(source.bytes)
+	let walk = Walk {
+		mode: if diagnose { Diagnose::Eager } else { Diagnose::Replay },
+		lazy: lazy,
+		lookahead: lookahead,
+		k: 1,
+		track: true,
+	}
+	let pass = Pass { diagnose: diagnose, last: last, replay: false }
+	let got = scan_window(input, walk, pass, 10, ab_item) catch {
+		else => return "threw"
+	}
+	let halt = match got.halt {
+		Halt::Refill => "refill",
+		Halt::TooFar => "too far",
+		Halt::Ended => "ended",
+		Halt::Halted => "halted",
+		Halt::Failed(_) => "failed",
+	}
+	let prev = got.prev ?? -1
+	let cx = input.cx()
+	return f"{halt} at {got.at} after {got.n}, last {prev}, state {cx.user_state}, {cx.recoveries} recovered, {path_of(cx.furthest)}"
+}
+
+test "the items of a window are read up to the one its end may have cut" {
+	let cases = [
+		// The second item ends where the window does: it is read again, and
+		// leaves neither its count nor its recovery.
+		(
+			scanned("abab", true, 4, false, false),
+			"refill at 2 after 11, last 0, state 1, 1 recovered, -",
+		),
+		// With the rest of the stream it is taken, and the end is the fold's.
+		(
+			scanned("abab", true, 4, true, false),
+			"ended at 4 after 12, last 2, state 3, 2 recovered, item 13",
+		),
+		// All of the lookahead was there and did not do.
+		(
+			scanned("abab", true, 2, false, true),
+			"too far at 2 after 11, last 0, state 1, 1 recovered, -",
+		),
+		// An item that would begin with less than the lookahead is not tried.
+		(
+			scanned("ababab", false, 4, false, false),
+			"refill at 4 after 12, last 2, state 2, 2 recovered, -",
+		),
+		(
+			scanned("ab;ab", true, 4, false, false),
+			"ended at 2 after 11, last 0, state 2, 1 recovered, -",
+		),
+		(
+			scanned("ab!ab", true, 4, false, false),
+			"failed at 2 after 11, last 0, state 1, 1 recovered, -",
+		),
+		(
+			scanned("ab.ab", true, 4, false, false),
+			"halted at 3 after 12, last 0, state 2, 1 recovered, -",
+		),
+		(
+			scanned("", true, 4, false, false),
+			"refill at 0 after 10, last -1, state 0, 0 recovered, -",
+		),
+	]
+	for (got, want) in cases {
+		assert(got == want; message: f"{got}, not {want}")
+	}
+}
+
+/// An item `ab` that emits its number.
+fn emitting_item(
+	mut input: ParseBytesOf[Emitting[ParseContext[i64], i64, NoShelf]],
+	pass: Pass,
+	n: i64,
+) -> bool sync throws {
+	if !input.rest_bytes().starts_with("ab".bytes) {
+		return false
+	}
+	input.advance(2)
+	input.state.sink.push(n)
+	return commit_item(input, pass)
+}
+
+test "the items of a window emit into a context that is taken off again" {
+	let mut spare = Spare()
+	let mut step = emitting[ParseContext[i64], i64, NoShelf](
+		window("ababx".bytes),
+		spare,
+		NoShelf {},
+	)
+	let walk = Walk { mode: Diagnose::Off, lazy: true, lookahead: 4, k: 1, track: false }
+	let pass = Pass { diagnose: false, last: true, replay: false }
+	let got = scan_window(step, walk, pass, 0, emitting_item)
+	assert(got.n == 2)
+	assert(got.reach == null)
+	assert(got.reaching.is_empty())
+	let mut said: Vec[i64] = []
+	step.state.sink.drain(fn(n) { said.push(n) })
+	assert(said == [1, 2])
+	let input = emitted(step, spare)
+	assert(input.offset() == 4)
+	assert(input.rest_bytes() == "x".bytes)
 }

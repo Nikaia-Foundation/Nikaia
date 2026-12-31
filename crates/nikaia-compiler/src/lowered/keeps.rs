@@ -3744,8 +3744,11 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
                 let written = view.text(arg.ty.name);
                 let contract = match *nikaia_std::index::get(&ledger.types, &written) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.types, &written) { Some(__nikaia_value) => __nikaia_value, None => continue } };
                 if contract.fields.is_empty() { continue; }
+                let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+                let named = type_params(contract);
+                if (named.len() as i64) == arg.ty.generics.len() as i64 { for (one, given) in named.iter().zip(arg.ty.generics.iter()) { bound.insert(nikaia_std::block::Text::from(one.to_string()), written_ty(view.words, view.aliases, given)); } } ::core::mem::drop(named);
                 let mut of: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-                for field in contract.fields.iter() { of.insert(nikaia_std::block::Text::from(field.name.to_string()), field.ty.clone()); }
+                for field in contract.fields.iter() { of.insert(nikaia_std::block::Text::from(field.name.to_string()), substitute(&field.ty, &bound)); }
                 fields.insert(view.text(arg.name), of);
             } ::core::mem::drop(declared);
             let mut unresolved = false;

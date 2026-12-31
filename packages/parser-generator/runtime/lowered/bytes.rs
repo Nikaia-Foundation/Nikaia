@@ -523,7 +523,7 @@ pub async fn bytes_intern_declared<C: Ctx, E: RtError>(input: &mut ParseBytesOf<
             Err(error) => {
                 let error: std::boxed::Box<dyn std::error::Error> = error.into();
                 if nikaia_std::error::holds::<nikaia_std::io::IoError>(&*error) { let (error, __nikaia_site) = nikaia_std::error::reopened::<nikaia_std::io::IoError>(error).split(); match error {
-                        io::IoError::NotText(e) => {
+                        io::IoError::NotText(ref e) => {
                             bad = e.offset;
                             return None;
                         },

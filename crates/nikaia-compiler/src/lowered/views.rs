@@ -3381,10 +3381,18 @@ pub(crate) fn rsrc_ledger_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
         let named = asked.names.resolve(field.name);
         let mut more = rsrc_none();
         if field.value.is_none() { more = rsrc_of_name(&flow, named); } else { more = rsrc_maybe(unit, asked, here, known, &mut &mut *own_buffer, Option::as_ref(&field.value), flow); }
-        if nikaia_std::list::contains(&entry.mixed, &named) && (field.value.is_none() || rsrc_bare_variable(Option::as_ref(&field.value))) { more = rsrc_moved_in(&more, &rsrc_bare_name(asked, (field.value).as_ref(), named)); }
+        let whole = field.value.is_none() || rsrc_bare_variable(Option::as_ref(&field.value));
+        if whole && (nikaia_std::list::contains(&entry.mixed, &named) || rsrc_field_owns(entry, named)) { more = rsrc_moved_in(&more, &rsrc_bare_name(asked, (field.value).as_ref(), named)); }
         rsrc_join(&mut out, &rsrc_under(named, &more));
     }
     out
+}
+
+#[inline(always)]
+pub(crate) fn rsrc_field_owns(entry: &TypeContract, named: &str) -> bool {
+    if nikaia_std::list::contains(&entry.tethered, &named) { return false; }
+    for field in entry.fields.iter() { if field.name == named { return !field.ty.is_a_view(); } }
+    false
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4371,6 +4379,7 @@ pub(crate) fn rsrc_callee(asked: &Asked<'_, '_, '_>, known: &collections::BTreeM
     }
     if contract.borrows.is_empty() {
         if !positional.is_empty() && rsrc_result_is_receivers(asked.own, asked.library, &signature) { return rsrc_unwhole_all(unsafe { nikaia_std::proven::read(&positional, (0) as usize) }); }
+        if asked.own.functions.contains_key(nikaia_std::index::as_text(&key)) && rsrc_result_is_open(asked, &signature) { return rsrc_none(); }
         return everything.copy_owned();
     }
     let mut out = rsrc_none();
@@ -4417,6 +4426,25 @@ pub(crate) fn rsrc_result_is_receivers(own: &Ledger, library: &Ledger, signature
         }
     }
     generics > 0
+}
+
+pub(crate) fn rsrc_result_is_open(asked: &Asked<'_, '_, '_>, signature: &Signature) -> bool {
+    let result = match match signature.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for (_, traits) in signature.bounds.iter() { if !traits.is_empty() { return false; } }
+    let mut named: Vec<String> = vec![];
+    check_core_call_variables_in(&result, &mut named);
+    if named.is_empty() { return false; }
+    #[allow(unused_mut)] let mut given: Vec<String> = vec![];
+    for (_, ty) in signature.params.iter() { check_core_call_variables_in(ty, &mut given); }
+    let mut open: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    for name in named {
+        if nikaia_std::list::contains(&given, &name) { return false; }
+        open.insert(name, Ty::Named { name: String::from("i64"), args: vec![], view: false });
+    }
+    !rsrc_ty_holds_view(asked, &substitute(&result, &open))
 }
 
 pub(crate) fn rsrc_ty_names(ty: &Ty, out: &mut Vec<String>) {
