@@ -1168,6 +1168,26 @@ fn check_core_call_plain_into(
 	}
 }
 
+/// **The lambdas written at a callee's parameters of code** (ADR-351 D4,
+/// #6333), noted before they are walked: what they fail with is their place's,
+/// which `check_core_call_feed_params` fills, and not the function's around.
+fn check_core_call_hands_lambdas(
+	mut state: CheckState,
+	callee: ref FnContract?,
+	args: ref Vec[Expr],
+) sync {
+	let signature: ref Signature = callee?.signature ?? return
+	let params = signature.params.iter().filter(fn(one) { return one.0 != "self" })
+	for ((_, ty), arg) in params.zip(args.iter()) {
+		match arg {
+			Expr::Closure { .. } if check_core_stmt_holds_code(ty) => {
+				state.facts.handed_lambdas.insert(id_of(arg) as i64)
+			}
+			else => {},
+		}
+	}
+}
+
 // What each argument of code is, added to the place of its parameter and to
 // the place of this call's own argument (ADR-error-sets-1 D1), which the
 // call's edge names.
@@ -2802,6 +2822,9 @@ fn check_core_call_named_call[H: CheckHost](
 		|| key == "supervisor::child" && have && !declared_here
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
+		if declared_here {
+			check_core_call_hands_lambdas(state, callee, args)
+		}
 	}
 	// **A type where the parameter list holds one** (ADR-type-kinds-v1 D1).
 	let mut typed: Vec[(i64, Ty)] = []

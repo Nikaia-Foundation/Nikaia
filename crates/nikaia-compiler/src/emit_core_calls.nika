@@ -5308,7 +5308,10 @@ impl EmitState {
 		if sends {
 			out.push("(std::boxed::Box::pin(")
 		}
-		let boxed = self.method_closes_a_pausing_cycle(scope.function, name)
+		// The reach goes by the name, so the call itself says whether it pauses:
+		// one that does not has no future to box (#5900).
+		let boxed = (self.method_pauses(on_node) || decided)
+			&& self.method_closes_a_pausing_cycle(scope.function, name)
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}

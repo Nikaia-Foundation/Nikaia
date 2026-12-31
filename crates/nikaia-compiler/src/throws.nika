@@ -729,7 +729,7 @@ fn error_sets(
 		}
 		throws_grow(sets, calls, fatal_calls, fatal, own)
 	}
-	return throws_settled(sets, calls, own, places)
+	return throws_settled(sets, own, places)
 }
 
 /// The nodes of `sets` whose set is empty while the ledger declares them
@@ -869,7 +869,7 @@ fn error_sets_callees_first(
 		let column = throws_of_unit(unit, direct, calls, fatal_calls, fatal, stored, own, places)
 		stored.extend(column)
 	}
-	return throws_settled(stored, calls, own, places)
+	return throws_settled(stored, own, places)
 }
 
 /// Tarjan's walk over the throws graph: each node's visit number and lowest
@@ -964,7 +964,6 @@ fn throws_connect(
 /// on named by its own parameter, `?` where it names nothing.
 fn throws_settled(
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
-	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
 	places: ref collections::BTreeSet[String],
 ) -> collections::BTreeMap[String, Vec[String]] {
@@ -995,12 +994,10 @@ fn throws_settled(
 				continue
 			}
 			let mut through: String = error.clone()
-			for callee in (calls[name]?.clone() ?? collections::BTreeSet()) {
-				if places.contains(callee) && callee.starts_with(f"{name}::") {
-					let held = sets[callee]?.clone() ?? collections::BTreeSet()
-					if held.contains(error) {
-						through = f"from({callee})"
-					}
+			for (param, _) in contract.signature?.params ?? [] {
+				let place = f"{name}::{param}"
+				if places.contains(place) && (sets[place]?.contains(error) ?? false) {
+					through = f"from({place})"
 				}
 			}
 			mapped.insert(through)
@@ -1316,6 +1313,10 @@ pub struct Thrown {
 	/// `catch` is not, so it keeps what held outside it; the task the `catch`
 	/// is written directly after is its fallback's.
 	task_caught: bool,
+	/// **Whether what is walked is a lambda handed to a parameter of code**
+	/// (ADR-351 D4, #6333): its callee says with `from(p)` what of it goes on,
+	/// so only a fatal error, which passes the callee's `catch`, counts here.
+	handed: bool,
 }
 
 /// What an expression contributes, as the compiler resolved it: a function of
@@ -1332,6 +1333,11 @@ pub struct Contribution {
 	/// The type the callee is declared to return, where the expression is a
 	/// call the compiler resolved: what `throw` of it throws.
 	pub result: String?,
+	/// Whether `result` is known to be no fatal error (ADR-345 D1).
+	pub ordinary: bool,
+	/// Whether the expression is a lambda written as the argument at a
+	/// parameter of code (`CheckFacts::handed_lambdas`).
+	pub handed: bool,
 }
 
 /// What a function's body throws itself, and whom in this package it calls.
@@ -1363,6 +1369,7 @@ fn thrown_by_at(
 		raw_sinks_warn: raw_sinks_warn,
 		aliases: aliases.clone(),
 		task_caught: false,
+		handed: false,
 	}
 	thrown_in_block(body, names, holes_of, contribution_of, false, out)
 	return out
@@ -1474,6 +1481,7 @@ fn thrown_in_block(
 			raw_sinks_warn: out.raw_sinks_warn,
 			aliases: out.aliases.clone(),
 			task_caught: false,
+			handed: false,
 		}
 		match block.stmts[shared].node {
 			Stmt::Let { value, .. } => thrown_in(
@@ -2008,14 +2016,12 @@ fn thrown_in_blocks(
 			in_a_handler,
 			out,
 		),
-		Expr::Closure { body, .. } => thrown_in_block(
-			body,
-			names,
-			holes_of,
-			contribution_of,
-			in_a_handler,
-			out,
-		),
+		Expr::Closure { body, .. } => {
+			let outer = out.handed
+			out.handed = outer || contribution_of(expr).handed
+			thrown_in_block(body, names, holes_of, contribution_of, in_a_handler, out)
+			out.handed = outer
+		}
 		// ADR-346 D5, ADR-async-v7 D40: a task's errors reach whoever joins
 		// it, through its handle's set; the start site counts none of them.
 		Expr::Spawn { .. } => {}
@@ -2284,10 +2290,16 @@ fn a_contribution(
 		// a module from a variant (#4035).
 		Expr::Throw(thrown, _) => {
 			let given = contribution_of(thrown)
-			out.direct.insert(given.result ?? error_type(names, out.aliases, thrown) ?? "?")
+			if !out.handed || !given.ordinary {
+				out.direct.insert(given.result ?? error_type(names, out.aliases, thrown) ?? "?")
+			}
 		}
 		else => {
 			let given = contribution_of(expr)
+			if out.handed {
+				a_handed_contribution(given, out)
+				return
+			}
 			let call = given.call ?? ""
 			if !call.is_empty() {
 				out.calls.insert(call)
@@ -2295,6 +2307,27 @@ fn a_contribution(
 			out.calls.extend(given.given.clone())
 			out.direct.extend(given.errors.clone())
 		}
+	}
+}
+
+// **What an expression in a handed lambda adds to the function around it**
+// (ADR-351 D4, #6333): the lambda's place holds what its calls fail with, and
+// the call it is handed to takes on `from(p)` of it. Past a `catch` there goes
+// a fatal error (ADR-345 D2). A task's crash is in no place, so it is said
+// here, and code a library is handed is asked as a call.
+fn a_handed_contribution(given: ref Contribution, mut out: Thrown) {
+	for error in given.errors {
+		let bare = without_arguments(error)
+		let a_task_s = bare == "task::Crashed" || bare == "task::OverBudget"
+		let goes_on = given.fatal.contains(error) && !out.named.contains(bare)
+		if a_task_s || goes_on {
+			out.direct.insert(error.clone())
+		}
+	}
+	out.calls.extend(given.given.clone())
+	let call = given.call?.clone() ?? ""
+	if !call.is_empty() {
+		out.fatal_calls.entry(call).or_insert_with(fn() { out.named.clone() })
 	}
 }
 
@@ -2326,6 +2359,7 @@ fn passes_on(
 		raw_sinks_warn: false,
 		aliases: collections::BTreeMap(),
 		task_caught: false,
+		handed: false,
 	}
 	thrown_in_block(handler, names, holes_of, contribution_of, false, seen)
 	return seen.passes_on

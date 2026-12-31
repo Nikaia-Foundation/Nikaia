@@ -2391,7 +2391,14 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
-    if swallowed_outer.is_none() && !throws_handler_passes_on(handler, world.words) { state.flow.swallowed = Some(fatal_named(handler, world.words)); }
+    if !throws_handler_passes_on(handler, world.words) {
+        let mut named = fatal_named(handler, world.words);
+        named.extend(nikaia_std::index::or(match swallowed_outer.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into()));
+        state.flow.swallowed = Some(named);
+    }
     let lambda_outer = check_core_flow_lambda_caught(state, true);
     let enclosing: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

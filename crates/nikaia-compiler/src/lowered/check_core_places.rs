@@ -522,6 +522,33 @@ pub(crate) fn check_core_places_code_keys(state: &CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_named_into(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, stored: &mut CheckStoredCode) -> bool {
+    if state.lookup(written).is_none() {
+        stored.free.insert(nikaia_std::block::Text::from(written.to_string()));
+        return true;
+    }
+    let current: String = nikaia_std::index::or(match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = current, __nikaia_f1 = written] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+    if state.stored_code.contains_key(nikaia_std::index::as_text(&key)) {
+        let entry: CheckStoredCode = nikaia_std::index::or(match *nikaia_std::index::get(&state.stored_code, &key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || CheckStoredCode::empty());
+        stored.meet(&entry);
+        return true;
+    }
+    if check_core_call_a_param_of(world, &current, written) {
+        stored.free.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), "@{}", __nikaia_f0));
+        return true;
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, v: &Expr, stored: &mut CheckStoredCode) {
     let mut v = v;
     loop {
@@ -529,32 +556,19 @@ pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, worl
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match v {
         Expr::Closure { body, .. } => {
-            stored.free.extend(host.free_calls(body));
+            for called in host.free_calls(body) { if !check_core_places_named_into(state, world, &called, stored) { stored.unresolved = true; } }
             let thrown = thrown_by(body, world.words, world.here.aliases, &mut |literal| { host.literal_holes(literal) }, &mut |expr| {
                 Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: match *nikaia_std::index::get(&state.facts.thrown_types, &(id_of(expr) as i64)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                } }
+                }, ordinary: false, handed: false }
             });
             stored.thrown.extend(thrown.direct.iter().cloned());
         },
         Expr::Variable(named, _) => {
             let named = *named;
             let written: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(named)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
-            if state.lookup(&written).is_none() { stored.free.insert(written); } else {
-                let current: String = nikaia_std::index::or(match state.current.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || "".into());
-                let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = current, __nikaia_f1 = written] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
-                if state.stored_code.contains_key(nikaia_std::index::as_text(&key)) {
-                    let entry: CheckStoredCode = nikaia_std::index::or(match *nikaia_std::index::get(&state.stored_code, &key) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                        None => None,
-                    }, || CheckStoredCode::empty());
-                    stored.meet(&entry);
-                } else if check_core_call_a_param_of(world, &current, &written) { stored.free.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), "@{}", __nikaia_f0)); } else { stored.unresolved = true; }
-            }
+            if !check_core_places_named_into(state, world, &written, stored) { stored.unresolved = true; }
         },
         Expr::ListLit { items, .. } => { for item in items.iter() { check_core_places_code_into(state, world, host, item, stored); } },
         Expr::ListRepeat { value, .. } => { let value = nikaia_std::boxed::open(value); break '__nikaia_again value; },

@@ -823,6 +823,36 @@ fn check_core_places_code_keys(
 	return keys
 }
 
+/// What code by this name can be, added to `stored`: a function of this
+/// program, what a name of this function was given, or its parameter's place.
+/// `false`: a name of this function nothing is known of.
+fn check_core_places_named_into(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	written: String,
+	mut stored: CheckStoredCode,
+) -> bool sync {
+	if state.lookup(written) == null {
+		stored.free.insert(written.clone())
+		return true
+	}
+	let current: String = state.current?.clone() ?? ""
+	let key = f"{current}::{written}"
+	if state.stored_code.contains_key(key) {
+		let entry: CheckStoredCode = state.stored_code[key]?.clone() ?? CheckStoredCode::empty()
+		stored.meet(entry)
+		return true
+	}
+	if check_core_call_a_param_of(world, current, written) {
+		// **A parameter of code handed on is that parameter's place**
+		// (ADR-351 D4): `@F::p`, so `g(f)` chains `g`'s `from(q)` to `F`'s
+		// `from(f)`.
+		stored.free.insert(f"@{key}")
+		return true
+	}
+	return false
+}
+
 /// **Where code values meet, their sets meet** (ADR-351 D1, D4): what an
 /// expression that gives a function value can give, added to `stored` - a
 /// lambda's calls, a named function, the place a name was given, each element
@@ -836,7 +866,13 @@ fn check_core_places_code_into[H: CheckHost](
 ) sync {
 	match v {
 		Expr::Closure { body, .. } => {
-			stored.free.extend(host.free_calls(body))
+			// **A call of code this function was given is that name's place**
+			// (ADR-351 D4, #6333), as the name handed on by itself is.
+			for called in host.free_calls(body) {
+				if !check_core_places_named_into(state, world, called, stored) {
+					stored.unresolved = true
+				}
+			}
 			// **And what its body throws itself** (Part I 7.1, #1627): a
 			// `throw` fails the code as a failing call does.
 			let thrown = thrown_by(
@@ -851,6 +887,8 @@ fn check_core_places_code_into[H: CheckHost](
 						errors: [],
 						fatal: [],
 						result: state.facts.thrown_types[id_of(expr) as i64]?.clone(),
+						ordinary: false,
+						handed: false,
 					}
 				},
 			)
@@ -860,23 +898,8 @@ fn check_core_places_code_into[H: CheckHost](
 		// function that was given code passes on what it was given.
 		Expr::Variable(named, _) => {
 			let written: String = f"{world.words.resolve(named)}"
-			if state.lookup(written) == null {
-				stored.free.insert(written)
-			} else {
-				let current: String = state.current?.clone() ?? ""
-				let key = f"{current}::{written}"
-				if state.stored_code.contains_key(key) {
-					let entry: CheckStoredCode = state.stored_code[key]?.clone()
-						?? CheckStoredCode::empty()
-					stored.meet(entry)
-				} else if check_core_call_a_param_of(world, current, written) {
-					// **A parameter of code handed on is that parameter's
-					// place** (ADR-351 D4): `@F::p`, so `g(f)` chains `g`'s
-					// `from(q)` to `F`'s `from(f)`.
-					stored.free.insert(f"@{key}")
-				} else {
-					stored.unresolved = true
-				}
+			if !check_core_places_named_into(state, world, written, stored) {
+				stored.unresolved = true
 			}
 		},
 		Expr::ListLit { items, .. } => {

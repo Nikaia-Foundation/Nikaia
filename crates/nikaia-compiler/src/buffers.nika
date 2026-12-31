@@ -9136,6 +9136,10 @@ fn a_method_lends_itself(
 		true => walk.target?.clone(),
 		false => receiver_type_name(receiver, ask, walk) ?? judged_type(receiver, ask, walk),
 	}
+	let of_traits = trait_methods_alone(receiver, method, judged, ask, walk)
+	if of_traits.len() > 0 {
+		return of_traits.iter().all(fn(key) { declared_from_the_receiver(ask.own.functions[key]) })
+	}
 	let mut any = false
 	for key in methods_judged(ask.own_methods, method, judged, ask) {
 		if !a_view_of_the_receiver(ask.own.functions[key], ask) {
@@ -9150,6 +9154,60 @@ fn a_method_lends_itself(
 		any = true
 	}
 	return any
+}
+
+// The trait methods of this package a call can mean where the receiver's type
+// has no method by that name of its own: a type parameter's, whose methods are
+// its bounds' (#5900). `self.input.all()` on an `input: I` is no `Seq::all` of
+// the library. Empty where the type is not known, or has the method itself.
+fn trait_methods_alone(
+	receiver: ref Expr,
+	method: String,
+	judged: String?,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> Vec[String] {
+	match judged {
+		null => if !a_type_parameters_field(receiver, ask, walk) {
+			return []
+		},
+		typed => if methods_of(ask.own_methods, method, typed).len() > 0
+			|| methods_of(ask.library_methods, method, typed).len() > 0 {
+			return []
+		},
+	}
+	let mut found: Vec[String] = []
+	for key in method_keys(ask.own_methods, method) {
+		let owner = key.strip_suffix(f"::{method}") ?? continue
+		if ask.own.traits.contains_key(owner) {
+			found.push(key)
+		}
+	}
+	return found
+}
+
+// Whether the receiver is a field whose declared type is a parameter of its
+// struct: `self.input` for `struct Whole[I] { input: I }`.
+fn a_type_parameters_field(
+	receiver: ref Expr,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> bool {
+	let (base, named) = match receiver {
+		Expr::Field { base, name, .. } => (base, ask.names.resolve(name)),
+		else => return false,
+	}
+	let owner = match on_self_itself(base, ask) {
+		true => walk.target?.clone(),
+		false => receiver_written_type(base, ask, walk),
+	} ?? return false
+	let held = ask.own.types[owner] ?? return false
+	return held.fields.iter().any(fn(field) {
+		field.name == named && match field.ty {
+			Ty::Var { .. } => true,
+			else => false,
+		}
+	})
 }
 
 // Whether the receiver is `self` itself, whose type is the `impl`'s.
@@ -9167,6 +9225,16 @@ fn a_view_of_the_receiver(found: ref FnContract?, ask: ref BufferAsk) -> bool {
 	return contract.borrows.len() == 1
 		&& contract.borrows.contains("self")
 		&& buffers_hands_back_a_view(found, ask)
+}
+
+// Whether a trait's method says its result is from the receiver alone. It has no
+// body, so the written `from self` is all that makes its result a view: its
+// ledger type is the plain one (ADR-views-v5 D10).
+fn declared_from_the_receiver(found: ref FnContract?) -> bool {
+	let contract = found ?? return false
+	return contract.borrows.len() == 1
+		&& contract.borrows.contains("self")
+		&& !takes_a_keep(contract)
 }
 
 /// **A call that hands back a view and takes a keep** (ADR-tether-v1 D10): the

@@ -479,6 +479,13 @@ fn check_core_args_lambda[H: CheckHost](
 					// contract, which may hand what it changes (#684, #3335).
 					let outer_std = state.flow.at_a_std_lambda
 					state.flow.at_a_std_lambda = !declared_here && callee != null
+					// **What it calls is its place's to say** (ADR-351 D4,
+					// #6333): the function around it is told as past a
+					// `catch`, so only a fatal error of it counts there.
+					let swallowed: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
+					if swallowed == null && state.facts.handed_lambdas.contains(id) {
+						state.flow.swallowed = collections::BTreeSet()
+					}
 					let (came_to, paused) = check_core_lambda(
 						state,
 						world,
@@ -497,6 +504,7 @@ fn check_core_args_lambda[H: CheckHost](
 						span,
 					)
 					state.flow.at_a_std_lambda = outer_std
+					state.flow.swallowed = swallowed
 					if runs {
 						check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from)
 					} else {

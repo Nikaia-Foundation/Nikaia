@@ -654,6 +654,7 @@ table guards_inside_boxes old
 table guards_reading_boxes old
 table handed_as old
 table handed_code 21
+table handed_lambdas 21
 table handed_joins old
 table handed_sets 21
 table hasher_adds old

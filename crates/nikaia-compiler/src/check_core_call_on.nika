@@ -3459,6 +3459,7 @@ fn check_core_call_on_described[H: CheckHost](
 	let feeds = world.own.functions.contains_key(key) && check_core_call_takes_code(callee)
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
+		check_core_call_hands_lambdas(state, callee, args)
 	}
 	state.call_keepers = world.keepers.get(key)?.clone() ?? collections::BTreeMap()
 	let outer_extended: (i64, Ty)? = state.flow.extended_by?.clone()
