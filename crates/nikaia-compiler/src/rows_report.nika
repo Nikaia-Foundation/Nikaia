@@ -1,0 +1,83 @@
+// crates/nikaia-compiler/src/rows_report.nika
+//
+// **What the compiler says when the rows of a function cannot be written in
+// Rust** (`NK2741`, ADR-body-steps-v1 D4, D9). The table has an entry for
+// every row the passes may leave, so a row without one is a defect of the
+// compiler and never of the program: the finding names the row and asks for a
+// report, and no Rust is written for the function.
+
+/// The function whose body is the block `root`, as `rows_emitted` writes it,
+/// or `null` and a finding at the source of the row that could not be written.
+pub fn rows_emitted_or_said(
+	body: ref RowsBody,
+	root: i64,
+	function: ref RowsFunction,
+	mut findings: Vec[CheckFinding],
+) -> EmitOut? throws {
+	return rows_emitted(body, root, function) catch {
+		let at = match error {
+			RowsUnwritten::NoForm { row, .. } => row,
+			RowsUnwritten::NoHole { row, .. } => row,
+			RowsUnwritten::PerhapsEnds { row, .. } => row,
+			RowsUnwritten::PartsEnd { row, .. } => row,
+			else => root,
+		}
+		findings.push(rows_unwritten_finding(error.message(), function.name, body.rows.row(at).at))
+		null
+	}
+}
+
+/// The finding that says `why` the body of `function` could not be written.
+fn rows_unwritten_finding(why: String, function: String, span: ref Span) -> CheckFinding {
+	return check_refusal(
+		"NK2741",
+		span,
+		f"The compiler has no Rust for a step of `{function}`.",
+		[f"This is a bug in the compiler, not in your program: in the function's table, {why}."],
+		"Please report it with your `.nika` file and this message.",
+	)
+}
+
+test "rows report: a row without a form names itself and asks for a report" {
+	let mut case = emit_case("
+		make/text t=hi own=yes
+		call fn=say p=1 fails=open
+		block p=1
+		--
+	")
+	let mut rows = Rows()
+	for n in 0..<case.body.rows.len() {
+		let mut row = case.body.rows.row(n)
+		let at = n as u32
+		row.at = Span { start: at * 10, end: at * 10 + 5 }
+		rows.append(row)
+	}
+	rows.settle()
+	case.body.rows = rows
+	let function = RowsFunction { name: "greet", params: [], result: "", fails_with: "", unit: 0 }
+	let mut findings: Vec[CheckFinding] = []
+	let out = rows_emitted_or_said(case.body, case.root, function, findings)
+	assert(out == null)
+	assert(findings.len() == 1)
+	assert(findings[0].code == "NK2741")
+	assert(findings[0].severity == CheckSeverity::Error)
+	assert(findings[0].span.start == 10)
+	assert(findings[0].message == "The compiler has no Rust for a step of `greet`.")
+	assert(findings[0].notes == ["This is a bug in the compiler, not in your program: in the function's table, row 1, `call`, has no form in Rust for its cells: callee: say, pauses: no."])
+	assert((findings[0].help ?? "") == "Please report it with your `.nika` file and this message.")
+}
+
+test "rows report: a body that has its Rust is written, and nothing is said" {
+	let case = emit_case("
+		make/number t=1
+		leave/return p=1
+		block p=1
+		--
+	")
+	let function = RowsFunction { name: "one", params: [], result: "i64", fails_with: "", unit: 0 }
+	let mut findings: Vec[CheckFinding] = []
+	let out = rows_emitted_or_said(case.body, case.root, function, findings)
+	assert(findings.is_empty())
+	let told = (out?.buf ?? "").split_whitespace().join(" ")
+	assert(told == "fn one() -> i64 { { return 1_i64; } }")
+}
