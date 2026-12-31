@@ -1,0 +1,1060 @@
+// crates/nikaia-compiler/src/rows_names.nika
+//
+// **What every name of a body means** (ADR-body-steps-v1 D2, D5): the first pass
+// over the rows. It reads the rows and what is declared around the body, no
+// other column, and fills two: *name*, the place or the declaration, and *read
+// as*, where only the name says what is written: `Shape::Empty` in a pattern is a
+// variant, `make[i64](3)` the call of a function.
+//
+// A row's parts run before it, so the pass walks them in that order, and a
+// `let x = x + 1` reads the `x` before it by itself.
+
+use std::collections
+
+/// What is declared outside of a body.
+pub enum NamedKind {
+	Function,
+	Type,
+	Variant,
+	Constant,
+	Module,
+}
+
+/// One declaration, as a name of the module reaches it.
+pub struct NamedThing {
+	/// Its full path.
+	pub path: String,
+	pub kind: NamedKind,
+}
+
+/// One place of a body: the name it has, if the program gives it one, and the
+/// row that sets it first, none for a parameter.
+pub struct NamedPlace {
+	pub text: i64?,
+	pub row: i64?,
+}
+
+/// What is wrong with a name of the program.
+pub enum NameFault {
+	/// No place and no declaration has it.
+	NotDeclared { name: String },
+	/// Two parts side by side of one pattern, of one `let` or of the parameters
+	/// of one lambda have it.
+	Twice { name: String },
+	/// Not every alternative of an `|` has them.
+	NotInEvery { names: Vec[String] },
+}
+
+pub struct NameRefused {
+	pub row: i64,
+	pub fault: NameFault,
+}
+
+/// What the pass gives beside its two columns.
+pub struct NamedBody {
+	/// The places, by their numbers. The parameters come first.
+	pub places: Vec[NamedPlace],
+	pub refused: Vec[NameRefused],
+}
+
+/// What the entries of a construct say of its rows of one kind and form.
+struct NamesRow {
+	kind: RowKind,
+	form: RowForm,
+	/// Its cell *name* has to be filled.
+	opens: bool,
+	/// It has such a cell.
+	has: bool,
+	/// Its name may say that something else is meant.
+	turns: bool,
+}
+
+/// **The table of constructs as this pass reads it**, made once.
+pub struct NamesTable {
+	rows: Vec[Vec[NamesRow]],
+	sections: Vec[String],
+	/// The rows it writes itself: whether a value is this variant, the call of a
+	/// name and a type in brackets.
+	asks: ConstructWrites,
+	call: ConstructWrites,
+	type_of: ConstructWrites,
+}
+
+pub fn names_table() -> NamesTable sync {
+	let mut table = NamesTable {
+		rows: [],
+		sections: [],
+		asks: names_written("MatchPattern::Path", 2),
+		call: names_written("Expr::Call", 0),
+		type_of: names_written("Expr::TypeArgument", 0),
+	}
+	for entry in constructs_of_a_body() {
+		let mut found: Vec[NamesRow] = []
+		let mut section = String()
+		match entry.says {
+			ConstructSays::Later { rows, section: at, .. } => {
+				section = at.clone()
+				names_rows(found, rows)
+			}
+			ConstructSays::Rows { rows, section: at } => {
+				section = at.clone()
+				names_rows(found, rows)
+			}
+			ConstructSays::Step(_) => {}
+			ConstructSays::Held { .. } => {}
+		}
+		table.rows.push(found)
+		table.sections.push(section)
+	}
+	return table
+}
+
+fn names_written(construct: String, which: i64) -> ConstructWrites sync {
+	let entries = constructs_of_a_body()
+	let number = constructs_number(entries, construct)
+		?? panic(f"the construct `{construct}` has no entry")
+	let entry = entries.get(number) ?? panic(f"the construct `{construct}` has no entry")
+	let plan = construct_plan_of(number, entry, which)
+		?? panic(f"the construct `{construct}` has no row {which}")
+	return plan.writes
+}
+
+fn names_rows(mut found: ref Vec[NamesRow], rows: ref Vec[ConstructRow]) sync {
+	for row in rows {
+		let opens = row.open.contains(RowCell::Name)
+		found.push(NamesRow {
+			kind: row.kind,
+			form: row.form,
+			opens: opens,
+			has: opens || row.may.contains(RowCell::Name),
+			turns: row.may.contains(RowCell::ReadAs),
+		})
+	}
+}
+
+impl NamesTable {
+	/// What the construct of `row` says of all its rows of that kind and form.
+	fn of(self, row: ref Row) -> NamesRow sync {
+		let mut said = NamesRow {
+			kind: row.kind.clone(),
+			form: row.form.clone(),
+			opens: false,
+			has: false,
+			turns: false,
+		}
+		let rows = self.rows.get(row.construct as i64) ?? return said
+		for entry in rows {
+			if entry.kind != row.kind || entry.form != row.form { continue }
+			said.opens = said.opens || entry.opens
+			said.has = said.has || entry.has
+			said.turns = said.turns || entry.turns
+		}
+		return said
+	}
+}
+
+/// A block or a branch whose value is a place, which its first `set/gives`
+/// makes.
+struct NamesHolder {
+	row: i64,
+	rule: i64,
+}
+
+/// What a place was taken from.
+enum NamesWhole {
+	/// The value of this place.
+	Place(i64),
+	/// The arguments of the lambda whose block is this row.
+	Lambda(i64),
+}
+
+/// What the pass keeps while it walks.
+struct NamesWalk {
+	places: Vec[NamedPlace],
+	refused: Vec[NameRefused],
+	/// The names that are seen here, the innermost last, each with its place.
+	names: Vec[(i64, i64)],
+	/// The places without a name: a `use` without a text means the last.
+	unnamed: Vec[i64],
+	/// The names that the alternatives before this one have set.
+	known: Vec[(i64, i64)],
+	/// Where the names of the pattern begin that is walked, if one is.
+	pattern: i64?,
+	/// The names a value taken apart, or a lambda's parameters, have by now.
+	apart: collections::HashSet[(NamesWhole, i64)],
+	/// For each place what it was taken from, itself if from nothing.
+	whole: Vec[NamesWhole],
+	/// The places that hold a caught error.
+	caught: Vec[i64],
+	holders: Vec[NamesHolder],
+	/// The places of the holders, by the holder's number.
+	held: collections::HashMap[i64, i64],
+	/// The block that is walked.
+	inside: i64,
+	/// Every row that has to have its cell *name*.
+	wanted: Vec[i64],
+}
+
+/// **Fills *name* and *read as* of the body whose last row is `root`**, with
+/// `given` its parameters and `declared` what a name of its module reaches.
+/// Rows it writes for *read as* stand behind the body.
+pub fn rows_name(
+	table: ref NamesTable,
+	declared: ref collections::HashMap[String, NamedThing],
+	given: ref Vec[String],
+	mut body: ref RowsBody,
+	root: i64,
+) -> NamedBody throws {
+	let mut walk = NamesWalk {
+		places: [],
+		refused: [],
+		names: [],
+		unnamed: [],
+		known: [],
+		pattern: null,
+		apart: collections::HashSet(),
+		whole: [],
+		caught: [],
+		holders: [],
+		held: collections::HashMap(),
+		inside: root,
+		wanted: [],
+	}
+	for name in given {
+		let text = body.texts.number(name)
+		let place = walk.fresh(text, null, null)
+		walk.names.push((text, place))
+	}
+	walk.block(table, declared, body, root, walk.holder(root, 0))
+	for n in walk.wanted {
+		if body.cells.name.at(n) != null { continue }
+		if walk.refused.iter().any(fn(r) { r.row == n }) { continue }
+		throw RowsFault::StillOpen { cell: RowCell::Name, row: n, pass: RowPass::Names }
+	}
+	return NamedBody { places: walk.places, refused: walk.refused }
+}
+
+impl NamesWalk {
+	/// A new place, taken from the value `whole` or a value of its own.
+	fn fresh(mut self, text: i64?, row: i64?, whole: NamesWhole?) -> i64 sync {
+		let place = self.places.len()
+		self.places.push(NamedPlace { text: text, row: row })
+		self.whole.push(whole ?? NamesWhole::Place(place))
+		return place
+	}
+
+	fn holder(mut self, row: i64, rule: i64) -> i64 sync {
+		let number = self.holders.len()
+		self.holders.push(NamesHolder { row: row, rule: rule })
+		return number
+	}
+
+	/// The place the name `text` means here.
+	fn place_of(self, text: i64) -> i64? sync {
+		for (name, place) in self.names.iter().rev() {
+			if name == text { return place }
+		}
+		return null
+	}
+
+	/// Walks row `n` with all it is made from. `holder` is what a `set/gives`
+	/// that stands here gives its value to.
+	fn row(
+		mut self,
+		table: ref NamesTable,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+		holder: i64?,
+	) throws {
+		let row: Row = body.rows.row(n)
+		let says = table.of(row)
+		let rule = body.texts.number(table.sections.get(row.construct as i64) ?? "")
+		if says.turns {
+			let meant = self.meant(table, declared, body, n)
+			if meant != null {
+				body.cells.read_as.fill(n, meant, rule)
+				self.row(table, declared, body, meant, holder)
+				return
+			}
+		}
+		match row.kind {
+			RowKind::Block if row.form == RowForm::Tests => {
+				self.tests(table, declared, body, n)
+				return
+			}
+			RowKind::Block => {
+				let mine: i64? = if says.has { self.holder(n, rule) } else { null }
+				self.block(table, declared, body, n, mine)
+				if says.opens { self.held(body, mine, n) }
+				return
+			}
+			RowKind::Branch if row.form == RowForm::Either => {
+				self.either(table, declared, body, n)
+				return
+			}
+			RowKind::Branch => {
+				let mine: i64? = if says.has { self.holder(n, rule) } else { holder }
+				self.branch(table, declared, body, n, mine)
+				if says.opens { self.held(body, mine, n) }
+				return
+			}
+			else => {}
+		}
+		for part in body.rows.parts(n) {
+			self.row(table, declared, body, part, null)
+		}
+		match row.kind {
+			RowKind::Use if row.form == RowForm::Plain => self.used(declared, body, n, rule)
+			RowKind::Call if says.has && row.text != null => self.used(declared, body, n, rule)
+			RowKind::Set => match row.form {
+				RowForm::New => self.set(body, n, rule)
+				RowForm::Changing => self.set(body, n, rule)
+				RowForm::Fixed => self.set(body, n, rule)
+				RowForm::Pattern => self.set(body, n, rule)
+				RowForm::Gives => {
+					self.wanted.push(n)
+					let place = self.held(body, holder, n)
+					body.cells.name.fill(n, RowMeans::Place(place), rule)
+				}
+				else => {}
+			}
+			else => {}
+		}
+	}
+
+	/// The place of `holder`, made where row `n` is the first to ask.
+	fn held(mut self, mut body: ref RowsBody, holder: i64?, n: i64) -> i64 throws {
+		let number = holder ?? return self.fresh(null, n, null)
+		let here = self.holders.get(number) ?? throw RowsFault::NoSuchRow { row: number }
+		let row = here.row
+		let rule = here.rule
+		let has: i64? = self.held.get(number)
+		if has != null { return has }
+		let place = self.fresh(null, n, null)
+		self.held.insert(number, place)
+		body.cells.name.fill(row, RowMeans::Place(place), rule)
+		return place
+	}
+
+	/// The rows of block `n`, whose names end with it.
+	fn block(
+		mut self,
+		table: ref NamesTable,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+		holder: i64?,
+	) throws {
+		let names = self.names.len()
+		let unnamed = self.unnamed.len()
+		let around = self.inside
+		let pattern: i64? = self.pattern?.clone()
+		self.inside = n
+		self.pattern = null
+		for part in body.rows.parts(n) {
+			self.row(table, declared, body, part, holder)
+		}
+		self.pattern = pattern
+		self.inside = around
+		self.names.truncate(names)
+		self.unnamed.truncate(unnamed)
+	}
+
+	/// A pattern, with its guard. Its names stay for the block behind it. A
+	/// place without a name is for the next row only: the pattern of that part.
+	fn tests(
+		mut self,
+		table: ref NamesTable,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+	) throws {
+		let around: i64? = self.pattern?.clone()
+		self.pattern = around ?? self.names.len()
+		let mut held: i64? = null
+		for part in body.rows.parts(n) {
+			let before = self.unnamed.len()
+			self.row(table, declared, body, part, null)
+			if held != null { self.unnamed.truncate(held) }
+			held = if self.unnamed.len() > before { before } else { null }
+		}
+		if held != null { self.unnamed.truncate(held) }
+		self.pattern = around
+	}
+
+	/// **The alternatives of a pattern**: a name one of them sets is the same
+	/// place in each, and each sets all of them (`NK1155`).
+	fn either(
+		mut self,
+		table: ref NamesTable,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+	) throws {
+		let base = self.names.len()
+		let mark = self.known.len()
+		let mut first: collections::BTreeSet[i64]? = null
+		let mut uneven: Vec[String] = []
+		for part in body.rows.parts(n) {
+			self.row(table, declared, body, part, null)
+			let here: Vec[(i64, i64)] = self.names.iter().skip(base).map(fn(k) {
+				(k.0, k.1)
+			}).collect()
+			self.names.truncate(base)
+			let mut names: collections::BTreeSet[i64] = collections::BTreeSet()
+			for (text, place) in here {
+				names.insert(text)
+				if !self.known.iter().skip(mark).any(fn(k) { k.0 == text }) {
+					self.known.push((text, place))
+				}
+			}
+			match first {
+				null => first = names
+				had => {
+					if uneven.is_empty() {
+						for text in had {
+							if !names.contains(text) { uneven.push(body.texts.text(text).clone()) }
+						}
+						for text in names {
+							if !had.contains(text) { uneven.push(body.texts.text(text).clone()) }
+						}
+					}
+				}
+			}
+		}
+		if !uneven.is_empty() {
+			uneven.sort()
+			self.refused.push(NameRefused {
+				row: n,
+				fault: NameFault::NotInEvery { names: uneven },
+			})
+		}
+		let all: Vec[(i64, i64)] = self.known.iter().skip(mark).map(fn(k) { (k.0, k.1) }).collect()
+		self.names.extend(all)
+		self.known.truncate(mark)
+	}
+
+	/// A condition and its block see the same names; a last block alone is the
+	/// `else`. The blocks give their value to what the branch gives it to.
+	fn branch(
+		mut self,
+		table: ref NamesTable,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+		holder: i64?,
+	) throws {
+		let form = body.rows.row(n).form
+		let parts = body.rows.parts(n)
+		let last = parts.last() ?? return
+		let names = self.names.len()
+		let mut asked = false
+		for part in parts {
+			let is_block = body.rows.row(part).kind == RowKind::Block
+			let arm = match form {
+				RowForm::Failure => true
+				RowForm::Ready => is_block
+				else => asked || part == last
+			}
+			asked = !asked
+			if !arm || !is_block {
+				self.row(table, declared, body, part, null)
+				continue
+			}
+			self.block(table, declared, body, part, holder)
+			self.names.truncate(names)
+		}
+		self.names.truncate(names)
+	}
+
+	/// A name that is used: a place around it, or what is declared.
+	fn used(
+		mut self,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+		rule: i64,
+	) throws {
+		self.wanted.push(n)
+		let written: i64? = names_text_of(body.rows.row(n))
+		if written == null {
+			let place = self.unnamed.last() ?? return
+			body.cells.name.fill(n, RowMeans::Place(place), rule)
+			return
+		}
+		match self.place_of(written) {
+			null => {}
+			place => {
+				body.cells.name.fill(n, RowMeans::Place(place), rule)
+				return
+			}
+		}
+		let name = body.texts.text(written).clone()
+		match declared.get(name) {
+			null => self.refused.push(NameRefused {
+				row: n,
+				fault: NameFault::NotDeclared { name: name },
+			})
+			thing => {
+				let path = body.texts.number(thing.path)
+				body.cells.name.fill(n, RowMeans::Declared(path), rule)
+			}
+		}
+	}
+
+	/// A name gets a value, or a value the program gives no name a place.
+	fn set(mut self, mut body: ref RowsBody, n: i64, rule: i64) throws {
+		self.wanted.push(n)
+		let row: Row = body.rows.row(n)
+		let is_pattern = row.form == RowForm::Pattern
+		let value = body.rows.parts(n).pop() ?? throw RowsFault::NoSuchRow { row: n }
+		let whole: NamesWhole? = if is_pattern { null } else { self.taken_from(body, row, value) }
+		let text: i64? = names_text_of(row)
+		if text == null {
+			let place = self.fresh(null, n, whole)
+			self.unnamed.push(place)
+			if self.is_caught(body, value) { self.caught.push(place) }
+			body.cells.name.fill(n, RowMeans::Place(place), rule)
+			return
+		}
+		let begins = self.pattern ?? self.names.len()
+		let twice = if is_pattern {
+			self.names.iter().skip(begins).any(fn(k) { k.0 == text })
+		} else if whole != null {
+			!self.apart.insert((whole, text))
+		} else {
+			false
+		}
+		if twice {
+			self.refused.push(NameRefused {
+				row: n,
+				fault: NameFault::Twice { name: body.texts.text(text).clone() },
+			})
+		}
+		let mut had: i64? = null
+		if is_pattern {
+			for (name, place) in self.known { if name == text { had = place } }
+		}
+		let place = had ?? self.fresh(text, n, whole)
+		if self.is_caught(body, value) { self.caught.push(place) }
+		self.names.push((text, place))
+		body.cells.name.fill(n, RowMeans::Place(place), rule)
+	}
+
+	/// What the value in row `value` is a part of, where `row` takes it apart
+	/// itself, as `let (a, b) = pair()` does, or is an argument of a lambda: the
+	/// place without a name, or the lambda's block.
+	fn taken_from(self, body: ref RowsBody, row: ref Row, value: i64) -> NamesWhole? throws {
+		let mut n = value
+		while true {
+			let here = body.rows.row(n)
+			if here.kind == RowKind::Make && here.form == RowForm::Given {
+				return NamesWhole::Lambda(self.inside)
+			}
+			if here.kind != RowKind::Use || here.construct != row.construct { return null }
+			if here.form == RowForm::Plain {
+				if here.text != null { return null }
+				return match body.cells.name.at(n) {
+					null => null
+					(RowMeans::Place(place), _) => self.whole.get(place)
+					else => null
+				}
+			}
+			n = body.rows.parts(n).first() ?? return null
+		}
+		return null
+	}
+
+	/// Whether row `n` is a caught error, or the use of a place that holds one.
+	fn is_caught(self, body: ref RowsBody, n: i64) -> bool throws {
+		let row: Row = body.rows.row(n)
+		if row.kind == RowKind::Make { return row.form == RowForm::Caught }
+		if row.kind != RowKind::Use || row.form != RowForm::Plain { return false }
+		return match body.cells.name.at(n) {
+			null => false
+			(RowMeans::Place(place), _) => self.caught.contains(place)
+			else => false
+		}
+	}
+
+	/// **What row `n` is by the name it writes**, where that is not what its own
+	/// kind says: a block of rows behind the body, or `null`.
+	fn meant(
+		mut self,
+		table: ref NamesTable,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+	) -> i64? throws {
+		let row: Row = body.rows.row(n)
+		if row.kind == RowKind::Set && row.form == RowForm::Pattern {
+			return self.asked(table, declared, body, n)
+		}
+		if row.kind == RowKind::Call && row.text == null {
+			return self.called(table, declared, body, n)
+		}
+		return null
+	}
+
+	/// **A name in a pattern binds, a path names a variant or a constant**
+	/// (Part I 3.4). Over a caught error the bare name of a type asks for it.
+	fn asked(
+		mut self,
+		table: ref NamesTable,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+	) -> i64? throws {
+		let row: Row = body.rows.row(n)
+		let written: i64 = names_text_of(row) ?? return null
+		let name = body.texts.text(written).clone()
+		let part = body.rows.parts(n).first() ?? return null
+		if !name.contains("::") {
+			let thing = declared.get(name) ?? return null
+			if thing.kind != NamedKind::Type { return null }
+			let over = body.rows.row(part)
+			if over.kind != RowKind::Use || over.text != null { return null }
+			if over.form != RowForm::Plain { return null }
+			let place = self.unnamed.last() ?? return null
+			if !self.caught.contains(place) { return null }
+		}
+		body.rows.copy(part)
+		body.rows.write(table.asks, 1, row.text, row.at)
+		return body.rows.settle()
+	}
+
+	/// **`make[i64](3)` is the call of `make`** where that is declared and no
+	/// place: the brackets hold the types it fills in.
+	fn called(
+		mut self,
+		table: ref NamesTable,
+		declared: ref collections::HashMap[String, NamedThing],
+		mut body: ref RowsBody,
+		n: i64,
+	) -> i64? throws {
+		let row: Row = body.rows.row(n)
+		let parts = body.rows.parts(n)
+		let index = parts.first() ?? return null
+		let callee = body.rows.row(index)
+		if callee.kind != RowKind::Use || callee.form != RowForm::Index { return null }
+		let inner = body.rows.parts(index)
+		let base = inner.first() ?? return null
+		let types = inner.last() ?? return null
+		let named: Row = body.rows.row(base)
+		if named.kind != RowKind::Use || named.form != RowForm::Plain { return null }
+		let written: i64 = names_text_of(named) ?? return null
+		if self.place_of(written) != null { return null }
+		let thing = declared.get(body.texts.text(written)) ?? return null
+		match thing.kind {
+			NamedKind::Constant => return null
+			NamedKind::Module => return null
+			else => {}
+		}
+		if !names_reads_as_type(body, types) { return null }
+		// The rows the call is made from, the types first.
+		let mut made: Vec[i64] = []
+		if names_reads_as_tuple(body, types) {
+			for part in body.rows.parts(types) {
+				names_type(table, body, part)
+				made.push(part)
+			}
+		} else {
+			names_type(table, body, types)
+			made.push(types)
+		}
+		for argument in parts.iter().skip(1) {
+			made.push(body.rows.copy(argument))
+		}
+		body.rows.write(table.call, made.len() as u32, named.text, row.at)
+		return body.rows.settle()
+	}
+}
+
+/// The number of the text of `row`.
+fn names_text_of(row: ref Row) -> i64? sync {
+	let text = row.text ?? return null
+	return text as i64
+}
+
+/// Whether row `n` is a tuple written out, which has `()` for its text.
+fn names_reads_as_tuple(body: ref RowsBody, n: i64) -> bool throws {
+	let row: Row = body.rows.row(n)
+	if row.kind != RowKind::Make || row.form != RowForm::Plain { return false }
+	let text: i64 = names_text_of(row) ?? return false
+	return body.texts.text(text) == "()"
+}
+
+/// Whether what row `n` writes can be read as a type: a name, a name with types
+/// in brackets, or a tuple of types.
+fn names_reads_as_type(body: ref RowsBody, n: i64) -> bool throws {
+	let row: Row = body.rows.row(n)
+	if row.kind == RowKind::Use {
+		if row.form == RowForm::Type { return true }
+		if row.form == RowForm::Plain { return row.text != null }
+		if row.form != RowForm::Index { return false }
+		let base = body.rows.parts(n).first() ?? return false
+		if body.rows.row(base).form != RowForm::Plain { return false }
+	} else if !names_reads_as_tuple(body, n) {
+		return false
+	}
+	for part in body.rows.parts(n) {
+		if !names_reads_as_type(body, part) { return false }
+	}
+	return true
+}
+
+/// Writes what row `n` writes as a type.
+fn names_type(table: ref NamesTable, mut body: ref RowsBody, n: i64) throws {
+	let row: Row = body.rows.row(n)
+	if row.form == RowForm::Type {
+		body.rows.copy(n)
+		return
+	}
+	let parts = body.rows.parts(n)
+	if row.form == RowForm::Index {
+		let base = parts.first() ?? throw RowsFault::NoSuchRow { row: n }
+		let types = parts.last() ?? throw RowsFault::NoSuchRow { row: n }
+		names_type(table, body, types)
+		let text = body.rows.row(base).text
+		body.rows.write(table.type_of, 1, text, row.at)
+		return
+	}
+	for part in parts { names_type(table, body, part) }
+	body.rows.write(table.type_of, row.parts, row.text, row.at)
+}
+
+impl NameFault {
+	/// What the program is told.
+	pub fn message(self) -> String {
+		return match self {
+			NameFault::NotDeclared { name } => f"`{name}` isn't declared anywhere."
+			NameFault::Twice { name } => f"The name `{name}` is bound twice here."
+			NameFault::NotInEvery { names } => {
+				let all = names.join("`, `")
+				f"The alternatives of this pattern don't all bind the same names: `{all}`."
+			}
+		}
+	}
+}
+
+/// **The pass on a body that is written out with its names** (`rows_written`):
+/// the names are taken away and found again. Gives the difference, the rows that
+/// stand for others and what is refused. A place may have another number than
+/// written, and one written number may stand for several places.
+fn names_tried(text: String, others: Vec[(String, NamedKind)]) -> String throws {
+	let written = rows_written(text)
+	let mut body = rows_written(text)
+	body.cells = RowsCells()
+	body.cells.turn(rows_passes().first() ?? throw RowsFault::NoSuchRow { row: 0 })
+	let mut declared: collections::HashMap[String, NamedThing] = collections::HashMap()
+	for n in 0..<written.rows.len() {
+		match written.cells.name.at(n) {
+			null => {}
+			(RowMeans::Declared(path), _) => {
+				let path = written.texts.text(path).clone()
+				declared.insert(path.clone(), NamedThing { path: path, kind: NamedKind::Function })
+			}
+			else => {}
+		}
+	}
+	for (name, kind) in others {
+		declared.insert(name.clone(), NamedThing { path: name.clone(), kind: kind })
+	}
+	let root = body.rows.settled() - 1
+	let named = rows_name(names_table(), declared, [], body, root)
+	let mut told: Vec[String] = []
+	let mut same: collections::HashMap[i64, i64] = collections::HashMap()
+	for n in 0..=root {
+		match body.cells.name.at(n) {
+			null => {}
+			(RowMeans::Place(place), _) => match written.cells.name.at(n) {
+				null => told.push(f"row {n} has no name")
+				(RowMeans::Place(was), _) => {
+					let had = same.get(place) ?? was
+					same.insert(place, had)
+					if had != was {
+						told.push(f"row {n} is `{body.texts.text(had)}` and not `{body.texts.text(was)}`")
+					}
+				}
+				else => told.push(f"row {n} is a place")
+			}
+			(RowMeans::Declared(path), _) => {
+				let path = body.texts.text(path).clone()
+				match written.cells.name.at(n) {
+					null => told.push(f"row {n} has no name")
+					(RowMeans::Declared(was), _) => {
+						let was = written.texts.text(was).clone()
+						if was != path { told.push(f"row {n} is `{path}` and not `{was}`") }
+					}
+					else => told.push(f"row {n} is declared")
+				}
+			}
+		}
+	}
+	for n in 0..<body.rows.settled() {
+		let (stands, _) = body.cells.read_as.at(n) ?? continue
+		let mut rows: Vec[String] = []
+		for at in body.rows.first(stands)..=stands {
+			let row = body.rows.row(at)
+			let mut said = f"{row.kind.word()}/{row.form.word()}"
+			match names_text_of(row) {
+				null => {}
+				text => said.push_str(f" {body.texts.text(text)}")
+			}
+			if row.parts > 0 { said.push_str(f" of {row.parts}") }
+			rows.push(said)
+		}
+		told.push(f"row {n} is {rows.join(", ")}")
+	}
+	for refused in named.refused {
+		told.push(f"row {refused.row}: {refused.fault.message()}")
+	}
+	return told.join("\n")
+}
+
+test "a name means the place around it that was set last" {
+	// `let x = 1; { let x = x; x }; x`
+	let got = names_tried("
+		Expr::LitInt t=1
+		Stmt::Let t=x x=a p=1
+		Expr::Variable t=x x=a
+		Stmt::Let t=x x=b p=1
+		Expr::Variable t=x x=b
+		Stmt::Expr x=s p=1
+		Expr::Block x=s p=2
+		Stmt::Expr/1 p=1
+		Expr::Variable t=x x=a
+		Stmt::Expr x=r p=1
+		block x=r p=3
+		--", [])
+	assert(got == "")
+}
+
+test "a name that nothing declares is refused at its row" {
+	let got = names_tried("
+		Expr::Variable x=gone
+		Stmt::Expr x=r p=1
+		block x=r p=1
+		--", [])
+	assert(got == "row 0: `gone` isn't declared anywhere.")
+}
+
+/// `match p { PATTERN if v => v, _ => "none" }`.
+fn names_of_pattern(pattern: String) -> String throws {
+	return names_tried(f"
+		Expr::LitInt t=1
+		Expr::Match/0 x=1st p=1
+		{pattern}
+		Expr::Variable x=v
+		Expr::Match/3 p=2
+		Expr::Variable x=v
+		Expr::Match/1 x=r p=1
+		Expr::Match/2 p=1
+		MatchPattern::Otherwise
+		Expr::Match/3 p=1
+		Expr::LitStr t=none
+		Expr::Match/1 x=r p=1
+		Expr::Match/2 p=1
+		Expr::Match/4 p=4
+		Expr::Match/5 x=r p=2
+		Stmt::Expr x=r p=1
+		block x=r p=1
+		--", [])
+}
+
+/// A pattern around `inner`, which asks the place `asks`.
+fn names_bound(asks: String, name: String) -> String {
+	return f"
+		MatchPattern::Tuple/0 x={asks}
+		MatchPattern::Tuple/1 fn=A p=1
+		MatchPattern::Tuple/0 x={asks}
+		MatchPattern::Tuple/2 t=0 p=1
+		MatchPattern::Path/1 x={name} p=1
+		MatchPattern::Tuple/4 p=2"
+}
+
+/// `Full(A(v) | B(second)) | Half(C(v))`.
+fn names_nested(second: String) -> String {
+	let first = f"{names_bound("2nd", "v")}\n{names_bound("2nd", second)}\nMatchPattern::Or p=2"
+	let left = rows_around("Side::Full", "1st", "2nd", first)
+	let right = rows_around("Side::Half", "1st", "3rd", names_bound("3rd", "v"))
+	return f"{left}\n{right}\nMatchPattern::Or p=2"
+}
+
+test "a name in every alternative is one place" {
+	let got = names_of_pattern(names_nested("v"))
+	assert(got == "")
+}
+
+test "a name that one alternative lacks is refused at its `|`" {
+	let got = names_of_pattern(names_nested("w"))
+	assert(got == "row 19: The alternatives of this pattern don't all bind the same names: `v`, `w`.\nrow 33: The alternatives of this pattern don't all bind the same names: `w`.")
+}
+
+test "a name of two parts side by side is refused where it stands again" {
+	// `(v, A(v) | B(v))`
+	let got = names_of_pattern(f"
+		MatchPattern::Tuple/0 x=1st
+		MatchPattern::Tuple/2 t=0 p=1
+		MatchPattern::Path/1 x=v p=1
+		MatchPattern::Tuple/0 x=1st
+		MatchPattern::Tuple/2 t=1 p=1
+		MatchPattern::Tuple/3 x=2nd p=1
+		{names_bound("2nd", "v")}
+		{names_bound("2nd", "v")}
+		MatchPattern::Or p=2
+		MatchPattern::Tuple/4 p=3")
+	assert(got == "row 12: The name `v` is bound twice here.\nrow 18: The name `v` is bound twice here.")
+	// `let (a, a) = p`
+	let got = names_tried("
+		Expr::LitInt t=1
+		Stmt::Let x=1st p=1
+		Stmt::Let/3 x=1st
+		Stmt::Let/4 t=0 p=1
+		Stmt::Let x=a p=1
+		Stmt::Let/3 x=1st
+		Stmt::Let/4 t=1 p=1
+		Stmt::Let x=a p=1
+		block p=3
+		--", [])
+	assert(got == "row 7: The name `a` is bound twice here.")
+	// `let ((a, b), a) = p`
+	let got = names_tried("
+		Expr::LitInt t=1
+		Stmt::Let x=1st p=1
+		Stmt::Let/3 x=1st
+		Stmt::Let/4 t=0 p=1
+		Stmt::Let/4 t=0 p=1
+		Stmt::Let x=a p=1
+		Stmt::Let/3 x=1st
+		Stmt::Let/4 t=0 p=1
+		Stmt::Let/4 t=1 p=1
+		Stmt::Let x=b p=1
+		Stmt::Let/3 x=1st
+		Stmt::Let/4 t=1 p=1
+		Stmt::Let x=a p=1
+		block p=4
+		--", [])
+	assert(got == "row 12: The name `a` is bound twice here.")
+	// `fn(a, a) { 1 }`
+	let got = names_tried("
+		Expr::Closure/0 t=0
+		Expr::Closure/1 x=a p=1
+		Expr::Closure/0 t=1
+		Expr::Closure/1 x=a p=1
+		Expr::LitInt t=1
+		Stmt::Expr x=v p=1
+		Expr::Closure/5 x=v p=3
+		Expr::Closure/6 more=NONE p=1
+		Stmt::Expr x=r p=1
+		block x=r p=1
+		--", [])
+	assert(got == "row 3: The name `a` is bound twice here.")
+}
+
+test "a parameter is a place that no row sets" {
+	let mut body = rows_written("
+		Expr::Variable x=a
+		Expr::Variable x=b
+		Expr::Tuple t=() p=2
+		Stmt::Expr x=r p=1
+		block x=r p=1
+		--")
+	body.cells = RowsCells()
+	body.cells.turn(rows_passes().first() ?? throw RowsFault::NoSuchRow { row: 0 })
+	let none: collections::HashMap[String, NamedThing] = collections::HashMap()
+	let named = rows_name(names_table(), none, ["a", "b"], body, 4)
+	assert(named.refused.is_empty())
+	let rows: Vec[i64?] = named.places.iter().map(fn(place) { place.row?.clone() }).collect()
+	assert(rows == [null, null, 3])
+	let meant = match body.cells.name.at(1) {
+		null => "nothing"
+		(RowMeans::Place(1), _) => "b"
+		else => "another"
+	}
+	assert(meant == "b")
+}
+
+test "the name of a type asks a caught error and binds any other value" {
+	// `x catch { match error { Gone => 1, } }`
+	let got = names_tried("
+		Expr::LitInt t=1
+		Expr::TryCatch/0 x=r p=1
+		Expr::TryCatch/1 p=1
+		Expr::TryCatch/3
+		Expr::TryCatch/4 x=error p=1
+		Expr::Variable x=error
+		Expr::Match/0 x=1st p=1
+		MatchPattern::Path/0 x=1st
+		MatchPattern::Path/1 x=Gone p=1
+		Expr::Match/3 p=1
+		Expr::LitInt t=1
+		Expr::Match/1 x=s p=1
+		Expr::Match/2 p=1
+		Expr::Match/4 p=2
+		Expr::Match/5 x=s p=2
+		Expr::TryCatch/0 x=r p=1
+		Expr::TryCatch/2 p=2
+		Expr::TryCatch/5 x=r p=2
+		Stmt::Expr x=t p=1
+		block x=t p=1
+		--", [("Gone", NamedKind::Type)])
+	assert(got == "row 8 is use/plain, call/plain Gone of 1")
+	let got = names_tried("
+		Expr::LitInt t=1
+		Expr::Match/0 x=1st p=1
+		MatchPattern::Path/0 x=1st
+		MatchPattern::Path/1 x=Gone p=1
+		Expr::Match/3 p=1
+		Expr::Variable x=Gone
+		Expr::Match/1 x=s p=1
+		Expr::Match/2 p=1
+		Expr::Match/4 p=2
+		Expr::Match/5 x=s p=2
+		Stmt::Expr x=t p=1
+		block x=t p=1
+		--", [("Gone", NamedKind::Type)])
+	assert(got == "")
+}
+
+test "a path in a pattern is the variant it names" {
+	let got = names_tried("
+		Expr::LitInt t=1
+		Expr::Match/0 x=1st p=1
+		MatchPattern::Path/0 x=1st
+		MatchPattern::Path/1 x=Shape::Empty p=1
+		Expr::Match/3 p=1
+		Expr::LitInt t=1
+		Expr::Match/1 x=r p=1
+		Expr::Match/2 p=1
+		Expr::Match/4 p=2
+		Expr::Match/5 x=r p=2
+		Stmt::Expr x=r p=1
+		block x=r p=1
+		--", [("Shape::Empty", NamedKind::Variant)])
+	assert(got == "row 3 is use/plain, call/plain Shape::Empty of 1")
+}
+
+test "brackets behind the name of a function hold types" {
+	let call = "
+		Expr::Variable t=make x=a
+		Expr::Variable t=i64 x=@i64
+		Expr::Variable t=u8 x=@u8
+		Expr::Tuple t=() p=2
+		Expr::Index p=2
+		Expr::LitInt t=3
+		Expr::Call/1 fn=() p=2
+		Stmt::Expr x=r p=1"
+	// `make[i64, u8](3)`
+	let got = names_tried(f"{call}\nblock x=r p=1\n--", [("make", NamedKind::Function)])
+	assert(got == "row 6 is use/type i64, use/type u8, make/number 3, call/plain make of 3")
+	// A place of that name is asked for a part, and the value called.
+	let got = names_tried(f"
+		Expr::LitInt t=1
+		Stmt::Let t=make x=a p=1
+		{call}
+		block x=r p=2
+		--", [("make", NamedKind::Function)])
+	assert(got == "")
+}

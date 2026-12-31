@@ -109,6 +109,9 @@ pub enum RowForm {
 	Gives,
 	/// set: a part of the value the next `make` puts together, by its name.
 	Part,
+	/// set: a setting of the task, the group, the race or the value at build
+	/// time it is a part of, by its name: `within: 3s`. It is no argument.
+	Setting,
 	/// set: a name of a pattern, in a condition. A value it takes moves when
 	/// the arm is taken.
 	Pattern,
@@ -117,12 +120,25 @@ pub enum RowForm {
 	/// branch, as a condition: the first of its parts that says yes. The
 	/// alternatives of a pattern.
 	Either,
+	/// branch: pairs of a `start` and a block, and the block of the task that
+	/// ends first. `async(race)`; the other tasks are cancelled.
+	Ready,
 	/// block, as a condition: its parts are tests that run in turn, and the
 	/// first that says no decides. A pattern, with its guard.
 	Tests,
 	/// block: `unsafe`, in which the rows may call into C, use a raw pointer and
 	/// `assume`. It runs as the plain one.
 	Unsafe,
+	/// block: `async { }`, which ends only when the tasks started in it ended.
+	Group,
+	/// block: a value that is there later. Its first part starts the task; its
+	/// second one, which waits for it and gives the value, runs where the cell
+	/// *waits* of another row lists this one.
+	Later,
+	/// start: the task is the value, to wait for, cancel or start it by.
+	Handle,
+	/// start: a task the function does not wait for.
+	Free,
 	/// leave: out of a loop, the one with the text as its label or the inmost.
 	Break,
 	/// leave: to the next turn of a loop.
@@ -155,11 +171,17 @@ impl RowForm {
 			RowForm::Fixed => "fixed",
 			RowForm::Gives => "gives",
 			RowForm::Part => "part",
+			RowForm::Setting => "setting",
 			RowForm::Pattern => "pattern",
 			RowForm::Failure => "failure",
 			RowForm::Either => "either",
+			RowForm::Ready => "ready",
 			RowForm::Tests => "tests",
 			RowForm::Unsafe => "unsafe",
+			RowForm::Group => "group",
+			RowForm::Later => "later",
+			RowForm::Handle => "handle",
+			RowForm::Free => "free",
 			RowForm::Break => "break",
 			RowForm::Continue => "continue",
 			RowForm::Return => "return",
@@ -174,9 +196,10 @@ impl RowForm {
 			RowForm::Plain => null,
 			RowForm::Number | RowForm::Decimal | RowForm::Text | RowForm::Scalar | RowForm::Truth | RowForm::Null | RowForm::Caught | RowForm::Given | RowForm::Code => RowKind::Make,
 			RowForm::Field | RowForm::Index | RowForm::Type => RowKind::Use,
-			RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Gives | RowForm::Part | RowForm::Pattern => RowKind::Set,
-			RowForm::Failure | RowForm::Either => RowKind::Branch,
-			RowForm::Tests | RowForm::Unsafe => RowKind::Block,
+			RowForm::New | RowForm::Changing | RowForm::Fixed | RowForm::Gives | RowForm::Part | RowForm::Setting | RowForm::Pattern => RowKind::Set,
+			RowForm::Failure | RowForm::Either | RowForm::Ready => RowKind::Branch,
+			RowForm::Tests | RowForm::Unsafe | RowForm::Group | RowForm::Later => RowKind::Block,
+			RowForm::Handle | RowForm::Free => RowKind::Start,
 			RowForm::Break | RowForm::Continue | RowForm::Return | RowForm::Throw => RowKind::Leave,
 		}
 	}
@@ -247,6 +270,16 @@ impl Rows {
 			text: text,
 			at: at,
 		})
+	}
+
+	/// Appends the settled row `n` again, with all it is made from, and gives
+	/// the number of the copy.
+	pub fn copy(mut self, n: i64) -> i64 sync throws {
+		for at in self.first(n)..=n {
+			let row: Row = self.row(at)
+			self.append(row)
+		}
+		return self.rows.len() - 1
 	}
 
 	/// Takes back every row from number `to` on. A settled row stays: what

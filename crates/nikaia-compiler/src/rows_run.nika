@@ -42,6 +42,11 @@ pub enum RowValue {
 	View(i64),
 	/// A task, by its number.
 	Task(i64),
+	/// What the task with this number gives, before it was waited for.
+	Later(i64),
+	/// What was to come from a task that failed: there is no value, and who
+	/// reads it fails.
+	Lost(i64),
 	/// A lambda: its block, and what it took from around when it was made.
 	Code { block: i64, holds: Vec[RowHeld] },
 	/// A function of the program as a value, by its name.
@@ -94,10 +99,40 @@ struct RowView {
 
 /// A task between its `start` and its `wait`.
 struct RowTask {
+	/// The row a cell *waits* lists it by.
+	row: i64,
 	callee: String,
 	given: Vec[RowGiven],
-	/// Its result, where it ran at its `start`.
+	/// What it may change, out of its place until it was waited for.
+	taken: Vec[RowTaken],
+	/// Its result, where it ran.
 	ran: RowCalled?,
+	begun: bool,
+	/// Nobody waits for it.
+	free: bool,
+	received: bool,
+	/// The lambda that gives a value where the task fails.
+	fallback: RowValue?,
+	/// The row that waits for it and gives the value, for a value that is there
+	/// later, and what that row took along.
+	rest: i64?,
+	holds: Vec[RowHeld],
+	/// The value, once that row ran.
+	gave: RowValue?,
+	/// What it failed with, where its value is lost, and the task that receives
+	/// that error, if it is not received yet.
+	error: RowValue?,
+	heir: i64?,
+	/// It could not go on, because a task it waits for failed and another one
+	/// received the error.
+	cut: bool,
+}
+
+/// A value a task has while it may change it, and the view it changes it by.
+struct RowTaken {
+	spot: RowSpot,
+	view: i64,
+	value: RowValue,
 }
 
 /// What a call got for one part: a value, and the place it may change.
@@ -147,6 +182,8 @@ pub enum RowsStuck {
 	EndsTwice { row: i64, place: i64 },
 	EndsInParts { row: i64, place: i64 },
 	NeverEnds { place: i64 },
+	Unwaited { row: i64 },
+	NeverWaited { row: i64 },
 	Turn { row: i64, place: i64 },
 	NoSuchPart { row: i64 },
 	NotFit { row: i64, wants: String },
@@ -162,6 +199,8 @@ impl Error for RowsStuck {
 			RowsStuck::EndsTwice { row, place } => f"at row {row} place {place} ends, and has nothing to end"
 			RowsStuck::EndsInParts { row, place } => f"at row {row} place {place} ends as a whole, and a part of it moved or ended"
 			RowsStuck::NeverEnds { place } => f"the value of place {place} is never ended"
+			RowsStuck::Unwaited { row } => f"row {row} uses the value of a task before it was waited for"
+			RowsStuck::NeverWaited { row } => f"nobody waits for the task of row {row}"
 			RowsStuck::Turn { row, place } => f"the loop at row {row} says otherwise of place {place} than what holds at its turn"
 			RowsStuck::NoSuchPart { row } => f"row {row} uses a part its value does not have"
 			RowsStuck::NotFit { row, wants } => f"row {row} wants {wants}"
@@ -199,6 +238,8 @@ struct RowsRun {
 	places: collections::BTreeMap[i64, RowValue],
 	views: Vec[RowView],
 	tasks: Vec[RowTask],
+	/// The task a `wait` without a part waits for, or -1.
+	now: i64,
 	/// The names of patterns whose value moves when the arm is taken.
 	taking: Vec[(i64, RowSpot)],
 	caught: RowValue,
@@ -222,6 +263,7 @@ pub fn rows_run(
 		places: collections::BTreeMap(),
 		views: [],
 		tasks: [],
+		now: -1,
 		taking: [],
 		caught: RowValue::Nothing,
 		handed: [],
@@ -250,6 +292,7 @@ pub fn rows_run(
 		RowWay::Continue(_) => throw RowsStuck::NotFit { row: root, wants: "a loop to go on with" }
 	}
 	let value = run.seen(root, value)
+	if stops == null { run.over(body) }
 	if run.how.owners && stops == null {
 		for (place, held) in run.places {
 			let is_given = given.iter().any(fn(entry) { entry.0 == place })
@@ -270,6 +313,10 @@ impl RowsRun {
 	fn run(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
 		if self.steps >= 100000 { throw RowsStuck::TooLong }
 		self.steps += 1
+		match self.settle(body, n, rows_waits(body, n).before, true) {
+			null => {}
+			way => return way
+		}
 		// A block that stands for the row runs in its place.
 		match body.cells.read_as.at(n) {
 			null => {}
@@ -324,7 +371,7 @@ impl RowsRun {
 			RowForm::Caught => return RowWay::On(self.caught.clone())
 			RowForm::Given => {
 				let given = self.handed.get(text::parse_i64(text) ?? -1)?.clone()
-				return RowWay::On(given ?? throw RowsStuck::NoSuchPart { row: n })
+				return RowWay::On(self.known(given ?? throw RowsStuck::NoSuchPart { row: n }))
 			}
 			RowForm::Code => return self.lambda(body, n)
 			else => {}
@@ -341,7 +388,11 @@ impl RowsRun {
 			}
 			parts.push(RowPart { name: name, value: value })
 		}
-		return RowWay::On(RowValue::Made { name: text, parts: parts })
+		match self.settle(body, n, rows_waits(body, n).last, true) {
+			null => {}
+			way => return way
+		}
+		return RowWay::On(self.known(RowValue::Made { name: text, parts: parts }))
 	}
 
 	/// A lambda takes what the block in its cell *filled in* names, each by the
@@ -352,6 +403,12 @@ impl RowsRun {
 			null => throw RowsStuck::Open { row: n, cell: RowCell::FilledIn }
 			(taken, _) => taken
 		}
+		return self.holds(body, taken, block)
+	}
+
+	/// What the parts of the block `taken` take from around, for `block`: a
+	/// lambda's, or the row that waits for a task.
+	fn holds(mut self, body: ref RowsBody, taken: i64, block: i64) -> RowWay throws {
 		let mut holds: Vec[RowHeld] = []
 		for part in rows_run_parts(body, taken) {
 			let value = match self.run(body, part) {
@@ -501,7 +558,7 @@ impl RowsRun {
 		let parts = rows_run_parts(body, n)
 		let last = parts.last() ?? throw RowsStuck::NoSuchPart { row: n }
 		match rows_form(body, n) {
-			RowForm::Part => return self.run(body, last)
+			RowForm::Part | RowForm::Setting => return self.run(body, last)
 			RowForm::Pattern => return self.pattern(body, n, last)
 			else => {}
 		}
@@ -520,6 +577,11 @@ impl RowsRun {
 			RowWay::On(value) => value
 			way => return way
 		}
+		match self.settle(body, n, rows_waits(body, n).last, true) {
+			null => {}
+			way => return way
+		}
+		let value = self.known(value)
 		// Only now the place: its bounds, the old value for `+=`, the write.
 		let spot = self.real(n, spot)
 		if !spot.steps.is_empty() && self.standing(n, spot) == null {
@@ -592,10 +654,12 @@ impl RowsRun {
 	/// What the parts of a call or a `start` give, and those of the block with
 	/// what the program left out. The callee finds what is given by its name in
 	/// one order, however it was written; here that is the order of the names.
+	/// The settings of a task are no arguments.
 	fn given(mut self, body: ref RowsBody, n: i64) -> RowsGiven throws {
 		let mut given: Vec[RowGiven] = []
 		let mut named: collections::BTreeMap[String, RowGiven] = collections::BTreeMap()
 		for part in rows_given_parts(body, n) {
+			if rows_form(body, part) == RowForm::Setting { continue }
 			let value = match self.run(body, part) {
 				RowWay::On(value) => value
 				way => return RowsGiven::Out(way)
@@ -613,7 +677,11 @@ impl RowsRun {
 		for (_, part) in named {
 			given.push(part.clone())
 		}
-		return RowsGiven::All(given)
+		match self.settle(body, n, rows_waits(body, n).last, true) {
+			null => {}
+			way => return RowsGiven::Out(way)
+		}
+		return RowsGiven::All(self.known_given(given))
 	}
 
 	/// Runs the callee on what it got.
@@ -627,6 +695,17 @@ impl RowsRun {
 		if callee == "next" { return self.next(n, given) }
 		if callee == "()" { return self.value_called(body, n, given) }
 		if callee == "each" { return self.each(body, n, given) }
+		// What a program does with a task that is a value.
+		if callee == "join" || callee == "cancel" || callee == "start" {
+			let first = given.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+			let t = match self.seen(n, first.value.clone()) {
+				RowValue::Task(t) => t
+				else => throw RowsStuck::NotFit { row: n, wants: "a task" }
+			}
+			if callee == "join" { return self.finish(body, n, t) }
+			if callee == "cancel" { self.cancel(n, t) } else { self.begin(body, n, t) }
+			return rows_called(RowValue::Nothing)
+		}
 		let mut args: Vec[RowValue] = []
 		for part in given {
 			args.push(self.seen(n, part.value.clone()))
@@ -734,8 +813,8 @@ impl RowsRun {
 		}
 	}
 
-	/// Runs the block of a lambda. What it holds stands at its places meanwhile;
-	/// a `return` leaves the lambda and nothing else.
+	/// Runs the block of a lambda with its arguments. A `return` leaves the
+	/// lambda and nothing else.
 	fn code_run(
 		mut self,
 		body: ref RowsBody,
@@ -745,16 +824,6 @@ impl RowsRun {
 		given: ref Vec[RowGiven],
 		once: bool,
 	) -> RowCalled throws {
-		let mut around: Vec[RowPutBack] = []
-		for held in holds {
-			if self.borrows(n, held) { continue }
-			around.push(RowPutBack {
-				place: held.place,
-				value: self.places.get(held.place)?.clone() ?? RowValue::Gone,
-				held: held.value.clone(),
-			})
-			self.places.insert(held.place, held.value.clone())
-		}
 		let mut args: Vec[RowValue] = []
 		for part in given {
 			match part.changes {
@@ -767,14 +836,9 @@ impl RowsRun {
 			}
 		}
 		let handed = self.handed.clone()
-		let caught = self.caught.clone()
-		let taking = self.taking.clone()
 		self.handed = args
-		self.taking.clear()
-		let way = self.run(body, block)
+		let way = self.laid(body, n, holds, block, once)
 		self.handed = handed
-		self.caught = caught
-		self.taking = taking
 		let mut called = match way {
 			RowWay::On(value) => rows_called(value)
 			RowWay::Return(value) => rows_called(value)
@@ -788,6 +852,35 @@ impl RowsRun {
 				called.changed.push(self.places.remove(place) ?? RowValue::Gone)
 			}
 		}
+		return called
+	}
+
+	/// Runs row `what` with everything it holds at its places, and puts back
+	/// what stood there.
+	fn laid(
+		mut self,
+		body: ref RowsBody,
+		n: i64,
+		holds: ref Vec[RowHeld],
+		what: i64,
+		once: bool,
+	) -> RowWay throws {
+		let mut around: Vec[RowPutBack] = []
+		for held in holds {
+			if self.borrows(n, held) { continue }
+			around.push(RowPutBack {
+				place: held.place,
+				value: self.places.get(held.place)?.clone() ?? RowValue::Gone,
+				held: held.value.clone(),
+			})
+			self.places.insert(held.place, self.known(held.value.clone()))
+		}
+		let caught = self.caught.clone()
+		let taking = self.taking.clone()
+		self.taking.clear()
+		let way = self.run(body, what)
+		self.caught = caught
+		self.taking = taking
 		for held in holds {
 			match held.value {
 				// It changed the place itself, and may do so again.
@@ -801,16 +894,16 @@ impl RowsRun {
 		for back in around {
 			let left = self.places.get(back.place)?.clone() ?? RowValue::Gone
 			if self.how.owners {
-				if !once && left != back.held {
+				if !once && left != self.known(back.held.clone()) {
 					throw RowsStuck::Gone { row: n, place: back.place }
 				}
 				if once && rows_has_own(left) {
 					self.ended.push(RowSpot { place: back.place, steps: [] })
 				}
 			}
-			self.places.insert(back.place, back.value.clone())
+			self.places.insert(back.place, self.known(back.value.clone()))
 		}
-		return called
+		return way
 	}
 
 	/// Whether a lambda holds a view of the very place, so that its block finds
@@ -888,6 +981,25 @@ impl RowsRun {
 		given: ref Vec[RowGiven],
 		called: ref RowCalled,
 	) -> RowWay throws {
+		self.changes(n, given, called)
+		match called.said {
+			null => {}
+			line => self.said.push(line.clone())
+		}
+		return match rows_way_of(called) {
+			RowWay::Throw(error) => self.out(body, n, RowWay::Throw(error))
+			way => way
+		}
+	}
+
+	/// What a callee changed is at its places, and what it looked into stayed as
+	/// it was until now.
+	fn changes(
+		mut self,
+		n: i64,
+		given: ref Vec[RowGiven],
+		called: ref RowCalled,
+	) throws {
 		let changing = given.iter().filter(fn(part) { part.changes != null })
 		for (at, part) in changing.enumerate() {
 			match part.changes {
@@ -902,20 +1014,25 @@ impl RowsRun {
 				}
 			}
 		}
-		// What the call only looked into it saw until its end.
 		for part in given {
 			if part.changes == null { self.seen(n, part.value.clone()) }
 		}
-		match called.said {
-			null => {}
-			line => self.said.push(line.clone())
+	}
+
+	/// The way out of row `n`: the tasks are waited for that it leaves, then its
+	/// values end. What one of them fails with does not take the lead.
+	fn out(mut self, body: ref RowsBody, n: i64, way: RowWay) -> RowWay throws {
+		let list = rows_waits(body, n).out
+		for t in 0..<self.tasks.len() {
+			let task = self.task(n, t)
+			if task.received || !list.contains(task.row) { continue }
+			match self.receive(body, n, t) {
+				RowWay::Stop(why) => return RowWay::Stop(why)
+				else => {}
+			}
 		}
-		if called.stops != null { return RowWay::Stop((called.stops ?? "").clone()) }
-		if called.fails {
-			self.end(body, n, body.cells.ends_out.at(n))
-			return RowWay::Throw(called.value.clone())
-		}
-		return RowWay::On(called.value.clone())
+		self.end(body, n, body.cells.ends_out.at(n))
+		return way
 	}
 
 	/// **branch**: pairs of a condition and a block, and perhaps a last block
@@ -924,6 +1041,7 @@ impl RowsRun {
 		match rows_form(body, n) {
 			RowForm::Failure => return self.failure(body, n, rows_run_parts(body, n))
 			RowForm::Either => return self.tests(body, n, true)
+			RowForm::Ready => return self.race(body, n)
 			else => {}
 		}
 		// A branch in a guard takes the names of its own patterns, not those of
@@ -1052,7 +1170,8 @@ impl RowsRun {
 		}
 	}
 
-	/// **leave**: its value, then what ends on the way out, then it is gone.
+	/// **leave**: its value, then the tasks it leaves are waited for, then what
+	/// ends on the way out, then it is gone.
 	fn leave(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
 		let mut value = RowValue::Nothing
 		for part in rows_run_parts(body, n) {
@@ -1061,66 +1180,547 @@ impl RowsRun {
 				way => return way
 			}
 		}
+		let form = rows_form(body, n)
+		if form == RowForm::Throw { return self.out(body, n, RowWay::Throw(value)) }
+		match self.settle(body, n, rows_waits(body, n).last, true) {
+			null => {}
+			way => return way
+		}
+		let value = self.known(value)
 		self.end(body, n, body.cells.ends_out.at(n))
-		return match rows_form(body, n) {
+		return match form {
 			RowForm::Break => RowWay::Break(rows_word(body, n))
 			RowForm::Continue => RowWay::Continue(rows_word(body, n))
 			RowForm::Return => RowWay::Return(value)
-			RowForm::Throw => RowWay::Throw(value)
 			else => throw RowsStuck::NotFit { row: n, wants: "a place to leave to" }
 		}
 	}
 
 	/// **start**: the task takes its parts. What it may change is out of its
-	/// place until the `wait`, and what it looks into has to stay as it is.
+	/// place until it was waited for, and what it looks into has to stay as it
+	/// is.
 	fn start(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let settings = match self.settings(body, n) {
+			RowWay::On(RowValue::Made { parts, .. }) => parts
+			RowWay::On(_) => throw RowsStuck::NoSuchPart { row: n }
+			way => return way
+		}
 		let given = match self.given(body, n) {
 			RowsGiven::All(given) => given
 			RowsGiven::Out(way) => return way
 		}
-		let callee = rows_callee(body, n)
+		let fallback = settings.iter().find(fn(part) { part.name == "catch" })
+		self.tasks.push(RowTask {
+			row: n,
+			callee: rows_callee(body, n),
+			given: given,
+			taken: [],
+			ran: null,
+			begun: false,
+			free: rows_form(body, n) == RowForm::Free,
+			received: false,
+			fallback: fallback?.value?.clone(),
+			rest: null,
+			holds: [],
+			gave: null,
+			error: null,
+			heir: null,
+			cut: false,
+		})
+		let t = self.tasks.len() - 1
+		self.take(n, t)
+		if !settings.iter().any(fn(part) { part.name == "deferred" }) { self.begin(body, n, t) }
+		return RowWay::On(RowValue::Task(t))
+	}
+
+	/// What the settings of row `n` say, each by its name.
+	fn settings(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let mut settings: Vec[RowPart] = []
+		for part in rows_run_parts(body, n) {
+			if rows_form(body, part) != RowForm::Setting { continue }
+			match self.run(body, part) {
+				RowWay::On(value) => settings.push(RowPart {
+					name: rows_word(body, part),
+					value: value,
+				})
+				way => return way
+			}
+		}
+		return RowWay::On(RowValue::Made { name: "settings", parts: settings })
+	}
+
+	fn task(self, n: i64, t: i64) -> RowTask throws {
+		let task = self.tasks.get(t) ?? throw RowsStuck::NotFit { row: n, wants: "a task" }
+		return task.clone()
+	}
+
+	fn put_task(mut self, t: i64, task: RowTask) {
+		if t >= 0 && t < self.tasks.len() { self.tasks[t] = task }
+	}
+
+	/// The task begins. It may run now, or at any time until it is waited for.
+	fn begin(mut self, body: ref RowsBody, n: i64, t: i64) throws {
+		let task = self.task(n, t)
+		if task.begun || task.received {
+			throw RowsStuck::NotFit { row: n, wants: "a task that did not start yet" }
+		}
+		self.put_task(t, task with { begun: true })
+		if !self.how.late { self.work(body, n, t) }
+	}
+
+	/// What the task may change is out of its place: an argument, or what its
+	/// lambda holds.
+	fn take(mut self, n: i64, t: i64) throws {
+		let task = self.task(n, t)
+		let mut views: Vec[i64] = []
+		for part in task.given {
+			match part.value {
+				RowValue::View(view) if part.changes != null => views.push(view)
+				RowValue::Code { holds, .. } => {
+					for held in holds {
+						match held.value {
+							RowValue::View(view) if held.changes => views.push(view)
+							else => {}
+						}
+					}
+				}
+				else => {}
+			}
+		}
+		let mut taken: Vec[RowTaken] = []
+		for view in views {
+			let spot = self.view(n, view)
+			let value = self.held(n, spot) ?? RowValue::Gone
+			self.store(n, spot, RowValue::Gone)
+			taken.push(RowTaken { spot: spot, view: view, value: value })
+		}
+		self.put_task(t, task with { taken: taken })
+	}
+
+	/// What the task had is at its places again.
+	fn put_back(mut self, n: i64, t: i64) throws {
+		let task = self.task(n, t)
+		for taken in task.taken {
+			self.store(n, taken.spot, taken.value.clone())
+			self.renew(taken.view)
+		}
+		self.put_task(t, task with { taken: [] })
+	}
+
+	/// The task runs. A value it got that is still to come it waits for itself,
+	/// and fails with it.
+	fn work(mut self, body: ref RowsBody, n: i64, t: i64) throws {
+		self.put_back(n, t)
+		let task = self.task(n, t)
+		let before = self.now
+		self.now = t
 		let mut ran: RowCalled? = null
-		if !self.how.late { ran = self.callee(body, n, callee, given) }
-		let mut kept: Vec[RowGiven] = []
-		for part in given {
-			match part.changes {
-				null => kept.push(part.clone())
-				spot => {
-					let there = self.held(n, spot) ?? RowValue::Gone
-					self.store(n, spot, RowValue::Gone)
-					kept.push(RowGiven { value: there, changes: spot.clone() })
+		for part in task.given {
+			while ran == null {
+				let first = self.unwaited(n, part.value) ?? break
+				let way = match self.task(n, first).gave {
+					null => self.receive(body, n, first)
+					else => self.missed(n, first)
+				}
+				match way {
+					RowWay::On(_) => {}
+					RowWay::Throw(error) => ran = rows_called(error) with { fails: true }
+					RowWay::Stop(why) => ran = rows_called(RowValue::Nothing) with { stops: why }
+					else => throw RowsStuck::NotFit { row: n, wants: "a value to wait for" }
 				}
 			}
 		}
-		self.tasks.push(RowTask { callee: callee, given: kept, ran: ran })
-		return RowWay::On(RowValue::Task(self.tasks.len() - 1))
+		if ran == null {
+			let given = self.known_given(task.given)
+			// It is the start that calls, wherever the task runs.
+			ran = self.callee(body, task.row, task.callee.clone(), given)
+		}
+		self.now = before
+		let now = self.task(n, t)
+		let cut = now.cut && (ran?.fails ?? false)
+		self.put_task(t, now with { ran: ran, cut: cut })
+		self.take(n, t)
+	}
+
+	/// The first task a value still waits for.
+	fn unwaited(self, n: i64, value: ref RowValue) -> i64? throws {
+		match value {
+			RowValue::Lost(t) => return t
+			RowValue::Later(t) => {
+				return match self.task(n, t).gave {
+					null => t
+					RowValue::Lost(_) => t
+					else => null
+				}
+			}
+			RowValue::View(view) => {
+				let there = self.held(n, self.view(n, view)) ?? return null
+				return self.unwaited(n, there)
+			}
+			RowValue::Made { parts, .. } => {
+				for part in parts {
+					let first = self.unwaited(n, part.value)
+					if first != null { return first }
+				}
+				return null
+			}
+			else => return null
+		}
+	}
+
+	/// The task is over: it ran, what it changed is at its places, and its
+	/// fallback gave a value where it failed.
+	fn finish(mut self, body: ref RowsBody, n: i64, t: i64) -> RowCalled throws {
+		let task = self.task(n, t)
+		if !task.begun || task.received {
+			throw RowsStuck::NotFit { row: n, wants: "a task that runs" }
+		}
+		if task.ran == null { self.work(body, n, t) }
+		self.put_back(n, t)
+		let task = self.task(n, t) with { received: true }
+		self.put_task(t, task.clone())
+		let called = task.ran ?? rows_called(RowValue::Nothing)
+		self.changes(n, task.given, called)
+		for part in task.given {
+			match part.value {
+				RowValue::Code { holds, .. } => {
+					for held in holds { self.borrows(n, held) }
+				}
+				else => {}
+			}
+		}
+		let over = called with { changed: [] }
+		if !over.fails { return over }
+		let fallback = task.fallback ?? return over
+		let error = RowGiven { value: over.value.clone(), changes: null }
+		return self.code(body, n, fallback, [error], true) with { said: over.said }
+	}
+
+	/// The task is over and gives nothing.
+	fn cancel(mut self, n: i64, t: i64) throws {
+		let task = self.task(n, t)
+		if task.received { throw RowsStuck::NotFit { row: n, wants: "a task that runs" } }
+		self.put_back(n, t)
+		let task = self.task(n, t)
+		self.put_task(t, task with { received: true })
+	}
+
+	/// The tasks of `list` that nobody waited for yet, in the order they were
+	/// started. The way one of them takes instead is the way of row `n`. Where
+	/// the row `reads` what they give, a value that is lost is a failure too; the
+	/// end of a block only waits. Row `n` fails as a call does, with its own way
+	/// out: the row that waited knows only what belongs to the task.
+	fn settle(
+		mut self,
+		body: ref RowsBody,
+		n: i64,
+		list: ref Vec[i64],
+		reads: bool,
+	) -> RowWay? throws {
+		if list.is_empty() { return null }
+		for t in 0..<self.tasks.len() {
+			let task = self.task(n, t)
+			if !list.contains(task.row) { continue }
+			if task.received {
+				if reads && self.is_lost(t) { return self.out(body, n, self.missed(n, t)) }
+				continue
+			}
+			match self.receive(body, n, t) {
+				RowWay::On(_) => {}
+				RowWay::Throw(error) => {
+					if reads || !self.task(n, t).cut {
+						return self.out(body, n, RowWay::Throw(error))
+					}
+				}
+				way => return way
+			}
+		}
+		return null
+	}
+
+	/// Whether the value of task `t` is lost, and no later task of its row stands
+	/// for it.
+	fn is_lost(self, t: i64) -> bool {
+		let task = self.tasks.get(t) ?? return false
+		let last = self.tasks.iter().enumerate().filter(fn(entry) {
+			entry.1.row == task.row
+		}).last()
+		return task.error != null && (last?.0 ?? t) == t
+	}
+
+	/// Somebody reads the value of task `t`, which is lost. The task that is to
+	/// receive the error gets it, once; every other one gets an error that
+	/// names it.
+	fn missed(mut self, n: i64, t: i64) -> RowWay throws {
+		let task = self.task(n, t)
+		let error = task.error ?? throw RowsStuck::Unwaited { row: n }
+		let here: i64? = self.now
+		if task.heir == here {
+			self.put_task(t, self.task(n, t) with { heir: null })
+			return RowWay::Throw(error)
+		}
+		if self.now >= 0 {
+			let reader = self.task(n, self.now)
+			self.put_task(self.now, reader with { cut: true })
+		}
+		return RowWay::Throw(RowValue::Made { name: "task::Abandoned", parts: [
+			RowPart { name: "0", value: error },
+		] })
+	}
+
+	/// The first task that waits for the value of task `t`, in the order they were
+	/// started, which is the order they are written in; else who runs now.
+	fn first_reader(self, n: i64, t: i64) -> i64 throws {
+		for other in 0..<self.tasks.len() {
+			if other == self.now { return other }
+			let task = self.task(n, other)
+			if task.received || task.ran != null { continue }
+			for part in task.given {
+				if self.waits_for(n, part.value, t) { return other }
+			}
+		}
+		return self.now
+	}
+
+	/// Whether the value of task `t` is in `value`, or in what it looks into.
+	fn waits_for(self, n: i64, value: ref RowValue, t: i64) -> bool throws {
+		match value {
+			RowValue::Later(other) => return other == t
+			RowValue::View(view) => {
+				let there = self.held(n, self.view(n, view)) ?? return false
+				return self.waits_for(n, there, t)
+			}
+			RowValue::Made { parts, .. } => {
+				for part in parts {
+					if self.waits_for(n, part.value, t) { return true }
+				}
+				return false
+			}
+			RowValue::Code { holds, .. } => {
+				for held in holds {
+					if self.waits_for(n, held.value, t) { return true }
+				}
+				return false
+			}
+			else => return false
+		}
+	}
+
+	/// Task `t` is waited for at row `n`. A value that was still to come is
+	/// there from now on, wherever it stands.
+	fn receive(mut self, body: ref RowsBody, n: i64, t: i64) -> RowWay throws {
+		let task = self.task(n, t)
+		let rest = task.rest ?? -1
+		if rest < 0 {
+			// Nobody took what a task gives that is a value.
+			let called = self.finish(body, n, t)
+			match called.said {
+				null => {}
+				line => self.said.push(line.clone())
+			}
+			return rows_way_of(called)
+		}
+		if task.begun && task.ran == null { self.work(body, n, t) }
+		let way = if self.task(n, t).cut {
+			// It never came to its end: its fallback does not run either.
+			rows_way_of(self.finish(body, n, t))
+		} else {
+			let before = self.now
+			self.now = t
+			let way = self.laid(body, n, task.holds, rest, true)
+			self.now = before
+			way
+		}
+		// Where it did not come, nothing is left of it that could end.
+		let gave = match way {
+			RowWay::On(value) => value.clone()
+			RowWay::Throw(_) => RowValue::Lost(t)
+			else => RowValue::Nothing
+		}
+		let error = match way {
+			RowWay::Throw(error) => error.clone()
+			else => null
+		}
+		let heir = self.first_reader(n, t)
+		let task = self.task(n, t)
+		if !task.received { throw RowsStuck::NeverWaited { row: task.row } }
+		self.put_task(t, task with { gave: gave, error: error, heir: heir })
+		let places = self.places.clone()
+		for (place, held) in places { self.places.insert(place, self.known(held.clone())) }
+		return match way {
+			RowWay::On(_) => RowWay::On(RowValue::Nothing)
+			RowWay::Throw(_) => self.missed(n, t)
+			else => way
+		}
+	}
+
+	/// `value` with what is there by now in place of what was still to come.
+	fn known(self, value: RowValue) -> RowValue {
+		return match value {
+			RowValue::Later(t) => {
+				let gave = self.tasks.get(t)?.gave?.clone()
+				match gave {
+					null => value
+					gave => self.known(gave)
+				}
+			}
+			RowValue::Made { name, parts } => {
+				let mut known: Vec[RowPart] = []
+				for part in parts {
+					known.push(RowPart {
+						name: part.name.clone(),
+						value: self.known(part.value.clone()),
+					})
+				}
+				RowValue::Made { name: name, parts: known }
+			}
+			else => value
+		}
+	}
+
+	fn known_given(self, given: ref Vec[RowGiven]) -> Vec[RowGiven] {
+		let mut known: Vec[RowGiven] = []
+		for part in given {
+			known.push(RowGiven {
+				value: self.known(part.value.clone()),
+				changes: part.changes?.clone(),
+			})
+		}
+		return known
+	}
+
+	/// The function is over: a task it does not wait for runs to its end, and
+	/// every other one was waited for.
+	fn over(mut self, body: ref RowsBody) throws {
+		for t in 0..<self.tasks.len() {
+			let task = self.task(-1, t)
+			if task.received { continue }
+			if !task.free || !task.begun { throw RowsStuck::NeverWaited { row: task.row } }
+			let called = self.finish(body, task.row, t)
+			match called.said {
+				null => {}
+				line => self.said.push(line)
+			}
+		}
 	}
 
 	/// **wait**: the task's result is there, and what it borrowed is back.
+	/// Without a part it is the task whose value the row is to give.
 	fn wait(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
-		let part = rows_run_parts(body, n).last() ?? throw RowsStuck::NoSuchPart { row: n }
-		let task = match self.run(body, part) {
-			RowWay::On(RowValue::Task(task)) => self.tasks.get(task)
-				?? throw RowsStuck::NoSuchPart { row: n }
-			RowWay::On(_) => throw RowsStuck::NotFit { row: n, wants: "a task" }
-			way => return way
+		let mut t = self.now
+		for part in rows_run_parts(body, n) {
+			match self.run(body, part) {
+				RowWay::On(RowValue::Task(task)) => t = task
+				RowWay::On(_) => throw RowsStuck::NotFit { row: n, wants: "a task" }
+				way => return way
+			}
 		}
-		let given = task.given.clone()
-		let ran = task.ran?.clone()
-		let callee = task.callee.clone()
-		let called = ran ?? self.callee(body, n, callee, given)
-		return self.called(body, n, given, called)
+		let called = self.finish(body, n, t)
+		return self.called(body, n, [], called)
 	}
 
-	/// **block**: its parts in turn, then what a pass filled in, then its value,
+	/// A value that is there later: its task starts, and the row that waits for
+	/// it takes along what it needs from around.
+	fn later(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let parts = rows_run_parts(body, n)
+		let start = parts.get(0) ?? throw RowsStuck::NoSuchPart { row: n }
+		let rest = parts.get(1) ?? throw RowsStuck::NoSuchPart { row: n }
+		let t = match self.run(body, start) {
+			RowWay::On(RowValue::Task(t)) => t
+			RowWay::On(_) => throw RowsStuck::NotFit { row: start, wants: "a task" }
+			way => return way
+		}
+		let mut held: Vec[RowHeld] = []
+		match body.cells.filled_in.at(n) {
+			null => {}
+			(taken, _) => match self.holds(body, taken, rest) {
+				RowWay::On(RowValue::Code { holds, .. }) => held = holds
+				RowWay::On(_) => throw RowsStuck::NoSuchPart { row: n }
+				way => return way
+			}
+		}
+		let task = self.task(n, t)
+		self.put_task(t, task with { row: n, rest: rest, holds: held })
+		match self.settle(body, n, rows_waits(body, n).last, true) {
+			null => {}
+			way => return way
+		}
+		return RowWay::On(self.known(RowValue::Later(t)))
+	}
+
+	/// A race: every task starts, and the block of the first that ends runs. The
+	/// others are cancelled before it. Which one is first is open: a run that has
+	/// its tasks early takes the first, one that has them late the last.
+	fn race(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
+		let settings = match self.settings(body, n) {
+			RowWay::On(RowValue::Made { parts, .. }) => parts
+			RowWay::On(_) => throw RowsStuck::NoSuchPart { row: n }
+			way => return way
+		}
+		// Whether a failure does not count while another task may give a value.
+		let first_ok = settings.iter().any(fn(part) {
+			part.name == "race" && rows_is_named(part.value, "FirstOk")
+		})
+		let mut blocks: Vec[(i64, i64)] = []
+		let mut start: i64? = null
+		for part in rows_run_parts(body, n) {
+			if rows_form(body, part) == RowForm::Setting { continue }
+			match start {
+				null => start = part
+				first => {
+					match self.run(body, first) {
+						RowWay::On(RowValue::Task(t)) => blocks.push((t, part))
+						RowWay::On(_) => throw RowsStuck::NotFit { row: first, wants: "a task" }
+						way => return way
+					}
+					start = null
+				}
+			}
+		}
+		let mut order = blocks.clone()
+		if self.how.late { order.reverse() }
+		let mut won: (i64, i64)? = null
+		for (t, block) in order {
+			if self.task(n, t).ran == null { self.work(body, n, t) }
+			let ran = self.task(n, t).ran ?? throw RowsStuck::NoSuchPart { row: n }
+			if first_ok && ran.fails { continue }
+			won = (t, block)
+			break
+		}
+		let (winner, block) = won ?? (-1, n)
+		let mut errors: Vec[RowPart] = []
+		for (t, _) in blocks {
+			if t == winner { continue }
+			let error = self.task(n, t).ran?.value?.clone() ?? RowValue::Nothing
+			errors.push(RowPart { name: f"{errors.len()}", value: error })
+			self.cancel(n, t)
+		}
+		if winner < 0 {
+			let all = RowValue::Made { name: "AllFailed", parts: errors }
+			return self.called(body, n, [], rows_called(all) with { fails: true })
+		}
+		let before = self.now
+		self.now = winner
+		let way = self.run(body, block)
+		self.now = before
+		return self.gives(body, n, way)
+	}
+
+	/// **block**: its parts in turn, then what a pass filled in, then the tasks
+	/// that end with it, then its value,
 	/// then what ends with it.
 	fn block(mut self, body: ref RowsBody, n: i64) -> RowWay throws {
 		if rows_form(body, n) == RowForm::Tests { return self.tests(body, n, false) }
+		if rows_form(body, n) == RowForm::Later { return self.later(body, n) }
 		for part in rows_given_parts(body, n) {
 			match self.run(body, part) {
 				RowWay::On(_) => {}
 				way => return way
 			}
+		}
+		match self.settle(body, n, rows_waits(body, n).last, false) {
+			null => {}
+			way => return way
 		}
 		return self.gives(body, n, RowWay::On(RowValue::Nothing))
 	}
@@ -1270,6 +1870,12 @@ impl RowsRun {
 				}
 				return RowValue::Made { name: name, parts: seen }
 			}
+			RowValue::Later(_) => match self.known(value.clone()) {
+				RowValue::Later(_) => throw RowsStuck::Unwaited { row: n }
+				RowValue::Lost(_) => throw RowsStuck::Unwaited { row: n }
+				gave => return self.seen(n, gave)
+			}
+			RowValue::Lost(_) => throw RowsStuck::Unwaited { row: n }
 			else => return value
 		}
 	}
@@ -1317,6 +1923,7 @@ fn rows_is_there(value: ref RowValue?) -> bool {
 	return match value {
 		null => false
 		RowValue::Gone => false
+		RowValue::Lost(_) => false
 		else => true
 	}
 }
@@ -1333,6 +1940,8 @@ fn rows_is_named(value: ref RowValue, wanted: String) -> bool {
 fn rows_part(n: i64, value: ref RowValue, step: ref RowStep) -> RowValue? throws {
 	let parts = match value {
 		RowValue::Made { parts, .. } => parts
+		RowValue::Later(_) => throw RowsStuck::Unwaited { row: n }
+		RowValue::Lost(_) => throw RowsStuck::Unwaited { row: n }
 		else => throw RowsStuck::NoSuchPart { row: n }
 	}
 	match step {
@@ -1359,11 +1968,19 @@ fn rows_has_own(value: ref RowValue) -> bool {
 	return match value {
 		RowValue::Text(_) => true
 		RowValue::Task(_) => true
+		RowValue::Later(_) => true
 		RowValue::Made { parts, .. } => parts.is_empty()
 			|| parts.iter().any(fn(part) { rows_has_own(part.value) })
 		RowValue::Code { holds, .. } => holds.iter().any(fn(held) { rows_has_own(held.value) })
 		else => false
 	}
+}
+
+/// Where a run goes on after what a callee did.
+fn rows_way_of(called: ref RowCalled) -> RowWay {
+	if called.stops != null { return RowWay::Stop((called.stops ?? "").clone()) }
+	if called.fails { return RowWay::Throw(called.value.clone()) }
+	return RowWay::On(called.value.clone())
 }
 
 /// What a callee did that gave `value` and nothing else.
@@ -1415,6 +2032,14 @@ fn rows_given_parts(body: ref RowsBody, n: i64) -> Vec[i64] throws {
 		(block, _) => parts.extend(rows_run_parts(body, block))
 	}
 	return parts
+}
+
+/// The tasks that are waited for at row `n`.
+fn rows_waits(body: ref RowsBody, n: i64) -> RowsWaits throws {
+	return match body.cells.waits.at(n) {
+		null => RowsWaits { before: [], last: [], out: [] }
+		(waits, _) => waits
+	}
 }
 
 /// The text of a row, or an empty one.
@@ -1520,7 +2145,9 @@ fn rows_call(callee: String, args: Vec[RowValue]) -> RowCalled throws {
 			}
 			else => throw RowsStuck::NotFit { row: 0, wants: "a list" }
 		}
-		"say" => called.said = rows_value_text(a)
+		// A value handed out of a function that goes on is what it does to the
+		// world around.
+		"say" | "emit" => called.said = rows_value_text(a)
 		"fail" => {
 			called.fails = true
 			called.value = a
@@ -1563,11 +2190,12 @@ fn rows_call(callee: String, args: Vec[RowValue]) -> RowCalled throws {
 			else => throw RowsStuck::NotFit { row: 0, wants: "a list or a range" }
 		}
 		else => {
-			// `is_Full`: whether the value is that variant.
-			let variant = callee.strip_prefix("is_")
-				?? throw RowsStuck::NotFit { row: 0, wants: f"a callee `{callee}`" }
+			// `Shape::Pair`, a variant by its full path: whether the value is it.
+			if !callee.contains("::") {
+				throw RowsStuck::NotFit { row: 0, wants: f"a callee `{callee}`" }
+			}
 			called.value = match a {
-				RowValue::Made { name, .. } => RowValue::Truth(name == variant)
+				RowValue::Made { name, .. } => RowValue::Truth(name == callee)
 				else => RowValue::Truth(false)
 			}
 		}
@@ -1658,6 +2286,8 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 		}
 		RowValue::View(view) => f"view {view}"
 		RowValue::Task(task) => f"task {task}"
+		RowValue::Later(task) => f"what task {task} gives"
+		RowValue::Lost(task) => f"what task {task} did not give"
 		RowValue::Code { .. } => "a lambda"
 		RowValue::Declared(name) => name.clone()
 	}
@@ -1675,7 +2305,10 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 /// * `how` the first two letters of the word for it;
 /// * `on` and `out` the places that end, `p.b` for a part of `p`, `?` behind one
 ///   that is perhaps gone;
-/// * `set` and `moved`, what a loop says of the start of its turn.
+/// * `set` and `moved`, what a loop says of the start of its turn;
+/// * `before`, `last` and `drop` the rows of the tasks that are waited for before
+///   the row, after its parts and on its way out;
+/// * `id` a name for the row, by which these, `more`, `as` and `built` may name it.
 ///
 /// A line `--` ends the body, and each block put in later.
 fn rows_written(text: String) -> RowsBody sync throws {
@@ -1685,9 +2318,11 @@ fn rows_written(text: String) -> RowsBody sync throws {
 		fills: [
 			RowCell::Name,
 			RowCell::ReadAs,
+			RowCell::Built,
 			RowCell::Callee,
 			RowCell::Conversion,
 			RowCell::FilledIn,
+			RowCell::Waits,
 			RowCell::How,
 			RowCell::EndsOn,
 			RowCell::EndsOut,
@@ -1696,6 +2331,7 @@ fn rows_written(text: String) -> RowsBody sync throws {
 		reads: [],
 	}
 	body.cells.turn(every)
+	let ids = rows_ids_of(text)
 	for line in text.lines() {
 		let words: Vec[String] = line.trim().split(" ").filter(fn(word) {
 			!word.is_empty()
@@ -1711,6 +2347,7 @@ fn rows_written(text: String) -> RowsBody sync throws {
 		let mut named: u32? = null
 		let mut turn = RowTurn { set: [], moved: [], perhaps: [], looks: [], read: [] }
 		let mut turns = false
+		let mut waits = RowsWaits { before: [], last: [], out: [] }
 		for word in words[1..] {
 			let (key, value) = word.split_once("=") ?? continue
 			match key {
@@ -1728,11 +2365,20 @@ fn rows_written(text: String) -> RowsBody sync throws {
 				}
 				"fn" => body.cells.callee.fill(n, body.texts.number(value), 0)
 				"to" => body.cells.conversion.fill(n, body.texts.number(value), 0)
-				"more" => body.cells.filled_in.fill(n, text::parse_i64(value) ?? 0, 0)
-				"as" => body.cells.read_as.fill(n, text::parse_i64(value) ?? 0, 0)
+				"more" => body.cells.filled_in.fill(n, rows_id_of(ids, value), 0)
+				"id" => {}
+				"as" => body.cells.read_as.fill(n, rows_id_of(ids, value), 0)
+				"built" => body.cells.built.fill(n, rows_id_of(ids, value), 0)
 				"how" => body.cells.how.fill(n, rows_how(value), 0)
 				"on" => body.cells.ends_on.fill(n, rows_ends(body.texts, value), 0)
 				"out" => body.cells.ends_out.fill(n, rows_ends(body.texts, value), 0)
+				"before" => waits.before = value.split(",").map(fn(id) {
+					rows_id_of(ids, id)
+				}).collect()
+				"last" => waits.last = value.split(",").map(fn(id) {
+					rows_id_of(ids, id)
+				}).collect()
+				"drop" => waits.out = value.split(",").map(fn(id) { rows_id_of(ids, id) }).collect()
 				"set" => {
 					turns = true
 					turn.set.push(body.texts.number(value))
@@ -1745,14 +2391,27 @@ fn rows_written(text: String) -> RowsBody sync throws {
 			}
 		}
 		if turns { body.cells.at_turn.fill(n, turn, 0) }
+		if !waits.before.is_empty() || !waits.last.is_empty() || !waits.out.is_empty() {
+			body.cells.waits.fill(n, waits, 0)
+		}
 		let at = Span { start: 0, end: 0 }
 		if first.contains("::") {
 			let (construct, which) = first.split_once("/") ?? (first, "0")
 			let entry = construct_planned(construct.clone(), text::parse_i64(which) ?? 0)
 			rows_as_entry(body, n, entry)
-			if entry.writes.kind == RowKind::Use || entry.writes.kind == RowKind::Call {
-				name = name ?? named
+			let has_name = match entry.writes.kind {
+				RowKind::Use => true
+				RowKind::Call => true
+				RowKind::Set => match entry.writes.form {
+					RowForm::New => true
+					RowForm::Changing => true
+					RowForm::Fixed => true
+					RowForm::Pattern => true
+					else => false
+				}
+				else => false
 			}
+			if has_name { name = name ?? named }
 			body.rows.write(entry.writes, parts as u32, name, at)
 			continue
 		}
@@ -1777,6 +2436,7 @@ fn rows_as_entry(body: ref RowsBody, n: i64, entry: ref ConstructPlan) throws {
 	for (cell, filled) in [
 		(RowCell::Name, body.cells.name.at(n) != null),
 		(RowCell::ReadAs, body.cells.read_as.at(n) != null),
+		(RowCell::Built, body.cells.built.at(n) != null),
 		(RowCell::Callee, body.cells.callee.at(n) != null),
 		(RowCell::FilledIn, body.cells.filled_in.at(n) != null),
 	] {
@@ -1826,11 +2486,17 @@ fn rows_form_of(word: String) -> RowForm throws {
 		RowForm::Fixed,
 		RowForm::Gives,
 		RowForm::Part,
+		RowForm::Setting,
 		RowForm::Pattern,
 		RowForm::Failure,
 		RowForm::Either,
+		RowForm::Ready,
 		RowForm::Tests,
 		RowForm::Unsafe,
+		RowForm::Group,
+		RowForm::Later,
+		RowForm::Handle,
+		RowForm::Free,
 		RowForm::Break,
 		RowForm::Continue,
 		RowForm::Return,
@@ -1852,6 +2518,25 @@ fn rows_how(word: String) -> RowHow throws {
 	}
 }
 
+/// The number of each row that has a name of its own, by that name.
+fn rows_ids_of(text: ref String) -> collections::BTreeMap[String, i64] {
+	let mut ids: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let rows = text.lines().map(fn(line) { line.trim() }).filter(fn(line) {
+		!line.is_empty() && line != "--"
+	})
+	for (n, line) in rows.enumerate() {
+		for word in line.split(" ") {
+			let id = word.strip_prefix("id=") ?? continue
+			ids.insert(id.clone(), n)
+		}
+	}
+	return ids
+}
+
+fn rows_id_of(ids: ref collections::BTreeMap[String, i64], word: String) -> i64 {
+	return ids.get(word)?.clone() ?? text::parse_i64(word) ?? -1
+}
+
 fn rows_ends(mut texts: ref RowsTexts, word: String) -> Vec[RowEnd] {
 	let mut ends: Vec[RowEnd] = []
 	for name in word.split(",") {
@@ -1868,8 +2553,22 @@ fn rows_ends(mut texts: ref RowsTexts, word: String) -> Vec[RowEnd] {
 /// ended. It gives the same with a task run early or late, and the same but
 /// for the ends without the cells of the owners.
 fn rows_tried(text: String) -> String throws {
+	// The pass over the names finds each name the body is written with.
+	if rows_all_named(text) {
+		let named = names_tried(text, [])
+		if named != "" { return f"names: {named}" }
+	}
 	let body = rows_written(text)
 	return rows_tried_of(body, body.rows.settled() - 1)
+}
+
+/// Whether `text` writes by its kind alone no row whose name hangs on its construct:
+/// a `set`, a branch or a loop of that kind does not say where its name counts.
+fn rows_all_named(text: String) -> bool {
+	return text.lines().map(fn(line) { line.trim() }).all(fn(line) {
+		line.is_empty() || line == "--" || line.contains("::") || line.starts_with("block") ||
+			line.starts_with("make") || line.starts_with("use") || line.starts_with("call")
+	})
 }
 
 /// The same with the root's row named: a block put in later stands behind it.
@@ -2839,24 +3538,24 @@ test "match: a name, a variant without parts and `_`" {
 		"Expr::Variable x=x how=co",
 	)
 	assert(got == "5")
-	let none = "MatchPattern::Path/0 x=1st how=re\nMatchPattern::Path/2 fn=is_Pair p=1"
-	let pair = "Expr::LitInt t=1\nExpr::LitInt t=2\nExpr::StructLit/1 t=Pair p=2"
+	let none = "MatchPattern::Path/0 x=1st how=re\nMatchPattern::Path/2 fn=Shape::Pair p=1"
+	let pair = "Expr::LitInt t=1\nExpr::LitInt t=2\nExpr::StructLit/1 t=Shape::Pair p=2"
 	let got = rows_fits(pair, none)
 	assert(got)
 	let got = rows_fits("Expr::LitInt t=5", none)
 	assert(!got)
 	let got = rows_fits(pair, "MatchPattern::Otherwise")
 	assert(got)
-	// `Pair { b: 2, a: x } => x`
+	// `Shape::Pair { b: 2, a: x } => x`
 	let named = "
 		Expr::LitInt t=7
 		Expr::StructLit/0 t=a p=1
 		Expr::LitInt t=2
 		Expr::StructLit/0 t=b p=1
-		Expr::StructLit/1 t=Pair p=2"
+		Expr::StructLit/1 t=Shape::Pair p=2"
 	let got = rows_of_arm(named, "
 		MatchPattern::Named/0 x=1st how=re
-		MatchPattern::Named/1 fn=is_Pair p=1
+		MatchPattern::Named/1 fn=Shape::Pair p=1
 		MatchPattern::Named/0 x=1st
 		MatchPattern::Named/2 t=b how=co p=1
 		MatchPattern::Named/3 x=2nd p=1
@@ -2934,7 +3633,7 @@ test "match: a list by its length, its ends and its rest" {
 fn rows_around(name: String, asks: String, under: String, inner: String) -> String {
 	return f"
 		MatchPattern::Tuple/0 x={asks} how=re
-		MatchPattern::Tuple/1 fn=is_{name} p=1
+		MatchPattern::Tuple/1 fn={name} p=1
 		MatchPattern::Tuple/0 x={asks}
 		MatchPattern::Tuple/2 t=0 how=lo p=1
 		MatchPattern::Tuple/3 x={under} p=1
@@ -2946,7 +3645,7 @@ fn rows_around(name: String, asks: String, under: String, inner: String) -> Stri
 fn rows_names_v(name: String, asks: String) -> String {
 	return f"
 		MatchPattern::Tuple/0 x={asks} how=re
-		MatchPattern::Tuple/1 fn=is_{name} p=1
+		MatchPattern::Tuple/1 fn={name} p=1
 		MatchPattern::Tuple/0 x={asks}
 		MatchPattern::Tuple/2 t=0 how=mo p=1
 		MatchPattern::Path/1 x=v p=1
@@ -2954,9 +3653,9 @@ fn rows_names_v(name: String, asks: String) -> String {
 }
 
 /// `let p = outer(inner("hi"));
-/// match p { Full(A(v) | B(v)) | Half(C(v)) if match v { "hi" => says, … } => v, … }`.
+/// match p { Side::Full(Leaf::A(v) | Leaf::B(v)) | Side::Half(Leaf::C(v)) if match v { "hi" => says, … } => v, … }`.
 fn rows_of_nested(outer: String, inner: String, says: String) -> String throws {
-	let first = f"{rows_names_v("A", "2nd")}\n{rows_names_v("B", "2nd")}\nMatchPattern::Or p=2"
+	let first = f"{rows_names_v("Leaf::A", "2nd")}\n{rows_names_v("Leaf::B", "2nd")}\nMatchPattern::Or p=2"
 	return rows_tried(f"
 		Expr::LitStr t=hi
 		Expr::StructLit/1 t={inner} p=1
@@ -2964,8 +3663,8 @@ fn rows_of_nested(outer: String, inner: String, says: String) -> String throws {
 		Stmt::Let x=p p=1
 		Expr::Variable x=p how=lo
 		Expr::Match/0 x=1st p=1
-		{rows_around("Full", "1st", "2nd", first)}
-		{rows_around("Half", "1st", "3rd", rows_names_v("C", "3rd"))}
+		{rows_around("Side::Full", "1st", "2nd", first)}
+		{rows_around("Side::Half", "1st", "3rd", rows_names_v("Leaf::C", "3rd"))}
 		MatchPattern::Or p=2
 		Expr::Variable x=v how=lo
 		Expr::Match/0 x=4th p=1
@@ -2995,16 +3694,16 @@ fn rows_of_nested(outer: String, inner: String, says: String) -> String throws {
 }
 
 test "match: a name with several origins moves when its arm is taken" {
-	for (outer, inner) in [("Full", "A"), ("Full", "B"), ("Half", "C")] {
+	for (outer, inner) in [("Side::Full", "Leaf::A"), ("Side::Full", "Leaf::B"), ("Side::Half", "Leaf::C")] {
 		let got = rows_of_nested(outer, inner, "true")
 		assert(got == "hi")
 		// The guard, a `match` itself, says no: nothing moved.
 		let got = rows_of_nested(outer, inner, "false")
 		assert(got == "none; ended p")
 	}
-	let got = rows_of_nested("Full", "C", "true")
+	let got = rows_of_nested("Side::Full", "Leaf::C", "true")
 	assert(got == "none; ended p")
-	let got = rows_of_nested("Half", "A", "true")
+	let got = rows_of_nested("Side::Half", "Leaf::A", "true")
 	assert(got == "none; ended p")
 }
 
@@ -3053,6 +3752,22 @@ test "while: its lines while the condition holds, with `continue` and `break`" {
 /// `for x in source { say(x); lines }`, where `answer` are the rows of the next
 /// element.
 fn rows_of_for(source: String, answer: String, lines: String, ends: String) -> String {
+	return rows_of_turns(source, answer, f"
+		Expr::Variable x=x how=re
+		call fn=say p=1
+		Stmt::Expr/1 p=1
+		{lines}", 3, ends)
+}
+
+/// The same with a block of its own: `for x in source { lines }`, where `count`
+/// is one more than the lines.
+fn rows_of_turns(
+	source: String,
+	answer: String,
+	lines: String,
+	count: i64,
+	ends: String,
+) -> String {
 	return f"
 		{source}
 		Stmt::For/0 fn=iter p=1
@@ -3064,11 +3779,8 @@ fn rows_of_for(source: String, answer: String, lines: String, ends: String) -> S
 		Stmt::For/2 x=2nd
 		Stmt::For/5 t=0 how=co p=1
 		Stmt::For/1 x=x p=1
-		Expr::Variable x=x how=re
-		call fn=say p=1
-		Stmt::Expr/1 p=1
 		{lines}
-		Stmt::For/7 p=3
+		Stmt::For/7 p={count}
 		Stmt::For/8
 		Stmt::For/7 p=1
 		Stmt::For/9 p=3
@@ -3520,4 +4232,422 @@ test "a call behind `?.`, a conversion, an `unsafe` block" {
 		Expr::Unsafe x=u p=1
 		Stmt::Expr x=r p=1")
 	assert(got == "4")
+}
+
+/// The rows of a task that runs `value`, with what its lambda takes from around
+/// in the block `takes`.
+fn rows_of_task(value: String, takes: String) -> String {
+	return f"
+		{value}
+		Expr::Async/0 x=v p=1
+		Expr::Async/1 x=v p=1
+		Expr::Async/2 more={takes} p=1
+		Expr::Async/4 fn=() p=1"
+}
+
+/// `async value` as a value; its row has the name `id`.
+fn rows_of_later(id: String, value: String, takes: String) -> String {
+	return f"{rows_of_task(value, takes)}
+		Expr::Async/5
+		Expr::Async/6 id={id} p=2"
+}
+
+fn rows_of_async(lines: String) -> String throws {
+	return rows_tried(f"block id=none p=0\n--\n{lines}\n--")
+}
+
+test "async: a value that is there later is waited for before the line that names it" {
+	let one = rows_of_later("one", "Expr::LitInt t=1", "none")
+	let two = rows_of_later("two", "Expr::LitInt t=2", "none")
+	// `let a = async 1; let b = async 2; a + b`
+	let sum = fn(before: String) {
+		f"
+		{one}
+		Stmt::Let x=a p=1
+		{two}
+		Stmt::Let x=b p=1
+		Expr::Variable x=a how=re
+		Expr::Variable x=b how=re
+		BinaryOp::Add t=+ fn=+ p=2
+		Stmt::Expr x=r {before} p=1
+		block x=r p=3"
+	}
+	let got = rows_of_async(sum("before=one,two"))
+	assert(got == "3")
+	// Each has to be waited for, and before its value is used.
+	let got = rows_of_async(sum("before=one")) catch { error.message() }
+	assert(got.ends_with("uses the value of a task before it was waited for"))
+	let got = rows_of_async(f"
+		{one}
+		Stmt::Let x=a p=1
+		block p=1") catch { error.message() }
+	assert(got.starts_with("nobody waits for the task of row"))
+	// An operand is waited for before the operation: `async 1 + 2`.
+	let got = rows_of_async(f"
+		{one}
+		Expr::LitInt t=2
+		BinaryOp::Add t=+ fn=+ last=one p=2
+		Stmt::Expr x=r p=1
+		block x=r p=1")
+	assert(got == "3")
+	// A task that uses the value of another waits for it itself.
+	let next = rows_of_later("two", "
+		Expr::Variable x=a how=re
+		Expr::LitInt t=2
+		BinaryOp::Add t=+ fn=+ before=one p=2", "takes")
+	let got = rows_tried(f"
+		block id=none p=0
+		--
+		use x=a how=mo
+		block id=takes p=1
+		--
+		{one}
+		Stmt::Let x=a p=1
+		{next}
+		Stmt::Let x=b p=1
+		Expr::Variable x=b how=re
+		Stmt::Expr x=r before=two p=1
+		block x=r p=3
+		--")
+	assert(got == "3")
+}
+
+test "async: a failure arrives where the value is waited for, and so does its `catch`" {
+	let failing = "
+		Expr::LitInt t=5
+		call fn=fail p=1"
+	// `let s = "hi"; let a = async fail(5); a`
+	let got = rows_of_async(f"
+		Expr::LitStr t=hi
+		Stmt::Let x=s p=1
+		{rows_of_task(failing, "none")}
+		Expr::Async/5
+		Expr::Async/6 id=one p=2
+		Stmt::Let x=a p=1
+		Expr::Variable x=a how=re
+		Stmt::Expr x=r before=one out=s p=1
+		block x=r p=3 on=s")
+	assert(got == "fails with 5; ended s")
+	// `let a = async fail(5) catch { error + 1 }; a`
+	let caught = f"
+		{rows_of_task(failing, "none")}
+		Expr::Async/5
+		Expr::TryCatch/0 x=c p=1
+		Expr::TryCatch/1 p=1
+		Expr::TryCatch/3
+		Expr::TryCatch/4 x=error p=1
+		Expr::Variable x=error how=re
+		Expr::LitInt t=1
+		BinaryOp::Add t=+ fn=+ p=2
+		Expr::TryCatch/0 x=c p=1
+		Expr::TryCatch/2 p=2
+		Expr::TryCatch/5 x=c p=2
+		Expr::Async/6 id=one p=2"
+	let got = rows_of_async(f"
+		{caught}
+		Stmt::Let x=a p=1
+		Expr::Variable x=a how=re
+		Stmt::Expr x=r before=one p=1
+		block x=r p=2")
+	assert(got == "6")
+}
+
+test "async: one task receives the error of a value that two wait for" {
+	let failing = "
+		Expr::LitInt t=5
+		call fn=fail p=1"
+	// `async a + n catch { … }`, whose fallback is the lines `caught`.
+	let next = fn(id: String, number: i64, caught: String) {
+		let task = rows_of_task(f"
+			Expr::Variable x=a how=re
+			Expr::LitInt t={number}
+			BinaryOp::Add t=+ fn=+ before=one p=2", "takes")
+		f"
+		{task}
+		Expr::Async/5
+		Expr::TryCatch/0 x=c{id} p=1
+		Expr::TryCatch/1 p=1
+		Expr::TryCatch/3
+		Expr::TryCatch/4 x=error{id} p=1
+		{caught}
+		Expr::TryCatch/0 x=c{id} p=1
+		Expr::TryCatch/2 p=2
+		Expr::TryCatch/5 x=c{id} p=2
+		Expr::Async/6 id={id} p=2"
+	}
+	// `let a = async fail(5); let b = async a + 1 catch { error };
+	// let c = async a + 2 catch { say(8); 9 }; lines`
+	let body = fn(lines: String, count: i64, ends: String) {
+		let first = next("two", 1, "Expr::Variable x=errortwo how=re")
+		let second = next("three", 2, "Expr::LitInt t=9")
+		f"
+		block id=none p=0
+		--
+		use x=a how=co
+		block id=takes p=1
+		--
+		{rows_of_later("one", failing, "none")}
+		Stmt::Let x=a p=1
+		{first}
+		Stmt::Let x=b p=1
+		{second}
+		Stmt::Let x=c p=1
+		{lines}
+		block x=r {ends} p={count}
+		--"
+	}
+	let read = fn(name: String, id: String) {
+		f"
+		Expr::Variable x={name} how=re
+		Stmt::Expr x=r before={id} drop=two,three p=1"
+	}
+	// The first one in written order receives it, and nobody asks for the other.
+	let got = rows_tried(body(read("b", "two"), 4, "last=one,two,three"))
+	assert(got == "5")
+	// The other one did not go on, nor did its fallback run.
+	let got = rows_tried(body(f"{read("b", "two")}\n{read("c", "three")}", 5, ""))
+	assert(got == "fails with task::Abandoned(5)")
+	// Whoever is asked first, the first in written order receives the error.
+	let got = rows_tried(body(f"{read("c", "three")}\n{read("b", "two")}", 5, ""))
+	assert(got == "fails with task::Abandoned(5)")
+	// What a task received is not there for the lines behind it.
+	let got = rows_tried(body(f"{read("b", "two")}\n{read("a", "one")}", 5, ""))
+	assert(got == "fails with task::Abandoned(5)")
+}
+
+test "async: a loop starts a task in each turn, and the group around it waits for all" {
+	// `async { for x in 4..=6 { async say(x) } }; 7`
+	let say = rows_of_later("one", "
+		Expr::Variable x=x how=co
+		call fn=say p=1", "takes")
+	let lines = f"{say}\nStmt::Expr/1 p=1"
+	let range = "Expr::LitInt t=4\nExpr::LitInt t=6\nExpr::Range t=..= p=2"
+	let next = "Stmt::For/2 x=1st how=ch\nStmt::For/3 fn=next p=1"
+	let body = fn(last: String) {
+		f"
+		block id=none p=0
+		--
+		use x=x how=co
+		block id=takes p=1
+		--
+		{rows_of_turns(range, next, lines, 2, "on=1st")}
+		Expr::AsyncGroup/1 {last} p=1
+		Stmt::Expr/1 p=1
+		Expr::LitInt t=7
+		Stmt::Expr x=r p=1
+		block x=r p=2
+		--"
+	}
+	let got = rows_tried(body("last=one"))
+	assert(got == "7; said 4 5 6; ended 1st")
+	let got = rows_tried(body("")) catch { error.message() }
+	assert(got.starts_with("nobody waits for the task of row"))
+}
+
+test "async: a group waits for its tasks at its end" {
+	// `let mut v = Vec(); async { async v.push(2); 5 }; v`
+	let push = "
+		Expr::Variable x=v how=ch
+		Expr::LitInt t=2
+		call fn=push p=2"
+	let group = fn(line: String, count: i64) {
+		f"
+		use x=v how=ch
+		block id=takes p=1
+		--
+		make t=Vec
+		Stmt::Let/1 x=v p=1
+		{push}
+		Expr::Async/0 x=w p=1
+		Expr::Async/1 x=w p=1
+		Expr::Async/2 more=takes p=1
+		Expr::Async/4 fn=() p=1
+		Expr::Async/5
+		Expr::Async/6 id=one p=2
+		Stmt::Expr/1 p=1
+		{line}
+		Expr::LitInt t=5
+		Stmt::Expr/0 x=g p=1
+		Expr::AsyncGroup/1 x=g last=one p={count}
+		Stmt::Expr/1 p=1
+		Expr::Variable x=v how=mo
+		Stmt::Expr/0 x=r p=1
+		block x=r p=3
+		--"
+	}
+	let got = rows_tried(group("", 2))
+	assert(got == "Vec(2)")
+	// Until then what a task changes is its own.
+	let got = rows_stuck(group("
+		Expr::Variable x=v how=re
+		call fn=len p=1
+		Stmt::Expr/1 p=1", 3))
+	assert(!got.starts_with("Vec"))
+}
+
+test "async: a handle is joined, cancelled or started, and `spawn` runs on its own" {
+	let four = "
+		Expr::LitInt t=4
+		Stmt::Expr x=v p=1
+		Expr::Closure/5 x=v p=1
+		Expr::Closure/6 more=none p=1"
+	let handle = fn(settings: String, count: i64, then: String, lines: i64) {
+		f"
+		{settings}
+		{four}
+		Expr::Spawn/1 fn=() p={count}
+		Stmt::Let/1 x=h p=1
+		{then}
+		Stmt::Expr x=r p=1
+		block x=r p={lines}"
+	}
+	let join = "
+		Expr::Variable x=h how=mo
+		call fn=join p=1"
+	let got = rows_of_async(handle("", 1, join.clone(), 2))
+	assert(got == "4")
+	let deferred = "
+		Expr::LitBool t=true
+		Expr::Spawn/0 t=deferred p=1"
+	let start = "
+		Expr::Variable x=h how=re
+		call fn=start p=1
+		Stmt::Expr/1 p=1"
+	let got = rows_of_async(handle(deferred.clone(), 2, f"{start}\n{join}", 3))
+	assert(got == "4")
+	// It has to be started, once.
+	let got = rows_of_async(handle(deferred, 2, join.clone(), 2)) catch { error.message() }
+	assert(got.contains("a task that runs"))
+	let got = rows_of_async(handle("", 1, f"{start}\n{join}", 3)) catch { error.message() }
+	assert(got.contains("a task that did not start yet"))
+	let cancel = "
+		Expr::Variable x=h how=mo
+		call fn=cancel p=1
+		Stmt::Expr/1 p=1
+		Expr::LitInt t=9"
+	let got = rows_of_async(handle("", 1, cancel, 3))
+	assert(got == "9")
+	// `spawn fn { say(1) }; 2`
+	let got = rows_of_async("
+		Expr::LitInt t=1
+		call fn=say p=1
+		Stmt::Expr/1 p=1
+		Expr::Closure/5 p=1
+		Expr::Closure/6 more=none p=1
+		Expr::Spawn/2 fn=() p=1
+		Stmt::Expr/1 p=1
+		Expr::LitInt t=2
+		Stmt::Expr x=r p=1
+		block x=r p=2")
+	assert(got == "2; said 1")
+}
+
+/// An arm of a race: its task gives `value`, and its block one more.
+fn rows_of_racer(value: String) -> String {
+	return f"{rows_of_task(value, "none")}
+		Expr::Select/5
+		Expr::Select/6 x=a p=1
+		Expr::Variable x=a how=re
+		Expr::LitInt t=1
+		BinaryOp::Add t=+ fn=+ p=2
+		Stmt::Expr x=w p=1
+		Expr::Select/7 p=2"
+}
+
+/// A race of a task that gives `first` and one that gives `second`, where the
+/// first to end is the first (`late` is false) or the last.
+fn rows_of_race(
+	settings: String,
+	first: String,
+	second: String,
+	late: bool,
+) -> String throws {
+	let count = if settings.is_empty() { 4 } else { 5 }
+	return rows_told(f"
+		block id=none p=0
+		--
+		{settings}
+		{rows_of_racer(first)}
+		{rows_of_racer(second)}
+		Expr::Select/8 x=w p={count}
+		Stmt::Expr x=r p=1
+		block x=r p=1
+		--", true, late)
+}
+
+test "async(race): the first task that ends decides, and the others are cancelled" {
+	let three = "Expr::LitInt t=3"
+	let four = "Expr::LitInt t=4"
+	let fails = "Expr::LitInt t=5
+		call fn=fail p=1"
+	let got = rows_of_race("", three, four, false)
+	assert(got == "4")
+	let got = rows_of_race("", three, four, true)
+	assert(got == "5")
+	let got = rows_of_race("", fails, four, false)
+	assert(got == "fails with 5")
+	let got = rows_of_race("", fails, four, true)
+	assert(got == "5")
+	let first_ok = "make t=FirstOk
+		Expr::Select/3 t=race p=1"
+	let got = rows_of_race(first_ok, fails, four, false)
+	assert(got == "5")
+	let got = rows_of_race(first_ok, three, fails, true)
+	assert(got == "4")
+	let none = rows_of_race(first_ok, fails, fails, true)
+	assert(none == "fails with AllFailed(5, 5)")
+}
+
+test "emit: an item is handed out, and the rule goes on" {
+	let got = rows_tried("
+		Expr::LitInt t=1
+		Stmt::Emit fn=emit p=1
+		Expr::LitInt t=2
+		Stmt::Emit fn=emit p=1
+		Expr::LitInt t=3
+		Stmt::Expr x=r p=1
+		block x=r p=3
+		--")
+	assert(got == "3; said 1 2")
+}
+
+test "comptime and dsl: what the build made runs in place of what is written" {
+	// `comptime LIMIT = 4 * 1024; LIMIT + 1`
+	let got = rows_tried("
+		make/number t=4096
+		set/gives x=b p=1
+		block id=made x=b p=1
+		--
+		Expr::LitInt t=4
+		Expr::LitInt t=1024
+		BinaryOp::Mul t=* fn=* p=2
+		Stmt::Comptime/0 x=c p=1
+		Stmt::Comptime/1 x=c built=made p=1
+		Stmt::Comptime/3 x=LIMIT p=1
+		Expr::Variable x=LIMIT how=re
+		Expr::LitInt t=1
+		BinaryOp::Add t=+ fn=+ p=2
+		Stmt::Expr x=r p=1
+		block x=r p=2
+		--")
+	assert(got == "4097")
+	// `let name = 7; dsl Page { <b>{name}</b> } eod`: the content is not run, what
+	// the grammar made of it is, and it uses the name around it.
+	let got = rows_tried("
+		make/text t=<b>
+		use x=name how=re
+		call fn=text p=1
+		make/text t=</b>
+		call fn=joined p=3
+		set/gives x=d p=1
+		block id=page x=d p=1
+		--
+		Expr::LitInt t=7
+		Stmt::Let x=name p=1
+		Expr::Dsl/2 t=content
+		Expr::Dsl/3 t=Page as=page p=1
+		Stmt::Expr x=r p=1
+		block x=r p=2
+		--")
+	assert(got == "<b>7</b>")
 }
