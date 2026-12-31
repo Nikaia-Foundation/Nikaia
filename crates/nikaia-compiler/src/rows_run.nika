@@ -145,6 +145,7 @@ pub enum RowsStuck {
 	Gone { row: i64, place: i64 },
 	DeadView { row: i64, place: i64 },
 	EndsTwice { row: i64, place: i64 },
+	EndsInParts { row: i64, place: i64 },
 	NeverEnds { place: i64 },
 	Turn { row: i64, place: i64 },
 	NoSuchPart { row: i64 },
@@ -159,6 +160,7 @@ impl Error for RowsStuck {
 			RowsStuck::Gone { row, place } => f"row {row} uses place {place}, whose value moved or ended"
 			RowsStuck::DeadView { row, place } => f"row {row} reads a view into place {place}, which changed, moved or ended since"
 			RowsStuck::EndsTwice { row, place } => f"at row {row} place {place} ends, and has nothing to end"
+			RowsStuck::EndsInParts { row, place } => f"at row {row} place {place} ends as a whole, and a part of it moved or ended"
 			RowsStuck::NeverEnds { place } => f"the value of place {place} is never ended"
 			RowsStuck::Turn { row, place } => f"the loop at row {row} says otherwise of place {place} than what holds at its turn"
 			RowsStuck::NoSuchPart { row } => f"row {row} uses a part its value does not have"
@@ -187,8 +189,8 @@ pub struct RowsRan {
 	pub stops: String?,
 	/// What its calls wrote.
 	pub said: Vec[String],
-	/// The places that ended, in the order they did.
-	pub ended: Vec[i64],
+	/// The places that ended, or parts of them, in the order they did.
+	pub ended: Vec[RowSpot],
 }
 
 /// The state of a run.
@@ -203,7 +205,7 @@ struct RowsRun {
 	/// The arguments of the lambda that runs.
 	handed: Vec[RowValue],
 	said: Vec[String],
-	ended: Vec[i64],
+	ended: Vec[RowSpot],
 	steps: i64,
 }
 
@@ -296,7 +298,7 @@ impl RowsRun {
 					// A conversion is a call with one argument that cannot fail.
 					(callee, _) => rows_call(body.texts.text(callee), [self.seen(n, value)]).value
 				}
-				self.end(n, body.cells.ends_on.at(n))
+				self.end(body, n, body.cells.ends_on.at(n))
 				return RowWay::On(value)
 			}
 			else => return way
@@ -536,7 +538,7 @@ impl RowsRun {
 		}
 		// What stood there ends with the write; it needs no cell.
 		if self.how.owners && rows_has_own(self.stands(n, spot) ?? RowValue::Gone) {
-			self.ended.push(spot.place)
+			self.ended.push(spot.clone())
 		}
 		self.store(n, spot, put)
 		return RowWay::On(RowValue::Nothing)
@@ -802,7 +804,9 @@ impl RowsRun {
 				if !once && left != back.held {
 					throw RowsStuck::Gone { row: n, place: back.place }
 				}
-				if once && rows_has_own(left) { self.ended.push(back.place) }
+				if once && rows_has_own(left) {
+					self.ended.push(RowSpot { place: back.place, steps: [] })
+				}
 			}
 			self.places.insert(back.place, back.value.clone())
 		}
@@ -908,7 +912,7 @@ impl RowsRun {
 		}
 		if called.stops != null { return RowWay::Stop((called.stops ?? "").clone()) }
 		if called.fails {
-			self.end(n, body.cells.ends_out.at(n))
+			self.end(body, n, body.cells.ends_out.at(n))
 			return RowWay::Throw(called.value.clone())
 		}
 		return RowWay::On(called.value.clone())
@@ -1057,7 +1061,7 @@ impl RowsRun {
 				way => return way
 			}
 		}
-		self.end(n, body.cells.ends_out.at(n))
+		self.end(body, n, body.cells.ends_out.at(n))
 		return match rows_form(body, n) {
 			RowForm::Break => RowWay::Break(rows_word(body, n))
 			RowForm::Continue => RowWay::Continue(rows_word(body, n))
@@ -1121,21 +1125,44 @@ impl RowsRun {
 		return self.gives(body, n, RowWay::On(RowValue::Nothing))
 	}
 
-	/// Ends the values a cell lists, in its order.
-	fn end(mut self, n: i64, ends: (Vec[RowEnd], i64)?) throws {
+	/// Ends the values a cell lists, in its order. A value that gave a part
+	/// away is listed by the parts that are left, never as a whole. One that
+	/// has nothing left to end counts as moved.
+	fn end(mut self, body: ref RowsBody, n: i64, ends: (Vec[RowEnd], i64)?) throws {
 		if !self.how.owners { return }
 		let ends = match ends {
 			null => return
 			(ends, _) => ends
 		}
 		for end in ends {
-			if !rows_is_there(self.places.get(end.place)) {
+			let mut spot = RowSpot { place: end.place, steps: [] }
+			for field in end.path {
+				let name = body.texts.text(field).clone()
+				spot.steps.push(match text::parse_i64(name) {
+					null => RowStep::Field(name)
+					number => RowStep::Index(number)
+				})
+			}
+			let there = self.ending(n, spot)
+			let has_gap = rows_has_gap(there)
+			if !rows_is_there(there) || (has_gap && !rows_has_own(there)) {
 				if end.perhaps { continue }
 				throw RowsStuck::EndsTwice { row: n, place: end.place }
 			}
-			self.store(n, RowSpot { place: end.place, steps: [] }, RowValue::Gone)
-			self.ended.push(end.place)
+			if has_gap { throw RowsStuck::EndsInParts { row: n, place: end.place } }
+			self.store(n, spot, RowValue::Gone)
+			self.ended.push(spot)
 		}
+	}
+
+	/// What stands at `spot` to end. A part of what moved or ended is gone too.
+	fn ending(self, n: i64, spot: ref RowSpot) -> RowValue throws {
+		let mut value = self.places.get(spot.place)?.clone() ?? RowValue::Gone
+		for step in spot.steps {
+			if !rows_is_there(value) { return RowValue::Gone }
+			value = rows_part(n, value, step) ?? throw RowsStuck::NoSuchPart { row: n }
+		}
+		return value
 	}
 
 	/// The spot behind every view on the way to it.
@@ -1192,22 +1219,8 @@ impl RowsRun {
 			value => value.clone()
 		}
 		for step in spot.steps {
-			let parts = match value {
-				RowValue::Made { parts, .. } => parts
-				RowValue::Gone => throw RowsStuck::Gone { row: n, place: spot.place }
-				else => throw RowsStuck::NoSuchPart { row: n }
-			}
-			match step {
-				RowStep::Index(at) => {
-					let part = parts.get(at)
-					if part == null { return null }
-					value = part.value.clone()
-				}
-				RowStep::Field(name) => {
-					let part = parts.iter().find(fn(part) { part.name == name })
-					value = (part ?? throw RowsStuck::NoSuchPart { row: n }).value.clone()
-				}
-			}
+			if !rows_is_there(value) { throw RowsStuck::Gone { row: n, place: spot.place } }
+			value = rows_part(n, value, step) ?? return null
 		}
 		return value
 	}
@@ -1298,6 +1311,31 @@ fn rows_is_there(value: ref RowValue?) -> bool {
 		null => false
 		RowValue::Gone => false
 		else => true
+	}
+}
+
+/// The part of `value` one step on, or `null` where the index is outside.
+fn rows_part(n: i64, value: ref RowValue, step: ref RowStep) -> RowValue? throws {
+	let parts = match value {
+		RowValue::Made { parts, .. } => parts
+		else => throw RowsStuck::NoSuchPart { row: n }
+	}
+	match step {
+		RowStep::Index(at) => return parts.get(at)?.value?.clone()
+		RowStep::Field(name) => {
+			let part = parts.iter().find(fn(part) { part.name == name })
+			return (part ?? throw RowsStuck::NoSuchPart { row: n }).value.clone()
+		}
+	}
+}
+
+/// Whether a part of the value moved or ended.
+fn rows_has_gap(value: ref RowValue) -> bool {
+	return match value {
+		RowValue::Made { parts, .. } => parts.iter().any(fn(part) {
+			!rows_is_there(part.value) || rows_has_gap(part.value)
+		})
+		else => false
 	}
 }
 
@@ -1620,7 +1658,8 @@ pub fn rows_value_text(value: ref RowValue) -> String {
 ///   function `say`), `fn` its callee, `to` the callee of its conversion, `more` the row of the block
 ///   with what is filled in, `as` the row of the block that stands for it;
 /// * `how` the first two letters of the word for it;
-/// * `on` and `out` the places that end, `?` behind one that is perhaps gone;
+/// * `on` and `out` the places that end, `p.b` for a part of `p`, `?` behind one
+///   that is perhaps gone;
 /// * `set` and `moved`, what a loop says of the start of its turn.
 ///
 /// A line `--` ends the body, and each block put in later.
@@ -1802,8 +1841,10 @@ fn rows_ends(mut texts: ref RowsTexts, word: String) -> Vec[RowEnd] {
 	let mut ends: Vec[RowEnd] = []
 	for name in word.split(",") {
 		let perhaps = name.ends_with("?")
-		let place = texts.number(name.trim_end_matches("?"))
-		ends.push(RowEnd { place: place, perhaps: perhaps })
+		let mut path: Vec[i64] = []
+		for field in name.trim_end_matches("?").split(".") { path.push(texts.number(field)) }
+		let place = path.remove(0)
+		ends.push(RowEnd { place: place, path: path, perhaps: perhaps })
 	}
 	return ends
 }
@@ -1839,8 +1880,15 @@ fn rows_told_of(body: ref RowsBody, root: i64, owners: bool, late: bool) -> Stri
 	if ran.stops != null { told = f"stops: {ran.stops ?? ""}" }
 	if !ran.said.is_empty() { told = f"{told}; said {ran.said.join(" ")}" }
 	let mut ended: Vec[String] = []
-	for place in ran.ended {
-		ended.push(rows_place_text(body, place))
+	for spot in ran.ended {
+		let mut said = rows_place_text(body, spot.place)
+		for step in spot.steps {
+			match step {
+				RowStep::Field(name) => said.push_str(f".{name}")
+				RowStep::Index(at) => said.push_str(f".{at}")
+			}
+		}
+		ended.push(said)
 	}
 	if !ended.is_empty() { told = f"{told}; ended {ended.join(" ")}" }
 	return told
@@ -2038,6 +2086,96 @@ test "set: its parts run as written, and its place is reached last" {
 	assert(got == "nothing; ended a a")
 }
 
+test "ends here: of a value that gave a part away the parts that are left" {
+	// `let p = P(a: "hi", q: Q(b: "yo", c: "ho")); let x = p.q.b;`
+	let whole = "
+		make/text t=hi
+		set/part t=a p=1
+		make/text t=yo
+		set/part t=b p=1
+		make/text t=ho
+		set/part t=c p=1
+		make t=Q p=2
+		set/part t=q p=1
+		make t=P p=2
+		set x=p p=1
+	"
+	let taken = f"{whole}
+		use x=p
+		use/field t=q p=1
+		use/field t=b p=1 how=mo
+		set x=x p=1
+	"
+	let got = rows_tried(f"{taken}
+		block p=2 on=x,p.a,p.q.c
+		--
+	")
+	assert(got == "nothing; ended x p.a p.q.c")
+	// The whole value, or a part that is not whole, does not end as one.
+	for ends in ["x,p", "x,p.a,p.q"] {
+		let got = rows_stuck(f"{taken}
+			block p=2 on={ends}
+			--
+		")
+		assert(got.ends_with("ends as a whole, and a part of it moved or ended"))
+	}
+	// A part left out never ends, and one that moved has nothing to end.
+	let got = rows_stuck(f"{taken}
+		block p=2 on=x,p.a
+		--
+	")
+	assert(got.ends_with("is never ended"))
+	let got = rows_stuck(f"{taken}
+		block p=2 on=x,p.a,p.q.b,p.q.c
+		--
+	")
+	assert(got.ends_with("ends, and has nothing to end"))
+	// No field of `p` has that name.
+	let got = rows_stuck(f"{taken}
+		block p=2 on=x,p.a,p.d
+		--
+	")
+	assert(got.ends_with("uses a part its value does not have"))
+	// `if … { let x = p.q.b } else { let y = p.a }`: *perhaps* is said of each
+	// part on its own, and `p.q.c` ends on both ways.
+	for (says, wants) in [("true", "nothing; ended x p.a p.q.c"), ("false", "nothing; ended y p.q.b p.q.c")] {
+		let got = rows_tried(f"{whole}
+			make/truth t={says}
+			use x=p
+			use/field t=q p=1
+			use/field t=b p=1 how=mo
+			set x=x p=1
+			block p=1 on=x
+			use x=p
+			use/field t=a p=1 how=mo
+			set x=y p=1
+			block p=1 on=y
+			branch p=3
+			block p=2 on=p.a?,p.q.b?,p.q.c
+			--
+		")
+		assert(got == wants)
+	}
+	// Where the whole value moved on one way, each part left on the other is a
+	// *perhaps*.
+	for (says, wants) in [("true", "nothing; ended x"), ("false", "nothing; ended y p.q.b p.q.c")] {
+		let got = rows_tried(f"{whole}
+			make/truth t={says}
+			use x=p how=mo
+			set x=x p=1
+			block p=1 on=x
+			use x=p
+			use/field t=a p=1 how=mo
+			set x=y p=1
+			block p=1 on=y
+			branch p=3
+			block p=2 on=p.a?,p.q.b?,p.q.c?
+			--
+		")
+		assert(got == wants)
+	}
+}
+
 test "call: its parts in turn, and what it changes it changes at the call" {
 	// `v.push(v.len())`
 	let got = rows_tried("
@@ -2188,14 +2326,45 @@ fn rows_match(kind: String, guard: String) -> String {
 
 test "branch: a pattern tests, names, asks its guard, and only then moves" {
 	let got = rows_tried(rows_match("A", "true"))
-	assert(got == "hi; ended p")
+	assert(got == "hi")
 	let got = rows_tried(rows_match("B", "true"))
-	assert(got == "hi; ended p")
+	assert(got == "hi")
 	let got = rows_tried(rows_match("C", "true"))
 	assert(got == "none; ended p")
 	// The guard says no: nothing moved, and `p` ends as a whole.
 	let got = rows_tried(rows_match("A", "false"))
 	assert(got == "none; ended p")
+	// The arm ends what is left of an enum it took apart: behind the arms
+	// nobody knows any more which variant stood there.
+	let two = fn(ends: String) {
+		f"
+		make/text t=hi
+		make/text t=yo
+		make t=Two p=2
+		set x=p p=1
+		use x=p how=lo
+		make/text t=Two
+		call fn=is p=2
+		block/tests p=1
+		use x=p
+		use/field t=0 p=1 how=mo
+		set x=r p=1
+		block p=1{ends}
+		make/text t=none
+		set x=r p=1
+		block p=1
+		branch x=r p=3
+		set x=out p=1
+		use x=out how=mo
+		leave/return p=1 out=p?
+		block p=3
+		--
+	"
+	}
+	let got = rows_tried(two(" on=p.1"))
+	assert(got == "hi; ended p.1")
+	let got = rows_stuck(two(""))
+	assert(got.ends_with("ends as a whole, and a part of it moved or ended"))
 }
 
 /// `let i = 0; let r = while true { i += 1; if i == 3 { break i } say(i) }`.
@@ -2808,7 +2977,7 @@ fn rows_of_nested(outer: String, inner: String, says: String) -> String throws {
 test "match: a name with several origins moves when its arm is taken" {
 	for (outer, inner) in [("Full", "A"), ("Full", "B"), ("Half", "C")] {
 		let got = rows_of_nested(outer, inner, "true")
-		assert(got == "hi; ended p")
+		assert(got == "hi")
 		// The guard, a `match` itself, says no: nothing moved.
 		let got = rows_of_nested(outer, inner, "false")
 		assert(got == "none; ended p")
@@ -3278,7 +3447,7 @@ test "with: the other fields move out of what is written before it" {
 		Stmt::Expr/1 p=1
 		Expr::Variable x=q how=mo
 		Stmt::Expr x=r p=1
-		block x=r p=4 on=p
+		block x=r p=4 on=p.a
 	", "
 		use x=1st
 		use/field t=b how=mo p=1
@@ -3288,7 +3457,7 @@ test "with: the other fields move out of what is written before it" {
 		set/part t=c p=1
 		block p=2
 	")
-	assert(got == "P(9, 2, 3); said 1; ended p")
+	assert(got == "P(9, 2, 3); said 1; ended p.a")
 }
 
 test "a call behind `?.`, a conversion, an `unsafe` block" {

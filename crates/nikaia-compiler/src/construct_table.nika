@@ -131,7 +131,8 @@ fn constructs_exit(form: RowForm, parts: i64, most: i64) -> Vec[ConstructRow] sy
 /// **A pattern is one part, that says yes or no**, and writes what it asks and
 /// what it names in the order it is written. `Full(a, _)` and `Full { x: a }`
 /// are row 4, tests. Where there is a path, row 0, the use of the value, and
-/// row 1, whether it is that variant, come first. Then for each part row 0,
+/// row 1, whether it is that variant (its callee is the full path,
+/// `Shape::Circle`), come first. Then for each part row 0,
 /// row 2, the part by its number or name, and what names it: row 1 of
 /// `MatchPattern::Path` for a name; for a pattern row 3, a place without a
 /// text, and the pattern's own rows, which ask that place. `_` and `..` are

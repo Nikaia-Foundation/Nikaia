@@ -254,15 +254,16 @@ impl RowHow {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RowEnd {
     pub place: i64,
+    pub path: Vec<i64>,
     pub perhaps: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RowEnd {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.perhaps)
+        nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.perhaps)
     }
 }
 

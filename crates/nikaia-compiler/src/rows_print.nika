@@ -153,8 +153,8 @@ fn rows_cell_text(
 			let (places, rule) = cells.looks.at(n) ?? return null
 			(rows_places_text(places), rule)
 		}
-		RowCell::EndsOn => rows_ends_text(cells.ends_on.at(n) ?? return null)
-		RowCell::EndsOut => rows_ends_text(cells.ends_out.at(n) ?? return null)
+		RowCell::EndsOn => rows_ends_text(texts, cells.ends_on.at(n) ?? return null)
+		RowCell::EndsOut => rows_ends_text(texts, cells.ends_out.at(n) ?? return null)
 		RowCell::Turn => {
 			let (turn, rule) = cells.at_turn.at(n) ?? return null
 			(rows_turn_text(turn), rule)
@@ -182,12 +182,20 @@ fn rows_places_text(places: ref Vec[i64]) -> String sync {
 	}
 }
 
-fn rows_ends_text(filled: (Vec[RowEnd], i64)) -> (String, i64) sync {
+/// `place 4` for a whole value, `place 4.head.name` for a part of one.
+fn rows_ends_text(
+	texts: ref RowsTexts,
+	filled: (Vec[RowEnd], i64),
+) -> (String, i64) sync throws {
 	if filled.0.is_empty() { return ("nothing", filled.1) }
-	let ends = filled.0.iter().map(fn(end) {
-		if end.perhaps { f"place {end.place} perhaps" } else { f"place {end.place}" }
-	}).join(", ")
-	return (ends, filled.1)
+	let mut ends: Vec[String] = []
+	for end in filled.0 {
+		let mut said = f"place {end.place}"
+		for field in end.path { said.push_str(f".{texts.text(field)}") }
+		if end.perhaps { said.push_str(" perhaps") }
+		ends.push(said)
+	}
+	return (ends.join(", "), filled.1)
 }
 
 fn rows_turn_text(turn: ref RowTurn) -> String sync {
@@ -338,6 +346,19 @@ test "one column prints with its open cells" {
 	let got = rows_text(rows_try_shown(rows_column_named("type")))
 	assert(got == "0:   use \"a\" at 3..4; type: bool [lookup]\n1:     make \"1\" at 9..10; type: Vec[?] [a literal]\n2:     call(1) \"f\" at 7..11; type is open\n3:   block(2) at 5..13; type is open\n4:   branch(0, 3) at 0..13; type is open\n5: block(4) at 0..13; type is open\n")
 	assert(rows_column_named("tyqe") == null)
+}
+
+test "what ends prints as a place or as the part of one" {
+	let mut texts = RowsTexts()
+	let head = texts.number("head")
+	let name = texts.number("name")
+	let (got, _) = rows_ends_text(texts, ([
+		RowEnd { place: 4, path: [], perhaps: false },
+		RowEnd { place: 5, path: [head, name], perhaps: true },
+	], 0))
+	assert(got == "place 4, place 5.head.name perhaps")
+	let (got, _) = rows_ends_text(texts, ([], 0))
+	assert(got == "nothing")
 }
 
 test "the rows as JSON" {

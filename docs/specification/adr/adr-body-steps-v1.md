@@ -166,9 +166,10 @@ rows. Each kind of cell is one column, indexed by the row's number.
   a branch of the form *either* for its alternatives. In a block of tests the
   rows stand as the pattern is written, a test or the `set` of a name, and a
   pattern inside a pattern is one of them; the first that says no decides, and
-  the names set until then are gone. The guard is the last. If it says no, the
-  next arm that fits is tried. A guard only looks at the names; a value moves
-  when the arm is taken.
+  the names set until then are gone. A test for a variant names it in the cell
+  *callee* by its full path (`Shape::Circle`): that names the enum too. The
+  guard is the last. If it says no, the next arm that fits is tried. A guard
+  only looks at the names; a value moves when the arm is taken.
 * **A call that can fail is also a way out.** A value can end on that way and
   live on, or have moved, on the other, so *ends here* has two lists: for the
   way that goes on, and for the way out. A `wait` has the second list too, for
@@ -176,7 +177,18 @@ rows. Each kind of cell is one column, indexed by the row's number.
 * **A value moved on some ways only** is *perhaps moved* where the ways meet.
   From there on it cannot be used. *Ends here* names it at the end of its
   block with the word *perhaps*, and it ends there on the ways that still own
-  it.
+  it. Where a value has given away a part, *ends here* names the parts that
+  are left instead of the value, each by its fields from the place on, and
+  *perhaps* is said of each part on its own. The parts named and the parts given
+  away are together the whole value; the checker refuses an entry list that
+  leaves one out. For this it gets the fields of the type beside the rows: they
+  come from the type's declaration, never from the pass over the owners. A part
+  is listed by the same rule as a whole value, so a part that gave one away
+  itself is named by what is left of it (`p.a`, `p.q.c`). The parts left of an
+  enum that an arm took apart end with the block of that arm, because behind
+  the arms its variant is not known any more; there the entry is the whole value
+  with *perhaps*, for the arms that left it whole. A value of a type that
+  may not be taken apart, because it cleans up after itself, stays refused.
 * **What a call changes, it changes at the call.** A `use` that says *change*
   for an argument reserves the place: until the row of the call it may be
   read, as in `v.push(v.len())`, but not changed, moved or ended. A *move*
