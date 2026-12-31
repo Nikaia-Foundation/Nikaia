@@ -2922,6 +2922,95 @@ while 60 per cent of the inputs go. The two are not counted apart.
   clauses, `f | -3 | 4 | R` could lose `-3`. That is subsumption with
   strengthening, which the search has between restarts.
 
+### 7.30 The branch `uniform` starts with a local walk, which leaves no trace where it fails (#5533)
+
+Eight of the 128 files of the sample are in the branch `uniform` (7.26). On
+one of them, hgen/2d0c, the local walk of `sv_probsat.nika` finds a model in a
+fraction of a second where the search takes 412 000 to 661 000 conflicts. The
+walk before the first decision (`walk_first=N`, at most `N` steps from the
+saved phases, #6345) was a setting; it is now the branch's default, with a
+second setting that says what a walk without a model leaves behind.
+
+**What a failed walk leaves to the search**, read from the code
+(`SvSat.probsat_first`, `SvProbsat.run`, `SvSat.probsat_load`):
+
+* **The saved phases.** The assignment with the fewest false clauses replaces
+  them where it has fewer than the start (all true). The focused mode decides
+  by them, and the first stable mode takes the saved phases of its start as
+  its targets.
+* **The walk's own counts**, which the later walks of the rephasing read:
+  the number of walks (the random numbers of a walk start from it, and every
+  second walk takes ProbSAT's `cb` for the clause length, the others 2, so
+  the first walk of the rephasing gets the other `cb`), and the flips so far
+  (a walk takes its false clauses in turn from that number on). The steps,
+  the walks that improved and the fewest false clauses are in the stats line
+  alone.
+* **Nothing else.** The walk assigns no variable and learns no clause. It
+  does not touch the best phases, the target phases, the activities, the
+  search's ticks or the ticks any schedule counts from, and the search has no
+  random numbers of its own: the seed is the walks'.
+
+**The setting `walk_keep`.** With `walk_keep=1` a walk that left a clause
+false leaves both; with `0` the phases stay as they were and the counts are
+put back, so the search is the one without the walk. A walk that leaves no
+clause false keeps its phases either way. The stats line then says `not
+answered, the search as without it`. Checked on fixed-shape-random/474e and
+random-modularity/59fc, seeds 1 to 3, `budget=200000`: with
+`uniform.walk_first=50000000,uniform.walk_keep=0` each of the six runs prints
+the stats line of the run without the walk, every counter of it, with the
+branch's settings and the walk's result added; with `walk_keep=1` each has
+other decisions (450 840 against 477 496 on 474e, seed 1).
+
+**Measured.** Run of 2026-12-31, the rod at the commit of this section,
+`budget=3000000`, a limit of 60 s (`timeout 60`), three runs at once on four
+cores; conflicts to the answer, times are single runs; `-` is no answer in
+60 s. "As set" is no seed given. The walk's column is the false clauses its
+50 million steps left, of the file's clauses:
+
+| file | start | without the walk | | `walk_keep=0` (the default) | | `walk_keep=1` | | the walk left |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| hgen/2d0c | as set | 437 596 | 27.7 s | 0 | 0.03 s | | | 0 of 1 127 |
+| | `seed=1` | 631 348 | 39.8 s | 0 | 0.05 s | 0 | 0.05 s | 0 |
+| | `seed=2` | 661 188 | 46.6 s | 0 | 0.12 s | 0 | 0.15 s | 0 |
+| | `seed=3` | 412 656 | 23.6 s | 0 | 0.13 s | 0 | 0.13 s | 0 |
+| random-modularity/59fc | as set | 261 304 | 9.4 s | 261 304 | 11.3 s | | | 4 of 9 086 |
+| | `seed=1` | - | | - | | 439 517 | 24.8 s | 4 |
+| | `seed=2` | 835 072 | 50.0 s | 835 072 | 54.6 s | 520 560 | 31.2 s | 3 |
+| | `seed=3` | 672 761 | 37.1 s | 672 761 | 35.9 s | 297 192 | 14.4 s | 4 |
+| fixed-shape-random/474e | as set | - | | - | | | | |
+| | `seed=1` | 272 564 | 10.6 s | 272 564 | 12.4 s | 738 492 | 47.9 s | 14 of 8 496 |
+| | `seed=2` | 276 048 | 12.4 s | 276 048 | 12.5 s | - | | 8 |
+| | `seed=3` | - | | - | | - | | 11 |
+
+The other five (clustered-random/6d35, fixed-shape-random/4c30,
+generic-csp/36ba, ramsey-numbers/1b84, subset-cardinality/b628) have no
+answer in 60 s in any of the ten runs each; their walks left 7 to 15 of 7 541,
+10 to 15 of 8 496, 55 to 60 of 13 289, 11 to 12 of 6 120 and 1 of 606 clauses
+false. A walk of 50 million steps takes 0.13 to 0.43 s on the seven files it
+does not answer (single runs of `budget=1`, the whole run), under one per
+cent of the limit.
+
+**The rule.** In the branch `uniform`, `walk_first` is 50 000 000 and
+`walk_keep` is 0; in the other branches they are 0 and 1 as before, so
+`NAME.walk_first=N` there is the walk of #6345.
+
+* **The steps**: hgen/2d0c needs 10.7, 41.0 and 35.9 million for the three
+  seeds, and 50 million cost at most 0.43 s on a file of the branch.
+* **`walk_keep=0`**: with the phases kept, 59fc gains a run (3 of 3 against 2
+  of 3) and 474e loses one (1 of 3 against 2 of 3), and the conflicts to a
+  model move by a factor of two to three in both directions. The two files
+  differ in what the walk reached, 3 to 4 false clauses of 9 086 against 8 to
+  14 of 8 496, but a threshold between those would be a fit to two files, and
+  subset-cardinality/b628, where the walk leaves one clause false, is not
+  answered either way. So nothing here says when the phases help; without
+  them the five runs of 59fc and 474e that answer without the walk answer
+  with it after the same conflicts, and hgen/2d0c is answered with no setting
+  given.
+
+Not built: several starts, clause weights, and leaving the walk out beside
+native XORs, which the walk does not know (it then leaves phases that hold
+the clauses alone; the search goes on from them).
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
