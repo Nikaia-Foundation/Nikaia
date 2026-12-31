@@ -1,0 +1,3 @@
+// Known defect: `xs?.iter()?.sum() ?? 0` ends in an internal compiler error (NK1343) (#6337)
+fn total(xs: ref Vec[i64]?) -> i64 { return xs?.iter()?.sum() ?? 0 }
+fn main() throws { println(f"{total([1, 2])} {total(null)}") }

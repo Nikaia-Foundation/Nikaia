@@ -380,7 +380,11 @@ pub(crate) fn owners_relaxed<__S0: nikaia_std::hash::Seed>(flow: &mut OwnersFlow
         if spot.is_some() { if facts.before(at).have.has(spot.unwrap()) { others.push_in(match flow.spots.get::<usize>(nikaia_std::count::of(spot.unwrap())).map(|__nikaia_it| __nikaia_it.place) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::place::Turn); } }
         for place in facts.ending(&flow, at) {
             if !facts.before(at).have.has(facts.whole(&flow, place)) { continue; }
-            if flow.kind(place).task && step.ends == OwnersEnds::Home { return Err(nikaia_std::error::throwing(OwnersRefused::NotWaited { row: step.row, place }, &"owners_relaxed").into()); }
+            let listed = match step.ends {
+                OwnersEnds::Out(_) => nikaia_std::index::or(body.cells.waits.at(step.row).map(|__nikaia_it| __nikaia_it.0).map(|__nikaia_it| __nikaia_it.out), || vec![].into()),
+                _ => vec![],
+            };
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match flow.kind(place).tasks.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |row| { !listed.contains(&row) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Err(nikaia_std::error::throwing(OwnersRefused::NotWaited { row: step.row, place }, &"owners_relaxed").into()); }
             others.push_in(place, nikaia_std::block::place::Block);
         }
         for place in others.iter() {

@@ -124,6 +124,10 @@ fn owners_cells(text: String) -> String throws {
 		if on != null { words.push(f"on={owners_ends(case.body, on.0)}") }
 		let out = case.body.cells.ends_out.at(n)
 		if out != null { words.push(f"out={owners_ends(case.body, out.0)}") }
+		let waits = case.body.cells.waits.at(n)
+		if waits != null {
+			words.push(f"drop={waits.0.out.iter().map(fn(row) { row.to_string() }).collect().join(",")}")
+		}
 		let turn = case.body.cells.at_turn.at(n)
 		if turn != null {
 			words.push(f"set={owners_names(case.body, turn.0.set)}")
@@ -448,7 +452,7 @@ test "owners: a pattern takes its part when its arm is taken" {
 		make t=Opt::Some p=1
 		set x=p p=1
 		use x=p
-		call fn=is_Opt::Some p=1
+		call fn=Opt::Some p=1
 		use x=p
 		use/field t=0 p=1
 		set/pattern x=v p=1
@@ -469,7 +473,7 @@ test "owners: a pattern takes its part when its arm is taken" {
 		block p=3
 		--
 		type Text own
-		type Opt own is_Opt::Some/0:Text is_Opt::None/
+		type Opt own Opt::Some/0:Text Opt::None/
 		typed p:Opt
 	")
 	assert(guarded == "none; ended p.0")
@@ -583,7 +587,7 @@ test "owners: what is refused, in words" {
 		--
 	"
 	let task = owners_runs(unwaited)
-	assert(task == "1; ended t a")
+	assert(task == "row 6: the task in `t` ends here, and nobody waited for it")
 }
 
 /// The Rust of a filled body on one line, or who said no.

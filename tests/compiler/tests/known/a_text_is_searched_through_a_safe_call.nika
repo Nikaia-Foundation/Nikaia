@@ -1,0 +1,3 @@
+// Known defect: `text?.find(…)` on a `String?` ends in an internal compiler error (NK1343) (#6336)
+fn first(text: String?) -> bool { return text?.find("b") != null }
+fn main() throws { println(f"{first("abc")} {first(null)}") }
