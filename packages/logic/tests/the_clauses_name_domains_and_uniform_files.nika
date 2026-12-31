@@ -1,0 +1,111 @@
+// #4731: the profile of the clauses counts the at-most-one groups (at least
+// three literals of which each two are excluded by a binary clause), those a
+// clause covers (exactly one holds), and whether all clauses have one length.
+// From these the choice names two branches after the multiplier, the
+// symmetries and the gates: `domains` where at least half the clauses are in
+// such groups, `uniform` where all clauses have one length of at least three
+// and none is in a gate. Both are names so far: the search is the general one.
+// The symmetries are switched off here (`sym=0`), since they come first.
+use logic
+
+// The clauses of `p` pigeons in `h` holes: each pigeon in a hole, no two in
+// one; where `full`, each hole taken too.
+fn pigeons(p: i64, h: i64, full: bool) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	for i in 0..<p {
+		let mut line = ""
+		for j in 0..<h {
+			line = line + f"{i * h + j + 1} "
+		}
+		clauses.push(line + "0")
+	}
+	for j in 0..<h {
+		let mut line = ""
+		for a in 0..<p {
+			line = line + f"{a * h + j + 1} "
+			for b in (a + 1)..<p {
+				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+			}
+		}
+		if full {
+			clauses.push(line + "0")
+		}
+	}
+	return clauses
+}
+
+// A ring of `n` nodes in three colours: each node has exactly one, and two
+// neighbours not the same.
+fn colours(n: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	for v in 0..<n {
+		let at = 3 * v
+		clauses.push(f"{at + 1} {at + 2} {at + 3} 0")
+		clauses.push(f"-{at + 1} -{at + 2} 0")
+		clauses.push(f"-{at + 1} -{at + 3} 0")
+		clauses.push(f"-{at + 2} -{at + 3} 0")
+		let next = 3 * ((v + 1) % n)
+		for c in 1..<4 {
+			clauses.push(f"-{at + c} -{next + c} 0")
+		}
+	}
+	return clauses
+}
+
+// `m` clauses of three of `n` variables, by a fixed random sequence.
+fn random(n: i64, m: i64) -> Vec[String] {
+	let mut clauses: Vec[String] = []
+	let mut x: i64 = 12345
+	for _ in 0..<m {
+		let mut line = ""
+		for k in 0..<3 {
+			x = (x * 1103515245 + 12345) % 2147483648
+			let v = k * (n / 3) + (x / 65536) % (n / 3) + 1
+			line = line + (if (x / 1024) % 2 == 1 { "-" } else { "" }) + f"{v} "
+		}
+		clauses.push(line + "0")
+	}
+	return clauses
+}
+
+fn file(vars: i64, clauses: ref Vec[String]) -> String {
+	return f"p cnf {vars} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// The answer, what the profile says of groups and lengths, and the branch.
+fn show(name: String, source: String) throws {
+	let line = logic::sv_line_stats(source, "xor:choose=1,sym=0", true)
+	println(f"{name}: {line.lines().next() ?? ""}")
+	let profile = match line.find("clauses in gates, ") {
+		null => "no profile",
+		at => line.after(at.end),
+	}
+	println(f"  {profile.split(";").next() ?? ""}")
+	let branch = match line.find("branch: ") {
+		null => "no branch",
+		at => line.after(at.start),
+	}
+	println(f"  {branch.split(";").next() ?? ""}")
+}
+
+fn main() throws {
+	show("pigeonhole 7 into 6", file(42, pigeons(7, 6, false)))
+	show("6 pigeons, 6 holes, each hole taken", file(36, pigeons(6, 6, true)))
+	show("a ring of 9 nodes in three colours", file(27, colours(9)))
+	show("random clauses of three", file(150, random(150, 700)))
+
+	// One clause of two among them: no longer of one length.
+	let mut mixed = random(150, 700)
+	mixed.push("1 -2 0")
+	show("random clauses, one of two", file(150, mixed))
+	// Groups under half the clauses: three nodes' colours beside the random ones.
+	let mut beside = random(150, 700)
+	for v in 0..<3 {
+		let at = 150 + 3 * v
+		beside.push(f"{at + 1} {at + 2} {at + 3} 0")
+		beside.push(f"-{at + 1} -{at + 2} 0")
+		beside.push(f"-{at + 1} -{at + 3} 0")
+		beside.push(f"-{at + 2} -{at + 3} 0")
+	}
+	show("random clauses beside three nodes' colours", file(159, beside))
+}

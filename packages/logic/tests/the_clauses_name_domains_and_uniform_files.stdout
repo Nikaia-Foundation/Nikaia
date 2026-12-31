@@ -1,0 +1,18 @@
+pigeonhole 7 into 6: unsat
+  6 at-most-one groups of 42 variables in 126 clauses of two, 7 in the largest, 0 of exactly one over 0 variables, clauses of 2 to 6 literals, a literal in 1 to 6, 2 colours of 84 literals after 2 rounds
+  branch: domains (126 of 133 clauses in at-most-one groups, at least 50 %)
+6 pigeons, 6 holes, each hole taken: sat
+  6 at-most-one groups of 36 variables in 90 clauses of two, 6 in the largest, 6 of exactly one over 36 variables, clauses of 2 to 6 literals, a literal in 2 to 5, 2 colours of 72 literals after 2 rounds
+  branch: domains (96 of 102 clauses in at-most-one groups, at least 50 %)
+a ring of 9 nodes in three colours: sat
+  9 at-most-one groups of 27 variables in 27 clauses of two, 3 in the largest, 9 of exactly one over 27 variables, clauses of 2 to 3 literals, a literal in 1 to 4, 2 colours of 54 literals after 2 rounds
+  branch: domains (36 of 63 clauses in at-most-one groups, at least 50 %)
+random clauses of three: unsat
+  0 at-most-one groups of 0 variables in 0 clauses of two, 0 in the largest, 0 of exactly one over 0 variables, all clauses of 3 literals, a literal in 1 to 15, 300 colours of 300 literals after 2 rounds
+  branch: uniform (all clauses of 3 literals, no gates)
+random clauses, one of two: unsat
+  0 at-most-one groups of 0 variables in 0 clauses of two, 0 in the largest, 0 of exactly one over 0 variables, clauses of 2 to 3 literals, a literal in 1 to 15, 300 colours of 300 literals after 2 rounds
+  branch: general (0 of 701 clauses in gates, under 50 %, 0 in at-most-one groups, under 50 %, clauses of 2 to 3 literals)
+random clauses beside three nodes' colours: unsat
+  3 at-most-one groups of 9 variables in 9 clauses of two, 3 in the largest, 3 of exactly one over 9 variables, clauses of 2 to 3 literals, a literal in 1 to 15, 302 colours of 318 literals after 3 rounds
+  branch: general (9 of 712 clauses in gates, under 50 %, 12 in at-most-one groups, under 50 %, clauses of 2 to 3 literals)

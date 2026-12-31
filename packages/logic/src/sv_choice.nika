@@ -20,7 +20,17 @@
 //   and at least `SV_GATES_SHARE` per cent of the clauses are in gates. Our own
 //   rule, from section 7.20 of `docs/solver-research.md`.
 //
-// The first of the three that holds names the file's branch, else it is the
+// Two more branches are names so far, read from the profile and searched as
+// the general one (owner, 2026-12-31: the analysis of a file comes first, and
+// the solver specialises from it):
+//
+// * **Domains** where at least `SV_DOMAINS_SHARE` per cent of the clauses are
+//   the binary clauses of at-most-one groups or the clauses that cover one:
+//   finite domains in the direct encoding.
+// * **Uniform** where all clauses have one length, of at least
+//   `SV_UNIFORM_LEAST` literals, and none is in a gate.
+//
+// The first of the five that holds names the file's branch, else it is the
 // general one. The stats line says which and by what numbers of the profile.
 // What a branch is set to stands together: the multiplier's in `sv_alg.nika`,
 // the symmetries' below, the gates' and the general search's in `sv_branch.nika`.
@@ -92,11 +102,41 @@ impl SvProfile {
 		return self.clauses > 0 && 100 * self.in_gates >= SV_GATES_SHARE * self.clauses
 	}
 
+	/// The clauses in at-most-one groups: the binary clauses the groups
+	/// explain and the clauses that cover one.
+	fn in_groups(ref self) -> i64 {
+		return self.group_twos + self.exactly_ones
+	}
+
+	/// Whether the file is one of finite domains.
+	fn is_of_domains(ref self) -> bool {
+		return self.clauses > 0 && 100 * self.in_groups() >= SV_DOMAINS_SHARE * self.clauses
+	}
+
+	/// Whether all clauses have one length and none is in a gate.
+	fn is_uniform(ref self) -> bool {
+		return self.clauses > 0
+			&& self.shortest == self.longest
+			&& self.longest >= SV_UNIFORM_LEAST
+			&& self.in_gates == 0
+	}
+
+	/// The lengths of the clauses.
+	fn lengths(ref self) -> String {
+		if self.shortest == self.longest {
+			return f"all clauses of {self.longest} literals"
+		}
+		return f"clauses of {self.shortest} to {self.longest} literals"
+	}
+
 	fn text(ref self) -> String {
 		let colours = if self.literals > SV_CHOICE_EDGES { "" } else {
 			f", {self.colours} colours of {self.occurring} literals after {self.rounds} rounds"
 		}
-		return f"{self.vars} variables, {self.clauses} clauses of {self.literals} literals, {self.two} of two, {self.three} of three, {self.longest} in the longest, {self.xors} XORs, {self.ands} ANDs, {self.ites} if-then-elses, {self.in_gates} clauses in gates{colours}"
+		let cut = if self.groups_cut { ", cut off at the work limit" } else { "" }
+		let groups = f"{self.groups} at-most-one groups of {self.group_vars} variables in {self.group_twos} clauses of two, {self.group_largest} in the largest, {self.exactly_ones} of exactly one over {self.exact_vars} variables{cut}"
+		let spread = f"{self.lengths()}, a literal in {self.fewest_of} to {self.most_of}"
+		return f"{self.vars} variables, {self.clauses} clauses of {self.literals} literals, {self.two} of two, {self.three} of three, {self.longest} in the longest, {self.xors} XORs, {self.ands} ANDs, {self.ites} if-then-elses, {self.in_gates} clauses in gates, {groups}, {spread}{colours}"
 	}
 }
 
@@ -152,7 +192,8 @@ fn sv_choose_miter(
 }
 
 /// The branch that `out` gives a file of the profile `p`, and the numbers that
-/// decided it. Where `gates`, that may be the attempt, which is noted.
+/// decided it. Where `gates`, that may be the attempt, which is noted. The
+/// domains and the uniform files are named and no more.
 fn sv_choose_branch(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String {
 	if out.miter.answer != "" {
 		return f"multiplier ({p.ands} ANDs and {p.xors} XORs of two inputs in all clauses but one)"
@@ -161,14 +202,20 @@ fn sv_choose_branch(p: ref SvProfile, gates: bool, mut out: SvChoice) -> String 
 		return f"symmetry ({p.colours} colours of {p.occurring} literals, {out.breaks.len()} breaks)"
 	}
 	let share = f"{p.in_gates} of {p.clauses} clauses in gates"
-	if !p.is_of_gates() {
-		return f"general ({share}, under {SV_GATES_SHARE} %)"
+	if p.is_of_gates() {
+		if !gates {
+			return f"general ({share}, simplifications as set)"
+		}
+		out.attempt = true
+		return f"gates ({share}, at least {SV_GATES_SHARE} %)"
 	}
-	if !gates {
-		return f"general ({share}, simplifications as set)"
+	if p.is_of_domains() {
+		return f"domains ({p.in_groups()} of {p.clauses} clauses in at-most-one groups, at least {SV_DOMAINS_SHARE} %)"
 	}
-	out.attempt = true
-	return f"gates ({share}, at least {SV_GATES_SHARE} %)"
+	if p.is_uniform() {
+		return f"uniform (all clauses of {p.longest} literals, no gates)"
+	}
+	return f"general ({share}, under {SV_GATES_SHARE} %, {p.in_groups()} in at-most-one groups, under {SV_DOMAINS_SHARE} %, {p.lengths()})"
 }
 
 /// **What is done about `cnf` before the search.** `sym` is the work the

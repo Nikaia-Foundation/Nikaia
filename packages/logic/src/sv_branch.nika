@@ -26,6 +26,16 @@
 /// `termination-analysis/ad9e`); each has over 97 % in gates.
 comptime SV_GATES_SHARE: i64 = 50
 
+/// The clauses in at-most-one groups (the binary clauses they explain and the
+/// clauses that cover one), per cent of all, from which on a file is one of
+/// finite domains. The branch is a name so far: it is searched as the general
+/// one.
+comptime SV_DOMAINS_SHARE: i64 = 50
+
+/// The fewest literals of the clauses of a uniform file: clauses of two alone
+/// are no search.
+comptime SV_UNIFORM_LEAST: i64 = 3
+
 /// The conflicts of the attempt. Measured at this limit alone: the four files
 /// take 0 to 2024.
 comptime SV_GATES_CONFLICTS: i64 = 5000

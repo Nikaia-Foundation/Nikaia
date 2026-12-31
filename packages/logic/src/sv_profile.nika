@@ -7,6 +7,19 @@
 // * **The cost** is a multiple of the file's literals: the gates of a clause
 //   are sought in at most `SV_PROFILE_VISITS` binary clauses a literal of the
 //   file, and the colours are refined in at most `SV_PROFILE_ROUNDS` rounds.
+//   The at-most-one groups are sought in at most `SV_PROFILE_GROUP_VISITS`
+//   binary clauses a literal of the file; where that ends the search, the
+//   profile says so, and the groups counted until then stand.
+// * **At-most-one groups** (the direct encoding of a finite domain): at least
+//   three literals of which each two are in a binary clause, so that at most
+//   one of their negations holds. First those a longer clause covers, the
+//   negations of whose literals are such a group (exactly one holds); then,
+//   from each binary clause no group explains yet, its two literals and of
+//   the literals in a binary clause with both, in the order found, each that
+//   is in one with every member so far. A group counts where it explains a
+//   binary clause no earlier one did. Two literals alone are no group.
+// * **Uniform files**: the shortest clause beside the longest, and in how many
+//   clauses a literal is, at most and at least, of the variables that occur.
 // * **Colours.** All literals start alike. A round gives each literal the sum
 //   of its clauses' colours, a clause's the sum of its literals', and its
 //   negation's: what `sv_sym.nika` starts from, there with sorted ranks, here
@@ -15,6 +28,10 @@
 
 /// The binary clauses visited in search of ANDs, per literal of the file.
 comptime SV_PROFILE_VISITS: i64 = 16
+
+/// The binary clauses visited in search of at-most-one groups, per literal of
+/// the file.
+comptime SV_PROFILE_GROUP_VISITS: i64 = 16
 
 /// The rounds of colour refinement, each a visit of every literal: on most files
 /// the colours settle in under ten, and a long chain of implications, which needs
@@ -30,15 +47,32 @@ struct SvProfile {
 	vars: i64,
 	clauses: i64,
 	literals: i64,
-	/// The clauses of two and of three literals, and the longest one.
+	/// The clauses of two and of three literals, the longest one and the
+	/// shortest.
 	two: i64,
 	three: i64,
 	longest: i64,
+	shortest: i64,
+	/// The clauses a literal is in, at most and at least, of the literals of
+	/// both signs of the variables that are in a clause.
+	most_of: i64,
+	fewest_of: i64,
 	/// The gates, and the clauses that say one.
 	xors: i64,
 	ands: i64,
 	ites: i64,
 	in_gates: i64,
+	/// The at-most-one groups, the variables in one, the binary clauses they
+	/// explain, the literals of the largest, the groups a clause covers, the
+	/// variables in one of those, and whether the search for them ended at its
+	/// work limit.
+	groups: i64,
+	group_vars: i64,
+	group_twos: i64,
+	group_largest: i64,
+	exactly_ones: i64,
+	exact_vars: i64,
+	groups_cut: bool,
 	/// The literals that are in a clause, their colours (0 where not asked),
 	/// the rounds that found these, and whether another round finds no more.
 	occurring: i64,
@@ -210,6 +244,255 @@ impl SvGateReader {
 	}
 }
 
+/// The reader of a file's at-most-one groups.
+struct SvGroupReader {
+	/// Per literal the set it is a member of, the seed it is in a binary
+	/// clause with, and the count it was last taken into: numbers from `stamp`.
+	member: Vec[i64],
+	beside: Vec[i64],
+	counted: Vec[i64],
+	stamp: i64,
+	/// Per clause whether a group explains it, and whether a group was sought
+	/// from it.
+	explained: Vec[bool],
+	tried: Vec[bool],
+	/// Per variable whether it is in a group, and in one a clause covers.
+	grouped: Vec[bool],
+	within: Vec[bool],
+	visits: i64,
+	most: i64,
+	cut: bool,
+	groups: i64,
+	vars: i64,
+	twos: i64,
+	largest: i64,
+	covered: i64,
+	covered_vars: i64,
+}
+
+/// The reader for `clauses` over `vars` variables.
+fn sv_group_reader(clauses: ref SvClauses, vars: i64) -> SvGroupReader {
+	let mut r = SvGroupReader {
+		member: [],
+		beside: [],
+		counted: [],
+		stamp: 0,
+		explained: [],
+		tried: [],
+		grouped: [],
+		within: [],
+		visits: 0,
+		most: SV_PROFILE_GROUP_VISITS * clauses.words.len(),
+		cut: false,
+		groups: 0,
+		vars: 0,
+		twos: 0,
+		largest: 0,
+		covered: 0,
+		covered_vars: 0,
+	}
+	for _ in 0..<2 * vars {
+		r.member.push(0)
+		r.beside.push(0)
+		r.counted.push(0)
+	}
+	for _ in 0..<vars {
+		r.grouped.push(false)
+		r.within.push(false)
+	}
+	for _ in 0..<clauses.len() {
+		r.explained.push(false)
+		r.tried.push(false)
+	}
+	return r
+}
+
+impl SvGroupReader {
+	/// Whether literal `x` is in a binary clause with `need` others of `set`.
+	fn joined(ref mut self, twos: ref SvLists[(u32, u32)], x: u32, set: i64, need: i64) -> bool {
+		let n = twos.len(x as i64)
+		if n < need {
+			return false
+		}
+		self.stamp += 1
+		self.visits += n
+		let mut found: i64 = 0
+		for i in 0..<n {
+			let (y, _) = twos.at(x as i64, i)
+			if y != x && self.member[y as i64] == set && self.counted[y as i64] != self.stamp {
+				self.counted[y as i64] = self.stamp
+				found += 1
+			}
+		}
+		return found >= need
+	}
+
+	/// Counts the group `members`, the literals of `set`, where it explains a
+	/// binary clause no group did; how many it does.
+	fn note(ref mut self, twos: ref SvLists[(u32, u32)], members: ref Vec[u32], set: i64) -> i64 {
+		let mut new: i64 = 0
+		for x in members {
+			let n = twos.len(x as i64)
+			self.visits += n
+			for i in 0..<n {
+				let (y, by) = twos.at(x as i64, i)
+				if y != x && self.member[y as i64] == set && !self.explained[by as i64] {
+					self.explained[by as i64] = true
+					new += 1
+				}
+			}
+		}
+		if new == 0 {
+			return 0
+		}
+		self.groups += 1
+		self.twos += new
+		if members.len() > self.largest {
+			self.largest = members.len()
+		}
+		for x in members {
+			if !self.grouped[(x >> 1) as i64] {
+				self.grouped[(x >> 1) as i64] = true
+				self.vars += 1
+			}
+		}
+		return new
+	}
+
+	/// Notes the group that clause `c` covers, if one: the negations of its
+	/// literals, each two of them in a binary clause.
+	fn read_cover(ref mut self, clauses: ref SvClauses, twos: ref SvLists[(u32, u32)], c: i64) {
+		let size = clauses.size(c)
+		let mut few: i64 = 0
+		let mut fewest: i64 = -1
+		for k in 0..<size {
+			let n = twos.len((clauses.lit(c, k) ^ 1) as i64)
+			if n < size - 1 {
+				return
+			}
+			if fewest < 0 || n < fewest {
+				few = k
+				fewest = n
+			}
+		}
+		self.stamp += 1
+		let set = self.stamp
+		let mut members: Vec[u32] = []
+		for k in 0..<size {
+			let x = clauses.lit(c, k) ^ 1
+			self.member[x as i64] = set
+			members.push(x)
+		}
+		// The one in the fewest binary clauses first: most clauses end there.
+		if !self.joined(twos, members[few], set, size - 1) {
+			return
+		}
+		for k in 0..<size {
+			if k != few && !self.joined(twos, members[k], set, size - 1) {
+				return
+			}
+		}
+		if self.note(twos, members, set) > 0 {
+			self.covered += 1
+			for x in members {
+				if !self.within[(x >> 1) as i64] {
+					self.within[(x >> 1) as i64] = true
+					self.covered_vars += 1
+				}
+			}
+		}
+	}
+
+	/// Notes the groups that the longer clauses of `clauses` cover.
+	fn read_covers(ref mut self, clauses: ref SvClauses, twos: ref SvLists[(u32, u32)]) {
+		for c in 0..<clauses.len() {
+			if self.visits > self.most {
+				self.cut = true
+				return
+			}
+			if clauses.size(c) >= 3 {
+				self.read_cover(clauses, twos, c)
+			}
+		}
+	}
+
+	/// Notes a group of literal `l`, the literal `x` it is in the binary
+	/// clause `by` with, and others of those beside `l`, the literals of the
+	/// set `hood`; false where the work limit ended it.
+	fn read_group(ref mut self, twos: ref SvLists[(u32, u32)], l: u32, x: u32, hood: i64) -> bool {
+		let n = twos.len(x as i64)
+		self.stamp += 1
+		let once = self.stamp
+		self.visits += n
+		let mut both: Vec[u32] = []
+		for i in 0..<n {
+			let (y, _) = twos.at(x as i64, i)
+			let at = y as i64
+			if y != x && y != l && self.beside[at] == hood && self.counted[at] != once {
+				self.counted[at] = once
+				both.push(y)
+			}
+		}
+		if both.len() == 0 {
+			return true
+		}
+		self.stamp += 1
+		let set = self.stamp
+		self.member[l as i64] = set
+		self.member[x as i64] = set
+		let mut members: Vec[u32] = [l, x]
+		for y in both {
+			if self.visits > self.most {
+				return false
+			}
+			if members.len() == 2 || self.joined(twos, y, set, members.len()) {
+				self.member[y as i64] = set
+				members.push(y)
+			}
+		}
+		let _ = self.note(twos, members, set)
+		return true
+	}
+
+	/// Notes the groups among the binary clauses that none explains yet.
+	fn read_groups(ref mut self, twos: ref SvLists[(u32, u32)]) {
+		for l in 0..<twos.count() {
+			let n = twos.len(l)
+			if n < 2 {
+				continue
+			}
+			let mut hood: i64 = 0
+			for i in 0..<n {
+				let (x, by) = twos.at(l, i)
+				if self.explained[by as i64] || self.tried[by as i64] {
+					continue
+				}
+				self.tried[by as i64] = true
+				if x as i64 == l || twos.len(x as i64) < 2 {
+					continue
+				}
+				if self.visits > self.most {
+					self.cut = true
+					return
+				}
+				if hood == 0 {
+					self.stamp += 1
+					hood = self.stamp
+					self.visits += n
+					for k in 0..<n {
+						let (y, _) = twos.at(l, k)
+						self.beside[y as i64] = hood
+					}
+				}
+				if !self.read_group(twos, l as u32, x, hood) {
+					self.cut = true
+					return
+				}
+			}
+		}
+	}
+}
+
 /// The clauses of three literals whose variables another one may share: by a
 /// count per hash of the variables, so that most others are left out.
 fn sv_profile_threes(clauses: ref SvClauses, three: i64) -> Vec[u32] {
@@ -364,6 +647,50 @@ impl SvProfile {
 		}
 	}
 
+	/// Counts in how many of `clauses` a literal is, at most and at least, of
+	/// the literals of both signs of the variables in one, of `vars`.
+	fn spread(ref mut self, clauses: ref SvClauses, vars: i64) {
+		let mut times: Vec[i64] = []
+		for _ in 0..<2 * vars {
+			times.push(0)
+		}
+		for l in clauses.words {
+			times[l as i64] += 1
+		}
+		let mut any = false
+		for v in 0..<vars {
+			if times[2 * v] == 0 && times[2 * v + 1] == 0 {
+				continue
+			}
+			for n in [times[2 * v], times[2 * v + 1]] {
+				if n > self.most_of {
+					self.most_of = n
+				}
+				if !any || n < self.fewest_of {
+					self.fewest_of = n
+				}
+				any = true
+			}
+		}
+	}
+
+	/// Counts the at-most-one groups of `clauses`, whose binary clauses are
+	/// `twos`.
+	fn group(ref mut self, clauses: ref SvClauses, vars: i64, twos: ref SvLists[(u32, u32)]) {
+		let mut groups = sv_group_reader(clauses, vars)
+		groups.read_covers(clauses, twos)
+		if !groups.cut {
+			groups.read_groups(twos)
+		}
+		self.groups = groups.groups
+		self.group_vars = groups.vars
+		self.group_twos = groups.twos
+		self.group_largest = groups.largest
+		self.exactly_ones = groups.covered
+		self.exact_vars = groups.covered_vars
+		self.groups_cut = groups.cut
+	}
+
 	/// Refines the colours of `clauses`' literals, those of `there`.
 	fn refine(ref mut self, clauses: ref SvClauses, vars: i64, there: ref Vec[bool]) {
 		let mut colour: Vec[u64] = []
@@ -426,10 +753,20 @@ fn sv_profile(clauses: ref SvClauses, vars: i64, most: i64) -> SvProfile sync {
 		two: 0,
 		three: 0,
 		longest: 0,
+		shortest: 0,
+		most_of: 0,
+		fewest_of: 0,
 		xors: 0,
 		ands: 0,
 		ites: 0,
 		in_gates: 0,
+		groups: 0,
+		group_vars: 0,
+		group_twos: 0,
+		group_largest: 0,
+		exactly_ones: 0,
+		exact_vars: 0,
+		groups_cut: false,
 		occurring: 0,
 		colours: 0,
 		rounds: 0,
@@ -444,6 +781,9 @@ fn sv_profile(clauses: ref SvClauses, vars: i64, most: i64) -> SvProfile sync {
 		}
 		if size > p.longest {
 			p.longest = size
+		}
+		if c == 0 || size < p.shortest {
+			p.shortest = size
 		}
 	}
 	let mut reader = sv_gate_reader(clauses, vars, false)
@@ -462,6 +802,8 @@ fn sv_profile(clauses: ref SvClauses, vars: i64, most: i64) -> SvProfile sync {
 			p.in_gates += 1
 		}
 	}
+	p.group(clauses, vars, reader.twos)
+	p.spread(clauses, vars)
 	p.occur(clauses, vars, p.literals <= most)
 	return p
 }
@@ -494,4 +836,66 @@ test "literals a renaming exchanges keep one colour" {
 	// 1 and 2 may be exchanged; 3 and 4 may not.
 	let p = sv_profile_test("p cnf 4 4\n1 2 3 0\n-1 -3 0\n-2 -3 0\n3 4 0\n") ?? return
 	assert(p.occurring == 7 && p.colours == 5 && p.settled)
+}
+
+test "a clause over literals of which each two are excluded covers a group" {
+	// Exactly one of 1, 2, 3; at most one of 4, 5, 6, 7; 8 and 9 alone.
+	let one = "1 2 3 0\n-1 -2 0\n-1 -3 0\n-2 -3 0\n"
+	let most = "-4 -5 0\n-4 -6 0\n-4 -7 0\n-5 -6 0\n-5 -7 0\n-6 -7 0\n"
+	let p = sv_profile_test("p cnf 9 12\n" + one + most + "-8 -9 0\n4 8 9 0\n") ?? return
+	assert(p.groups == 2 && p.exactly_ones == 1 && p.exact_vars == 3 && !p.groups_cut)
+	assert(p.group_vars == 7 && p.group_twos == 9 && p.group_largest == 4)
+	assert(p.shortest == 2 && p.longest == 3)
+	assert(p.most_of == 3 && p.fewest_of == 0)
+}
+
+test "two literals, a path and a clause with a pair missing are no group" {
+	// 1, 2, 3 lack the clause of 2 and 3; 4 to 7 are a ring.
+	let open = "1 2 3 0\n-1 -2 0\n-1 -3 0\n"
+	let ring = "-4 -5 0\n-5 -6 0\n-6 -7 0\n-7 -4 0\n"
+	let p = sv_profile_test("p cnf 7 7\n" + open + ring) ?? return
+	assert(p.groups == 0 && p.group_twos == 0 && p.exactly_ones == 0 && p.group_vars == 0)
+}
+
+test "groups that share a literal are each counted by the clauses they add" {
+	// Two groups with -1: -1 -2 -3 and -1 -4 -5. The clause of 6 and 2 is in
+	// none; the one of 2 and 4 makes a third group with -1, of one clause more.
+	let first = "-1 -2 0\n-1 -3 0\n-2 -3 0\n"
+	let second = "-1 -4 0\n-1 -5 0\n-4 -5 0\n"
+	let two = sv_profile_test("p cnf 6 7\n" + first + second + "-6 -2 0\n") ?? return
+	assert(two.groups == 2 && two.group_twos == 6 && two.group_vars == 5)
+	let p = sv_profile_test("p cnf 5 7\n" + first + second + "-2 -4 0\n") ?? return
+	assert(p.groups == 3 && p.group_twos == 7 && p.group_vars == 5 && p.group_largest == 3)
+}
+
+test "a file of clauses of one length says so, and how often a literal is there" {
+	let p = sv_profile_test("p cnf 4 4\n1 2 3 0\n-1 -2 4 0\n1 -3 -4 0\n-1 2 -4 0\n") ?? return
+	assert(p.shortest == 3 && p.longest == 3 && p.groups == 0)
+	assert(p.most_of == 2 && p.fewest_of == 1)
+}
+
+test "a group no clause covers is found whole, and a clause given twice once" {
+	// At most one of 1 to 5; exactly one of 6, 7, 8, its clause there twice.
+	let mut most = ""
+	for a in 1..<6 {
+		for b in (a + 1)..<6 {
+			most = most + f"-{a} -{b} 0\n"
+		}
+	}
+	let one = "6 7 8 0\n-6 -7 0\n-6 -8 0\n-7 -8 0\n8 7 6 0\n"
+	let p = sv_profile_test("p cnf 8 15\n" + most + one) ?? return
+	assert(p.groups == 2 && p.exactly_ones == 1 && p.group_largest == 5)
+	assert(p.group_twos == 13 && p.group_vars == 8 && p.exact_vars == 3 && !p.groups_cut)
+}
+
+test "the search for groups ends at its work limit and says so" {
+	// Each of 1 to 48 excluded with each of 49 to 96, and no three pairwise.
+	let mut pairs = ""
+	for a in 1..<49 {
+		for b in 49..<97 {
+			pairs = pairs + f"-{a} -{b} 0\n"
+		}
+	}
+	let p = sv_profile_test("p cnf 96 2304\n" + pairs) ?? return
+	assert(p.groups_cut && p.groups == 0 && p.group_twos == 0)
 }
