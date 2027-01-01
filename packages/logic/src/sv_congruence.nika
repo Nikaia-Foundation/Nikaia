@@ -83,7 +83,10 @@ pub struct SvCongr {
 	delay: i64,
 }
 
-/// The effort of the closure, per mille. Off until it is measured (#4730).
+/// The effort of the closure, per mille.
+/// Off: measured branch by branch it gains in none, and what it finds in its
+/// first rounds does not tell the files it helps from those it harms
+/// (`docs/solver-research.md`, sections 7.32 and 7.36).
 pub comptime SV_CONGR_EFFORT: i64 = 0
 
 /// The constants a literal's representative may stand for.

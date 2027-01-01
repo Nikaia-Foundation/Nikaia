@@ -3914,6 +3914,215 @@ ends of a step are binary clauses, which the profile lists as no
 if-then-else. Neither export says the rows, so the competition program
 stays at `count=0`.
 
+### 7.36 What a simplification finds in its first rounds does not tell the files apart (#6370)
+
+7.32 left one finding: a simplification fits a file, not a branch, and the
+profile does not tell those files apart. What the simplification does in its
+first rounds might: a step that shortens many clauses for its ticks goes on,
+one that finds nothing stops. This section counts that and holds it against
+the files of 7.32 whose gain or loss is the same in every seed. **No yield
+of the first rounds separates them, so no trial setting is built and every
+default stays 0.**
+
+**What is counted** (`sv_yield.nika`). For vivification of learned clauses
+(`vivify`), of the clauses of the query (`vivify_irr`), substitution
+(`subst`), the backbone (`backbone`), congruence closure (`congr`) and
+sweeping (`sweep`), each of the first three inprocessing rounds in which the
+step spent a tick: the clauses it shortened or deleted, the literals it took
+out of clauses, the literals it fixed, the variables it made equal to
+another, and its ticks. The closure before the search is round 0; a round a
+step leaves out is none of its rounds. The stats line names them, for each
+step that ran:
+
+```
+; first rounds of vivify: round 1 clauses 434 literals 1934 units 0 equalities 0 ticks 243364, round 2 clauses 83 literals 126 units 0 equalities 0 ticks 83911, round 3 clauses 163 literals 712 units 0 equalities 0 ticks 133885
+```
+
+Nothing of it is read by the search: on six runs (purdom-instances/d07b
+with `vivify=70`, reg-n/4635 without and with `vivify_irr=30`,
+crafted-cec/e7ad with `subst=10,backbone=20`, with `congr=1000` and with
+`sweep=1000`) the stats line is the one of the rod before, but for the new
+piece, and the conflicts are those of 7.32 (4 122, 4 667, 4 669, 52 090,
+30 662, 40 353). With every setting 0 the whole stats line is that of the
+rod before on reg-n/4635, ordering-principle-xor/4f4d, crafted-cec/e7ad and
+set-covering/663b.
+
+**Measured.** Run of 2027-01-01, the rod at 77a1bc9ece with the counting,
+the settings of 7.32 for every branch, three runs at once, 60 s of processor
+time for a run.
+
+* **The files**: the 26 of the 53 of 7.32 that matter here. 23 have the same
+  sign in every seed of 7.32 under one of the five settings; to them come
+  polynomial-multiplication/557d, purdom-instances/e318 and
+  ensemble-computation/67aa, which the issue names.
+* **The first rounds**: each file with each setting, `budget=20000`, without
+  a seed, with `seed=1` and `seed=2`, 390 runs. The seed changes little
+  so early: 244 of the 260 runs with a seed count what the run without one
+  counts, and 15 of the 16 others differ only in the ticks of a round. The
+  tables give the run without a seed.
+* **Gain and loss**: the runs of 7.32 (`budget=3000000`), and 54 more with
+  `seed=3` and `seed=4`, so that every satisfiable file that had the same
+  sign in three seeds has five. A satisfiable file **gains** or **loses**
+  where the technique answers it with fewer, or with more, conflicts in all
+  five seeds (a run not answered counts as more); a refuted one in all
+  three, and by more than a twentieth. The two further seeds took eight of
+  the signs back (battleship/ed6d with `vivify`; summle/6ef0 with
+  `vivify_irr`; crafted-cec/0876, hamiltonian-cycle/9da3 and
+  random-circuits/8499 with `congr`; ktf/8617 and random-circuits/8499 with
+  `sweep`; random-circuits/8499 with `subst`).
+
+In the tables, "found" is clauses shortened or deleted, literals fixed and
+variables made equal together, per million ticks of the step; the conflicts
+are the least and the most of the runs answered.
+
+**Vivification of learned clauses**, `vivify=70`:
+
+| file | answer | conflicts without | with | | found per million ticks, rounds 1, 2, 3 | the three together | literals taken out per million ticks |
+| :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: |
+| purdom-instances/d07b | sat | 181 074 to 347 170 | 4 122 | gains | 1 783, 989, 1 217 | 1 475 | 6 011 |
+| crafted-cec/0876 | sat | 67 426 to 82 592 | 22 659 to 51 482 | gains | 188, 1 246, 472 | 525 | 1 235 |
+| school-timetabling/1d18 | sat | 3 runs of 5: 50 452 to 116 706 | 10 194 to 40 073 | gains | 1 392, 1 099, 1 221 | 1 214 | 660 |
+| school-timetabling/24bd | sat | 3 runs of 5: 137 788 to 298 171 | 90 246 to 229 364 | gains | 1 283, 1 170, 604 | 958 | 1 576 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 143 287 to 152 088 | gains | 120, 504, 3 604 | 1 166 | 1 235 |
+| reg-n/8285 | unsat | 3 536 | 2 949 | gains | 25 188, 2 313 | 8 916 | 49 487 |
+| crafted-cec/e7ad | sat | 52 185 | 62 430 to 81 247 | loses | 343, 1 704, 1 705 | 978 | 1 963 |
+| scheduling/0e1d | sat | 6 987 to 21 535 | 9 891 to 100 729 | loses | 530, 370, 882 | 632 | 1 304 |
+| ordering-principle-xor/22c8 | unsat | 10 411 to 11 937 | 13 934 to 22 595 | loses | 1 217, 1 023, 555 | 937 | 716 |
+| ordering-principle-xor/4f4d | unsat | 5 653 | 8 097 to 8 213 | loses | 1 045, 1 028, 1 185 | 1 069 | 667 |
+| reg-n/4635 | unsat | 4 667 | 5 408 | loses | 1 885, 1 125, 1 300 | 1 503 | 15 028 |
+| set-covering/663b | unsat | 127 284 to 136 407 | 166 108 to 181 309 | loses | 1 245, 621, 5 332 | 2 969 | 738 |
+| polynomial-multiplication/557d | sat | 8 283 to 203 606 | 8 321 to 11 761 | fewer in 4 seeds of 5 | 1 454, 1 430, 4 310 | 2 253 | 3 125 |
+| battleship/ed6d | sat | 63 900 to 385 636 | 4 924 to 208 536 | fewer in 4 of 5 | 23 872, 903, 1 403 | 6 444 | 1 438 |
+| purdom-instances/e318 | sat | 3 runs of 5: 87 774 to 359 538 | 1 run of 5: 325 942 | two runs lost | 1 271, 701, 731 | 797 | 7 763 |
+| multiplier-circuits/362d | sat | 5 961 to 208 899 | 4 runs of 5: 21 166 to 92 543 | more in 4 of 5 | 6 148, 999, 1 080 | 1 481 | 33 834 |
+
+The six files that gain find 525 to 8 916 per million ticks over the three
+rounds, the six that lose 632 to 2 969; in the first round alone 120 to
+25 188 against 343 to 1 885; in literals 660 to 49 487 against 667 to
+15 028. Each range of the losses lies inside that of the gains. A limit
+that keeps vivification on purdom-instances/d07b (1 475) keeps it on four of
+the six files that lose, and on purdom-instances/e318 and
+multiplier-circuits/362d it finds as much as on d07b or more. Only the very
+high first round of reg-n/8285 and battleship/ed6d stands apart, and a
+limit there drops d07b, crafted-cec/0876 and polynomial-multiplication/557d,
+the files the setting was wanted for.
+
+**Vivification of the clauses of the query**, `vivify=70,vivify_irr=30`;
+the yield is that of the clauses of the query alone, and beside the run
+without stands the one with `vivify=70` alone:
+
+| file | answer | conflicts without | with `vivify=70` alone | with both | | found per million ticks, rounds 1, 2, 3 | the three together |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | ---: |
+| crafted-cec/0876 | sat | 67 426 to 82 592 | 22 659 to 51 482 | 19 684 to 37 590 | gains | 110, 436, 320 | 265 |
+| ordering-principle-xor/22c8 | unsat | 10 411 to 11 937 | 13 934 to 22 595 | 7 614 to 11 313 | gains | 0, 0, 0 | 0 |
+| ordering-principle-xor/4f4d | unsat | 5 653 | 8 097 to 8 213 | 4 292 | gains | 0, 0, 0 | 0 |
+| reg-n/8285 | unsat | 3 536 | 2 949 | 2 949 | gains | 0, 0 | 0 |
+| xor_op/bea8 | unsat | 6 709 to 7 144 | 6 877 | 5 422 | gains | 0, 0, 0 | 0 |
+| crafted-cec/e7ad | sat | 52 185 | 62 430 to 81 247 | 58 308 to 95 751 | loses | 1 198, 2 070, 1 922 | 1 550 |
+| oddball-weighing/1c30 | unsat | 502 774 to 631 756 | 598 082 to 739 914 | no run of 3 | loses | 1 243, 2 167, 3 309 | 2 338 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 143 287 to 152 088 | no run of 3 | loses | 805, 4 447, 2 014 | 2 385 |
+| set-covering/663b | unsat | 127 284 to 136 407 | 166 108 to 181 309 | 133 940 to 164 486 | loses | 0, 0, 0 | 0 |
+
+Four of the five files that gain have a yield of zero, and not only in three
+rounds: in the whole run without a seed the step tries 256 to 746 clauses of
+the query on them and changes none. On reg-n/8285 the gain is that of the learned
+clauses. On the three others the run with both settings takes fewer
+conflicts than either other run, though no clause of the query differs.
+Three of the four that lose are the files where the step finds most. The
+yield is the wrong way round for a trial that goes on while it is high.
+
+**Equal literals and failed literals**, `subst=10,backbone=20`; units and
+variables made equal are the sums of the three rounds:
+
+| file | answer | conflicts without | with | | `subst`: found per million ticks, rounds 1, 2, 3 | the three | units + equal | `backbone`: rounds 1, 2, 3 | the three | units |
+| :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: | :--- | ---: | ---: |
+| multiplier-circuits/362d | sat | 5 961 to 208 899 | 10 847 to 290 718 | loses | 1 697, 639, 358 | 1 162 | 39 + 209 | 608, 473, 1 671 | 874 | 54 |
+| oddball-weighing/1c30 | unsat | 502 774 to 631 756 | 2 runs of 3: 1 111 640 to 1 366 766 | loses | 569, 0, 0 | 323 | 0 + 119 | 20, 0, 0 | 7 | 8 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 240 564 to 429 264 | loses | 417, 0, 0 | 281 | 0 + 117 | 30, 0, 0 | 10 | 12 |
+| ensemble-computation/67aa | sat | no run of 5 | 3 runs of 5: 161 963 | three runs won | 358, 0, 0 | 194 | 0 + 98 | 199, 60, 0 | 86 | 104 |
+| purdom-instances/e318 | sat | 3 runs of 5: 87 774 to 359 538 | 4 runs of 5: 61 135 to 150 232 | fewer in 4 of 5 | 2 069, 675, 633 | 1 392 | 32 + 209 | 967, 2 045, 2 313 | 1 616 | 94 |
+| random-circuits/8499 | sat | 4 runs of 5: 277 944 to 479 543 | 73 203 to 400 326 | fewer in 4 of 5 | 450, 192, 38 | 272 | 17 + 14 | 157, 0, 0 | 64 | 2 |
+| purdom-instances/d07b | sat | 181 074 to 347 170 | 4 runs of 5: 34 013 to 425 723 | fewer in 2, more in 3 | 2 124, 1 364, 980 | 1 669 | 57 + 217 | 686, 1 151, 909 | 868 | 48 |
+| crafted-cec/e7ad | sat | 52 185 | 52 090 | 95 conflicts fewer | 5, 0, 0 | 4 | 0 + 1 | 3, 0, 0 | 2 | 1 |
+
+No file gains in all five seeds but crafted-cec/e7ad, by 95 conflicts of
+52 185 for one variable and one unit. The three that lose find 281 to 1 162
+per million ticks; the three that lean to a gain 194, 272 and 1 392, on both
+sides of them. multiplier-circuits/362d, which loses, and
+purdom-instances/e318 and d07b are alike in every column.
+
+**Equal gates**, `congr=1000`:
+
+| file | answer | conflicts without | with | | found per million ticks, rounds 0, then the next two | the three together | units + equal |
+| :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: |
+| crafted-cec/e7ad | sat | 52 185 | 30 662 | gains | 0, 0, 0 | 0 | 0 + 0 |
+| scheduling/0e1d | sat | 6 987 to 21 535 | 8 923 to 179 387 | loses | 0, 0, 0 | 0 | 0 + 0 |
+| oddball-weighing/1c30 | unsat | 502 774 to 631 756 | 940 776 to 1 228 738 | loses | 11 816, 3 595, 0 | 6 731 | 683 + 43 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 181 271 to 219 789 | loses | 9 144, 3 275, 0 | 5 493 | 569 + 44 |
+| crafted-cec/0876 | sat | 67 426 to 82 592 | 41 640 to 112 142 | fewer in 4 of 5 | 0, 0, 0 | 0 | 0 + 0 |
+| p-center/2412 | unsat | 5 | 2 | 3 conflicts fewer | 14 538 | 14 538 | 1 034 + 0 |
+
+The file that gains and one that loses both have a yield of zero. On
+crafted-cec/e7ad the closure reads 23 555 gates; no variable leaves the
+clauses by it and it deletes none. On scheduling/0e1d it finds no gate to read
+(the stats line counts 0 in its closures), and the search takes more
+conflicts in each of the five seeds all the same. The two files where it
+finds most lose.
+
+**Sweeping**, `sweep=1000`:
+
+| file | answer | conflicts without | with | | found per million ticks, rounds 1, 2, 3 | the three together | units + equal |
+| :--- | :--- | :--- | :--- | :--- | :--- | ---: | ---: |
+| crafted-cec/e7ad | sat | 52 185 | 40 353 | gains | 0, 2, 1 | 1 | 6 + 19 |
+| school-timetabling/1d18 | sat | 3 runs of 5: 50 452 to 116 706 | 25 347 to 95 585 | gains | 2, 2, 1 | 2 | 55 + 2 |
+| multiplier-circuits/362d | sat | 5 961 to 208 899 | 43 156 to 425 494 | loses | 264, 20, 4 | 67 | 1 176 + 548 |
+| oddball-weighing/1c30 | unsat | 502 774 to 631 756 | 1 run of 3: 1 230 119 | loses | 304, 0, 0 | 152 | 1 968 + 1 073 |
+| oddball-weighing/296f | unsat | 155 981 to 188 511 | 627 100 to 1 133 581 | loses | 347, 0, 1 | 136 | 2 436 + 1 041 |
+| ktf/8617 | sat | 70 554 to 235 860 | 64 242 to 274 757 | more in 4 of 5 | 1 020, 1, 0 | 340 | 10 209 + 0 |
+
+Here the yield does separate, the wrong way round: the two files that gain
+find 1 and 2 per million ticks, the three that lose 67 to 152. On the
+oddball-weighing files sweeping finds its 3 000 units and equal variables in
+the first round and at most two after it; oddball-weighing/296f then takes
+three to seven times the conflicts. Stopping the step after that round
+takes nothing back.
+
+**What the figures say:**
+
+* **No yield separates the files that gain from those that lose in the
+  sense the trial needs.** For `vivify` the ranges lie in each other, in
+  every round and in every count. For `vivify_irr`, `congr` and `sweep` the
+  files that lose are those where the step finds most, and the files that
+  gain are those where it finds nothing or next to nothing; for `subst` and
+  `backbone` no file gains in five seeds by more than 95 conflicts.
+* **Where a step finds nothing the search changes too.** scheduling/0e1d
+  loses to `congr`, which finds no gate on it. Three refuted files take
+  fewer conflicts with `vivify_irr`, which changes no clause of theirs.
+  crafted-cec/e7ad gains from `sweep` with 25 literals found in 22 million
+  ticks. A round with the step on is another round, whatever the step
+  finds, and no count of the step's own shows which way that moves the
+  search.
+* **A large yield is no gain.** The units and equalities that sweeping,
+  the closure and substitution find on the oddball-weighing files (7.15,
+  7.18) come with a longer search, in every seed.
+* **The opposite rule is not built.** "Go on only while the step finds
+  little" would keep `sweep` and `vivify_irr` on the files that gain here.
+  It rests on two files for `sweep` and on three for `vivify_irr`, it keeps
+  a step running for what it does beside its work, and on the files that
+  lose the step has done its work by the end of the first round.
+
+**So nothing further of #6370 is built**: no trial value of a setting, no
+limit in the source, no change of a default. The counting stays, in the
+stats line; with every setting 0 it prints nothing and the search is the one
+before. The defaults are those of 7.32: 0 in every branch, and in `gates`
+the attempt with its own five efforts (7.21).
+
+**Not measured.** The 27 files of the 53 without a stable sign, and the 75
+files of the sample that no setting answers, have no place in the tables: a
+yield can only be held against a gain or a loss that is there. Whether a
+second search with the other setting beside the first (7.32, last
+paragraph) uses the files that gain is still open.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

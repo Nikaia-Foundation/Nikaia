@@ -66,8 +66,10 @@ pub struct SvBackbone {
 	why: Vec[i64],
 }
 
-/// The effort of the backbone, per mille; kissat's `backboneeffort` is 20. Off
-/// until it is measured (#4439).
+/// The effort of the backbone, per mille; kissat's `backboneeffort` is 20.
+/// Off: measured branch by branch it gains in none, and what it finds in its
+/// first rounds does not tell the files it helps from those it harms
+/// (`docs/solver-research.md`, sections 7.32 and 7.36).
 pub comptime SV_BACKBONE_EFFORT: i64 = 0
 
 /// kissat's `backbonerounds` and `backbonemaxrounds`.

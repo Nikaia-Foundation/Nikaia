@@ -104,7 +104,9 @@ struct SvVivifyKey {
 
 /// The share of the propagations learned clauses get, and that of the clauses
 /// of the query, per mille. Off: with Tactix's 70 and 30 the search solves no
-/// file more (`docs/solver-research.md`, section 7.15).
+/// file more (`docs/solver-research.md`, section 7.15), no branch gains
+/// (section 7.32), and what the first rounds find does not tell the files it
+/// helps from those it harms (section 7.36).
 pub comptime SV_VIVIFY_LEARNED: i64 = 0
 pub comptime SV_VIVIFY_GIVEN: i64 = 0
 
