@@ -900,6 +900,13 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."SvCut::text"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["how: borrowed"]
+signature = "(ref self, how: String, part: i64) -> String"
+
 [fn."SvDist::dist"]
 sync = true
 signature = "(ref self, node: i64) -> i64"
@@ -1314,6 +1321,12 @@ panics = true
 touches = []
 signature = "(ref mut self, a: i64, b: i64)"
 
+[fn."SvJoin::largest"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> i64"
+
 [fn."SvJoin::merge"]
 sync = "inferred"
 panics = true
@@ -1331,6 +1344,18 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, v: i64)"
+
+[fn."SvJoints::text"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."SvJoints::width"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> i64"
 
 [fn."SvKitten::again"]
 sync = "inferred"
@@ -2472,6 +2497,12 @@ panics = true
 touches = []
 signature = "(ref self, c: i64) -> u32"
 
+[fn."SvSat::clauses_left"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> SvClauses"
+
 [fn."SvSat::compact"]
 sync = "inferred"
 panics = true
@@ -3424,6 +3455,7 @@ signature = "(ref self) -> Vec[bool]"
 [fn."SvSat::parts_left"]
 sync = "inferred"
 panics = true
+places = true
 touches = []
 signature = "(ref self) -> SvComponents"
 
@@ -6761,6 +6793,12 @@ touches = []
 views = ["m: borrowed"]
 signature = "(ref mut self, m: ref SvMove) -> i64?"
 
+[fn."SvWeb::count"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, v: i64) -> i64"
+
 [fn."TermArena::add"]
 pub = true
 sync = true
@@ -9558,6 +9596,12 @@ touches = []
 views = ["list: borrowed"]
 signature = "(list: ref Vec[Vec[u32]]) -> SvClauses"
 
+[fn."sv_clique_test"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(from: i64, to: i64, skip: i64) -> String"
+
 [fn."sv_cnf"]
 sync = "inferred"
 panics = true
@@ -9770,6 +9814,7 @@ signature = "(mut held: Vec[SvHeld])"
 [fn."sv_components"]
 sync = "inferred"
 panics = true
+places = true
 touches = []
 views = ["clauses: borrowed"]
 signature = "(clauses: ref SvClauses, vars: i64) -> SvComponents"
@@ -9924,6 +9969,28 @@ panics = true
 places = true
 reaches = ["stack"]
 signature = "(atoms: Vec[SvAtom], cube: bool) -> String"
+
+[fn."sv_cut_by_count"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed", "web: borrowed"]
+signature = "(clauses: ref SvClauses, web: ref SvWeb, vars: i64, mut j: SvJoin, head: i64, work: i64, mut out: SvJoints)"
+
+[fn."sv_cut_by_layers"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed", "web: borrowed"]
+signature = "(clauses: ref SvClauses, web: ref SvWeb, vars: i64, mut j: SvJoin, head: i64, work: i64, mut out: SvJoints) -> i64"
+
+[fn."sv_cut_none"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvCut"
 
 [fn."sv_cuts_test_broken"]
 sync = "inferred"
@@ -11002,6 +11069,43 @@ panics = true
 touches = []
 signature = "(vars: i64) -> SvJoin"
 
+[fn."sv_joined"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(clauses: ref SvClauses, vars: i64) -> SvJoin"
+
+[fn."sv_joints"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(clauses: ref SvClauses, vars: i64, mut j: SvJoin) -> SvJoints"
+
+[fn."sv_joints_none"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvJoints"
+
+[fn."sv_joints_one"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed", "web: borrowed"]
+signature = "(clauses: ref SvClauses, web: ref SvWeb, vars: i64, mut j: SvJoin, head: i64, mut out: SvJoints)"
+
+[fn."sv_joints_test"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["source: borrowed"]
+signature = "(source: String) -> SvJoints?"
+
 [fn."sv_just"]
 sync = "inferred"
 panics = false
@@ -11100,6 +11204,14 @@ ensures = ["result == 100000"]
 inferred = ["result == 100000"]
 from = ["return"]
 signature = "() -> i64"
+
+[fn."sv_layers"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed", "web: borrowed"]
+signature = "(clauses: ref SvClauses, web: ref SvWeb, vars: i64, start: i64) -> SvLayers"
 
 [fn."sv_lcm"]
 sync = "inferred"
@@ -12127,6 +12239,13 @@ panics = true
 touches = []
 views = ["x: borrowed", "y: borrowed"]
 signature = "(x: ref Vec[i64], y: ref Vec[i64], width: i64, opposite: bool) -> i64"
+
+[fn."sv_pieces"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["clauses: borrowed", "removed: borrowed"]
+signature = "(clauses: ref SvClauses, vars: i64, removed: ref Vec[bool], mut j: SvJoin, head: i64) -> (i64, i64)"
 
 [fn."sv_pipeline_read"]
 sync = "inferred"
@@ -14896,6 +15015,13 @@ views = ["params: borrowed"]
 inferred = ["!(moves <= 0 || params.moves_per_unit <= 0) || result == 0"]
 signature = "(moves: i64, params: ref SvWalkParams) -> i64"
 
+[fn."sv_web"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(clauses: ref SvClauses, vars: i64) -> SvWeb"
+
 [fn."sv_wide_mul_add"]
 sync = "inferred"
 panics = false
@@ -15806,7 +15932,7 @@ equates = true
 hashes = true
 
 [type."SvComponents"]
-fields = ["count: i64", "vars: i64", "clauses: i64", "second_vars: i64", "second_clauses: i64"]
+fields = ["count: i64", "vars: i64", "clauses: i64", "second_vars: i64", "second_clauses: i64", "joints: SvJoints"]
 compares = true
 equates = true
 hashes = true
@@ -15858,6 +15984,13 @@ fields = ["did: SvCounted", "most_visits: i64", "most_ticks: i64", "group: Vec[i
 compares = true
 equates = true
 hashes = true
+
+[type."SvCut"]
+fields = ["width: i64", "found: bool", "pieces: i64", "largest: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."SvDelta"]
 pub = true
@@ -16170,6 +16303,13 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvJoints"]
+fields = ["taken: bool", "after: bool", "part: i64", "ones: i64", "best_left: i64", "best_pieces: i64", "by_count: SvCut", "by_layers: SvCut", "layers: i64", "cut_off: bool"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
 [type."SvJust"]
 pub = true
 fields = ["pub kind: i64", "ready: bool", "clauses: SvClauses", "owner: Vec[u32]", "hint: Vec[u32]", "occurs: SvLists[u32]", "def_from: Vec[u32]", "def_to: Vec[u32]", "def_list: Vec[u32]", "read: Vec[bool]", "mark: Vec[u32]", "epoch: u32", "rows: Vec[bool]", "skipped: Vec[bool]", "skip_len: Vec[u32]", "stack_var: Vec[u32]", "stack_len: Vec[u32]", "head: i64", "pub builds: i64", "pub ticks: i64", "pub cut: bool", "pub defs: i64", "pub in_defs: i64", "pub first_defs: i64", "pub first_in: i64", "pub first_clauses: i64", "pub idle: i64", "pub skips: i64", "pub phased: i64", "pub evaluated: i64"]
@@ -16187,6 +16327,12 @@ hashes = true
 [type."SvLattice"]
 pub = true
 fields = ["columns: Vec[u32]", "facts: Vec[u32]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvLayers"]
+fields = ["layer: Vec[u32]", "widths: Vec[i64]", "last: i64"]
 compares = true
 equates = true
 hashes = true
@@ -17001,6 +17147,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."SvWeb"]
+fields = ["starts: Vec[u32]", "items: Vec[u32]"]
+compares = true
+equates = true
+hashes = true
 
 [type."SvWord"]
 fields = ["width: i64", "value: bigint::BigInt"]

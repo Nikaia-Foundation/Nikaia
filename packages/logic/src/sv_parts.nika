@@ -27,8 +27,18 @@
 //   by chance. The pairs of two alone are listed, by variable, for
 //   `sv_twin.nika`, which compares their clauses.
 //
-// Each is a fixed number of visits of the file's literals; the twins are
-// sorted, which is the variables times their logarithm.
+// * **Joints** (`sv_joints`, #6366): where the largest part could be cut by
+//   cases. A joint of one variable is one without which its part falls into
+//   pieces (an articulation point of the graph of variables and clauses, by
+//   one depth-first visit). A joint of a few is looked for twice, each a
+//   bounded search and no smallest cut: `sv_cut_by_count` takes the variable
+//   of the most occurrences in the largest piece, again and again, and
+//   `sv_cut_by_layers` the lightest layers of a breadth-first visit from a
+//   far variable. Both stop at `SV_JOINT_WIDTH` variables, and all three at
+//   `SV_JOINT_WORK` visits.
+//
+// Each but the joints is a fixed number of visits of the file's literals;
+// the twins are sorted, which is the variables times their logarithm.
 
 /// The parts of clauses that share no variable: how many, and the variables
 /// and clauses of the largest and of the second, by variables first.
@@ -38,17 +48,26 @@ struct SvComponents {
 	clauses: i64,
 	second_vars: i64,
 	second_clauses: i64,
+	/// The joints of the largest part (`sv_joints`).
+	joints: SvJoints,
 }
 
 /// No part.
 fn sv_components_none() -> SvComponents {
-	return SvComponents { count: 0, vars: 0, clauses: 0, second_vars: 0, second_clauses: 0 }
+	return SvComponents {
+		count: 0,
+		vars: 0,
+		clauses: 0,
+		second_vars: 0,
+		second_clauses: 0,
+		joints: sv_joints_none(),
+	}
 }
 
 impl SvComponents {
 	fn text(ref self) -> String {
 		let parts = if self.count == 1 { "part" } else { "parts" }
-		return f"{self.count} {parts} without a shared variable, {self.vars} variables and {self.clauses} clauses in the largest, {self.second_vars} and {self.second_clauses} in the second"
+		return f"{self.count} {parts} without a shared variable, {self.vars} variables and {self.clauses} clauses in the largest, {self.second_vars} and {self.second_clauses} in the second{self.joints.text()}"
 	}
 }
 
@@ -136,6 +155,22 @@ impl SvJoin {
 		self.clauses[head] += 1
 	}
 
+	/// The head of the largest part, by variables and then clauses as
+	/// `parts` orders them; -1 where there is none.
+	fn largest(ref self) -> i64 {
+		let mut best: i64 = -1
+		for v in 0..<self.up.len() {
+			if !self.there[v] || self.up[v] as i64 != v {
+				continue
+			}
+			if best < 0 || self.size[v] > self.size[best]
+				|| (self.size[v] == self.size[best] && self.clauses[v] > self.clauses[best]) {
+				best = v
+			}
+		}
+		return best
+	}
+
 	/// The parts: the sets of the variables that a clause holds.
 	fn parts(ref self) -> SvComponents {
 		let mut p = sv_components_none()
@@ -161,9 +196,18 @@ impl SvJoin {
 	}
 }
 
-/// **The parts of `clauses`** over `vars` variables.
+/// **The parts of `clauses`** over `vars` variables, with the joints of the
+/// largest.
 @inline(never)
 fn sv_components(clauses: ref SvClauses, vars: i64) -> SvComponents {
+	let mut j = sv_joined(clauses, vars)
+	let mut p = j.parts()
+	p.joints = sv_joints(clauses, vars, j)
+	return p
+}
+
+/// The variables of `clauses` joined, and the clauses counted for the parts.
+fn sv_joined(clauses: ref SvClauses, vars: i64) -> SvJoin {
 	let mut j = sv_join(vars)
 	let mut from: i64 = 0
 	for end in clauses.ends {
@@ -188,7 +232,635 @@ fn sv_components(clauses: ref SvClauses, vars: i64) -> SvComponents {
 		}
 		from = to
 	}
-	return j.parts()
+	return j
+}
+
+/// The most variables a cut by cases fixes: the cases double with each.
+comptime SV_JOINT_WIDTH: i64 = 16
+
+/// The work of looking for joints, in visits of a literal or a variable. A
+/// step that would pass it is left out, and the text says so: a file of more
+/// than 2.6 million literals has none, one of more than 1.4 million no cut
+/// by layers. A visit is some 30 instructions, and the joints are taken
+/// twice, of the file and after the first round (#6366).
+comptime SV_JOINT_WORK: i64 = 16000000
+
+/// A cut of the largest part by a few variables.
+struct SvCut {
+	/// The variables taken; -1 where the cut was not looked for.
+	width: i64,
+	/// Whether it leaves two pieces or more, and none above half the part:
+	/// half of a small part taken away leaves no more than half, and is no
+	/// cut.
+	found: bool,
+	/// The pieces left, and the variables of the largest.
+	pieces: i64,
+	largest: i64,
+}
+
+/// No cut looked for.
+fn sv_cut_none() -> SvCut {
+	return SvCut { width: -1, found: false, pieces: 0, largest: 0 }
+}
+
+impl SvCut {
+	/// The cut found `how`, of a part of `part` variables.
+	fn text(ref self, how: String, part: i64) -> String {
+		if self.width < 0 {
+			return ""
+		}
+		if self.found {
+			let variables = if self.width == 1 { "variable" } else { "variables" }
+			return f", a cut of {self.width} {variables} by {how} leaves {self.largest} in the largest of {self.pieces} pieces"
+		}
+		if self.width > SV_JOINT_WIDTH {
+			return f", the thinnest cut by {how} takes {self.width} variables"
+		}
+		return f", no cut of {self.width} variables by {how} ({self.largest} of {part} left in the largest piece)"
+	}
+}
+
+/// The joints of the largest part: where fixing one variable or a few leaves
+/// pieces that share no variable.
+struct SvJoints {
+	/// Whether they were looked for, and whether in what a round of
+	/// inprocessing left.
+	taken: bool,
+	after: bool,
+	/// The variables of the largest part.
+	part: i64,
+	/// The variables without which their part falls into pieces, of all
+	/// parts, -1 where the clauses are too many to look; and of the best one
+	/// in the largest part, by the largest piece left, that piece's variables
+	/// and the pieces. No pieces: none there.
+	ones: i64,
+	best_left: i64,
+	best_pieces: i64,
+	/// The cut by the variable of the most occurrences, and the one by the
+	/// layers of a breadth-first visit, of which there are `layers`.
+	by_count: SvCut,
+	by_layers: SvCut,
+	layers: i64,
+	/// Whether a step was left out at the work limit.
+	cut_off: bool,
+}
+
+/// No joints looked for.
+fn sv_joints_none() -> SvJoints {
+	return SvJoints {
+		taken: false,
+		after: false,
+		part: 0,
+		ones: 0,
+		best_left: 0,
+		best_pieces: 0,
+		by_count: sv_cut_none(),
+		by_layers: sv_cut_none(),
+		layers: 0,
+		cut_off: false,
+	}
+}
+
+impl SvJoints {
+	/// The joints, to follow the parts; empty where none were looked for.
+	fn text(ref self) -> String {
+		if !self.taken {
+			return ""
+		}
+		let when = if self.after { " after the first round" } else { "" }
+		if self.ones < 0 {
+			return f", no joints looked for{when}, the clauses are over the work limit"
+		}
+		let joints = if self.ones == 1 { "joint" } else { "joints" }
+		let mut out = f", {self.ones} {joints} of one variable{when}"
+		if self.best_pieces > 0 {
+			out = out
+				+ f", the best leaves {self.best_left} of {self.part} variables in the largest of {self.best_pieces} pieces"
+		} else if self.ones > 0 {
+			out = out + ", none in the largest part"
+		}
+		out = out + self.by_count.text("occurrences", self.part)
+			+ self.by_layers.text("layers", self.part)
+		if self.cut_off {
+			out = out + ", joints cut off at the work limit"
+		}
+		return out
+	}
+
+	/// The fewest variables whose fixing leaves no piece above half the
+	/// largest part, of the three ways looked at; -1 where none found one.
+	fn width(ref self) -> i64 {
+		let mut best: i64 = -1
+		if self.best_pieces > 0 && 2 * self.best_left <= self.part {
+			best = 1
+		}
+		if self.by_count.found && (best < 0 || self.by_count.width < best) {
+			best = self.by_count.width
+		}
+		if self.by_layers.found && (best < 0 || self.by_layers.width < best) {
+			best = self.by_layers.width
+		}
+		return best
+	}
+}
+
+/// Per variable the clauses that hold it: those of variable `v` are
+/// `items[starts[v]..<starts[v + 1]]`, a clause once for each of its literals
+/// of `v`.
+struct SvWeb {
+	starts: Vec[u32],
+	items: Vec[u32],
+}
+
+/// The clauses of each of `vars` variables in `clauses`.
+fn sv_web(clauses: ref SvClauses, vars: i64) -> SvWeb {
+	let mut starts: Vec[u32] = []
+	starts.resize(vars + 1, 0)
+	for l in clauses.words {
+		starts[(l >> 1) as i64 + 1] += 1
+	}
+	for v in 0..<vars {
+		starts[v + 1] += starts[v]
+	}
+	let mut at = starts.clone()
+	let mut items: Vec[u32] = []
+	items.resize(clauses.words.len(), 0)
+	let mut from: i64 = 0
+	for c in 0..<clauses.len() {
+		let to = clauses.ends[c] as i64
+		for l in clauses.words[from..<to] {
+			let v = (l >> 1) as i64
+			items[at[v] as i64] = c as u32
+			at[v] += 1
+		}
+		from = to
+	}
+	return SvWeb { starts: starts, items: items }
+}
+
+impl SvWeb {
+	/// The occurrences of variable `v`.
+	fn count(ref self, v: i64) -> i64 {
+		return (self.starts[v + 1] - self.starts[v]) as i64
+	}
+}
+
+/// **The joints of the largest part** of `clauses` over `vars` variables,
+/// which `j` holds joined.
+@inline(never)
+fn sv_joints(clauses: ref SvClauses, vars: i64, mut j: SvJoin) -> SvJoints {
+	let mut out = sv_joints_none()
+	out.taken = true
+	let head = j.largest()
+	if head < 0 {
+		return out
+	}
+	out.part = j.size[head] as i64
+	// The occurrences and the depth-first visit: each literal a few times.
+	let work = 6 * clauses.words.len() + 2 * vars
+	if work > SV_JOINT_WORK {
+		out.ones = -1
+		out.cut_off = true
+		return out
+	}
+	let web = sv_web(clauses, vars)
+	sv_joints_one(clauses, web, vars, j, head, out)
+	let spent = sv_cut_by_layers(clauses, web, vars, j, head, work, out)
+	sv_cut_by_count(clauses, web, vars, j, head, spent, out)
+	return out
+}
+
+/// **The joints of one variable**: the variables that alone hold a piece to
+/// the rest of their part, counted into `out.ones`, and the best of those in
+/// the part of `head`. The graph has a node for each variable and for each
+/// clause, and an edge where the clause holds the variable, so that a clause
+/// costs its length and not its pairs; one depth-first visit (Hopcroft and
+/// Tarjan's articulation points) with a stack of its own.
+fn sv_joints_one(
+	clauses: ref SvClauses,
+	web: ref SvWeb,
+	vars: i64,
+	mut j: SvJoin,
+	head: i64,
+	mut out: SvJoints,
+) {
+	// A variable is its own node, clause `c` is node `vars + c`. Per node:
+	// when it was first met, from 1; the earliest node that it or one below
+	// it reaches; and the variables at and below it.
+	let nodes = vars + clauses.len()
+	let mut met: Vec[u32] = []
+	let mut low: Vec[u32] = []
+	let mut below: Vec[u32] = []
+	met.resize(nodes, 0)
+	low.resize(nodes, 0)
+	below.resize(nodes, 0)
+	// Per variable the pieces below it that nothing else holds to the rest:
+	// how many, their variables, and those of the largest.
+	let mut held: Vec[u32] = []
+	let mut held_vars: Vec[u32] = []
+	let mut held_most: Vec[u32] = []
+	held.resize(vars, 0)
+	held_vars.resize(vars, 0)
+	held_most.resize(vars, 0)
+	// The way down: a node and the next of its edges to follow.
+	let mut path: Vec[(u32, u32)] = []
+	// The joints of the part being visited.
+	let mut found: Vec[u32] = []
+	let mut next: u32 = 0
+	for start in 0..<vars {
+		if met[start] != 0 || web.count(start) == 0 {
+			continue
+		}
+		next += 1
+		met[start] = next
+		low[start] = next
+		path.push((start as u32, 0))
+		found.truncate(0)
+		while path.len() > 0 {
+			let (node, i) = path[path.len() - 1]
+			let n = node as i64
+			let mut to: i64 = -1
+			if n < vars {
+				if (i as i64) < web.count(n) {
+					to = vars + web.items[web.starts[n] as i64 + i as i64] as i64
+				}
+			} else {
+				let from = clauses.from(n - vars) + i as i64
+				if from < clauses.ends[n - vars] as i64 {
+					to = (clauses.words[from] >> 1) as i64
+				}
+			}
+			if to >= 0 {
+				path[path.len() - 1] = (node, i + 1)
+				if met[to] == 0 {
+					next += 1
+					met[to] = next
+					low[to] = next
+					path.push((to as u32, 0))
+				} else if met[to] < low[n] {
+					// The node above counts too: that makes `low` no less
+					// than the node above was met, which is what is asked.
+					low[n] = met[to]
+				}
+				continue
+			}
+			path.pop()
+			if n < vars {
+				below[n] += 1
+				// The first variable of a part has no rest above it: it is
+				// a joint where it holds two pieces.
+				let least: u32 = if path.len() == 0 { 2 } else { 1 }
+				if held[n] >= least {
+					found.push(node)
+				}
+			}
+			if path.len() > 0 {
+				let (above, _) = path[path.len() - 1]
+				let p = above as i64
+				below[p] += below[n]
+				if low[n] < low[p] {
+					low[p] = low[n]
+				}
+				// A clause below variable `p` that reaches nothing met
+				// before `p`: what is below it hangs on `p` alone.
+				if p < vars && low[n] >= met[p] && below[n] > 0 {
+					held[p] += 1
+					held_vars[p] += below[n]
+					if below[n] > held_most[p] {
+						held_most[p] = below[n]
+					}
+				}
+			}
+		}
+		out.ones += found.len()
+		if j.head(start) != head {
+			continue
+		}
+		let size = below[start] as i64
+		for k in 0..<found.len() {
+			let v = found[k] as i64
+			let rest = size - 1 - held_vars[v] as i64
+			let pieces = held[v] as i64 + (if rest > 0 { 1 } else { 0 })
+			let largest = if rest > held_most[v] as i64 { rest } else { held_most[v] as i64 }
+			if out.best_pieces == 0 || largest < out.best_left
+				|| (largest == out.best_left && pieces > out.best_pieces) {
+				out.best_left = largest
+				out.best_pieces = pieces
+			}
+		}
+	}
+}
+
+/// **A cut by occurrences**, into `out.by_count`: the variable that the most
+/// literals of the largest piece name is taken, the lowest of equals, and
+/// the largest piece of what is left is looked at again, until it is at most
+/// half the part of `head` or `SV_JOINT_WIDTH` variables are taken. A greedy
+/// choice: it finds a cut, not the thinnest. Each round visits the clauses
+/// of the piece it is at, and the rounds end where the work, `work` before,
+/// would pass `SV_JOINT_WORK`.
+fn sv_cut_by_count(
+	clauses: ref SvClauses,
+	web: ref SvWeb,
+	vars: i64,
+	mut j: SvJoin,
+	head: i64,
+	work: i64,
+	mut out: SvJoints,
+) {
+	let half = out.part / 2
+	let mut spent = work + clauses.words.len() + 5 * vars
+	if spent > SV_JOINT_WORK {
+		out.cut_off = true
+		return
+	}
+	let mut removed: Vec[bool] = []
+	removed.resize(vars, false)
+	// The clauses and the variables of the largest piece.
+	let mut live: Vec[u32] = []
+	let mut live_lits: i64 = 0
+	let mut from: i64 = 0
+	for c in 0..<clauses.len() {
+		let to = clauses.ends[c] as i64
+		if to > from && j.head((clauses.words[from] >> 1) as i64) == head {
+			live.push(c as u32)
+			live_lits += to - from
+		}
+		from = to
+	}
+	let mut members: Vec[u32] = []
+	for v in 0..<vars {
+		if j.there[v] && j.head(v) == head {
+			members.push(v as u32)
+		}
+	}
+	let mut k = sv_join(vars)
+	let mut cut = SvCut { width: 0, found: false, pieces: 0, largest: out.part }
+	while cut.width < SV_JOINT_WIDTH && cut.largest > half {
+		let round = live_lits + 3 * members.len()
+		if spent + round > SV_JOINT_WORK {
+			out.cut_off = true
+			break
+		}
+		spent += round
+		let mut pick: i64 = -1
+		let mut most: i64 = 0
+		for m in 0..<members.len() {
+			let v = members[m] as i64
+			k.up[v] = v as u32
+			k.size[v] = 1
+			if web.count(v) > most {
+				most = web.count(v)
+				pick = v
+			}
+		}
+		if pick < 0 {
+			break
+		}
+		removed[pick] = true
+		cut.width += 1
+		for at in 0..<live.len() {
+			let c = live[at] as i64
+			let mut first: i64 = -1
+			for l in clauses.words[clauses.from(c)..<clauses.ends[c] as i64] {
+				let v = (l >> 1) as i64
+				if removed[v] {
+					continue
+				}
+				first = if first < 0 { k.head(v) } else { k.merge(first, v) }
+			}
+		}
+		// The pieces: every variable left is in a clause of the piece.
+		let mut big: i64 = -1
+		let mut count: i64 = 0
+		for m in 0..<members.len() {
+			let v = members[m] as i64
+			if removed[v] || k.up[v] as i64 != v {
+				continue
+			}
+			count += 1
+			if big < 0 || k.size[v] > k.size[big] {
+				big = v
+			}
+		}
+		if big < 0 {
+			cut.largest = 0
+			break
+		}
+		cut.pieces += count - 1
+		cut.largest = k.size[big] as i64
+		let mut kept: Vec[u32] = []
+		for m in 0..<members.len() {
+			let v = members[m] as i64
+			if !removed[v] && k.head(v) == big {
+				kept.push(v as u32)
+			}
+		}
+		members = kept
+		if count == 1 {
+			// Nothing fell off: the clauses of the piece are the same.
+			continue
+		}
+		spent += live_lits
+		let mut left: Vec[u32] = []
+		live_lits = 0
+		for at in 0..<live.len() {
+			let c = live[at] as i64
+			let mut inside = false
+			for l in clauses.words[clauses.from(c)..<clauses.ends[c] as i64] {
+				let v = (l >> 1) as i64
+				if !removed[v] {
+					inside = k.head(v) == big
+					break
+				}
+			}
+			if inside {
+				left.push(c as u32)
+				live_lits += clauses.size(c)
+			}
+		}
+		live = left
+	}
+	if cut.largest > 0 {
+		cut.pieces += 1
+	}
+	cut.found = cut.largest <= half && cut.pieces > 1
+	if cut.width > 0 {
+		out.by_count = cut
+	}
+}
+
+/// The layers of a breadth-first visit: per variable its layer, from 1, and 0
+/// where it was not reached; the variables of each layer; and the variable
+/// reached last.
+struct SvLayers {
+	layer: Vec[u32],
+	widths: Vec[i64],
+	last: i64,
+}
+
+/// The layers of `clauses` from variable `start`: a variable is one layer
+/// after the first variable that shares a clause with it.
+fn sv_layers(clauses: ref SvClauses, web: ref SvWeb, vars: i64, start: i64) -> SvLayers {
+	let mut out = SvLayers { layer: [], widths: [], last: start }
+	out.layer.resize(vars, 0)
+	let mut seen: Vec[bool] = []
+	seen.resize(clauses.len(), false)
+	let mut queue: Vec[u32] = []
+	queue.push(start as u32)
+	out.layer[start] = 1
+	let mut at: i64 = 0
+	while at < queue.len() {
+		let v = queue[at] as i64
+		at += 1
+		let d = out.layer[v]
+		if d as i64 > out.widths.len() {
+			out.widths.push(0)
+		}
+		out.widths[d as i64 - 1] += 1
+		out.last = v
+		for o in web.items[web.starts[v] as i64..<web.starts[v + 1] as i64] {
+			let c = o as i64
+			if seen[c] {
+				continue
+			}
+			seen[c] = true
+			for l in clauses.words[clauses.from(c)..<clauses.ends[c] as i64] {
+				let w = (l >> 1) as i64
+				if out.layer[w] == 0 {
+					out.layer[w] = d + 1
+					queue.push(w as u32)
+				}
+			}
+		}
+	}
+	return out
+}
+
+/// **A cut by layers**, into `out.by_layers`: the part of `head` is laid in
+/// layers from a variable far from its head (the last one a breadth-first
+/// visit from the head reaches), and the layers taken are the lightest ones
+/// that leave no run of layers between them above half the part. No clause
+/// spans a layer, so the runs share no variable. Of the cuts of whole layers
+/// it is the thinnest; a cut across layers it does not see. The pieces are
+/// counted where the cut has at most `SV_JOINT_WIDTH` variables. The work
+/// spent, `work` before, is returned.
+fn sv_cut_by_layers(
+	clauses: ref SvClauses,
+	web: ref SvWeb,
+	vars: i64,
+	mut j: SvJoin,
+	head: i64,
+	work: i64,
+	mut out: SvJoints,
+) -> i64 {
+	let spent = work + 5 * clauses.words.len() + 4 * vars
+	if spent > SV_JOINT_WORK {
+		out.cut_off = true
+		return work
+	}
+	let far = sv_layers(clauses, web, vars, head).last
+	let layers = sv_layers(clauses, web, vars, far)
+	let n = layers.widths.len()
+	out.layers = n
+	let half = out.part / 2
+	// `before[i]`: the variables of the layers before layer `i`.
+	let mut before: Vec[i64] = []
+	before.push(0)
+	for i in 0..<n {
+		before.push(before[i] + layers.widths[i])
+	}
+	// Place `p` stands for layer `p - 1` taken last, place 0 for none taken.
+	// `cost[p]`: the fewest variables of layers taken up to there that leave
+	// no run above half before it; `prev[p]` the place taken before it. The
+	// places that may come before a layer move on with it, so the cheapest
+	// of them is the first of `window`, which holds places of rising cost.
+	let mut cost: Vec[i64] = []
+	let mut prev: Vec[i64] = []
+	cost.push(0)
+	prev.push(0)
+	let mut window: Vec[i64] = []
+	let mut first: i64 = 0
+	for i in 0..<n {
+		while window.len() > first && cost[window[window.len() - 1]] >= cost[i] {
+			window.pop()
+		}
+		window.push(i)
+		// Between place `p` and layer `i` lie the layers `p..<i`.
+		while before[i] - before[window[first]] > half {
+			first += 1
+		}
+		cost.push(layers.widths[i] + cost[window[first]])
+		prev.push(window[first])
+	}
+	let mut best = n
+	for p in 1..<n {
+		if before[n] - before[p] <= half && cost[p] < cost[best] {
+			best = p
+		}
+	}
+	let mut cut = SvCut { width: cost[best], found: false, pieces: 1, largest: out.part }
+	if cut.width <= SV_JOINT_WIDTH {
+		let mut taken: Vec[bool] = []
+		taken.resize(n, false)
+		let mut p = best
+		while p > 0 {
+			taken[p - 1] = true
+			p = prev[p]
+		}
+		let mut removed: Vec[bool] = []
+		removed.resize(vars, false)
+		for v in 0..<vars {
+			let at = layers.layer[v] as i64
+			if at > 0 && taken[at - 1] {
+				removed[v] = true
+			}
+		}
+		let (pieces, largest) = sv_pieces(clauses, vars, removed, j, head)
+		cut.pieces = pieces
+		cut.largest = largest
+		cut.found = largest <= half && pieces > 1
+	}
+	out.by_layers = cut
+	return spent
+}
+
+/// The pieces of the part of `head` without the variables `removed`: how
+/// many, and the variables of the largest.
+fn sv_pieces(
+	clauses: ref SvClauses,
+	vars: i64,
+	removed: ref Vec[bool],
+	mut j: SvJoin,
+	head: i64,
+) -> (i64, i64) {
+	let mut k = sv_join(vars)
+	let mut from: i64 = 0
+	for end in clauses.ends {
+		let to = end as i64
+		if to > from && j.head((clauses.words[from] >> 1) as i64) == head {
+			let mut first: i64 = -1
+			for l in clauses.words[from..<to] {
+				let v = (l >> 1) as i64
+				if removed[v] {
+					continue
+				}
+				k.take(v)
+				first = if first < 0 { k.head(v) } else { k.merge(first, v) }
+			}
+		}
+		from = to
+	}
+	let mut count: i64 = 0
+	let mut largest: i64 = 0
+	for v in 0..<vars {
+		if k.there[v] && k.up[v] as i64 == v {
+			count += 1
+			if k.size[v] as i64 > largest {
+				largest = k.size[v] as i64
+			}
+		}
+	}
+	return (count, largest)
 }
 
 /// The names of the owners of a clause, in the order of `SvOwned`.
@@ -529,8 +1201,152 @@ impl SvSat {
 				}
 			}
 		}
-		return j.parts()
+		let mut p = j.parts()
+		// The joints are those of the first round: a later one keeps them.
+		if self.inproc.parts.joints.taken {
+			p.joints = self.inproc.parts.joints
+		} else {
+			p.joints = sv_joints(self.clauses_left(), self.var_count(), j)
+			p.joints.after = true
+		}
+		return p
 	}
+
+	/// The clauses that `parts_left` joins, each with its open literals.
+	fn clauses_left(ref self) -> SvClauses {
+		let mut out = sv_clauses()
+		for l in 0..<self.binaries.count() {
+			for i in 0..<self.binaries.len(l) {
+				let w = self.binaries.at(l, i)
+				if w.blocker as i64 > l && (w.clause & 1) == 0 && self.value[l] == 1
+					&& self.value[w.blocker as i64] == 1 {
+					out.words.push(l as u32)
+					out.words.push(w.blocker)
+					out.end()
+				}
+			}
+		}
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 3) == 0 {
+				let from = out.words.len()
+				for k in 0..<size {
+					let x = self.arena[c + 3 + k]
+					if self.value[x as i64] == 2 {
+						out.words.truncate(from)
+						break
+					}
+					if self.value[x as i64] == 1 {
+						out.words.push(x)
+					}
+				}
+				if out.words.len() > from {
+					out.end()
+				}
+			}
+			c += size + 3
+		}
+		return out
+	}
+}
+
+/// The joints of the DIMACS text `source`.
+fn sv_joints_test(source: String) -> SvJoints? {
+	return match sv_dimacs_parse(source) {
+		SvDimacsParsed::File(cnf) => sv_components(cnf.inputs.clauses, cnf.vars).joints,
+		SvDimacsParsed::Failed(_) => null,
+	}
+}
+
+/// The clauses of two for every pair of the variables `from` to `to`, but
+/// for the pairs below `skip`.
+fn sv_clique_test(from: i64, to: i64, skip: i64) -> String {
+	let mut out = ""
+	for a in from..<to {
+		let end = to + 1
+		for b in a + 1..<end {
+			if b > skip {
+				out = out + f"{a} {b} 0\n"
+			}
+		}
+	}
+	return out
+}
+
+test "the variable that joins two cliques is a joint, and the cut of one" {
+	// 1 to 4 and 4 to 7: without 4, three variables each.
+	let source = "p cnf 7 12\n" + sv_clique_test(1, 4, 0) + sv_clique_test(4, 7, 0)
+	let j = sv_joints_test(source) ?? return
+	assert(j.taken && j.part == 7 && j.ones == 1)
+	assert(j.best_left == 3 && j.best_pieces == 2)
+	// 4 is in six clauses, the others in three.
+	assert(j.by_count.found && j.by_count.width == 1)
+	assert(j.by_count.pieces == 2 && j.by_count.largest == 3)
+	// The layers from 7 are 7, then 4 to 6, then 1 to 3.
+	assert(j.layers == 3 && j.by_layers.found && j.by_layers.width == 3)
+	assert(j.by_layers.pieces == 2 && j.by_layers.largest == 3)
+	assert(j.width() == 1)
+}
+
+test "two cliques joined by three variables have no joint of one and a cut of three" {
+	// 1 to 7 and 5 to 11: 5, 6 and 7 are in both.
+	let source = "p cnf 11 39\n" + sv_clique_test(1, 7, 0) + sv_clique_test(5, 11, 7)
+	let j = sv_joints_test(source) ?? return
+	assert(j.part == 11 && j.ones == 0 && j.best_pieces == 0)
+	assert(j.by_count.found && j.by_count.width == 3)
+	assert(j.by_count.pieces == 2 && j.by_count.largest == 4)
+	// A whole layer holds the three and three more.
+	assert(j.by_layers.found && j.by_layers.width == 6 && j.by_layers.largest == 4)
+	assert(j.width() == 3)
+}
+
+test "a grid of twenty by twenty has no cut of sixteen variables" {
+	let mut source = "p cnf 400 760\n"
+	for row in 0..<20 {
+		for col in 0..<20 {
+			let v = 20 * row + col + 1
+			if col < 19 {
+				source = source + f"{v} {v + 1} 0\n"
+			}
+			if row < 19 {
+				source = source + f"{v} {v + 20} 0\n"
+			}
+		}
+	}
+	let j = sv_joints_test(source) ?? return
+	assert(j.part == 400 && j.ones == 0)
+	assert(!j.by_count.found && j.by_count.width == 16 && j.by_count.largest > 200)
+	// The layers from a corner are the diagonals: the long one has twenty.
+	assert(j.layers == 39 && !j.by_layers.found && j.by_layers.width == 20)
+	assert(j.width() == -1)
+	assert(!j.cut_off)
+}
+
+test "a chain is cut in its middle by layers, and from its end by occurrences" {
+	let mut source = "p cnf 9 8\n"
+	for v in 1..<9 {
+		source = source + f"{v} {v + 1} 0\n"
+	}
+	let j = sv_joints_test(source) ?? return
+	// Every variable but the two ends is a joint; 5 leaves four each side.
+	assert(j.part == 9 && j.ones == 7 && j.best_left == 4 && j.best_pieces == 2)
+	// All in two clauses but the ends: 2, 3, 4 and 5 are taken, the lowest
+	// of equals in the largest piece, and 1 and 6 to 9 are left.
+	assert(j.by_count.found && j.by_count.width == 4)
+	assert(j.by_count.pieces == 2 && j.by_count.largest == 4)
+	assert(j.layers == 9 && j.by_layers.found && j.by_layers.width == 1)
+	assert(j.by_layers.pieces == 2 && j.by_layers.largest == 4)
+	assert(j.width() == 1)
+}
+
+test "joints are counted in every part, and the best in the largest" {
+	// A chain of three, and a chain of five whose middle leaves two a side.
+	let source = "p cnf 8 6\n1 2 0\n2 3 0\n4 5 0\n5 6 0\n6 7 0\n7 8 0\n"
+	let j = sv_joints_test(source) ?? return
+	assert(j.part == 5 && j.ones == 4 && j.best_left == 2 && j.best_pieces == 2)
+	let none = sv_joints_test("p cnf 3 0\n") ?? return
+	assert(none.taken && none.part == 0 && none.ones == 0 && none.by_count.width == -1)
 }
 
 /// The parts of the DIMACS text `source`.
