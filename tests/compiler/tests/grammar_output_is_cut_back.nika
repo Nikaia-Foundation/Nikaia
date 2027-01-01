@@ -1,0 +1,118 @@
+// What a rule appended to the grammar's output goes again with the pattern
+// that fails around it, and with what is only tried
+// (ADR-grammar-syntax-v1 D23, #6159). One grammar for each place a parse goes
+// on from a failure; `n` writes one number each time it matches.
+
+struct Odd {}
+
+impl Error for Odd {
+	fn message(self) -> String {
+		return "odd"
+	}
+}
+
+grammar Choice {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(pair) eof -> { rows }
+	rule pair = n "," n ";" -> { append(1000) } | n "," n "!" -> { append(2000) }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+// The same inside parentheses, where no rule stands between.
+grammar Group {
+	output i64
+	entry rule all -> Vec[i64] = rows:output((n "," n ";" | n "," n "!")) eof -> { rows }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+// The last turn reads `3` and no `;`.
+grammar Repeated {
+	output i64
+	entry rule all -> (Vec[i64], String) = rows:output((n ";")*) rest:text(until(eof)) -> { (rows, rest.clone()) }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+// A turn that matches the empty input is none, and what it wrote goes.
+grammar Empty {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(maybe*) eof -> { rows }
+	rule maybe = n -> { } | "" -> { append(-1) }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+// The separator writes, and the item behind it is missing.
+grammar Separated {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(list(n, comma)) ","? eof -> { rows }
+	rule comma = "," -> { append(0) }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+grammar Optional {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(n ("+" n ";")?) "+" digit+ eof -> { rows }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+// The action fails after it appended, and the next alternative matches.
+grammar Action {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(recover(even, ";")*) eof -> { rows }
+	rule even = d:dec[i64](digit+) ";" -> {
+		append(d)
+		if d % 2 == 1 {
+			throw Odd {}
+		}
+		append(d * 10)
+	}
+}
+
+grammar Lookahead {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(peek(n) not(n ";") n tail) eof -> { rows }
+	rule tail = until(stop) "." n -> { }
+	rule stop = "." n -> { }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+grammar Recovered {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(recover(stmt, ";")*) eof -> { rows }
+	rule stmt = "let" => n "=" n ";" -> { append(7) }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+// The inner list is its own; what it holds is not in the outer one.
+grammar Nested {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(n block n) eof -> { rows }
+	rule block = "{" inner:output(n*) "}" -> { append(inner.len() * 100) }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+// A rule that calls itself on its left: each turn of it ends with its action.
+grammar Left {
+	output i64
+	entry rule all -> Vec[i64] = rows:output(sum) ("+" "x")? eof -> { rows }
+	rule sum = sum "+" n -> { append(-1) } | n -> { }
+	rule n = d:dec[i64](digit+) -> { append(d) }
+}
+
+fn shown(rows: ref Vec[i64]) -> String {
+	return rows.iter().map(fn(x) { f"{x}" }).join(" ")
+}
+
+fn main() throws {
+	println(f"choice: {shown(Choice::all("1,2;"))} | {shown(Choice::all("1,2!"))}")
+	println(f"group: {shown(Group::all("1,2;"))} | {shown(Group::all("1,2!"))}")
+	let (rows, rest) = Repeated::all("1;2;3")
+	println(f"repeated: {shown(rows)}, left {rest}")
+	println(f"empty: {shown(Empty::all("1 2"))}.")
+	println(f"separated: {shown(Separated::all("1,2"))} | {shown(Separated::all("1,2,"))}")
+	println(f"optional: {shown(Optional::all("1+2"))}")
+	println(f"action: {shown(Action::all("2;3;4;"))}")
+	println(f"lookahead: {shown(Lookahead::all("1 ab.c.2"))}")
+	println(f"recovered: {shown(Recovered::all("let 1=2; let 3; let 4=5;"))}")
+	println(f"nested: {shown(Nested::all("1 {2 3 4} 5"))} | {shown(Nested::all("1 {} 5"))}")
+	println(f"left: {shown(Left::all("1+2+3"))} | {shown(Left::all("1+2+x"))}")
+}

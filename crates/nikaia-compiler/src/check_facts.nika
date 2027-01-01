@@ -1298,6 +1298,9 @@ pub struct CheckFacts {
 	/// **`intern(s)` in a grammar's action** (ADR-grammar-syntax-v1 D22), by
 	/// the called name: interned into the table of the action's context.
 	pub action_interns: collections::BTreeSet[i64],
+	/// **`append(item)` in a grammar's action** (ADR-grammar-syntax-v1 D23), by
+	/// the called name: written into the output the action's rule is handed.
+	pub action_appends: collections::BTreeSet[i64],
 	/// **A position is a view of its text while it is used** (ADR-text-positions-v3
 	/// D9, #2523): by the first byte of the `let` that binds one, the name
 	/// and the text it belongs to; by the first byte of a function, each
@@ -2596,6 +2599,7 @@ impl CheckFacts {
 			pos_input_scalars: collections::BTreeSet(),
 			pos_input_bytes: collections::BTreeSet(),
 			action_interns: collections::BTreeSet(),
+			action_appends: collections::BTreeSet(),
 			pos_views: collections::BTreeMap(),
 			landed_pushes: collections::BTreeMap(),
 			landed_reads: collections::BTreeMap(),

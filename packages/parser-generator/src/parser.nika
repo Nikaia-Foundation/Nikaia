@@ -681,6 +681,7 @@ pub fn parse_grammar(keep ts: Vec[Tok]) -> GrammarDefinition sync throws {
 	let mut interner: Vec[Tok]? = null
 	let mut input: InputKind? = null
 	let mut collect: Vec[Tok]? = null
+	let mut output: Vec[Tok]? = null
 	while !content.is_empty() {
 		if content.peek_word(0, "use") {
 			uses.push(parse_use(content))
@@ -713,6 +714,14 @@ pub fn parse_grammar(keep ts: Vec[Tok]) -> GrammarDefinition sync throws {
 				throw fail("a grammar declares its `input` at most once")
 			}
 			input = InputKind::Bytes
+		} else if content.peek_word(0, "output") && !content.peek_punct_at(1, "->") {
+			content.pos += 1
+			let ty = parse_type(content)
+			content.punct(";")
+			if output != null {
+				throw fail("a grammar declares at most one `output`")
+			}
+			output = ty
 		} else if peek_collect_decl(content) {
 			content.pos += 1
 			let path = parse_mod_path(content)
@@ -749,6 +758,7 @@ pub fn parse_grammar(keep ts: Vec[Tok]) -> GrammarDefinition sync throws {
 		interner: interner,
 		input: input ?? InputKind::Text,
 		collect: collect,
+		output: output,
 		imports: imports,
 		uses: uses,
 	}
@@ -1484,7 +1494,7 @@ fn parse_rule_call(mut s: Stream, keep binding: String?, mut cx: Scope) -> Model
 		let simple = path.len() == 1
 		let word = if simple { show(path) } else { "" }
 		let builtin = simple
-			&& (word == "separated" || word == "repeated" || word == "intern" || word == "text" || word == "bytes" || word == "dec")
+			&& (word == "separated" || word == "repeated" || word == "intern" || word == "output" || word == "text" || word == "bytes" || word == "dec")
 		if named || builtin || valued {
 			args = parse_args(s, cx)
 		}

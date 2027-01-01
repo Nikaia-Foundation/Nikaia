@@ -24,6 +24,10 @@ impl Codegen {
 		// Only value parameters get here: a rule with a parser-typed or an
 		// untyped parameter is a template (`is_template`) and is inlined at
 		// its call sites instead of compiled to a function.
+		let appends = self.append_rules.contains(rule_name_str)
+		if appends {
+			inner_params_tokens.push(self.output_param())
+		}
 		for param in rule.params {
 			match param.ty {
 				t => {
@@ -54,7 +58,8 @@ impl Codegen {
 		let is_lexical = rule.is_lexical
 			|| is_ws_rule
 			|| self.frames.par_folds.contains_key(rule_name_str)
-		let body = self.rule_body(rule, is_lexical)
+		let parsed = self.rule_body(rule, is_lexical)
+		let body = self.rule_cut_back(rule, parsed)
 
 		let vis = rule.vis.clone()
 		let gen_params = generic_params(rule.generics)
@@ -64,6 +69,12 @@ impl Codegen {
 		}
 
 		let inner_fn = self.inner_fn(rule, inner_params_tokens, body, where_preds)
+
+		// A rule that appends runs inside an `output(p)` and nowhere else:
+		// it has no entry point.
+		if appends {
+			return inner_fn
+		}
 
 		// The tracked copy of a grammar with a `#[stream]` rule is the inner
 		// parser and what the stream readers are made of; the entry points

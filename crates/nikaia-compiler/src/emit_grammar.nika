@@ -884,6 +884,16 @@ impl EmitState {
 		if lines {
 			out.push(f"        use super::{emit_same_line_rule()}_{name} as {emit_same_line_rule()};\n")
 		}
+		// **The output an action's `append` writes into** (ADR-grammar-syntax-v1
+		// D23): the generator keeps the list, hands it to the rules that reach
+		// an `append`, and cuts it back where a pattern fails.
+		match def.output {
+			output => {
+				let item = emit_grammar_input_lifetime(host.ty_named(walk, output.node))
+				out.push(f"        output {item};\n")
+			},
+			null => {},
+		}
 		if lines || runs {
 			out.push("        state ::nikaia_std::grammar::LineBreaks;\n")
 		}

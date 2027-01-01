@@ -1,0 +1,262 @@
+// A grammar's output (`output T;`, grammar-syntax D23): a list its rules
+// append to while they parse, and that only `output(p)` hands out.
+//
+// The list stands in the code of `output(p)`, and a rule that appends takes
+// it as a parameter, `__wg_rows`. A grammar without an output, and a rule
+// that appends nothing, are generated as they were: no word in the context,
+// nothing to put back in a checkpoint.
+//
+// What holds for every parser generated here: **one that fails has cut the
+// output back to where it began.** A choice, an optional part and a `recover`
+// so find the output as they left it, without a step of their own. Two
+// things are more than a failure and are cut as well: lookahead, which
+// leaves nothing when it matched either, and an item a repetition drops
+// because it matched the empty input.
+
+use std::collections
+
+// The rules that append, themselves or through a rule they call, the
+// templates among them included.
+pub fn rules_that_append(g: ref GrammarDefinition) -> collections::HashSet[String] {
+	let mut found: collections::HashSet[String] = collections::HashSet()
+	if g.output == null {
+		return found
+	}
+	let mut grew = true
+	while grew {
+		grew = false
+		for r in g.rules {
+			if !found.contains(r.name) && rule_appends(r, found) {
+				found.insert(r.name.clone())
+				grew = true
+			}
+		}
+	}
+	return found
+}
+
+fn rule_appends(r: ref Rule, found: ref collections::HashSet[String]) -> bool {
+	for v in r.variants {
+		if names(v.action, "__wg_rows") || any_pattern_appends(v.pattern, found) {
+			return true
+		}
+	}
+	return false
+}
+
+fn any_pattern_appends(
+	ps: ref Vec[ModelPattern],
+	found: ref collections::HashSet[String],
+) -> bool {
+	for p in ps {
+		if pattern_appends(p, found) {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether `p` appends to the output around it. What stands in an
+// `output(…)` appends to that one's own list.
+fn pattern_appends(p: ref ModelPattern, found: ref collections::HashSet[String]) -> bool {
+	match p {
+		ModelPattern::RuleCall(_, path, _, _) => {
+			let name = path_last(path) ?? ""
+			if name == "output" {
+				return false
+			}
+			if found.contains(name) {
+				return true
+			}
+		}
+		else => {}
+	}
+	return any_pattern_appends(children(p), found)
+}
+
+// `p`, and the output cut to where it began when `p` fails.
+pub fn cut_back(p: ref Vec[Tok]) -> Vec[Tok] {
+	return q("
+		{
+			#length
+			let __wg_cut = (|| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #p })();
+			if __wg_cut.is_err() {
+				#cut
+			}
+			__wg_cut
+		}
+	", [("length", length_kept()), ("p", p.clone()), ("cut", cut_to_length())])
+}
+
+// `p`, and the output cut to where it began, whatever `p` does.
+pub fn leaves_nothing(p: ref Vec[Tok]) -> Vec[Tok] {
+	return q("
+		{
+			#length
+			let __wg_cut = (|| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #p })();
+			#cut
+			__wg_cut
+		}
+	", [("length", length_kept()), ("p", p.clone()), ("cut", cut_to_length())])
+}
+
+pub fn length_kept() -> Vec[Tok] {
+	return q("let __wg_length = __wg_rows.borrow().len();", [])
+}
+
+pub fn cut_to_length() -> Vec[Tok] {
+	return q("__wg_rows.borrow_mut().truncate(__wg_length);", [])
+}
+
+// A repetition whose items are `repeated_item`s: what they share.
+pub fn repeated(tracked: bool, repetition: ref Vec[Tok]) -> Vec[Tok] {
+	if !tracked {
+		return repetition.clone()
+	}
+	return q("
+		{
+			let __wg_kept = ::core::cell::Cell::new(__wg_rows.borrow().len());
+			let __wg_taken = ::core::cell::Cell::new(0i64);
+			let __wg_end = ::core::cell::Cell::new(__wg::ParserInput::offset(input));
+			#repetition
+		}
+	", [("repetition", repetition.clone())])
+}
+
+// An item of a repetition that gives an iteration up although the item
+// matched: one that read nothing is dropped once there are `min` of them. A
+// separator belongs to the iteration, so what it appended goes with an item
+// that fails behind it.
+pub fn repeated_item(p: ref Vec[Tok], min: ref Vec[Tok]) -> Vec[Tok] {
+	return q("
+		{
+			let __wg_item = (|| -> ::core::result::Result<_, __WgThrown<__wg::ErrMode<__WgEr>>> { #p })();
+			let __wg_here = __wg::ParserInput::offset(input);
+			if __wg_item.is_err() || (__wg_here == __wg_end.get() && __wg_taken.get() >= #min) {
+				__wg_rows.borrow_mut().truncate(__wg_kept.get());
+			} else {
+				__wg_kept.set(__wg_rows.borrow().len());
+				__wg_taken.set(__wg_taken.get() + 1);
+				__wg_end.set(__wg_here);
+			}
+			__wg_item
+		}
+	", [("p", p.clone()), ("min", min.clone())])
+}
+
+impl Codegen {
+	pub fn appends(ref self, p: ref ModelPattern) -> bool {
+		return !self.append_rules.is_empty() && pattern_appends(p, self.append_rules)
+	}
+
+	pub fn any_appends(ref self, ps: ref Vec[ModelPattern]) -> bool {
+		return !self.append_rules.is_empty() && any_pattern_appends(ps, self.append_rules)
+	}
+
+	pub fn variant_appends(ref self, v: ref RuleVariant) -> bool {
+		return !self.append_rules.is_empty()
+			&& (names(v.action, "__wg_rows") || any_pattern_appends(v.pattern, self.append_rules))
+	}
+
+	// Whether a repetition of `item` can drop an iteration that appended
+	// and did not fail as a whole.
+	pub fn item_may_be_dropped(
+		ref self,
+		item: ref ModelPattern,
+		sep: ref ModelPattern?,
+	) -> bool {
+		if self.append_rules.is_empty() {
+			return false
+		}
+		match sep {
+			s => if self.appends(s) {
+				return true
+			}
+			null => {}
+		}
+		return self.appends(item) && !always_consumes(item, self.consuming_rules)
+	}
+
+	// The code `p` generated for `pattern`, cutting the output back.
+	pub fn pattern_cut_back(ref self, pattern: ref ModelPattern, p: ref Vec[Tok]) -> Vec[Tok] {
+		if !self.appends(pattern) {
+			return p.clone()
+		}
+		return match pattern {
+			ModelPattern::Peek(_, _) => leaves_nothing(p)
+			ModelPattern::Not(_) => leaves_nothing(p)
+			ModelPattern::Until(_, _, _) => leaves_nothing(p)
+			// These are another pattern, or that pattern and nothing else
+			// that fails: it has cut the output back itself.
+			ModelPattern::Optional(_) => p.clone()
+			ModelPattern::SpanBinding(_, _) => p.clone()
+			ModelPattern::LexicalScope(_) => p.clone()
+			ModelPattern::SpacedScope(_) => p.clone()
+			ModelPattern::RuleCall(_, path, _, _) => if self.cuts_back_itself(path) {
+				p.clone()
+			} else {
+				cut_back(p)
+			}
+			else => cut_back(p)
+		}
+	}
+
+	// A rule compiled to a function of its own (`rule_cut_back`), not one
+	// inlined at its calls.
+	fn cuts_back_itself(ref self, path: ref Vec[Tok]) -> bool {
+		let name = path_last(path) ?? return false
+		if !self.append_rules.contains(name) {
+			return false
+		}
+		for r in self.grammar_.rules {
+			if r.name == name {
+				return !is_template(r)
+			}
+		}
+		return false
+	}
+
+	// The body of a rule. Several alternatives are cut back one by one;
+	// what is left is the one of a single alternative, and the loop of a
+	// left-recursive rule, which an alternative may leave for good.
+	pub fn rule_cut_back(ref self, rule: ref Rule, body: ref Vec[Tok]) -> Vec[Tok] {
+		if !self.append_rules.contains(rule.name) {
+			return body.clone()
+		}
+		let recursive = split_left_recursive(rule.name, rule.variants).0
+		if rule.variants.len() > 1 && recursive.len() == 0 {
+			return body.clone()
+		}
+		return cut_back(body)
+	}
+
+	// `Vec<T>`, or the grammar's own collection of its `T`.
+	pub fn output_list(ref self) -> Vec[Tok] {
+		let item = self.grammar_.output ?? return []
+		return q("#list<#item>", [("list", self.collection()), ("item", ty_toks(item))])
+	}
+
+	pub fn output_param(ref self) -> Vec[Tok] {
+		return q("__wg_rows: &::core::cell::RefCell<#list>", [("list", self.output_list())])
+	}
+
+	// `output(p)`: a list of its own, `p` appending to it, and the list.
+	pub fn output_element(mut self, args: ref Vec[Argument], is_lexical: bool) -> Vec[Tok] {
+		let pattern = pattern_args(args) ?? return pattern_args_error()
+		let inner = self.generate_sequence_parser(pattern, is_lexical, true)
+		return q("
+			{
+				let __wg_rows: ::core::cell::RefCell<#list> = ::core::default::Default::default();
+				{
+					let __wg_rows = &__wg_rows;
+					#inner?;
+				}
+				#done
+			}
+		", [
+			("list", self.output_list()),
+			("inner", inner),
+			("done", ok(q("__wg_rows.into_inner()", []))),
+		])
+	}
+}

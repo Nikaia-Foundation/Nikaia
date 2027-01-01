@@ -270,7 +270,9 @@ impl KeepWalk {
 				// matched; what a rule does with a pattern it is passed is not
 				// known here.
 				let through = args.len() == 1
-					&& (path_is_ident(path, "text") || path_is_ident(path, "bytes"))
+					&& (path_is_ident(path, "text")
+						|| path_is_ident(path, "bytes")
+						|| path_is_ident(path, "output"))
 				for a in args {
 					match a.pattern() {
 						q => if through {

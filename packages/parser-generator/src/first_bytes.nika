@@ -354,7 +354,7 @@ impl FirstBytes {
 				// and see frame.nika): they begin where `p` does. Several
 				// patterns are a sequence. Only `dec` takes a type argument, and
 				// a type does not change where it begins.
-				let captures = if name == "text" || name == "bytes" {
+				let captures = if name == "text" || name == "bytes" || name == "output" {
 					args.len() > 0 && generics.len() == 0
 				} else if name == "dec" {
 					args.len() > 0

@@ -52,6 +52,11 @@ pub fn validate(g: ref GrammarDefinition) -> Validated sync throws {
 		builtin_names.remove(byte_builtin())
 	}
 
+	// `output(p)` likewise only where the grammar has an output.
+	if g.output == null {
+		builtin_names.remove("output")
+	}
+
 	let mut defined_rules: collections::HashSet[String] = collections::HashSet()
 	for rule in g.rules {
 		if !defined_rules.insert(rule.name.clone()) {
