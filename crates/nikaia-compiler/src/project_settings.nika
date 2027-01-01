@@ -725,13 +725,19 @@ pub fn project_settings_unproved_checks(words: ref ProjectWords, flag: String?) 
 /// test` runs the tests of the package it is asked for, and those of a
 /// package under it are no contract of that package's; lowered with them, its
 /// committed ledger, proofs and lock took them in. **What the application
-/// allows the package holds for the package's own code** (ADR-raw-sinks-1
-/// D5): the lowering reads that code as its program's, so each word
-/// `PACKAGE:key` of the application stands there as `key` too.
+/// allows the package holds for the package's own code, and nothing else
+/// does** (ADR-raw-sinks-1 D5): the lowering reads that code as its program's,
+/// so each word `PACKAGE:key` of the application stands there as `key`, and
+/// the application's bare words, which are for its own code, and the words
+/// for another package are left out (#5882). A package with no name can be
+/// named by no word, so it is allowed nothing. The package is then lowered
+/// under the same words in every application that allows it the same, and
+/// its lowering is kept once for all of them.
 pub fn project_settings_of_a_dependency(words: ref ProjectWords, package: String) -> ProjectWords {
 	let mut changed = words.clone()
 	changed.unproved_checks = "allow"
 	changed.tests = false
+	changed.allow = []
 	if package.is_empty() {
 		return changed
 	}

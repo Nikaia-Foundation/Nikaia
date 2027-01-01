@@ -389,6 +389,7 @@ pub fn project_settings_of_a_dependency(words: &ProjectWords, package: &str) -> 
     #[allow(unused_mut)] let mut changed = words.clone();
     changed.unproved_checks = String::from("allow");
     changed.tests = false;
+    changed.allow = vec![];
     if package.is_empty() { return changed; }
     let theirs = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 1 + nikaia_std::block::room(__nikaia_f0), "{}:", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
     for word in words.allow.iter() {
