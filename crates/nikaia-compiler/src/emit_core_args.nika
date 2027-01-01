@@ -1412,7 +1412,7 @@ impl EmitState {
 		// called through a function of Rust's `core` there, which rustc inlines
 		// only within one codegen unit, so the `sync` form is handed a closure
 		// that calls it.
-		let once_arity = changing_code - 10
+		let once_arity = changing_code.saturating_sub(10)
 		if once_arity >= 0 {
 			changing_code = 2
 		}

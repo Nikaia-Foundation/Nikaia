@@ -1546,7 +1546,7 @@ impl CheckState {
             }
             let from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arg.caller, __nikaia_f1 = arg.handed] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let gives = arg.once && (arg.lambda || arg.once_here || arg.item || self.facts.kept_runs.contains_key(&arg.node) || self.facts.fitted_run_code.contains_key(&arg.node));
-            let kind = if gives { 7 } else if arg.lambda { 1 } else if arg.handed != "" && !at_once.contains(nikaia_std::index::as_text(&from)) { if arg.once && arg.arity >= 0 { 10 + arg.arity } else { 2 } } else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else { 4 };
+            let kind = if gives { 7 } else if arg.lambda { 1 } else if arg.handed != "" && !at_once.contains(nikaia_std::index::as_text(&from)) { if arg.once && arg.arity >= 0 { arg.arity.saturating_add(10) } else { 2 } } else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else { 4 };
             self.facts.changing_code_args.insert(arg.node, kind);
         }
         self.code_aliases_written(&at_once);

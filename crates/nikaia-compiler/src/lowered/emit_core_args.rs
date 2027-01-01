@@ -757,7 +757,7 @@ impl EmitState {
         if lent_path && !emit_arg_names_a_place(arg) { lend = false; }
         let mut changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
         if changing_code == 7 { lend = false; } else if changing_code > 0 && self.facts.fitted_run_code.contains_key(&node) { changing_code = 4; }
-        let once_arity = changing_code - 10;
+        let once_arity = changing_code.saturating_sub(10);
         if once_arity >= 0 { changing_code = 2; }
         if changing_code == 3 { out.push("&mut &*"); } else if changing_code == 4 || changing_code == 6 {
             out.push("&mut ");

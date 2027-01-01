@@ -859,6 +859,14 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     host.infer_sync(ledger);
     let walking = host.units_with_paused_walks();
     if !walking.is_empty() { host.check_units_again(&ledger, &walking); }
+    let touching: collections::BTreeSet<String> = ledger.functions.iter().filter(|&__nikaia_tuple56633| {
+        let (_, contract) = __nikaia_tuple56633;
+        contract.touches_known
+    }).map(|__nikaia_tuple56686| {
+        let (key, _) = __nikaia_tuple56686;
+        nikaia_std::block::Text::from(key.to_string())
+    }).collect();
+    host.infer_touch(ledger);
     ledger_expression_ensures(ledger, units, host);
     ledger_requires(ledger, units.len() as i64, host);
     let known = ledger_evaluate_defaults(ledger, units, &defaults, host);
@@ -866,8 +874,16 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     let mut typed = ledger.clone();
     host.infer_throws(&mut typed);
     let catching = ledger_units_catching(units);
-    if !catching.is_empty() && ledger_error_sets_named(&typed, &ledger) { host.check_units_again(&typed, &catching); }
-    host.infer_touch(ledger);
+    if !catching.is_empty() && ledger_error_sets_named(&typed, &ledger) {
+        host.check_units_again(&typed, &catching);
+        for (key, contract) in ledger.functions.iter_mut() {
+            if !touching.contains(nikaia_std::index::as_text(&key)) {
+                (*contract).touches = vec![];
+                (*contract).touches_known = false;
+            }
+        }
+        host.infer_touch(ledger);
+    }
     host.infer_panics(ledger, &typed);
     for contract in ledger.functions.values_mut() { (*contract).lands = vec![]; }
     host.infer_throws(ledger);

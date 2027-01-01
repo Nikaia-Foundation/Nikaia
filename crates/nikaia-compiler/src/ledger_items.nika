@@ -1651,6 +1651,16 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	if !walking.is_empty() {
 		host.check_units_again(ledger, walking)
 	}
+	// **The fourth derived column** (ADR-288 D2), before anything is proved:
+	// whether the order of an assignment can matter to a walk rests on what its
+	// calls touch (`bounds_moved`, #6273), and a proof is taken again only where
+	// the contracts it read are the same, `touches` among them. So the
+	// preconditions, the proof and the lowering all ask with it filled. It reads
+	// the bodies and what the check resolved in them.
+	let touching: collections::BTreeSet[String] = ledger.functions.iter().filter(fn((_, contract)) {
+		contract.touches_known
+	}).map(fn((key, _)) { key.clone() }).collect()
+	host.infer_touch(ledger)
 	// **An expression function's `ensures`** (ADR-prover-stated-facts-v1 D3): after `sync`,
 	// which it is only given for.
 	ledger_expression_ensures(ledger, units, host)
@@ -1683,13 +1693,15 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	let catching = ledger_units_catching(units)
 	if !catching.is_empty() && ledger_error_sets_named(typed, ledger) {
 		host.check_units_again(typed, catching)
+		// What these units call on a caught error is resolved only now.
+		for (key, mut contract) in ledger.functions {
+			if !touching.contains(key) {
+				contract.touches = []
+				contract.touches_known = false
+			}
+		}
+		host.infer_touch(ledger)
 	}
-	// **The fourth derived column** (ADR-288 D2), before the proof too: whether
-	// the order of an assignment can matter to a walk rests on what its calls
-	// touch (`bounds_moved`, #6273), and the lowering asks with it filled, so a
-	// proof made without it is walked again there. It reads the bodies and what
-	// the check resolved in them, and nothing `throws` or the proof produces.
-	host.infer_touch(ledger)
 	host.infer_panics(ledger, typed)
 	// `keeps` works `lands` out again, on the settled columns.
 	for (_, mut contract) in ledger.functions {

@@ -2565,7 +2565,7 @@ impl CheckState {
 			} else if arg.lambda {
 				1
 			} else if arg.handed != "" && !at_once.contains(from) {
-				if arg.once && arg.arity >= 0 { 10 + arg.arity } else { 2 }
+				if arg.once && arg.arity >= 0 { arg.arity.saturating_add(10) } else { 2 }
 			} else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else {
 				4
 			}
